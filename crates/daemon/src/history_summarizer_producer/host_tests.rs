@@ -12,7 +12,8 @@ use super::*;
 
 const READY: Duration = Duration::from_secs(30);
 
-struct Routes(Arc<AtomicUsize>);
+/// The routes that stand, and what each one that was opened states of its harness's addresses.
+struct Routes(Arc<AtomicUsize>, Arc<Mutex<Vec<StatedAddresses>>>);
 
 impl HostHandler for Routes {
     fn manifests(&self) -> Vec<ManifestSnapshot> {
@@ -36,8 +37,10 @@ impl HostHandler for Routes {
         &self,
         _route: RouteHandle,
         _target: RouteTarget,
-        _identity: RouteIdentity,
+        identity: RouteIdentity,
     ) -> BindOutcome {
+        let stated = StatedAddresses(identity.provider_addresses);
+        self.1.lock().unwrap().push(stated);
         self.0.fetch_add(1, Ordering::SeqCst);
         BindOutcome::Accept
     }
@@ -64,6 +67,7 @@ impl HostHandler for Routes {
 struct TestHost {
     root: tempfile::TempDir,
     routes: Arc<AtomicUsize>,
+    stated: Arc<Mutex<Vec<StatedAddresses>>>,
     own: OwnConnection,
     stop: CancellationToken,
     host: JoinHandle<Result<(), HostError>>,
@@ -73,12 +77,14 @@ impl TestHost {
     async fn start() -> Self {
         let root = tempfile::tempdir().unwrap();
         let routes = Arc::new(AtomicUsize::new(0));
+        let stated = Arc::default();
         let config = HostConfig {
             data_dir: Some(root.path().to_owned()),
             ..HostConfig::default()
         };
         let stop = CancellationToken::new();
-        let host = host_runtime::run(Routes(Arc::clone(&routes)), config, stop.clone());
+        let handler = Routes(Arc::clone(&routes), Arc::clone(&stated));
+        let host = host_runtime::run(handler, config, stop.clone());
         let host = tokio::spawn(host);
         let publication = host_runtime::runtime_dir_path(Some(root.path())).unwrap();
         let publication = publication.join(host_runtime::CONNECTION_FILE_NAME);
@@ -91,6 +97,7 @@ impl TestHost {
             own: OwnConnection::new(publication),
             root,
             routes,
+            stated,
             stop,
             host,
         }
@@ -108,11 +115,13 @@ impl TestHost {
                 project_root: self.root.path().to_owned(),
                 harness: "opencode".to_owned(),
                 session: "a session".to_owned(),
+                principal: None,
                 consumer_module_id: None,
                 consumer_launch_nonce: None,
                 consumer_capabilities: Vec::new(),
                 admission_facts: None,
                 credential_fingerprints: BTreeMap::new(),
+                provider_addresses: Default::default(),
             };
             connection.open_route(target, identity).await.unwrap();
         }
@@ -182,6 +191,38 @@ async fn runs_that_end_at_once_leave_the_connection_to_the_others() {
     host.standing(1).await;
     assert!(stays.client().unwrap().is_live());
     stays.close().await.unwrap();
+    host.standing(0).await;
+    host.end().await;
+}
+
+/// The daemon's factory states on a run's route what the binding stated, and prints no address of it.
+#[tokio::test(flavor = "current_thread")]
+async fn a_run_of_the_daemons_factory_states_the_addresses_that_it_was_given() {
+    let host = TestHost::start().await;
+    let factory = crate::RealHistorySummarizerProducerFactory {
+        cancellation: CancellationToken::new(),
+        own: host.own.clone(),
+    };
+    let entries = [
+        ("anthropic", "https://gw.corp/a/key"),
+        ("openai", "not_moved"),
+    ];
+    let entries = entries.map(|(provider, entry)| (provider.to_owned(), entry.to_owned()));
+    let stated = StatedAddresses(entries.into());
+    let claims = BTreeMap::new();
+    let run = crate::HistorySummarizerProducerFactory::connect(
+        &factory,
+        host.root.path(),
+        "opencode",
+        &claims,
+        &stated,
+    );
+    let mut run = run.await.unwrap();
+    run.bind_session("a session").await.unwrap();
+    run.status("run").await.expect_err("the host runs no model");
+    assert_eq!(*host.stated.lock().unwrap(), std::slice::from_ref(&stated));
+    assert_eq!(format!("{stated:?}"), "2");
+    drop(run);
     host.standing(0).await;
     host.end().await;
 }

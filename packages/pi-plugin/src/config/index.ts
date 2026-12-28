@@ -3,14 +3,17 @@ import { realpathSync } from "node:fs";
 import {
     eidnaraProjectConfigBasePath,
     eidnaraUserConfigBasePath,
+    homeFault,
     resolveEidnaraProjectConfigPath,
 } from "@eidnara/opencode/config/config-paths";
 import {
     type ConfigAdmission,
+    checkNesting,
     findTierFile,
     isMissingTier,
     readTierFile,
     rejectedAuthorityKeys,
+    screenProjectTier,
     screenUserTier,
     withdrawUnresolvedFoldAuthority,
 } from "@eidnara/opencode/config/fold-authority";
@@ -21,12 +24,19 @@ import {
     constrainProjectThresholdOverrides,
     keepMemorySwitchOptOuts,
     loadBeside,
+    type MemoryOffSource,
     type MemoryOptOutTier,
+    memoryOffSources,
+    memoryOptOutTier,
     optOutsBeside,
     PROJECT_TIER_IGNORED,
     stripUnsafeProjectConfigFields,
 } from "@eidnara/opencode/config/project-security";
-import { pruneConfigLeaves } from "@eidnara/opencode/config/prune-config-leaf";
+import {
+    dropFailedEntries,
+    ENTRY_DROPPED,
+    pruneConfigLeaves,
+} from "@eidnara/opencode/config/prune-config-leaf";
 import {
     assertKnownConfigKeys,
     type ConfigKeySource,
@@ -58,7 +68,7 @@ export interface LoadPiConfigOptions {
 }
 
 export interface LoadPiConfigResult {
-    config: EidnaraConfig;
+    config: EidnaraConfig & { memoryOffSources?: readonly MemoryOffSource[] };
     /** registrationPromptSurface contains USER-tier defaults and overrides before project routing merges. */
     registrationPromptSurface: PromptSurfaceConfig;
     /** Whether the user's file itself says no to the home directory as a project; `config` reads the same where the key is absent. */
@@ -93,6 +103,8 @@ interface LoadedConfigFile extends ConfigKeySource {
     substitutionFailures: SubstituteFailure[];
     loadOutcome: LoadOutcome;
     authorityRejections: string[];
+    /** The file whose read failed, where `path` is that of the `eidnara.json` beside it. */
+    unreadPath?: string;
 }
 
 function loadConfigFile(path: string, scope: "user" | "project"): LoadedConfigFile | null {
@@ -102,10 +114,8 @@ function loadConfigFile(path: string, scope: "user" | "project"): LoadedConfigFi
         // a directory, so either becomes this file's load warning instead of a hang.
         read = readTierFile(path, scope);
         const { rawText, rejections: refusals } = read;
-        const screen =
-            scope === "user"
-                ? screenUserTier(rawText)
-                : { text: rawText, rejections: [], warnings: [] };
+        checkNesting(rawText, 1);
+        const screen = scope === "user" ? screenUserTier(rawText) : screenProjectTier(rawText);
         const substituted = substituteConfigVariables({
             text: screen.text,
             configPath: path,
@@ -113,6 +123,8 @@ function loadConfigFile(path: string, scope: "user" | "project"): LoadedConfigFi
             // Project configs cannot expand `{env:}` or `{file:}` tokens because they may expose secrets.
             isProjectConfig: scope === "project",
         });
+        // A token outside a string can bring containers with it.
+        checkNesting(substituted.text);
         const rejectedKeyPaths: (string | number)[][] = [];
         const parsed = parseConfigJsonc<unknown>(substituted.text, {
             onRejectedKey: (keyPath) => rejectedKeyPaths.push([...keyPath]),
@@ -163,6 +175,7 @@ function loadConfigFile(path: string, scope: "user" | "project"): LoadedConfigFi
             scope,
             config: {},
             ...optOutsBeside(beside),
+            unreadPath: path,
             warnings: [warning],
             substitutionFailures: [],
             authorityRejections: [warning],
@@ -398,7 +411,12 @@ function parsePiConfig(
         );
     }
 
-    const retryParsed = parseEidnaraConfig(patched);
+    let retryParsed = parseEidnaraConfig(patched);
+    if (!retryParsed.success) {
+        const rest = dropFailedEntries(patched, retryParsed.error.issues);
+        warnings.push(...rest.keys.map((key) => `"${key}": ${ENTRY_DROPPED}`));
+        retryParsed = parseEidnaraConfig(rest.patched);
+    }
     if (retryParsed.success) {
         return { config: retryParsed.data, warnings };
     }
@@ -473,12 +491,17 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
         const loaded = loadConfigFile(userPath, "user");
         if (loaded) loadedFiles.push(loaded);
     }
+    const fault = userPath === undefined ? homeFault("load") : undefined;
+    if (fault) warnings.push(`[user config] ${fault}; using defaults for this file.`);
 
     let rawConfig: Record<string, unknown> = {};
     const mergeFiles = [...loadedFiles].sort((a, b) => {
         if (a.scope === b.scope) return 0;
         return a.scope === "user" ? -1 : 1;
     });
+    const optOutTiers = mergeFiles.map((file) =>
+        memoryOptOutTier(file.scope, file, file.loadOutcome),
+    );
     const userLoaded = mergeFiles.find((f) => f.scope === "user");
     const userRaw = userLoaded?.config;
     if (userLoaded) {
@@ -548,28 +571,26 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
         if (!told.has(warning)) warnings.push(`[user config] ${warning}`);
     }
     warnings.push(...parsed.warnings.map((warning) => `[merged config] ${warning}`));
-    for (const warning of keepMemorySwitchOptOuts(parsed.config, [
-        { tier: "user", raw: userRaw ?? {} },
-        { tier: "project", raw: projectRaw },
-    ])) {
-        warnings.push(`[merged config] ${warning}`);
-    }
     const admission = admissionOf(loadedFiles);
     // First, since the start toast and the doctors show a few warnings alone.
     warnings.unshift(
         ...withdrawUnresolvedFoldAuthority(parsed.config, admission).map(
             (warning) => `[config] ${warning}`,
         ),
+        ...keepMemorySwitchOptOuts(parsed.config, optOutTiers).map(
+            (warning) => `[merged config] ${warning}`,
+        ),
     );
     const substitutionFailures = loadedFiles.flatMap(bindSubstitutionFailures);
-    const projectLoaded = loadedFiles.find((loaded) => loaded.scope === "project");
     const sources = {
         userConfig: userLoaded?.loadOutcome ?? ("ok" as LoadOutcome),
-        projectConfig: projectLoaded?.loadOutcome ?? ("ok" as LoadOutcome),
+        projectConfig:
+            loadedFiles.find((loaded) => loaded.scope === "project")?.loadOutcome ??
+            ("ok" as LoadOutcome),
     };
 
     return {
-        config: parsed.config,
+        config: { ...parsed.config, memoryOffSources: memoryOffSources(optOutTiers) },
         registrationPromptSurface: trustedBaseConfig.prompt_surface,
         isHomeDeclined: userRaw?.allow_home_project === false,
         warnings,

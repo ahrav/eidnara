@@ -5,7 +5,11 @@ import { getHarness, type HarnessId } from "./harness";
 import { piModelRefToCanonical } from "./harness-provider-map";
 import { MODEL_EXECUTION_PROVIDERS } from "./host-client/credential-fingerprint";
 import type { RouteAnswer } from "./host-client/route-answer";
-import type { CredentialDifference, ModelExecutionProvider } from "./host-client/types";
+import type {
+    AddressDifference,
+    CredentialDifference,
+    ModelExecutionProvider,
+} from "./host-client/types";
 import { type ConnectionOrigin, resolveConnectionOrigin } from "./host-lifecycle/ownership";
 import { memoryAutoCaptureEnabled } from "./memory-capture";
 import {
@@ -34,12 +38,14 @@ const RESTART_NAMED_DAEMON =
     "Your host.connection_file names that daemon: restart it where it was started, with this " +
     "session's credentials, and start again.";
 
-/** How a session stands to the daemon for a provider, with the case that neither has a credential for it. */
-type Difference = CredentialDifference | "absent_on_both";
+/** How a session's credential stands to the daemon's for a provider, with the case that neither has one for it. */
+type KeyDifference = CredentialDifference | "absent_on_both";
+/** The same, with the case that the credential is the daemon's and the address is not. */
+type Difference = KeyDifference | "address";
 
 const hostName = (): string => (getHarness() === "pi" ? "Pi" : "OpenCode");
 
-function cause(provider: ModelExecutionProvider, difference: Difference): string {
+function cause(provider: ModelExecutionProvider, difference: KeyDifference): string {
     const name = credentialName(provider);
     switch (difference) {
         case "absent_on_both":
@@ -56,11 +62,12 @@ function cause(provider: ModelExecutionProvider, difference: Difference): string
 
 function remedy(
     provider: ModelExecutionProvider,
-    difference: Difference,
+    difference: KeyDifference,
     origin: ConnectionOrigin,
+    isFirst: boolean,
 ): string {
     if (difference === "absent_on_both")
-        return keylessRemedy(provider, hostName(), origin !== "managed-default");
+        return keylessRemedy(provider, hostName(), origin !== "managed-default", isFirst);
     if (difference === "absent_on_route")
         return `Start again from an environment that sets the same ${credentialName(provider)}.`;
     return origin === "managed-default" ? STOP_DAEMON : RESTART_NAMED_DAEMON;
@@ -80,7 +87,7 @@ function movedNotice(
         cause:
             unfolded && !isPi
                 ? `This session is not compacted where setup turned OpenCode's own compaction off: ${why}, so ${lost}.`
-                : `${why.replace(/^y/, "Y")}, so ${lost}.`,
+                : `${why.charAt(0).toUpperCase()}${why.slice(1)}, so ${lost}.`,
         remedy: `${movedRemedy(provider, address, isPi, origin !== "managed-default")}.`,
         unfolded,
         isOfInstance: true,
@@ -97,7 +104,7 @@ function providersOf(models: readonly string[]): string[] {
 }
 
 /** What the daemon's own model calls do for a session. */
-function daemonJobs(config: NoticeConfig): string[] {
+export function daemonJobs(config: NoticeConfig): string[] {
     const sorts = normalizeSummarizerChain(config.history_summarizer).length > 0;
     return [
         ...(isCompactionEnabled(config) ? [FOLD_HISTORY] : []),
@@ -111,33 +118,39 @@ function daemonJobs(config: NoticeConfig): string[] {
  * the first one's provider, the chain ends there, and the session has nothing of either. A session whose credential differs
  * leaves no message to be learned from, since another session's harness could take it: that holds for each provider
  * that the daemon's configuration asks, as `DaemonConfig::asks_under_other_keys` lists them, and for each one while the
- * chain names no model. Where the daemon has none at all, its own calls fail and the session keeps its capture. The
- * memory reviewer gets nothing new of such a session either. The text says so only for a user who has capture off. A
+ * chain names no model. Where the daemon has none at all, its own calls fail and the session keeps its capture. An
+ * `address` that the daemon has a word for withholds as a credential that differs does, beside whichever difference of the
+ * credential, but for one that the session does not state of a provider that no setting names. The memory reviewer gets nothing new of such a session either. The text says so only for a user who has capture off. A
  * daemon that has no runner (`runs` is false) makes no call of its own, whatever its credentials are.
  */
 function loss(
     config: NoticeConfig,
     provider: ModelExecutionProvider,
     difference: Difference,
+    address: AddressDifference | undefined,
     runs: boolean,
 ): string | undefined {
     const captures = memoryAutoCaptureEnabled(config);
-    if (difference === "absent_on_both") {
-        const lacks = [
-            ...(runs && isCompactionEnabled(config) ? ["gets no summaries"] : []),
-            ...(runs && captures ? ["has no memories sorted"] : []),
-        ];
-        return lacks.length > 0 ? `this session ${lacks.join(" and ")}` : undefined;
-    }
     const chain = providersOf(normalizeSummarizerChain(config.history_summarizer));
+    if (difference === "absent_on_both") {
+        // What the address takes beside it, as where OpenCode lists no provider that it has no key for.
+        const kept = address && loss(config, provider, "address", address, false);
+        const asks = runs && chain[0] === provider;
+        const lacks = [
+            ...(asks && isCompactionEnabled(config) ? ["gets no summaries"] : []),
+            ...(asks && captures && !kept ? ["has no memories sorted"] : []),
+        ];
+        const first = lacks.length > 0 ? `this session ${lacks.join(" and ")}` : undefined;
+        return first && kept ? `${first}, and ${kept}` : (first ?? kept);
+    }
     const asked = new Set(providersOf(askedModels(config)));
-    const kept = difference === "differs" && (chain.length === 0 || asked.has(provider));
+    const kept =
+        (asked.has(provider) && (difference === "differs" || address !== undefined)) ||
+        (chain.length === 0 && (difference === "differs" || address === "differs"));
     const reviews = activeReviewer(config) !== undefined && config.memory?.enabled !== false;
     const jobs = [
         ...(runs && isCompactionEnabled(config) && chain.includes(provider) ? [FOLD_HISTORY] : []),
-        ...(runs && captures && difference !== "differs" && chain[0] === provider
-            ? ["sort memories"]
-            : []),
+        ...(runs && captures && !kept && chain[0] === provider ? ["sort memories"] : []),
     ];
     const losses = [
         ...(jobs.length > 0 ? [`${provider} models cannot ${jobs.join(" or ")} for it`] : []),
@@ -149,22 +162,28 @@ function loss(
     return losses.length > 0 ? losses.join(", and ") : undefined;
 }
 
-/**
- * How the session whose route got `answer` stands to the daemon for the provider of the chain's first model. A refusal for
- * its credential ends the chain, also where the daemon has none: the text goes to no other provider for it.
- */
-function firstDifference(
-    chain: readonly string[],
-    { credentialDifferences = {}, keyless = [] }: RouteAnswer,
+/** How the session whose route got `answer` stands to the daemon for `provider`: by its key first, and else by its address. */
+function differenceFor(
+    provider: ModelExecutionProvider,
+    { credentialDifferences = {}, keyless = [], addressDifferences = {} }: RouteAnswer,
 ): Difference | undefined {
+    if (credentialDifferences[provider]) return credentialDifferences[provider];
+    if (keyless.includes(provider)) return "absent_on_both";
+    return addressDifferences[provider] && "address";
+}
+
+/**
+ * {@link differenceFor} the provider of the chain's first model. A refusal of that one ends the chain, also where the daemon
+ * has no key: the text goes to no other provider for it.
+ */
+function firstDifference(chain: readonly string[], answer: RouteAnswer): Difference | undefined {
     const first = MODEL_EXECUTION_PROVIDERS.find((provider) => provider === chain[0]);
-    if (first === undefined) return undefined;
-    return credentialDifferences[first] ?? (keyless.includes(first) ? "absent_on_both" : undefined);
+    return first && differenceFor(first, answer);
 }
 
 /**
  * Whether no summary can come for a session whose route got `answer`: the daemon has no copy of the harness to run, or
- * refuses the first model of the chain for its credential.
+ * refuses the first model of the chain for its credential or its address.
  */
 export function foldsNothing(config: NoticeConfig, answer: RouteAnswer): boolean {
     const chain = providersOf(normalizeSummarizerChain(config.history_summarizer));
@@ -184,13 +203,19 @@ export function unservedByAnswer(
     addresses: MovedAddresses | undefined,
     named: () => readonly string[] | undefined,
 ): () => UnservedAddresses {
-    const unserved = unservedAddresses(addresses, answer.credentialDifferences);
+    const moved = unservedAddresses(addresses, answer.credentialDifferences);
     const chain = providersOf(normalizeSummarizerChain(config.history_summarizer));
+    if (moved === UNKNOWN_ADDRESS) return () => moved;
+    const unserved = { ...moved };
+    for (const provider of MODEL_EXECUTION_PROVIDERS) {
+        const word = answer.addressDifferences?.[provider];
+        if (word && differenceFor(provider, answer) === "address") unserved[provider] = word;
+    }
     const isKeyless =
         isCompactionEnabled(config) &&
         answer.harnessUnavailable === undefined &&
         firstDifference(chain, answer) === "absent_on_both";
-    if (unserved === UNKNOWN_ADDRESS || !isKeyless) return () => unserved;
+    if (!isKeyless) return () => unserved;
     const keyless = { ...unserved, [chain[0] as string]: NO_KEY };
     return () => (named() === undefined ? unserved : keyless);
 }
@@ -202,7 +227,7 @@ interface Notice {
     readonly remedy: string;
     /** Whether nothing folds the session ({@link foldsNothing}), so that it can come to the end of its window. */
     readonly unfolded?: boolean;
-    /** Whether it is about an address, which each instance of the plugin has by itself. */
+    /** Whether an address decides what it says, which each instance of the plugin has by itself. */
     readonly isOfInstance?: true;
 }
 
@@ -218,7 +243,7 @@ function noticeText(notices: Iterable<Notice>): string {
 
 /**
  * Notices about what a session goes without at the daemon that this process is connected to: one for each provider whose
- * credentials differ, and one where the daemon has no runner for this harness. Each is given once for a daemon, and one
+ * credentials or address differ, and one where the daemon has no runner for this harness. Each is given once for a daemon, and one
  * about a provider once for a daemon and a list of summarizer models, since the list decides what is lost. A notice
  * waits until it has been shown to the user. Until then each answer to a route updates it. An answer of another daemon
  * removes it, and so does one that has no such reason, or by which the session loses nothing. `withheldRunner` says why
@@ -274,17 +299,15 @@ export function createRouteNotices(
             if (credentialDifferences === undefined) return told();
             const chain = providersOf(normalizeSummarizerChain(config.history_summarizer));
             for (const provider of MODEL_EXECUTION_PROVIDERS) {
-                const difference =
-                    provider === chain[0]
-                        ? firstDifference(chain, answer)
-                        : credentialDifferences[provider];
+                const difference = differenceFor(provider, answer);
                 if (difference === undefined) {
                     waiting.delete(provider);
                     continue;
                 }
                 const runs = harnessUnavailable === undefined;
-                const lost = loss(config, provider, difference, runs);
-                const address = addresses[provider];
+                const word = answer.addressDifferences?.[provider];
+                const lost = loss(config, provider, difference, word, runs);
+                const address = difference === "address" ? word : addresses[provider];
                 // The next call asks the daemon again, and only its answer says whether the user has anything to do.
                 if (lost === undefined || address === NOT_TOLD) {
                     waiting.delete(provider);
@@ -292,26 +315,31 @@ export function createRouteNotices(
                 }
                 const unfolded = runs && chain.includes(provider) && foldsNothing(config, answer);
                 if (address !== undefined) {
-                    // Without a summarizer model nothing is summarized or learned from anyhow.
-                    if (chain.length === 0) waiting.delete(provider);
+                    // Without a model that is asked nothing is summarized or learned from anyhow.
+                    const isAsked = providersOf(askedModels(config)).includes(provider);
+                    if (!isAsked && addresses[provider]) waiting.delete(provider);
                     else wait(provider, movedNotice(provider, address, lost, unfolded, origin));
                     continue;
                 }
+                const ofKey = difference as KeyDifference;
                 wait(provider, {
-                    cause: `${cause(provider, difference)}, so ${lost}.`,
-                    remedy: remedy(provider, difference, origin),
+                    cause: `${cause(provider, ofKey)}, so ${lost}.`,
+                    remedy: remedy(provider, ofKey, origin, provider === chain[0]),
                     unfolded,
+                    isOfInstance:
+                        lost !== loss(config, provider, difference, undefined, runs) || undefined,
                 });
             }
             return told();
         },
-        /** Hands the waiting notices to `show` as one text. They keep waiting if `show` answers false or throws. */
-        deliver(show: (notice: string) => boolean): void {
+        /** Hands the waiting notices to `show` as one text, and answers whether it was shown. They keep waiting if not. */
+        deliver(show: (notice: string) => boolean): boolean {
             for (const [subject, notice] of waiting)
                 if (shownOf(notice).has(key(subject))) waiting.delete(subject);
-            if (waiting.size === 0 || !show(noticeText(waiting.values()))) return;
+            if (waiting.size === 0 || !show(noticeText(waiting.values()))) return false;
             for (const [subject, notice] of waiting) shownOf(notice).add(key(subject));
             waiting.clear();
+            return true;
         },
     };
 }

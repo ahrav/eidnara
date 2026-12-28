@@ -59,6 +59,7 @@ export interface SpawnedOpencode {
     url: string;
     port: number;
     env: IsolatedEnv;
+    pid: number | undefined;
     kill: () => Promise<void>;
     stdout: () => string;
     stderr: () => string;
@@ -707,6 +708,7 @@ async function spawnOpencodeWithProvision(
             url,
             port,
             env,
+            pid: child.pid,
             stdout: () => stdoutBuf,
             stderr: () => stderrBuf,
             hostStack: resources?.host,

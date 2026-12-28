@@ -12,6 +12,7 @@ import { openCodeConfigFileNotice } from "../shared/config-refusal-notice";
 import {
     type ConflictResult,
     detectConflicts,
+    type ResolvedCompaction,
     resolveCompactionForBoot,
 } from "../shared/conflict-detector";
 import { fixConflicts } from "../shared/conflict-fixer";
@@ -132,31 +133,111 @@ function showToast(
     return true;
 }
 
+const REFUSED = "Eidnara's configuration is refused, and OpenCode's compaction is as it was";
+
+/** What a look for conflicts goes by beside OpenCode's files. */
+function conflictMode(loaded: LoadResultDetailed | undefined) {
+    return {
+        compactionEnabled: isCompactionEnabled(loaded?.config ?? {}),
+        offCause: compactionOffCause(loaded?.config ?? {}),
+        // As doctor does, the repair leaves OpenCode's compaction as found while the file is refused.
+        authorityUnknown: loaded?.admission.status !== "admitted",
+    };
+}
+
+/**
+ * An answer sooner than this behind the dialog's coming is one to something else: whoever opens a session again can type
+ * yes to the agent's last question at once, and nobody has read the findings by then.
+ */
+const CONFLICT_UNREAD_MS = 2_000;
+/** It stands ahead of the findings, since a small terminal cuts the end of a dialog. */
+const CONFLICT_QUESTION =
+    "Type yes to fix these, and any other conflict found then. That edits OpenCode's settings and those of the plugins " +
+    "named below. Enter alone changes nothing.";
+
+/** `files` is OpenCode's compaction by its files at the start, where `result` can go by the running OpenCode's word. */
 function showConflictDialog(
     api: TuiPluginApi,
     directory: string,
     result: ConflictResult,
-    redetect: () => ConflictResult,
+    files: ResolvedCompaction,
 ) {
     const disabled = result.disposition === "disable";
     const findings = [...result.reasons, ...result.unresolved].join("\n");
     const stillWord = disabled ? "Disabled" : "Warning";
+    const leave = () => {
+        showToast(api, {
+            message: disabled
+                ? "Eidnara remains disabled. Run: eidnara doctor"
+                : "The configuration warning remains. Run: eidnara doctor",
+            variant: "warning",
+        });
+    };
+    // The dialog opens by itself and can edit another plugin's settings. In OpenCode's own question Enter is a yes, also
+    // one that was meant for the prompt, so the yes is a word that nobody types by accident.
+    const openedAt = performance.now();
     api.ui.dialog.replace(() => (
-        <api.ui.DialogConfirm
+        <api.ui.DialogPrompt
             title={disabled ? "⚠️ Eidnara Disabled" : "⚠️ Eidnara Warning"}
-            message={`${findings}\n\nFix these conflicts automatically?`}
-            onConfirm={() => {
+            description={() => (
+                <text
+                    fg={api.theme.current.textMuted}
+                >{`${CONFLICT_QUESTION}\n\n${findings}`}</text>
+            )}
+            placeholder="yes"
+            onConfirm={(answer) => {
+                // DialogPrompt leaves its dialog open.
+                api.ui.dialog.clear();
+                const isUnread = performance.now() - openedAt < CONFLICT_UNREAD_MS;
+                if (isUnread || answer.trim().toLowerCase() !== "yes") {
+                    leave();
+                    return;
+                }
                 // `fixConflicts` edits only existing files and lets `writeFileSync` errors escape, so both
                 // an empty action list and a thrown error mean the conflict stands.
                 let actions: string[] = [];
                 let failure: string | null = null;
+                let current = [findings];
+                // The files can have changed since the dialog opened, so the one write and the dialog behind it go
+                // by a look of their own.
+                let loaded: LoadResultDetailed | undefined;
                 try {
-                    actions = fixConflicts(directory, result);
+                    loaded = loadSessionConfigDetailed(directory);
+                } catch {
+                    // As at the start, a file that is refused leaves the mode unknown and the other repairs possible.
+                }
+                const mode = conflictMode(loaded);
+                // The repair goes by the files, as the server plugin does at its next start. The running host is not asked
+                // again: its word of the start tells what stands beside them, for a key whose value in them is as it was.
+                const look = () => {
+                    const found = detectConflicts(directory, mode);
+                    const { nativeCompaction: now } = found;
+                    const { nativeCompaction: said } = result;
+                    const resolvedCompaction = {
+                        auto: now.auto === files.auto ? said.auto : now.auto,
+                        prune: now.prune === files.prune ? said.prune : now.prune,
+                    };
+                    const beside = detectConflicts(directory, { ...mode, resolvedCompaction });
+                    const told = [found, beside].flatMap((by) => [...by.reasons, ...by.unresolved]);
+                    const standing = new Set(told.map((t) => t.replace(" (resolved config)", "")));
+                    if (mode.authorityUnknown) standing.add(REFUSED);
+                    return { found, standing: [...standing] };
+                };
+                try {
+                    const { found, standing } = look();
+                    current = loaded?.config.enabled === false ? [] : standing;
+                    if (current.length > 0) actions = fixConflicts(directory, found);
                 } catch (error) {
                     failure = error instanceof Error ? error.message : String(error);
                 }
-                // DialogConfirm calls dialog.clear() after onConfirm, so defer the next dialog
+                const written = actions.length > 0 || failure !== null;
+                if (written) current = look().standing;
+                // Behind the end of this dialog, whichever of the two ends it.
                 setTimeout(() => {
+                    if (!written && current.length === 0) {
+                        showConfigFileDialog(api, "Nothing left to repair. Restart OpenCode.");
+                        return;
+                    }
                     if (failure !== null || actions.length === 0) {
                         const outcome =
                             failure !== null
@@ -165,7 +246,7 @@ function showConflictDialog(
                         api.ui.dialog.replace(() => (
                             <api.ui.DialogAlert
                                 title={`⚠️ Eidnara Still ${stillWord}`}
-                                message={`${outcome}\n\n${findings}\n\nResolve these by hand, then restart OpenCode. Run \`eidnara doctor\` for the settings each conflict needs.`}
+                                message={`${outcome}\n\n${current.join("\n")}\n\nResolve these by hand, then restart OpenCode. Run \`eidnara doctor\` for the settings each conflict needs.`}
                                 onConfirm={() => {
                                     showToast(api, {
                                         message: disabled
@@ -179,22 +260,16 @@ function showConflictDialog(
                         return;
                     }
                     const actionSummary = actions.map((a) => `• ${a}`).join("\n");
-                    const remaining = redetect();
-                    // An unresolved source outlives any file edit, including one only the host observed.
-                    const remainingFindings = [
-                        ...remaining.reasons,
-                        ...new Set([...result.unresolved, ...remaining.unresolved]),
-                    ];
                     api.ui.dialog.replace(() => (
                         <api.ui.DialogAlert
                             title={
-                                remainingFindings.length === 0
+                                current.length === 0
                                     ? "✅ Configuration Fixed"
                                     : "⚠️ Configuration Partly Fixed"
                             }
                             message={`${actionSummary}${
-                                remainingFindings.length > 0
-                                    ? `\n\nStill unresolved:\n${remainingFindings.map((f) => `• ${f}`).join("\n")}`
+                                current.length > 0
+                                    ? `\n\nStill unresolved:\n${current.map((f) => `• ${f}`).join("\n")}`
                                     : ""
                             }\n\nPlease restart OpenCode for changes to take effect.`}
                             onConfirm={() => {
@@ -210,14 +285,7 @@ function showConflictDialog(
                     ));
                 }, 50);
             }}
-            onCancel={() => {
-                showToast(api, {
-                    message: disabled
-                        ? "Eidnara remains disabled. Run: eidnara doctor"
-                        : "The configuration warning remains. Run: eidnara doctor",
-                    variant: "warning",
-                });
-            }}
+            onCancel={leave}
         />
     ));
 }
@@ -607,6 +675,12 @@ export const StatusDialog = (props: { api: TuiPluginApi; s: StatusDetail }) => {
                     </>
                 )}
             </box>
+
+            {s().checkoutNotice && (
+                <box marginTop={1} width="100%">
+                    <text fg={t().textMuted}>{s().checkoutNotice}</text>
+                </box>
+            )}
 
             {/* Compaction timing, from the same helper the text status uses */}
             {(s().compactionTiming?.length ?? 0) > 0 && (
@@ -1061,19 +1135,13 @@ const tui: TuiPlugin = async (api, _options, _meta) => {
     }
     // `resolveCompactionForBoot` uses host-resolved config because the scanner treats missing config as enabled.
     const resolvedCompaction = await resolveCompactionForBoot(api.client);
-    const mode = {
-        compactionEnabled: isCompactionEnabled(pluginConfig ?? {}),
-        offCause: compactionOffCause(pluginConfig ?? {}),
-        // As doctor does, the repair leaves OpenCode's compaction as found while the file is refused.
-        authorityUnknown: loaded?.admission.status !== "admitted",
-    };
     const conflictResult = detectConflicts(directory, {
-        ...mode,
+        ...conflictMode(loaded),
         resolvedCompaction: resolvedCompaction ?? undefined,
     });
     if (conflictResult.disposition !== "none") {
-        // The running host keeps its boot configuration, so the repair is re-checked against the files.
-        showConflictDialog(api, directory, conflictResult, () => detectConflicts(directory, mode));
+        const { nativeCompaction } = detectConflicts(directory, conflictMode(loaded));
+        showConflictDialog(api, directory, conflictResult, nativeCompaction);
     }
     if (conflictResult.disposition === "disable") return;
 

@@ -294,6 +294,8 @@ function parseReadRow(raw: unknown): ReadRow | null {
     const token = parseToken(raw.token);
     if (!object || !token) return null;
     if (!oneOf(VISIBILITIES, raw.visibility) || typeof raw.labeled !== "boolean") return null;
+    if (raw.visibility === "hidden" || object.sensitivity === "secret") return null;
+    if (raw.labeled !== (raw.visibility === "labeled")) return null;
     if (raw.scope_id !== null && typeof raw.scope_id !== "string") return null;
     if (token.object_id !== object.object_id) return null;
     const decision = parseReadDecision(raw.decision);
@@ -351,6 +353,18 @@ export function parseReadResponse(raw: unknown): Parsed<ReadPayload> {
             rows,
         },
     };
+}
+
+/** Which of `ids` a `kernel.chain` answer says are marked stale (host wire protocol, section 7.12). An answer that leaves one of them `unresolved` does not say it of all, so it is refused. */
+export function parseStaleMarks(raw: unknown, ids: readonly string[]): Parsed<{ stale: string[] }> {
+    const { state, payload: chains } = parseChainEntries(raw, ids);
+    if (chains === null) return { state, payload: null };
+    if (chains.some((chain) => chain.state === "unresolved")) return failed();
+    // A caution is the chain head's own, so it speaks only for a named id that is the head.
+    const stale = ids.filter(
+        (id, at) => chains[at]?.head_id === id && chains[at]?.caution === "outdated",
+    );
+    return { state, payload: { stale } };
 }
 
 function parseDispositionResult(raw: unknown): DispositionResult | null {
@@ -765,4 +779,34 @@ export function parseCandidatesResponse(raw: unknown): Parsed<CandidatesPayload>
         state: available(),
         payload: { kind: "page", as_of: raw.as_of, items, next },
     };
+}
+
+/** The entries of a `kernel.chain` answer, one beside each of `ids` (host wire protocol, section 7.12). */
+function parseChainEntries(
+    raw: unknown,
+    ids: readonly string[],
+): Parsed<Record<string, unknown>[]> {
+    const { state, payload } = parseKernelResponse(raw);
+    if (state.kind !== "available") return { state, payload: null };
+    const chains = payload.chains;
+    if (!Array.isArray(chains) || chains.length !== ids.length || !chains.every(isRecord)) {
+        return failed();
+    }
+    return { state, payload: chains };
+}
+
+/** The live head of the chain of each of `ids` that a `kernel.chain` answer gives one for. Each entry stands apart: one that is `absent` or `unresolved`, or whose head is not live, leaves out its own id alone. */
+export function parseChainHeads(
+    raw: unknown,
+    ids: readonly string[],
+): Parsed<{ heads: ReadonlyMap<string, string> }> {
+    const { state, payload: chains } = parseChainEntries(raw, ids);
+    if (chains === null) return { state, payload: null };
+    const heads = new Map<string, string>();
+    for (const [at, id] of ids.entries()) {
+        const chain = chains[at];
+        if (chain?.state !== "resolved" || chain.head_live !== true) continue;
+        if (typeof chain.head_id === "string") heads.set(id, chain.head_id);
+    }
+    return { state, payload: { heads } };
 }

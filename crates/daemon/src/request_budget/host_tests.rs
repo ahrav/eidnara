@@ -201,11 +201,13 @@ impl BudgetHost {
                 project_root: project,
                 harness: "daemon-test".to_owned(),
                 session: "ses".to_owned(),
+                principal: None,
                 consumer_module_id: None,
                 consumer_launch_nonce: None,
                 consumer_capabilities: Vec::new(),
                 admission_facts: None,
                 credential_fingerprints: Default::default(),
+                provider_addresses: Default::default(),
             },
         ))
         .await

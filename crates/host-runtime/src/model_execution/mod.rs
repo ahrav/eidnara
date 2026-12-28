@@ -13,6 +13,7 @@ pub mod network;
 pub mod opencode;
 pub mod pi;
 pub mod protocol;
+pub mod provider_address;
 pub mod source_claim;
 pub mod source_health;
 pub mod subprocess;
@@ -24,9 +25,10 @@ use std::time::Duration;
 
 use crate::composite::{CompositeComponent, SecondaryComponent, ShutdownError};
 use crate::handler::{
-    BindOutcome, CredentialDifference, CredentialDifferences, HealthReport, HealthStatus,
-    InitError, ManifestSnapshot, RequestCtx, RequestOutcome, ResourceDeclaration, RouteClass,
-    RouteHandle, RouteIdentity, RunnerQuestion,
+    AddressDifference, AddressDifferences, BindOutcome, CredentialDifference,
+    CredentialDifferences, HealthReport, HealthStatus, InitError, ManifestSnapshot, RequestCtx,
+    RequestOutcome, ResourceDeclaration, RouteClass, RouteDifferences, RouteHandle, RouteIdentity,
+    RunnerQuestion,
 };
 
 use aws_refresh::SourceOwner;
@@ -48,9 +50,9 @@ pub struct ModelExecutionComponent {
     /// Each route handle maps to the session key validated at bind time.
     /// The map resolves body-less `subscribe` and `delete` requests to their session scope.
     routes: Arc<Mutex<HashMap<RouteHandle, SessionKey>>>,
-    route_fingerprints: Arc<Mutex<HashMap<RouteHandle, BTreeMap<String, String>>>>,
+    route_shown: Arc<Mutex<HashMap<RouteHandle, RouteShown>>>,
     credential_verifier: Option<Arc<CredentialVerifier>>,
-    first_claims: FirstClaims,
+    first_shown: Mutex<FirstShown>,
     /// See [`Self::taking_moved_claims`].
     takes_moved_claims: bool,
     source_health: SourceHealthCell,
@@ -88,16 +90,32 @@ impl ClaimTable {
     }
 }
 
-/// The first claim that an accepted route of each harness made for each provider the host holds no credential for. It
-/// stands in the place of the host's own for as long as the host runs, so two routes with different credentials are
-/// told apart there as well.
-#[derive(Default)]
-struct FirstClaims(Mutex<HashMap<(Harness, &'static str), String>>);
+/// What an open route showed of its harness, kept for its model calls.
+#[derive(Clone, Default)]
+struct RouteShown {
+    claims: BTreeMap<String, String>,
+    /// The providers of which it states an address, and whether that is [`provider_address::NOT_MOVED`]. The host calls no
+    /// provider at another one, so it keeps none of a route.
+    stated: BTreeMap<String, bool>,
+}
 
-impl FirstClaims {
+/// What the first accepted routes of each harness showed for each provider, kept in memory for as long as the host runs.
+/// Both members stand under one lock, so of two first routes at once the one whose claim takes its place also states the
+/// address.
+#[derive(Default)]
+struct FirstShown {
+    /// The first claim for a provider that the host holds no credential for. It stands in the place of the host's own,
+    /// so two routes with different credentials are told apart there as well.
+    claims: HashMap<(Harness, &'static str), String>,
+    /// The first entry of `identity.provider_addresses` that came under the host's own claim, or under the one that
+    /// stands in its place. That claim can come ahead of it, on a route that states nothing.
+    addresses: HashMap<(Harness, &'static str), String>,
+}
+
+impl FirstShown {
     /// Whether the claim in `presented` for `provider` is the first one, which it is where none came before.
-    fn is_first(
-        &self,
+    fn is_first_claim(
+        &mut self,
         harness: Harness,
         provider: &'static str,
         presented: &BTreeMap<String, String>,
@@ -105,11 +123,43 @@ impl FirstClaims {
         let Some(claim) = presented.get(provider) else {
             return false;
         };
-        let mut first = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        let first = first
+        let first = self
+            .claims
             .entry((harness, provider))
             .or_insert_with(|| claim.clone());
         source_claim::presented_claim_matches(first, presented, provider)
+    }
+
+    /// Whether the host keeps another address than `entry`, which it keeps itself where it has none and `can_be_first`.
+    fn keeps_another_address(
+        &mut self,
+        harness: Harness,
+        provider: &'static str,
+        entry: &str,
+        can_be_first: bool,
+    ) -> bool {
+        let place = (harness, provider);
+        if can_be_first {
+            self.addresses
+                .entry(place)
+                .or_insert_with(|| entry.to_owned());
+        }
+        self.addresses.get(&place).is_some_and(|kept| kept != entry)
+    }
+
+    fn keeps_not_moved(&self, harness: Harness, provider: &'static str) -> bool {
+        self.addresses
+            .get(&(harness, provider))
+            .is_some_and(|kept| kept == provider_address::NOT_MOVED)
+    }
+
+    /// The kept addresses as [`provider_address::shown`] has them, by harness and provider.
+    fn shown_addresses(&self) -> serde_json::Value {
+        let mut shown = serde_json::json!({});
+        for ((harness, provider), entry) in &self.addresses {
+            shown[harness.as_str()][provider] = provider_address::shown(entry).into();
+        }
+        shown
     }
 }
 
@@ -186,12 +236,13 @@ impl CredentialVerifier {
         )
     }
 
+    /// The provider that a call for `provider` goes to, where the route's claim for it is the host's own.
     fn verify(
         &self,
         harness: Harness,
         provider: &str,
         presented: &BTreeMap<String, String>,
-    ) -> Result<(), &'static str> {
+    ) -> Result<&'static str, &'static str> {
         let claims = self.claims.get().ok_or("credential_snapshot_mismatch")?;
         let canonical = subprocess::canonical_provider(harness.as_str(), provider)
             .map_err(|error| error.subreason())?;
@@ -203,7 +254,7 @@ impl CredentialVerifier {
             .as_deref()
             .map_err(|reason| *reason)?;
         if self.holds(expected, presented, canonical) {
-            Ok(())
+            Ok(canonical)
         } else {
             Err("credential_snapshot_mismatch")
         }
@@ -215,9 +266,9 @@ impl ModelExecutionComponent {
         Self {
             supervisor: Arc::new(Supervisor::new(backend)),
             routes: Arc::new(Mutex::new(HashMap::new())),
-            route_fingerprints: Arc::new(Mutex::new(HashMap::new())),
+            route_shown: Arc::new(Mutex::new(HashMap::new())),
             credential_verifier: None,
-            first_claims: FirstClaims::default(),
+            first_shown: Mutex::default(),
             takes_moved_claims: false,
             source_health: SourceHealthCell::new(SourceObservation::unknown(SourceKind::None)),
             aws_owner: None,
@@ -248,7 +299,7 @@ impl ModelExecutionComponent {
         Self {
             supervisor: Arc::new(Supervisor::new(backend)),
             routes: Arc::new(Mutex::new(HashMap::new())),
-            route_fingerprints: Arc::new(Mutex::new(HashMap::new())),
+            route_shown: Arc::new(Mutex::new(HashMap::new())),
             source_health: SourceHealthCell::new(initial),
             credential_verifier: Some(Arc::new(CredentialVerifier {
                 env,
@@ -256,7 +307,7 @@ impl ModelExecutionComponent {
                 takes_moved_claims: false,
                 claims: OnceLock::new(),
             })),
-            first_claims: FirstClaims::default(),
+            first_shown: Mutex::default(),
             takes_moved_claims: false,
             aws_owner: None,
             is_keyless: false,
@@ -267,7 +318,8 @@ impl ModelExecutionComponent {
         }
     }
 
-    /// Takes `source_claim::MOVED_CLAIM` for a credential like another, and for the host's own where the host has one.
+    /// Takes `source_claim::MOVED_CLAIM` for a credential like another, and for the host's own where the host has one, and
+    /// has no word for the address of a provider that a route claims so and states no entry for.
     /// It is for a test whose harness and host both call the test's own peers. A session of a harness that calls a
     /// provider elsewhere differs from every other host, so that host calls no model for it and keeps none of its text
     /// for one.
@@ -311,6 +363,24 @@ impl ModelExecutionComponent {
 
     pub fn source_health(&self) -> SourceHealthCell {
         self.source_health.clone()
+    }
+
+    /// Whether the host calls `provider`, whose claim is its own, by what the route showed of the address: only where the
+    /// route states that its harness has not moved it and the kept entry says the same. A host of a test that takes moved
+    /// claims ([`Self::taking_moved_claims`]) calls it for the zeros without an entry as well.
+    fn verify_address(
+        &self,
+        harness: Harness,
+        provider: &'static str,
+        shown: &RouteShown,
+    ) -> Result<(), &'static str> {
+        let first = self.first_shown.lock();
+        let first = first.unwrap_or_else(PoisonError::into_inner);
+        let agrees = match shown.stated.get(provider) {
+            Some(is_not_moved) => *is_not_moved && first.keeps_not_moved(harness, provider),
+            None => self.takes_moved_claims && is_moved(&shown.claims, provider),
+        };
+        agrees.then_some(()).ok_or("provider_address_mismatch")
     }
 
     fn key_of_route(&self, route: RouteHandle) -> Option<SessionKey> {
@@ -393,10 +463,12 @@ impl CompositeComponent for ModelExecutionComponent {
     /// route claims. Where the host lacks one and another route of the harness claimed another one first, the route reads
     /// as one that differs from the host. So does one whose harness calls the provider elsewhere, whether the host has a
     /// credential or not, and that claim takes no place of a first one.
-    fn credential_differences(&self, identity: &RouteIdentity) -> Option<CredentialDifferences> {
+    ///
+    /// A route's address for a provider is compared with the kept one behind that, whatever the word for its claim is.
+    fn route_differences(&self, identity: &RouteIdentity) -> Option<RouteDifferences> {
         let harness = Harness::parse(&identity.harness)?;
         let presented = &identity.credential_fingerprints;
-        let mut differences: CredentialDifferences = match &self.credential_verifier {
+        let mut credentials: CredentialDifferences = match &self.credential_verifier {
             Some(verifier) => verifier.differences(harness, presented)?,
             None => EnvSnapshot::SUPPORTED_PROVIDERS
                 .into_iter()
@@ -404,15 +476,40 @@ impl CompositeComponent for ModelExecutionComponent {
                 .map(|provider| (provider, CredentialDifference::AbsentOnHost))
                 .collect(),
         };
-        for (provider, difference) in &mut differences {
+        let mut first = self
+            .first_shown
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        for (provider, difference) in &mut credentials {
             if *difference == CredentialDifference::AbsentOnHost
                 && ((is_moved(presented, provider) && !self.takes_moved_claims)
-                    || !self.first_claims.is_first(harness, provider, presented))
+                    || !first.is_first_claim(harness, provider, presented))
             {
                 *difference = CredentialDifference::Differs;
             }
         }
-        Some(differences)
+        let mut addresses = AddressDifferences::new();
+        for provider in EnvSnapshot::SUPPORTED_PROVIDERS {
+            let Some(entry) = identity.provider_addresses.get(provider) else {
+                if !(self.takes_moved_claims && is_moved(presented, provider)) {
+                    addresses.insert(provider, AddressDifference::AbsentOnRoute);
+                }
+                continue;
+            };
+            // Behind the loop above, `AbsentOnHost` is the word for the first claim alone.
+            let claims_as_the_host = presented.contains_key(provider)
+                && matches!(
+                    credentials.get(provider),
+                    None | Some(CredentialDifference::AbsentOnHost)
+                );
+            if first.keeps_another_address(harness, provider, entry, claims_as_the_host) {
+                addresses.insert(provider, AddressDifference::Differs);
+            }
+        }
+        Some(RouteDifferences {
+            credentials,
+            addresses,
+        })
     }
 
     fn harness_unavailable(&self, identity: &RouteIdentity) -> Option<RunnerQuestion> {
@@ -447,7 +544,13 @@ impl CompositeComponent for ModelExecutionComponent {
             harness,
             session: identity.session,
         };
-        let credential_fingerprints = identity.credential_fingerprints;
+        let entries = identity.provider_addresses.into_iter();
+        let shown = RouteShown {
+            claims: identity.credential_fingerprints,
+            stated: entries
+                .map(|(provider, entry)| (provider, entry == provider_address::NOT_MOVED))
+                .collect(),
+        };
         let mut routes = self
             .routes
             .lock()
@@ -460,10 +563,10 @@ impl CompositeComponent for ModelExecutionComponent {
             };
         }
         routes.insert(route, key);
-        self.route_fingerprints
+        self.route_shown
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .insert(route, credential_fingerprints);
+            .insert(route, shown);
         BindOutcome::Accept
     }
 
@@ -518,15 +621,17 @@ impl CompositeComponent for ModelExecutionComponent {
                     }
                 }
                 if let Some(verifier) = &self.credential_verifier {
-                    let fingerprints = self
-                        .route_fingerprints
+                    let shown = self
+                        .route_shown
                         .lock()
                         .unwrap_or_else(std::sync::PoisonError::into_inner)
                         .get(&ctx.route)
                         .cloned()
                         .unwrap_or_default();
-                    if let Err(reason) = verifier.verify(key.harness, &send.provider, &fingerprints)
-                    {
+                    let verified = verifier
+                        .verify(key.harness, &send.provider, &shown.claims)
+                        .and_then(|provider| self.verify_address(key.harness, provider, &shown));
+                    if let Err(reason) = verified {
                         return app_error(protocol::CREDENTIAL_UNAVAILABLE_CODE, reason);
                     }
                 }
@@ -589,7 +694,7 @@ impl CompositeComponent for ModelExecutionComponent {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .remove(&route);
-        self.route_fingerprints
+        self.route_shown
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .remove(&route);
@@ -639,6 +744,11 @@ impl CompositeComponent for ModelExecutionComponent {
         if let Some(shown) = &self.bedrock_endpoint {
             metrics[bedrock::BEDROCK_ENDPOINT_KEY] = shown.as_str().into();
         }
+        let first = self.first_shown.lock();
+        let first = first.unwrap_or_else(PoisonError::into_inner);
+        if !first.addresses.is_empty() {
+            metrics[provider_address::PROVIDER_ADDRESSES_KEY] = first.shown_addresses();
+        }
         HealthReport {
             status,
             detail: None,
@@ -675,7 +785,7 @@ impl CompositeComponent for ModelExecutionComponent {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clear();
-        self.route_fingerprints
+        self.route_shown
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clear();
@@ -1040,7 +1150,7 @@ mod tests {
                         Ok(_) => {
                             assert_eq!(
                                 verifier.verify(harness, provider, &claim_under(&key)),
-                                Ok(())
+                                Ok(canonical)
                             );
                             assert_eq!(
                                 verifier.verify(harness, provider, &claim_under(&other_key)),

@@ -6,9 +6,11 @@
  */
 
 import { resolveProjectRootDirectory } from "../../features/context/project-identity";
+import { earlierVersionText, newestVersions } from "../../shared/earlier-version";
 import { getErrorMessage } from "../../shared/error-message";
 import { Deadline } from "../../shared/host-client";
 import {
+    isAvailable,
     type KernelClient,
     leavesCanonicalRows,
     type MemoryState,
@@ -293,14 +295,14 @@ export async function executeEidnaraSearch(
     };
     // A search only reads. A daemon connection that another request's failure replaced during a pass leaves that pass with requests answered by two connections, or by none, and the pass is refused. The search then runs once more, on the live connection.
     const connection = client.connectionIdentity();
-    const first = await searchPass(pass);
-    if (first.status === "invalid" && client.connectionIdentity() !== connection) {
-        return withSummaries(await searchPass(pass));
+    let answer = await searchPass(pass);
+    if (answer.status === "invalid" && client.connectionIdentity() !== connection) {
+        answer = await searchPass(pass);
     }
-    return withSummaries(first);
+    return withSummaries(await withNewestVersions(pass, answer));
 }
 
-/** What one pass of a search reads with. Both passes of a search rank inside `routeDeadline`; a pass that falls back to the snapshot scan starts that scan's own budget, as a search of one pass does. */
+/** What one pass of a search reads with. Every pass of a search ranks inside `routeDeadline`; a pass that falls back to the snapshot scan starts that scan's own budget, as a search of one pass does. */
 interface SearchPass {
     client: KernelClient;
     query: string;
@@ -422,7 +424,23 @@ async function searchPass(pass: SearchPass): Promise<EidnaraSearchExecution> {
     if (memoryTruncated) {
         notes.push("Memory: the memory read was truncated; older memories were not searched.");
     }
-    const hits = searchKernelMemoryRows({ rows: memoryRows, query: snapshotQuery, limit }) ?? [];
+    // The scan keeps no more labeled rows than the ids that one request takes. A row that was unlabeled when it was read is not asked about, so a mark that lands on it meanwhile counts from the next search on.
+    const labeled = ids === null ? memoryRows.filter((row) => row.labeled) : [];
+    let stale: ReadonlySet<string> | undefined;
+    if (labeled.length > 0) {
+        const marks = await client.staleMarks({
+            objectIds: labeled.map((row) => row.object.object_id),
+            ...(toolContext.abort ? { signal: toolContext.abort } : {}),
+        });
+        if (isAvailable(marks)) stale = new Set(marks.stale);
+        else {
+            notes.push(
+                "Memory: the daemon did not say which memories are marked stale, so one that is can stand ahead of the others.",
+            );
+        }
+    }
+    const hits =
+        searchKernelMemoryRows({ rows: memoryRows, query: snapshotQuery, ids, limit, stale }) ?? [];
     const contestNote = await resolveContests({
         client,
         results: hits,
@@ -442,4 +460,61 @@ function canonicalTipNote(state: MemoryState): string | undefined {
         return "Memory: a search consumer is behind recent changes. These results are read from the canonical tip and include them.";
     }
     return `Memory: ${renderToolStateText(state)} Results are read from the canonical tip.`;
+}
+
+/**
+ * For a query of ids that names earlier versions, further passes read the newest versions in their place. A pass's `note`
+ * can reveal an omitted newest version, so the pass includes `note` only when it serves every requested replacement.
+ */
+async function withNewestVersions(
+    pass: SearchPass,
+    answer: EidnaraSearchExecution,
+): Promise<EidnaraSearchExecution> {
+    const { client, ids, limit } = pass;
+    if (ids === null || answer.status !== "complete") return answer;
+    const found = idsOf(answer.prePack);
+    const unfound = ids.filter((id) => !found.has(id));
+    const deadlineMs = pass.routeDeadline.remainingMs();
+    const signal = pass.toolContext.abort;
+    const connection = client.connectionIdentity();
+    let asked = [...(await newestVersions(client, unfound, { signal, deadlineMs }))];
+    let best = answer;
+    while (asked.length > 0 && client.connectionIdentity() === connection) {
+        const heads = new Map(asked);
+        const newestIds = [...new Set(ids.map((id) => heads.get(id) ?? id))];
+        const query = newestIds.map((id) => `id:${JSON.stringify(id)}`).join(" ");
+        // `kept` stays empty where the pass is refused.
+        let kept: typeof asked = [];
+        let isNewestShown = false;
+        const newest = await searchPass({
+            ...pass,
+            query,
+            ids: newestIds,
+            snapshotQuery: query,
+            // The pass reads every id, and `places` applies the caller's limit to the served ones.
+            limit: Math.max(limit, newestIds.length),
+            completeFrom: (results, note) => {
+                const served = idsOf(results);
+                kept = asked.filter(([, head]) => served.has(head));
+                const places = new Set(newestIds.filter((id) => served.has(id)).slice(0, limit));
+                const notes = kept
+                    .filter(([, head]) => places.has(head))
+                    .map(([id, head]) => earlierVersionText(id, head));
+                isNewestShown = notes.length > 0;
+                if (note && kept.length === asked.length) notes.push(note);
+                const shown = results.filter(({ objectId }) => places.has(objectId));
+                return pass.completeFrom(shown, notes.join("\n"));
+            },
+        });
+        if (newest.status === "complete") best = isNewestShown ? newest : answer;
+        if (kept.length === asked.length) break;
+        asked = kept;
+    }
+    if (unfound.length > 0 && signal?.aborted)
+        return { status: "invalid", text: `Error: ${renderToolStateText({ kind: "cancelled" })}` };
+    return best;
+}
+
+function idsOf(results: readonly KernelMemorySearchResult[]): ReadonlySet<string> {
+    return new Set(results.map((result) => result.objectId));
 }

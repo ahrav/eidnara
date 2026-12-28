@@ -278,6 +278,25 @@ describe("KernelClient transport mapping", () => {
         expect(transport.calls).toHaveLength(2);
     });
 
+    test("outcome_unknown on a lookup of newest versions reissues once, under the session and the project of the client", async () => {
+        const chains = [{ state: "resolved", head_id: "mem_b", head_live: true }];
+        const transport = new FakeTransport().queue(
+            new HostCallError("outcome_unknown", "deadline", "request_deadline"),
+            { state: { kind: "available" }, chains },
+        );
+        const result = await client(transport).chainHeads({ objectIds: ["mem_a"] });
+        expect(isAvailable(result) && [...result.heads]).toEqual([["mem_a", "mem_b"]]);
+        const sent = {
+            method: "kernel.chain",
+            session_id: SESSION,
+            project_root: PROJECT,
+            ids: ["mem_a"],
+        };
+        expect(transport.calls.map(({ body }) => body)).toEqual([sent, sent]);
+        // The 2 s that `staleMarks` waits at most are its own: a door's answer rests on this one.
+        expect(transport.calls[0]?.timeoutMs).toBeGreaterThan(2_000);
+    });
+
     test("a second outcome_unknown on the same read is daemon_absent", async () => {
         const transport = new FakeTransport().queue(
             new HostCallError("outcome_unknown", "deadline"),
@@ -617,6 +636,35 @@ describe("KernelClient transport mapping", () => {
         expect(commits[0]?.tokens).toEqual([{ object_id: "mem_a", known_as_of: 5 }]);
         expect(commits[1]?.tokens).toEqual([{ object_id: "mem_a", known_as_of: 2 }]);
         expect(kernel.tokens.get(PROJECT, "mem_a")).toEqual({ object_id: "mem_a", known_as_of: 3 });
+    });
+
+    test("a row carries the mark of one principal's record as the caller gave it, and none where it gave none", async () => {
+        const reply = commitReply(3, false, "mem_a");
+        const transport = new FakeTransport().queue(readReply(2, "mem_a"), reply, reply, reply);
+        const kernel = client(transport);
+        await kernel.read({ surface: "auto_inject" });
+        const marked: DecisionSpecInput = { ...spec, principal_only: true };
+        await kernel.create(marked, intent);
+        await kernel.revise("mem_a", marked, intent);
+        await kernel.create(spec, intent);
+        const sent = transport.bodies("kernel.commit").map((body) => body.operations);
+        expect(sent).toMatchObject([[{ spec: marked }], [{ spec: marked }], [{ spec }]]);
+        expect(JSON.stringify(sent[2])).not.toContain("principal_only");
+    });
+
+    test("a read whose row says that it is hidden or secret gives no token of any of its rows", async () => {
+        const hidden = { ...row("mem_b", 5), visibility: "hidden", labeled: false };
+        const { object, ...rest } = row("mem_b", 5);
+        const secret = { ...rest, object: { ...object, sensitivity: "secret" } };
+        for (const contradictory of [undefined, hidden, secret]) {
+            const reply = readReply(5, "mem_a");
+            if (contradictory) reply.rows.push(contradictory);
+            const kernel = client(new FakeTransport().queue(reply));
+            const { state } = await kernel.read({ surface: "explicit_search" });
+            expect(state.kind).toBe(contradictory ? "invalid" : "available");
+            const token = kernel.tokens.get(PROJECT, "mem_a");
+            expect(token?.known_as_of).toBe(contradictory ? undefined : 5);
+        }
     });
 
     test("a connection identity refusal after a reissued write stays outcome_unknown", async () => {
@@ -1192,9 +1240,19 @@ describe("KernelClient mutations", () => {
     });
 
     test("a truncated one-object refresh with no row is an internal error, not a retraction", async () => {
+        // The words for that state send the reader to the plugin's log.
+        const lines: unknown[] = [];
+        const warn = spyOn(logger.sessionLog, "warn").mockImplementation((_session, line) => {
+            lines.push(line);
+        });
         const transport = new FakeTransport().queue({ ...readReply(3), truncated: true });
-        const result = await client(transport).archive("o1", intent);
+        const result = await client(transport)
+            .archive("o1", intent)
+            .finally(() => warn.mockRestore());
         expect(result.state).toEqual({ kind: "invalid", reason: "internal" });
+        expect(lines).toEqual([
+            "memory kernel.read failed as invalid:internal: one object alone did not fit an answer",
+        ]);
         expect(transport.bodies("kernel.read")).toHaveLength(1);
         expect(transport.bodies("kernel.commit")).toHaveLength(0);
     });

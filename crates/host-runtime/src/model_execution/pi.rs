@@ -309,6 +309,11 @@ async fn run_pi_with_provider_fallback(
     events: EventSink,
     cancel: CancellationToken,
 ) -> BackendTerminal {
+    // This timeout is added to a clock ahead of `subprocess::run`, which refuses it past the same cap.
+    if run.limits.run_timeout > crate::config::MAX_CONFIG_DURATION {
+        let refused = std::io::ErrorKind::InvalidInput.into();
+        return subprocess::spawn_failure(Harness::Pi, &refused);
+    }
     let named = format!("{}/{}", request.provider, request.model);
     if let Some(taken) = run.refused_models.taken_for(&named) {
         return BackendTerminal::Failed(refused_model_error(&named, &taken));
@@ -934,7 +939,60 @@ fn parse_pi_transcript(stdout: &[u8]) -> Result<(Vec<BackendEvent>, BackendTermi
     provisional.ok_or_else(|| "output ended without a terminal event".to_owned())
 }
 
-/// Whether Pi's error text says the provider completed the response under a stop Pi maps to no answer, which the same request meets again. Pi writes four such texts. `The model refused to complete the request` is an Anthropic refusal that gives no explanation; one that gives an explanation carries it as the error text and keeps the plain error message. `Provider stopped with: <reason>` names the stop a provider gave a completed response, such as `content_filtered`, `guardrail_intervened`, or `sensitive`; the reason `error` is Pi's text for a server failure, which a second request can pass. `Provider finish_reason: content_filter` is the one finish reason of that family that is a content stop; Pi writes the same prefix for `network_error` and for reasons it has no name for. A Pi from before that naming reports every such stop of a completed response as `An unknown error occurred`.
+/// The providers' own words for a stop by their content filter, as Pi keeps them: Bedrock's, Anthropic's, OpenAI's and
+/// Google's. A stop by another word, or by none, can pass at a second try.
+fn is_content_filters_word(word: &str) -> bool {
+    matches!(
+        word,
+        "content_filtered"
+            | "guardrail_intervened"
+            | "refusal"
+            | "sensitive"
+            | "content_filter"
+            | "SAFETY"
+            | "PROHIBITED_CONTENT"
+            | "BLOCKLIST"
+            | "SPII"
+            | "MODEL_ARMOR"
+            | "RECITATION"
+            | "JAILBREAK"
+            | "IMAGE_SAFETY"
+            | "IMAGE_PROHIBITED_CONTENT"
+            | "IMAGE_RECITATION"
+    )
+}
+
+/// Whether the provider's content filter ended an answer that Pi has as an error. The stop's word stands under
+/// `rawStopReason`, behind `incomplete.` or ahead of a word of the provider behind a router, or in Pi's error text.
+/// Where the connection was lost, that is the cause, whatever word stood before it.
+fn names_content_filter(provider_text: &str, raw_stop_reason: Option<&str>) -> bool {
+    let text = provider_text.trim();
+    let raw = raw_stop_reason.map(|word| {
+        let word = word.strip_prefix("incomplete.").unwrap_or(word);
+        word.split_once('.').map_or(word, |(first, _)| first)
+    });
+    let told = [
+        "Provider stopped with: ",
+        "Provider finish_reason: ",
+        "Response incomplete: ",
+        "Google prompt blocked: ",
+    ]
+    .into_iter()
+    .find_map(|opening| text.strip_prefix(opening))
+    // Google's explanation can follow its word.
+    .and_then(|rest| {
+        rest.split(|sign: char| !sign.is_ascii_alphanumeric() && sign != '_')
+            .next()
+    });
+    !subprocess::names_lost_connection(text)
+        && (text == "The model refused to complete the request"
+            || [raw, told]
+                .into_iter()
+                .flatten()
+                .any(is_content_filters_word))
+}
+
+/// Whether Pi's error text says the provider completed the response under a stop Pi maps to no answer, which the same request meets again. Pi writes four such texts. `The model refused to complete the request` is an Anthropic refusal that gives no explanation; one that gives an explanation carries it as the error text, and [`names_content_filter`] knows it by its `rawStopReason`. `Provider stopped with: <reason>` names the stop a provider gave a completed response, such as `content_filtered`, `guardrail_intervened`, or `sensitive`; the reason `error` is Pi's text for a server failure, which a second request can pass. `Provider finish_reason: content_filter` is the one finish reason of that family that is a content stop; Pi writes the same prefix for `network_error` and for reasons it has no name for. A Pi from before that naming reports every such stop of a completed response as `An unknown error occurred`.
 fn names_provider_stop(provider_text: &str) -> bool {
     let text = provider_text.trim();
     text == "An unknown error occurred"
@@ -1010,14 +1068,23 @@ fn assistant_message_terminal(
                 .get("errorMessage")
                 .and_then(serde_json::Value::as_str)
                 .unwrap_or_default();
+            let raw_stop_reason = message
+                .get("rawStopReason")
+                .and_then(serde_json::Value::as_str);
+            let is_filtered = names_content_filter(provider_text, raw_stop_reason);
             // A provider stop takes a fixed message of its own, whatever its text names.
-            if reason == "error" && names_provider_stop(provider_text) {
+            if reason == "error" && (is_filtered || names_provider_stop(provider_text)) {
+                let message = if is_filtered {
+                    backend::PI_CONTENT_FILTER_MESSAGE
+                } else {
+                    backend::PI_PROVIDER_STOP_MESSAGE
+                };
                 return Ok(Some((
                     Vec::new(),
                     BackendTerminal::Failed(BackendError {
                         class: ErrorClass::Permanent,
                         retry_after_secs: None,
-                        message: backend::PI_PROVIDER_STOP_MESSAGE.to_owned(),
+                        message: message.to_owned(),
                         provider_code: None,
                     }),
                 )));
@@ -1413,21 +1480,75 @@ mod tests {
             assert!(events.is_empty());
             error
         };
-        for stopped in [
-            "Provider stopped with: content_filtered",
-            "Provider stopped with: guardrail_intervened",
-            "Provider finish_reason: content_filter",
-            "An unknown error occurred",
-            "The model refused to complete the request",
+        for (stopped, by_a_filter) in [
+            ("Provider stopped with: content_filtered", true),
+            ("Provider stopped with: guardrail_intervened", true),
+            ("Provider stopped with: sensitive", true),
+            ("Provider stopped with: IMAGE_PROHIBITED_CONTENT", true),
+            ("Provider finish_reason: content_filter", true),
+            ("Response incomplete: content_filter", true),
+            ("The model refused to complete the request", true),
+            ("Google prompt blocked: SAFETY", true),
+            ("Google prompt blocked: BLOCKLIST. No credential.", true),
+            // A second try can pass each of these.
+            ("Provider stopped with: malformed_model_output", false),
+            ("Provider stopped with: OTHER", false),
+            ("Provider stopped with: IMAGE_OTHER", false),
+            ("An unknown error occurred", false),
         ] {
             let error = terminal(stopped);
             assert_eq!(error.class, ErrorClass::Permanent, "{stopped}");
             assert!(backend::is_provider_stop(&error.message), "{stopped}");
+            assert_eq!(
+                backend::is_content_filter(&error.message),
+                by_a_filter,
+                "{stopped}"
+            );
             assert!(backend::is_provider_answer(&error.message), "{stopped}");
             assert!(!backend::is_provider_reported_failure(&error.message));
         }
+        // Claude's own explanation is Pi's error text, and can name what another class of failure is known by.
+        let explained = |raw: &str, text: &str| {
+            let message = serde_json::json!({
+                "role": "assistant",
+                "stopReason": "error",
+                "rawStopReason": raw,
+                "errorMessage": text,
+                "content": [],
+            });
+            match assistant_message_terminal(&message, 1).expect("a known stop reason") {
+                Some((_, BackendTerminal::Failed(error))) => error,
+                other => panic!("expected a failed terminal, got {other:?}"),
+            }
+        };
+        let text = "This request asks for a credential.";
+        for raw in [
+            "refusal",
+            "incomplete.content_filter",
+            "content_filter.refusal",
+            "RECITATION",
+        ] {
+            let error = explained(raw, text);
+            assert!(backend::is_content_filter(&error.message), "{raw}");
+            assert_eq!(error.class, ErrorClass::Permanent, "{raw}");
+            // The stop's word came, and then the connection broke off.
+            let lost = explained(raw, "Anthropic stream ended before message_stop");
+            assert_eq!(
+                lost.message, "pi connection to the provider failed or broke off",
+                "{raw}"
+            );
+        }
+        for raw in ["other", "incomplete.other", "failed", "content_filters"] {
+            assert_eq!(
+                explained(raw, text).class,
+                ErrorClass::AuthRequired,
+                "{raw}"
+            );
+        }
         // Pi writes the same prefixes for a failure a second request can pass, and other texts only resemble the fixed ones.
         for other in [
+            "Google prompt blocked: OTHER",
+            "Google prompt blocked: unknown reason",
             "model not found: prov/typo",
             "429 rate limit exceeded",
             "Provider finish_reason: some_new_reason",

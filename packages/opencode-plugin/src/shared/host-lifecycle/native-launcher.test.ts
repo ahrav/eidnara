@@ -33,6 +33,12 @@ function scriptBinary(dir: string, body: string): string {
     return file;
 }
 
+/** The line of a script that waits until the command `until` is true and asks each `pause` seconds. It gives up by
+ * itself behind 1,800 turns, so that no script runs on where its test has failed or was stopped. */
+function shellWait(until: string, pause = 0.05): string {
+    return `n=0; until ${until}; do n=$((n + 1)); [ $n -lt 1800 ] || exit 1; sleep ${pause}; done`;
+}
+
 function probeResultJson(ok: boolean): string {
     // The fixture omits `readiness` because the native binary's result does not include it.
     return JSON.stringify({
@@ -284,13 +290,109 @@ describe("native launcher output handling (U3 scenario 17)", () => {
         expect(performance.now() - started).toBeGreaterThan(1_450);
     }, 10_000);
 
+    test("a start has a session of its own, and what stops with its caller has none", async () => {
+        // The sixth field of its line in /proc, behind a name that holds no blank.
+        const binary = scriptBinary(
+            dir,
+            `cut -d' ' -f1,6 /proc/$$/stat > ${path.join(dir, "session")}-$1; exit 3`,
+        );
+        for (const command of ["start", "stop", "restart", "probe"] as const) {
+            const late = command === "start" ? { killAfterMs: 10_000 } : {};
+            await expect(
+                runNativeLifecycle(
+                    { kind: "test-binary", path: binary },
+                    { command, dataRoot: dir, deadlineMs: 10_000, ...late },
+                ),
+            ).rejects.toMatchObject({ code: "malformed_output" });
+            const [pid, session] = readFileSync(path.join(dir, `session-${command}`), "utf8")
+                .trim()
+                .split(" ");
+            expect([command, session === pid]).toEqual([command, command === "start"]);
+        }
+    }, 60_000);
+
+    // `script` holds the other end of a terminal, which goes with it.
+    test.skipIf(Bun.which("script") === null)(
+        "a late start goes on when the terminal of its harness is closed",
+        async () => {
+            const at = (name: string) => path.join(dir, `hangup-${name}`);
+            const start = scriptBinary(
+                dir,
+                `trap '' USR1\ntouch ${at("copies")}\n${shellWait(`[ -e ${at("closed")} ]`)}\nsleep 0.2\ntouch ${at("copied")}`,
+            );
+            // It stands beside the start in the terminal, and shows that the end of that was heard there.
+            const beside = scriptBinary(
+                dir,
+                `trap 'touch ${at("heard")}; exit' HUP\ntouch ${at("listens")}\n${shellWait("false")}`,
+            );
+            const harness = path.join(dir, "hangup-harness.ts");
+            writeFileSync(
+                harness,
+                `import { spawn } from "node:child_process";
+            import { writeFileSync } from "node:fs";
+            import { runNativeLifecycle } from ${JSON.stringify(path.join(import.meta.dir, "native-launcher.ts"))};
+            spawn(${JSON.stringify(beside)}, { stdio: "ignore" });
+            const options = { command: "start", dataRoot: ${JSON.stringify(dir)}, deadlineMs: 1_000, killAfterMs: 60_000 } as const;
+            await runNativeLifecycle({ kind: "test-binary", path: ${JSON.stringify(start)} }, options).catch(() => undefined);
+            writeFileSync(${JSON.stringify(at("answered"))}, "");
+            setTimeout(() => undefined, 90_000);`,
+            );
+            const until = async (...names: string[]) => {
+                const end = performance.now() + 30_000;
+                while (!names.every((name) => existsSync(at(name)))) {
+                    if (performance.now() > end) throw new Error(`no ${names.join(", ")}`);
+                    await Bun.sleep(20);
+                }
+            };
+            const terminal = Bun.spawn(
+                ["script", "-qfc", `'${process.execPath}' '${harness}'`, "/dev/null"],
+                { stdin: "ignore", stdout: "ignore", stderr: "ignore" },
+            );
+            try {
+                await until("copies", "listens", "answered");
+                terminal.kill("SIGKILL");
+                await terminal.exited;
+                await until("heard");
+            } finally {
+                terminal.kill("SIGKILL");
+                // Behind a wait that failed as well, or the start would stand until it gives up.
+                writeFileSync(at("closed"), "");
+            }
+            await until("copied");
+        },
+        90_000,
+    );
+
+    test("a time for a late child is a start's alone and no less than its deadline, or no child is spawned", async () => {
+        const sentinel = path.join(dir, "late-budget-ran");
+        const target = {
+            kind: "test-binary",
+            path: scriptBinary(dir, `touch ${sentinel}`),
+        } as const;
+        const asked = [
+            ...(["stop", "restart", "probe"] as const).map((command) => ({ command, late: 2_000 })),
+            ...[Number.NaN, Number.POSITIVE_INFINITY, 2 ** 31, 999, -1].map((late) => ({
+                command: "start" as const,
+                late,
+            })),
+        ];
+        for (const { command, late } of asked) {
+            const options = { command, dataRoot: dir, deadlineMs: 1_000, killAfterMs: late };
+            await expect(runNativeLifecycle(target, options)).rejects.toMatchObject({
+                code: "usage_error",
+            });
+        }
+        await Bun.sleep(300);
+        expect(existsSync(sentinel)).toBe(false);
+    }, 10_000);
+
     test("a start hears a moment ahead of the deadline that it is answered for, and can still say that its daemon stands", async () => {
         const start = (onTold: string) => {
             const marker = path.join(dir, "told-ahead");
             rmSync(marker, { force: true });
             const binary = scriptBinary(
                 dir,
-                `${onTold}\ntouch ${marker}\nwhile :; do sleep 0.01; done`,
+                `${onTold}\ntouch ${marker}\n${shellWait("false", 0.01)}`,
             );
             const answered = runNativeLifecycle(
                 { kind: "test-binary", path: binary },

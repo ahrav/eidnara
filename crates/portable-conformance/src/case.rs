@@ -23,8 +23,8 @@ use portable_contract::{
     BindRequest, CONTRACT_VERSION_2, Candidate, CorrectForm, Coverage, EndRequest, FindRequest,
     Freshness, Gap, HOST_RECORDS_SOURCE, Label, MAX_LINEAGE_BYTES, MAX_SOURCE_KIND_BYTES,
     MAX_TEXT_FIELD_BYTES, MemoryContent, Operation, PutForm, REJECTED_APPROACH, ReachRequest,
-    ReachSource, ReadRequest, Refusal, RetireForm, SourceReport, WriteForm, WriteRequest,
-    decode_request, expired, query_terms,
+    ReachSource, ReadRequest, Refusal, Retention, RetireForm, SourceReport, WriteForm,
+    WriteRequest, decode_request, expired, query_terms,
 };
 use serde::de::{DeserializeOwned, Error as _, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
@@ -51,6 +51,17 @@ pub(crate) const MEMORY_SOURCE: &str = "memory";
 /// Whether version 2 of the contract names the source. Every other name there is an alias of the host's.
 pub(crate) fn of_contract(source: &str) -> bool {
     source == MEMORY_SOURCE || source == HOST_RECORDS_SOURCE
+}
+
+/// Whether a capability of the source may name the class, or none, on a binding of a version, which is version 2 where
+/// `of_version_2`: that version alone defines a class, `transient` for `host_records` and `durable` for `memory`.
+pub(crate) fn may_name(source: &str, class: Option<Retention>, of_version_2: bool) -> bool {
+    let own = if source == HOST_RECORDS_SOURCE {
+        Retention::Transient
+    } else {
+        Retention::Durable
+    };
+    class.is_none_or(|class| of_version_2 && class == own)
 }
 
 /// The word of Bind's `operations` that allows a binding of version 2 its `reach`.
@@ -290,6 +301,14 @@ pub enum BindExpect {
     Bound {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         version: Option<u32>,
+        /// The class that each capability of these sources names, by the source, or `null` where it names none. The
+        /// answer lists each source. A capability names a class under version 2 alone, which the case then decides.
+        #[serde(
+            default,
+            skip_serializing_if = "BTreeMap::is_empty",
+            deserialize_with = "closed"
+        )]
+        retention: BTreeMap<String, Option<Retention>>,
     },
     /// A refusal with this word; with `unsupported_version`, the answer also lists served versions that share
     /// none with the request's.
@@ -782,6 +801,8 @@ struct Declared {
     gateways: HashMap<String, bool>,
     /// What the binding each gateway holds allows.
     bound: HashMap<String, Grant>,
+    /// The class that the Binds of version 2 so far expect of a source, or that it names none.
+    classes: HashMap<String, Option<Retention>>,
     /// Whether each directory a workspace names resolves.
     directories: HashMap<String, bool>,
     finds: HashMap<String, bool>,
@@ -2297,7 +2318,11 @@ impl BindCall {
             }
             _ => {}
         }
-        if let BindExpect::Bound { version } = self.expect {
+        if let BindExpect::Bound {
+            version,
+            ref retention,
+        } = self.expect
+        {
             if version.is_some_and(|version| !self.versions.contains(&version)) {
                 return Err("a binding's version is one of the request's".into());
             }
@@ -2310,6 +2335,27 @@ impl BindCall {
             let open = decided.is_none() && left.contains(&CONTRACT_VERSION_2);
             if open && !self.sources.iter().all(|source| of_contract(source)) {
                 return Err("a Bind that offers version 2 beside another and lists more than `memory` and `host_records` states its version, or the case shows it".into());
+            }
+            let of_version_2 = decided == Some(CONTRACT_VERSION_2);
+            let lists = |source| source_name(source) && (!of_version_2 || of_contract(source));
+            if let Some(source) = retention.keys().find(|source| !lists(source)) {
+                return Err(format!(
+                    "{source:?} is no source that a capability of the binding lists"
+                ));
+            }
+            for (source, class) in retention {
+                if !may_name(source, *class, of_version_2) {
+                    return Err(format!(
+                        "{source:?} never names the retention class {class:?} there: `memory` is durable and `host_records` transient, under version 2 alone, which the Bind states or the case shows"
+                    ));
+                }
+                if of_version_2
+                    && *(declared.classes.entry(source.clone())).or_insert(*class) != *class
+                {
+                    return Err(format!(
+                        "a build names one retention class of {source:?} at every Bind of version 2"
+                    ));
+                }
             }
             let grant = Grant {
                 may_be_version_2: open,
@@ -2337,6 +2383,7 @@ impl BindCall {
         let needed = match self.expect {
             BindExpect::Bound {
                 version: Some(version),
+                ..
             } => {
                 let above = self.versions.iter().filter(|offered| **offered > version);
                 declared.unserved_versions.extend(above);
@@ -2347,7 +2394,9 @@ impl BindCall {
                 return;
             }
             BindExpect::Refused(Refusal::MalformedRequest | Refusal::AlreadyBound) => return,
-            BindExpect::Bound { version: None } | BindExpect::Refused(_) => self.versions.clone(),
+            BindExpect::Bound { version: None, .. } | BindExpect::Refused(_) => {
+                self.versions.clone()
+            }
         };
         // A Bind that offers none is malformed, and `check` refuses it.
         if !needed.is_empty() {

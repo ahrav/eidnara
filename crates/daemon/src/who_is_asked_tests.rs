@@ -342,7 +342,7 @@ impl Desk {
             std::fs::create_dir(dir.path().join(".eidnara")).unwrap();
         }
 
-        let named = home.to_str().unwrap().to_owned();
+        let named = home.clone().into_os_string();
         let base = move || (Some(named.clone()), None);
         let core = Arc::get_mut(&mut handler.core).expect("the handler is not shared yet");
         core.fixed_config = None;
@@ -450,6 +450,13 @@ impl Desk {
         rig.drain().await;
         let mut asked = self.sent(&[Caller::FirstLook, Caller::MemoryReview]);
 
+        // The sorting is asked for where the memories do not fit a session's block, and these are few.
+        {
+            let mut bindings = rig.handler.bindings.lock().unwrap();
+            for route in bindings.by_route.values_mut() {
+                route.binding.config.memory_budget_tokens = 1.0;
+            }
+        }
         self.say("late", "Write the changelog in the past tense.")
             .await;
         asked.extend(self.handed_out().await);

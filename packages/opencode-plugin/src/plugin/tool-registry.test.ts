@@ -96,8 +96,6 @@ describe("createToolRegistry — registered tool set", () => {
                 "objectId",
                 "objectIds",
                 "reason",
-                "after",
-                "limit",
             ],
         };
 
@@ -111,6 +109,91 @@ describe("createToolRegistry — registered tool set", () => {
             expect(jsonSchema.properties).not.toHaveProperty("reduced");
             expect(jsonSchema.properties).not.toHaveProperty("summary");
         }
+    });
+});
+
+describe("createToolRegistry — memory off", () => {
+    it("both tools name each file that the loaded configuration names, and none where it names none", async () => {
+        const user = { tier: "user", shownPath: "/home/u/eidnara.jsonc" } as const;
+        const project = { tier: "project", shownPath: "/repo/.eidnara/eidnara.jsonc" } as const;
+        const own = ` in your own file ${user.shownPath}`;
+        const repo = ` in the project's file ${project.shownPath}`;
+        const memory = { enabled: false } as EidnaraPluginConfig["memory"];
+        const context = { sessionID: "ses-off", directory: "/repo", callID: "call-off" } as never;
+        for (const [memoryOffSources, cause] of [
+            [[user], own],
+            [[project], repo],
+            [[user, project], `${own} and${repo}`],
+            [undefined, ""],
+        ] as const) {
+            const registry = buildRegistry({ memory, memoryOffSources });
+            for (const answer of [
+                await registry.eidnara_search?.execute({ query: "clippy" }, context),
+                await registry.eidnara_memory?.execute(
+                    { action: "get", objectIds: ["mem_a"] },
+                    context,
+                ),
+            ]) {
+                expect(answer).toStartWith(
+                    `Error: Memory is disabled by configuration (memory.enabled = false${cause}). The plugin read this when it was loaded.`,
+                );
+            }
+        }
+    });
+});
+
+describe("createToolRegistry — eidnara_memory's candidates", () => {
+    /** What a provider gets of the tool: its description, and each parameter by its name. */
+    const surface = (config: Partial<EidnaraPluginConfig>) => {
+        const tools = buildRegistry(config);
+        const description = tools.eidnara_memory?.description;
+        const properties = providerParameters(tools.eidnara_memory as ToolDefinition);
+        return { text: JSON.stringify([description, properties]), description, properties };
+    };
+
+    it("stand in the description and the schema where the loaded configuration turns on their switch or the reviewer, and nowhere else", () => {
+        for (const config of [
+            {},
+            { contradiction_candidates: { enabled: false }, memory_reviewer: { enabled: false } },
+        ]) {
+            const { text, properties } = surface(config as Partial<EidnaraPluginConfig>);
+            expect(text).not.toContain("candidates");
+            expect(properties).not.toHaveProperty("after");
+            expect(properties).not.toHaveProperty("limit");
+        }
+        const on = surface({ contradiction_candidates: { enabled: true } });
+        // An enabled reviewer turns them on in the daemon, whatever their own key says.
+        const reviewed = {
+            contradiction_candidates: { enabled: false },
+            memory_reviewer: { enabled: true },
+        } as Partial<EidnaraPluginConfig>;
+        expect(surface(reviewed)).toEqual(on);
+        const withoutMemory = {
+            contradiction_candidates: { enabled: true },
+            memory: { enabled: false },
+        } as Partial<EidnaraPluginConfig>;
+        expect(surface(withoutMemory)).toEqual(on);
+        // The words that the golden held while every session had the action.
+        expect(on.description).toBe(
+            `${surface({}).description}\n\ncandidates: objectId, with optional after (a prior page's next) and limit (1 to 64). A read listing published sources whose text overlaps the memory lexically, each with the dispute form that would confirm it. An overlap is not a judgment. A page may hold fewer rows than its limit while next is set; keep paging with next until it is null. This tool does not file disputes here, so report a candidate and its form to the user.`,
+        );
+        expect(on.properties).toMatchObject({
+            objectId: { description: "Object id for revise/archive/candidates" },
+            action: {
+                description: "create, get, revise, archive, merge, or candidates",
+                enum: ["create", "get", "revise", "archive", "merge", "candidates"],
+            },
+        });
+        expect(on.properties.after).toEqual({
+            description: "The next cursor of a prior candidates page",
+            anyOf: [{ type: "string" }, { type: "null" }],
+        });
+        expect(on.properties.limit).toEqual({
+            description: "candidates page size, 1 to 64",
+            type: "integer",
+            minimum: 1,
+            maximum: 64,
+        });
     });
 });
 
@@ -235,6 +318,9 @@ function providerParameters(definition: ToolDefinition): Record<string, unknown>
     );
 }
 
+const readGuidanceAsset = (asset: string) =>
+    readFileSync(join(import.meta.dir, "../../../../crates/daemon/assets", asset), "utf8");
+
 describe("A1 prompt-surface golden", () => {
     it("matches current daemon guidance assets and their hash baselines", () => {
         const document = readA1GoldenDocument();
@@ -245,10 +331,7 @@ describe("A1 prompt-surface golden", () => {
         expect(Object.keys(guidance)).toEqual(expectedVariants);
         expect(Object.keys(baselines)).toEqual(expectedVariants);
         for (const [variant, asset] of DAEMON_GUIDANCE_ASSETS) {
-            const source = readFileSync(
-                join(import.meta.dir, "../../../../crates/daemon/assets", asset),
-                "utf8",
-            );
+            const source = readGuidanceAsset(asset);
             expect(
                 source.endsWith("\n") && !source.endsWith("\n\n"),
                 `${asset} must end with exactly one source newline`,
@@ -287,10 +370,7 @@ describe("A1 prompt-surface golden", () => {
         expect(searchSources).toEqual(["memory", "session"]);
 
         for (const [, asset] of DAEMON_GUIDANCE_ASSETS) {
-            const guidance = readFileSync(
-                join(import.meta.dir, "../../../../crates/daemon/assets", asset),
-                "utf8",
-            );
+            const guidance = readGuidanceAsset(asset);
             expect(guidance).toContain(`\`${objectIdShape}\``);
             expect(guidance).toContain("`objectId`/`objectIds`");
             expect(guidance).toMatch(/No other ID form exists\./);
@@ -311,6 +391,38 @@ describe("A1 prompt-surface golden", () => {
             expect(sourceScopeLine).toMatch(/notes or (summarized history|summaries)/);
             expect(guidance).not.toContain("ctx_expand");
             expect(guidance).toContain("`<session-history>`");
+        }
+    });
+});
+
+describe("createToolRegistry — what serves a memory that the tool wrote", () => {
+    it("the_description_and_every_guidance_file_say_what_a_tool_write_is_served_for", () => {
+        expect(buildRegistry({}).eidnara_memory.description.split("\n\n").at(-1)).toBe(
+            "A memory written here is stored for eidnara_search, as labeled model inference. It has no line of its own in <project-memory>: the user's own statement of a rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on. Tell the user so when they ask you to remember a rule. Agent calls to approve/enforce are rejected.",
+        );
+        for (const [, asset] of DAEMON_GUIDANCE_ASSETS) {
+            const guidance = readGuidanceAsset(asset);
+            expect(guidance.split("\n"), asset).toContain(
+                "Use `eidnara_memory` for durable project knowledge: create what future sessions must be able to find, and revise/archive/merge stale or duplicate memories of your own. Memories you create persist across sessions and are found with `eidnara_search`; each has no line of its own in `<project-memory>`, and the block of a new session holds what the user stated.",
+            );
+            expect(guidance, asset).not.toContain("every new session starts with them");
+        }
+    });
+
+    it("the light preset and a configured description keep their own text", () => {
+        const described = (prompt_surface: object) =>
+            buildRegistry({ prompt_surface } as Partial<EidnaraPluginConfig>).eidnara_memory
+                .description;
+        expect(described({ default: "light" })).toBe(
+            "For eidnara_memory users, create one durable project claim with category and content; revise, archive, or merge claims by opaque object id, or get up to twenty object ids. No token is passed; revise and merge return the survivor's id. list remains memory_classifier-only, so primary agents must NEVER assume bulk-list access.",
+        );
+        for (const preset of ["full", "light"]) {
+            expect(
+                described({
+                    default: preset,
+                    tool_descriptions: { eidnara_memory: "Our own memory tool" },
+                }),
+            ).toBe("Our own memory tool");
         }
     });
 });

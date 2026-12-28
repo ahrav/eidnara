@@ -211,12 +211,13 @@ selected field needs historical bytes at the fixed sequence S or an approved
 snapshot mechanism; without one, export aborts rather than reading current
 bytes.
 
-An `erase_decision` overwrites a decision summary and rationale, which are text
-inputs, with no source revision change. Their bytes at a fixed sequence stand in
+An `erase_decision` or an `erase_project` overwrites a decision summary and
+rationale, which are text inputs, with no source revision change. Their bytes at a fixed sequence stand in
 the artifact that the source descriptor cites, and export reads those and not the
 decision row. The change retires the revision descriptors, and the erase answers
 `pending` until each projection was built from a later snapshot (wire document
-7.16; `crates/daemon/tests/workspace_lifecycle/projection.rs`). The name-only
+7.16 and 7.17; `crates/daemon/tests/workspace_lifecycle/projection.rs` and
+`crates/daemon/tests/workspace_lifecycle/delete.rs`). The name-only
 control covers domain names alone.
 
 ## CC8. Both-harness capability dispositions

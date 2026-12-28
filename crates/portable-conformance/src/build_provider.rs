@@ -11,11 +11,12 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use portable_contract::{
-    Answer, BindAnswer, BindBody, BindRequest, CLIENT_GRACE_MS, Coverage, DEADLINE_MS, EndAnswer,
-    EndBody, EndOutcome, EndRequest, FindAnswer, FindBody, FindRequest, HOST_RECORDS_SOURCE,
-    MAX_LINE_BYTES, Operation, ReachAnswer, ReachBody, ReachOutcome, ReachRequest, ReachSource,
-    ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Request, SourceReport, WriteAnswer,
-    WriteRequest, decode_answer, query_terms,
+    Answer, BindAnswer, BindBody, BindRequest, CLIENT_GRACE_MS, CONTRACT_VERSION,
+    CONTRACT_VERSION_2, Coverage, DEADLINE_MS, EndAnswer, EndBody, EndOutcome, EndRequest,
+    FindAnswer, FindBody, FindRequest, HOST_RECORDS_SOURCE, MAX_LINE_BYTES, Operation, ReachAnswer,
+    ReachBody, ReachOutcome, ReachRequest, ReachSource, ReadAnswer, ReadBody, ReadOutcome,
+    ReadRequest, Refusal, Request, SourceReport, WriteAnswer, WriteRequest, decode_answer,
+    query_terms,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -103,6 +104,10 @@ pub struct Launch {
 /// again. A daemon that `start`
 /// reports `already_running` at the provider's first start fails that start and stays running. [`Launch`] lists the
 /// calls that a launcher gets.
+///
+/// Behind a gateway that ended with its daemon the provider answers in its place, but for a Bind, which starts a new
+/// gateway once the end of the old one is seen, and for a well-formed `end`, whose call fails. A line that the contract's
+/// decoder refuses is `malformed_request`, with no `request_id` where the decoder yields none.
 ///
 /// One provider serves one run. [`BuildProvider::stop`] ends the daemon it started, and so does its drop, also while
 /// a panic unwinds; the data root stays, for its caller to remove, best behind the drop. A provider whose data root is
@@ -353,7 +358,7 @@ impl BuildProvider {
 
     /// The real path of `data_root` where the product takes it and no run has used it, and the lock that keeps a second
     /// provider off it, so that a failed start stops no daemon of another's.
-    fn leased(data_root: &Path) -> Result<(PathBuf, std::fs::File), ProviderError> {
+    fn leased(data_root: &Path) -> Result<(PathBuf, Lease), ProviderError> {
         let data_root = usable_root(data_root, running_ids()?, "the data root")?;
         if data_root.to_str().is_none() {
             let root = data_root.display();
@@ -370,6 +375,7 @@ impl BuildProvider {
                 return Err(failed("the data root cannot be locked", cause));
             }
         }
+        let lease = Lease(lease);
         let managed = std::fs::symlink_metadata(data_root.join(MANAGED_DIR));
         if managed.map(drop).map_err(|cause| cause.kind()) != Err(std::io::ErrorKind::NotFound) {
             let root = data_root.display();
@@ -604,7 +610,9 @@ impl BuildProvider {
     /// Sends `line` on the gateway `name`, started at its first call and with `restart_ended` again once it ended,
     /// waits at most [`EXIT_PROBE`] and `wait`, as [`Gateway::answer`] says, and decodes the answer. A failure is the
     /// call's, an answer that does not decode among them, so the gateway leaves the case's set and its end is judged
-    /// no second time.
+    /// no second time. `None` is a gateway that ended with its daemon ahead of an answer to a line that the contract's
+    /// decoder takes. A line that the decoder refuses gets its refusal here then, `malformed_request` under the id that
+    /// the decoder yields, or with no `request_id` where it yields none.
     fn call<T: Answer + Serialize + StandIn>(
         &mut self,
         name: &str,
@@ -643,7 +651,10 @@ impl BuildProvider {
         if matches!(answer, Ok(None))
             && let (id, true) = judged(line)
         {
-            let refused = json!({"request_id": id, "refusal": Refusal::MalformedRequest});
+            let mut refused = json!({"refusal": Refusal::MalformedRequest});
+            if let Some(id) = id {
+                refused["request_id"] = id.into();
+            }
             return Ok(decode_answer(refused.to_string().as_bytes()));
         }
         answer
@@ -829,6 +840,8 @@ impl Provider for BuildProvider {
             {
                 let grant = Grant::of(&request.request, *version);
                 answering.grant = Some((handle.clone(), grant));
+                answering.is_version_1_alone = *version == CONTRACT_VERSION
+                    && request.request.versions.contains(&CONTRACT_VERSION_2);
             }
             let refused = echoed
                 && valid
@@ -870,11 +883,15 @@ impl Provider for BuildProvider {
             }
             return Ok(answer);
         }
-        // The gateway ended with its daemon: a `reach` that its binding does not allow is denied as it was, and any other is
-        // taken to find no daemon, also one whose directory does not resolve.
+        // The gateway ended with its daemon: one of version 1 alone refuses a `reach` as a line it does not know. Else a
+        // `reach` that its binding does not allow is denied as it was, and any other is taken to find no daemon, also one
+        // whose directory does not resolve.
         let grant = answering.grant(&request.request.handle);
         let outcome = ReachOutcome::Denied;
-        let body = if grant.is_some_and(|grant| grant.takes(&entries)) {
+        let body = if answering.is_version_1_alone {
+            let refusal = Refusal::MalformedRequest;
+            ReachBody::Refused { refusal }
+        } else if grant.is_some_and(|grant| grant.takes(&entries)) {
             unreachable
         } else {
             ReachBody::Answered { outcome }
@@ -888,7 +905,7 @@ impl Provider for BuildProvider {
         request: &Sent<EndRequest>,
     ) -> Result<EndAnswer, ProviderError> {
         let answer = self.call::<EndAnswer>(gateway, false, &request.line(), READY_WAIT)?;
-        // The contract gives this `end` no answer, and this provider makes none.
+        // The contract gives this `end` no answer, but where the build serves version 1 alone, and this provider makes none.
         let answer = answer.ok_or_else(|| error("the gateway ended ahead of the `end`"))?;
         let answering = self.store.gateways.get_mut(gateway).expect("called");
         let request = &request.request;
@@ -1016,6 +1033,9 @@ struct Gateway {
     may_end: bool,
     /// The handle of its accepted Bind, and what the binding allows behind each `reach` and `end` answered since.
     grant: Option<(String, Grant)>,
+    /// The Bind it accepted offered version 2 and it bound version 1: its build serves version 1 alone, which defines no
+    /// `reach`.
+    is_version_1_alone: bool,
 }
 
 impl Gateway {
@@ -1044,6 +1064,7 @@ impl Gateway {
             unreported: 0,
             may_end: false,
             grant: None,
+            is_version_1_alone: false,
         };
         spawn(move || {
             // A first write that takes no byte reports 0: the line never reached the gateway.
@@ -1347,11 +1368,21 @@ pub(crate) fn usable_root(
     Ok(resolved)
 }
 
+/// The open data root with the lock taken on it. The lock ends with this value, also where a child that another thread
+/// forked still holds a copy of the open file.
+struct Lease(std::fs::File);
+
+impl Drop for Lease {
+    fn drop(&mut self) {
+        let _ = self.0.unlock();
+    }
+}
+
 /// The provider's own directory, made in its data root behind the lock; the running user must then own it.
 struct Scratch {
     path: PathBuf,
     /// The lock on the data root, which goes behind the directory. While it stands, the root's inode is no other's.
-    lease: std::fs::File,
+    lease: Lease,
 }
 
 impl Scratch {
@@ -1374,7 +1405,7 @@ impl Scratch {
     /// and made it anew: what stands there then, and the daemon that runs there, are the next run's.
     fn root_stands(&self) -> bool {
         let named = |meta: std::fs::Metadata| (meta.dev(), meta.ino());
-        let locked = self.lease.metadata().map(named).ok();
+        let locked = self.lease.0.metadata().map(named).ok();
         let root = self.path.parent().map(std::fs::metadata);
         locked.is_some() && root.and_then(Result::ok).map(named) == locked
     }
@@ -1385,5 +1416,38 @@ impl Drop for Scratch {
         if self.root_stands() {
             let _ = std::fs::remove_dir_all(&self.path);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A child that another thread of the process forks holds a copy of the lease's open file until it replaces its
+    /// image, so a copy can outlive the provider. Rejects a drop that closes the provider's own descriptor alone.
+    #[test]
+    fn a_dropped_provider_frees_its_data_root_while_a_copy_of_its_lease_stands() {
+        let data = std::env::temp_dir().join(format!("lease-copy-{}", std::process::id()));
+        std::fs::create_dir(&data).expect("the data root");
+        let provider = || {
+            let launcher = concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml").into();
+            let launch = Launch {
+                launcher,
+                ..Launch::default()
+            };
+            BuildProvider::new(launch, &data)
+        };
+        let first = provider().expect("the first provider");
+        let copy = first
+            .scratch
+            .lease
+            .0
+            .try_clone()
+            .expect("a copy of the lease");
+        drop(first);
+        let next = provider().err();
+        drop(copy);
+        std::fs::remove_dir_all(&data).expect("the data root goes");
+        assert!(next.is_none(), "{next:?}");
     }
 }

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import productionInputs from "../../../../release/production-inputs.lock.json";
 import { createRouteNotices, foldsNothing, unservedByAnswer } from "./credential-notice";
 import { _resetHarnessForTesting, setHarness } from "./harness";
+import { anyRelease } from "./harness-closure-fit";
 import {
     type CredentialDifferences,
     MOVED_CLAIM,
@@ -11,7 +12,14 @@ import {
 import { selectAwsSource } from "./host-client/aws-source";
 import { MODEL_EXECUTION_PROVIDERS } from "./host-client/credential-fingerprint";
 import { readRouteAnswer } from "./host-client/route-answer";
-import { credentialName, NO_KEY, NOT_TOLD, OTHER_LIBRARY } from "./moved-address";
+import {
+    credentialName,
+    NO_KEY,
+    NOT_TOLD,
+    OTHER_LIBRARY,
+    OTHER_THAN_FIRST,
+    UNSTATED_ADDRESS,
+} from "./moved-address";
 import { openCodeAddresses } from "./provider-address";
 import { pinnedReleases, type Withheld } from "./runner-notice";
 
@@ -279,6 +287,31 @@ describe("credential notices", () => {
         expect(text(anthropic, readRouteAnswer({}))).toBeUndefined();
         expect(foldsNothing(anthropic, readRouteAnswer({}))).toBe(false);
 
+        // OpenCode lists no provider that it has no key for, so the session states no address of it either, and what is typed
+        // is not taken then. That is told of a model behind the first one too, by the key and not by the address.
+        const unlisted: RouteAnswer = {
+            ...answer(),
+            addressDifferences: { anthropic: "absent_on_route" },
+        };
+        const untaken = text(anthropic, unlisted);
+        expect(untaken).toBe(
+            notice?.replace(" and has no memories sorted.", `, and ${UNSAVED}.`) as string,
+        );
+        expect(untaken?.length).toBeLessThanOrEqual(512);
+        expect(text(turned, unlisted)).toBe(
+            "Eidnara's daemon has no ANTHROPIC_API_KEY, this session shows none, and a sign-in inside OpenCode does not " +
+                `serve for its calls, so ${UNSAVED}. Name no model of anthropic in your configuration. ` +
+                "Or set ANTHROPIC_API_KEY where OpenCode starts, close every harness, run `eidnara daemon stop`, and start again.",
+        );
+        const runs = { ...unlisted, harnessUnavailable: "descriptor_absent" };
+        expect(text(anthropic, runs)).toContain(`serve for its calls, so ${UNSAVED}.`);
+        const reviewed = {
+            ...anthropic,
+            memory: { auto_capture: false },
+            memory_reviewer: { enabled: true },
+        };
+        expect(text(reviewed, unlisted)).toContain(`gets no summaries, and ${UNREVIEWED}.`);
+
         // What the user turned off is not missed.
         const unfolded = { ...anthropic, compaction: { enabled: false } };
         expect(text(unfolded)).toContain("so this session has no memories sorted. Put a");
@@ -294,6 +327,8 @@ describe("credential notices", () => {
             unservedByAnswer(config, answered, {}, known)();
         expect(unserved(both)).toEqual({ anthropic: NO_KEY });
         expect(unserved(turned)).toEqual({});
+        expect(unserved(both, unlisted)).toEqual({ anthropic: NO_KEY });
+        expect(unserved(turned, unlisted)).toEqual({});
         expect(unserved(anthropic, answer({}, { ANTHROPIC_API_KEY: "sk" }))).toEqual({});
         expect(unserved(anthropic, readRouteAnswer({}))).toEqual({});
         expect(unserved(unfolded)).toEqual({});
@@ -403,6 +438,130 @@ describe("credential notices", () => {
         expect(unlearned).toContain(UNSAVED);
         expect(unlearned).not.toContain("not compacted");
         expect(unlearned).not.toContain(COMPACT);
+    });
+
+    // The daemon refuses the call and binds the session without capture then:
+    // `a_model_call_is_made_only_for_a_route_whose_address_agrees_and_is_not_moved` and
+    // `a_session_with_other_keys_gives_no_text_to_a_model_and_takes_none` in the Rust tests.
+    test("an address that is not stated, or not the first session's, loses what another key loses, and says why", () => {
+        const both = chain("anthropic/claude-test", "openai/gpt-test");
+        const answer = (addressDifferences: RouteAnswer["addressDifferences"]): RouteAnswer => ({
+            credentialDifferences: {},
+            addressDifferences: { google: "absent_on_route", ...addressDifferences },
+        });
+        const tell = (config: Config, found: RouteAnswer) =>
+            routeNotices().answered(config, found, DAEMON);
+        const lost = `so anthropic models cannot fold history for it, and ${UNSAVED}`;
+        const unstated =
+            "Eidnara cannot tell that this session calls anthropic at the provider's own address";
+        const absent = answer({ anthropic: "absent_on_route" });
+        expect(tell(both, absent)).toBe(
+            "This session is not compacted where setup turned OpenCode's own compaction off: " +
+                `${unstated}, ${lost}. ${COMPACT} See that OpenCode lists anthropic: ` +
+                "`disabled_providers` and `enabled_providers` in its settings. " +
+                "Or name only models of other providers, which get the text.",
+        );
+        const first =
+            "his session calls anthropic at another address than the first session that Eidnara's daemon had of " +
+            "this harness, and the daemon goes by the first one";
+        const differs = answer({ anthropic: "differs" });
+        expect(tell(both, differs)).toEndWith(`t${first}, ${lost}. ${COMPACT} ${STOP}`);
+        const named = { ...both, host: { connection_file: "/run/connection.json" } };
+        expect(tell(named, differs)).toEndWith(
+            " Restart the daemon that your host.connection_file names.",
+        );
+        for (const found of [absent, differs]) {
+            expect(tell(both, found)?.length).toBeLessThanOrEqual(512);
+            expect(foldsNothing(both, found)).toBe(true);
+        }
+        // The first model's provider alone ends the chain. Capture ends for each provider that is asked.
+        const second = answer({ openai: "absent_on_route" });
+        expect(foldsNothing(both, second)).toBe(false);
+        const unlearned = tell(both, second);
+        expect(unlearned).toContain(`so openai models cannot fold history for it, and ${UNSAVED}.`);
+        expect(unlearned).not.toContain("not compacted");
+        expect(tell(anthropic, second)).toBeUndefined();
+        // No harness has each provider, so what is not stated counts for no model that nobody named yet. Another address
+        // does, as another key does, and so does either for a model that is named for something else than summaries.
+        expect(tell({}, absent)).toBeUndefined();
+        expect(tell({}, differs)).toBe(`T${first}, so ${UNSAVED}. ${STOP}`);
+        const reviewed = { memory_reviewer: { enabled: true, model: "anthropic/claude-test" } };
+        expect(tell(reviewed, absent)).toContain(`${unstated}, so ${UNSAVED}.`);
+        // One that the user moved is told there as well, though no model summarizes.
+        const moved: RouteAnswer = { credentialDifferences: { anthropic: "differs" } };
+        const gateway = { anthropic: "https://gateway.example" };
+        const toldOf = (config: Config) => routeNotices().answered(config, moved, DAEMON, gateway);
+        expect(toldOf(reviewed)).toContain(
+            `gateway.example, and Eidnara's daemon does not use that`,
+        );
+        expect(toldOf(reviewed)).toContain(`so ${UNSAVED}.`);
+        expect(toldOf({})).toBeUndefined();
+        setHarness("pi");
+        expect(tell(both, absent)).toBe(
+            `${unstated}, ${lost}. Start Pi with its extensions, and without one that makes the calls to anthropic itself. ` +
+                "Or, with them, name only models of other providers, which get the text.",
+        );
+        expect(tell(both, differs)).toBe(`T${first}, ${lost}. ${STOP}`);
+    });
+
+    test("a key that differs is told ahead of the address, and with what the address takes beside it", () => {
+        for (const difference of ["absent_on_host", "absent_on_route"] as const) {
+            const credentialDifferences = { anthropic: difference };
+            const alone = told(anthropic, credentialDifferences);
+            expect(alone).toContain("cannot fold history or sort memories for it.");
+            const both = routeNotices().answered(
+                anthropic,
+                { credentialDifferences, addressDifferences: { anthropic: "absent_on_route" } },
+                DAEMON,
+            );
+            expect(both).toBe(
+                alone?.replace(" or sort memories for it.", ` for it, and ${UNSAVED}.`) as string,
+            );
+        }
+        // Without a model that sorts, the key that the daemon lacks costs nothing, and neither does the address.
+        const found = {
+            credentialDifferences: { anthropic: "absent_on_host" },
+            addressDifferences: { anthropic: "absent_on_route" },
+        } as const;
+        expect(routeNotices().answered({}, found, DAEMON)).toBeUndefined();
+        const other = { ...found, addressDifferences: { anthropic: "differs" } } as const;
+        expect(routeNotices().answered({}, other, DAEMON)).toContain(`so ${UNSAVED}.`);
+    });
+
+    test("what an address takes beside a key is told in each instance, and the key alone once in the process", () => {
+        const shown = new Set<string>();
+        const instance = (addressDifferences: RouteAnswer["addressDifferences"]) => {
+            const notices = createRouteNotices(() => undefined, undefined, shown);
+            const credentialDifferences = { anthropic: "absent_on_host" } as const;
+            const answer = { credentialDifferences, addressDifferences };
+            const text = notices.answered(anthropic, answer, DAEMON);
+            notices.deliver(() => true);
+            return text;
+        };
+        expect(instance({})).toContain("cannot fold history or sort memories");
+        expect(instance({})).toBeUndefined();
+        expect(instance({ anthropic: "absent_on_route" })).toContain(UNSAVED);
+        expect(instance({ anthropic: "absent_on_route" })).toContain(UNSAVED);
+    });
+
+    test("the status has each address that the daemon does not go by, where the key is its own", () => {
+        const both = chain("anthropic/claude-test", "openai/gpt-test");
+        const answer: RouteAnswer = {
+            credentialDifferences: { google: "differs", "amazon-bedrock": "differs" },
+            addressDifferences: {
+                anthropic: "absent_on_route",
+                "amazon-bedrock": "absent_on_route",
+                google: "absent_on_route",
+                openai: "differs",
+            },
+        };
+        const moved = { google: "https://gateway.example" };
+        expect(unservedByAnswer(both, answer, moved, () => [])()).toEqual({
+            ...moved,
+            anthropic: UNSTATED_ADDRESS,
+            openai: OTHER_THAN_FIRST,
+        });
+        expect(unservedByAnswer(both, answer, undefined, () => [])()).toBe("unknown");
     });
 
     test("a daemon that the user's connection file names is restarted where it was started", () => {
@@ -625,7 +784,7 @@ describe("the notice of a daemon that has no runner for the harness", () => {
         .map(({ version }) => version)
         .sort(Bun.semver.order);
     const NEWEST_PI = PI_RELEASES.at(-1);
-    const PI = `Pi ${PI_RELEASES.join(" or ")} under Node.js ${harness_runtimes.node}`;
+    const PI = `Pi ${PI_RELEASES.slice(0, -1).join(", ")} or ${NEWEST_PI} under Node.js ${harness_runtimes.node}`;
     const NODE_STEP =
         `Pi's launcher run Node.js ${harness_runtimes.node} from nodejs.org ` +
         "(where it finds node on PATH, put that one first), or let Pi compact by itself: ";
@@ -656,6 +815,9 @@ describe("the notice of a daemon that has no runner for the harness", () => {
         expect(releases("1.9.0", "1.11.0", "1.10.2")).toEqual(["1.9.0", "1.10.2", "1.11.0"]);
         expect(releases("1.11.0", "1.10.0").at(-1)).toBe("1.11.0");
         expect(pinnedReleases({ version: "1.19.6" })).toEqual(["1.19.6"]);
+        expect(anyRelease(["1.19.6"])).toBe("1.19.6");
+        expect(anyRelease(["1.9.0", "1.10.2"])).toBe("1.9.0 or 1.10.2");
+        expect(anyRelease(["1.9.0", "1.10.2", "1.11.0"])).toBe("1.9.0, 1.10.2 or 1.11.0");
     });
 
     test("a Pi of a pinned release under another Node.js is told of the Node.js alone", () => {
@@ -673,6 +835,22 @@ describe("the notice of a daemon that has no runner for the harness", () => {
         expect(notice).toContain(
             ": set `compaction.enabled` to `false` in eidnara.jsonc. Then start again. Run",
         );
+    });
+
+    test("a Pi that runs on the Node.js of its own installer is not sent to PATH for another one", () => {
+        setHarness("pi");
+        const notice = of(anthropic, absent, {
+            reason: "Node 22.19.0 is not the pinned Node",
+            otherNode: "brought",
+        });
+        expect(notice).toContain(
+            " for this session. Pi's own installer brought its Node.js, and its Pi runs on that one whatever your " +
+                `PATH says. Run \`npm install -g @earendil-works/pi-coding-agent@${NEWEST_PI}\` with Node.js `,
+        );
+        expect(notice).toContain(
+            " from nodejs.org, and put that Pi first on PATH, or let Pi compact by itself: ",
+        );
+        expect(notice).not.toContain(NODE_STEP);
     });
 
     test("a Pi of another release, or one without a reason, is told to install it and of the Node.js", () => {

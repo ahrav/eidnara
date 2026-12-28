@@ -39,15 +39,21 @@ Do not build a second fixture or a second three-way disposition oracle.
   object IDs use chunked filtered reads, text queries use `explicit_search`,
   and nonavailable states remain explicit unless the stale or no-consumer
   fallback succeeds with its freshness note.
-- [KernelClient, lines 550-585](../../../../../packages/opencode-plugin/src/shared/kernel-client/client.ts#L550)
+  Since #2070, which is later than the inspected revision,
+  `packages/opencode-plugin/src/tools/eidnara-search/execute.ts#withNewestVersions`
+  asks `kernel.chain` once for the newest versions of the object IDs that a pass
+  found no row for. Where the lookup names any, `searchPass` runs again with
+  them. A pass that leaves one out is followed by a pass with the served ones
+  alone. The answer names a newest version only where a pass serves its row.
+- [KernelClient, lines 584-619](../../../../../packages/opencode-plugin/src/shared/kernel-client/client.ts#L584)
   serializes these reads as `kernel.read`, preserving surface and optional
   object IDs. This completes the registered-tool transport trace.
 - [Daemon read, lines 772-855](../../../../../crates/daemon/src/kernel_routes/read.rs#L772-L855)
   binds the request, applies the requested freshness gate, reads project-visible
   rows, and bounds serialized output. This is not native artifact expansion.
-- [Memory ranking, lines 188-210, 474-519](../../../../../packages/opencode-plugin/src/tools/eidnara-search/kernel-memory-search.ts#L188)
+- [Memory ranking, lines 199-202, 472-524](../../../../../packages/opencode-plugin/src/tools/eidnara-search/kernel-memory-search.ts#L199)
   uses memory decision summaries/rationales. Exact object-id matching is a
-  lookup mode. [Lines 213-221, 408-455](../../../../../packages/opencode-plugin/src/tools/eidnara-search/kernel-memory-search.ts#L213)
+  lookup mode. [Lines 205-213, 404-451](../../../../../packages/opencode-plugin/src/tools/eidnara-search/kernel-memory-search.ts#L205)
   render rejected approaches distinctly and carry their rationale.
 - The delivery, in the same `executeEidnaraSearch`,
   separates pre-pack ranking from delivered results. The

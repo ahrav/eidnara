@@ -19,6 +19,7 @@ use super::open::AcquireLimit;
 use super::redaction::{RedactedField, clear_owner, clear_owner_kind, identity, record, redact};
 use super::{KernelError, KernelStore, map_sqlite, map_sqlite_to_io};
 use crate::CachedSql;
+use crate::ProjectScope;
 use crate::current_time_ms;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -311,6 +312,13 @@ const LIVE_CITING_SCOPE_SEEKS: [&str; 3] = [
 
 pub const OPERATOR_REDACTION_PLACEHOLDER: &str = super::schema::operator_redaction_placeholder!();
 
+/// The decisions one call of [`Envelope::remediate_project`] takes at most.
+const MAX_REMEDIATED_DECISIONS: i64 = 256;
+
+/// The bytes of the change events, about, that end one call of [`Envelope::remediate_project`]. A consumer reads whole
+/// commits of at most 64 MiB, and a domain's id, which each event of a row repeats, can hold 512 KiB.
+const MAX_REMEDIATED_BYTES: usize = 16 * 1024 * 1024;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum RemediationTarget {
@@ -588,11 +596,7 @@ impl Envelope<'_> {
                 if object.object_kind != "decision" {
                     return Err(KernelError::InvalidInput);
                 }
-                let marker = serde_json::to_vec(&super::DecisionPayload {
-                    summary: OPERATOR_REDACTION_PLACEHOLDER.to_string(),
-                    rationale: String::new(),
-                })
-                .map_err(|_| KernelError::InvalidInput)?;
+                let marker = operator_marker()?;
                 let stored: Vec<u8> = self
                     .tx
                     .query_row_cached(
@@ -631,6 +635,142 @@ impl Envelope<'_> {
             audit: Some(audit),
         });
         Ok(())
+    }
+
+    /// [`Self::remediate_text`] of a project: overwrites the stored payload of up to 256 decisions, fewer where their
+    /// change events pass 16 MiB, that stand under a
+    /// scope with the exact `project` term and still hold text or are live, then retires those that are live, and
+    /// returns how many it took. An `entity` term of `project` is not read: the rows of every principal are taken. A
+    /// caller repeats it, a commit each, until it takes none.
+    /// Each text goes ahead of its row's retirement, one row a statement, so that no statement's journal of old pages
+    /// leaves memory.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::remediate_text`] and [`Self::retire_decision`] of each decision.
+    pub fn remediate_project(
+        &mut self,
+        project: &ProjectScope,
+        operator_id: &str,
+        remediated_at: i64,
+    ) -> Result<usize, KernelError> {
+        self.guarded(|envelope| {
+            envelope.remediate_project_inner(project, operator_id, remediated_at)
+        })
+    }
+
+    fn remediate_project_inner(
+        &mut self,
+        project: &ProjectScope,
+        operator_id: &str,
+        remediated_at: i64,
+    ) -> Result<usize, KernelError> {
+        if operator_id.trim().is_empty() || remediated_at < 0 {
+            return Err(KernelError::InvalidInput);
+        }
+        let mut rows = self.project_decisions(project, false)?;
+        let mut bytes = 0;
+        let fitting = rows.iter().take_while(|row| {
+            let fits = bytes < MAX_REMEDIATED_BYTES;
+            // One event for the text and one for the retirement.
+            bytes += 2 * serde_json::to_vec(row).map_or(0, |row| row.len());
+            fits
+        });
+        rows.truncate(fitting.count());
+        for row in &rows {
+            let target = RemediationTarget::DecisionPayload {
+                object_id: row.object_id.clone(),
+            };
+            self.remediate_text(target, operator_id, remediated_at)?;
+        }
+        for row in rows
+            .iter()
+            .filter(|row| row.invalidated_commit_seq.is_none())
+        {
+            self.retire_decision(&row.object_id)?;
+        }
+        Ok(rows.len())
+    }
+
+    /// The decisions of `project` that [`Self::remediate_project`] passes over: retired, with no text of their own,
+    /// those of every principal among them.
+    pub fn remediated_decisions(
+        &self,
+        project: &ProjectScope,
+    ) -> Result<Vec<ObjectRow>, KernelError> {
+        self.project_decisions(project, true)
+    }
+
+    fn project_decisions(
+        &self,
+        project: &ProjectScope,
+        remediated: bool,
+    ) -> Result<Vec<ObjectRow>, KernelError> {
+        // A limit in the text, since SQLite prepares a cached statement again for one that is bound.
+        let limit = if remediated {
+            i64::MAX
+        } else {
+            MAX_REMEDIATED_DECISIONS
+        };
+        let sql = format!(
+            "SELECT {OBJECT_ROW_COLUMNS},d.invalidated_commit_seq IS o.invalidated_commit_seq
+             FROM decisions d JOIN object_registry o ON o.object_id=d.object_id
+             WHERE d.scope_id IN (SELECT scope_id FROM scope_term
+                                  WHERE dimension='project' AND operator='exact' AND exact_value=?1)
+               AND (d.invalidated_commit_seq IS NOT NULL AND d.decision_payload=?2)=?3 LIMIT {limit}"
+        );
+        let marker = operator_marker()?;
+        // One matching term is no proof: a damaged scope can name a second project, whose rows no batch may take.
+        let scopes: Vec<String> = self
+            .tx
+            .prepare_cached(
+                "SELECT DISTINCT scope_id FROM scope_term
+                 WHERE dimension='project' AND operator='exact' AND exact_value=?1",
+            )
+            .and_then(|mut statement| {
+                let scopes = statement.query_map([project.digest()], |row| row.get(0))?;
+                scopes.collect()
+            })
+            .map_err(map_sqlite)?;
+        for scope_id in &scopes {
+            crate::scope::check_scope_at(self.tx, scope_id, i64::MAX, None)?;
+        }
+        let mut statement = self.tx.prepare_cached(&sql).map_err(map_sqlite)?;
+        let mut rows = statement
+            .query(params![project.digest(), marker, remediated])
+            .map_err(map_sqlite)?;
+        let mut decisions = Vec::new();
+        while let Some(row) = rows.next().map_err(map_sqlite)? {
+            // A row that one table holds as live and the other as retired would be selected by each batch.
+            if !row.get::<_, bool>(10).map_err(map_sqlite)? {
+                return Err(KernelError::CorruptCanonicalRow);
+            }
+            decisions.push(object_row_from(row).map_err(map_sqlite)?);
+        }
+        Ok(decisions)
+    }
+
+    /// The newest commit of `producer` whose operation key begins with `prefix`.
+    ///
+    /// # Errors
+    ///
+    /// `InvalidInput` for a prefix that does not end in an ASCII character.
+    pub fn newest_commit_under(
+        &self,
+        producer: &str,
+        prefix: &str,
+    ) -> Result<Option<i64>, KernelError> {
+        if !prefix.ends_with(|last: char| last.is_ascii()) {
+            return Err(KernelError::InvalidInput);
+        }
+        self.tx
+            .query_row_cached(
+                "SELECT MAX(commit_seq) FROM commit_log
+                 WHERE producer=?1 AND operation_key>=?2 AND operation_key<?3",
+                params![producer, prefix, prefix_upper_bound(prefix)],
+                |row| row.get(0),
+            )
+            .map_err(map_sqlite)
     }
 
     /// Reads inside the envelope's transaction, so a check here and the write
@@ -825,6 +965,36 @@ impl Envelope<'_> {
             if judge(scope_id)? {
                 return Ok(true);
             }
+        }
+        Ok(false)
+    }
+
+    /// Whether a live decision or observation whose scope `accepts` takes names the anchor `anchor_id`; an unscoped
+    /// one offers no scope. One read over the two indexes by anchor ends at the first scope taken, however many rows
+    /// name the anchor behind it, and offers each scope once.
+    pub fn anchor_named_in(
+        &self,
+        anchor_id: &str,
+        mut accepts: impl FnMut(&str) -> Result<bool, KernelError>,
+    ) -> Result<bool, KernelError> {
+        let mut statement = self
+            .tx
+            .prepare_cached(
+                "SELECT scope_id FROM decisions INDEXED BY idx_decisions_anchor_fk
+                  WHERE anchor_id=?1 AND scope_id IS NOT NULL AND invalidated_commit_seq IS NULL
+                 UNION ALL
+                 SELECT scope_id FROM observations INDEXED BY idx_observations_anchor_fk
+                  WHERE anchor_id=?1 AND scope_id IS NOT NULL AND invalidated_commit_seq IS NULL",
+            )
+            .map_err(map_sqlite)?;
+        let mut rows = statement.query([anchor_id]).map_err(map_sqlite)?;
+        let mut refused: HashSet<String> = HashSet::new();
+        while let Some(row) = rows.next().map_err(map_sqlite)? {
+            let scope_id: String = row.get(0).map_err(map_sqlite)?;
+            if !refused.contains(&scope_id) && accepts(&scope_id)? {
+                return Ok(true);
+            }
+            refused.insert(scope_id);
         }
         Ok(false)
     }
@@ -2277,6 +2447,15 @@ fn insert_domain(
 pub(super) const OBJECT_ROW_COLUMNS: &str = "o.object_id,o.object_kind,o.domain_id,o.source_kind,\
      o.source_id,o.source_revision,o.created_commit_seq,o.invalidated_commit_seq,\
      o.superseded_by,o.sensitivity_class";
+
+/// What an operator's rewrite stores in a decision's payload, and what tells a rewritten row from another.
+fn operator_marker() -> Result<Vec<u8>, KernelError> {
+    serde_json::to_vec(&super::DecisionPayload {
+        summary: OPERATOR_REDACTION_PLACEHOLDER.to_string(),
+        rationale: String::new(),
+    })
+    .map_err(|_| KernelError::InvalidInput)
+}
 
 /// `prefix_upper_bound` returns an exclusive upper bound under SQLite's BINARY collation, so `object_id>=prefix AND object_id<bound` selects exactly the IDs starting with `prefix`.
 ///

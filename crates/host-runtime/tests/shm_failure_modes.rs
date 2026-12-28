@@ -78,11 +78,13 @@ fn shm_role_client() {
                         project_root: PathBuf::from("/tmp/shm-failure-mode"),
                         harness: "failure-mode".to_owned(),
                         session: "active".to_owned(),
+                        principal: None,
                         consumer_module_id: None,
                         consumer_launch_nonce: None,
                         consumer_capabilities: Vec::new(),
                         admission_facts: None,
                         credential_fingerprints: Default::default(),
+                        provider_addresses: Default::default(),
                     },
                 )
                 .await
@@ -412,11 +414,13 @@ async fn echo_route(client: &Client, session: &str) -> host_runtime::ClientRoute
                 project_root: PathBuf::from("/tmp/shm-restart"),
                 harness: "failure-mode".to_owned(),
                 session: session.to_owned(),
+                principal: None,
                 consumer_module_id: None,
                 consumer_launch_nonce: None,
                 consumer_capabilities: Vec::new(),
                 admission_facts: None,
                 credential_fingerprints: Default::default(),
+                provider_addresses: Default::default(),
             },
         )
         .await

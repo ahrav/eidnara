@@ -23,9 +23,12 @@
 
 mod support;
 
+use std::io::{BufRead as _, BufReader};
+use std::process::Stdio;
+
 use host_runtime::{BindOutcome, CompositeComponent as _, RouteHandle, RouteIdentity};
 use serde_json::{Value, json};
-use support::kernel_daemon::{KernelDaemon, SESSION, StartOptions};
+use support::kernel_daemon::{KernelDaemon, SESSION, StartOptions, whole_answer};
 
 const CHILD: &str = "EIDNARA_TEST_CAPTURE_MODEL_FAULTS_CHILD";
 const MODEL: &str = "test/model";
@@ -34,12 +37,21 @@ const STATEMENT: &str = "Always run the tests with --locked.";
 const PAST_THE_BACKOFF_MS: i64 = 129_000;
 /// Longer than the pause behind a source's third failure, six hours.
 const PAST_THE_PAUSE_MS: i64 = 6 * 60 * 60 * 1000 + 1_000;
+/// The last line that a test of the log writes there.
+const END: &str = "end of the child's reports";
+/// The line that a test writes to the log between the eighth failure and the ninth.
+const BEFORE_THE_NINTH: &str = "eight failures are recorded";
 
-/// Whether this process is the parent of the test `name`: it then runs the test in a child whose user tier names
-/// the summarizer chain, and fails with the child's output where the child fails.
+/// Whether this process is the parent of the test `name` ([`log_of_the_child`]).
 fn ran_in_a_child(name: &str) -> bool {
+    log_of_the_child(name).is_some()
+}
+
+/// The standard error of a child that runs the test `name` with a user tier that names the summarizer chain, up to
+/// [`END`] where the child writes it. `None` in the child itself. Fails with the child's output where the child fails.
+fn log_of_the_child(name: &str) -> Option<String> {
     if std::env::var_os(CHILD).is_some() {
-        return false;
+        return None;
     }
     let config_home = tempfile::tempdir().unwrap();
     let config_dir = config_home.path().join("eidnara");
@@ -49,19 +61,51 @@ fn ran_in_a_child(name: &str) -> bool {
         format!(r#"{{ "history_summarizer": {{ "model": "{MODEL}" }} }}"#),
     )
     .unwrap();
-    let output = std::process::Command::new(std::env::current_exe().unwrap())
+    let mut child = std::process::Command::new(std::env::current_exe().unwrap())
         .args(["--exact", name, "--nocapture"])
         .env("XDG_CONFIG_HOME", config_home.path())
         .env(CHILD, "1")
-        .output()
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
         .unwrap();
+    let mut log = BufReader::new(child.stderr.take().unwrap());
+    let mut stderr = String::new();
+    while !stderr.ends_with(&format!("{END}\n")) && log.read_line(&mut stderr).unwrap() > 0 {}
+    // `wait_with_output` closes the child's standard input first.
+    let output = child.wait_with_output().unwrap();
     let stdout = String::from_utf8_lossy(&output.stdout);
-    let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(
         output.status.success() && stdout.contains("1 passed"),
         "{stdout}\n{stderr}"
     );
-    true
+    Some(stderr)
+}
+
+/// Ends the log of a child whose parent reads it. The process stays until the parent has read this line: an exit drops
+/// what is still queued.
+fn end_the_log() {
+    // If the [`END`] marker is lost, this 20-second timeout ends the child and so the parent's read.
+    std::thread::spawn(|| {
+        std::thread::sleep(std::time::Duration::from_secs(20));
+        std::process::exit(1);
+    });
+    host_runtime::reportln!("{END}");
+    std::io::stdin().read_line(&mut String::new()).unwrap();
+}
+
+/// The whole text of each line of `log` that tells of an abandoned source, and of each marker of a test, in their order.
+/// A line that held anything of the statement, its project or its session beside the code would equal no expected one.
+/// Fails where another line holds the statement or the session's id.
+fn abandonments(log: &str) -> Vec<&str> {
+    for private in [STATEMENT, SESSION] {
+        assert!(!log.contains(private), "the log holds {private:?}:\n{log}");
+    }
+    log.lines()
+        .map(|line| support::log_time::text_of(line).unwrap_or(line))
+        .filter(|text| text.contains("source abandoned") || [BEFORE_THE_NINTH, END].contains(text))
+        .collect()
 }
 
 async fn start(data: Option<tempfile::TempDir>) -> KernelDaemon {
@@ -130,7 +174,7 @@ async fn submit(daemon: &KernelDaemon, work: &Value, end: End) -> Value {
         }
         End::Whole => {
             submit["model"] = work["model"].clone();
-            submit["output"] = whole_answer(work);
+            submit["output"] = json!(whole_answer(work));
         }
         End::Unreported => unreachable!("nobody submits a call that is never reported"),
     }
@@ -158,25 +202,6 @@ async fn stored_of(daemon: &KernelDaemon, statement: &str) -> usize {
     let stated = format!("User stated: {statement}");
     let memories = memories(daemon).await;
     memories.iter().filter(|memory| **memory == stated).count()
-}
-
-/// A whole answer for every message of `work`'s prompt, each memory quoting its own message.
-fn whole_answer(work: &Value) -> Value {
-    let prompt: Value = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();
-    let decisions: Vec<Value> = prompt["messages"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|message| {
-            json!({"message_id": message["id"], "memories": [{
-                "category": "PROJECT_RULES",
-                "content": message["text"],
-                "quote": message["text"],
-                "speaker": "user",
-            }]})
-        })
-        .collect();
-    json!(json!({"version": 1, "decisions": decisions}).to_string())
 }
 
 /// What the queue and the store hold of the statement once the model answers again: the statement is offered, and
@@ -312,11 +337,14 @@ async fn nine_failures_abandon_the_statement(end: End, starts_every: Option<u32>
 /// reached no provider says nothing of the model's answer, and the daemon counts no failure for it.
 #[tokio::test]
 async fn nine_calls_that_reach_no_provider_keep_a_typed_statement() {
-    if ran_in_a_child("nine_calls_that_reach_no_provider_keep_a_typed_statement") {
+    if let Some(log) = log_of_the_child("nine_calls_that_reach_no_provider_keep_a_typed_statement")
+    {
+        assert_eq!(abandonments(&log), [END], "{log}");
         return;
     }
     let (count, trail) = stored_behind(&[End::Reported("provider_unavailable"); 9], true).await;
     assert_eq!(count, 1, "the statement is stored once:\n{trail}");
+    end_the_log();
 }
 
 /// The second control. Four calls are cancelled and four are never reported, by turns, and eight cut answers follow
@@ -372,19 +400,74 @@ async fn nine_cut_answers_over_twelve_hours_of_one_daemon_abandon_a_typed_statem
 /// Nine calls end as `output_limit`.
 #[tokio::test]
 async fn nine_answers_cut_at_the_output_limit_abandon_a_typed_statement() {
-    if ran_in_a_child("nine_answers_cut_at_the_output_limit_abandon_a_typed_statement") {
+    if let Some(log) =
+        log_of_the_child("nine_answers_cut_at_the_output_limit_abandon_a_typed_statement")
+    {
+        let line = "daemon: memory capture source abandoned: output_limit";
+        assert_eq!(abandonments(&log), [line, END], "{log}");
         return;
     }
     nine_failures_abandon_the_statement(End::Reported("output_limit"), Some(3)).await;
+    end_the_log();
 }
 
 /// Nine answers hold the first bytes of a document and no more, submitted as the output.
 #[tokio::test]
 async fn nine_answers_of_cut_text_abandon_a_typed_statement() {
-    if ran_in_a_child("nine_answers_of_cut_text_abandon_a_typed_statement") {
+    if let Some(log) = log_of_the_child("nine_answers_of_cut_text_abandon_a_typed_statement") {
+        let line = "daemon: memory capture source abandoned: extraction_failed";
+        assert_eq!(abandonments(&log), [line, END], "{log}");
         return;
     }
     nine_failures_abandon_the_statement(End::CutText, Some(3)).await;
+    end_the_log();
+}
+
+/// The daemon records each oversized-prompt failure during `memory.capture.next`.
+#[tokio::test]
+async fn nine_claims_of_a_source_too_large_to_send_abandon_it() {
+    if let Some(log) = log_of_the_child("nine_claims_of_a_source_too_large_to_send_abandon_it") {
+        let line = "daemon: memory capture source abandoned: source_too_large";
+        assert_eq!(abandonments(&log), [line, END], "{log}");
+        return;
+    }
+    let daemon = start(None).await;
+    let mut offered = offer();
+    // JSON writes U+0001 as six bytes, so 48 KiB of it exceed the prompt's limit of 240 KiB.
+    offered["messages"][0]["text"] = json!("\u{1}".repeat(48 * 1024));
+    daemon.call(offered).await;
+    for claim in 1..=9 {
+        assert_eq!(next(&daemon).await["state"], "pending", "claim {claim}");
+        kernel::test_clock::step(PAST_THE_PAUSE_MS);
+    }
+    assert_eq!(next(&daemon).await["state"], "ready");
+    daemon.shutdown().await;
+    end_the_log();
+}
+
+/// The failure that abandons a statement leaves one line in the daemon's log, and none of the eight before it does.
+#[tokio::test]
+async fn the_ninth_failure_writes_one_line_and_no_earlier_one_does() {
+    if let Some(log) = log_of_the_child("the_ninth_failure_writes_one_line_and_no_earlier_one_does")
+    {
+        let line = "daemon: memory capture source abandoned: model_failed";
+        assert_eq!(abandonments(&log), [BEFORE_THE_NINTH, line, END], "{log}");
+        return;
+    }
+    let daemon = start(None).await;
+    daemon.call(offer()).await;
+    for failure in 1..=9 {
+        if failure == 9 {
+            host_runtime::reportln!("{BEFORE_THE_NINTH}");
+        }
+        let (work, settled) = dispatch(&daemon, End::Reported("model_failed")).await;
+        assert_eq!(work["state"], "work", "failure {failure}: {work}");
+        assert_eq!(settled.unwrap()["state"], "pending", "failure {failure}");
+        kernel::test_clock::step(PAST_THE_PAUSE_MS);
+    }
+    assert_eq!(next(&daemon).await["state"], "ready");
+    daemon.shutdown().await;
+    end_the_log();
 }
 
 /// Eight calls reach no provider, with a rest behind the third and the sixth, and the first answer behind them is cut
@@ -413,11 +496,13 @@ async fn bind_second(daemon: &KernelDaemon) -> RouteHandle {
         project_root: daemon.project().to_path_buf(),
         harness: "pi".to_owned(),
         session: SECOND.to_owned(),
+        principal: None,
         consumer_module_id: None,
         consumer_launch_nonce: None,
         consumer_capabilities: Vec::new(),
         admission_facts: None,
         credential_fingerprints: std::collections::BTreeMap::new(),
+        provider_addresses: Default::default(),
     };
     assert!(matches!(
         daemon.handler().bind(route, identity).await,

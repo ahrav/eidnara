@@ -108,7 +108,7 @@ describe("drop-waiting", () => {
         ]);
         expect(dropped).toEqual({
             kind: "dropped",
-            text: '## Eidnara Memory: Dropped\n\n1 message of this project in Pi ("/work/a") dropped. It can be a part of a longer one. Capture makes no memory of it, also when its session is opened again within 30 days. A fork that you made of that session can offer it again, and so can the session itself where you delete it and bring it back.\n\n2 more wait in other projects. To drop these too, run:\n/eidnara-memory-mark drop-waiting all\n\nPi still has its sessions: one that you open again sends its history to the model that you then use.',
+            text: '## Eidnara Memory: Dropped\n\n1 message of this project in Pi ("/work/a") dropped. It can be a part of a longer one. Capture makes no memory of it, also when its session is opened again within 30 days. A fork that you made of that session can offer it again, and so can the session itself where you delete it and bring it back.\n\n2 more wait in other projects. To drop these too, run:\n/eidnara-memory-mark drop-waiting all\n\nA message that was already on its way to a model is not stopped. The drop changes no setting: what Eidnara takes in from now on, also a message that you typed a moment ago, goes the way it went before.\n\nPi still has its sessions: one that you open again sends its history to the model that you then use.',
         });
         expect(sent).toEqual([
             { all: false, preview: true },
@@ -221,6 +221,14 @@ describe("drop-waiting", () => {
             expect(dropped?.text).toContain("some of the messages may be");
             expect(dropped?.text).not.toContain("Nothing was dropped.");
             expect(dropped?.text.endsWith("the daemon went away")).toBe(call === lost);
+            const all = await answerTo("drop-waiting all --yes", { call });
+            for (const [answer, again] of [
+                [dropped, "/eidnara-memory-mark drop-waiting"],
+                [all, "/eidnara-memory-mark drop-waiting all"],
+            ] as const)
+                expect(answer?.text).toContain(
+                    `To see how many still wait, run:\n${again}\nIt drops none without your yes.`,
+                );
         }
     });
 

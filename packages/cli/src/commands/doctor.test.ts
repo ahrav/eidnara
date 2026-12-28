@@ -11,6 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { checkPlatform } from "@eidnara/opencode/shared/host-lifecycle/bootstrap";
+import * as adapters from "../adapters";
 import { getAdapter } from "../adapters";
 import * as harnessSelect from "../lib/harness-select";
 import * as prompts from "../lib/prompts";
@@ -70,6 +71,55 @@ describe("eidnara doctor", () => {
         await expect(runDoctor({ argv: ["--harness", "omp"] })).rejects.toThrow(
             "Invalid --harness value: omp (expected opencode or pi)",
         );
+    });
+
+    test.each([
+        ["both harnesses", ["opencode", "pi"], "OpenCode and Pi are both installed, and"],
+        ["no harness", [], "No supported harness was detected on PATH (opencode, pi), and"],
+        ["one harness", ["pi"], undefined],
+    ] as const)("with no terminal and %s it checks the one there is, or fails and says how to name one", async (_name, kinds, said) => {
+        const terminal = Object.getOwnPropertyDescriptor(process.stdin, "isTTY");
+        Object.defineProperty(process.stdin, "isTTY", { value: undefined, configurable: true });
+        const asked = [
+            spyOn(prompts, "selectMany").mockResolvedValue([]),
+            spyOn(prompts, "selectOne").mockResolvedValue("pi"),
+        ];
+        const checked = spyOn(piDoctor, "runDoctor").mockResolvedValue(1);
+        const quiet = [
+            spyOn(adapters, "getInstalledAdapters").mockReturnValue(kinds.map(getAdapter)),
+            spyOn(prompts.log, "info").mockImplementation(() => undefined),
+            spyOn(prompts.log, "warn").mockImplementation(() => undefined),
+            spyOn(prompts.log, "step").mockImplementation(() => undefined),
+        ];
+        try {
+            const outcome = await runDoctor({ argv: [] }).catch((error: Error) => error.message);
+            if (said === undefined) expect(outcome).toBe(1);
+            else {
+                expect(outcome).toStartWith(said);
+                expect(outcome).toEndWith("Name it with --harness opencode or --harness pi.");
+            }
+            expect(checked).toHaveBeenCalledTimes(said === undefined ? 1 : 0);
+            for (const question of asked) expect(question).not.toHaveBeenCalled();
+        } finally {
+            for (const spy of [...asked, checked, ...quiet]) spy.mockRestore();
+            if (terminal === undefined) Reflect.deleteProperty(process.stdin, "isTTY");
+            else Object.defineProperty(process.stdin, "isTTY", terminal);
+        }
+    });
+
+    test("with no terminal a report fails ahead of its first question, though its harness is named", async () => {
+        const terminal = Object.getOwnPropertyDescriptor(process.stdin, "isTTY");
+        Object.defineProperty(process.stdin, "isTTY", { value: undefined, configurable: true });
+        const reported = spyOn(piDoctor, "runDoctor").mockResolvedValue(0);
+        try {
+            const report = runDoctor({ argv: ["--harness", "pi", "--issue"], issue: true });
+            await expect(report).rejects.toThrow("Nothing was written.");
+            expect(reported).not.toHaveBeenCalled();
+        } finally {
+            reported.mockRestore();
+            if (terminal === undefined) Reflect.deleteProperty(process.stdin, "isTTY");
+            else Object.defineProperty(process.stdin, "isTTY", terminal);
+        }
     });
 
     test.skipIf(!checkPlatform().ok)(

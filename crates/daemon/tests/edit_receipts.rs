@@ -182,11 +182,13 @@ async fn bind_other_project(daemon: &KernelDaemon) -> (RouteHandle, std::path::P
         project_root: root.clone(),
         harness: "test".to_owned(),
         session: SESSION.to_owned(),
+        principal: None,
         consumer_module_id: None,
         consumer_launch_nonce: None,
         consumer_capabilities: Vec::new(),
         admission_facts: None,
         credential_fingerprints: std::collections::BTreeMap::new(),
+        provider_addresses: Default::default(),
     };
     assert!(matches!(
         daemon.handler().bind(route, identity).await,

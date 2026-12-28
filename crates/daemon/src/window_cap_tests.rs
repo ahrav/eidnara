@@ -1096,11 +1096,15 @@ async fn a_cold_first_pass_at_half_the_cap_fires_for_its_oldest_span() {
 /// work of this process and not the stored phase, which stands behind a crash too.
 #[tokio::test(flavor = "current_thread")]
 async fn the_status_says_whether_a_run_of_the_session_is_alive() {
-    let is_alive = |handler: &Handler| {
-        let status = tool_body(handler.handle_session_status_value(
-            test_route(7),
-            &json!({ "method": "session.status", "session_id": "ses" }),
-        ));
+    let is_alive = async |handler: &Handler| {
+        let status = tool_body(
+            handler
+                .handle_session_status_value(
+                    test_route(7),
+                    &json!({ "method": "session.status", "session_id": "ses" }),
+                )
+                .await,
+        );
         status["history_summarizer"]["run_alive"].as_bool().unwrap()
     };
     for of_earlier_process in [false, true] {
@@ -1116,23 +1120,23 @@ async fn the_status_says_whether_a_run_of_the_session_is_alive() {
         if of_earlier_process {
             let messages = big_messages();
             seed_awaiting(&store, &messages);
-            assert!(!is_alive(&handler), "a stored phase alone is no run");
+            assert!(!is_alive(&handler).await, "a stored phase alone is no run");
             let response = call_transform(&handler, messages).await;
             assert_eq!(
                 response["history_summarizer"]["no_fire"], "reattaching",
                 "{response}"
             );
         } else {
-            assert!(!is_alive(&handler));
+            assert!(!is_alive(&handler).await);
             let response = pass(&handler, &window(WINDOW_CAP_BLOCKS as u64)).await;
             assert_eq!(response["history_summarizer"]["fired"], true, "{response}");
         }
         wait_for_count(&producer.await_outputs, 1).await;
-        assert!(is_alive(&handler));
+        assert!(is_alive(&handler).await);
 
         producer.block_output.store(false, Ordering::SeqCst);
         let deadline = std::time::Instant::now() + TEST_WAIT_BUDGET;
-        while is_alive(&handler) {
+        while is_alive(&handler).await {
             assert!(
                 std::time::Instant::now() < deadline,
                 "the run is still alive"

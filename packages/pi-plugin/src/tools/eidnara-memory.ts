@@ -7,6 +7,7 @@ import {
     EIDNARA_MEMORY_TOOL_NAME,
     EIDNARA_MEMORY_UNWRAP_RULES,
     eidnaraMemoryDescription,
+    objectIdDescription,
     WRITABLE_MEMORY_CATEGORIES,
 } from "@eidnara/opencode/tools/eidnara-memory/constants";
 import { executeEidnaraMemory } from "@eidnara/opencode/tools/eidnara-memory/execute";
@@ -67,9 +68,6 @@ const SHARED_PARAMS = {
         }),
     ),
     antiMemory: Type.Optional(AntiMemorySchema),
-    objectId: Type.Optional(
-        Type.String({ description: "Object id for revise/archive/candidates" }),
-    ),
     objectIds: Type.Optional(
         Type.Array(Type.String(), {
             maxItems: 20,
@@ -81,9 +79,6 @@ const SHARED_PARAMS = {
 
 /** The fields only `dispute` reads; exposed exactly when the allowlist admits it. */
 const DISPUTE_PARAMS = {
-    objectId: Type.Optional(
-        Type.String({ description: "Object id for revise/archive/dispute/candidates" }),
-    ),
     event: Type.Optional(
         Type.String({
             enum: [...EIDNARA_MEMORY_DISPUTE_EVENTS],
@@ -123,6 +118,7 @@ function paramsSchema(actions: readonly EidnaraMemoryAction[]) {
                 Type.String({ enum: [...actions], description: actionList(actions) }),
             ),
             ...SHARED_PARAMS,
+            objectId: Type.Optional(Type.String({ description: objectIdDescription(actions) })),
             ...(actions.includes("candidates") ? CANDIDATES_PARAMS : {}),
             ...(actions.includes("dispute") ? DISPUTE_PARAMS : {}),
         },
@@ -149,7 +145,7 @@ export interface EidnaraMemoryToolDeps {
     /** Resolves the client bound to the calling session and filesystem project root. */
     kernelClient: KernelClientResolver;
     resolveProjectPath: (directory: string) => string | undefined;
-    /** The actions the tool admits; the default excludes `dispute`, as the OpenCode registry's does. */
+    /** The actions the tool admits; the default excludes `dispute` and `candidates`, as in OpenCode. */
     allowedActions?: readonly EidnaraMemoryAction[];
 }
 

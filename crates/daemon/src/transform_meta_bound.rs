@@ -461,6 +461,8 @@ fn history_summarizer_bound() -> usize {
     let model_failure = object(&inventory!(timeline::ModelFailure {
         model => ascii(timeline::FAILED_MODEL_MAX_BYTES);
         cause => IDENT;
+        content_filter => BOOLEAN;
+        over_host_bound => BOOLEAN;
     }));
     let model_failures = object(&inventory!(timeline::ModelFailures {
         model_chain_digest => digest;
@@ -624,10 +626,14 @@ fn worst_case_history_summarizer() -> memory_store::HistorySummarizerDurableStat
         model_failures: Some(timeline::ModelFailures {
             model_chain_digest: crate::history_summarizer::model_chain_digest(&[]),
             models: vec![
-                timeline::ModelFailure::new(
-                    &"\"".repeat(timeline::FAILED_MODEL_MAX_BYTES),
-                    timeline::ModelFailureCause::ProviderUnsupported,
-                );
+                timeline::ModelFailure {
+                    content_filter: true,
+                    over_host_bound: true,
+                    ..timeline::ModelFailure::new(
+                        &"\"".repeat(timeline::FAILED_MODEL_MAX_BYTES),
+                        timeline::ModelFailureCause::ProviderUnsupported,
+                    )
+                };
                 timeline::MODEL_FAILURES_CAPACITY
             ],
         }),
@@ -749,6 +755,7 @@ fn recorded_metadata_bounds() -> Vec<(&'static str, usize)> {
         coverage_history_segment_seq => int;
         additive_served_history_segment_seq => int;
         project_memory => 256;
+        project_memory_reader => text("principal:".len() + 64);
         expiry_cutoff_ms => int;
         history_summarizer => history_summarizer_bound();
         publication_floor_ordinal => int;
@@ -982,6 +989,7 @@ fn worst_case_module_meta() -> memory_store::ModuleMeta {
         coverage_start_ordinal: Some(u64::MAX),
         coverage_history_segment_seq: Some(i64::MIN),
         additive_served_history_segment_seq: Some(i64::MIN),
+        project_memory_reader: Some(format!("principal:{}", "f".repeat(64))),
         project_memory: Some(memory_store::ProjectMemoryComposition::Canonical {
             known_as_of: i64::MIN,
             truncated: true,

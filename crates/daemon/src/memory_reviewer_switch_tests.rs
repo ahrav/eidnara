@@ -78,7 +78,7 @@ fn classified_config(apply: ReviewApply, classifier: Option<&str>) -> DaemonConf
 }
 
 /// The supervisor a host-routed run leaves idle: the host's own model execution runs the request.
-struct IdleBackend;
+pub(super) struct IdleBackend;
 
 impl host_runtime::model_execution::backend::LlmExecutionBackend for IdleBackend {
     fn execute(
@@ -88,6 +88,44 @@ impl host_runtime::model_execution::backend::LlmExecutionBackend for IdleBackend
         _cancel: tokio_util::sync::CancellationToken,
     ) -> host_runtime::model_execution::backend::BackendFuture {
         Box::pin(async { unreachable!("a switched review runs through the producer") })
+    }
+}
+
+/// The host refuses the send of a review for the session's key or address. No model has seen it, so the attempt is charged nothing.
+#[tokio::test(flavor = "current_thread")]
+async fn a_review_that_the_host_refuses_for_the_session_was_not_sent() {
+    use crate::history_summarizer_producer::host_terminal_for_test;
+    use crate::memory_reviewer::host_execution::HostFailure;
+    use crate::memory_reviewer::model_request::SendError;
+    for (code, error, sent) in [
+        ("credential_unavailable", SendError::NotReady, false),
+        ("harness_unavailable", SendError::NotReady, false),
+        ("internal_error", SendError::Transport, true),
+    ] {
+        let state = Arc::new(ProducerState::default());
+        let refusal = Err(host_terminal_for_test(code));
+        state.start_errors.lock().unwrap().push_back(refusal);
+        let host = crate::memory_reviewer::host_execution::HostExecution::new(
+            Arc::new(TestProducerFactory { state }),
+            PathBuf::from("/"),
+            "pi".to_owned(),
+            BTreeMap::new(),
+            addresses_of("pi"),
+            MODEL.to_owned(),
+        );
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
+        let failed = host
+            .unwrap()
+            .complete(
+                "a session",
+                ("", "prompt"),
+                1,
+                deadline,
+                memory_store::memory_reviewer_ledger::ResponseAllowance::FULL,
+                &mut Default::default(),
+            )
+            .await;
+        assert_eq!(failed.unwrap_err(), HostFailure { error, sent }, "{code}");
     }
 }
 
@@ -494,6 +532,107 @@ fn later_than_now(after_ms: i64) -> u64 {
     u64::try_from(crate::now_ms() + after_ms).expect("a time after the epoch")
 }
 
+/// The worker's listing where the look at the user's file does not end, as on a file system that is away. Rejects a listing
+/// that waits for the look, one that takes a missing answer for the tier's defaults, which lists the root of a project that
+/// was reviewed before, one that starts a second look beside it, one that keeps no answer behind the look's end, and one
+/// that goes by the settings of the route's bind. A child holds the test, so the parent reads the daemon's lines.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_listing_that_does_not_return_ends_the_pass_with_a_line() {
+    const CHILD: &str = "EIDNARA_REVIEW_LISTING_TEST_CHILD";
+    const END: &str = "end of the child's reports";
+    if std::env::var_os(CHILD).is_some() {
+        // The bound of the child: its parent reads until the last report below or the end of the child.
+        std::thread::spawn(|| {
+            std::thread::sleep(Duration::from_secs(60));
+            std::process::exit(1);
+        });
+        let mut rig = Rig::open(ReviewApply::Contest).await;
+        let (lets_go, let_go) = std::sync::mpsc::channel::<()>();
+        let let_go = Mutex::new(let_go);
+        let bindings = Arc::clone(&rig.handler.bindings);
+        // A listing takes the authority for a root that it lists for review, and a root with none is in no listing.
+        assert_eq!(
+            module_projects(&rig.store, &bindings, Some(&rig.config)).len(),
+            1
+        );
+        let mut config = rig.config.clone();
+        config.memory_reviewer.model = Some("test/of-the-users-file".to_owned());
+        let config = Arc::new(config);
+        let looks = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let begun = Arc::clone(&looks);
+        let listing = reviewed_projects(
+            Arc::clone(&rig.store),
+            bindings,
+            move |_, xdg_config_home, home| {
+                let named = (
+                    xdg_config_home.map(std::ffi::OsStr::to_owned),
+                    home.map(std::ffi::OsStr::to_owned),
+                );
+                assert_eq!(named, config_home());
+                begun.fetch_add(1, Ordering::SeqCst);
+                let _ = let_go.lock().unwrap().recv();
+                Arc::clone(&config)
+            },
+        );
+        let listed = Arc::new(Mutex::new(Vec::new()));
+        let heard = Arc::clone(&listed);
+        Arc::get_mut(&mut rig.worker).unwrap().projects = Arc::new(move || {
+            let projects = listing();
+            heard.lock().unwrap().push(projects.clone());
+            projects
+        });
+        rig.status.set_switched_review(true);
+        for _ in 0..2 {
+            rig.worker.pass(&CancellationToken::new()).await;
+        }
+        assert_eq!(*listed.lock().unwrap(), [vec![], vec![]]);
+        assert_eq!(looks.load(Ordering::SeqCst), 1);
+        // The state of the owner's record, as with the switch off: the line alone tells the two apart.
+        let state = rig.status.activation_state();
+        assert_eq!(state, ActivationState::Closed("missing"));
+        // Each look ends at once from here on.
+        drop(lets_go);
+        rig.worker.pass(&CancellationToken::new()).await;
+        let projects = listed.lock().unwrap().pop().unwrap();
+        assert_eq!(projects.len(), 1);
+        assert_eq!(projects[0].roots[0].project_root, rig.project);
+        let review = projects[0].review.as_ref().unwrap();
+        assert_eq!(review.model_ref, "test/of-the-users-file");
+        // The process stays until the parent has read this line: an exit drops what is still queued.
+        reportln!("{END}");
+        std::io::stdin().read_line(&mut String::new()).unwrap();
+        return;
+    }
+    // libtest names tests without the crate segment that `module_path!` includes.
+    let (_, module) = module_path!().split_once("::").unwrap();
+    let name = stringify!(a_listing_that_does_not_return_ends_the_pass_with_a_line);
+    let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", &format!("{module}::{name}"), "--nocapture"])
+        .env(CHILD, "1")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut log = std::io::BufReader::new(child.stderr.take().unwrap());
+    let mut logged = String::new();
+    while !logged.ends_with(&format!("{END}\n")) {
+        if std::io::BufRead::read_line(&mut log, &mut logged).unwrap() == 0 {
+            break;
+        }
+    }
+    // `wait_with_output` closes the child's standard input first.
+    let child = child.wait_with_output().unwrap();
+    let stdout = String::from_utf8_lossy(&child.stdout);
+    assert!(
+        child.status.success() && stdout.contains("1 passed"),
+        "{stdout}\n{logged}"
+    );
+    let line =
+        "daemon: memory_reviewer skipped a pass: the user's configuration did not load within 2s\n";
+    assert_eq!(logged.matches(line).count(), 2, "{logged}");
+}
+
 fn new_worker(
     handler: &Handler,
     state: &Arc<ProducerState>,
@@ -636,6 +775,7 @@ async fn a_switched_project_is_reviewed_on_later_evidence_and_propose_changes_no
         [screen.session_id.clone(), first.session_id.clone()]
     );
     assert_eq!(rig.state.harnesses.lock().unwrap().as_slice(), ["pi", "pi"]);
+    rig.state.assert_stated_as("pi");
 
     let root = rig.project.to_string_lossy().to_string();
     let authority = rig
@@ -3259,6 +3399,119 @@ async fn a_switch_turned_off_in_the_user_tier_ends_review_at_the_next_pass() {
     assert_eq!(listed(&off), [None]);
 }
 
+/// A model that the user names while the session is open is asked nothing for a session whose calls of that provider the
+/// host refuses: for its key, also where it shows none, for an address that it does not state, or for one that it states
+/// though the daemon follows none. An older session of the same root that the host serves has the reviews, and an older
+/// binding of the same session has not, whichever of the two is open. A session that was held at its bind has them once the
+/// models that are named ask no provider that it is held for.
+///
+/// The plugin can state an address by the models alone that its configuration named. So of another model of a provider that
+/// had one named, nobody knows where the harness calls it: the session has no review by it until it binds anew.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_model_named_behind_the_bind_reviews_nothing_that_the_host_would_refuse() {
+    use host_runtime::{AddressDifference, CredentialDifference, RouteDifferences};
+    const GATEWAY: &str = "https://gateway.test";
+    let rig = Rig::open(ReviewApply::Contest).await;
+    let open = |channel: u16,
+                session: &str,
+                names: &DaemonConfig,
+                found: &RouteDifferences,
+                stated: &str| {
+        let mut identity = kernel_route_fixtures::route_identity(&rig.project, "pi", session);
+        identity.credential_fingerprints = [("openai".into(), channel.to_string())].into();
+        identity.provider_addresses = [("openai".into(), stated.into())].into();
+        if stated.is_empty() {
+            identity.provider_addresses.clear();
+        }
+        let loaded = (
+            Arc::new(names.clone()),
+            kernel_routes::ProjectBinding::new(&rig.project),
+        );
+        (rig.handler).bind_session(test_route(channel), identity, Some(found), loaded);
+    };
+    let reviewed_under = |names: &DaemonConfig| {
+        let projects = module_projects(&rig.store, &rig.handler.bindings, Some(names));
+        let review = projects.into_iter().find_map(|project| project.review)?;
+        review.credential_fingerprints["openai"].parse::<u16>().ok()
+    };
+    let close = |channel: u16| rig.handler.unbind_route(test_route(channel));
+    let clear = || rig.handler.bindings.lock().unwrap().clear();
+    let of = |model: &str| {
+        let mut names = switch_config(ReviewApply::Contest);
+        names.memory_reviewer.model = Some(model.to_string());
+        names.memory_reviewer.stage1_model = Some(model.to_string());
+        names
+    };
+    let (anthropic, openai) = (&of("anthropic/reviews"), &of("openai/reviews"));
+    let own = &RouteDifferences::default();
+    let key = |word| RouteDifferences {
+        credentials: [("openai", word)].into(),
+        ..RouteDifferences::default()
+    };
+    let unstated = &RouteDifferences {
+        addresses: [("openai", AddressDifference::AbsentOnRoute)].into(),
+        ..RouteDifferences::default()
+    };
+    for (found, stated) in [
+        (unstated, ""),
+        (&key(CredentialDifference::Differs), "not_moved"),
+        (&key(CredentialDifference::AbsentOnRoute), "not_moved"),
+        (own, GATEWAY),
+    ] {
+        let case = format!("{found:?}, {stated}");
+        clear();
+        open(FIRST, "s1", anthropic, own, "not_moved");
+        open(SECOND, "s2", anthropic, found, stated);
+        assert_eq!(reviewed_under(anthropic), Some(SECOND), "{case}");
+        assert_eq!(reviewed_under(openai), Some(FIRST), "{case}");
+        close(FIRST);
+        assert_eq!(reviewed_under(openai), None, "{case}");
+        clear();
+        open(FIRST, "s1", anthropic, own, "not_moved");
+        open(SECOND, "s1", anthropic, found, stated);
+        assert_eq!(reviewed_under(openai), None, "{case}, one session");
+        close(SECOND);
+        assert_eq!(reviewed_under(openai), None, "{case}, one session");
+        open(THIRD, "s3", anthropic, own, "not_moved");
+        assert_eq!(reviewed_under(openai), Some(THIRD), "{case}, one session");
+    }
+
+    clear();
+    open(FIRST, "s1", openai, unstated, "");
+    assert_eq!(reviewed_under(openai), None);
+    assert_eq!(reviewed_under(anthropic), Some(FIRST));
+
+    // The models of a chain count for the reviews as well, since the session is held for them. A model for stage 1 that nobody
+    // named is derived once the switch is on, and the bind ahead of that knew nothing of it.
+    let chained = &mut of("anthropic/reviews");
+    chained.model_chain = vec!["openai/chain".to_string()];
+    assert_eq!(reviewed_under(chained), None);
+    let on = &mut of("anthropic/claude-sonnet-5");
+    on.model_chain = vec!["anthropic/claude-sonnet-5".to_string()];
+    on.memory_reviewer.stage1_model = None;
+    let off = &mut on.clone();
+    off.memory_reviewer.enabled = false;
+    clear();
+    open(FIRST, "s1", off, own, "");
+    assert_eq!(reviewed_under(on), None);
+    on.memory_reviewer.review = crate::config::ReviewScope::Session;
+    assert_eq!(reviewed_under(on), Some(FIRST), "no first stage");
+    on.memory_reviewer.review = crate::config::ReviewScope::Memory;
+    open(SECOND, "s1", on, own, "");
+    assert_eq!(reviewed_under(on), Some(SECOND));
+
+    let other = &of("openai/other");
+    clear();
+    open(FIRST, "s1", openai, own, "not_moved");
+    assert_eq!(reviewed_under(openai), Some(FIRST));
+    assert_eq!(reviewed_under(other), None);
+    close(FIRST);
+    assert_eq!(reviewed_under(openai), Some(FIRST), "kept behind its close");
+    assert_eq!(reviewed_under(other), None);
+    open(SECOND, "s1", other, own, "not_moved");
+    assert_eq!(reviewed_under(other), Some(SECOND));
+}
+
 /// A review records a user's sentence as a row of its own only where the root's own load has each switch of capture on as well, since a project's file can turn each of them off.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_project_that_turns_capture_off_has_no_sentence_recorded_by_a_review() {
@@ -3837,33 +4090,40 @@ async fn a_later_memory_past_the_first_walk_contests_the_statement() {
 /// A response the provider stopped itself settles the review on that request as the model declining: one request is made and the statement stays.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_response_the_provider_stopped_settles_the_review_on_one_request() {
-    let rig = Rig::open(ReviewApply::Apply).await;
-    rig.state_rules(&[THURSDAY]).await;
-    rig.user_says_later("later-1", 1_700_000_000_000, TUESDAY)
-        .await;
-    rig.decides(&[FLAG]);
-    rig.state.await_results.lock().unwrap().push_back(Err(
-        HistorySummarizerProducerError::RunFailed {
-            run_id: "run".to_string(),
-            detail: host_runtime::model_execution::backend::PI_PROVIDER_STOP_MESSAGE.to_string(),
-            classification: None,
-            class_field_present: false,
-        },
-    ));
-    assert_eq!(rig.drain().await, 1);
-    assert_eq!(rig.attempts().len(), 2);
-    let root = rig.project.to_string_lossy().to_string();
-    let outcomes = list_review_outcomes(&rig.store, &root, None, 16).unwrap();
-    assert_eq!(outcomes.outcomes.len(), 1);
-    assert!(!outcomes.outcomes[0].selected);
-    assert_eq!(
-        outcomes.outcomes[0].abstained_reason,
-        Some(memory_store::memory_reviewer_ledger::AbstainReason::ModelDeclined)
-    );
-    assert!(rig.block().await.contains(&stated(THURSDAY)));
-    assert_eq!(rig.drain().await, 0);
-    assert_eq!(rig.attempts().len(), 2);
-    assert_eq!(rig.status.activation_state(), ActivationState::Open);
+    use host_runtime::model_execution::backend;
+    for stopped in [
+        backend::PI_PROVIDER_STOP_MESSAGE,
+        backend::PI_CONTENT_FILTER_MESSAGE,
+        backend::OPENCODE_CONTENT_FILTER_MESSAGE,
+    ] {
+        let rig = Rig::open(ReviewApply::Apply).await;
+        rig.state_rules(&[THURSDAY]).await;
+        rig.user_says_later("later-1", 1_700_000_000_000, TUESDAY)
+            .await;
+        rig.decides(&[FLAG]);
+        rig.state.await_results.lock().unwrap().push_back(Err(
+            HistorySummarizerProducerError::RunFailed {
+                run_id: "run".to_string(),
+                detail: stopped.to_string(),
+                classification: None,
+                class_field_present: false,
+            },
+        ));
+        assert_eq!(rig.drain().await, 1);
+        assert_eq!(rig.attempts().len(), 2);
+        let root = rig.project.to_string_lossy().to_string();
+        let outcomes = list_review_outcomes(&rig.store, &root, None, 16).unwrap();
+        assert_eq!(outcomes.outcomes.len(), 1);
+        assert!(!outcomes.outcomes[0].selected);
+        assert_eq!(
+            outcomes.outcomes[0].abstained_reason,
+            Some(memory_store::memory_reviewer_ledger::AbstainReason::ModelDeclined)
+        );
+        assert!(rig.block().await.contains(&stated(THURSDAY)));
+        assert_eq!(rig.drain().await, 0);
+        assert_eq!(rig.attempts().len(), 2);
+        assert_eq!(rig.status.activation_state(), ActivationState::Open);
+    }
 }
 
 /// A classifier that fails spends the attempts of one job, whether the harness reports a failure code or returns answers outside the question types. Each failed request is one attempt, the project's other reviews stay queued for a later pass, and no chat request is made.

@@ -9,7 +9,7 @@ use serde_json::{Map, Value};
 use crate::json::{self, Reader, Text};
 use crate::request::word_ok;
 use crate::{
-    HANDLE_BYTES, KEY_BYTES, MAX_LINEAGE_BYTES, MAX_LIST_ENTRIES, MAX_REVISION,
+    CONTRACT_VERSION_2, HANDLE_BYTES, KEY_BYTES, MAX_LINEAGE_BYTES, MAX_LIST_ENTRIES, MAX_REVISION,
     MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, NAME_BYTES, Operation, WORD_BYTES,
 };
 
@@ -17,8 +17,8 @@ use crate::{
 /// bytes or more before its line feed, holds a line feed within it, or is not an answer of this type. A client
 /// discards such a line. A client decodes answers with this function from the line's own bytes. The derived
 /// `Deserialize` of the answer types is no step of it and does not keep these rules as a set: alone it reads an
-/// object from a JSON array, a `null` `request_id` as absent, and a refusal whose `versions` do not decode as the
-/// body beside it.
+/// object from a JSON array, a `null` `request_id` as absent, a refusal whose `versions` do not decode as the body
+/// beside it, and a capability's `retention` in an answer of any version.
 ///
 /// The value of an unknown member is passed over unread at every depth; the name of every member of an object
 /// the decoder reads is read as text. A value of another JSON kind than the defined one, among scalar, list
@@ -37,7 +37,8 @@ use crate::{
 /// string, beside which one does. A transport of its own weighs the decoded string of `outcome` on the line.
 /// A capability entry that is no object, lacks `source` or `operations`, or holds a defined
 /// member with no value of its type, a `candidates` member that is such a string or `null` among them, is dropped
-/// from the capabilities alone, and the answer still decodes.
+/// from the capabilities alone, and the answer still decodes. `retention` is a
+/// defined member under version 2 alone, and an unknown one in an answer of another version.
 /// A defined string or a read member name that is no Unicode text, a defined member that appears twice, and a
 /// present `request_id` or `refusal` that is not a string make the line undecodable, and so does a line that
 /// holds neither. A line that holds `refusal` is read from `request_id`, `refusal` and `versions` alone: these are
@@ -53,7 +54,7 @@ use crate::{
 /// grows, with each entry's strings, so the entries read before a line turns out to hold `refusal`, to lack a
 /// member or to be no JSON are allocated and dropped; a list whose every entry is required ends at the first
 /// entry that is none. A line that holds `refusal`, and one that does not decode as the type's body, is read a
-/// second time.
+/// second time, and so is the list of `capabilities`, once `version` is known.
 ///
 /// [`MAX_LINE_BYTES`]: crate::MAX_LINE_BYTES
 /// [`MAX_LIST_ENTRIES`]: crate::MAX_LIST_ENTRIES
@@ -244,7 +245,7 @@ impl Sealed for BindAnswer {
                 0 => request_id = line.string()?,
                 1 => version = line.raw()?.parse().ok(),
                 2 => handle = line.string()?.filter(|handle| handle.within(HANDLE_BYTES)),
-                3 => capabilities = entries(line, false, capability)?,
+                3 => capabilities = Some(line.raw()?),
                 4 => scope = strings(line, ["workspace", "principal"], [NAME_BYTES; 2])?,
                 _ => return None,
             }
@@ -254,7 +255,11 @@ impl Sealed for BindAnswer {
             return None;
         };
         let (request_id, version, handle) = (request_id?, version?, handle?);
-        let capabilities = capabilities.filter(|_| line.ended())?;
+        line.ended().then_some(())?;
+        // `version`, which says whether an entry's `retention` is defined, may stand behind the list.
+        let mut list = Reader::new(capabilities?);
+        let classed = version == CONTRACT_VERSION_2;
+        let capabilities = entries(&mut list, false, |entry| capability(entry, classed))??;
         Some(Self {
             request_id: Some(request_id.into_string()),
             body: BindBody::Bound {
@@ -290,19 +295,29 @@ impl Sealed for BindAnswer {
 }
 
 /// Reads one entry of `capabilities`; `None` within stands for an entry that is no capability, which is left out.
-fn capability(line: &mut Reader) -> Option<Option<Capability>> {
+/// `retention` is a member of it where the answer is `classed`.
+fn capability<'a>(line: &mut Reader<'a>, classed: bool) -> Option<Option<Capability>> {
     let (mut source, mut operations, mut candidates) = (None, None, Some(false));
-    line.object(&["source", "operations", "candidates"], |line, member| {
+    let mut retention = None;
+    let mut read = |line: &mut Reader<'a>, member| {
         match member {
             0 => source = line.string()?.filter(is_name),
             // An entry that is no string or no word this crate knows is left out.
             1 => operations = entries(line, false, |line| Some(line.string()?.and_then(named)))?,
             2 => candidates = line.raw()?.parse().ok(),
+            3 => retention = Some(line.string()?),
             _ => return None,
         }
         Some(())
-    })?;
-    let (Some(source), Some(operations), Some(candidates)) = (source, operations, candidates)
+    };
+    if classed {
+        let members = ["source", "operations", "candidates", "retention"];
+        line.object(&members, &mut read)?;
+    } else {
+        line.object(&["source", "operations", "candidates"], &mut read)?;
+    }
+    let (Some(source), Some(operations), Some(candidates), Some(retention)) =
+        (source, operations, candidates, optional(retention))
     else {
         return Some(None);
     };
@@ -310,6 +325,7 @@ fn capability(line: &mut Reader) -> Option<Option<Capability>> {
         source: source.into_string(),
         operations,
         candidates,
+        retention,
     }))
 }
 
@@ -693,6 +709,39 @@ pub struct Capability {
     /// Whether a Find of this source takes `candidates`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub candidates: bool,
+    /// The class the answer names, an unknown word read as [`Retention::Durable`]; `None` where it names none, as under
+    /// version 1. A client reads it through [`Capability::retention_class`]. [`decode_answer`] reads the member under
+    /// version 2 alone; the derived `Deserialize` of this type sees no version and reads it wherever it stands.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "word"
+    )]
+    pub retention: Option<Retention>,
+}
+
+impl Capability {
+    /// The class a client reads: the one named, else [`Retention::Durable`]. What the contract says that a provider
+    /// keeps of `host_records`, which is nothing, holds whether or not its class is named.
+    #[must_use]
+    pub fn retention_class(&self) -> Retention {
+        self.retention.unwrap_or(Retention::Durable)
+    }
+}
+
+/// A source's retention class: what a provider keeps of the source. It says nothing of what a host or a harness keeps.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum Retention {
+    /// Identifiers and the metadata the host permits: no content, no length of content and no digest of content.
+    Reference,
+    /// No content and no digest of it. Of `host_records`, the contract's one source of this class, nothing is kept.
+    Transient,
+    /// The records, in the provider's store. The class says nothing of when a record ends.
+    /// Decoded also from a retention word this crate does not know.
+    #[serde(other)]
+    Durable,
 }
 
 /// The workspace and the principal that Bind named. A `reach` gives the binding further workspaces, which this does not

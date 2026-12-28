@@ -111,6 +111,10 @@ class MockPrompts implements PromptIO {
         };
     }
 
+    async selectMany(message: string): Promise<string[]> {
+        throw new Error(`setup for Pi asks for no list: ${message}`);
+    }
+
     async confirm(message: string, initialValue?: boolean): Promise<boolean> {
         this.asked.push(message);
         this.beforeConfirm?.(message);
@@ -576,9 +580,8 @@ describe("runSetup", () => {
         const prompts = new MockPrompts({ confirms: [true, false] });
         prompts.summarizer = "model";
 
-        const code = await runSetup({ prompts, env });
-
-        expect(code).toBe(0);
+        const run = (prompts: MockPrompts) => runSetup({ prompts, env });
+        expect(await run(prompts)).toBe(0);
         const written = readFileSync(configPath, "utf-8");
         expect(written).toContain("// top-level note");
         expect(written).toContain("// inside history_summarizer");
@@ -589,6 +592,17 @@ describe("runSetup", () => {
         };
         expect(config.history_summarizer?.model).toBe("anthropic/claude-haiku-4-5");
         expect(config.compaction?.enabled).toBe(false);
+
+        const unlisted = ({ messages }: MockPrompts) =>
+            messages.filter((line) => line.includes(" lists no model "));
+        expect(unlisted(prompts)).toEqual([]);
+        env.getAvailableModels = () => ["openai-codex/gpt-6"];
+        const again = new MockPrompts({ confirms: [true, false] });
+        again.summarizer = "keep";
+        expect(await run(again)).toBe(0);
+        expect(unlisted(again)).toEqual([
+            expect.stringMatching(/^warn:Pi lists no model anthropic\/claude-haiku-4-5\. /),
+        ]);
     });
 
     it.if(canRefuseWrites)(
@@ -1097,7 +1111,7 @@ describe("runSetup", () => {
     it.each([
         false,
         true,
-    ])("refuses a typed unsupported summarizer before changing either file (dry run: %p)", async (dryRun) => {
+    ])("holds a summarizer that the daemon cannot call at its question, and goes on with the next (dry run: %p)", async (dryRun) => {
         const root = makeTempRoot();
         const agentDir = join(root, ".pi", "agent");
         setConfigEnv(root, agentDir);
@@ -1120,17 +1134,42 @@ describe("runSetup", () => {
                 getPiUserExtensionsPath: () => settingsPath,
             },
         };
-        const prompts = new MockPrompts({ confirms: [true, false], texts: [copilot] });
+        /** Types one name behind the other until the question takes one. */
+        class TypingPrompts extends MockPrompts {
+            readonly refused: string[] = [];
+            override async text(
+                _message: string,
+                { validate }: { validate?: (value: string) => string | undefined } = {},
+            ): Promise<string> {
+                for (const typed of [
+                    copilot,
+                    "claude/haiku-4-5",
+                    "Anthropic/Claude-Haiku-4-5",
+                    '"anthropic/claude-haiku-4-5"',
+                    " openai-codex/gpt-5.5 ",
+                ]) {
+                    const why = validate?.(typed);
+                    if (why === undefined) return typed;
+                    this.refused.push(why);
+                }
+                throw new Error("every name was refused");
+            }
+        }
+        const prompts = new TypingPrompts({ confirms: [true, false] });
         prompts.summarizer = "model";
-        const typed = spyOn(prompts, "text");
 
-        expect(await runSetup({ prompts, env, dryRun })).toBe(1);
-        expect(typed).toHaveBeenCalledTimes(1);
-        expect(prompts.messages.filter((line) => line.startsWith("error:"))).toEqual([
-            "error:Choose a provider/model from the daemon's supported summarizer providers (anthropic, google, openai, amazon-bedrock); credentials are still required.",
-        ]);
-        expect(readFileSync(settingsPath, "utf-8")).toBe(settings);
-        expect(readFileSync(configPath, "utf-8")).toBe(config);
+        expect(await runSetup({ prompts, env, dryRun })).toBe(0);
+        expect(prompts.refused).toHaveLength(4);
+        expect(new Set(prompts.refused)).toEqual(
+            new Set([
+                "The daemon calls models of these providers alone: anthropic, google, openai, amazon-bedrock. Write one of them ahead of the slash, in small letters and without quotes",
+            ]),
+        );
+        expect(prompts.messages).toContain("success:HistorySummarizer: openai/gpt-5.5");
+        if (dryRun) {
+            expect(readFileSync(settingsPath, "utf-8")).toBe(settings);
+            expect(readFileSync(configPath, "utf-8")).toBe(config);
+        } else expect(readFileSync(configPath, "utf-8")).toContain('"openai/gpt-5.5"');
     });
 
     it.each([
@@ -1215,6 +1254,9 @@ describe("runSetup", () => {
             expect(prompts.messages.join("\n")).not.toContain("Config written");
         }
         expect(prompts.messages.join("\n")).toContain("HistorySummarizer: existing chain kept");
+        const levelless = `context_researcher runs ${COPILOT} without a thinking level, `;
+        const asks = prompts.messages.filter((message) => message.includes(levelless));
+        expect(asks).toHaveLength(standing === COPILOT ? 1 : 0);
     });
 
     it.each([
@@ -1393,6 +1435,44 @@ describe("runSetup", () => {
         expect(prompts.asked.some((message) => message.startsWith("Keep pasted blocks"))).toBe(
             false,
         );
+    });
+
+    it("says ahead of its last line that this shell has no key for the model that was chosen", async () => {
+        const root = makeTempRoot();
+        const agentDir = join(root, ".pi", "agent");
+        setConfigEnv(root, agentDir);
+        mkdirSync(join(root, ".config", "eidnara"), { recursive: true });
+        mkdirSync(agentDir, { recursive: true });
+        const env: SetupEnvironment = {
+            detectPiBinary: () => ({ path: join(root, "bin", "pi") }),
+            getPiVersion: () => "1.10.0",
+            getAvailableModels: () => ["anthropic/claude-haiku-4-5"],
+            paths: {
+                getPiAgentConfigDir: () => agentDir,
+                getPiUserConfigPath: () => join(root, ".config", "eidnara", "eidnara.jsonc"),
+                getPiUserExtensionsPath: () => join(agentDir, "settings.json"),
+            },
+        };
+        const before = process.env.ANTHROPIC_API_KEY;
+        const last = async (key: string | undefined) => {
+            if (key === undefined) delete process.env.ANTHROPIC_API_KEY;
+            else process.env.ANTHROPIC_API_KEY = key;
+            const prompts = new MockPrompts({ confirms: [false, false] });
+            prompts.summarizer = "model";
+            expect(await runSetup({ prompts, env, dryRun: true })).toBe(0);
+            return prompts.messages.slice(-2);
+        };
+        try {
+            const [notice, closing] = await last(undefined);
+            expect(notice).toStartWith(
+                "warn:This shell has no ANTHROPIC_API_KEY. The daemon asks anthropic/claude-haiku-4-5 ",
+            );
+            expect(closing).toStartWith("outro:");
+            expect((await last("a-key")).join("\n")).not.toContain("This shell has no");
+        } finally {
+            if (before === undefined) delete process.env.ANTHROPIC_API_KEY;
+            else process.env.ANTHROPIC_API_KEY = before;
+        }
     });
 
     it("says nothing of a missing model where one stands, also in a file that does not load", async () => {

@@ -6,9 +6,10 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use crate::handler::{
-    CredentialDifferences, ManifestSnapshot, RouteClass, RouteIdentity, RouteTarget, TargetKind,
+    AddressDifferences, CredentialDifferences, ManifestSnapshot, RouteClass, RouteDifferences,
+    RouteIdentity, RouteTarget, TargetKind,
 };
-use crate::model_execution::{bedrock, network, source_health};
+use crate::model_execution::{bedrock, network, provider_address, source_health};
 
 pub const CODE_INVALID_CONTROL_REQUEST: &str = "invalid_control_request";
 pub const CODE_UNSUPPORTED_OPERATION: &str = "unsupported_operation";
@@ -55,6 +56,7 @@ pub(crate) const MAX_MODULE_ID_LEN: usize = 128;
 pub(crate) const MAX_PROJECT_ROOT_LEN: usize = 4096;
 pub(crate) const MAX_HARNESS_LEN: usize = 128;
 pub(crate) const MAX_SESSION_LEN: usize = 256;
+pub(crate) const MAX_PRINCIPAL_LEN: usize = 256;
 pub(crate) const MAX_LAUNCH_NONCE_LEN: usize = 256;
 pub(crate) const MAX_CAPABILITY_LEN: usize = 64;
 pub(crate) const MAX_CAPABILITIES: usize = 32;
@@ -80,7 +82,7 @@ pub enum ControlAction {
     },
     RouteOpen {
         target: RouteTarget,
-        identity: RouteIdentity,
+        identity: Box<RouteIdentity>,
     },
     HostShutdown,
     HostStatus,
@@ -202,6 +204,17 @@ fn parse_route_open(
     if let Err(err) = check_string("session", session, MAX_SESSION_LEN, true) {
         return invalid(&err);
     }
+    let principal = match identity.get("principal") {
+        None => None,
+        Some(serde_json::Value::String(principal)) => {
+            if let Err(err) = check_string("identity.principal", principal, MAX_PRINCIPAL_LEN, true)
+            {
+                return invalid(&err);
+            }
+            Some(principal.clone())
+        }
+        Some(_) => return invalid("identity.principal must be a string"),
+    };
 
     let (consumer_module_id, consumer_launch_nonce) = match fields.get("consumer_identity") {
         None | Some(serde_json::Value::Null) => (None, None),
@@ -298,6 +311,24 @@ fn parse_route_open(
         Some(_) => return invalid("credential_fingerprints must be an object"),
     };
 
+    let provider_addresses = match identity.get("provider_addresses") {
+        None | Some(serde_json::Value::Null) => BTreeMap::new(),
+        Some(serde_json::Value::Object(entries)) => {
+            let mut out = BTreeMap::new();
+            for (provider, value) in entries {
+                let Some(entry) = value
+                    .as_str()
+                    .filter(|entry| provider_address::is_entry(provider, entry))
+                else {
+                    return invalid("provider address is outside its form");
+                };
+                out.insert(provider.clone(), entry.to_owned());
+            }
+            out
+        }
+        Some(_) => return invalid("provider_addresses must be an object"),
+    };
+
     let Some(parsed_kind) = TargetKind::parse(kind) else {
         return ControlAction::Reject {
             code: CODE_TARGET_UNAVAILABLE,
@@ -322,16 +353,18 @@ fn parse_route_open(
             module_id: module_id.clone(),
             kind: parsed_kind,
         },
-        identity: RouteIdentity {
+        identity: Box::new(RouteIdentity {
             project_root: PathBuf::from(project_root),
             harness: harness.clone(),
             session: session.clone(),
+            principal,
             consumer_module_id,
             consumer_launch_nonce,
             consumer_capabilities,
             admission_facts,
             credential_fingerprints,
-        },
+            provider_addresses,
+        }),
     }
 }
 
@@ -499,6 +532,8 @@ enum ClientControlResponse {
         #[serde(skip_serializing_if = "Option::is_none")]
         credential_differences: Option<CredentialDifferences>,
         #[serde(skip_serializing_if = "Option::is_none")]
+        address_differences: Option<AddressDifferences>,
+        #[serde(skip_serializing_if = "Option::is_none")]
         harness_unavailable: Option<&'static str>,
     },
 }
@@ -506,13 +541,17 @@ enum ClientControlResponse {
 pub fn route_open_response_json(
     channel: u16,
     epoch: u32,
-    credential_differences: Option<CredentialDifferences>,
+    differences: Option<RouteDifferences>,
     harness_unavailable: Option<&'static str>,
 ) -> Vec<u8> {
+    let (credential_differences, address_differences) = differences
+        .map(|found| (found.credentials, found.addresses))
+        .unzip();
     serde_json::to_vec(&ClientControlResponse::RouteOpen {
         route_channel: channel,
         route_epoch: epoch,
         credential_differences,
+        address_differences,
         harness_unavailable,
     })
     .expect("route response serialization cannot fail")
@@ -911,6 +950,15 @@ fn sanitize_context_metrics(
     {
         sanitized_metrics.insert(SOURCE_CAPTURE_KEY.to_owned(), source_capture);
     }
+    if let Some(queue) = metrics
+        .and_then(|metrics| metrics.get(MEMORY_CAPTURE_KEY))
+        .and_then(|raw| sanitize_counters(raw, &MEMORY_CAPTURE_COUNTERS))
+    {
+        sanitized_metrics.insert(
+            MEMORY_CAPTURE_KEY.to_owned(),
+            serde_json::Value::Object(queue),
+        );
+    }
     if let Some(candidates) = metrics
         .and_then(|metrics| metrics.get(CONTRADICTION_CANDIDATES_KEY))
         .and_then(|raw| sanitize_counters(raw, &CONTRADICTION_CANDIDATES_COUNTERS))
@@ -1091,6 +1139,13 @@ pub fn host_status_response_json(
                 .and_then(bedrock::sanitize)
         {
             sanitized_metrics.insert(bedrock::BEDROCK_ENDPOINT_KEY.to_owned(), shown);
+        }
+        if module == MODEL_EXECUTION_COMPONENT
+            && let Some(shown) = metrics
+                .and_then(|metrics| metrics.get(provider_address::PROVIDER_ADDRESSES_KEY))
+                .and_then(provider_address::sanitize)
+        {
+            sanitized_metrics.insert(provider_address::PROVIDER_ADDRESSES_KEY.to_owned(), shown);
         }
         components.insert(
             module.to_owned(),
@@ -1321,6 +1376,83 @@ mod tests {
         }
     }
 
+    /// A refused member refuses the whole `route.open`, and the message is fixed: it holds nothing that the caller wrote.
+    #[test]
+    fn provider_addresses_are_closed_and_bounded() {
+        let stated = |member: serde_json::Value| {
+            let mut request = minimal_route_open();
+            request["identity"]["provider_addresses"] = member;
+            match parse(&request) {
+                ControlAction::RouteOpen { identity, .. } => Ok(identity.provider_addresses),
+                ControlAction::Reject { code, message } => Err((code, message)),
+                _ => panic!("a route.open is taken or refused"),
+            }
+        };
+        for nothing in [serde_json::Value::Null, serde_json::json!({})] {
+            assert_eq!(stated(nothing), Ok(BTreeMap::new()));
+        }
+        let every = serde_json::json!({
+            "amazon-bedrock": "not_moved",
+            "anthropic": "https://gw.corp:8443/hunter-two",
+            "google": "http://[::1]/v1",
+            "openai": "not_moved",
+        });
+        let taken = stated(every.clone()).expect("one entry for each provider");
+        assert_eq!(serde_json::json!(taken), every);
+
+        let no_object = "provider_addresses must be an object";
+        let no_entry = "provider address is outside its form";
+        for (refused, expected) in [
+            (serde_json::json!("hunter-two"), no_object),
+            (serde_json::json!(["hunter-two"]), no_object),
+            (serde_json::json!(false), no_object),
+            (serde_json::json!({"hunter-two": "not_moved"}), no_entry),
+            (
+                serde_json::json!({"anthropic": "not_moved", "openai-codex": "not_moved"}),
+                no_entry,
+            ),
+            (serde_json::json!({"anthropic": null}), no_entry),
+            (
+                serde_json::json!({"anthropic": {"url": "https://gw.corp/hunter-two"}}),
+                no_entry,
+            ),
+            (
+                serde_json::json!({"anthropic": "https://gw.corp?key=hunter-two"}),
+                no_entry,
+            ),
+            (
+                serde_json::json!({"amazon-bedrock": "https://gw.corp/hunter-two"}),
+                no_entry,
+            ),
+        ] {
+            let answer = stated(refused.clone()).expect_err("outside the form");
+            let expected = (CODE_INVALID_CONTROL_REQUEST, expected.to_owned());
+            assert_eq!(answer, expected, "{refused}");
+        }
+        for (member, is_taken) in [
+            (r#""provider_addresses":{"openai":"not_moved"}"#, true),
+            (
+                r#""provider_addresses":{"openai":"not_moved","openai":"not_moved"}"#,
+                false,
+            ),
+            (r#""provider_addresses":{},"provider_addresses":{}"#, false),
+        ] {
+            let body = minimal_route_open()
+                .to_string()
+                .replace(r#""harness":"#, &format!(r#"{member},"harness":"#));
+            let action = parse_control(body.as_bytes(), false, &two_target_index());
+            if is_taken {
+                assert!(matches!(action, ControlAction::RouteOpen { .. }), "{body}");
+            } else {
+                let refused = ControlAction::Reject {
+                    code: CODE_INVALID_CONTROL_REQUEST,
+                    message: "malformed control JSON".to_owned(),
+                };
+                assert_eq!(action, refused, "{body}");
+            }
+        }
+    }
+
     #[test]
     fn management_surface_targets_parse_with_their_declared_classes() {
         for (module, class) in [
@@ -1383,6 +1515,47 @@ mod tests {
 
         request["identity"]["session"] = serde_json::Value::String("se\0ssion".to_owned());
         assert_eq!(reject_code(parse(&request)), CODE_INVALID_CONTROL_REQUEST);
+    }
+
+    /// The member's row of the limits table, literal by literal: a name of 256 bytes is the longest, counted in bytes.
+    #[test]
+    fn a_principal_is_an_optional_bounded_string_of_the_identity() {
+        let parsed = |principal: Option<serde_json::Value>| {
+            let mut request = minimal_route_open();
+            if let Some(principal) = principal {
+                request["identity"]["principal"] = principal;
+            }
+            parse(&request)
+        };
+        let named = |action| match action {
+            ControlAction::RouteOpen { identity, .. } => identity.principal,
+            other => panic!("{}", reject_code(other)),
+        };
+        assert_eq!(named(parsed(None)), None);
+        for principal in ["alice".to_owned(), "p".repeat(256), "\u{e9}".repeat(128)] {
+            let request = Some(serde_json::json!(principal));
+            assert_eq!(named(parsed(request)), Some(principal));
+        }
+        for refused in [
+            serde_json::json!(""),
+            serde_json::json!("p".repeat(257)),
+            serde_json::json!("\u{e9}".repeat(129)),
+            serde_json::json!("al\0ice"),
+            serde_json::json!(7),
+            serde_json::json!(["alice"]),
+            serde_json::json!(null),
+        ] {
+            let action = parsed(Some(refused.clone()));
+            assert_eq!(
+                reject_code(action),
+                CODE_INVALID_CONTROL_REQUEST,
+                "{refused}"
+            );
+        }
+        // A member that the identity does not know is ignored, as before.
+        let mut request = minimal_route_open();
+        request["identity"]["principals"] = serde_json::json!([null]);
+        assert_eq!(named(parse(&request)), None);
     }
 
     #[test]
@@ -1756,6 +1929,72 @@ mod tests {
     }
 
     #[test]
+    fn host_status_shows_no_more_of_a_kept_address_than_its_host() {
+        let status = |kept: serde_json::Value| {
+            let report = crate::handler::HealthReport {
+                status: crate::handler::HealthStatus::Ok,
+                detail: None,
+                metrics: Some(serde_json::json!({
+                    "components": {"model_execution": {"status": "ok", "metrics": {
+                        "model_execution_state": "ready",
+                        "provider_addresses": kept,
+                    }}}
+                })),
+            };
+            let shared_memory = serde_json::json!({"state": "healthy"});
+            let response = host_status_response_json(&report, shared_memory, None);
+            let response: serde_json::Value = serde_json::from_slice(&response).expect("JSON");
+            response["metrics"]["components"]["model_execution"]["metrics"]
+                .get("provider_addresses")
+                .cloned()
+        };
+        let whole = serde_json::json!({
+            "opencode": {"anthropic": "https://gw.corp:8443", "amazon-bedrock": "not_moved"},
+            "pi": {"google": "not_shown", "openai": "http://[::1]"},
+        });
+        assert_eq!(status(whole.clone()), Some(whole));
+        let in_part = serde_json::json!({
+            "opencode": {
+                "amazon-bedrock": "https://gw.corp",
+                "anthropic": "https://gw.corp/canary",
+                "google": "canary",
+                "mistral": "not_moved",
+                "openai": "not_moved",
+            },
+            "pi": {"openai": "https://user:canary@gw.corp"},
+            "cli": {"openai": "not_moved"},
+        });
+        let kept = serde_json::json!({"opencode": {"openai": "not_moved"}});
+        assert_eq!(status(in_part), Some(kept));
+        for port in ["0", "0443", "65536", "99999"] {
+            let of = |port: &str| serde_json::json!({"pi": {"openai": format!("https://gw.corp:{port}")}});
+            assert_eq!(status(of(port)), None, "{port}");
+            assert_eq!(status(of("65535")), Some(of("65535")));
+        }
+        let long = format!(
+            "https://{}",
+            "a".repeat(provider_address::MAX_ADDRESS_BYTES)
+        );
+        assert_eq!(status(serde_json::json!({"pi": {"openai": long}})), None);
+        assert_eq!(
+            status(serde_json::json!({"pi": {"openai": "https://GW.corp"}})),
+            None
+        );
+        assert_eq!(
+            status(serde_json::json!({"pi": {"amazon-bedrock": "not_shown"}})),
+            None
+        );
+        for nothing in [
+            serde_json::json!({}),
+            serde_json::json!({"pi": {}}),
+            serde_json::json!({"pi": ["not_moved"]}),
+            serde_json::json!("not_moved"),
+        ] {
+            assert_eq!(status(nothing.clone()), None, "{nothing}");
+        }
+    }
+
+    #[test]
     fn host_status_names_the_network_settings_and_holds_no_value() {
         let status = |network: serde_json::Value| {
             let report = crate::handler::HealthReport {
@@ -2089,7 +2328,7 @@ mod tests {
             route_open_response_json(7, 77, None, Some("descriptor_absent")),
             br#"{"op":"route.open","route_channel":7,"route_epoch":77,"harness_unavailable":"descriptor_absent"}"#
         );
-        let differences = CredentialDifferences::from([
+        let credentials = CredentialDifferences::from([
             (
                 "anthropic",
                 crate::handler::CredentialDifference::AbsentOnHost,
@@ -2099,12 +2338,24 @@ mod tests {
                 crate::handler::CredentialDifference::AbsentOnRoute,
             ),
         ]);
+        let addresses = AddressDifferences::from([
+            ("google", crate::handler::AddressDifference::AbsentOnRoute),
+            ("openai", crate::handler::AddressDifference::Differs),
+        ]);
+        let differences = RouteDifferences {
+            credentials,
+            addresses,
+        };
         let decoded: serde_json::Value =
             serde_json::from_slice(&route_open_response_json(7, 77, Some(differences), None))
                 .unwrap();
         assert_eq!(
             decoded["credential_differences"],
             serde_json::json!({"anthropic": "absent_on_host", "openai": "absent_on_route"})
+        );
+        assert_eq!(
+            decoded["address_differences"],
+            serde_json::json!({"google": "absent_on_route", "openai": "differs"})
         );
         assert_eq!(decoded["op"], "route.open");
         assert_eq!(decoded["route_channel"], 7);
@@ -2575,6 +2826,102 @@ mod verifier_block_tests {
             })
             .collect();
         assert_eq!(documented, VERIFIER_COUNTERS.into_iter().collect());
+    }
+}
+
+pub(crate) const MEMORY_CAPTURE_KEY: &str = "memory_capture";
+/// `MEMORY_CAPTURE_COUNTERS` defines the allowlist for `metrics.memory_capture` in `docs/host-wire-protocol.md`: the
+/// capture queue as counts, ages and waits, with no text and no identity.
+const MEMORY_CAPTURE_COUNTERS: [&str; 12] = [
+    "waiting",
+    "leased",
+    "retrying",
+    "paused",
+    "prepared",
+    "oldest_pending_age_ms",
+    "next_pause_end_in_ms",
+    "stored",
+    "given_up",
+    "ended",
+    "refused",
+    "sampled_at_ms",
+];
+
+#[cfg(test)]
+mod memory_capture_block_tests {
+    use super::*;
+
+    fn queue_of(block: serde_json::Value) -> Option<serde_json::Value> {
+        let report = crate::handler::HealthReport {
+            status: crate::handler::HealthStatus::Ok,
+            detail: None,
+            metrics: Some(serde_json::json!({
+                "components": { "context": { "status": "ok",
+                    "metrics": { "storage_state": "ready", "memory_capture": block } } }
+            })),
+        };
+        let response: serde_json::Value = serde_json::from_slice(&host_status_response_json(
+            &report,
+            serde_json::json!({"state": "healthy"}),
+            None,
+        ))
+        .expect("status JSON");
+        response["metrics"]["components"]["context"]["metrics"]
+            .get(MEMORY_CAPTURE_KEY)
+            .cloned()
+    }
+
+    /// A host that passed the block through as the component wrote it would let a project's name, a session's id, an
+    /// error text or a typed word that a later daemon put beside the counts reach every reader of `host.status`.
+    #[test]
+    fn the_capture_queue_block_keeps_its_documented_counts_and_nothing_else() {
+        assert_eq!(
+            queue_of(serde_json::json!({
+                "waiting": 3, "leased": 1, "retrying": 2, "paused": 1, "prepared": 0,
+                "oldest_pending_age_ms": 93_600_000_u64, "next_pause_end_in_ms": 1_740_000,
+                "stored": 12, "given_up": 1, "ended": 0, "refused": 16,
+                "sampled_at_ms": 1_798_337_218_984_u64,
+                "sources_of_one_project": 3,
+                "project": "/home/user/secret-project", "session_id": "ses-1",
+                "last_error": "model_failed", "text": "Always run the linter.",
+                "oldest": {"message_id": "m1"},
+            })),
+            Some(serde_json::json!({
+                "waiting": 3, "leased": 1, "retrying": 2, "paused": 1, "prepared": 0,
+                "oldest_pending_age_ms": 93_600_000_u64, "next_pause_end_in_ms": 1_740_000,
+                "stored": 12, "given_up": 1, "ended": 0, "refused": 16,
+                "sampled_at_ms": 1_798_337_218_984_u64,
+            }))
+        );
+        assert_eq!(
+            queue_of(serde_json::json!({
+                "waiting": -1, "leased": "1", "retrying": 1.5, "paused": null,
+                "stored": 1_u64 << 60, "given_up": 1_u64 << 53,
+            })),
+            Some(serde_json::json!({ "given_up": 1_u64 << 53 }))
+        );
+        assert!(queue_of(serde_json::json!("ready")).is_none());
+        assert!(queue_of(serde_json::json!([1])).is_none());
+
+        let doc = include_str!("../../../docs/host-wire-protocol.md");
+        let lines: Vec<&str> = doc.lines().collect();
+        let first = lines
+            .iter()
+            .position(|line| line.starts_with("| `waiting`"))
+            .expect("the capture queue table");
+        let documented: std::collections::BTreeSet<&str> = lines[first..]
+            .iter()
+            .take_while(|line| line.starts_with('|'))
+            .flat_map(|line| {
+                line.split(" | ")
+                    .next()
+                    .unwrap_or_default()
+                    .split('`')
+                    .skip(1)
+                    .step_by(2)
+            })
+            .collect();
+        assert_eq!(documented, MEMORY_CAPTURE_COUNTERS.into_iter().collect());
     }
 }
 

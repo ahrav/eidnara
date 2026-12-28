@@ -318,8 +318,9 @@ Type: safety
 Reachability: default-production
 Status: active
 Exercised: partial - the integration test asserts `known_as_of` equals the tip
-at two reads; no test binds the read to an earlier tip while a later commit
-lands (R8)
+at the read of a store at rest, and at the read behind a served pass, whose
+record can move the tip, that it is no older than the tip ahead of that pass;
+no test binds the read to an earlier tip while a later commit lands (R8)
 Guarantee: The composition's `known_as_of` is the Kernel tip captured before the
 visible-row read, and the read is bound at that tip.
 Check: `always` - `known_as_of` equals the tip the read was bound at, and every
@@ -338,7 +339,7 @@ Existing check:
 `transform_composes_project_memory_from_canonical_rows_and_observes_absence`
 (`crates/daemon/tests/transform_canonical_memory.rs#transform_composes_project_memory_from_canonical_rows_and_observes_absence`) (assertions
 `crates/daemon/tests/transform_canonical_memory.rs:161` and
-`crates/daemon/tests/transform_canonical_memory.rs:198`). Status: unaudited.
+`crates/daemon/tests/transform_canonical_memory.rs:201-204`). Status: unaudited.
 Impact: `served_commit_seq` (C5) would name a sequence the served rows did not
 reflect, and the strict-greater dispute join would miscount.
 Open questions:

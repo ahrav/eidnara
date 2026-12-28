@@ -59,7 +59,7 @@ const HOST_ARGS: [&str; 4] = [
 ];
 /// The file in the home directory of a `start` that makes this binary, run as its payload's launcher, the launcher
 /// of another child: it holds the data root, and the launcher writes that child's process id beside it. One that names no
-/// root makes it a daemon that never publishes.
+/// root makes it a daemon that never publishes, and it writes its own process id there.
 const LAUNCHER_ROLE: &str = "launcher-of-another-child";
 const OTHER_CHILD_PID: &str = "other-child-pid";
 
@@ -231,7 +231,9 @@ fn launcher_that_start_runs_under_the_argument_serve() {
     let (key, root) = role_text.split_once('\n').expect("a key and a data root");
     let root = PathBuf::from(root);
     std::io::copy(&mut std::io::stdin(), &mut std::io::sink()).expect("the startup envelope");
+    let pid = role.expect("the role file").with_file_name(OTHER_CHILD_PID);
     if root.as_os_str().is_empty() {
+        std::fs::write(pid, std::process::id().to_string()).expect("the silent child's process id");
         loop {
             std::thread::sleep(HOST_READY);
         }
@@ -243,7 +245,6 @@ fn launcher_that_start_runs_under_the_argument_serve() {
         .stdin(Stdio::null())
         .spawn()
         .expect("the other child spawns");
-    let pid = role.expect("the role file").with_file_name(OTHER_CHILD_PID);
     std::fs::write(pid, other.id().to_string()).expect("the other child's process id");
     let started = Instant::now();
     let freshness = host_runtime::ProbeFreshness::default();
@@ -815,7 +816,7 @@ async fn status_fails_on_a_latched_store_whose_sample_failed_or_went_stale() {
     let data = tempfile::tempdir().expect("data");
     let descriptor = daemon::dev_descriptor_at(data.path().to_str().expect("a UTF-8 path"));
     let handler = daemon::Handler::new();
-    handler.disable_kernel_sampler_for_test();
+    handler.disable_background_samplers_for_test();
     let init = host_runtime::HostInit {
         storage: Some(serde_json::json!(descriptor)),
         ..Default::default()
@@ -1168,11 +1169,15 @@ async fn take_each_connection(root: &Path) -> Vec<host_runtime::Client> {
     clients
 }
 
+/// The sign-in of a route that was opened, with what it states of the provider's address.
+type Opened = (String, Option<String>);
+
 /// A host with the module that a run of the daemon calls. It counts the routes that stand and runs no model: each request
 /// fails, with the sign-in of its route as the code of the error. The client keeps that code and drops the message.
 struct RunHost {
     routes: Arc<AtomicUsize>,
     sign_ins: Mutex<HashMap<RouteHandle, String>>,
+    stated: Arc<Mutex<Vec<Opened>>>,
 }
 
 impl HostHandler for RunHost {
@@ -1201,6 +1206,8 @@ impl HostHandler for RunHost {
     ) -> BindOutcome {
         let sign_in = identity.credential_fingerprints.get("anthropic");
         let sign_in = sign_in.cloned().unwrap_or_default();
+        let stated = identity.provider_addresses.get("anthropic").cloned();
+        self.stated.lock().unwrap().push((sign_in.clone(), stated));
         self.sign_ins.lock().unwrap().insert(route, sign_in);
         self.routes.fetch_add(1, Ordering::SeqCst);
         BindOutcome::Accept
@@ -1229,17 +1236,20 @@ impl HostHandler for RunHost {
 /// The daemon's own runs find a connection while sixteen clients have theirs, and they share one, so a second run needs no
 /// second place. Each is served under its own sign-in there, whichever other ones are on the connection or have been. A run
 /// that ends or is dropped takes its own routes along and leaves the others theirs, and the last one gives the place back.
+/// Each route states the addresses of its own run.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_daemons_runs_share_one_connection_beside_those_of_sixteen_clients() {
     use daemon::history_summarizer_producer::{
-        HistorySummarizerProducer, HistorySummarizerProducerConfig, OwnConnection,
+        HistorySummarizerProducer, HistorySummarizerProducerConfig, OwnConnection, StatedAddresses,
     };
     let root = tempfile::tempdir().expect("root");
     let root = root.path();
     let routes = Arc::new(AtomicUsize::new(0));
+    let stated = Arc::new(Mutex::new(Vec::new()));
     let handler = RunHost {
         routes: Arc::clone(&routes),
         sign_ins: Mutex::default(),
+        stated: Arc::clone(&stated),
     };
     let config = HostConfig {
         data_dir: Some(root.to_path_buf()),
@@ -1261,9 +1271,11 @@ async fn the_daemons_runs_share_one_connection_beside_those_of_sixteen_clients()
     }
     let clients = take_each_connection(root).await;
     let sign_in = |run: usize| format!("{run}").repeat(64);
+    let address = |run: usize| format!("https://gw.corp/{run}");
     let run = |own: &OwnConnection, index: usize| {
         let config = HistorySummarizerProducerConfig {
             credential_fingerprints: [("anthropic".to_owned(), sign_in(index))].into(),
+            provider_addresses: StatedAddresses([("anthropic".to_owned(), address(index))].into()),
             ..HistorySummarizerProducerConfig::new(root, "opencode")
         };
         HistorySummarizerProducer::connect_over(config, own.clone())
@@ -1313,6 +1325,10 @@ async fn the_daemons_runs_share_one_connection_beside_those_of_sixteen_clients()
     served(&mut last, 2).await;
     last.close().await.expect("the run ends");
     standing(0).await;
+    for (told, stated) in stated.lock().unwrap().iter() {
+        let index = (0..3).find(|index| sign_in(*index) == *told);
+        assert_eq!(*stated, Some(address(index.expect("the sign-in of a run"))));
+    }
     let next = run(&apart, 3).await;
     let mut next = next.expect("the last run gave the place back");
     next.close().await.expect("the run ends");
@@ -1594,6 +1610,7 @@ fn a_start_whose_own_child_has_ended_answers_at_once() {
 /// daemon stands, no harness is written down for one, and the files are there for the next start: where the start has not
 /// come to its spawn, it spawns none; one whose daemon is not published ends it, and so does one whose daemon serves
 /// already, as while a slow disk holds the write of the selection. The same start that hears nothing keeps its daemon.
+/// That a later start uses the files and copies none is `a_start_of_the_staged_payload_copies_nothing`.
 #[cfg(all(target_arch = "x86_64", target_env = "gnu"))]
 #[test]
 fn a_start_that_was_answered_for_leaves_the_files_and_no_daemon() {
@@ -1609,6 +1626,18 @@ fn a_start_that_was_answered_for_leaves_the_files_and_no_daemon() {
     let gate = gate_in(root.path());
     let state = || run_at(&data, "probe").1["state"].clone();
     let selection = data.join("eidnara/harness-closures/active-selection.json");
+    let launcher = std::env::current_exe().expect("test binary");
+    let silent = payload_with_launcher(&root.path().join("silent"), &launcher);
+    let real = payload_with_launcher(&root.path().join("real"), Path::new(BIN));
+    let silent_pid = home.join(OTHER_CHILD_PID);
+    let silent_child = || {
+        std::fs::read_to_string(&silent_pid)
+            .ok()?
+            .parse::<u32>()
+            .ok()
+    };
+    // Whatever fails below, no daemon stays behind.
+    let _silent = Killed(&data, silent_child);
     // The files that are current behind the start, and how long the start took from its spawn to its answer.
     let held_start = |payload: &str, held_at: &str, daemon: &str, is_told: bool| {
         let arm = format!("{held_at}, told: {is_told}");
@@ -1629,12 +1658,28 @@ fn a_start_that_was_answered_for_leaves_the_files_and_no_daemon() {
             assert!(Instant::now() < patience, "{arm}: no {daemon} daemon");
             std::thread::sleep(Duration::from_millis(20));
         }
+        // It publishes nothing that would tell it from one that has ended, so its process is held by a descriptor.
+        let child = (payload == silent).then(|| {
+            let pid = loop {
+                assert!(Instant::now() < patience, "{arm}: no silent child");
+                if let Some(pid) = silent_child() {
+                    break pid;
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            };
+            let pid = rustix::process::Pid::from_raw(i32::try_from(pid).expect("pid"));
+            pidfd_open(pid.expect("nonzero pid"), PidfdFlags::empty()).expect("the child runs")
+        });
         if is_told {
             signal_process(start.id(), rustix::process::Signal::USR1);
         }
         drop(held);
         let (code, result) = answer_of(start);
         let took = began.elapsed();
+        if let Some(child) = &child {
+            let probed = pidfd_send_signal(child, rustix::process::Signal::CONT);
+            assert_eq!(probed, Err(rustix::io::Errno::SRCH), "{arm}: it still runs");
+        }
         let expected = if is_told {
             (1, "stopped", "startup_timeout")
         } else {
@@ -1655,11 +1700,6 @@ fn a_start_that_was_answered_for_leaves_the_files_and_no_daemon() {
         let current = store.expect("store").read_current();
         (current.expect("the current files"), took)
     };
-    let launcher = std::env::current_exe().expect("test binary");
-    let silent = payload_with_launcher(&root.path().join("silent"), &launcher);
-    let real = payload_with_launcher(&root.path().join("real"), Path::new(BIN));
-
-    // Whatever fails below, no daemon stays behind.
     let _stopped = Killed(&data, || {
         Some(
             host_runtime::read_connection_file(publication_at(&data))

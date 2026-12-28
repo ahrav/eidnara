@@ -20,11 +20,13 @@ fn identity(session: &str) -> RouteIdentity {
         project_root: PathBuf::from("/tmp/eidnara-host-client-test"),
         harness: "client-test".to_owned(),
         session: session.to_owned(),
+        principal: None,
         consumer_module_id: None,
         consumer_launch_nonce: None,
         consumer_capabilities: Vec::new(),
         admission_facts: None,
         credential_fingerprints: std::collections::BTreeMap::new(),
+        provider_addresses: Default::default(),
     }
 }
 

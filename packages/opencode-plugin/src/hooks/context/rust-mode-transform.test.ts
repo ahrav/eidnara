@@ -1262,7 +1262,8 @@ describe("Rust mode transform request", () => {
         await asked.promise;
         transform.turnOver(sessionId);
         expect(await prompt(3)).toEqual(["applied", "history"]);
-        expect(await stopped).toEqual(["declined", "m-1"]);
+        // A stopped turn says nothing of the session: neither that it has no memory, nor that it has some again.
+        expect(await stopped).toEqual([undefined, "m-1"]);
         expect(bodies).toHaveLength(3);
     });
 
@@ -1314,8 +1315,8 @@ describe("Rust mode transform request", () => {
         await Bun.sleep(0);
         read.resolve();
         expect(await three).toEqual(["applied", "history"]);
-        expect(await one).toEqual(["declined", "m-1"]);
-        expect(await two).toEqual([isHeld ? undefined : "declined", "m-1"]);
+        expect(await one).toEqual([undefined, "m-1"]);
+        expect(await two).toEqual([undefined, "m-1"]);
         // The second one took no place that the third needed.
         expect(bodies).toHaveLength(isHeld ? 1 : 2);
         expect(bodies.at(-1)?.native_messages).toHaveLength(3);
@@ -1341,7 +1342,7 @@ describe("Rust mode transform request", () => {
         const next = transform.run(sessionId, { messages: makeMessages(sessionId) });
         read.resolve({ data: { directory: "/project" } });
         expect((await next)?.kind).toBe("applied");
-        expect((await stopped)?.kind).toBe("declined");
+        expect(await stopped).toBeUndefined();
     });
 
     it("leaves OpenCode the array of its own summary call as it cut it, but where the daemon leaves the folding to OpenCode", async () => {
@@ -1390,9 +1391,13 @@ describe("Rust mode transform request", () => {
             const cut = { messages: rows.slice(0, 2) as unknown[] };
             const outcome = await transform.run(sessionId, cut);
             const label = JSON.stringify({ compactionOff, answered });
-            expect(outcome?.kind, label).toBe(begins ? "applied" : undefined);
+            // That call is no request of the session, so its pass has no outcome either.
+            expect(outcome, label).toBeUndefined();
             expect(bodies.length - before.sent, label).toBe(begins ? 1 : 0);
-            if (begins) continue;
+            if (begins) {
+                expect(cut.messages[0], label).toMatchObject({ parts: front.parts });
+                continue;
+            }
             expect(discoveries, label).toHaveLength(before.asked);
             expect(cut.messages, label).toHaveLength(2);
             for (const [index, message] of cut.messages.entries())
@@ -1414,17 +1419,20 @@ describe("Rust mode transform request", () => {
         const deps = makeDeps();
         Object.assign(deps.client.session, { get: () => read.promise });
         const transform = createRustModeTransform(deps, { moduleClient: client });
-        const stopped = transform.run(sessionId, { messages: makeMessages(sessionId) });
+        const [first, second] = [1, 2].map(() => ({ messages: makeMessages(sessionId) }));
+        const stopped = transform.run(sessionId, first as { messages: unknown[] });
         transform.turnOver(sessionId);
-        const next = transform.run(sessionId, { messages: makeMessages(sessionId) });
+        const next = transform.run(sessionId, second as { messages: unknown[] });
         transform.turnOver(sessionId);
         read.resolve({ data: { directory: "/project" } });
-        expect((await next)?.kind).toBe("applied");
-        expect((await stopped)?.kind).toBe("declined");
+        await Promise.all([next, stopped]);
+        // The daemon's answer takes every message out.
+        expect(second?.messages).toHaveLength(0);
+        expect(first?.messages).toHaveLength(makeMessages(sessionId).length);
     });
 
     it.each([
-        ["its own message", "declined"],
+        ["its own message", undefined],
         ["the message before it alone", "applied"],
     ])("ends the wait of a prompt where the end of a turn is reported behind %s", async (behind, kind) => {
         const sessionId = `rust-late-stop-${crypto.randomUUID()}`;
@@ -1559,12 +1567,14 @@ describe("Rust mode transform request", () => {
             return recipeResponse(request, []);
         });
         const transform = createRustModeTransform(makeDeps(), { moduleClient: client });
-        const running = transform.run(sessionId, { messages: makeMessages(sessionId) });
+        const output = { messages: makeMessages(sessionId) };
+        const running = transform.run(sessionId, output);
         await asked.promise;
         // The event can be late, and of the turn before.
         transform.turnOver(sessionId);
         answer.resolve();
-        expect((await running)?.kind).toBe("applied");
+        await running;
+        expect(output.messages).toHaveLength(0);
     });
 
     it("sends the previous response's cache counts beside its pressure usage from one snapshot", async () => {

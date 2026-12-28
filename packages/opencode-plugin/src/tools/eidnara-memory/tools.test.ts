@@ -2,13 +2,15 @@ import { describe, expect, setSystemTime, test } from "bun:test";
 import { CONTEXT_RESEARCHER_AGENT } from "../../agents/context-researcher";
 import { resolveSessionDirectory } from "../../hooks/context/session-directory";
 import { HostCallError } from "../../shared/host-client/errors";
-import { KernelClient, TokenCache } from "../../shared/kernel-client";
+import { KernelClient, renderToolStateText, TokenCache } from "../../shared/kernel-client";
 import { FakeKernel, FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
+import { parseMemoryMarkArgs } from "../../shared/memory-mark-command";
 import { createEidnaraMemoryTools } from "./tools";
 import {
     EIDNARA_MEMORY_ACTIONS,
     EIDNARA_MEMORY_DEFAULT_ACTIONS,
     type EidnaraMemoryAction,
+    eidnaraMemoryActions,
 } from "./types";
 
 const PROJECT = "git:kernel-opencode";
@@ -140,7 +142,7 @@ describe("eidnara_memory without a daemon", () => {
     test("a disabled client answers with the disabled text", async () => {
         const tool = harness(new FakeKernel(), false);
         expect(await tool.execute(createArgs("x"), "call-disabled")).toBe(
-            "Error: Memory is disabled by configuration (memory.enabled = false).",
+            "Error: Memory is disabled by configuration (memory.enabled = false). The plugin read this when it was loaded. After a change of the setting, memory is back in a new session in Pi, and in OpenCode once the server is started anew.",
         );
     });
 
@@ -606,6 +608,82 @@ describe("eidnara_memory lifecycle and merge", () => {
         const bare = tool.transport.calls.filter((call) => call.method === "kernel.commit")[1]
             ?.body as { intent: { cause: string } };
         expect(bare.intent.cause).toBe("call-archive-bare");
+    });
+
+    test("an archive refused for the user's own statement names the user's command", async () => {
+        const kernel = new FakeKernel();
+        kernel.seedDecision({
+            object_id: "mem_a",
+            decision_kind: "PROJECT_RULES",
+            summary: "User stated: A.",
+        });
+        const tool = harness(kernel);
+        // The daemon answers this state to an agent's archive of a memory that rests on the user's statement.
+        kernel.nextCommitState = { kind: "invalid", reason: "admission_policy" };
+        const text = await tool.execute(
+            { action: "archive", objectId: "mem_a", reason: "the user asked to forget it" },
+            "call-archive-refused",
+        );
+        expect(text).toStartWith("Error:");
+        // The description promises that an error names what to do next, and only the user's command lowers such a memory.
+        expect(text).toContain("/eidnara-memory-mark");
+    });
+
+    test("a write that the admission policy refuses names a likely cause and the user's ways for a named memory alone", async () => {
+        const kernel = new FakeKernel();
+        for (const object_id of ["mem_a", "mem_b", "my rule", "one\ntwo, three"])
+            kernel.seedDecision({ object_id, decision_kind: "NAMING", summary: object_id });
+        const tool = harness(kernel);
+        const refusal = { kind: "invalid", reason: "admission_policy" } as const;
+        const refused = (args: Record<string, unknown>) => {
+            kernel.nextCommitState = refusal;
+            return tool.execute(args, `call-${args.action}`);
+        };
+        const written = { category: "NAMING", content: "C." };
+        const state = `Error: ${renderToolStateText(refusal)}`;
+        expect(await refused({ action: "create", ...written })).toBe(state);
+        for (const [args, rests, id] of [
+            [{ action: "archive", objectId: "mem_a" }, "mem_a rests", "mem_a"],
+            // The command takes back an id with a space in this form alone.
+            [{ action: "archive", objectId: "my rule" }, "--id=my%20rule rests", "--id=my%20rule"],
+            [{ action: "revise", objectId: "mem_a", ...written }, "mem_a rests", "mem_a"],
+            // Two targets are as unnamed by the daemon as three.
+            [
+                { action: "merge", objectIds: ["mem_a", "mem_b"], ...written },
+                "mem_a or mem_b rests",
+                "<object_id>",
+            ],
+            [
+                { action: "merge", objectIds: ["mem_a", "mem_b", "one\ntwo, three"], ...written },
+                "mem_a or mem_b or --id=one%0Atwo%2C%20three rests",
+                "<object_id>",
+            ],
+        ] as const) {
+            const text = await refused(args);
+            expect(text).toStartWith(state);
+            const added = text.slice(state.length);
+            // The daemon's answer has no cause, so the text says which condition it takes and that the cause is likely.
+            expect(added).toStartWith(" If memory is on for this session, the likely cause is ");
+            expect(added).toContain(`${rests} on the user's own statement or approval`);
+            for (const [mark, effect] of [
+                ["mark_stale", "takes it out of the <project-memory> block"],
+                ["explicit_reject", "hides it from every list and search"],
+            ])
+                expect(added).toContain(`/eidnara-memory-mark ${mark} ${id} ${effect}`);
+            expect(added).toContain("in a session opened at the root of this project: /");
+            const named = added.split("the likely cause is that ")[1]?.split(" rests on ")[0] ?? "";
+            const targets = "objectIds" in args ? args.objectIds : [args.objectId];
+            expect(
+                named.split(" or ").map((word) => parseMemoryMarkArgs(`mark_stale ${word}`)),
+            ).toMatchObject(targets.map((objectId) => ({ ok: true, args: { objectId } })));
+            expect(added.includes(" The daemon names none of them, so the user picks one.")).toBe(
+                targets.length > 1,
+            );
+            expect(added).toEndWith("stays in the store either way.");
+            // The state's sentence has said it.
+            expect(added).not.toMatch(/wrote nothing|nothing was written/i);
+        }
+        expect(kernel.receipts.size).toBe(0);
     });
 
     test("an archive redelivered with another target keeps its key regardless of the reason text", async () => {
@@ -1239,7 +1317,7 @@ describe("eidnara_memory action allowlist", () => {
         expect(tool.transport.calls).toHaveLength(0);
     });
 
-    test("an omitted allowlist admits the default actions, which exclude dispute", async () => {
+    test("an omitted allowlist admits the default actions, which exclude dispute and candidates", async () => {
         const tool = toolWith(undefined);
         expect(
             await tool.execute(
@@ -1252,6 +1330,12 @@ describe("eidnara_memory action allowlist", () => {
                 "call-dispute-default",
             ),
         ).toBe("Error: Action 'dispute' is not allowed in this context.");
+        expect(
+            await tool.execute(
+                { action: "candidates", objectId: "mem_allow" },
+                "call-candidates-default",
+            ),
+        ).toBe("Error: Action 'candidates' is not allowed in this context.");
         expect(tool.transport.calls).toHaveLength(0);
     });
 
@@ -1629,6 +1713,8 @@ describe("eidnara_memory candidates", () => {
         created_at_ms: 1_700_000_000_000,
     };
 
+    const WITH_CANDIDATES = eidnaraMemoryActions({ contradiction_candidates: { enabled: true } });
+
     function candidatesHarness(
         replies: unknown[] | ((body: Record<string, unknown>) => unknown),
         allowedActions?: readonly EidnaraMemoryAction[],
@@ -1647,7 +1733,7 @@ describe("eidnara_memory candidates", () => {
             kernelClient: ({ sessionId, projectRoot }) =>
                 new KernelClient({ transport, enabled: true, sessionId, projectRoot }),
             resolveProjectPath: () => PROJECT,
-            ...(allowedActions === undefined ? {} : { allowedActions: [...allowedActions] }),
+            allowedActions: [...(allowedActions ?? WITH_CANDIDATES)],
         }).eidnara_memory;
         const execute = (args: Record<string, unknown>) =>
             definition.execute(
@@ -1662,7 +1748,7 @@ describe("eidnara_memory candidates", () => {
         return { definition, execute, calls };
     }
 
-    test("is a default read: admitted without a tool-call identity and present in the schema", async () => {
+    test("is a read with its switch on: admitted without a tool-call identity and present in the schema", async () => {
         const h = candidatesHarness([{ kind: "page", as_of: 41, items: [ITEM], next: null }]);
         const action = (h.definition.args as Record<string, any>).action;
         expect(action.safeParse("candidates").success).toBe(true);
@@ -1716,9 +1802,26 @@ describe("eidnara_memory candidates", () => {
         expect(first).toEqual(
             expect.objectContaining({ candidates: [], next: "7500.1.61", asOf: 9 }),
         );
-        expect(await h.execute({ action: "candidates", objectId: "m" })).toBe(
-            "Contradiction candidates are off in the daemon for this project.",
-        );
+        const configHome = process.env.XDG_CONFIG_HOME;
+        process.env.XDG_CONFIG_HOME = "/xdg";
+        try {
+            const off = await h.execute({ action: "candidates", objectId: "m" });
+            expect(off).toStartWith(
+                "Contradiction candidates are off in the daemon for this project.",
+            );
+            // The daemon reports `disabled`, so the message presents possible causes for disabled contradiction candidates.
+            for (const cause of [
+                "only while memory is on",
+                "contradiction_candidates.enabled or memory_reviewer.enabled is true",
+                "most likely /xdg/eidnara/eidnara.jsonc, or the file of the daemon that host.connection_file names.",
+                "Only the user turns them on, and a session opened after that has them.",
+                "the daemon likely does not serve this project's memories",
+            ])
+                expect(off).toContain(cause);
+        } finally {
+            if (configHome === undefined) delete process.env.XDG_CONFIG_HOME;
+            else process.env.XDG_CONFIG_HOME = configHome;
+        }
         const refused = await h.execute({ action: "candidates", objectId: "m" });
         expect(refused).toContain("not_live");
         // The terminal does not say why: the text names every cause, a live pasted block among them, and does not call the memory retired.
@@ -2003,5 +2106,83 @@ describe("eidnara_memory candidates", () => {
             "Error: 'limit' must be an integer from 1 to 64",
         );
         expect(h.calls).toHaveLength(1);
+    });
+});
+
+describe("eidnara_memory on what serves a write", () => {
+    test("a_write_says_that_it_is_stored_for_search_and_enters_no_block", async () => {
+        const tool = harness();
+        const answer = async (args: Record<string, unknown>, callID: string) =>
+            parseJson<Record<string, unknown>>(await tool.execute(args, callID));
+        const written = async (
+            args: Record<string, unknown>,
+            callID: string,
+            retired: string[] = [],
+        ) => {
+            const seq = tool.kernel.tip + 1;
+            const fresh = await answer(args, callID);
+            const objectId = [...tool.kernel.objects.values()].find(
+                (object) => object.created_commit_seq === seq,
+            )?.object_id as string;
+            const applied = {
+                action: args.action,
+                outcome: "applied",
+                commitSeq: seq,
+                knownAsOf: seq,
+                objectId,
+                objects: [...retired, objectId].sort(),
+                served: "search_only",
+                note: "Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.",
+            };
+            const replayed = { ...applied, outcome: "already applied" };
+            expect(fresh).toEqual(applied);
+            expect(await answer(args, callID)).toEqual(replayed);
+            return { objectId, replayed };
+        };
+        try {
+            setSystemTime(new Date("2026-01-01T12:00:00Z"));
+            const { objectId: first } = await written(createArgs("Use tabs."), "call-1");
+            const { objectId: second } = await written(createArgs("Use two spaces."), "call-2");
+            const { objectId: revised } = await written(
+                { action: "revise", objectId: first, content: "Use tabs in Go." },
+                "call-3",
+                [first],
+            );
+            const { objectId: merged } = await written(
+                { action: "merge", objectIds: [revised, second], content: "Tabs in Go alone." },
+                "call-4",
+                [revised, second],
+            );
+            const rejected = {
+                action: "create",
+                category: "REJECTED_APPROACH",
+                antiMemory: {
+                    trigger: "session caching",
+                    rejectedStrategy: "Redis",
+                    rejectionReason: "it creates split ownership",
+                },
+            };
+            const { replayed } = await written(rejected, "call-5");
+            // Past the day its expiry was made on, the replay is answered from the stored row and not from a receipt.
+            setSystemTime(new Date("2026-01-03T12:00:00Z"));
+            expect(await answer(rejected, "call-5")).toEqual(replayed);
+
+            const others = [
+                await answer({ action: "get", objectIds: [merged] }, "call-6"),
+                await answer({ action: "archive", objectId: merged }, "call-7"),
+                await answer({ action: "archive", objectId: merged }, "call-7"),
+            ];
+            expect(others.map((said) => said.outcome)).toEqual([
+                undefined,
+                "applied",
+                "already applied",
+            ]);
+            for (const said of others) {
+                expect(said).not.toHaveProperty("served");
+                expect(said).not.toHaveProperty("note");
+            }
+        } finally {
+            setSystemTime();
+        }
     });
 });

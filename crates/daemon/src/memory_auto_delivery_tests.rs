@@ -2661,7 +2661,20 @@ async fn fridays_served(
 /// The state that answers a drain of `session` with no work left for it, and the
 /// rejected memories the answer names.
 async fn drained(handler: &Handler, channel: u16, session: &str) -> (String, Value) {
-    let next = json!({"method": "memory.capture.next", "session_id": session, "model": "custom-native/model"});
+    drained_by(handler, channel, session, json!({})).await
+}
+
+/// [`drained`] with the members of `more` in the request.
+async fn drained_by(
+    handler: &Handler,
+    channel: u16,
+    session: &str,
+    more: Value,
+) -> (String, Value) {
+    let mut next = json!({"method": "memory.capture.next", "session_id": session, "model": "custom-native/model"});
+    next.as_object_mut()
+        .unwrap()
+        .extend(more.as_object().unwrap().clone());
     let answer = body(
         handler
             .handle_native_capture_next(test_route(channel), &next)
@@ -2719,6 +2732,45 @@ async fn a_rejected_rule_stated_again_is_told_once_where_it_was_said() {
     }
     assert_eq!(drained(&handler, 32, "says").await, ready(json!([first])));
     assert_eq!(drained(&handler, 32, "says").await, ready(Value::Null));
+}
+
+/// An editor or a run of a script shows no notice. It is named the repeat once, for its log and for the list of memories
+/// that a command prints there, and the terminal that opens the session later is still told. A rule that is stated once
+/// more is named once more.
+#[tokio::test]
+async fn a_repeat_that_an_unattended_run_was_named_waits_on_for_a_terminal() {
+    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    let (first, _) = fridays_repeated(&handler, &project).await;
+    let repeat = [("again", "user", FRIDAYS)];
+    drain(&handler, 33, "works", &repeat, |_, _| vec![fact(FRIDAYS)]).await;
+    let ready = |told: Value| ("ready".to_owned(), told);
+    let by_a_run = async || drained_by(&handler, 32, "says", json!({ "unattended": true })).await;
+    assert_eq!(by_a_run().await, ready(json!([first])));
+    assert_eq!(by_a_run().await, ready(Value::Null));
+
+    let once_more = [("once-more", "user", FRIDAYS)];
+    enqueue(&handler, 32, "says", &once_more).await;
+    drain(&handler, 33, "works", &once_more, |_, _| {
+        vec![fact(FRIDAYS)]
+    })
+    .await;
+    assert_eq!(by_a_run().await, ready(json!([first])));
+    let attended = json!({ "unattended": false });
+    assert_eq!(
+        drained_by(&handler, 32, "says", attended).await,
+        ready(json!([first]))
+    );
+    assert_eq!(drained(&handler, 32, "says").await, ready(Value::Null));
+    assert_eq!(by_a_run().await, ready(Value::Null));
+
+    let odd = json!({"method": "memory.capture.next", "session_id": "says", "unattended": "yes"});
+    let refused = handler
+        .handle_native_capture_next(test_route(32), &odd)
+        .await;
+    assert!(
+        matches!(&refused, PreparedOutcome::Error { code, .. } if code == "invalid_params"),
+        "{refused:?}"
+    );
 }
 
 /// The commit of a repeat can come after the submission that froze its plan, in a
@@ -3947,7 +3999,8 @@ async fn a_good_message_goes_ahead_of_a_dozen_that_have_rested_three_times() {
 
 /// A hundred and thirty messages that no model answers have used up their place, and a claim reads thirty-two. They are the
 /// oldest, so the good one that was typed since stands far behind them. It is asked for ahead of them all the same, and
-/// they have their turn once it is read. A claim lists the queue for its two windows and once more, however many wait.
+/// they have their turn once it is read. A claim lists the queue for the ends of its pauses, for its two windows and once
+/// more, however many wait.
 #[tokio::test]
 async fn a_good_message_is_read_ahead_of_more_refused_ones_than_a_claim_reads() {
     let (handler, store, _dir, _project) = delivery_handler(capture_config()).await;
@@ -3971,7 +4024,7 @@ async fn a_good_message_is_read_ahead_of_more_refused_ones_than_a_claim_reads() 
             .contains("rowid IN (SELECT rowid FROM memory_capture_jobs INDEXED BY")
     };
     let ran = store.take_statement_work();
-    assert_eq!(ran.iter().filter(|run| lists_the_queue(run)).count(), 3);
+    assert_eq!(ran.iter().filter(|run| lists_the_queue(run)).count(), 4);
     assert_eq!(prompt_texts(&prompt), [PNPM]);
     answer_with_nothing(&handler, &work, &prompt).await;
     let (_, prompt) = issue(&handler, FIRST, "s1").await;
@@ -9150,7 +9203,7 @@ async fn a_failed_command_of_a_pi_request_is_recorded_and_a_deleted_session_writ
 
 /// The recorder's task limit and its delete fence follow the session id, as
 /// the transform lane does: one session id routed under two project roots
-/// has one task at a time, and a `session.delete` on a route of either root
+/// has one task at a time, and a `session.delete` served on a route of either root
 /// retires the handed-off task of the other. A later pass of that root
 /// judges the result, and its fact stands in that root's project.
 #[tokio::test]
@@ -9202,6 +9255,38 @@ async fn a_session_id_under_two_project_roots_shares_one_task_and_one_delete_fen
     assert!(recorded(
         explicit_search(&handler, (OTHER_PROJECT, "s-other"), &other).await
     ));
+}
+
+/// A `session.delete` that is refused retires no task: with the session's
+/// lineage on the first root alone, a delete on a route of the other root is
+/// refused, and the first root's handed-off task records its result behind
+/// it. The control is the served delete of
+/// `a_session_id_under_two_project_roots_shares_one_task_and_one_delete_fence`.
+#[tokio::test]
+async fn a_session_delete_refused_on_a_route_of_the_other_root_retires_no_task() {
+    let (handler, _store, dir, project) = delivery_handler(failure_config()).await;
+    let other = dir.path().join("other-project");
+    std::fs::create_dir_all(&other).unwrap();
+    bind(&handler, OTHER_PROJECT, &other, "s1", failure_config());
+    // A live transform route of the session on the first root is its lineage there.
+    let lineage = ("s1".to_string(), canonical_root(&project));
+    let routes = &handler.transform_route_channels;
+    routes.lock().unwrap().insert(test_route(FIRST), lineage);
+    let window = command_window("s1", &[failed_run("call-1", "cargo test -p api", 1_000)]);
+    let handed_off = handler
+        .failure_checkpoint(&failure_binding(&project, "pi", "s1"), &window)
+        .expect("the first root's pass hands off");
+    let request = json!({ "method": "session.delete", "session_id": "s1" });
+    let refused = handler
+        .core
+        .handle_session_delete_value(test_route(OTHER_PROJECT), &request)
+        .await;
+    assert_eq!(error_frame(refused).0, "session_unresolved");
+    assert_eq!(
+        handed_off.run().await,
+        1,
+        "a refused delete retires no task"
+    );
 }
 
 /// A session writes 64 failure records in a project, resolved copies
@@ -21436,7 +21521,7 @@ async fn what_waited_at_the_start_of_a_daemon_without_a_key_goes_to_its_own_sess
         handler.bind_session(
             test_route(channel),
             kernel_route_fixtures::route_identity(&project, "pi", session),
-            Some(&difference.into_iter().collect()),
+            Some(&keys_found(difference)),
             (
                 Arc::new(config.clone()),
                 kernel_routes::ProjectBinding::new(&project),
@@ -21491,7 +21576,7 @@ fn bind_with_a_key_of_its_own(handler: &Handler, project: &Path, channel: u16, s
     handler.bind_session(
         test_route(channel),
         kernel_route_fixtures::route_identity(project, "pi", session),
-        Some(&[lacks].into_iter().collect()),
+        Some(&keys_found([lacks])),
         (
             Arc::new(config),
             kernel_routes::ProjectBinding::new(project),
@@ -21566,10 +21651,11 @@ async fn one_answer_says_how_many_were_given_up_and_what_they_waited_for() {
 }
 
 /// Before the user has named a model, messages wait for whichever it will be. A session with another key than the
-/// daemon leaves none there then, so the first session that asks the model sends nothing of it.
+/// daemon, or another address than the kept one, leaves none there then, so the first session that asks the model sends
+/// nothing of it.
 #[tokio::test]
 async fn a_session_with_other_keys_leaves_nothing_for_a_model_that_is_named_later() {
-    use host_runtime::CredentialDifference::Differs;
+    use host_runtime::{AddressDifference, CredentialDifference, RouteDifferences};
     const NAMED_LATER: &str = "openai";
     let unnamed = DaemonConfig {
         model_chain: Vec::new(),
@@ -21580,34 +21666,47 @@ async fn a_session_with_other_keys_leaves_nothing_for_a_model_that_is_named_late
         ..unnamed.clone()
     };
     let (handler, store, _dir, project) = delivery_handler(unnamed.clone()).await;
-    let open = |channel, session, differences: &[&'static str], config: &DaemonConfig| {
+    let open = |channel, session, differences: &RouteDifferences, config: &DaemonConfig| {
         handler.bind_session(
             test_route(channel),
             kernel_route_fixtures::route_identity(&project, "pi", session),
-            Some(&differences.iter().map(|name| (*name, Differs)).collect()),
+            Some(differences),
             (
                 Arc::new(config.clone()),
                 kernel_routes::ProjectBinding::new(&project),
             ),
         );
     };
-    open(FIRST, "s1", &[NAMED_LATER], &unnamed);
-    open(SECOND, "s2", &[], &unnamed);
-    let offer = json!({
-        "method": "memory.capture",
-        "session_id": "s1",
-        "messages": [{"id": "m1", "role": "user", "text": PNPM}],
-    });
-    let offered = body(
-        handler
-            .handle_memory_capture(test_route(FIRST), &offer)
-            .await,
-    );
-    assert_eq!(offered["state"], "disabled", "{offered}");
+    let addresses = |of: &[(&'static str, AddressDifference)]| RouteDifferences {
+        addresses: of.iter().copied().collect(),
+        ..Default::default()
+    };
+    let offer = async |channel, session: &str| {
+        let offer = json!({
+            "method": "memory.capture",
+            "session_id": session,
+            "messages": [{"id": format!("{session}-m1"), "role": "user", "text": PNPM}],
+        });
+        body(
+            handler
+                .handle_memory_capture(test_route(channel), &offer)
+                .await,
+        )
+    };
+    let none = &RouteDifferences::default();
+    for differs in [
+        keys_found([(NAMED_LATER, CredentialDifference::Differs)]),
+        addresses(&[(NAMED_LATER, AddressDifference::Differs)]),
+    ] {
+        open(FIRST, "s1", &differs, &unnamed);
+        let offered = offer(FIRST, "s1").await;
+        assert_eq!(offered["state"], "disabled", "{differs:?}: {offered}");
+    }
+    open(SECOND, "s2", none, &unnamed);
     enqueue(&handler, SECOND, "s2", &[("m2", "user", THURSDAY)]).await;
     assert_eq!(queue_counts(&store, &project).0, 1);
 
-    open(THIRD, "s3", &[], &named);
+    open(THIRD, "s3", none, &named);
     let next = json!({"method": "memory.capture.next", "session_id": "s3", "model": "custom-native/model"});
     let taken = body(
         handler
@@ -21620,14 +21719,24 @@ async fn a_session_with_other_keys_leaves_nothing_for_a_model_that_is_named_late
         prompt.contains(THURSDAY) && !prompt.contains(PNPM),
         "{prompt}"
     );
+
+    // No harness has each of the four providers, so an address that is not stated holds nothing back while none is asked.
+    let unstated = ["amazon-bedrock", "anthropic", "google", NAMED_LATER];
+    let unstated = unstated.map(|name| (name, AddressDifference::AbsentOnRoute));
+    open(FIRST, "s4", &addresses(&unstated), &unnamed);
+    let offered = offer(FIRST, "s4").await;
+    assert_eq!(offered["state"], "accepted", "{offered}");
 }
 
 /// A session with another key than the daemon, for a provider that the configuration asks, leaves its messages in no
 /// queue and takes nobody's from one, and its text is archived for no review. The user's switch for the project stands.
-/// A key that no configured model needs, one that the daemon has none of, and a session that shows none change nothing.
+/// A key that no configured model needs, one that the daemon has none of, and a session that shows none change nothing of
+/// that. The host makes no review call for the last two, so a review goes under another session of the root there.
+/// The address at which the session's harness calls the provider counts as the key does, and so does one that it does not
+/// state.
 #[tokio::test]
 async fn a_session_with_other_keys_gives_no_text_to_a_model_and_takes_none() {
-    use host_runtime::CredentialDifference::{self, AbsentOnHost, AbsentOnRoute, Differs};
+    use host_runtime::CredentialDifference::{AbsentOnHost, AbsentOnRoute, Differs};
     const ASKED: &str = "anthropic";
     let config = DaemonConfig {
         model_chain: vec![format!("{ASKED}/claude-sonnet-5")],
@@ -21639,20 +21748,29 @@ async fn a_session_with_other_keys_gives_no_text_to_a_model_and_takes_none() {
         },
         ..capture_config()
     };
-    let cases: [(&'static str, CredentialDifference, bool); 4] = [
-        (ASKED, Differs, true),
-        (ASKED, AbsentOnHost, false),
-        (ASKED, AbsentOnRoute, false),
-        ("openai", Differs, false),
+    let address = |provider, difference| host_runtime::RouteDifferences {
+        addresses: [(provider, difference)].into(),
+        ..Default::default()
+    };
+    use host_runtime::AddressDifference;
+    let cases = [
+        (keys_found([(ASKED, Differs)]), true),
+        (keys_found([(ASKED, AbsentOnHost)]), false),
+        (keys_found([(ASKED, AbsentOnRoute)]), false),
+        (keys_found([("openai", Differs)]), false),
+        (address(ASKED, AddressDifference::Differs), true),
+        (address(ASKED, AddressDifference::AbsentOnRoute), true),
+        (address("openai", AddressDifference::Differs), false),
+        (address("openai", AddressDifference::AbsentOnRoute), false),
     ];
-    for (provider, difference, apart) in cases {
-        let case = format!("{provider}: {difference:?}");
+    for (found, apart) in cases {
+        let case = format!("{found:?}");
         let (handler, store, _dir, project) = delivery_handler(config.clone()).await;
         enqueue(&handler, FIRST, "s1", &[("m1", "user", PNPM)]).await;
         handler.bind_session(
             test_route(SECOND),
             kernel_route_fixtures::route_identity(&project, "pi", "s2"),
-            Some(&std::collections::BTreeMap::from([(provider, difference)])),
+            Some(&found),
             (
                 Arc::new(config.clone()),
                 kernel_routes::ProjectBinding::new(&project),
@@ -21725,34 +21843,79 @@ async fn a_session_with_other_keys_gives_no_text_to_a_model_and_takes_none() {
         let (_, switched) = &bindings.reviewed[&project];
         let reviewed = if apart { "s3" } else { "s2" };
         assert_eq!(switched.session, reviewed, "{case}");
+        let refused = apart || found.credentials.contains_key(ASKED);
         // The handler of a test has a session of its own on the project, and it has the daemon's keys.
         bindings.remove(&test_route(7));
-        // A review runs under the claims of a session with the daemon's keys, while one is open and after.
+        // A review runs under the claims of a session with the daemon's keys, while one is open and after where it was the last.
         for closed in [None, Some(FIRST), Some(THIRD)] {
             if let Some(channel) = closed {
                 bindings.remove(&test_route(channel));
             }
-            let (_, binding) = bindings.review_roots()[project.as_path()];
-            assert_eq!(binding.session, reviewed, "{case}, {closed:?} closed");
+            let roots = bindings.review_roots(|found| !config.is_review_refused(found));
+            let session = roots
+                .get(project.as_path())
+                .map(|(_, found)| &*found.session);
+            let lends = match closed {
+                Some(THIRD) if refused && !apart => None,
+                _ => Some(if refused { "s3" } else { "s2" }),
+            };
+            assert_eq!(session, lends, "{case}, {closed:?} closed");
         }
     }
+}
+
+/// A drain on a route that names a principal lists the project's memories to the extractor and none that the
+/// principal alone reads: an extraction is background work. The page of her own reading lists both (see
+/// `the_existing_memories_follow_the_reader_of_the_binding_given`).
+#[tokio::test]
+async fn a_drain_on_a_principals_route_lists_the_projects_memories_alone() {
+    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    let named = SessionBinding {
+        principal: Some("alice".to_owned()),
+        config: capture_config(),
+        ..binding_with_harness(project.to_str().unwrap(), "pi", "s1")
+    };
+    handler.bind_route(test_route(FIRST), named);
+    let kernel = handler.kernel.kernel_store().unwrap();
+    let binding = kernel_routes::ProjectBinding::new(&project);
+    kernel_routes::project::tests::lay_shared_and_hers(&kernel, &binding, THURSDAY);
+    let listed = std::cell::Cell::new(None);
+    let extract = |_: &str, existing: &[Value]| {
+        listed.set(Some(ids_containing(existing, THURSDAY).len()));
+        Vec::new()
+    };
+    capture(&handler, FIRST, "s1", &[("m1", "user", THURSDAY)], extract).await;
+    assert_eq!(listed.get(), Some(1));
 }
 
 /// The user names another summarizer model while a session is open that calls one provider elsewhere. The models of the
 /// file decide then and not those of the bind: nothing of the session waits for a model of that provider that is named
 /// later, and a session that was held for one is taken again once the file names none. Capture that the user had off as
-/// the session was opened stays off for it.
+/// the session was opened stays off for it. The status says that capture is on where it is, and nothing of a session that is
+/// held. A session that states no address for the provider is held as one with another key is.
 #[tokio::test]
 async fn a_session_is_held_by_the_models_that_the_users_file_names_now() {
-    use host_runtime::CredentialDifference::Differs;
     const MOVED: &str = "openai";
+    held_by_the_models_named_now(
+        MOVED,
+        &keys_found([(MOVED, host_runtime::CredentialDifference::Differs)]),
+    )
+    .await;
+    let unstated = host_runtime::RouteDifferences {
+        addresses: [(MOVED, host_runtime::AddressDifference::AbsentOnRoute)].into(),
+        ..Default::default()
+    };
+    held_by_the_models_named_now(MOVED, &unstated).await;
+}
+
+async fn held_by_the_models_named_now(moved: &str, found: &host_runtime::RouteDifferences) {
     const OWN: &str = "anthropic";
     for (at_bind, now, on, taken) in [
-        (OWN, MOVED, true, false),
+        (OWN, moved, true, false),
         (OWN, OWN, true, true),
-        (MOVED, OWN, true, true),
-        (MOVED, MOVED, true, false),
-        (MOVED, OWN, false, false),
+        (moved, OWN, true, true),
+        (moved, moved, true, false),
+        (moved, OWN, false, false),
     ] {
         let case = format!("{at_bind} at the bind, {now} now, capture on: {on}");
         let config = DaemonConfig {
@@ -21764,7 +21927,7 @@ async fn a_session_is_held_by_the_models_that_the_users_file_names_now() {
         handler.bind_session(
             test_route(SECOND),
             kernel_route_fixtures::route_identity(&project, "pi", "s2"),
-            Some(&std::collections::BTreeMap::from([(MOVED, Differs)])),
+            Some(found),
             (
                 Arc::new(config),
                 kernel_routes::ProjectBinding::new(&project),

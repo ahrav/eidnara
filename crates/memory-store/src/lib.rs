@@ -82,6 +82,32 @@ pub fn canonical_root(path: impl AsRef<Path>) -> PathBuf {
     std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
 }
 
+/// What a bound root names: [`canonical_root`], and for a root whose directory is gone the name that the directory had,
+/// so that a spelling through a link above it still names it. That root's own identity stays its spelling, as
+/// `canonical_root` gives it. A root whose own entry is a link to what is gone keeps its spelling here as well: the link
+/// can have taken the place of a directory of its own, and then it names another project. The daemon notes the name at the
+/// bind, and a root that has come to name another proves no session's lineage.
+pub fn lineage_root(root: impl AsRef<Path>) -> PathBuf {
+    let root = canonical_root(root);
+    beneath_what_stands(&root, 40).unwrap_or(root)
+}
+
+/// The deepest ancestor of `root` that stands, resolved, with the names beneath it kept. A link there whose target is
+/// gone is followed to the name it gives, `links` times at the most. `None` for a root that stands, that is such a link
+/// itself or that has no answer.
+fn beneath_what_stands(root: &Path, links: u32) -> Option<PathBuf> {
+    let stands = |above: &Path| Some((above.to_owned(), std::fs::canonicalize(above).ok()?));
+    let (above, real) = root.ancestors().find_map(stands)?;
+    let mut names = root.strip_prefix(above).ok()?.components();
+    let first = real.join(names.next()?);
+    match std::fs::read_link(&first) {
+        Ok(_) if names.clone().next().is_none() => None,
+        Ok(target) => beneath_what_stands(&real.join(target).join(names), links.checked_sub(1)?),
+        // Collected by its components: a digest of the name tells a trailing slash apart.
+        Err(_) => Some(first.join(names).components().collect()),
+    }
+}
+
 #[cfg(test)]
 type RootResolutionObserver = Box<dyn FnMut(&Path)>;
 
@@ -469,7 +495,8 @@ fn parse_compile_option_int(text: &str) -> Option<i64> {
 
 /// Sentinel row_version meaning "no row present" (COALESCE default inside the txn).
 const NO_ROW: i64 = -1;
-/// Bytes one durable string field may hold; a longer field fails its commit with `InputLimit`.
+/// Bytes one durable string field may hold; a longer field fails its commit with `InputLimit`. The text of a tagged block is
+/// the exception: its row is written without it, and the commit goes on (`PreparedWrite::tag_source`).
 pub const MAX_DURABLE_TEXT_BYTES: usize = 512 * 1024;
 /// How many of the texts that an earlier release stored beside its summaries [`MemoryStore::delete_some_old_texts`] deletes at a time. SQLite zeroes each page that it frees, and such a text has up to 256 KiB, so this bounds what is written while the store's one connection is held.
 const OLD_TEXTS_AT_A_TIME: i64 = 8;
@@ -1098,7 +1125,7 @@ pub struct HistorySummarizerDurableState {
     /// The token budget the fired prompt was presented under, after any retry shrink, or twice the configured one for a chunk that holds a host summary message; a reattachment presents the frozen range under it rather than under the current configuration.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub presented_token_budget: Option<usize>,
-    /// What a fault of the firing in flight is counted under: the configuration that it was started with, whatever the pass that takes the run up again is configured with. `None` in a firing that an older build started; no fault of it is counted.
+    /// What a fault of the firing in flight is counted under: the configuration that it was started with, whatever the pass that takes the run up again is configured with. `None` in a firing that an older build started, and in one that asks a further model once a model ahead of it has counted; no fault of it is counted.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub retry_key: Option<HistorySummarizerRetryKey>,
     #[serde(default)]
@@ -2485,6 +2512,10 @@ pub struct ModuleMeta {
     /// A withheld composition differs from an empty canonical snapshot.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project_memory: Option<ProjectMemoryComposition>,
+    /// The `entity` term of the principal whose read the last HARD composed m0 from; `None` where the route named none,
+    /// as in all metadata written before the member.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project_memory_reader: Option<String>,
     /// The expiry cutoff FROZEN at the last HARD (the module clock at materialization). A
     /// memory's expiry is judged against THIS, not a live clock, so every later SOFT/defer
     /// compose sees the SAME memory set the m0 baseline was built against — a memory
@@ -3381,12 +3412,6 @@ struct ActiveWriteTransaction<'tx> {
     prepared: std::cell::RefCell<PreparedWrite>,
 }
 
-enum WriteWait<'a> {
-    Unbounded,
-    Deadline(Instant),
-    Cancellable(Instant, &'a dyn Fn() -> bool),
-}
-
 impl PreparedWrite {
     fn new(family: DurableWriteFamily) -> Self {
         Self {
@@ -3541,6 +3566,16 @@ impl PreparedWrite {
         let text = std::str::from_utf8(input)
             .map_err(|_| MemoryStoreError::Serde("durable text bytes are not UTF-8".to_string()))?;
         Ok(self.content(field_id, text)?.into_bytes())
+    }
+
+    /// The text of a tagged block as its row keeps it. A text past the bound of one durable text leaves its row without
+    /// one, as does a text that its placeholders carry past it: the block gets its number all the same, and no scan of its
+    /// text is recorded. A refusal here would come back at each pass for as long as the block stands in the window.
+    fn tag_source(&mut self, input: &[u8]) -> Result<Vec<u8>, MemoryStoreError> {
+        match self.bytes("tag_source_bytes", input) {
+            Err(MemoryStoreError::Redaction(RedactionErrorKind::InputLimit)) => Ok(Vec::new()),
+            prepared => prepared,
+        }
     }
 
     fn identity(
@@ -3719,7 +3754,7 @@ impl PreparedWrite {
         store: &SqliteStore,
         operation: impl FnOnce(&mut ActiveWriteTransaction<'_>) -> rusqlite::Result<WriteDisposition<T>>,
     ) -> Result<T, MemoryStoreError> {
-        self.execute_with_wait(store, WriteWait::Unbounded, operation)
+        self.execute_bounded(store, None, operation)
     }
 
     /// [`Self::execute`] whose connection and write-lock acquisition end at `deadline` when one
@@ -3729,19 +3764,6 @@ impl PreparedWrite {
         self,
         store: &SqliteStore,
         deadline: Option<Instant>,
-        operation: impl FnOnce(&mut ActiveWriteTransaction<'_>) -> rusqlite::Result<WriteDisposition<T>>,
-    ) -> Result<T, MemoryStoreError> {
-        self.execute_with_wait(
-            store,
-            deadline.map_or(WriteWait::Unbounded, WriteWait::Deadline),
-            operation,
-        )
-    }
-
-    fn execute_with_wait<T>(
-        self,
-        store: &SqliteStore,
-        wait: WriteWait<'_>,
         operation: impl FnOnce(&mut ActiveWriteTransaction<'_>) -> rusqlite::Result<WriteDisposition<T>>,
     ) -> Result<T, MemoryStoreError> {
         let redaction_failure = std::cell::Cell::new(None);
@@ -3762,12 +3784,9 @@ impl PreparedWrite {
                 WriteDisposition::Replay(value) => Ok(value),
             }
         };
-        let result = match wait {
-            WriteWait::Unbounded => store.with_conn_fenced(write),
-            WriteWait::Deadline(deadline) => store.with_conn_fenced_within(deadline, write),
-            WriteWait::Cancellable(deadline, stopped) => {
-                store.with_conn_fenced_until(deadline, stopped, write)
-            }
+        let result = match deadline {
+            Some(deadline) => store.with_conn_fenced_within(deadline, write),
+            None => store.with_conn_fenced(write),
         };
         match redaction_failure.get() {
             Some(kind) => Err(MemoryStoreError::Redaction(kind)),
@@ -4685,7 +4704,7 @@ pub enum DurableWriteFamily {
 impl DurableWriteFamily {
     /// Every variant, so a test can enumerate the families instead of restating the list.
     #[cfg(any(test, feature = "test-support"))]
-    pub const ALL: &'static [Self] = &[
+    pub const ALL: &'static [Self] = row_ends::every_family![
         Self::CacheState,
         Self::TransformDiagnostics,
         Self::TransformOverlays,
@@ -6059,6 +6078,10 @@ pub struct NoteConditionCompile<'a> {
     pub compile_status: Option<&'a str>,
 }
 
+/// What [`StoredNote::anchor_block_id`] holds once the user has taken back the turn that the note was written in. The
+/// id of a block has a `#`, so none reads so.
+const UNDONE_NOTE_ANCHOR: &str = "undone";
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StoredNote {
     pub id: i64,
@@ -6103,6 +6126,13 @@ pub struct StoredNote {
     pub updated_at_ms: i64,
     pub context_store_uuid: Option<String>,
     pub context_row_id: Option<i64>,
+}
+
+impl StoredNote {
+    /// Whether the user has taken back the turn that the note was written in.
+    pub fn is_undone(&self) -> bool {
+        self.anchor_block_id.as_deref() == Some(UNDONE_NOTE_ANCHOR)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -6477,7 +6507,7 @@ pub struct AuthorityRow {
     pub checksum_ok: Option<bool>,
 }
 
-/// One append-only row returned by `mirror.pull`. The snapshot is the complete row
+/// One append-only row of the notes changefeed. The snapshot is the complete row
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ChangefeedRow {
     pub feed_seq: i64,
@@ -8332,6 +8362,8 @@ pub struct MemoryStore {
     pub(crate) memory_capture_unread: Mutex<()>,
     /// The captured messages given up that no answer has named yet.
     pub(crate) memory_capture_given_up: Mutex<memory_capture::GivenUpCaptures>,
+    /// What left the capture queue, and what it refused, since the store opened.
+    pub(crate) memory_capture_since_open: memory_capture::CaptureSinceOpen,
     transform_root_prune: TransformRootPrune,
     #[cfg(any(test, feature = "test-support"))]
     abandon_history_summarizer_hook: AbandonHistorySummarizerHook,
@@ -8800,6 +8832,7 @@ impl MemoryStore {
             memory_capture_highest_rowid: std::sync::atomic::AtomicI64::new(0),
             memory_capture_unread: Mutex::default(),
             memory_capture_given_up: Mutex::default(),
+            memory_capture_since_open: memory_capture::CaptureSinceOpen::default(),
             transform_root_prune: TransformRootPrune::Pruned(0),
             #[cfg(any(test, feature = "test-support"))]
             abandon_history_summarizer_hook: std::sync::Arc::new(std::sync::Mutex::new(None)),
@@ -9618,7 +9651,7 @@ impl MemoryStore {
         project_path: &str,
     ) -> Result<usize, MemoryStoreError> {
         let _unread = self.hold_unread_captures();
-        self.with_note_conn_fenced(project_path, |tx| {
+        let (deleted, pending_sources) = self.with_note_conn_fenced(project_path, |tx| {
             // A recreated row restarts at version 1; clearing the memo keeps a deleted row's
             // state from answering for it.
             *self.lock_row_memo() = RowMemo::default();
@@ -9642,7 +9675,8 @@ impl MemoryStore {
                 )?;
             }
             retire_active_scan_scope(tx, "session", session_id)?;
-            crate::memory_capture::retire_capture_scans_for_session(tx, session_id)?;
+            let pending_sources =
+                crate::memory_capture::retire_capture_scans_for_session(tx, session_id)?;
             let tables = {
                 // Backend infrastructure tables belong to the store crate; the callback scope
                 // refuses to touch them and they hold no session rows.
@@ -9688,8 +9722,11 @@ impl MemoryStore {
                     });
                 }
             }
-            Ok(deleted)
-        })
+            Ok((deleted, pending_sources))
+        })?;
+        self.memory_capture_since_open
+            .ended_with_session(pending_sources);
+        Ok(deleted)
     }
 
     /// Moves the write-ahead log's frames into the database file and truncates the log, which
@@ -11560,12 +11597,6 @@ impl MemoryStore {
         self.inner.with_conn(f)
     }
 
-    /// Failed connection or SQLite BEGIN attempts by cancellable fenced writers.
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn fenced_write_wait_polls_for_test(&self) -> usize {
-        self.inner.fenced_write_wait_polls_for_test()
-    }
-
     /// Runs `f` inside one fenced write transaction; an `Err` rolls back every statement it ran.
     #[cfg(any(test, feature = "test-support"))]
     pub fn with_fenced_conn_for_test<T>(
@@ -12314,7 +12345,7 @@ impl MemoryStore {
                     block_id: input.block_id.clone(),
                     kind: input.kind.clone(),
                     token_count: input.token_count,
-                    source_bytes: write.bytes("tag_source_bytes", &input.source_bytes)?,
+                    source_bytes: write.tag_source(&input.source_bytes)?,
                 })
             })
             .collect::<Result<Vec<_>, MemoryStoreError>>()?;
@@ -17489,6 +17520,73 @@ impl MemoryStore {
         })
     }
 
+    /// The notes of a session that name the block they were written behind, each with that block, without those that
+    /// were dismissed or are known to be of a turn that was taken back.
+    pub fn anchored_notes(
+        &self,
+        project_path: &str,
+        session_id: &str,
+    ) -> Result<Vec<(i64, String)>, MemoryStoreError> {
+        let notes = self.inner.with_conn(|conn| {
+            conn.prepare_cached(
+                "SELECT id, anchor_block_id FROM notes
+                  WHERE project_path = ?1 AND session_id = ?2 AND status <> 'dismissed'
+                    AND anchor_block_id <> ?3",
+            )?
+            .query_map(params![project_path, session_id, UNDONE_NOTE_ANCHOR], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })?
+            .collect()
+        })?;
+        Ok(notes)
+    }
+
+    /// Marks a note as of a turn that the user took back, where the message `gone`, behind which it was written, stood
+    /// behind `last_known`, the last message that the undo left. One that stood ahead of that is folded, or an edit
+    /// took it. The order is that of the passes that stored the two. A message that no pass has stored was the newest
+    /// of its own, and one that came with the history of a parent is the oldest. Without `last_known` the undo left
+    /// nothing.
+    ///
+    /// The versions of the note stay as they are: no render and no evaluation depends on the mark, and what a session
+    /// was shown already stays.
+    pub fn mark_undone_note(
+        &self,
+        project_path: &str,
+        session_id: &str,
+        note_id: i64,
+        gone: &str,
+        last_known: Option<&str>,
+    ) -> Result<bool, MemoryStoreError> {
+        let mut write = PreparedWrite::new(DurableWriteFamily::Notes);
+        write.domain_owner("project", project_path, note_id.to_string());
+        write.existing_identity("project_path", project_path)?;
+        write.existing_identity("session_id", session_id)?;
+        self.with_prepared_note_conn_fenced(project_path, write, |coordinated| {
+            let changed = coordinated.tx.execute(
+                "UPDATE notes SET anchor_block_id = ?1
+                  WHERE id = ?2 AND project_path = ?3 AND session_id = ?4
+                    AND NOT EXISTS (
+                        SELECT 1 FROM block_identities gone JOIN block_identities last
+                          ON last.session_id = gone.session_id AND last.mid = ?6
+                         WHERE gone.session_id = ?4 AND gone.mid = ?5
+                           AND coalesce(gone.scan_version, 0) < coalesce(last.scan_version, 0))",
+                params![
+                    UNDONE_NOTE_ANCHOR,
+                    note_id,
+                    project_path,
+                    session_id,
+                    gone,
+                    last_known
+                ],
+            )?;
+            Ok(if changed == 0 {
+                WriteDisposition::Replay(false)
+            } else {
+                WriteDisposition::Applied(true)
+            })
+        })
+    }
+
     /// Whether the note deliveries of the session show the notes of its stored m1 to be of the project `project_path`. The
     /// session has recorded deliveries, each of them, whatever its disposition, names that project, and one is of
     /// `first_note`, the first note of m1. A delivery recorded with no project names none. The query seeks once for each
@@ -19884,13 +19982,15 @@ const NOTE_INSERT_COLUMNS: &str = note_columns!();
 const NOTE_SELECT_COLUMNS: &str = concat!("id, ", note_columns!());
 
 // ?2 = condition changed, ?5 = compiler-input edit (content or condition). A compiler-input
-// edit advances source_revision and resets compiled evaluation state; ?7..?10 replace the
-// compile authoring metadata only when the condition changed.
+// edit advances source_revision and resets compiled evaluation state, and takes the mark of an
+// undone turn off, since the turn of the edit stands; ?7..?10 replace the compile authoring
+// metadata only when the condition changed.
 const NOTE_CAS_UPDATE_SQL: &str = "UPDATE notes SET content = ?1,
     surface_condition = CASE WHEN ?2 THEN ?3 ELSE surface_condition END,
     status = ?4, status_version = status_version + 1, state_version = state_version + 1,
     source_revision = source_revision + CASE WHEN ?5 THEN 1 ELSE 0 END,
     updated_at_ms = ?6,
+    anchor_block_id = CASE WHEN ?5 THEN nullif(anchor_block_id, 'undone') ELSE anchor_block_id END,
     last_checked_at = CASE WHEN ?5 THEN NULL ELSE last_checked_at END,
     ready_at = CASE WHEN ?5 THEN NULL ELSE ready_at END,
     ready_reason = CASE WHEN ?5 THEN NULL ELSE ready_reason END,
@@ -24328,6 +24428,43 @@ mod tests {
         assert_eq!(stored, 0, "a refused root must leave no row");
     }
 
+    /// A session's lineage names a root whose directory is gone as it did while the directory stood, through a link above it and through links that lead to one. A root that is itself a link to what is gone keeps its spelling, also through a link above it. A spelling with no such answer comes back as it is, and `canonical_root` keeps the spelling of each root that is gone, which is that project's own identity.
+    #[cfg(unix)]
+    #[test]
+    fn a_root_that_is_gone_is_compared_by_the_name_its_directory_had() {
+        use std::os::unix::fs::symlink;
+
+        let dir = tempfile::tempdir().unwrap();
+        let real = std::fs::canonicalize(dir.path()).unwrap();
+        let at = |end: &str| real.join(end);
+        std::fs::create_dir_all(at("local/home/u/wt")).unwrap();
+        symlink(at("local/home"), at("home")).unwrap();
+        symlink("../home/u", at("local/near")).unwrap();
+        symlink(at("local/near"), at("far")).unwrap();
+        symlink(at("loop-b"), at("loop-a")).unwrap();
+        symlink(at("loop-a"), at("loop-b")).unwrap();
+        let project = at("local/home/u/wt");
+        for removed in ["", "local/home/u/wt", "local/home/u"] {
+            if !removed.is_empty() {
+                std::fs::remove_dir(at(removed)).unwrap();
+            }
+            for spelled in ["local/home/u/wt", "home/u/wt", "local/near/wt", "far/wt"] {
+                let root = lineage_root(at(spelled));
+                assert_eq!(root, project, "{spelled}, {removed:?} gone");
+            }
+        }
+        symlink(&project, at("local/home/own")).unwrap();
+        for own in ["local/home/own", "home/own", "home/own/"] {
+            assert_eq!(lineage_root(at(own)), at(own));
+        }
+        assert_eq!(lineage_root(at("home/u/other")), at("local/home/u/other"));
+        for kept in ["loop-a", "loop-a/wt", "gone/.."] {
+            assert_eq!(lineage_root(at(kept)), at(kept));
+        }
+        assert_eq!(lineage_root("relative"), Path::new("relative"));
+        assert_eq!(canonical_root(at("home/u/wt")), at("home/u/wt"));
+    }
+
     #[cfg(unix)]
     #[test]
     fn transform_session_roots_canonicalize_writes_and_match_legacy_symlink_rows() {
@@ -25112,6 +25249,78 @@ mod tests {
         let rows = store.mint_or_get_tags("ses", &flagged, 200).unwrap();
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].tag_number, 1);
+    }
+
+    /// The second text meets the bound and does not meet it with the placeholder in it.
+    #[test]
+    fn a_tagged_text_past_the_bound_gets_its_number_and_its_row_no_text() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
+        let filler = "a ".repeat(MAX_DURABLE_TEXT_BYTES / 2);
+        let mut grows = format!("password=hunter-two {filler}");
+        grows.truncate(MAX_DURABLE_TEXT_BYTES);
+        let mints = [
+            ("long#0", format!("{filler}a")),
+            ("grows#0", grows),
+            ("fits#0", filler.clone()),
+        ]
+        .map(|(block_id, text)| TagMintInput {
+            block_id: block_id.to_string(),
+            kind: "message".to_string(),
+            token_count: 7,
+            source_bytes: text.into_bytes(),
+        });
+        let (core, meta) = (CoreState::empty(), ModuleMeta::default());
+        let commit = TransformCommit {
+            overlays: TransformOverlayBatch {
+                tag_mints: &mints,
+                created_at_ms: 1,
+                ..TransformOverlayBatch::default()
+            },
+            ..base_commit(None, &core, &meta)
+        };
+        store.commit_transform("ses", commit).unwrap();
+        let rows = store.load_tags_for_session("ses").unwrap();
+        let kept = rows.iter().map(|row| {
+            let text = String::from_utf8(row.source_bytes.clone()).unwrap();
+            (row.block_id.as_str(), row.tag_number, row.token_count, text)
+        });
+        assert!(kept.eq([
+            ("long#0", 1, 7, String::new()),
+            ("grows#0", 2, 7, String::new()),
+            ("fits#0", 3, 7, filler),
+        ]));
+        let scans = field_scan_ids(&store, "ses", &["tag_source_bytes"]);
+        assert_eq!(scans.len(), 1, "of the text that the store has: {scans:?}");
+    }
+
+    /// The bound has an exception for a tagged text, and nothing else that is wrong with one has.
+    #[test]
+    fn a_tagged_text_that_is_no_utf_8_fails_its_commit_with_its_own_error() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
+        let mints = [TagMintInput {
+            block_id: "m1#0".to_string(),
+            kind: "message".to_string(),
+            token_count: 1,
+            source_bytes: b"\xff".to_vec(),
+        }];
+        let (core, meta) = (CoreState::empty(), ModuleMeta::default());
+        let commit = TransformCommit {
+            overlays: TransformOverlayBatch {
+                tag_mints: &mints,
+                created_at_ms: 1,
+                ..TransformOverlayBatch::default()
+            },
+            ..base_commit(None, &core, &meta)
+        };
+        let error = store.commit_transform("ses", commit).unwrap_err();
+        assert!(
+            matches!(&error, MemoryStoreError::Serde(text) if text.contains("not UTF-8")),
+            "{error:?}"
+        );
+        assert!(store.load_tags_for_session("ses").unwrap().is_empty());
+        assert_eq!(store.load("ses").unwrap().row_version, None);
     }
 
     #[test]
@@ -38684,3 +38893,5 @@ mod lineage_descent_tests {
 
 mod report;
 use report::reportln;
+mod row_ends;
+pub use row_ends::{FamilyRows, RowEnd, RowHolds};

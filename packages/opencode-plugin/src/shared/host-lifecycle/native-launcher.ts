@@ -114,8 +114,9 @@ export interface NativeLaunchOptions {
     /** Wall-clock budget for the whole call, measured from entry. */
     deadlineMs: number;
     /**
-     * Until when, measured from entry, a child may go on that has not ended by `deadlineMs`. The call fails with
-     * `timeout` at `deadlineMs` all the same. Without it the child is killed there.
+     * For a `start` alone: until when, measured from entry, a child may go on that has not ended by `deadlineMs`. The
+     * call fails with `timeout` at `deadlineMs` all the same, and tells the child so by `SIGUSR1` a moment ahead, for
+     * which only a start listens. Without it the child is killed there. It is no less than `deadlineMs`.
      */
     killAfterMs?: number;
     /** Additional child environment. `XDG_DATA_HOME` is owned by `dataRoot` and may not appear here. */
@@ -364,6 +365,16 @@ export async function runNativeLifecycle(
             "native lifecycle deadline is not a positive duration within the timer bound",
         );
     }
+    const late = options.killAfterMs;
+    if (
+        late !== undefined &&
+        !(options.command === "start" && late >= options.deadlineMs && late <= MAX_TIMER_DELAY_MS)
+    ) {
+        throw new NativeLaunchError(
+            "usage_error",
+            "the time for a late child is a start's alone, from its deadline to the timer bound",
+        );
+    }
     // Path inputs are checked here for the same reason, because the child is
     // spawned with `cwd: "/"`: a relative value silently changes meaning rather
     // than failing. `target/debug/eidnara-host` becomes `/target/debug/...` and
@@ -449,6 +460,9 @@ export async function runNativeLifecycle(
             env,
             cwd: "/",
             stdio,
+            // One that may go on behind the answer has a session of its own, so the end of the harness's terminal, and
+            // Ctrl+C or Ctrl+Z typed there, do not reach it.
+            detached: late !== undefined,
         });
     } catch {
         throw new NativeLaunchError("spawn_failed", "native spawn threw synchronously");
@@ -463,7 +477,7 @@ export async function runNativeLifecycle(
     } else {
         child.stdin?.end(serializedEnvelope);
     }
-    const killAt = options.killAfterMs === undefined ? undefined : startedAt + options.killAfterMs;
+    const killAt = late === undefined ? undefined : startedAt + late;
     const collected = await collectChild(child, deadlineAt, killAt);
     if (collected.timedOut) {
         throw new NativeLaunchError("timeout", "native lifecycle command exceeded its deadline");

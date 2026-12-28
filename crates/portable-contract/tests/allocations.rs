@@ -9,7 +9,7 @@ use std::cell::Cell;
 use portable_contract::{
     BindAnswer, BindBody, Client, EndAnswer, FindAnswer, FindBody, FindResult, MAX_LINE_BYTES,
     MAX_TEXT_FIELD_BYTES, MemoryContent, ReachAnswer, ReadAnswer, ReadBody, ReadOutcome,
-    ReadRequest, Refusal, Reply, SourceReport, WriteAnswer, decode_answer,
+    ReadRequest, Refusal, Reply, Retention, SourceReport, WriteAnswer, decode_answer,
 };
 
 /// Counts the bytes each thread asks for; a `realloc` counts its new size, since it may be a new block.
@@ -354,7 +354,7 @@ fn a_find_answer_costs_its_strings_once_and_the_growth_of_its_two_lists() {
 }
 
 #[test]
-fn an_operation_word_this_crate_does_not_know_costs_nothing() {
+fn an_operation_or_retention_word_this_crate_does_not_know_costs_nothing() {
     let bound = |operations: &str| {
         format!(
             r#"{{"request_id":"b-1","version":1,"handle":"h","capabilities":[{{"source":"memory","operations":["find"{operations},"read"]}}],"scope":{{"workspace":"ws","principal":"p"}}}}"#
@@ -366,6 +366,21 @@ fn an_operation_word_this_crate_does_not_know_costs_nothing() {
     assert!(plain.is_some());
     assert_eq!(longer, plain);
     assert_eq!(longer_bytes, plain_bytes);
+    // A retention class costs nothing either, known or not and at any length.
+    let known_2 = known.replace(r#""version":1"#, r#""version":2"#);
+    for (word, class) in [
+        ("transient".to_owned(), Retention::Transient),
+        (r"trans\u0069ent".to_owned(), Retention::Transient),
+        ("later_".repeat(1000), Retention::Durable),
+    ] {
+        let classed = known_2.replace(r#""read"]"#, &format!(r#""read"],"retention":"{word}""#));
+        let (answer, bytes) = asked(|| decode_answer::<BindAnswer>(classed.as_bytes()));
+        let Some(BindBody::Bound { capabilities, .. }) = answer.map(|answer| answer.body) else {
+            panic!("{word}")
+        };
+        assert_eq!(capabilities[0].retention, Some(class), "{word}");
+        assert_eq!(bytes, plain_bytes, "{word}");
+    }
     // An escaped word reads as its plain spelling and costs what the plain line costs, a word known or not.
     let refusal = |word: &str| format!(r#"{{"request_id":"b-1","refusal":"{word}"}}"#);
     let spelled: String = "malformed_request"

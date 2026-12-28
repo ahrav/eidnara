@@ -5,7 +5,7 @@ use daemon::claim_sources::ClaimMaterializer;
 use daemon::dispatch::PreparedOutcome;
 use daemon::kernel_route_fixtures::{
     admission, decision_spec_in_domain, ensure_domain, ensure_route_scope, intent,
-    memory_decision_spec,
+    memory_decision_spec, place_decision_under,
 };
 use kernel::{
     AnchorSpec, AnchorValue, DecisionSpec, Envelope, EventKind, KernelError, Sensitivity,
@@ -85,6 +85,15 @@ async fn an_erase_names_no_joined_record_of_another_project() {
     assert_eq!(state_kind(&answer), "available", "{answer}");
     let ours = json!({"op": "insert_decision", "spec": spec("ours-1", 3, &prose("ours", 12), "")});
     write(&daemon, "ours", vec![ours, insert("left-1", "left")]).await;
+    // The kernel folds under one scope alone. A store of an earlier build can hold these folds, so the rows are moved.
+    let ids = ["ours-1", "theirs-1"].map(str::to_owned);
+    let rows = daemon.store().object_states(&ids).unwrap().1;
+    let [scope, other] = [0, 1].map(|row| rows[row].as_ref().unwrap().scope_id.clone().unwrap());
+    let place = |id: &str, to: &str| place_decision_under(&daemon.store(), id, to);
+    ["theirs-1", "theirs-2"]
+        .iter()
+        .for_each(|id| place(id, &scope));
+    place("left-1", &other);
     let folded = daemon.store().commit(intent("fold"), |envelope| {
         let (_, scope) = ensure_route_scope(envelope, daemon.project())?;
         let (_, other) = ensure_route_scope(envelope, elsewhere.path())?;
@@ -101,6 +110,10 @@ async fn an_erase_names_no_joined_record_of_another_project() {
         Ok(String::new())
     });
     folded.expect("the kernel folds across scopes");
+    ["theirs-1", "theirs-2"]
+        .iter()
+        .for_each(|id| place(id, &other));
+    place("left-1", &scope);
     let operations = vec![supersede("moved", "ours-1", 3, "unused")];
     write(&daemon, "moved", operations).await;
     let root = daemon.data_home();
@@ -123,7 +136,7 @@ async fn an_erase_names_no_joined_record_of_another_project() {
 }
 
 /// Writes the user's statement record `id` as capture does; `digit` tells its message from another's.
-fn state(
+pub fn state(
     envelope: &mut Envelope<'_>,
     scope: &str,
     id: &str,
@@ -142,7 +155,7 @@ fn state(
     envelope.record_admission(accepted).map(drop)
 }
 
-fn approve(envelope: &mut Envelope<'_>, id: &str, statement: &str) -> Result<(), KernelError> {
+pub fn approve(envelope: &mut Envelope<'_>, id: &str, statement: &str) -> Result<(), KernelError> {
     let model = (SourceClass::ModelInference, TaintClass::AssistantInference);
     let mut approved = admission(id, EventKind::Approve, None, model);
     approved.event.approval_object_id = Some(statement.to_string());

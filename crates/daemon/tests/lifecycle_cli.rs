@@ -36,9 +36,9 @@ const BUDGET: Duration = Duration::from_secs(30);
 /// Pinned digests of the committed release files, restated from `release_contract_tests` so the
 /// binary's metadata output is checked against an independent literal instead of the same embedded string.
 const RELEASE_CONTRACT_SHA256: &str =
-    "e8dbf8769fc218e15645eb678d99a5d5e925c6b57400242472a733cc2c08b7f4";
+    "237efe2a543330c8160a2c6b79bca4b9b17e949c6350adf20c7e24a2f53e91ea";
 const PRODUCTION_INPUTS_LOCK_SHA256: &str =
-    "e249ea46887b5b5329c7a4ee7eb5f23ece07e031652ae6c0ee8ab1fbed026295";
+    "13c30c5b8d147b85f625bd4bf4ba3f5a2a95100b279b76949827cfc0d5acd70d";
 /// The name of the key that an envelope of these tests carries. A scanner for secrets takes such a name beside a value
 /// for a secret, so each line holds one of the two.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
@@ -129,6 +129,18 @@ fn run_with_envelope_and_env(
             .expect("eidnara-host exits with a code"),
         stdout: String::from_utf8(output.stdout).expect("stdout is UTF-8"),
         stderr: String::from_utf8(output.stderr).expect("stderr is UTF-8"),
+    }
+}
+
+/// Runs the test seeder with `statement` under the data root `root`.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+fn seed_with(root: &Path, statement: &str) -> CliOutput {
+    use support::gateway_process::{ended, seeding_command};
+    let (code, stdout, stderr) = ended(seeding_command(root, statement));
+    CliOutput {
+        code,
+        stdout,
+        stderr,
     }
 }
 
@@ -622,9 +634,10 @@ fn a_look_reads_starting_while_a_start_copies_the_files() {
     let holder = host_runtime::LifecycleTransactionLock::acquire_exclusive(Some(&data))
         .expect("hold the transaction lock");
     host_runtime::generation::GenerationStore::open(Some(&data)).expect("store");
-    let copy = host_runtime::lifecycle_dir_path(Some(&data))
+    let generations = host_runtime::lifecycle_dir_path(Some(&data))
         .expect("lifecycle directory")
-        .join("generations/tmp-0123456789abcdef");
+        .join("generations");
+    let copy = generations.join("tmp-0123456789abcdef");
     let look = |state: &str, reason: &str| {
         for command in ["probe", "status"] {
             let out = run(&data, &[command]);
@@ -636,7 +649,7 @@ fn a_look_reads_starting_while_a_start_copies_the_files() {
     std::fs::create_dir(&copy).expect("a copy without its name");
     std::fs::set_permissions(&copy, std::fs::Permissions::from_mode(0o700)).expect("mode");
     look("stopped", "not_running");
-    let writer = std::fs::File::open(&copy).expect("open the copy");
+    let writer = std::fs::File::open(&generations).expect("open the directory of the copies");
     writer.lock().expect("the lock of its writer");
     look("starting", "starting");
     drop(holder);
@@ -948,11 +961,13 @@ async fn module_status(client: &host_runtime::Client, root: &Path) -> Value {
                 project_root: project,
                 harness: "opencode".to_owned(),
                 session: "module-status".to_owned(),
+                principal: None,
                 consumer_module_id: None,
                 consumer_launch_nonce: None,
                 consumer_capabilities: Vec::new(),
                 admission_facts: None,
                 credential_fingerprints: std::collections::BTreeMap::new(),
+                provider_addresses: Default::default(),
             },
         )
         .await
@@ -1777,6 +1792,7 @@ fn named_closure_root(name: &str) -> PathBuf {
 }
 
 /// A join leaves out a harness that it cannot copy and answers as any join, so a root that lacks a file is named here.
+/// The daemon takes a package that is not under Pi from beside it, where Pi's own installer lays it, and so does this.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 fn require_sources(digest: &str, root_name: &str, root: &Path) {
     let (harness, _, bytes) = daemon::production_inputs::QUALIFIED_HARNESS_CLOSURES
@@ -1786,7 +1802,18 @@ fn require_sources(digest: &str, root_name: &str, root: &Path) {
     let manifest: Value = serde_json::from_str(bytes).expect("closure manifest");
     for node in manifest["nodes"].as_array().expect("closure nodes") {
         if node["source_root"] == root_name {
-            let source = root.join(node["source_path"].as_str().expect("source path"));
+            let path = node["source_path"].as_str().expect("source path");
+            let named = root.join(path);
+            let is_absent = named
+                .symlink_metadata()
+                .is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound);
+            let beside = path
+                .rsplit_once("/node_modules/")
+                .and_then(|(above, file)| {
+                    let (outer, _) = above.rsplit_once("node_modules/")?;
+                    Some(root.join(format!("{outer}node_modules/{file}")))
+                });
+            let source = beside.filter(|_| is_absent).unwrap_or(named);
             assert!(
                 source.is_file() && file_sha256(&source) == node["sha256"],
                 "{harness}'s root {root_name} does not hold the pinned {}",
@@ -2434,6 +2461,9 @@ fn await_model_call(
         identity
             .credential_fingerprints
             .insert(provider.to_owned(), claim);
+        identity
+            .provider_addresses
+            .insert(provider.to_owned(), "not_moved".to_owned());
         let target = host_runtime::RouteTarget {
             module_id: "model_execution".to_owned(),
             kind: host_runtime::TargetKind::ManagementSurface,
@@ -3828,7 +3858,7 @@ async fn a_started_daemon_reads_the_configuration_home_whose_name_is_no_utf8() {
         "ledger",
         "the ledger sits under the north window",
     );
-    let seeded = run(&data, &["gateway", "--seed", &seed]);
+    let seeded = seed_with(&data, &seed);
     assert_eq!(seeded.code, 0, "seeding failed: {}", seeded.stderr);
 
     let found = || {
@@ -5588,7 +5618,8 @@ fn a_start_stages_a_damaged_payload_anew() {
     )
     .expect("the record's lock");
     refused("start", "stopped");
-    drop(control);
+    // Closing the file alone leaves the lock with any copy in a child that another test forked, so it is ended by name.
+    rustix::fs::flock(&control, rustix::fs::FlockOperation::Unlock).expect("the lock ends");
 
     start_and_stop(&mut janitor, &start);
     assert_eq!(std::fs::read(&notices).expect("staged notices"), intact);
@@ -5840,8 +5871,8 @@ async fn activated_connections(observer: &host_runtime::Client) -> u64 {
 
 /// ID5 and C8: on a daemon the binary started with no harness, a gateway's connect, Bind, Find and Read leave the
 /// active selection file, its bytes and its inode, and the daemon id as they were read before the session, and the
-/// daemon still answers `healthy`. The test captures `selection_before` and `id_before` before a gateway seeds one
-/// memory, so the comparison covers both gateway processes. ID5's "sends no start request": an observer's connection
+/// daemon still answers `healthy`. The test captures `selection_before` and `id_before` before the test seeder writes
+/// one memory, so the comparison covers the seeder and the gateway. ID5's "sends no start request": an observer's connection
 /// counts the connections the daemon activated across the session, which is the gateway's own and no other, and a
 /// `start` at the running daemon, which answers `already_running` and changes nothing else, raises that count. Once
 /// the daemon is stopped, a gateway under the same data root, where the staged payload a start
@@ -5878,10 +5909,7 @@ async fn a_gateway_leaves_a_running_daemon_as_it_was_and_starts_none_once_it_sto
     let (workspace, summary) = ("ws-preserved", "the ledger sits under the north window");
     std::fs::write(data.join("eidnara").join("portable-seeding.marker"), b"")
         .expect("the seeding marker is written");
-    let seeded = run(
-        &data,
-        &["gateway", "--seed", &put(workspace, "ledger", summary)],
-    );
+    let seeded = seed_with(&data, &put(workspace, "ledger", summary));
     assert_eq!(seeded.code, 0, "seeding failed: {}", seeded.stderr);
     let written = seeded.json();
     let key = written["object_id"]
@@ -6051,6 +6079,35 @@ fn kill_and_wait(pid: i32) {
     }
 }
 
+/// The answer to the first Find of a daemon that has just started, which builds the scanner's rules for the first text
+/// that it serves. A host at its load can hold the daemon for the five seconds that a Find waits at the most. The
+/// answer names the gap `deadline` then, or is `unavailable` with no page read, and the Find is asked again under an id
+/// of its own. Each other answer is returned with the id of its try, for the caller to judge.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+fn first_find(
+    session: &mut support::gateway_process::GatewayProcess,
+    request_id: &str,
+    handle: &str,
+    query: &str,
+) -> (String, Value) {
+    let mut late = Vec::new();
+    while late.len() < 3 {
+        let request_id = format!("{request_id}-{}", late.len() + 1);
+        let asked = Instant::now();
+        let answer = session.exchange(&support::gateway_process::find(&request_id, handle, query));
+        let took = asked.elapsed();
+        let source = &answer["sources"][0];
+        let is_late = source["gap"] == "deadline"
+            || (source["outcome"] == "unavailable" && took >= Duration::from_secs(5));
+        if !is_late {
+            eprintln!("a Find was answered after {took:?}: {answer}");
+            return (request_id, answer);
+        }
+        late.push((took, answer));
+    }
+    panic!("each Find took as long as its deadline: {late:?}");
+}
+
 /// An outside seat's probe (h94, attack, hardening): the daemon's process ended by SIGKILL twice in a row with a
 /// gateway bound, the second time while the new daemon inspects its context store.
 ///
@@ -6092,10 +6149,7 @@ async fn a_daemon_killed_inside_its_stores_inspection_leaves_no_copy_of_the_stor
     let (workspace, summary) = ("ws-killed", "the lantern rests under the stair");
     std::fs::write(data.join("eidnara").join("portable-seeding.marker"), b"")
         .expect("the seeding marker is written");
-    let seeded = run(
-        &data,
-        &["gateway", "--seed", &put(workspace, "lantern", summary)],
-    );
+    let seeded = seed_with(&data, &put(workspace, "lantern", summary));
     assert_eq!(seeded.code, 0, "seeding failed: {}", seeded.stderr);
     let written = seeded.json();
     let key = written["object_id"]
@@ -6185,10 +6239,8 @@ async fn a_daemon_killed_inside_its_stores_inspection_leaves_no_copy_of_the_stor
     wait_for_storage(&data, root.path()).await;
     let mut session = GatewayProcess::start(&data, &[]);
     let handle = handle_of(&session.exchange(&bind("b-2", workspace)), "b-2");
-    assert_eq!(
-        session.exchange(&find("f-3", &handle, "lantern stair")),
-        found("f-3")
-    );
+    let (request_id, answer) = first_find(&mut session, "f-3", &handle, "lantern stair");
+    assert_eq!(answer, found(&request_id));
     let content = session.exchange(&read("r-1", &handle, &key, revision));
     assert_eq!(content["outcome"], "content", "{content}");
     assert_eq!(content["content"]["summary"], summary);
@@ -6271,7 +6323,7 @@ async fn a_daemon_started_behind_a_lost_kernel_log_answers_unavailable_and_behin
     std::fs::write(data.join("eidnara").join("portable-seeding.marker"), b"")
         .expect("the seeding marker is written");
     let seed = |write: &str| {
-        let seeded = run(&data, &["gateway", "--seed", write]);
+        let seeded = seed_with(&data, write);
         assert_eq!(seeded.code, 0, "seeding failed: {}", seeded.stderr);
         seeded.json()
     };

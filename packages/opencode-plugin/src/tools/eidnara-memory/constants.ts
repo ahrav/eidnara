@@ -46,7 +46,7 @@ Actions:
 Positive categories (exact names): ${POSITIVE_CATEGORY_LINE}.
 ${ANTI_MEMORY_CATEGORY} requires antiMemory, not content. Do not invent category names.
 
-Memories created here are available through explicit search as labeled model inference. Automatic context injection follows the kernel's admission policy. Agent calls to approve/enforce are rejected.`;
+A memory written here is stored for eidnara_search, as labeled model inference. It has no line of its own in <project-memory>: the user's own statement of a rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on. Tell the user so when they ask you to remember a rule. Agent calls to approve/enforce are rejected.`;
 
 /** Appended to the description when the allowlist admits `dispute`. */
 const EIDNARA_MEMORY_DISPUTE_DESCRIPTION = `
@@ -66,6 +66,12 @@ const EIDNARA_MEMORY_CANDIDATES_REPORT_FORM =
 export function actionList(actions: readonly EidnaraMemoryAction[]): string {
     if (actions.length < 2) return actions.join("");
     return `${actions.slice(0, -1).join(", ")}, or ${actions[actions.length - 1]}`;
+}
+
+/** The schema's `objectId` description, for the actions a caller exposes. */
+export function objectIdDescription(actions: readonly EidnaraMemoryAction[]): string {
+    const more = (["dispute", "candidates"] as const).filter((action) => actions.includes(action));
+    return ["Object id for revise/archive", ...more].join("/");
 }
 
 /** The tool description for the actions a caller exposes. */

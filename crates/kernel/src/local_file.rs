@@ -1153,4 +1153,80 @@ mod tests {
              the same query with no history took {baseline}"
         );
     }
+
+    /// Expiry during citation: a memory cites a capture between the sweep's selection and its check of the row, and the sweep keeps it, with its bytes still read, while it retires the capture beside it. A trigger on the store's writer, which fires as the page's commit opens and ahead of every check, stands for the citation. It rejects a sweep that goes by the citations of its selection: that one retires cited evidence, or has it refused. Every planted text is of made-up words.
+    #[test]
+    fn a_harness_capture_cited_after_it_was_selected_for_expiry_is_kept() {
+        use crate::{ArtifactErrorKind, DecisionPayload, DecisionSpec};
+        let root = tempfile::tempdir().unwrap();
+        let (store, _, _) = store_with_lapsing_capture(root.path());
+        let captures = ["first", "second"].map(|id| {
+            store
+                .ingest_exact_artifact(ArtifactIngestRequest {
+                    intent: intent(id),
+                    payload: format!("made up words {id}").into_bytes(),
+                    evidence_id: id.to_string(),
+                    object_id: format!("{id}-object"),
+                    object_kind: "evidence".to_string(),
+                    domain_id: "domain".to_string(),
+                    source_kind: "messages".to_string(),
+                    source_id: id.to_string(),
+                    source_revision: 1,
+                    media_type: "text/plain".to_string(),
+                    retention_class: HARNESS_CAPTURE_RETENTION_CLASS.to_string(),
+                    retain_until: Some(NOW),
+                    asserted_sensitivity: Sensitivity::Sensitive,
+                    provider_egress: ProviderEgress::LocalOnly,
+                    provenance: None,
+                })
+                .unwrap()
+        });
+        store
+            .commit(intent("memory"), |envelope| {
+                envelope.insert_decision(DecisionSpec {
+                    decision_id: "memory".to_string(),
+                    object_id: "memory-object".to_string(),
+                    domain_id: "domain".to_string(),
+                    proposition_id: None,
+                    scope_id: None,
+                    anchor_id: None,
+                    evidence_id: None,
+                    decision_kind: "DECISION".to_string(),
+                    payload: DecisionPayload {
+                        summary: "a memory".to_string(),
+                        rationale: String::new(),
+                    },
+                    source_kind: "assistant".to_string(),
+                    source_id: "memory".to_string(),
+                    source_revision: 1,
+                    sensitivity: Sensitivity::Normal,
+                })?;
+                Ok(String::new())
+            })
+            .unwrap();
+        store
+            .lock_writer()
+            .unwrap()
+            .execute_batch(
+                "CREATE TEMP TRIGGER cite AFTER INSERT ON commit_log BEGIN
+                   INSERT INTO decision_events(decision_id,event_ordinal,commit_seq,event_kind,event_payload,
+                       evidence_id,recorded_at)
+                   VALUES ('memory',9,NEW.commit_seq,'citation',x'7b7d','second',0);
+                 END",
+            )
+            .unwrap();
+        assert_eq!(
+            store.expire_harness_captures(NOW).unwrap(),
+            CaptureExpiry {
+                retired: 1,
+                retained: 1
+            }
+        );
+        let [first, second] = captures.map(|capture| {
+            let read = store.read_artifact(&capture);
+            read.map_err(|error| error.kind())
+        });
+        assert_eq!(first, Err(ArtifactErrorKind::ReferenceUnavailable));
+        assert_eq!(second, Ok(b"made up words second".to_vec()));
+    }
 }

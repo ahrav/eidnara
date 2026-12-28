@@ -4,10 +4,11 @@ use std::{cell::Cell, fs};
 
 use kernel::{
     AdmissionEvent, AdmissionRequest, ArtifactDeletionIdentity, ArtifactDeletionKind,
-    ArtifactDeletionRequest, ArtifactIngestRequest, CommitIntent, DecisionEventPayload,
-    DecisionEventSpec, DecisionPayload, DecisionSpec, DependentObservationQuery, DomainSpec,
-    EventKind, KernelError, KernelStore, ObservationDependencySpec, ObservationPayload,
-    ObservationSpec, ProviderEgress, RepositoryProvenance, Sensitivity, SourceClass, TaintClass,
+    ArtifactDeletionRequest, ArtifactIngestRequest, CommitIntent, DecisionAttribution,
+    DecisionEventPayload, DecisionEventSpec, DecisionPayload, DecisionSpec,
+    DependentObservationQuery, DomainSpec, EventKind, KernelError, KernelStore,
+    ObservationDependencySpec, ObservationPayload, ObservationSpec, ProviderEgress,
+    RepositoryProvenance, Sensitivity, SourceClass, TaintClass,
 };
 use rusqlite::{Connection, OpenFlags};
 
@@ -188,6 +189,145 @@ fn a_decisions_text_is_overwritten_once_and_its_row_kept() {
         .unwrap();
     let without_a_row = erase("no-row", "decision-object-1");
     assert_eq!(without_a_row, Err(KernelError::NotFound));
+}
+
+/// A store with one decision for each of `domains` under a project's own scope, all of one commit.
+fn project_store(
+    root: &std::path::Path,
+    domains: &[String],
+) -> (KernelStore, kernel::ProjectScope) {
+    let store = KernelStore::open(root).unwrap();
+    let digest = "7".repeat(64);
+    let write = store.commit(intent("project", 'a'), |envelope| {
+        envelope.insert_domain(domain())?;
+        envelope.insert_scope(kernel::ScopeSpec {
+            terms: vec![kernel::ScopeTermSpec {
+                dimension: "project".to_string(),
+                operator: "exact".to_string(),
+                exact_value: Some(digest.clone()),
+                ..Default::default()
+            }],
+            ..branch_scope("scope-own")
+        })?;
+        for (at, domain_id) in domains.iter().enumerate() {
+            if domain_id != "domain" {
+                envelope.insert_domain(DomainSpec {
+                    domain_id: domain_id.clone(),
+                    object_id: format!("domain-object-{at}"),
+                    name: format!("name-{at}"),
+                    ..domain()
+                })?;
+            }
+            envelope.insert_decision(DecisionSpec {
+                domain_id: domain_id.clone(),
+                scope_id: Some("scope-own".to_string()),
+                ..decision(at as i64)
+            })?;
+        }
+        Ok(String::new())
+    });
+    write.unwrap();
+    (store, kernel::ProjectScope::new(&digest).unwrap())
+}
+
+/// One batch of the project's decisions: how many it took, or the error that rolled it back.
+fn batch(
+    store: &KernelStore,
+    project: &kernel::ProjectScope,
+    key: &str,
+) -> Result<usize, KernelError> {
+    let taken = Cell::new(0);
+    let commit = store.commit(intent(key, 'b'), |envelope| {
+        taken.set(envelope.remediate_project(project, "operator-1", 42)?);
+        Ok(String::new())
+    });
+    commit.map(|_| taken.get())
+}
+
+/// A row that one of its two tables holds as retired and the other as live ends the batch with an error, where a batch
+/// that counted it as taken would be followed by another for ever.
+#[test]
+fn a_project_batch_refuses_a_row_whose_tables_disagree() {
+    let directory = tempfile::tempdir().unwrap();
+    let (store, project) = project_store(directory.path(), &["domain".to_string()]);
+    let raw = Connection::open(directory.path().join("kernel.sqlite")).unwrap();
+    raw.execute_batch(
+        "PRAGMA foreign_keys=OFF; UPDATE object_registry SET invalidated_commit_seq=created_commit_seq+1
+         WHERE object_id='decision-object-0'",
+    )
+    .unwrap();
+    let torn = batch(&store, &project, "torn");
+    assert_eq!(torn, Err(KernelError::CorruptCanonicalRow));
+}
+
+/// A scope whose terms name two projects, which no writer stores, makes neither the owner of its rows.
+#[test]
+fn a_project_batch_refuses_a_scope_that_names_another_project_too() {
+    let directory = tempfile::tempdir().unwrap();
+    let (store, project) = project_store(directory.path(), &["domain".to_string()]);
+    let raw = Connection::open(directory.path().join("kernel.sqlite")).unwrap();
+    raw.execute_batch(
+        "INSERT INTO scope_term(scope_id,ordinal,dimension,operator,exact_value)
+         VALUES('scope-own',1,'project','exact','another')",
+    )
+    .unwrap();
+    let damaged = batch(&store, &project, "damaged");
+    assert_eq!(damaged, Err(KernelError::CorruptCanonicalRow));
+    let kept =
+        "SELECT COUNT(*) FROM decisions WHERE CAST(decision_payload AS TEXT) LIKE '%because 0%'";
+    assert_eq!(inspect_i64(directory.path(), kept), 1);
+}
+
+/// A project with no row left judges the call as one with rows does: a blank operator is refused, and a commit whose
+/// caller drops that error is refused with it.
+#[test]
+fn a_project_batch_with_no_row_judges_its_arguments_and_the_envelope() {
+    let directory = tempfile::tempdir().unwrap();
+    let (store, project) = project_store(directory.path(), &[]);
+    let commit = store.commit(intent("dropped", 'c'), |envelope| {
+        for operator in [" ", "operator-1"] {
+            let refused = envelope.remediate_project(&project, operator, 42);
+            assert_eq!(refused, Err(KernelError::InvalidInput), "{operator:?}");
+        }
+        Ok(String::new())
+    });
+    assert_eq!(commit.unwrap_err(), KernelError::InvalidInput);
+}
+
+/// A batch writes each row's domain id twice into its commit, and a consumer reads whole commits of at most 64 MiB: a
+/// batch of long ids ends ahead of that, and later ones take the rest.
+#[test]
+fn a_project_batch_is_bounded_by_the_bytes_of_its_changes() {
+    let directory = tempfile::tempdir().unwrap();
+    let domains: Vec<String> = (0..80)
+        .map(|at| format!("{at}-{}", "long ".repeat(50_000)))
+        .collect();
+    let (store, project) = project_store(directory.path(), &domains);
+    let taken = ["first", "second", "third"].map(|key| batch(&store, &project, key).unwrap());
+    let widest = "SELECT MAX(bytes) FROM (SELECT SUM(LENGTH(payload)) AS bytes FROM change_event
+                  WHERE commit_seq>1 GROUP BY commit_seq)";
+    let widest = inspect_i64(directory.path(), widest);
+    assert!(widest < 20 * 1024 * 1024, "{widest} bytes, {taken:?}");
+    assert_eq!(taken.iter().sum::<usize>(), 80, "{taken:?}");
+}
+
+/// A prefix that the bound above it cannot be made of is refused, where the helper that makes the bound panics.
+#[test]
+fn a_key_prefix_that_has_no_bound_is_refused() {
+    let directory = tempfile::tempdir().unwrap();
+    let (store, _) = project_store(directory.path(), &[]);
+    let newest = |prefix: &str| {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        let read = store.preview(deadline, |preview| {
+            preview.newest_commit_under("kernel-slice-test", prefix)
+        });
+        read.map(|(_, newest)| newest)
+    };
+    for prefix in ["", "a\u{d7ff}", "a\u{10ffff}"] {
+        let refused = newest(prefix);
+        assert_eq!(refused, Err(KernelError::InvalidInput), "{prefix:?}");
+    }
+    assert_eq!((newest("pro"), newest("pro:")), (Ok(Some(1)), Ok(None)));
 }
 
 #[test]
@@ -1235,6 +1375,89 @@ fn a_secret_bearing_selector_cannot_reach_another_decision() {
     );
 }
 
+/// A decision's attribution is stored as two named members behind its text and read by those names alone. A payload that
+/// stores the two texts as a list, which the decision's reader takes, names nobody; one that the decision's reader
+/// refuses is refused here too. A name that holds a secret is refused, not masked.
+#[test]
+fn an_attribution_is_stored_and_read_by_its_named_members() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(dir.path()).unwrap();
+    seed_domain(&store);
+    let named = DecisionAttribution {
+        author: Some("alice".to_string()),
+        applies_to: Some("bob".to_string()),
+    };
+    let write = |key: &str, attribution: DecisionAttribution| {
+        store.commit(intent(key, 'd'), |envelope| {
+            envelope.insert_attributed_decision(decision(1), attribution)?;
+            Ok(String::new())
+        })
+    };
+    let secret = DecisionAttribution {
+        author: Some(SECRET.to_string()),
+        applies_to: None,
+    };
+    assert!(matches!(
+        write("secret", secret),
+        Err(KernelError::InvalidInput)
+    ));
+    write("named", named.clone()).unwrap();
+    let db = Connection::open(dir.path().join("kernel.sqlite")).unwrap();
+    let stored: String = db
+        .query_row(
+            "SELECT CAST(decision_payload AS TEXT) FROM decisions",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    let text =
+        r#"{"summary":"decision 1","rationale":"because 1","author":"alice","applies_to":"bob"}"#;
+    assert_eq!(stored, text);
+    let ids = ["decision-object-1".to_string()];
+    let tip = store.tip().unwrap();
+    let read = || {
+        let attributed = store.decision_attributions_as_of_for_test(&ids, tip);
+        let decided = store.decisions_for_objects_as_of(&ids, tip);
+        (
+            attributed.map(|mut rows| rows.remove(0).1),
+            decided.map(|mut rows| rows.remove(0).payload.summary),
+        )
+    };
+    let (attributed, summary) = read();
+    assert_eq!(
+        (attributed.unwrap(), summary.unwrap()),
+        (named, "decision 1".to_string())
+    );
+    let rewrite = |payload: &str| {
+        db.execute(
+            "UPDATE decisions SET decision_payload=CAST(?1 AS BLOB)",
+            [payload],
+        )
+        .unwrap();
+    };
+    rewrite(r#"["decision 1","because 1"]"#);
+    let (attributed, summary) = read();
+    assert_eq!(
+        (attributed.unwrap(), summary.unwrap()),
+        (DecisionAttribution::default(), "decision 1".to_string())
+    );
+    for refused in [
+        r#"["decision 1","because 1","alice"]"#,
+        r#"{"author":"alice"}"#,
+    ] {
+        rewrite(refused);
+        let (attributed, summary) = read();
+        assert!(
+            matches!(attributed, Err(KernelError::CorruptCanonicalRow)),
+            "{refused}: {attributed:?}"
+        );
+        assert!(
+            matches!(summary, Err(KernelError::CorruptCanonicalRow)),
+            "{refused}: {summary:?}"
+        );
+    }
+}
+
 #[test]
 fn corrections_reject_cross_domain_replacements() {
     let directory = tempfile::tempdir().unwrap();
@@ -1291,6 +1514,40 @@ fn corrections_reject_cross_domain_replacements() {
         ),
         0
     );
+}
+
+/// An observation's successor stands under its predecessor's scope object, as a decision's does: another scope and none
+/// are refused, and the same one is taken.
+#[test]
+fn an_observations_successor_stands_under_its_predecessors_scope() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(directory.path()).unwrap();
+    seed_domain(&store);
+    let under = |index: i64, scope_id: Option<&str>| ObservationSpec {
+        scope_id: scope_id.map(str::to_string),
+        source_id: "observation".to_string(),
+        ..observation(index, "decision-object-1")
+    };
+    let seeded = store.commit(intent("seed", '2'), |envelope| {
+        envelope.insert_scope(branch_scope("left"))?;
+        envelope.insert_scope(branch_scope("right"))?;
+        envelope.insert_decision(decision(1))?;
+        envelope.insert_observation(under(1, Some("left")))?;
+        Ok(String::new())
+    });
+    seeded.unwrap();
+    for (key, scope_id, refused) in [
+        ("other", Some("right"), true),
+        ("none", None, true),
+        ("same", Some("left"), false),
+    ] {
+        let corrected = store.commit(intent(key, '3'), |envelope| {
+            envelope.correct_observation("observation-object-1", under(2, scope_id))?;
+            Ok(String::new())
+        });
+        let expected = refused.then_some(KernelError::InvalidInput);
+        assert_eq!(corrected.err(), expected, "{key}");
+    }
 }
 
 fn subject_request(object_id: &str, kind: EventKind) -> AdmissionRequest {
@@ -2777,6 +3034,37 @@ fn an_accepted_evidence_check_costs_the_same_however_long_the_citation_history()
         long <= short + short / 4,
         "a check over 200 retired and foreign citers took {long} SQLite steps; over 1, {short}"
     );
+}
+
+/// The check of an anchor ends at its first accepted citer, whatever number of rows names the anchor behind it.
+#[test]
+fn an_accepted_anchor_check_costs_the_same_however_many_rows_name_it() {
+    let steps = |citers: i64| {
+        let directory = tempfile::tempdir().unwrap();
+        let store = KernelStore::open(directory.path()).unwrap();
+        seed_domain(&store);
+        let laid = store.commit(intent("citers", 'c'), |envelope| {
+            envelope.insert_scope(branch_scope("scope-own"))?;
+            for index in 0..citers {
+                let mut spec = decision(index);
+                spec.scope_id = Some("scope-own".to_string());
+                envelope.insert_decision(spec)?;
+            }
+            Ok(String::new())
+        });
+        laid.unwrap();
+        let db = Connection::open(directory.path().join("kernel.sqlite")).unwrap();
+        db.execute_batch("PRAGMA foreign_keys=OFF; UPDATE decisions SET anchor_id='a'")
+            .unwrap();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        let read = store.preview(deadline, |preview| {
+            preview.sqlite_steps_for_test(|envelope| envelope.anchor_named_in("a", |_| Ok(true)))
+        });
+        let (_, (steps, named)) = read.unwrap();
+        assert!(named);
+        steps
+    };
+    assert_eq!(steps(1), steps(200));
 }
 
 /// The envelope read answers as the reader-side read does at the committed tip the envelope

@@ -1,7 +1,8 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { type execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs";
+import * as fs from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -117,12 +118,63 @@ describe("readGitEntry", () => {
             git("clone", "-q", join(base, "first"), "clone");
             git("-C", "clone", "submodule", "add", "-q", join(base, "first"), "module");
             mkdirSync(join(base, "plain"));
-            const entryOf = (name: string) => readGitEntry(join(base, name));
-            expect(entryOf("linked")).toEqual({ isFile: true });
-            expect(entryOf("clone/module")).toEqual({ isFile: true });
-            expect(entryOf("first")).toEqual({ isFile: false });
-            expect(entryOf("clone")).toEqual({ isFile: false });
-            expect(entryOf("plain")).toBeUndefined();
+            const isFile = (name: string) => readGitEntry(join(base, name))?.isFile;
+            expect(isFile("linked")).toBe(true);
+            expect(isFile("clone/module")).toBe(true);
+            expect(isFile("first")).toBe(false);
+            expect(isFile("clone")).toBe(false);
+            expect(readGitEntry(join(base, "plain"))).toBeUndefined();
+        } finally {
+            rmSync(base, { recursive: true, force: true });
+        }
+    });
+
+    test("counts a creation time in whole milliseconds, and gives none where the time is not above zero", () => {
+        const base = realpathSync(tempDir());
+        writeFileSync(join(base, ".git"), "gitdir: /elsewhere\n");
+        const stats = fs.statSync(join(base, ".git"));
+        const stat = spyOn(fs, "statSync").mockReturnValue(stats);
+        try {
+            // `Date.now()` drops the fraction, so an entry of this millisecond would be ahead of it.
+            stats.birthtimeMs = 1_798_407_682_890.5;
+            expect(readGitEntry(base)).toEqual({ isFile: true, createdAtMs: 1_798_407_682_890 });
+            // The change time stands beside it, and is not taken in its place.
+            stats.birthtimeMs = 0;
+            expect(stats.ctimeMs).toBeGreaterThan(0);
+            expect(readGitEntry(base)).toStrictEqual({ isFile: true });
+        } finally {
+            stat.mockRestore();
+            rmSync(base, { recursive: true, force: true });
+        }
+    });
+
+    test("gives the time at which the entry itself was made, and no later change of the entry or its root moves it", () => {
+        const base = realpathSync(tempDir());
+        const linked = join(base, "linked");
+        const first = join(base, "first");
+        /** An instant that is apart from what was made before it and behind it by more than a tick of the file system's clock. */
+        const instant = () => {
+            Bun.sleepSync(30);
+            const now = Date.now();
+            Bun.sleepSync(30);
+            return now;
+        };
+        try {
+            for (const root of [linked, first]) mkdirSync(root);
+            const behindTheRoots = instant();
+            writeFileSync(join(linked, ".git"), "gitdir: /elsewhere\n");
+            mkdirSync(join(first, ".git"));
+            const behindTheEntries = instant();
+            const made = [linked, first].map((root) => readGitEntry(root)?.createdAtMs);
+            for (const time of made) {
+                expect(time).toBeGreaterThanOrEqual(behindTheRoots);
+                expect(time).toBeLessThan(behindTheEntries);
+            }
+            writeFileSync(join(linked, ".git"), "gitdir: /elsewhere/again\n");
+            writeFileSync(join(first, ".git", "index"), "");
+            for (const root of [linked, first]) writeFileSync(join(root, "a.txt"), "");
+            expect([linked, first].map((root) => readGitEntry(root)?.createdAtMs)).toEqual(made);
+            expect(readGitEntry(base)).toBeUndefined();
         } finally {
             rmSync(base, { recursive: true, force: true });
         }

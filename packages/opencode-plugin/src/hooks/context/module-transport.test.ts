@@ -18,6 +18,7 @@ import hostRelease from "../../../../../release/host-release.json";
 import productionInputs from "../../../../../release/production-inputs.lock.json";
 import { FLUSH_STATUS_TIMEOUT_MS } from "../../shared/flush-answer";
 import { _resetHarnessForTesting, setHarness } from "../../shared/harness";
+import { anyRelease } from "../../shared/harness-closure-fit";
 import {
     _resetProcessAwsSourceForTesting,
     Deadline,
@@ -27,6 +28,7 @@ import {
     type HostClientOptions,
     MODEL_EXECUTION_CREDENTIAL_NAMES,
     MODEL_EXECUTION_CREDENTIAL_VALUE_CAP_BYTES,
+    type ProviderAddresses,
     processAwsSource,
     type RequestOptions,
     RouteHandle,
@@ -39,6 +41,7 @@ import {
     leaseProcessHostClient,
     type ProcessClientLease,
 } from "../../shared/host-client/owner";
+import { waitUntil } from "../../shared/host-client/test-support/frame-channel-contract";
 import * as hostLifecycle from "../../shared/host-lifecycle";
 import { WIRE_DIGEST } from "../../shared/host-lifecycle/compatibility";
 import { HostLifecyclePolicy, WaiterDetachedError } from "../../shared/host-lifecycle/policy";
@@ -46,7 +49,7 @@ import { createMemoryCaptureCheckpoint, flushMemoryCapture } from "../../shared/
 import { createReviewClassifierPump } from "../../shared/memory-review-classifier";
 import { NOT_TOLD } from "../../shared/moved-address";
 import { type DaemonWay, networkNotice } from "../../shared/network-report";
-import { type AddressSource, watchAddresses } from "../../shared/provider-address";
+import { type AddressSource, sourceFor, watchAddresses } from "../../shared/provider-address";
 import { answerOf } from "../../testing/command-answer";
 import { createEidnaraCommandHandler } from "./command-handler";
 import {
@@ -3036,6 +3039,74 @@ describe("a local close wins over recovery", () => {
         expect(instance.hasSessionRoute("other")).toBe(false);
     });
 
+    test("reports a route from its opening on, also behind a call that left it, until the session closes", async () => {
+        const instance = new HostModuleTransport("/tmp/unused-eidnara-host.json");
+        const transport = internals(instance);
+        const opened = Promise.withResolvers<RouteHandle>();
+        const client = {
+            routeOpen: () => opened.promise,
+            closeRoute: async () => undefined,
+        } as unknown as HostClient;
+        const expectedDaemonId = Uint8Array.from([1]);
+        transport.ensureConnected = async () =>
+            ({ client, generation: 0, expectedDaemonId }) as never;
+        const has = () => ["s", "other"].map((session) => instance.hasSessionRoute(session));
+        expect(has()).toEqual([false, false]);
+        const hurried = transport.ensureRoute("s", tmpdir(), Deadline.start(20));
+        await Bun.sleep(0);
+        expect(has()).toEqual([true, false]);
+        await expect(hurried).rejects.toBeInstanceOf(WaiterDetachedError);
+        expect(has()).toEqual([true, false]);
+        opened.resolve(new RouteHandle(7, 1));
+        await Bun.sleep(5);
+        expect(has()).toEqual([true, false]);
+        instance.closeSession("s");
+        expect(has()).toEqual([false, false]);
+    });
+
+    test("asks for no start any more behind a connection that is lost, once its instance closes", async () => {
+        for (const isClosing of [false, true]) {
+            let asked = 0;
+            const instance = new HostModuleTransport({
+                demandStart: async () => {
+                    asked += 1;
+                    return { ok: false, reason: "lifecycle_busy" } as never;
+                },
+            });
+            // The connection stands as the call begins and is lost as it is sent, which the call tries once more.
+            const client = {
+                isClosed: false,
+                close: async () => {},
+                closeRoute: async () => {},
+                request: async () => {
+                    client.isClosed = true;
+                    throw new HostCallError(
+                        "not_sent",
+                        "the connection closed",
+                        "connection_dropped",
+                    );
+                },
+            };
+            const route = { channel: 9, epoch: 1 } as unknown as RouteHandle;
+            const transport = internals(instance);
+            Object.assign(transport, { client });
+            const { ensureRoute } = transport;
+            let isFirst = true;
+            transport.ensureRoute = async function (this: unknown, ...args: never[]) {
+                if (!isFirst)
+                    return await (ensureRoute as (...all: never[]) => never).apply(this, args);
+                isFirst = false;
+                const routeKey = "s\0/tmp";
+                return { client, route, routeKey, projectRoot: "/tmp", generation: 0 } as never;
+            } as never;
+            if (isClosing) instance.endStarts();
+            const method = "memory.capture";
+            const call = { sessionId: "s", projectRoot: "/tmp", method, body: { method } } as const;
+            await expect(instance.call(call)).rejects.toThrow();
+            expect([isClosing, asked]).toEqual([isClosing, isClosing ? 0 : 1]);
+        }
+    });
+
     test("a call queued behind the lane when the session closes does not send", async () => {
         const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
         let requests = 0;
@@ -3227,6 +3298,41 @@ describe("credential rotation during a route bind", () => {
             else process.env[credentialName] = previous;
         }
     });
+
+    test("never uses a route that claimed a credential which changed while it opened", async () => {
+        const name = MODEL_EXECUTION_CREDENTIAL_NAMES[0] as string;
+        const previous = process.env[name];
+        const claimed: unknown[] = [];
+        const closed: number[] = [];
+        const client = {
+            ...ownBuild,
+            routeOpen: async (
+                _target: unknown,
+                _identity: unknown,
+                options: { credentialSource: Record<string, string | undefined> },
+            ) => {
+                claimed.push(options.credentialSource[name]);
+                process.env[name] = "made-up-second";
+                return new RouteHandle(claimed.length, 1);
+            },
+            closeRoute: async ({ channel }: RouteHandle) => {
+                closed.push(channel);
+            },
+        } as unknown as HostClient;
+        const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
+        transport.client = client;
+        transport.ensureConnected = async () => over(transport, client);
+        try {
+            process.env[name] = "made-up-first";
+            const ensured = await transport.ensureRoute("s", "/tmp", Deadline.start(5_000));
+            expect(claimed).toEqual(["made-up-first", "made-up-second"]);
+            expect(closed).toEqual([1]);
+            expect(ensured).toMatchObject({ route: { channel: 2 } });
+        } finally {
+            if (previous === undefined) delete process.env[name];
+            else process.env[name] = previous;
+        }
+    });
 });
 
 describe("a provider whose address the harness moved", () => {
@@ -3234,22 +3340,27 @@ describe("a provider whose address the harness moved", () => {
     function claiming(source: AddressSource) {
         const told: unknown[] = [];
         const moved: string[] = [];
+        const stated: unknown[] = [];
+        const words: unknown[] = [];
         const closed: RouteHandle[] = [];
         let onOpen = () => {};
         const credentialDifferences = { anthropic: "differs" };
+        const addressDifferences = { openai: "absent_on_route" };
         const client = {
             ...ownBuild,
             routeOpen: async (
                 _target: unknown,
                 _identity: unknown,
-                options: { moved: readonly string[] },
+                options: { moved: readonly string[]; addresses?: ProviderAddresses },
             ) => {
                 moved.push(options.moved.join());
+                stated.push(options.addresses);
                 onOpen();
                 return {
                     channel: moved.length,
                     epoch: 1,
                     credentialDifferences,
+                    addressDifferences,
                 } as unknown as RouteHandle;
             },
             closeRoute: async (route: RouteHandle) => {
@@ -3260,8 +3371,10 @@ describe("a provider whose address the harness moved", () => {
             new HostModuleTransport({
                 connectionFile: "/tmp/unused-eidnara-host.json",
                 addresses: source,
-                onRouteAnswer: (answer, _daemon, addresses) =>
-                    told.push([Object.keys(answer.credentialDifferences ?? {}).join(), addresses]),
+                onRouteAnswer: (answer, _daemon, addresses) => {
+                    words.push(answer.addressDifferences);
+                    told.push([Object.keys(answer.credentialDifferences ?? {}).join(), addresses]);
+                },
             }),
         );
         transport.client = client;
@@ -3269,6 +3382,8 @@ describe("a provider whose address the harness moved", () => {
         return {
             told,
             moved,
+            stated,
+            words,
             closed,
             client,
             transport,
@@ -3317,6 +3432,280 @@ describe("a provider whose address the harness moved", () => {
         await open();
         expect(moved.slice(3)).toEqual([EVERY]);
         expect(told.at(-1)).toEqual(["anthropic", addresses]);
+    });
+
+    test("states what the instance knows at each bind, and opens anew once that is another thing", async () => {
+        const NOT_MOVED = "not_moved";
+        let listed: ("anthropic" | "google" | "openai")[] = [];
+        let addresses: Record<string, string> | undefined = {};
+        const { moved, stated, words, closed, open, meanwhile } = claiming({
+            current: () => addresses,
+            listed: () => listed,
+        });
+        await open();
+        listed = ["anthropic", "openai"];
+        await open();
+        await open();
+        expect(stated).toEqual([{}, { anthropic: NOT_MOVED, openai: NOT_MOVED }]);
+        // The claims are the same, and the route that stated less is closed.
+        expect(moved).toEqual(["", ""]);
+        expect(closed.map(({ channel }) => channel)).toEqual([1]);
+        expect(words).toEqual([{ openai: "absent_on_route" }, { openai: "absent_on_route" }]);
+        addresses = { openai: GATEWAY };
+        await open();
+        expect(stated.slice(2)).toEqual([{ anthropic: NOT_MOVED }]);
+        // While nothing is known every provider can be elsewhere, so the route states none.
+        addresses = undefined;
+        await open();
+        expect(stated.slice(3)).toEqual([{}]);
+        expect(words.at(-1)).toEqual({ openai: "absent_on_route" });
+        // A list that grows while the route opens has it opened again.
+        addresses = {};
+        meanwhile(() => {
+            listed = ["anthropic", "google", "openai"];
+        });
+        await open();
+        expect(stated.slice(4)).toEqual([
+            { anthropic: NOT_MOVED, openai: NOT_MOVED },
+            { anthropic: NOT_MOVED, google: NOT_MOVED, openai: NOT_MOVED },
+        ]);
+    });
+
+    // The daemon reviews nothing by a model that the configuration of the route's bind did not name beside another one of its
+    // provider: `a_model_named_behind_the_bind_reviews_nothing_that_the_host_would_refuse` in the Rust tests.
+    test("opens anew once the user's file names other models, though what it states stays the same", async () => {
+        for (const isShared of [false, true]) {
+            let names = "openai/one";
+            const source: AddressSource = {
+                current: () => ({}),
+                listed: () => ["openai"],
+                names: () => names,
+            };
+            const stop = watchAddresses(tmpdir(), source);
+            const own = isShared ? (undefined as unknown as AddressSource) : source;
+            const { stated, closed, open } = claiming(own);
+            await open();
+            await open();
+            expect(stated).toHaveLength(1);
+            names = "openai/one openai/two";
+            await open();
+            await open();
+            stop();
+            expect(stated).toEqual(Array(2).fill({ openai: "not_moved" }));
+            expect(closed.map(({ channel }) => channel)).toEqual([1]);
+        }
+    });
+
+    // The daemon takes a changed fold authority at the first pass of a route that is the session's only one:
+    // `a_quiescent_bind_changes_authority_in_both_directions_through_the_reset` and
+    // `a_sibling_binding_keeps_the_change_pending_until_a_quiescent_bind` in the Rust tests. With both routes bound it
+    // tells the user of another instance.
+    test("opens the next route behind the close of the one that it replaces, where the requests on that one end soon", async () => {
+        const listed: ("anthropic" | "google" | "openai")[] = ["openai"];
+        const { client, transport, closed } = claiming({
+            current: () => ({}),
+            listed: () => listed,
+        });
+        const events: string[] = [];
+        const written = Promise.withResolvers<void>();
+        const { routeOpen, closeRoute } = client;
+        const next = Promise.withResolvers<unknown>();
+        Object.assign(client, {
+            routeOpen: async (...args: Parameters<typeof routeOpen>) => {
+                events.push("open");
+                return await routeOpen.apply(client, args);
+            },
+            closeRoute: async (route: RouteHandle) => {
+                events.push(`close ${route.channel}`);
+                await closeRoute.call(client, route);
+                await written.promise;
+            },
+            request: async (route: RouteHandle, { method }: { method: string }) => {
+                events.push(`${method} on ${route.channel}`);
+                return method === "memory.capture.next" ? await next.promise : { ok: true };
+            },
+        });
+        const call = (method: "transform" | "memory.capture" | "memory.capture.next") =>
+            transport.call({
+                sessionId: "s",
+                projectRoot: tmpdir(),
+                method,
+                body: { method },
+            });
+        const waits = call("memory.capture.next");
+        await waitUntil(() => events.length === 2);
+        listed.push("google");
+        const first = call("transform").catch((error: unknown) => error);
+        await Bun.sleep(20);
+        // The list grows once more meanwhile, and another lane asks. Its route waits for the same one.
+        listed.push("anthropic");
+        const second = call("memory.capture");
+        await Bun.sleep(20);
+        expect(closed).toEqual([]);
+        expect(events).toHaveLength(2);
+        next.resolve({ ok: true });
+        // The close can stand behind others in the client's list, and the next route waits until it is written.
+        await waitUntil(() => events.length === 3);
+        await Bun.sleep(20);
+        expect(events).toHaveLength(3);
+        written.resolve();
+        expect(await Promise.all([waits, first, second])).toEqual(Array(3).fill({ ok: true }));
+        expect(events.slice(0, 4)).toEqual(["open", "memory.capture.next on 1", "close 1", "open"]);
+        expect(events.slice(4).sort()).toEqual(["memory.capture on 2", "transform on 2"]);
+    });
+
+    test("waits no longer than half a second for one route, however often the next opening is replaced meanwhile", async () => {
+        const listed: ("anthropic" | "google" | "openai")[] = ["openai"];
+        const { client, transport, stated } = claiming({
+            current: () => ({}),
+            listed: () => listed,
+        });
+        const next = Promise.withResolvers<unknown>();
+        Object.assign(client, {
+            request: async (_route: RouteHandle, { method }: { method: string }) =>
+                method === "memory.capture.next" ? await next.promise : { ok: true },
+        });
+        const call = (method: "transform" | "memory.capture" | "memory.capture.next") =>
+            transport.call({
+                sessionId: "s",
+                projectRoot: tmpdir(),
+                method,
+                body: { method },
+            });
+        const waits = call("memory.capture.next");
+        await waitUntil(() => stated.length === 1);
+        await Bun.sleep(5);
+        const asked = performance.now();
+        listed.push("google");
+        const first = call("transform");
+        await Bun.sleep(450);
+        listed.push("anthropic");
+        const second = call("memory.capture");
+        expect(await Promise.all([first, second])).toEqual(Array(2).fill({ ok: true }));
+        expect(performance.now() - asked).toBeLessThan(900);
+        expect(stated).toHaveLength(2);
+        next.resolve({ ok: true });
+        await waits;
+    });
+
+    test("closes a route that stated less behind the requests that are under way on it, and with its session at once", async () => {
+        for (const isSessionClosed of [false, true]) {
+            const listed: ("google" | "openai")[] = ["openai"];
+            const { client, transport, closed, stated } = claiming({
+                current: () => ({}),
+                listed: () => listed,
+            });
+            const answers: ((value: unknown) => void)[] = [];
+            const channels: number[] = [];
+            Object.assign(client, {
+                request: (route: RouteHandle) => {
+                    channels.push(route.channel);
+                    return new Promise((resolve) => answers.push(resolve));
+                },
+            });
+            const call = (method: "transform" | "memory.capture" | "memory.capture.next") =>
+                transport.call({
+                    sessionId: "s",
+                    projectRoot: tmpdir(),
+                    method,
+                    body: { method },
+                });
+            const first = call("transform").catch((error: unknown) => error);
+            await waitUntil(() => channels.length === 1);
+            const beside = call("memory.capture.next").catch((error: unknown) => error);
+            await waitUntil(() => channels.length === 2);
+            listed.push("google");
+            // Another lane of the session shares the route, and opens it anew.
+            const second = call("memory.capture").catch((error: unknown) => error);
+            await waitUntil(() => channels.length === 3);
+            expect([channels, stated.length, closed]).toEqual([[1, 1, 2], 2, []]);
+            if (isSessionClosed) {
+                transport.closeSession("s");
+                expect(closed.map(({ channel }) => channel).sort()).toEqual([1, 2]);
+                for (const answer of answers) answer({ ok: true });
+                await Promise.all([first, beside, second]);
+                expect(closed).toHaveLength(2);
+                continue;
+            }
+            answers[0]?.({ ok: 1 });
+            expect(await first).toEqual({ ok: 1 });
+            await Bun.sleep(5);
+            expect(closed).toEqual([]);
+            answers[1]?.({ ok: 2 });
+            expect(await beside).toEqual({ ok: 2 });
+            await waitUntil(() => closed.length === 1);
+            expect(closed.map(({ channel }) => channel)).toEqual([1]);
+            answers[2]?.({ ok: 3 });
+            expect(await second).toEqual({ ok: 3 });
+        }
+    });
+
+    test("keeps a replaced route until the cleanup of a request that was given up on it has ended", async () => {
+        const listed: ("google" | "openai")[] = ["openai"];
+        const { client, transport, closed } = claiming({
+            current: () => ({}),
+            listed: () => listed,
+        });
+        const cleaned = Promise.withResolvers<void>();
+        const channels: number[] = [];
+        const givenUp = Promise.withResolvers<unknown>();
+        Object.assign(client, {
+            request: async (route: RouteHandle) => {
+                channels.push(route.channel);
+                return route.channel === 1 ? await givenUp.promise : { ok: true };
+            },
+        });
+        const call = (method: "transform" | "memory.capture") =>
+            transport.call({ sessionId: "s", projectRoot: tmpdir(), method, body: { method } });
+        const first = call("transform").catch((error: unknown) => error);
+        await waitUntil(() => channels.length === 1);
+        listed.push("google");
+        await call("memory.capture");
+        expect(channels).toEqual([1, 2]);
+        const error = new HostCallError("outcome_unknown", "given up", "aborted");
+        error.cleanup = cleaned.promise;
+        givenUp.reject(error);
+        expect(await first).toBe(error);
+        await Bun.sleep(5);
+        expect(closed).toEqual([]);
+        cleaned.resolve();
+        await waitUntil(() => closed.length === 1);
+        expect(closed.map(({ channel }) => channel)).toEqual([1]);
+    });
+
+    test("are for a shared transport those of the instance that took the session while the route opened", async () => {
+        const root = realpathSync(tmpdir());
+        const plain: AddressSource = { current: () => ({}), listed: () => ["openai"] };
+        const behind: AddressSource = {
+            current: () => ({ anthropic: GATEWAY }),
+            listed: () => ["google"],
+        };
+        const stops = [watchAddresses(root, plain), watchAddresses(join(root, "service"), behind)];
+        try {
+            await claiming(plain).open();
+            const shared = claiming(undefined as unknown as AddressSource);
+            let isTaken = false;
+            shared.meanwhile(() => {
+                if (!isTaken) sourceFor("s", behind);
+                isTaken = true;
+            });
+            await shared.open();
+            expect(shared.moved).toEqual(["", "anthropic"]);
+            expect(shared.stated).toEqual([{ openai: "not_moved" }, { google: "not_moved" }]);
+            expect(shared.closed.map(({ channel }) => channel)).toEqual([1]);
+            // So are they where the session changes hands ahead of that, while the connection comes.
+            sourceFor("s", plain);
+            const late = claiming(undefined as unknown as AddressSource);
+            const connected = late.transport.ensureConnected;
+            late.transport.ensureConnected = async (...args: Parameters<typeof connected>) => {
+                sourceFor("s", behind);
+                return await connected(...args);
+            };
+            await late.open();
+            expect([late.moved, late.stated]).toEqual([["anthropic"], [{ google: "not_moved" }]]);
+        } finally {
+            for (const stop of stops) stop();
+        }
     });
 
     test("are read behind the connection, and anew at each try of the bind", async () => {
@@ -3379,12 +3768,22 @@ describe("a provider whose address the harness moved", () => {
             });
             return { ...claims, asked };
         };
-        const pi = { current: () => ({}), environment };
+        const pi: AddressSource = {
+            current: () => ({}),
+            listed: () => ["openai", "amazon-bedrock"],
+            environment,
+        };
+        // What a route states: nothing of Bedrock while the daemon's address for it is another one, or is not read.
+        const [openai, both] = [
+            { openai: "not_moved" },
+            { openai: "not_moved", "amazon-bedrock": "not_moved" },
+        ];
         try {
             const without = at(() => status(), pi);
             await without.open();
             await without.open();
             expect(without.moved).toEqual(["amazon-bedrock"]);
+            expect(without.stated).toEqual([openai]);
             expect(without.told).toEqual([["anthropic", bedrock]]);
             // What a daemon has told holds for as long as it runs.
             expect(without.asked).toHaveLength(1);
@@ -3392,6 +3791,7 @@ describe("a provider whose address the harness moved", () => {
             const same = at(() => status("https://gw.corp"), pi);
             await same.open();
             expect(same.moved).toEqual([""]);
+            expect(same.stated).toEqual([both]);
 
             // One that has not measured its model calls yet is asked again.
             let metrics: Record<string, unknown> = {};
@@ -3400,6 +3800,7 @@ describe("a provider whose address the harness moved", () => {
             metrics = status("https://gw.corp");
             await young.open();
             expect(young.moved).toEqual(["amazon-bedrock", ""]);
+            expect(young.stated).toEqual([openai, both]);
             // The first answer says that nobody knows yet, and not that the two differ.
             expect(young.told).toEqual([
                 ["anthropic", { "amazon-bedrock": NOT_TOLD }],
@@ -3413,6 +3814,7 @@ describe("a provider whose address the harness moved", () => {
             metrics = status("https://other.corp");
             await elsewhere.open();
             expect(elsewhere.moved).toEqual(["amazon-bedrock", "amazon-bedrock"]);
+            expect(elsewhere.stated).toEqual([openai, openai]);
             expect(elsewhere.told.at(-1)).toEqual(["anthropic", bedrock]);
 
             // A bind that is tried again while the daemon starts asks again as well.
@@ -3425,6 +3827,7 @@ describe("a provider whose address the harness moved", () => {
             });
             await starting.open();
             expect(starting.moved).toEqual(["amazon-bedrock", ""]);
+            expect(starting.stated).toEqual([openai, both]);
             expect(starting.told).toEqual([["anthropic", {}]]);
 
             // The memory tools' transport serves every session of the process.
@@ -3435,12 +3838,12 @@ describe("a provider whose address the harness moved", () => {
             expect(shared.moved).toEqual(["amazon-bedrock"]);
 
             // Models.json goes first, the public address of the region is none, and without a variable nobody is asked.
-            const both = at(() => status(), {
+            const inModels = at(() => status(), {
                 ...pi,
                 current: () => ({ "amazon-bedrock": GATEWAY }),
             });
-            await both.open();
-            expect(both.told).toEqual([["anthropic", { "amazon-bedrock": GATEWAY }]]);
+            await inModels.open();
+            expect(inModels.told).toEqual([["anthropic", { "amazon-bedrock": GATEWAY }]]);
             const own = "https://bedrock-runtime.eu-central-1.amazonaws.com";
             for (const [AWS_REGION, moved] of [
                 ["eu-central-1", ""],
@@ -3470,6 +3873,7 @@ describe("a provider whose address the harness moved", () => {
             const plain = at(() => status(), { ...pi, environment: {} });
             await plain.open();
             expect([plain.moved, plain.asked]).toEqual([[""], []]);
+            expect(plain.stated).toEqual([both]);
             // An extension of Pi's sets the variable behind the start, and Pi's client reads it at its next call.
             process.env.AWS_ENDPOINT_URL_BEDROCK_RUNTIME = "https://late.corp";
             await plain.open();
@@ -3688,6 +4092,7 @@ describe("route opening observes the caller's abort", () => {
         const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
         const opens: Array<(route: RouteHandle) => void> = [];
         const closed: RouteHandle[] = [];
+        const written = Promise.withResolvers<void>();
         const client = {
             ...ownBuild,
             routeOpen: () =>
@@ -3696,6 +4101,7 @@ describe("route opening observes the caller's abort", () => {
                 }),
             closeRoute: async (route: RouteHandle) => {
                 closed.push(route);
+                await written.promise;
             },
         } as unknown as HostClient;
         transport.client = client;
@@ -3717,16 +4123,30 @@ describe("route opening observes the caller's abort", () => {
 
             process.env[credentialName] = `${previous ?? ""}rotated`;
             const second = transport.ensureRoute("s", "/tmp", Deadline.start(10_000));
-            await Bun.sleep(0);
-            expect(opens).toHaveLength(2);
-
+            // The daemon can have bound the first one, so the second is written once that one is closed.
+            await Bun.sleep(20);
+            expect(opens).toHaveLength(1);
             const staleRoute = { channel: 1, epoch: 1 } as unknown as RouteHandle;
             const freshRoute = { channel: 2, epoch: 1 } as unknown as RouteHandle;
             opens[0]?.(staleRoute);
+            await waitUntil(() => closed.length === 1);
+            await Bun.sleep(20);
+            expect(opens).toHaveLength(1);
+            written.resolve();
+            await waitUntil(() => opens.length === 2);
             opens[1]?.(freshRoute);
             expect(await second).toMatchObject({ route: freshRoute });
-            await Bun.sleep(0);
             expect(closed).toEqual([staleRoute]);
+            // One that is never answered holds the next one up for half a second, and not for good.
+            process.env[credentialName] = `${previous ?? ""}again`;
+            void transport.ensureRoute("t", "/tmp", Deadline.start(10_000)).catch(() => undefined);
+            await waitUntil(() => opens.length === 3);
+            process.env[credentialName] = `${previous ?? ""}once more`;
+            const third = transport.ensureRoute("t", "/tmp", Deadline.start(10_000));
+            await waitUntil(() => opens.length === 4);
+            opens[3]?.(freshRoute);
+            expect(await third).toMatchObject({ route: freshRoute });
+            opens[2]?.(staleRoute);
         } finally {
             if (previous === undefined) delete process.env[credentialName];
             else process.env[credentialName] = previous;
@@ -4899,6 +5319,48 @@ describe("managed startup envelope harness closures", () => {
                 `Node 24.20.0 is not the pinned Node ${productionInputs.harness_runtimes.node}`,
                 "24.20.0",
             );
+            // Pi's own installer brings a Node.js where the user has none. Its launcher takes that one and names its
+            // directory, which each child inherits, and the link `current` can lead to a directory of any name.
+            const managed = "/home/user/.pi/agent/install";
+            const release = `${managed}/releases/1.2.3`;
+            const broughtNode = "/opt/node-v22.19.0/bin/node";
+            const resolve = (path: string) => {
+                if (path.startsWith("/gone/")) throw new Error("ENOENT");
+                const links: Record<string, string> = {
+                    "/home/user/.local/share/pi-node/current/bin/node": broughtNode,
+                    "/data/pi-node/current/bin/node": "/data/pi-node/v22/bin/node",
+                };
+                return links[path] ?? path;
+            };
+            const home = { HOME: "/home/user", PI_MANAGED_INSTALL_ROOT: managed };
+            for (const [node, pi, env, otherNode] of [
+                [broughtNode, release, home, "brought"],
+                [
+                    "/data/pi-node/v22/bin/node",
+                    release,
+                    { ...home, XDG_DATA_HOME: "/data" },
+                    "brought",
+                ],
+                // Another Node.js that PATH found, a Pi of npm below such a shell, and one without the launcher's word.
+                ["/usr/bin/node", release, home, true],
+                [broughtNode, "/usr/local/lib", home, true],
+                [broughtNode, release, { HOME: "/home/user" }, true],
+                ["/home/user/.local/share/pi-node/v22/bin/node", "/usr/local/lib", {}, true],
+                [broughtNode, release, { ...home, PI_MANAGED_INSTALL_ROOT: "/gone/install" }, true],
+            ] as const) {
+                const offer = __moduleTransportTest.runnerOffer(
+                    piClosures.map((of) => ({
+                        ...of,
+                        source_roots: ["runtime"],
+                    })),
+                    node,
+                    `${pi}/${install.source_path}`,
+                    resolve,
+                    "22.19.0",
+                    env,
+                );
+                expect([node, pi, offer.withheld?.otherNode]).toEqual([node, pi, otherNode]);
+            }
             const defaults: string[] = [];
             buildManagedStartupEnvelope(
                 "@eidnara/pi",
@@ -4916,7 +5378,7 @@ describe("managed startup envelope harness closures", () => {
                     : [`pi: Node ${process.versions.node} is not the pinned Node ${pinned}`],
             );
             fit.writePackage(piPackage, "1.0.0");
-            const releases = piClosures.map(({ version }) => version).join(" or ");
+            const releases = anyRelease(piClosures.map(({ version }) => version));
             // Of an install of another release the newest pinned one is named, wherever it stands in the list.
             const newest = piClosures.reduce((a, b) =>
                 Bun.semver.order(a.version, b.version) > 0 ? a : b,
@@ -4935,8 +5397,29 @@ describe("managed startup envelope harness closures", () => {
             const hoisted = fitting();
             roots.push(hoisted.root);
             rmSync(join(hoisted.root, jiti), { recursive: true });
-            hoisted.writePackage("node_modules/jiti", jitiVersion);
             withheld(hoisted.root, `${jiti} is missing or linked`);
+            hoisted.writePackage("node_modules/jiti", "2.6.0");
+            withheld(hoisted.root, "node_modules/jiti holds another version");
+            // Pi's own installer runs `npm ci` in a project, which lays Pi's packages beside Pi.
+            for (const [directory, version] of Object.entries(packages)) {
+                if (directory === piPackage) continue;
+                rmSync(join(hoisted.root, directory), { recursive: true, force: true });
+                const name = directory.slice(`${piPackage}/`.length);
+                hoisted.writePackage(name, version);
+            }
+            expect(envelope(hoisted.root)).toEqual({
+                built: {
+                    schema: 2,
+                    pi: {
+                        manifest_sha256: closure.manifest_sha256,
+                        source_roots: { "pi-install": hoisted.root, runtime: "/opt/node/bin" },
+                    },
+                },
+                reasons: [],
+            });
+            // Node.js takes the one under Pi first, whatever lies beside it.
+            hoisted.writePackage(jiti, "2.6.0");
+            withheld(hoisted.root, `${jiti} holds another version`);
 
             const otherExternal = fitting();
             roots.push(otherExternal.root);
@@ -4957,16 +5440,24 @@ describe("managed startup envelope harness closures", () => {
             renameSync(join(linkedDirectory.root, jiti), elsewhere);
             symlinkSync(elsewhere, join(linkedDirectory.root, jiti));
             withheld(linkedDirectory.root, `${jiti} is missing or linked`);
+            linkedDirectory.writePackage("node_modules/jiti", jitiVersion);
+            withheld(linkedDirectory.root, `${jiti} is missing or linked`);
 
             const linkedParent = fitting();
             roots.push(linkedParent.root);
             const scope = join(linkedParent.root, `${piPackage}/node_modules`);
             renameSync(scope, join(linkedParent.root, "node_modules-real"));
             symlinkSync(join(linkedParent.root, "node_modules-real"), scope);
-            withheld(
-                linkedParent.root,
-                `${piPackage}/node_modules/@silvia-odwyer/photon-node is missing or linked`,
-            );
+            const underTheLink = `${piPackage}/node_modules/@silvia-odwyer/photon-node is missing or linked`;
+            withheld(linkedParent.root, underTheLink);
+            // The daemon follows no link on the way, so it takes nothing from beside Pi there either.
+            for (const [pinnedAt, version] of Object.entries(packages)) {
+                if (pinnedAt === piPackage) continue;
+                linkedParent.writePackage(pinnedAt.slice(`${piPackage}/`.length), version);
+            }
+            withheld(linkedParent.root, underTheLink);
+            rmSync(join(linkedParent.root, "node_modules-real"), { recursive: true });
+            withheld(linkedParent.root, underTheLink);
 
             const linkedManifest = fitting();
             roots.push(linkedManifest.root);

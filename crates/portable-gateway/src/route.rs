@@ -622,11 +622,13 @@ impl Route {
             project_root: root.to_path_buf(),
             harness: HARNESS.to_owned(),
             session: session.to_owned(),
+            principal: None,
             consumer_module_id: None,
             consumer_launch_nonce: None,
             consumer_capabilities: Vec::new(),
             admission_facts: None,
             credential_fingerprints: Default::default(),
+            provider_addresses: Default::default(),
         };
         match client.open_route(target, route_identity).await {
             Ok(route) => Ok(Self {

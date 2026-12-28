@@ -8,7 +8,7 @@ tip of #1160 (code commit `6c4d445e3`), with PR A changes noted inline.
 
 Lens: idempotency and replay. The command's identity is
 `(sessionId, event, objectId)` at `3a3b916b7`; PR A appends the evidence
-flags (`memoryMarkOperationId`, `memory-mark-command.ts:252-263`), so a
+flags (`memoryMarkOperationId`, `memory-mark-command.ts:301-312`), so a
 user repeating a command with the same evidence in one session hits the
 replay path by design. In the current tree the user's command looks that
 identity up and is then judged under a fresh one; the client's reissue, the
@@ -19,8 +19,8 @@ per report.
 ## Evidence trail
 
 - Key derivation: `operation_key = sha256(producer, actor, operationId)`
-  (`shared/kernel-client/client.ts:284-290`); `request_digest = sha256(
-  stable(operations, source_kind, asserted classes))` (`:272-281`). The
+  (`shared/kernel-client/client.ts:319-325`); `request_digest = sha256(
+  stable(operations, source_kind, asserted classes))` (`:307-316`). The
   daemon prefixes the key with the project and `RECEIPT_FAMILY = "commit"`
   (`project.rs:78-83`, `:152-163`; `commit.rs:87`).
 - `commit_prepared_with_writer` opens the writer transaction, checks the
@@ -39,7 +39,7 @@ per report.
   replay reports the original verdict even if the subject has since moved.
 - Preview honors the same identity (`:890-892`).
 - Reissue: the client reissues a write once under the same identity after
-  an ambiguous send (`client.ts:300-301`, `:462-468`), relying on this
+  an ambiguous send (`client.ts:335-336`, `:511-515`), relying on this
   property.
 - Tests: `kernel_routes.rs:4984-5090` (replay equal `dispositions` and
   `tokens`, counts unchanged; reused key refused; token abort drops the

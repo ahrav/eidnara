@@ -3341,7 +3341,7 @@ fn check_route_identity(target: &RouteTarget, identity: &RouteIdentity) -> Resul
     use crate::control::{
         MAX_ADMISSION_FACTS_BYTES, MAX_ADMISSION_FACTS_DEPTH, MAX_CAPABILITIES, MAX_CAPABILITY_LEN,
         MAX_CREDENTIAL_FINGERPRINTS, MAX_HARNESS_LEN, MAX_LAUNCH_NONCE_LEN, MAX_MODULE_ID_LEN,
-        MAX_PROJECT_ROOT_LEN, MAX_SESSION_LEN, check_string,
+        MAX_PRINCIPAL_LEN, MAX_PROJECT_ROOT_LEN, MAX_SESSION_LEN, check_string,
     };
     let invalid = |_: String| {
         CallError::local(
@@ -3369,6 +3369,9 @@ fn check_route_identity(target: &RouteTarget, identity: &RouteIdentity) -> Resul
     }
     check_string("harness", &identity.harness, MAX_HARNESS_LEN, true).map_err(invalid)?;
     check_string("session", &identity.session, MAX_SESSION_LEN, true).map_err(invalid)?;
+    if let Some(principal) = &identity.principal {
+        check_string("identity.principal", principal, MAX_PRINCIPAL_LEN, true).map_err(invalid)?;
+    }
     // Present optional strings must be nonempty, as the host requires.
     if let Some(module) = &identity.consumer_module_id {
         check_string(
@@ -3390,6 +3393,9 @@ fn check_route_identity(target: &RouteTarget, identity: &RouteIdentity) -> Resul
     }
     if identity.consumer_capabilities.len() > MAX_CAPABILITIES
         || identity.credential_fingerprints.len() > MAX_CREDENTIAL_FINGERPRINTS
+        || identity.provider_addresses.iter().any(|(provider, entry)| {
+            !crate::model_execution::provider_address::is_entry(provider, entry)
+        })
     {
         return Err(invalid(String::new()));
     }
@@ -3517,6 +3523,9 @@ fn route_open_body(target: &RouteTarget, identity: &RouteIdentity) -> Result<Vec
         },
         "consumer_capabilities": identity.consumer_capabilities
     });
+    if let Some(principal) = &identity.principal {
+        request["identity"]["principal"] = serde_json::json!(principal);
+    }
     // `bind` reads a present `null` as no facts, so a caller-supplied `Some(Null)` cannot be
     // transmitted as a value; it is refused here rather than silently dropped.
     if let Some(facts) = identity.admission_facts.as_ref() {
@@ -3533,6 +3542,9 @@ fn route_open_body(target: &RouteTarget, identity: &RouteIdentity) -> Result<Vec
     if !identity.credential_fingerprints.is_empty() {
         request["identity"]["credential_fingerprints"] =
             serde_json::json!(identity.credential_fingerprints);
+    }
+    if !identity.provider_addresses.is_empty() {
+        request["identity"]["provider_addresses"] = serde_json::json!(identity.provider_addresses);
     }
     // `bind` requires both members when `consumer_identity` is present, so a
     // half-specified consumer identity is rejected before sending.
@@ -6245,6 +6257,29 @@ mod tests {
         );
     }
 
+    /// A route that names no principal sends no such member; one that names it sends the name as given.
+    #[test]
+    fn a_principal_is_sent_only_where_one_is_named() {
+        let target = RouteTarget {
+            kind: TargetKind::ToolProvider,
+            module_id: "context".to_owned(),
+        };
+        let mut identity = identity_fixture();
+        let sent = |identity: &RouteIdentity| {
+            let body = route_open_body(&target, identity).expect("body encodes");
+            let body: Value = serde_json::from_slice(&body).expect("valid JSON");
+            body["identity"].get("principal").cloned()
+        };
+        assert_eq!(sent(&identity), None);
+        identity.principal = Some("al\u{ed}ce \"a\"".to_owned());
+        assert_eq!(sent(&identity), Some(serde_json::json!("al\u{ed}ce \"a\"")));
+        for refused in [String::new(), "p".repeat(257), "al\0ice".to_owned()] {
+            identity.principal = Some(refused);
+            let error = route_open_body(&target, &identity).expect_err("outside the bounds");
+            assert_eq!(error.code(), "invalid_identity");
+        }
+    }
+
     #[test]
     fn absent_admission_facts_are_omitted_rather_than_sent_as_null() {
         // The host reads every present member as `Some(..)`.
@@ -6305,6 +6340,41 @@ mod tests {
             serde_json::json!({"anthropic": fingerprint}),
             "fingerprints are nested under identity where bind reads them"
         );
+    }
+
+    #[test]
+    fn provider_addresses_ride_inside_identity_only_when_present() {
+        let target = RouteTarget {
+            kind: TargetKind::ToolProvider,
+            module_id: "context".to_owned(),
+        };
+        let mut identity = identity_fixture();
+        let sent = |identity: &RouteIdentity| -> serde_json::Value {
+            let body = route_open_body(&target, identity).expect("body encodes");
+            serde_json::from_slice(&body).expect("valid JSON")
+        };
+        assert!(
+            sent(&identity)["identity"]
+                .get("provider_addresses")
+                .is_none()
+        );
+
+        for (provider, entry) in [
+            ("amazon-bedrock", "not_moved"),
+            ("openai", "https://gw.corp/v1"),
+        ] {
+            identity
+                .provider_addresses
+                .insert(provider.to_owned(), entry.to_owned());
+        }
+        assert_eq!(
+            sent(&identity)["identity"]["provider_addresses"],
+            serde_json::json!({"amazon-bedrock": "not_moved", "openai": "https://gw.corp/v1"})
+        );
+        // A caller that prints the identity prints no address.
+        let printed = format!("{identity:?}");
+        assert!(printed.contains("provider_addresses: 2"), "{printed}");
+        assert!(!printed.contains("gw.corp"), "{printed}");
     }
 
     #[test]
@@ -6423,6 +6493,20 @@ mod tests {
                 .insert(provider.to_owned(), "a".repeat(64));
         }
         route_open_body(&target, &identity).expect("one fingerprint per admitted provider");
+
+        for (provider, entry) in [
+            ("other", "not_moved"),
+            ("anthropic", "https://GW.corp"),
+            ("amazon-bedrock", "https://gw.corp"),
+        ] {
+            let mut identity = identity_fixture();
+            identity
+                .provider_addresses
+                .insert(provider.to_owned(), entry.to_owned());
+            let error = route_open_body(&target, &identity).expect_err("outside the form");
+            assert_eq!(error.code(), "invalid_identity", "{provider}: {entry}");
+            assert_eq!(error.outcome(), SendOutcome::NotSent);
+        }
     }
 
     #[test]
@@ -6660,11 +6744,13 @@ mod tests {
             project_root: std::path::PathBuf::from("/tmp/project"),
             harness: "opencode".to_owned(),
             session: "session".to_owned(),
+            principal: None,
             consumer_module_id: None,
             consumer_launch_nonce: None,
             consumer_capabilities: Vec::new(),
             admission_facts: None,
             credential_fingerprints: std::collections::BTreeMap::new(),
+            provider_addresses: Default::default(),
         }
     }
 

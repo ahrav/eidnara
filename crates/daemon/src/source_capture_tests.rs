@@ -6,6 +6,7 @@ use std::sync::mpsc;
 use kernel::source_identity::OccurrenceClass;
 use kernel::{ArtifactHandle, KernelStore, LiveDescriptor, SourceClass, Surface, TaintClass};
 
+use super::use_outcome_writer_tests::seed_memories;
 use super::*;
 use crate::harness_sources::MAX_SOURCE_BATCH_UNITS;
 use crate::source_capture::{Count, Settlement};
@@ -361,7 +362,7 @@ async fn a_session_with_other_keys_publishes_no_source() {
         handler.bind_session(
             test_route(7),
             kernel_route_fixtures::route_identity(&project, "opencode", SESSION),
-            Some(&differences),
+            Some(&keys_found(differences.clone())),
             (
                 Arc::new(config.clone()),
                 kernel_routes::ProjectBinding::new(&project),
@@ -1901,6 +1902,107 @@ async fn session_delete_retires_captured_sources_and_a_retry_recovers_a_stop_bet
             row.detail.artifact_digest == kernel::source_identity::payload_id(b"")
         );
     }
+}
+
+/// `session.delete` through a link, once the project's directory is removed, runs its Kernel step for the root that the session's lineage names: the sources captured there retire and the use-outcome record there is marked deleted. A session that went on under the link's spelling has sources under that as well, and they retire too.
+#[cfg(unix)]
+#[tokio::test]
+async fn session_delete_through_a_link_to_a_removed_root_retires_what_the_session_captured_there() {
+    for goes_on in [false, true] {
+        let (handler, dir, project) = capture_handler(capture_config(true), true).await;
+        let store = kernel_store(&handler);
+        seed_memories(&store, &project, &[("mem-a", "Rule a.")]);
+        let mut window = vec![
+            opencode_user("msg_u1", 1_700_000_000_000, "please run the tests"),
+            opencode_assistant_with_tools("msg_a1", 1_700_000_001_000),
+        ];
+        pass(&handler, transform_with(&window, "base-1")).await;
+        settle(&handler).await;
+        handler.use_outcome_writes.settled().await;
+        let digest_of = |root: &Path| kernel_routes::ProjectBinding::new(root).digest().to_owned();
+        let owned = |digest: &str| {
+            let rows = live_for_session(&store, SESSION);
+            let of_root = |row: &&LiveDescriptor| identity_of(row)[0] == ("project_id", digest);
+            rows.iter().filter(of_root).count()
+        };
+        let named = digest_of(&project);
+        assert!(owned(&named) >= 4);
+        let deleted_at = || {
+            let records = store.served_set(&named, "opencode", SESSION).unwrap();
+            let records = records.unwrap_or_default();
+            assert_eq!(records.len(), 1);
+            records[0].serve.deleted_at
+        };
+        assert_eq!(deleted_at(), None);
+
+        std::os::unix::fs::symlink(dir.path(), dir.path().join("home")).unwrap();
+        std::fs::remove_dir_all(&project).unwrap();
+        let spelled = dir.path().join("home").join(project.file_name().unwrap());
+        rebind(&handler, &spelled, capture_config(true));
+        let through_link = digest_of(&spelled);
+        assert_ne!(through_link, named);
+        if goes_on {
+            window.push(opencode_user("msg_u2", 1_700_000_002_000, "and once more"));
+            pass(&handler, transform_with(&window, "base-2")).await;
+            settle(&handler).await;
+        }
+        assert_eq!(owned(&through_link) > 0, goes_on);
+
+        let deleted = delete_session(&handler, SESSION).await;
+        assert_eq!(deleted["ok"], true, "{deleted}");
+        assert_eq!([owned(&named), owned(&through_link)], [0, 0]);
+        assert!(deleted_at().is_some(), "the record is marked deleted");
+    }
+}
+
+/// A project's directory is moved aside and a link to another project stands in its place, and that other project is removed. A route bound at the link behind that, as a restart or the plugin's delete binds one, reaches nothing of the other project's session: the delete, the status and a facade tool are refused, and the session keeps its rows, its captured sources and its use-outcome record. It rejects a bind that notes the name behind a link at the root's own entry as it does behind a link above the root.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_route_bound_at_a_link_in_its_roots_place_reaches_nothing_of_the_removed_project() {
+    let (handler, dir, theirs) = capture_handler(capture_config(true), true).await;
+    let store = kernel_store(&handler);
+    seed_memories(&store, &theirs, &[("mem-a", "Rule a.")]);
+    let window = [
+        opencode_user("msg_u1", 1_700_000_000_000, "please run the tests"),
+        opencode_assistant_with_tools("msg_a1", 1_700_000_001_000),
+    ];
+    pass(&handler, transform_with(&window, "base-1")).await;
+    settle(&handler).await;
+    handler.use_outcome_writes.settled().await;
+    let digest = kernel_routes::ProjectBinding::new(&theirs)
+        .digest()
+        .to_owned();
+    let memory = handler.store().unwrap();
+    let held = || {
+        let records = store.served_set(&digest, "opencode", SESSION).unwrap();
+        let deleted_at: Vec<_> = records
+            .unwrap_or_default()
+            .iter()
+            .map(|record| record.serve.deleted_at)
+            .collect();
+        let sources = live_for_session(&store, SESSION).len();
+        (rows_of(&memory, SESSION), sources, deleted_at)
+    };
+    let before = held();
+    assert_eq!(before.0.2, [canonical_root(&theirs).to_str().unwrap()]);
+    assert!(before.1 >= 4, "{before:?}");
+    assert_eq!(before.2, [None]);
+
+    handler.unbind_route(test_route(7));
+    let project = dir.path().join("replaced-project");
+    std::fs::create_dir(&project).unwrap();
+    replace_by_link(&project, &theirs);
+    std::fs::remove_dir_all(&theirs).unwrap();
+    rebind(&handler, &project, capture_config(true));
+    for request in [status_with_segments(), delete_ses()] {
+        let answer = answer_on(&handler, 7, request).await;
+        assert_eq!(answer, ANOTHER_ROOTS_SESSION);
+        assert_eq!(held(), before);
+    }
+    let note = call_facade_on_channel(&handler, 7, "eidnara_note", note_write()).await;
+    let (code, message) = error_frame(note);
+    assert_eq!(format!("{code}: {message}"), ANOTHER_ROOTS_SESSION);
+    assert_eq!(held(), before);
 }
 
 /// OQ12 (fail closed): a Kernel still starting answers a retryable `kernel_unavailable`, and the memory store keeps the session; once the Kernel is ready, the retry completes.
@@ -5110,4 +5212,105 @@ async fn a_command_lines_own_id_skips_the_wait_and_a_native_id_does_not() {
     go.send(()).unwrap();
     assert_eq!(submit.await.unwrap(), "processed");
     settle(&handler).await;
+}
+
+/// A message that a memory quotes, and one beside it, of made-up lower-case words.
+const QUOTED: (&str, &str) = ("pi-quoted", "use the made up port 4321 for staging.");
+const BESIDE: (&str, &str) = ("pi-beside", "the made up build runs on a blue host.");
+
+/// A handler whose store holds the captures of [`QUOTED`] and [`BESIDE`], both read. The test's clock is paused and set
+/// ahead, so that a slow setup spends no part of the capture job's budget.
+async fn two_captures() -> (
+    Arc<Handler>,
+    tempfile::TempDir,
+    Arc<KernelStore>,
+    [ArtifactHandle; 2],
+) {
+    let (handler, dir, _project) = settling_handler().await;
+    tokio::time::advance(Duration::from_secs(120)).await;
+    let rows = [
+        user_row(QUOTED.0, QUOTED.1, 0),
+        user_row(BESIDE.0, BESIDE.1, 1),
+    ];
+    pass(&handler, pi_request(&rows, "base-1")).await;
+    settle(&handler).await;
+    let store = kernel_store(&handler);
+    let evidence = message_evidence(&store);
+    let handles = [QUOTED, BESIDE].map(|(id, text)| {
+        let handle = ArtifactHandle {
+            digest: kernel::source_identity::payload_id(text.as_bytes()),
+            evidence_id: evidence[&(id.to_owned(), 0)].clone(),
+        };
+        assert_eq!(store.read_artifact(&handle).unwrap(), text.as_bytes());
+        handle
+    });
+    (handler, dir, store, handles)
+}
+
+/// A day past the deadline of a capture observed now.
+fn past_deadline() -> i64 {
+    now_ms() + crate::harness_sources::HARNESS_CAPTURE_RETENTION_MS + 24 * 60 * 60 * 1_000
+}
+
+/// Expiry during citation, the citation first: the deadline passes, a sweep and the collector run, and the bytes that
+/// the memory cites are still read, while the uncited capture of the same window is gone. It rejects a sweep that takes
+/// cited evidence, and one that keeps the row and lets the collector take its object.
+///
+/// The claim consumer is registered behind the captures and so has passed them: the collector keeps the
+/// object of a captured source that a consumer has yet to pass, or that none is registered to pass.
+#[tokio::test(start_paused = true)]
+async fn a_capture_cited_ahead_of_its_expiry_is_still_read_behind_the_collector() {
+    let (handler, dir, store, [quoted, beside]) = two_captures().await;
+    crate::claim_sources::ClaimMaterializer::register(&store, now_ms()).unwrap();
+    let state = capture_quotes(&handler, &[QUOTED], &[QUOTED.1]).await;
+    assert_eq!(state, "processed");
+    let cited = &captured_decisions(dir.path())[QUOTED.0].events[0].1;
+    assert_eq!(cited.as_ref(), Some(&quoted.evidence_id));
+
+    let swept = store.expire_harness_captures(past_deadline()).unwrap();
+    assert_eq!((swept.retired, swept.retained), (1, 1));
+    let collected = store.run_staging_maintenance(past_deadline()).unwrap();
+    assert_eq!(collected.artifact_gc.reclaimed_objects, 1);
+    assert_eq!(store.read_artifact(&quoted).unwrap(), QUOTED.1.as_bytes());
+    let gone = store.read_artifact(&beside).unwrap_err();
+    assert_eq!(gone.kind(), kernel::ArtifactErrorKind::ReferenceUnavailable);
+}
+
+/// Expiry during citation, the sweep first: the memory commits uncited with the miss reason `descriptor_not_found`,
+/// anchored and approved as a cited one is, and no live row cites the retired evidence. It rejects a publish that cites
+/// retired evidence, and one that fails or leaves half of its rows where the capture is gone.
+#[tokio::test(start_paused = true)]
+async fn a_capture_that_expired_ahead_of_the_publish_is_not_cited() {
+    let (handler, dir, store, [quoted, _]) = two_captures().await;
+    let swept = store.expire_harness_captures(past_deadline()).unwrap();
+    assert_eq!((swept.retired, swept.retained), (2, 0));
+    let gone = store.read_artifact(&quoted).unwrap_err();
+    assert_eq!(gone.kind(), kernel::ArtifactErrorKind::ReferenceUnavailable);
+    let state = capture_quotes(&handler, &[QUOTED], &[QUOTED.1]).await;
+    assert_eq!(state, "processed");
+
+    let decisions = captured_decisions(dir.path());
+    assert_eq!(decisions.keys().collect::<Vec<_>>(), [QUOTED.0]);
+    let memory = &decisions[QUOTED.0];
+    assert_eq!(memory.rationale["citation"], "descriptor_not_found");
+    assert_eq!(memory.rationale.get("citation_evidence"), None);
+    assert!(anchor_oids(dir.path()).contains_key(memory.anchor_id.as_ref().unwrap()));
+    let kernel = kernel_db(dir.path());
+    let admission = "SELECT effective_maturity,elevated_support FROM admission_decisions
+                     WHERE subject_object_id=?1";
+    let admission: (String, i64) = kernel
+        .query_row(admission, [&memory.object_id], |row| {
+            Ok((row.get(0)?, row.get(1)?))
+        })
+        .unwrap();
+    assert_eq!(admission, ("approved".to_owned(), 1));
+    let named = "SELECT (SELECT COUNT(*) FROM observations
+                         WHERE evidence_id=?1 AND invalidated_commit_seq IS NULL)
+                      + (SELECT COUNT(*) FROM decisions WHERE evidence_id=?1)
+                      + (SELECT COUNT(*) FROM decision_events WHERE evidence_id=?1)
+                      + (SELECT COUNT(*) FROM asserted_edges WHERE evidence_id=?1)";
+    let named = kernel.query_row(named, [&quoted.evidence_id], |row| row.get(0));
+    assert_eq!(named, Ok(0));
+    assert_eq!(counter(&handler, "decisions_descriptor_not_found"), 1);
+    assert_eq!(counter(&handler, "decisions_cited"), 0);
 }

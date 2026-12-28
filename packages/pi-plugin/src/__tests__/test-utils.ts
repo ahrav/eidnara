@@ -1,4 +1,4 @@
-import type { ContextEvent, ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type { ContextEvent, ExtensionAPI, ToolDefinition } from "@earendil-works/pi-coding-agent";
 import {
     KernelClient,
     type KernelClientResolver,
@@ -155,6 +155,7 @@ export function fakeContext(
 export function createCountingPi() {
     const events: string[] = [];
     const tools: string[] = [];
+    const toolDefinitions = new Map<string, Omit<ToolDefinition, "name">>();
     const flags: string[] = [];
     const commands: string[] = [];
     const commandHandlers = new Map<string, (args: string, ctx: unknown) => Promise<void>>();
@@ -167,8 +168,9 @@ export function createCountingPi() {
             handlers.set(event, handler);
             allHandlers.set(event, [...(allHandlers.get(event) ?? []), handler]);
         },
-        registerTool: (tool: { name?: string }) => {
+        registerTool: (tool: ToolDefinition) => {
             tools.push(tool.name ?? "<unnamed>");
+            toolDefinitions.set(tool.name, tool);
         },
         registerFlag: (name: string) => {
             flags.push(name);
@@ -191,6 +193,7 @@ export function createCountingPi() {
         pi,
         events,
         tools,
+        toolDefinitions,
         flags,
         commands,
         commandHandlers,
@@ -222,4 +225,12 @@ export function fakeKernelResolver(kernel = new FakeKernel()): {
                 tokens,
             }),
     };
+}
+
+export async function eventually(holds: () => boolean): Promise<void> {
+    const until = Date.now() + 3_000;
+    while (!holds()) {
+        if (Date.now() > until) throw new Error(`did not hold within 3 s: ${holds}`);
+        await Bun.sleep(1);
+    }
 }
