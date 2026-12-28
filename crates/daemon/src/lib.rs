@@ -12540,16 +12540,6 @@ impl HandlerCore {
         for (session_id, staged_pages) in evicted {
             self.log_transform_page_discard(&session_id, staged_pages, "collector_ttl");
         }
-        #[cfg(test)]
-        let hook = self
-            .before_transform_page_stage
-            .lock()
-            .expect("interleave hook mutex")
-            .take();
-        #[cfg(test)]
-        if let Some(hook) = hook {
-            hook();
-        }
         let queued_at_ms = now_ms().max(0) as u64;
         // One guard holds the look-up and the staging: the first call can end between two, and its retry would then be
         // staged as a new attempt although the response is retained.
@@ -12575,6 +12565,17 @@ impl HandlerCore {
                     "digest_mismatch",
                     "completed transform page content changed",
                 );
+            }
+            // A test holds a page here, between the look-up and the staging.
+            #[cfg(test)]
+            let hook = self
+                .before_transform_page_stage
+                .lock()
+                .expect("interleave hook mutex")
+                .take();
+            #[cfg(test)]
+            if let Some(hook) = hook {
+                hook();
             }
             transforms.stage(
                 &binding.session,
@@ -32863,8 +32864,9 @@ mod tests {
         );
     }
 
-    /// A retry that arrives while the first call applies, and stages only after that call has ended, runs no
-    /// second pass: the completing route is answered the first call's bytes, and another route is refused.
+    /// A retry that is held between its look-up and its staging while the first call applies runs no second pass.
+    /// It is refused `in_progress` there; behind the first call's end the completing route is answered the first
+    /// call's bytes, and another route is refused.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn a_retry_between_the_look_up_and_the_staging_of_a_one_page_pass_applies_nothing_twice()
     {
@@ -32882,7 +32884,6 @@ mod tests {
                 ck("m2", 2, "second prompt"),
             ]),
         });
-        let mut seen = Vec::new();
         for (cuts, retry_channel) in [(&[][..], 7), (&[1][..], 7), (&[][..], 8)] {
             let (handler, store, _dir, project) =
                 handler_with_store(Arc::new(ProducerState::default()), default_test_config());
@@ -32930,24 +32931,45 @@ mod tests {
                 Some(Box::new(move || tokio::task::block_in_place(hook)));
             let retry = send(retry_channel, &last);
             staging.wait_entered().await;
-            drop(applying);
-            let first = watchdog(first).await.unwrap().unwrap();
-            let alone = passes().await;
-            drop(staging);
-            let retry = watchdog(retry).await.unwrap();
+            // Both calls wait: the first in its apply, the retry between its look-up and its staging. Where the
+            // retry has the coordinator's mutex there, the first call's `finish_apply` waits on it, so the retry is
+            // released first. Where the mutex is free, the look-up and the staging are apart: the first call is
+            // released first and ends between them.
+            let retry_has_mutex = handler.transform_pages.try_lock().is_err();
+            let (first, held_retry) = if retry_has_mutex {
+                drop(staging);
+                let held_retry = watchdog(retry).await.unwrap();
+                drop(applying);
+                (watchdog(first).await.unwrap().unwrap(), held_retry)
+            } else {
+                drop(applying);
+                let first = watchdog(first).await.unwrap().unwrap();
+                drop(staging);
+                (first, watchdog(retry).await.unwrap())
+            };
+            let behind_both = passes().await;
+            let later_retry = watchdog(send(retry_channel, &last)).await.unwrap();
 
-            let answer = match retry {
+            let describe = |answer: Result<String, String>| match answer {
                 Ok(body) if body == first => "the first call's bytes".to_string(),
                 Ok(body) => format!("another output_revision, {}", revision(&body)),
                 Err(code) => code,
             };
-            let behind_both = passes().await;
-            let case = (cuts.len() + 1, retry_channel, alone, behind_both, answer);
+            let (held_retry, later_retry) = (describe(held_retry), describe(later_retry));
+            let case = (held_retry.as_str(), behind_both, later_retry.as_str());
             println!(
-                "(pages, retry route, passes behind the first call, behind both, answer) = {case:?}; first output_revision {}",
+                "(pages, retry route) = ({}, {retry_channel}): (the held retry's answer, passes behind both calls, the later retry's answer) = {case:?}; the held retry had the coordinator's mutex: {retry_has_mutex}; first output_revision {}",
+                cuts.len() + 1,
                 revision(&first)
             );
-            seen.push(case);
+            let expected_later = match retry_channel {
+                7 => "the first call's bytes",
+                _ => "authority_transform_page_attempt_mismatch",
+            };
+            // The held retry is staged while the first call applies. One that is decided behind the first call's
+            // end, as the later retry is, shows nothing of the time between the look-up and the staging.
+            let expected_held = "authority_transform_page_in_progress";
+            assert_eq!(case, (expected_held, 1, expected_later));
 
             // An earlier page or other content under the same identity is refused, and the completing route still replays.
             let mut scalar = last.clone();
@@ -32964,16 +32986,6 @@ mod tests {
             assert_eq!(watchdog(send(7, &last)).await.unwrap(), Ok(first));
             assert_eq!(passes().await, behind_both);
         }
-        let retained = "the first call's bytes".to_string();
-        let refused = "authority_transform_page_attempt_mismatch".to_string();
-        assert_eq!(
-            seen,
-            [
-                (1, 7, 1, 1, retained.clone()),
-                (2, 7, 1, 1, retained),
-                (1, 8, 1, 1, refused),
-            ]
-        );
     }
 
     /// Only the completing route can replay the retained response.
