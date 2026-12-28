@@ -9257,7 +9257,9 @@ fn newest_active_tag_block_ids(
             let Some((kind, source)) = taggable_source(block) else {
                 return false;
             };
-            row.kind == kind.as_store_kind() && row.source_bytes == source.as_bytes()
+            // A row without a text is of one that the store could not take, and says nothing against the block.
+            row.kind == kind.as_store_kind()
+                && (row.source_bytes.is_empty() || row.source_bytes == source.as_bytes())
         })
         .collect::<Vec<_>>();
     active.sort_by(|left, right| {
@@ -28024,6 +28026,40 @@ pub(crate) mod tests {
 
         let replay = run(&s, &request, &spine());
         assert_eq!(serde_json::to_vec(replay.messages()).unwrap(), active_bytes);
+    }
+
+    /// A log that a user puts into his message can be longer than the store takes one text. The session goes on with it.
+    #[test]
+    fn a_text_past_the_bound_of_the_store_refuses_no_pass() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = store(dir.path());
+        let long = "word ".repeat(memory_store::MAX_DURABLE_TEXT_BYTES / 5 + 1);
+        let mut messages = vec![
+            item("m1", 1, &long),
+            assistant_form("m2", 2, &["read"]),
+            item("m3", 3, "go on"),
+        ];
+        let request = |messages: &[IngressMessage]| {
+            active_opencode_req("long-text", "cfg0", messages.to_vec())
+        };
+        let first = run(&s, &request(&messages), &spine());
+        messages.push(assistant_form("m4", 4, &["done"]));
+        messages.push(item("m5", 5, "and now"));
+        let request = request(&messages);
+        let later = run(&s, &request, &spine());
+        assert!(first.committed && later.committed);
+        assert!(tail_bytes(&first, "m1").ends_with(&long));
+        assert!(tail_bytes(&first, "m1") == tail_bytes(&later, "m1"));
+
+        let rows = s.load_tags_for_session("long-text").unwrap();
+        assert_eq!((rows[0].block_id.as_str(), rows[0].tag_number), ("m1#0", 1));
+        assert!(rows[0].source_bytes.is_empty());
+        let rows = rows.into_iter().map(Arc::new).collect::<Vec<_>>();
+        let loaded = s.load("long-text").unwrap();
+        let projection = project_messages(&request.messages).unwrap();
+        let newest =
+            newest_active_tag_block_ids(&loaded.core, &loaded.meta, &projection, &rows, None, 20);
+        assert!(newest.contains("m1#0"), "{newest:?}");
     }
 
     #[test]

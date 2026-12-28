@@ -3567,6 +3567,18 @@ impl PreparedWrite {
         Ok(self.content(field_id, text)?.into_bytes())
     }
 
+    /// The text of a tagged block as its row keeps it. A text past the bound of one durable text leaves its row without
+    /// one, as does a text that its placeholders carry past it: the block gets its number all the same. A refusal here
+    /// would come back at each pass for as long as the block stands in the window.
+    fn tag_source(&mut self, input: &[u8]) -> Result<Vec<u8>, MemoryStoreError> {
+        match self.bytes("tag_source_bytes", input) {
+            Err(MemoryStoreError::Redaction(RedactionErrorKind::InputLimit)) => {
+                self.bytes("tag_source_bytes", &[])
+            }
+            prepared => prepared,
+        }
+    }
+
     fn identity(
         &mut self,
         field_id: &'static str,
@@ -12327,7 +12339,7 @@ impl MemoryStore {
                     block_id: input.block_id.clone(),
                     kind: input.kind.clone(),
                     token_count: input.token_count,
-                    source_bytes: write.bytes("tag_source_bytes", &input.source_bytes)?,
+                    source_bytes: write.tag_source(&input.source_bytes)?,
                 })
             })
             .collect::<Result<Vec<_>, MemoryStoreError>>()?;
@@ -25231,6 +25243,47 @@ mod tests {
         let rows = store.mint_or_get_tags("ses", &flagged, 200).unwrap();
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].tag_number, 1);
+    }
+
+    /// The second text meets the bound and does not meet it with the placeholder in it.
+    #[test]
+    fn a_tagged_text_past_the_bound_gets_its_number_and_its_row_no_text() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
+        let filler = "a ".repeat(MAX_DURABLE_TEXT_BYTES / 2);
+        let mut grows = format!("password=hunter-two {filler}");
+        grows.truncate(MAX_DURABLE_TEXT_BYTES);
+        let mints = [
+            ("long#0", format!("{filler}a")),
+            ("grows#0", grows),
+            ("fits#0", filler.clone()),
+        ]
+        .map(|(block_id, text)| TagMintInput {
+            block_id: block_id.to_string(),
+            kind: "message".to_string(),
+            token_count: 7,
+            source_bytes: text.into_bytes(),
+        });
+        let (core, meta) = (CoreState::empty(), ModuleMeta::default());
+        let commit = TransformCommit {
+            overlays: TransformOverlayBatch {
+                tag_mints: &mints,
+                created_at_ms: 1,
+                ..TransformOverlayBatch::default()
+            },
+            ..base_commit(None, &core, &meta)
+        };
+        store.commit_transform("ses", commit).unwrap();
+        let rows = store.load_tags_for_session("ses").unwrap();
+        let kept = rows.iter().map(|row| {
+            let text = String::from_utf8(row.source_bytes.clone()).unwrap();
+            (row.block_id.as_str(), row.tag_number, row.token_count, text)
+        });
+        assert!(kept.eq([
+            ("long#0", 1, 7, String::new()),
+            ("grows#0", 2, 7, String::new()),
+            ("fits#0", 3, 7, filler),
+        ]));
     }
 
     #[test]
