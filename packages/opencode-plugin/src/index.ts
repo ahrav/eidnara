@@ -494,24 +494,26 @@ const server: Plugin = async (ctx) => {
             lifetime.abort();
             moduleClient.end();
             liveInstances -= 1;
-            // Another directory's instance can have a capture running in a shared private project.
+            let closed: Promise<unknown> | undefined;
             if (liveInstances === 0) {
                 log("[eidnara] last instance disposed: closing the daemon connections");
                 // The memory tools have a transport of their own, which no instance ends. Left open, its socket,
                 // channel poller, route handles, and ring mappings would stay for the process lifetime. A call of
                 // theirs that waits for a start check would dial behind the sweep, so their calls end ahead of it.
                 disconnectKernelTransports();
-                const closed = closeProcessHostClients();
-                try {
-                    // A reloaded instance prepares fresh private projects on demand.
-                    await disposeNativeCaptureProjects(ctx.client);
-                } catch (error) {
-                    log(`[eidnara] native capture project cleanup failed: ${error}`);
-                }
-                // The next instance can need the place that this process has at the daemon, so it begins behind
-                // the close, which has bounds of its own and does not fail.
-                await closed;
+                closed = closeProcessHostClients();
             }
+            try {
+                // The private projects serve every directory, and OpenCode keeps the sign-in that one was started with.
+                // An instance can end since its user has signed in anew, so they end with each. One in which another
+                // directory's capture runs ends behind it, and the next capture prepares a fresh one.
+                await disposeNativeCaptureProjects(ctx.client);
+            } catch (error) {
+                log(`[eidnara] native capture project cleanup failed: ${error}`);
+            }
+            // The next instance can need the place that this process has at the daemon, so it begins behind the close,
+            // which has bounds of its own and does not fail.
+            await closed;
             // OpenCode can end the process as soon as this settles, ahead of the log's own timer.
             flushLogger();
         })();
