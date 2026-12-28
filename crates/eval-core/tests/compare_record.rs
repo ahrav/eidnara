@@ -43,10 +43,10 @@ fn row() -> ComparisonRow {
 fn model_call(owner: CallOwner) -> ComparedModelCall {
     ComparedModelCall {
         owner,
-        tokens_in: 1_000,
-        cache_read: 9_000,
-        cache_write: 500,
-        tokens_out: 200,
+        tokens_in: Some(1_000),
+        cache_read: Some(9_000),
+        cache_write: Some(500),
+        tokens_out: Some(200),
         elapsed_ms: 1,
     }
 }
@@ -97,8 +97,8 @@ fn a_censored_attempt_stays_in_the_latency_count() {
         summary(&fixture_rows()),
         ((4, 1), vec![(50, rank_2, point), (95, rank_4, lower)])
     );
-    let budget_stop = r#""censored":"max_tool_calls""#;
-    let stopped = planted(RECORD, 1, r#""censored":null"#, budget_stop);
+    let shell_stop = r#""censored":"timeout""#;
+    let stopped = planted(RECORD, 1, r#""censored":null"#, shell_stop);
     assert_eq!(
         summary(&parse_comparison_record(&stopped).unwrap().rows),
         ((4, 2), vec![(50, rank_2, lower), (95, rank_4, lower)])
@@ -152,8 +152,8 @@ fn the_products_own_calls_are_not_the_harnesss() {
 }
 
 /// Rejects a count of the input alone (1,000), one that leaves out either cache figure (1,500 or
-/// 10,000), one that adds the product's call beside it (21,000 and 400), and one that reads a
-/// single call or row of the four.
+/// 10,000), one that adds the product's call beside it (21,000 and 400), one that reads a single
+/// call or row of the four, and one that takes a figure that never arrived for a measured 0.
 #[test]
 fn cached_tokens_are_tokens_in() {
     let used = |model_calls| {
@@ -162,25 +162,67 @@ fn cached_tokens_are_tokens_in() {
             ..row()
         }])
     };
-    let cost = |tokens_in, tokens_out| TokensCost {
+    let cost = |tokens_in, tokens_out, lower_bound| TokensCost {
         tokens_in,
         tokens_out,
+        lower_bound,
     };
     let (harness, product) = (CallOwner::Harness, CallOwner::Product);
     // 1,000 + 9,000 + 500 = 10,500.
     assert_eq!(
         used(vec![model_call(harness), model_call(product)]),
-        cost(10_500, 200)
+        cost(10_500, 200, false)
     );
-    assert_eq!(used(Vec::new()), cost(0, 0));
+    assert_eq!(used(Vec::new()), cost(0, 0, false));
+    // A call that was measured at zero is no call that never reported: it counts as a call, and
+    // its zeros are exact.
+    let mut idle = model_call(harness);
+    for figure in [
+        &mut idle.tokens_in,
+        &mut idle.cache_read,
+        &mut idle.cache_write,
+        &mut idle.tokens_out,
+    ] {
+        *figure = Some(0);
+    }
+    let idle_row = ComparisonRow {
+        model_calls: vec![idle],
+        ..row()
+    };
+    assert_eq!(calls_cost(std::slice::from_ref(&idle_row)).model_calls, 1);
+    assert_eq!(tokens_cost(&[idle_row]), cost(0, 0, false));
     // In: (400 + 600) + (100 + 1,000 + 50) + (80 + 1,150 + 40) + (90 + 1,270) + (95 + 1,270 + 30)
-    // = 1,000 + 1,150 + 1,270 + 1,360 + 1,395 = 6,175. Out: 20 + 15 + 25 + 0 + 5 = 65.
-    assert_eq!(tokens_cost(&fixture_rows()), cost(6_175, 65));
+    // = 1,000 + 1,150 + 1,270 + 1,360 + 1,395 = 6,175. Out: 20 + 15 + 25 + 5 = 65, and the third
+    // row's call was cut off ahead of its output figure.
+    let mut rows = fixture_rows();
+    assert_eq!(tokens_cost(&rows), cost(6_175, 65, true));
+    rows[2].model_calls[0].tokens_out = Some(0);
+    assert_eq!(tokens_cost(&rows), cost(6_175, 65, false));
+    // Each of the four figures can be the one that never arrived; the product's are not counted.
+    type Figure = fn(&mut ComparedModelCall) -> &mut Option<u64>;
+    let figures: [(Figure, u64, u64); 4] = [
+        (|call| &mut call.tokens_in, 9_500, 200),
+        (|call| &mut call.cache_read, 1_500, 200),
+        (|call| &mut call.cache_write, 10_000, 200),
+        (|call| &mut call.tokens_out, 10_500, 0),
+    ];
+    for (figure, tokens_in, tokens_out) in figures {
+        let cut_off = |owner| {
+            let mut call = model_call(owner);
+            *figure(&mut call) = None;
+            call
+        };
+        assert_eq!(
+            used(vec![cut_off(harness)]),
+            cost(tokens_in, tokens_out, true)
+        );
+        assert_eq!(used(vec![cut_off(product)]), cost(0, 0, false));
+    }
     let mut unbounded = model_call(harness);
-    unbounded.tokens_in = u64::MAX;
+    unbounded.tokens_in = Some(u64::MAX);
     assert_eq!(
         used(vec![unbounded, model_call(harness)]),
-        cost(u64::MAX, 400)
+        cost(u64::MAX, 400, true)
     );
 }
 
@@ -252,6 +294,74 @@ fn a_reader_that_takes_index_upkeep_alone_fails_on_the_other_kinds() {
         kept("keyed", log.each_ref().map(String::as_str)),
         Some(Upkeep::Log { bytes: 800 })
     );
+}
+
+/// Rejects a reader that holds the kind of upkeep to the first row's alone, so that the harness
+/// alone can score an index, one that settles a kind for Eidnara turned off, and one that lets a
+/// row's two statements of the product's calls differ.
+#[test]
+fn upkeep_that_contradicts_the_means_or_the_rows_own_calls_is_refused() {
+    let index =
+        r#"{"index":{"store":{"file":1,"wal":0,"shm":0},"processor_ms":1,"product_calls":0}}"#;
+    let (none, log) = (r#""none""#, r#"{"log":{"bytes":1}}"#);
+    for (means, upkeep, row) in [
+        ("none", [log; 4], 1),
+        ("none", [index; 4], 1),
+        ("none", [none, none, none, log], 4),
+        ("keyed", [none; 4], 1),
+        ("keyed", [index; 4], 1),
+        ("eidnara", [none; 4], 1),
+        ("eidnara", [log; 4], 1),
+        ("eidnara_off", [none, log, log, log], 2),
+    ] {
+        assert_eq!(
+            parse_comparison_record(&record_of(means, upkeep)),
+            Err(refusal(row, "upkeep", ComparisonFault::Value))
+        );
+    }
+    let off = planted(RECORD, 0, r#""eidnara""#, r#""eidnara_off""#);
+    for text in [
+        off.clone(),
+        record_of("eidnara_off", [none; 4]),
+        record_of("eidnara_off", [log; 4]),
+    ] {
+        assert!(parse_comparison_record(&text).is_ok());
+    }
+    // The first row lists one call of the product, and the second none. The fourth row's reading
+    // of 21 stands behind one of 15.
+    for (row, from, to, member) in [
+        (
+            1,
+            r#""product_calls":1"#,
+            r#""product_calls":0"#,
+            "product_calls",
+        ),
+        (
+            1,
+            r#""product_calls":1"#,
+            r#""product_calls":2"#,
+            "product_calls",
+        ),
+        (
+            2,
+            r#""product_calls":0"#,
+            r#""product_calls":1"#,
+            "product_calls",
+        ),
+        (
+            4,
+            r#""processor_ms":21"#,
+            r#""processor_ms":14"#,
+            "processor_ms",
+        ),
+    ] {
+        for text in [RECORD, &off] {
+            assert_eq!(
+                parse_comparison_record(&planted(text, row, from, to)),
+                Err(refusal(row, member, ComparisonFault::Value))
+            );
+        }
+    }
 }
 
 fn refusal(row: usize, member: &str, fault: ComparisonFault) -> ComparisonRefused {
@@ -469,12 +579,6 @@ fn a_refused_value_is_named_by_its_row_and_member_and_not_repeated() {
         ),
         (3, r#"_ms":300"#, r#"_ms":299"#, "elapsed_ms"),
         (3, r#"_ms":300"#, r#"_ms":301"#, "elapsed_ms"),
-        (
-            4,
-            r#""processor_ms":21"#,
-            r#""processor_ms":14"#,
-            "processor_ms",
-        ),
         (0, r#""tasks":4"#, r#""tasks":3"#, "tasks"),
         (0, r#""tasks":4"#, r#""tasks":5"#, "tasks"),
         (
@@ -559,11 +663,19 @@ fn a_refused_value_is_named_by_its_row_and_member_and_not_repeated() {
     for (row, from, member) in [
         (4, r#""answer":"unknown","#, "answer"),
         (3, r#""censored":"hard_deadline_ms","#, "censored"),
+        (3, r#""tokens_in":90,"#, "tokens_in"),
+        (3, r#""cache_read":1270,"#, "cache_read"),
+        (3, r#""cache_write":0,"#, "cache_write"),
+        (3, r#""tokens_out":null,"#, "tokens_out"),
     ] {
         assert_eq!(
             parse_comparison_record(&planted(RECORD, row, from, "")),
             Err(refusal(row, member, ComparisonFault::MissingMember))
         );
+        let line = RECORD.lines().nth(row).unwrap();
+        assert!(serde_json::from_str::<ComparisonRow>(line).is_ok());
+        let short = line.replacen(from, "", 1);
+        assert!(serde_json::from_str::<ComparisonRow>(&short).is_err());
     }
 }
 

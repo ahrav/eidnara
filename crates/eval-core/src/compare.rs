@@ -8,6 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::marker::PhantomData;
 use std::mem::discriminant;
+use std::slice;
 
 use context_core::canonical_json::is_lower_hex;
 use serde::de::{DeserializeOwned, Error as _, MapAccess, Visitor};
@@ -176,7 +177,11 @@ pub struct ComparisonRow {
     pub task: String,
     #[serde(deserialize_with = "lower_hex_digest")]
     pub prompt_digest: String,
+    // With a function of its own, an absent member is missing and is not read as null. The token
+    // figures of a call do the same.
+    #[serde(deserialize_with = "Option::deserialize")]
     pub answer: Option<String>,
+    #[serde(deserialize_with = "Option::deserialize")]
     pub censored: Option<CensorReason>,
     pub elapsed_ms: u64,
     pub model_calls: Vec<ComparedModelCall>,
@@ -192,15 +197,20 @@ pub enum CallOwner {
     Product,
 }
 
-/// `tokens_in` leaves out the cached tokens, which stand in members of their own.
+/// `tokens_in` leaves out the cached tokens, which stand in members of their own. A token figure
+/// that never arrived, as when a deadline cuts the call off, is null and no zero.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ComparedModelCall {
     pub owner: CallOwner,
-    pub tokens_in: u64,
-    pub cache_read: u64,
-    pub cache_write: u64,
-    pub tokens_out: u64,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub tokens_in: Option<u64>,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub cache_read: Option<u64>,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub cache_write: Option<u64>,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub tokens_out: Option<u64>,
     pub elapsed_ms: u64,
 }
 
@@ -236,8 +246,9 @@ pub enum StageText {
 
 /// What a means costs to keep, read after a task. `bytes` and `store` are the size at that
 /// moment and `processor_ms` is a running total; `product_calls` counts the task's own, and in a
-/// score those of every row. A record holds one kind. A writer states `none` for the harness alone
-/// and never for a reading that failed; no reader holds the kind against the head's means.
+/// score those of every row. A record holds one kind, which the reader holds to the head's means
+/// where that settles it: `none` for the harness alone, `log` for `keyed`, `index` for `eidnara`.
+/// A writer never states a reading that failed as another kind or as zeros.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum Upkeep {
@@ -301,7 +312,8 @@ pub enum ComparisonFault {
     UnknownMember,
     MissingMember,
     /// The member is not as the form writes it: a value of another type or outside its set, a
-    /// name that stands twice or that no variant has, or a null where the form leaves it out.
+    /// name that stands twice or that no variant has, or a null where the form leaves it out. Or it
+    /// contradicts the head, an earlier row or its own row.
     Value,
 }
 
@@ -334,7 +346,10 @@ pub fn parse_comparison_manifest(text: &str) -> Result<ComparisonManifest, Compa
 }
 
 /// [`parse_comparison_record`] rejects each line over [`MAX_COMPARISON_LINE_BYTES`] before parsing
-/// it. It rejects a repeated `task`, mixed `upkeep` kinds, and a falling `processor_ms`.
+/// it. It rejects a count of rows other than the head's `tasks`, a repeated `task`, an `elapsed_ms`
+/// other than the head's hard deadline on a row that this deadline censored, an `upkeep` of another
+/// kind than the means or the rows before have, a falling `processor_ms`, and a `product_calls`
+/// that is not the count of the row's `model_calls` with the owner `product`.
 pub fn parse_comparison_record(text: &str) -> Result<ComparisonRecord, ComparisonRefused> {
     let mut lines = text.split_terminator('\n');
     let head: ComparisonHead = parse_row(0, lines.next().unwrap_or_default())?;
@@ -348,14 +363,24 @@ pub fn parse_comparison_record(text: &str) -> Result<ComparisonRecord, Compariso
         let at_deadline = row.censored == Some(CensorReason::HardDeadlineMs);
         let falls = matches!(
             (before, &row.upkeep),
-            (Upkeep::Index { processor_ms: before, .. }, Upkeep::Index { processor_ms, .. })
-                if processor_ms < before
+            (Upkeep::Index { processor_ms: earlier, .. }, Upkeep::Index { processor_ms, .. })
+                if processor_ms < earlier
         );
+        let fits = match head.means {
+            MemoryMeans::None => row.upkeep == Upkeep::None,
+            MemoryMeans::Keyed => matches!(row.upkeep, Upkeep::Log { .. }),
+            MemoryMeans::Eidnara => matches!(row.upkeep, Upkeep::Index { .. }),
+            MemoryMeans::EidnaraOff => discriminant(before) == discriminant(&row.upkeep),
+        };
+        let listed = calls_of(slice::from_ref(&row), CallOwner::Product).count() as u64;
+        let miscounted =
+            matches!(row.upkeep, Upkeep::Index { product_calls, .. } if product_calls != listed);
         let faults = [
             ("task", !tasks.insert(row.task.clone())),
             ("elapsed_ms", at_deadline && row.elapsed_ms != deadline_ms),
-            ("upkeep", discriminant(before) != discriminant(&row.upkeep)),
+            ("upkeep", !fits),
             ("processor_ms", falls),
+            ("product_calls", miscounted),
         ];
         if let Some((member, _)) = faults.into_iter().find(|(_, fault)| *fault) {
             return Err(refused(index + 1, Some(member), ComparisonFault::Value));
@@ -397,18 +422,14 @@ fn parse_row<T: DeserializeOwned + Serialize>(
         };
         refused(row, message.split('`').nth(1), fault)
     })?;
-    // `serde` takes more spellings than the form has: an absent `answer` or `censored` for a
-    // null, an array for an object. A row that does not write back as it was read is refused.
+    // `serde` takes more spellings than the form has: a null for an optional member that is left
+    // out, an array for an object. A row that does not write back as it was read is refused.
     let written = serde_json::to_value(&parsed).unwrap_or_default();
     if given != written {
-        let members = [&given, &written].into_iter().filter_map(Value::as_object);
-        let mut names = members.flat_map(|members| members.keys());
-        let differs = names.find(|name| given.is_object() && given.get(name) != written.get(name));
-        let fault = match differs {
-            Some(name) if given.get(name).is_none() => ComparisonFault::MissingMember,
-            _ => ComparisonFault::Value,
-        };
-        return Err(refused(row, differs.map(String::as_str), fault));
+        let mut members = given.as_object().into_iter().flatten();
+        let differs = members.find(|(name, value)| written.get(name) != Some(value));
+        let member = differs.map(|(name, _)| name.as_str());
+        return Err(refused(row, member, ComparisonFault::Value));
     }
     Ok(parsed)
 }
@@ -496,6 +517,8 @@ pub struct TokensCost {
     /// Input, cache read and cache write together: what the model read, at whatever price.
     pub tokens_in: u64,
     pub tokens_out: u64,
+    /// A figure never arrived or a sum passed `u64`: the calls used at least these sums.
+    pub lower_bound: bool,
 }
 
 pub fn latency_cost(rows: &[ComparisonRow]) -> LatencySummary {
@@ -509,36 +532,46 @@ pub fn latency_cost(rows: &[ComparisonRow]) -> LatencySummary {
     LatencySummary::of(&attempts)
 }
 
-fn harness_calls(rows: &[ComparisonRow]) -> impl Iterator<Item = &ComparedModelCall> {
+fn calls_of(rows: &[ComparisonRow], owner: CallOwner) -> impl Iterator<Item = &ComparedModelCall> {
     rows.iter()
         .flat_map(|row| &row.model_calls)
-        .filter(|call| call.owner == CallOwner::Harness)
+        .filter(move |call| call.owner == owner)
 }
 
 pub fn calls_cost(rows: &[ComparisonRow]) -> CallsCost {
     CallsCost {
-        model_calls: harness_calls(rows).count(),
+        model_calls: calls_of(rows, CallOwner::Harness).count(),
         tool_calls: rows.iter().map(|row| row.tool_calls.len()).sum(),
     }
 }
 
-/// A sum past `u64` stays at `u64::MAX`.
+/// A sum past `u64` stays at `u64::MAX`, and a null figure adds nothing to one; either makes the
+/// cost a lower bound.
 pub fn tokens_cost(rows: &[ComparisonRow]) -> TokensCost {
-    let sum = |part: fn(&ComparedModelCall) -> u64| {
-        harness_calls(rows).map(part).fold(0, u64::saturating_add)
+    let (mut tokens_in, mut tokens_out, mut lower_bound) = (0_u64, 0, false);
+    let mut add = |sum: &mut u64, figure: Option<u64>| {
+        let total = figure.and_then(|figure| sum.checked_add(figure));
+        lower_bound |= total.is_none();
+        *sum = sum.saturating_add(figure.unwrap_or_default());
     };
+    for call in calls_of(rows, CallOwner::Harness) {
+        for figure in [call.tokens_in, call.cache_read, call.cache_write] {
+            add(&mut tokens_in, figure);
+        }
+        add(&mut tokens_out, call.tokens_out);
+    }
     TokensCost {
-        tokens_in: sum(|call| {
-            let cached = call.cache_read.saturating_add(call.cache_write);
-            call.tokens_in.saturating_add(cached)
-        }),
-        tokens_out: sum(|call| call.tokens_out),
+        tokens_in,
+        tokens_out,
+        lower_bound,
     }
 }
 
 /// What the means cost to keep over `rows`, in the order they were lived: the last row's
 /// readings, each of which stands for the rows before it too, and the sum of the product's
 /// calls. `None` where there is no row to read.
+/// The rows are ones that [`parse_comparison_record`] has read: it holds each `product_calls` to
+/// the calls listed, and a call of the product in a row of another kind is in no score.
 /// The `product_calls` sum saturates at `u64::MAX` on overflow, yielding a lower bound.
 pub fn upkeep_cost(rows: &[ComparisonRow]) -> Option<Upkeep> {
     let mut last = rows.last()?.upkeep.clone();

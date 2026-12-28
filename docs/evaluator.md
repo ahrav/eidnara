@@ -4729,19 +4729,19 @@ of the upkeep:
 | `answer` | The answer, or null. |
 | `censored` | The `CensorReason` that ended the task, or null. |
 | `elapsed_ms` | The time taken. A task that a deadline stopped states that deadline, and one that another budget stopped states the time at which it was stopped. |
-| `model_calls` | For each call its `owner` (`harness` or `product`), `tokens_in`, `cache_read`, `cache_write`, `tokens_out`, and `elapsed_ms`. `tokens_in` leaves out the cached tokens. A figure that never arrived, as when a deadline cuts a call off, stands as 0. |
+| `model_calls` | For each call its `owner` (`harness` or `product`), `tokens_in`, `cache_read`, `cache_write`, `tokens_out`, and `elapsed_ms`. `tokens_in` leaves out the cached tokens. Each of the four token figures is a count, or null where it never arrived, as when a deadline cuts a call off. A finished call whose answer leaves out a cache figure states 0 for it. |
 | `tool_calls` | For each call its `name` and its `key`, the lower-hex SHA-256 digest of the name and the canonical arguments. |
 | `stages` | `capture`, `retrieval`, `selection`, `model_input`, and `final_action`, each a `text` or `unseen` with a reason. An empty text is a stage that was seen and held nothing. |
-| `upkeep` | The word `none`, `log` with its `bytes`, or `index` with the `store` bytes (`file`, `wal`, `shm`), the daemon's `processor_ms`, and the task's `product_calls`. One record holds one kind: a writer states `none` for the harness alone and never for a reading that failed, and no reader holds the kind against the head's `means`. |
+| `upkeep` | The word `none`, `log` with its `bytes`, or `index` with the `store` bytes (`file`, `wal`, `shm`), the daemon's `processor_ms`, and the task's `product_calls`. One record holds one kind: `none` for the harness alone, `log` for `keyed`, `index` for `eidnara`; for `eidnara_off` any one of them, since its kind is not settled. A writer never states a reading that failed as another kind, as zeros, or as the reading before it: a run that cannot take one leaves no record for that means. |
 
 A writer reads the stages and the upkeep of a task once the daemon has finished
 the work that the task caused, and leaves that wait out of `elapsed_ms`. No
 reader can tell that it did: a capture read too early looks like one that held
 nothing.
 
-A null `answer` or `censored` is written out, and an optional member that has no
-value is left out: a line whose members and values are not those that it writes
-back is refused. A writer puts the members in the order given here, and those of
+A null `answer`, `censored`, or token figure is written out, and an optional
+member that has no value is left out: a line whose members and values are not
+those that it writes back is refused. A writer puts the members in the order given here, and those of
 a fixed input's `value` in the order of their names. The process that makes a run
 reads no label, so a row holds none: no right answer, no sighting of one, and no
 stage at which one was meant to enter. `ComparisonStage` lists the five stages
@@ -4764,10 +4764,14 @@ Beside the form of each line, a record is refused by its row and member for
   another budget censored with less than that budget used, are read as they stand:
   a turn can end while its deadline fires, and the form does not say which calls
   a budget counted;
-- a second kind of `upkeep`;
+- an `upkeep` of another kind than the head's `means` has, or, for `eidnara_off`,
+  than the rows before it have;
 - a `processor_ms` below the row before it, since the reading is a running total.
   This catches a counter that was seen to fall, and neither every restart of the
   daemon nor every wrong order of the lines;
+- a `product_calls` that is not the count of the row's `model_calls` with the owner
+  `product`. A row whose upkeep is `none` or `log` has no such count, and a call of
+  the product in it is in no score;
 - `tasks`, at row 0, where the count of rows differs. The reader takes one row
   past the count at most, and a fault of a row that it takes is named first.
 
@@ -4785,8 +4789,10 @@ at `u64::MAX`, which is then a lower bound:
 - **Calls** (`calls_cost`): the harness's own model calls, and the tool calls. The
   product's model calls are upkeep.
 - **Tokens** (`tokens_cost`): over the harness's calls, `tokens_in` is input plus
-  cache read plus cache write, and `tokens_out` is output. A call that was cut off
-  makes both a lower bound.
+  cache read plus cache write, and `tokens_out` is output. A null figure adds
+  nothing, and `lower_bound` is then true, for the two sums together: the calls
+  used at least these, so a sum under an upper bound does not show that the bound
+  was held. A sum past `u64` makes it true as well.
 - **Index upkeep** (`upkeep_cost`): the last row's store bytes and processor
   time, or the last row's log bytes, because the sizes are of that moment and the
   time is a running total; and the sum of the rows' `product_calls`. Work that
