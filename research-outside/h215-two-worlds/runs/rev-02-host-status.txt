@@ -1,0 +1,11 @@
+Daemon status: running (healthy)
+Readiness transport: ready (healthy)
+Readiness storage: ready (healthy)
+---
+Daemon doctor: running (healthy)
+Readiness transport: ready (healthy)
+---
+Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Daemon status: stopped (not_running)
+exit 0

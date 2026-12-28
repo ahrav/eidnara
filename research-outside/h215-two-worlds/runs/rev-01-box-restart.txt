@@ -1,0 +1,3 @@
+Daemon restart: running (started)
+Effects: stop_committed=true start_committed=true
+exit 0

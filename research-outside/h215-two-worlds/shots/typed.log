@@ -155,3 +155,9 @@
 23:46:11 host shell d3-01-host-status typed: eidnara daemon status | grep -E 'Daemon status|Capture queue|Capture outcomes'
 23:46:43 host shell z-00-host-daemon-stop typed: eidnara daemon stop | head -1; eidnara daemon status | head -1
 23:46:47 rig: both worlds, the daemon and the proxy are stopped; the runs are over
+23:49:56 rig: the reverse: both worlds under -P (two sibling containers: neither sees the other's processes), one data root at one path, the third checkout at one path; the box's OpenCode opens first, then the host's
+23:50:12 box o7 rev-box-001 typed: What do you know about this project?
+23:50:17 box o7 rev-box-001 seq=88
+23:50:45 box shell rev-01-box-restart typed: eidnara daemon restart | head -2
+23:50:47 host shell rev-02-host-status typed: eidnara daemon status | head -3; echo ---; eidnara daemon doctor | head -2; echo ---; eidnara daemon stop | head -2; eidnara daemon status | head -1
+23:51:55 rig: both worlds, the daemon and the proxy are stopped again; the runs are over

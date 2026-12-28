@@ -56,6 +56,17 @@ A third checkout at `<scratch>/w/quay`, seen by both worlds under that path, on 
 
 The last row is my finding `OUTSIDE-explore-opencode-start-unlinks-the-other-worlds-live-port-record.md`: the one place in the runs where a process id read across the boundary did something.
 
+### The reverse: neither world sees the other's processes (23:50 to 23:52 UTC)
+
+Both worlds under `-P`, as two containers on one volume, the data root and the third checkout at one path each.
+
+| field | host side | box side |
+|---|---|---|
+| liveness by the lock and the socket | with the daemon in the box (pid 537951, behind `eidnara daemon restart` there), which the host cannot see: `eidnara daemon status` and `doctor` read `running (healthy)`, and `eidnara daemon stop` on the host answers `Daemon stop: stopped (stopped)`. No process id is asked for. | the daemon is its own |
+| liveness by process id | its OpenCode start asks `kill(537312, 0)`, is answered ESRCH and unlinks the box's live record `port-537312-6f1808b8df52b0cd.json` | its OpenCode (537312) runs on with no record |
+
+So the control directory reads right in both directions, a process alive outside and absent inside and the reverse; the two readers that go by a process id fail in both.
+
 ### The prototype, for the worst cell: cell (b) with `{ "enabled": false }` in the project's file
 
 Same commit (`d46840105`), same host, same rig; the box's Pi session against the host's daemon; one run each.
