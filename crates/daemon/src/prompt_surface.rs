@@ -519,7 +519,8 @@ mod tests {
     }
 
     /// The guidance files' half: the plugins register the description, and the test of this name in
-    /// `tool-registry.test.ts` holds it. `eidnara_memory_description` says nothing of it.
+    /// `tool-registry.test.ts` holds it. The daemon's own manifest text of the tool stays as it was
+    /// at the starting head, whole: there the answer alone says what serves a write.
     #[test]
     fn the_description_and_every_guidance_file_say_what_a_tool_write_is_served_for() {
         for guidance in BUILT_IN_GUIDANCE {
@@ -533,6 +534,10 @@ mod tests {
                 "{guidance}"
             );
         }
+        assert_eq!(
+            eidnara_memory_description(),
+            "Read and maintain durable project memories. Memories are addressed by object id (mem_<32hex>) taken from tool results; never use local row IDs. Create standalone facts, revise changed memories, archive them, and merge duplicates through the host commit path; revise and merge supersede their targets with one new object and return its id, and no token is passed."
+        );
     }
 
     /// Every guidance asset names the marker shapes the renderer emits, in the grammar its one
