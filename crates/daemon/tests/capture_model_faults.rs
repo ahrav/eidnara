@@ -86,6 +86,11 @@ fn log_of_the_child(name: &str) -> Option<String> {
 /// Ends the log of a child whose parent reads it. The process stays until the parent has read this line: an exit drops
 /// what is still queued.
 fn end_the_log() {
+    // If the [`END`] marker is lost, this 20-second timeout ends the child and so the parent's read.
+    std::thread::spawn(|| {
+        std::thread::sleep(std::time::Duration::from_secs(20));
+        std::process::exit(1);
+    });
     host_runtime::reportln!("{END}");
     std::io::stdin().read_line(&mut String::new()).unwrap();
 }
