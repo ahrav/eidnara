@@ -1,0 +1,30 @@
+[off] the first root's own status, behind a turn of its Pi session: history_segment_count=20, 20 segment(s) served with 4673 characters of content, row_version=3
+[off] the second root's session.status, ahead of any pass: refused session_unresolved: this session's context lineage belongs to another project root; start a new session in this directory.
+[off] the second root's todo_state.set, ahead of any pass: {"ok":true}
+[off] the second root's session.flush, ahead of any pass: {"armed":true,"ok":true}
+[off] the first root's own status then: history_segment_count=20, 20 segment(s) served with 4673 characters of content, row_version=5
+[off] the second root's pass of another conversation (one Pi row of its own): status=ok committed=true action=HARD
+[off] the first root's own status then: history_segment_count=0, 0 segment(s) served with 0 characters of content, row_version=8
+[off] the second root's session.status then: history_segment_count=0, 0 segment(s) served with 0 characters of content, row_version=8
+[off] the second root's session.delete: {"deleted_rows":24,"ok":true}
+[off] the first root's own status then: history_segment_count=0, 0 segment(s) served with 0 characters of content, row_version=null
+[rule] the first root's own status, behind a turn of its Pi session: history_segment_count=20, 20 segment(s) served with 4673 characters of content, row_version=3
+[rule] the second root's session.status, ahead of any pass: refused session_unresolved: this session's context lineage belongs to another project root; start a new session in this directory.
+[rule] the second root's todo_state.set, ahead of any pass: {"h188_refused":"session_unresolved: this session's context lineage belongs to another project root; start a new session in this directory."}
+[rule] the second root's session.flush, ahead of any pass: {"h188_refused":"session_unresolved: this session's context lineage belongs to another project root; start a new session in this directory."}
+[rule] the first root's own status then: history_segment_count=20, 20 segment(s) served with 4673 characters of content, row_version=3
+[rule] the second root's pass of another conversation (one Pi row of its own): refused session_unresolved: this session's context lineage belongs to another project root; start a new session in this directory.
+[rule] the first root's own status then: history_segment_count=20, 20 segment(s) served with 4673 characters of content, row_version=3
+[rule] the second root's session.status then: refused session_unresolved: this session's context lineage belongs to another project root; start a new session in this directory.
+[rule] the second root's session.delete: {"h188_refused":"session_unresolved: this session's context lineage belongs to another project root; start a new session in this directory."}
+[rule] the first root's own status then: history_segment_count=20, 20 segment(s) served with 4673 characters of content, row_version=3
+[strict] the first root's own status, behind a turn of its Pi session: history_segment_count=20, 20 segment(s) served with 4673 characters of content, row_version=3
+[strict] the second root's session.status, ahead of any pass: refused session_unresolved: this session's context lineage belongs to another project root; start a new session in this directory.
+[strict] the second root's todo_state.set, ahead of any pass: {"h188_refused":"session_unresolved: this session's context lineage belongs to another project root; start a new session in this directory."}
+[strict] the second root's session.flush, ahead of any pass: {"h188_refused":"session_unresolved: this session's context lineage belongs to another project root; start a new session in this directory."}
+[strict] the first root's own status then: history_segment_count=20, 20 segment(s) served with 4673 characters of content, row_version=3
+[strict] the second root's pass of another conversation (one Pi row of its own): refused session_unresolved: this session's context lineage belongs to another project root; start a new session in this directory.
+[strict] the first root's own status then: history_segment_count=20, 20 segment(s) served with 4673 characters of content, row_version=3
+[strict] the second root's session.status then: refused session_unresolved: this session's context lineage belongs to another project root; start a new session in this directory.
+[strict] the second root's session.delete: {"h188_refused":"session_unresolved: this session's context lineage belongs to another project root; start a new session in this directory."}
+[strict] the first root's own status then: history_segment_count=20, 20 segment(s) served with 4673 characters of content, row_version=3

@@ -27,7 +27,8 @@ stands (a gateway bound under version 1, under version 2, the gateway's tool mod
   prototype's build with the rule off, on and strict (114 rows each: the 68 cells, 42 rows of the reach probe, 2 of
   the to-do probe and 2 of the probe under the plugins' own serializer profiles); the unit probe's lines with the
   rule off and on; the registry set's summary at the tip; the library suites of `daemon` and `memory-store` with the
-  rule and with the strict rule; the 4 rows of the probe of whose route is handed a typed rule; and the proxy's log.
+  rule and with the strict rule; the 4 rows of the probe of whose route is handed a typed rule; the lines of the
+  end-to-end driver in the three modes (`e2e-folded-pi-session.txt`); and the proxy's log.
 
 ## To repeat a run
 
@@ -42,3 +43,13 @@ cargo nextest run --profile ci -p daemon --all-features --locked --lib \
 `PORTABLE_ISOLATION_DAEMON=build` runs the first two on a real build's daemon; `EIDNARA_H188_PASS_RULE=off` gives
 the tip's answers on the prototype's build. The temporary directory has to meet what `portable_isolation.rs` says
 of it. A run of the nine case tests takes 3 to 40 seconds on a 96-core x86_64 host, by the host's load.
+
+The end-to-end driver `h188-second-root.test.ts` runs on the tree's own stack (`packages/e2e-tests`), with the
+plugins built (`bun run --cwd packages/shm-native build:native`, `build:js`, the two plugins' `build`) and Node.js
+24 first on `PATH`:
+
+```bash
+cd packages/e2e-tests && cp ../../outside-h188/h188-second-root.test.ts tests/
+EIDNARA_H188_PASS_RULE=off H188_E2E_OUT=/path/e2e.txt bun test tests/h188-second-root.test.ts --timeout 900000
+rm tests/h188-second-root.test.ts
+```
