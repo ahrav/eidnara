@@ -34,7 +34,7 @@ use super::support::gateway_process::{
 use super::support::kernel_daemon::{
     KernelDaemon, SESSION, StartOptions, commit_request, retire_decision, state_kind, state_reason,
 };
-use super::workspaces::{answers, missing, parsed, rows};
+use super::workspaces::{OF_THE_STORE, answers, missing, parsed, rows};
 
 /// The Memory Store, by its path below the data root.
 const MEMORY_STORE: &str = "eidnara/context/store.db";
@@ -188,21 +188,28 @@ async fn a_delete_takes_every_record_of_the_project_and_none_of_another() {
     ours.extend(domains);
     let texts = needles(root, &ours);
     let other = needles(root, &["theirs"]);
+    let marks = [
+        "theirs".to_owned(),
+        daemon.handler().project_digest_for_test(route).unwrap(),
+        sha256_hex(prose("theirs", 12).as_bytes()),
+        sha256_hex(prose("theirswhy", 12).as_bytes()),
+    ];
     let row = || {
         let mut rows = rows(root);
         rows.retain(|_, lines| {
-            lines.retain(|line| line.contains("theirs"));
+            lines.retain(|line| marks.iter().any(|mark| line.contains(mark)));
             !lines.is_empty()
         });
         (rows, standing(root, &other))
     };
     let stood = row();
     let objects = |files: &BTreeSet<(String, String)>| {
-        files
-            .iter()
-            .any(|(file, _)| file.contains("artifacts/objects"))
+        let objects = files.iter().map(|(file, _)| file);
+        let objects = objects.filter(|file| file.contains("artifacts/objects"));
+        objects.collect::<BTreeSet<_>>().len()
     };
-    assert!(objects(&stood.1) && objects(&standing(root, &texts)));
+    assert_eq!(objects(&stood.1), 2);
+    assert!(objects(&standing(root, &texts)) > 0);
 
     let tip = daemon.tip();
     let first = write(&daemon, "delete", vec![delete()]).await;
@@ -229,7 +236,7 @@ async fn a_delete_takes_every_record_of_the_project_and_none_of_another() {
     // The store moved its log into its file since, so the text's places are not those of before.
     let (rows, files) = row();
     assert_eq!(rows, stood.0);
-    assert!(objects(&files), "{files:?}");
+    assert_eq!(objects(&files), 2, "{files:?}");
 
     // Under a new key, over a route that names a principal: the consumer has to pass the newest commit of the two, and
     // the batch is keyed as every other of the project.
@@ -986,6 +993,13 @@ async fn another_workspace_stands_as_it_was_across_a_delete_a_creation_a_rebindi
     )
     .await;
 
+    // Every row that stands now, but for those of the store's own position, of its writer's epoch, which a start moves,
+    // and of the workspace that is deleted.
+    let mut stood = rows(&root);
+    stood.retain(|table, _| table != "writer_fence" && !OF_THE_STORE.contains(&table.as_str()));
+    for lines in stood.values_mut() {
+        lines.retain(|line| !line.contains("ours-"));
+    }
     let look = |root: &Path| {
         let keys = [("theirs-note", 1), ("theirs-note", 2), ("theirs-gone", 1)];
         let lines = answers(
@@ -995,15 +1009,16 @@ async fn another_workspace_stands_as_it_was_across_a_delete_a_creation_a_rebindi
             &keys,
         );
         let mut rows = rows(root);
-        for lines in rows.values_mut() {
-            lines.retain(|line| line.contains("theirs-"));
+        rows.retain(|table, _| stood.contains_key(table));
+        for (table, lines) in &mut rows {
+            lines.retain(|line| stood[table].contains(line));
         }
         (lines, rows)
     };
     let before = look(&root);
     let control = &parsed(&before.0)[0]["results"][0]["key"];
     assert_eq!(control, "theirs-note", "{before:?}");
-    assert_eq!(before.1["decisions"].len(), 3);
+    assert_eq!((&before.1, before.1["decisions"].len()), (&stood, 4));
     let served = answers(&root, "workspace-a", &["corrected"], &[("ours-note", 2)]);
     assert_eq!(parsed(&served)[1]["outcome"], "content", "{served:?}");
 
