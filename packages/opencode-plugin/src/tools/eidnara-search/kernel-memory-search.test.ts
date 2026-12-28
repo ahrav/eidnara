@@ -203,12 +203,14 @@ describe("searchKernelMemoryRows captured failure reports", () => {
         summary: `User stated: ${framing}\nerror[E0425]: cannot find value \`config\` in this scope\n--> src/server.rs:88:17`,
         rationale,
         seq: 1,
+        sourceId: "memory_capture",
     });
     const unrelated = readRow({
         objectId: OBJECT_B,
         decisionKind: "CONFIG_VALUES",
         summary: "User stated: Use port 4321 for staging.",
         seq: 2,
+        sourceId: "memory_capture",
     });
 
     test("a search by the error code or by the change reference finds the one memory", () => {
@@ -233,6 +235,7 @@ describe("searchKernelMemoryRows captured failure reports", () => {
             decisionKind: "CONSTRAINTS",
             summary: `User stated: ${framing}`,
             rationale,
+            sourceId: "memory_capture",
         });
         expect(searchKernelMemoryRows({ rows: [framingOnly], query: "E0425", limit: 5 })).toBe(
             null,
@@ -257,10 +260,15 @@ describe("searchKernelMemoryRows captured rules", () => {
             lifetime: "lasting",
             ...record,
         });
-    const captured = (index: number, summary: string, rationale: string) =>
+    const captured = (
+        index: number,
+        summary: string,
+        rationale: string,
+        decisionKind = "PROJECT_RULES",
+    ) =>
         readRow({
             objectId: id(index),
-            decisionKind: "PROJECT_RULES",
+            decisionKind,
             summary,
             rationale,
             seq: index,
@@ -274,7 +282,8 @@ describe("searchKernelMemoryRows captured rules", () => {
     test("no key and no fixed value of the stored line finds a rule", () => {
         const rows = Array.from({ length: 20 }, (_, index) => {
             const quote = `Rule ${index + 1}: run job ${index + 1} at night.`;
-            return captured(index + 1, `User stated: ${quote}`, line({ quote }));
+            const lead = `Shall job ${index + 1} run at dusk?`;
+            return captured(index + 1, `User stated: ${quote}`, line({ quote, lead }));
         });
         for (const query of [
             "speaker",
@@ -287,17 +296,28 @@ describe("searchKernelMemoryRows captured rules", () => {
         expect(search(rows, "night")).toHaveLength(10);
     });
 
+    test("a word of the stored line adds nothing to the score of a rule that matches", () => {
+        const rows = ["Schedule the weekly haiku.", "Schedule it weekly."].map((quote, index) =>
+            captured(index + 1, `User stated: ${quote}`, line({ quote })),
+        );
+        expect(search(rows, "weekly haiku")).toEqual([
+            [1, 1, "lexical"],
+            [2, 0.5, "lexical"],
+        ]);
+    });
+
     test("a word of the quote or of the lead alone finds its rule", () => {
         const rows = [
             captured(1, "User stated: Cut it on Friday.", line({ quote: 'Cut "the" otter.' })),
             captured(
                 2,
                 "User stated: Yes, do that.",
-                line({ quote: "Yes, do that.", lead: "Shall the heron job run hourly?" }),
+                line({ quote: "Yes, pin the walrus.", lead: "Shall the heron job run hourly?" }),
             ),
         ];
         expect(search(rows, "otter")).toEqual([[1, 1, "lexical"]]);
         expect(search(rows, "heron")).toEqual([[2, 1, "lexical"]]);
+        expect(search(rows, "heron walrus")).toEqual([[2, 1, "lexical"]]);
     });
 
     test("the label finds no rule and still opens the content", () => {
@@ -309,8 +329,11 @@ describe("searchKernelMemoryRows captured rules", () => {
             // A label is cut where it opens the summary, and once.
             `User stated: ${own}`,
         ];
+        const speakers = ["user", undefined, "other", "user"];
+        const rows = summaries.map((summary, index) =>
+            captured(index + 1, summary, line({ quote: "Ship it.", speaker: speakers[index] })),
+        );
         const stored = line({ quote: "Ship it." });
-        const rows = summaries.map((summary, index) => captured(index + 1, summary, stored));
         // A memory the agent wrote has no label, whatever it opens with.
         const written = readRow({
             objectId: id(5),
@@ -328,7 +351,16 @@ describe("searchKernelMemoryRows captured rules", () => {
                 ],
             });
         }
-        expect(search([written], "ses_other")).toEqual([[5, 1, "lexical"]]);
+        expect(search(rows, "friday stated")).toEqual([
+            [4, 0.5, "lexical"],
+            [1, 0.5, "lexical"],
+        ]);
+        const otherKind = captured(6, "User stated: Ship it.", stored);
+        otherKind.object.source_kind = "user";
+        expect(search([written, otherKind], "ses_other")).toEqual([
+            [6, 1, "lexical"],
+            [5, 1, "lexical"],
+        ]);
         expect(searchKernelMemoryRows({ rows, query: "relayed", limit: 10 })).toMatchObject([
             { objectId: id(4), content: `User stated: ${own}\n${stored}` },
         ]);
@@ -340,7 +372,11 @@ describe("searchKernelMemoryRows captured rules", () => {
         const LATER = "ses_later";
         const later = { memory: id(9), session: LATER };
         const rows = [
-            captured(1, "User stated: Ship in April.", line({ session: SESSION })),
+            captured(
+                1,
+                "User stated: Ship in April.",
+                line({ session: SESSION, message: MESSAGE }),
+            ),
             captured(
                 2,
                 "User stated: Ship in May.",
@@ -359,7 +395,7 @@ describe("searchKernelMemoryRows captured rules", () => {
             captured(5, "User stated: Ship in August.", line({ ended_by: later })),
         ];
 
-        test("finds the rules captured from that session or message, newest first", () => {
+        test("finds the rules whose stored line names that session or message, newest first", () => {
             expect(search(rows, SESSION)).toEqual([
                 [3, 1, "exact"],
                 [2, 1, "exact"],
@@ -372,7 +408,10 @@ describe("searchKernelMemoryRows captured rules", () => {
                 [1, 1, "exact"],
                 [3, 1, "exact"],
             ]);
-            expect(search(rows, ` ${MESSAGE}\n`)).toEqual([[2, 1, "exact"]]);
+            expect(search(rows, ` ${MESSAGE}\n`)).toEqual([
+                [2, 1, "exact"],
+                [1, 1, "exact"],
+            ]);
         });
 
         test("half an id, an id in another case and an id of a later message find none", () => {
@@ -387,25 +426,38 @@ describe("searchKernelMemoryRows captured rules", () => {
             }
         });
 
+        test("an id with no term of two characters finds none, and one past the term cap is compared whole", () => {
+            const start = Array.from({ length: 16 }, (_, part) => `part${part}`).join("-");
+            const ids = ["a-b", `${start}-left`, `${start}-right`];
+            const named = ids.map((session, index) =>
+                captured(index + 1, "User stated: Ship it.", line({ session })),
+            );
+            expect(search(named, "a-b")).toEqual([]);
+            expect(search(named, `${start}-left`)).toEqual([[2, 1, "exact"]]);
+        });
+
         test("finds them over every page the tool reads", async () => {
             const kernel = new FakeKernel();
-            for (const { object, decision } of rows) {
+            // A newer row whose longer id starts with this one takes no place on the way.
+            const longer = captured(6, "User stated: Ship it.", line({ session: `${SESSION}-2` }));
+            for (const { object, decision } of [...rows, longer]) {
                 if (!decision) throw new Error("a captured row holds a decision");
                 kernel.seedDecision({
                     object_id: object.object_id,
                     decision_kind: decision.decision_kind,
                     ...decision.payload,
                     source_id: object.source_id,
+                    labeled: false,
                 });
             }
-            kernel.readRowCap = 3;
+            kernel.readRowCap = 4;
             const transport = new FakeKernelTransport(kernel);
             const execution = await executeEidnaraSearch(
                 {
                     kernelClient: () => clientOver(transport),
                     resolveProjectPath: () => "git:paged",
                 },
-                { query: SESSION },
+                { query: SESSION, limit: 3 },
                 { sessionID: "ses-paged", directory: "/tmp/paged" },
             );
             if (execution.status !== "complete") throw new Error(execution.text);
@@ -422,27 +474,31 @@ describe("searchKernelMemoryRows captured rules", () => {
         });
     });
 
-    test("each kind of stored line ranks by what it says, and one that is no object ranks whole", () => {
+    test("each kind of stored line ranks by what it says, and one that is no record of capture ranks whole", () => {
         const rows = [
-            // A pasted block's line holds no quote.
+            // A pasted block's line holds no quote and no lead.
             captured(
                 1,
                 "From a user message: Relayed text: The badger failed.",
-                line({ lifetime: "status" }),
+                line({ lifetime: "status", speaker: "other" }),
+                "PASTED_TEXT",
             ),
-            // The session review names itself and no model.
             captured(
                 2,
                 "User stated: Ship in April.",
                 line({
                     quote: "Ship the lynx.",
                     model: undefined,
+                    // The session review names itself and no model.
                     recorded_by: "change_detection",
                 }),
             ),
             captured(3, "User stated: Ship in May.", '{"source":"memory_capture","quote":"Ship th'),
             captured(4, "User stated: Ship in June.", '["memory_capture","walrus"]'),
-            captured(5, "User stated: Ship in July.", line({ quote: ["ibex"], lead: 7 })),
+            captured(5, "User stated: Ship in July.", line({ quote: ["ibex"], lead: ["okapi"] })),
+            // An agent that revised a captured memory gave an object of its own as the reason.
+            captured(6, "Ship in October.", '{"why":"The numbat moved.","session":"ses_reason"}'),
+            captured(7, "Ship in November.", '{"source":"The dugong moved."}'),
         ];
         for (const [query, found] of [
             ["badger", [1]],
@@ -454,6 +510,9 @@ describe("searchKernelMemoryRows captured rules", () => {
             ["memory_capture", [4, 3]],
             ["walrus", [4]],
             ["ibex", []],
+            ["okapi", []],
+            ["numbat", [6]],
+            ["dugong", [7]],
             ["stated", []],
         ] as const) {
             expect({ query, found: search(rows, query).map(([index]) => index) }).toEqual({
@@ -461,6 +520,9 @@ describe("searchKernelMemoryRows captured rules", () => {
                 found: [...found],
             });
         }
+        expect(search(rows, "june walrus")).toEqual([[4, 1, "lexical"]]);
+        expect(search(rows, "lynx change_detection")).toEqual([[2, 0.5, "lexical"]]);
+        expect(search(rows, "ses_reason")).toEqual([[6, 1, "lexical"]]);
     });
 });
 
@@ -1209,6 +1271,13 @@ describe("scanSnapshotForLexicalSearch", () => {
 
     test("reads one page for a query that carries no ranking term", async () => {
         const { kernel } = storeLargerThanOnePage(450);
+        kernel.seedDecision({
+            object_id: OBJECT_A,
+            decision_kind: "PROJECT_RULES",
+            summary: "User stated: Ship it.",
+            rationale: JSON.stringify({ source: "memory_capture", session: "a ?" }),
+            source_id: "memory_capture",
+        });
         kernel.readRowCap = 100;
         const transport = new FakeKernelTransport(kernel);
         const scan = await scanSnapshotForLexicalSearch({

@@ -77,10 +77,12 @@ identity; valid bytes can belong to the wrong source; refusal is not recovery;
 memory recovery needs visible arguments and delivered results; capability
 reports must match the shipped registry and Pi gate. Wildcard findings add
 two cautions: `None` source text is not `Some("")`, and memory `match=exact`
-means that the query names an object id of the memory, an earlier version's
-included, or is the whole id of the session or message it was captured from,
-not exact-source fidelity. Repeated discovery is not independent
-corroboration. The non-durable method-note path is
+means object-id matching, not exact-source fidelity. Since #2070, which is
+later than the inspected revision, an earlier version's id matches its memory
+so too. Since #2110, also later, so does a query that equals the session or
+message id that the record of a captured memory names, where the plugin's own
+scan answers. Repeated discovery is not independent corroboration. The
+non-durable method-note path is
 `/tmp/opencode/compression-fidelity-recovery-lenses.md`. The summaries here
 retain the findings without requiring that temporary file.
 

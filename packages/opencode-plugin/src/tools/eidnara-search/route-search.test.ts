@@ -131,13 +131,17 @@ describe("eidnara_search through the fused route", () => {
                     rejectionReason: "it creates split ownership",
                 }),
             });
-            // Each rule says one of the three words; capture's record beside it is not ranked.
+            // Each rule says one of the three words. Capture's record beside it holds the other two, and it is not ranked.
             for (let index = 1; index <= 10; index += 1) {
                 kernel.seedDecision({
                     object_id: id(index),
                     decision_kind: "PROJECT_RULES",
                     summary: `User stated: Rule ${index} of a session.`,
-                    rationale: JSON.stringify({ source: "memory_capture", session: "s1" }),
+                    rationale: JSON.stringify({
+                        source: "memory_capture",
+                        session: "s1",
+                        model: "redis/caching",
+                    }),
                     source_id: "memory_capture",
                     labeled: false,
                 });

@@ -101,7 +101,7 @@ export interface AntiMemorySearchResult {
 
 export type KernelMemorySearchResult = MemorySearchResult | AntiMemorySearchResult;
 
-/** How a result matched: `exact` for an object-id lookup and for a captured memory whose session or message id is the whole query, `lexical` for term-overlap ranking, `fused` for the daemon's ranked route. */
+/** How a result matched: `exact` for an object-id lookup and for a captured memory whose record names the whole query as its session or message, `lexical` for term-overlap ranking, `fused` for the daemon's ranked route. */
 export type KernelMemoryMatchType = "exact" | "lexical" | "fused";
 
 export type ChunkedObjectRead =
@@ -197,10 +197,17 @@ export function prepareSnapshotWords(query: string): SnapshotWords {
     return { terms: all.slice(0, MAX_QUERY_ATOMS), total: all.length, whole: query.trim() };
 }
 
-/** The attribution that capture puts ahead of a quotation in a summary: `USER_STATED`, `RELAYED_TEXT` or `ASSISTANT_REPORTED` of the daemon's `memory_capture.rs`. */
+/** The attribution that capture puts ahead of a quotation in a summary (host wire protocol, section 7.9): `USER_STATED`, `RELAYED_TEXT` or `ASSISTANT_REPORTED` of the daemon's `memory_capture.rs`. The list is a copy and changes with those. */
 const CAPTURE_LABEL = /^(?:User stated|Relayed text|Assistant reported): /;
 
-/** The text that terms are looked for in: the summary and the rationale. A capture row gives its own words alone, the summary without its label and the `lead` and `quote` of its `record`; a rationale that is no record stays whole. */
+/**
+ * The text that terms are looked for in: the summary and the rationale. A capture row gives the summary without its label
+ * and, of its `record`, the `lead` and `quote` alone; a rationale that is no record stays whole. The label and the record's
+ * keys and fixed values repeat from rule to rule, so a term that matched them would find rules that do not say it.
+ *
+ * The gateway's Find takes the same two members of a record (`said` in `crates/portable-gateway/src/find.rs`) and keeps the
+ * label. It goes by the record alone, where this scan asks for capture's row as well (`isCaptureRow`).
+ */
 function rowText(row: ReadRow, record: Record<string, unknown> | undefined): string {
     const decision = row.decision;
     if (!decision) return "";
@@ -290,12 +297,12 @@ function isCaptureRow(row: ReadRow): boolean {
     );
 }
 
-/** The JSON object that a capture row's rationale holds; `undefined` for every other row and rationale. */
+/** The record that capture keeps in the rationale of its row (host wire protocol, sections 7.9 and 7.13): a JSON object whose `source` is capture's. `undefined` for every other row and rationale, such as the reason of an agent that revised a captured memory. */
 function captureRecordOf(row: ReadRow): Record<string, unknown> | undefined {
     if (!row.decision || !isCaptureRow(row)) return undefined;
     try {
         const parsed: unknown = JSON.parse(row.decision.payload.rationale);
-        return isRecord(parsed) ? parsed : undefined;
+        return isRecord(parsed) && parsed.source === CAPTURE_SOURCE_ID ? parsed : undefined;
     } catch {
         return undefined;
     }
@@ -492,7 +499,7 @@ function isExpiredAntiMemoryRow(row: ReadRow, nowMs: number): boolean {
     return payload != null && antiMemoryExpired(payload, nowMs);
 }
 
-/** An object-id query resolves exactly (in id order); text ranks rows by the share of query terms that `rowText` holds, and a captured memory whose session or message id is the whole query as an exact match of score 1, ties broken by newest first, with the rows in `stale` behind all others. `excludeObjectIds` applies to every text query; object-id queries ignore `excludeObjectIds` because an explicit id names one object and resolves even when the injected baseline already renders it. Either path returns `null` when nothing matches so the caller can fall through to the other sources. */
+/** An object-id query resolves exactly (in id order); text ranks rows by the share of query terms that `rowText` holds, and a captured memory whose record names the whole query as its session or message as an exact match of score 1, ties broken by newest first, with the rows in `stale` behind all others. A text query with no term of two characters matches nothing, also where it is such an id. `excludeObjectIds` applies to every text query; object-id queries ignore `excludeObjectIds` because an explicit id names one object and resolves even when the injected baseline already renders it. Either path returns `null` when nothing matches so the caller can fall through to the other sources. */
 export function searchKernelMemoryRows(
     args: KernelMemorySearchArgs,
 ): KernelMemorySearchResult[] | null {
@@ -520,7 +527,7 @@ export function searchKernelMemoryRows(
 }
 
 /**
- * Ranks the rows that contain a query term or were captured from the session or message the whole query names: those marked stale last, then best score first, then newest, then object id.
+ * Ranks the rows that contain a query term, or whose capture record names the whole query as its session or message: those marked stale last, then best score first, then newest, then object id. A query with no term ranks none.
  * No other label moves a row. For a fixed query and fixed marks, each row keeps the same sort key across batches.
  */
 function rankLexicalRows(

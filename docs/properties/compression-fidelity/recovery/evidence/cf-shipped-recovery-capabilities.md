@@ -44,9 +44,13 @@ record. No permanent prohibition on adding capabilities is inferred.
   title/body or note snippets. A direct facade test is not a registered
   model-tool witness and does not expose exact native occurrence bytes.
 - [Memory ranking](../../../../../packages/opencode-plugin/src/tools/eidnara-search/kernel-memory-search.ts#searchKernelMemoryRows)
-  emits exact matches over memory decisions, for an object id and for the whole
-  session or message id that a captured memory names. The word `exact`
-  here does not certify native occurrence/revision fidelity.
+  emits exact object-id matches over memory decisions. The word `exact`
+  here does not certify native occurrence/revision fidelity. Since #2110, which
+  is later than the inspected revision, the plugin's own scan also answers
+  `exact` where the query, with at least one ranking term, equals the session or
+  message id that the record of a captured memory names. That equality proves
+  no origin, and a ranked answer of the daemon's route ends the search ahead of
+  the scan.
 - [Pi entrypoint, lines 84-89, 367-370](../../../../../packages/pi-plugin/src/index.ts#L170)
   declared `PI_TRANSFORM_AVAILABLE = false` at the inspected revision and
   forced compaction off even when requested. Since `4ba36413a` (#850) it

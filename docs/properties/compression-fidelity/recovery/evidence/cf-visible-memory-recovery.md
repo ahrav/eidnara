@@ -52,10 +52,16 @@ Do not build a second fixture or a second three-way disposition oracle.
   binds the request, applies the requested freshness gate, reads project-visible
   rows, and bounds serialized output. This is not native artifact expansion.
 - [Memory ranking](../../../../../packages/opencode-plugin/src/tools/eidnara-search/kernel-memory-search.ts#searchKernelMemoryRows)
-  uses memory decision summaries/rationales, and of a rationale that capture
-  wrote its `lead` and `quote` alone. Exact object-id matching is a
-  lookup mode; the whole session or message id of a captured memory matches it
-  as `exact` too. [Its results](../../../../../packages/opencode-plugin/src/tools/eidnara-search/kernel-memory-search.ts#memoryResultFromRow)
+  uses memory decision summaries/rationales. Exact object-id matching is a
+  lookup mode. Since #2110, which is later than the inspected revision, the
+  plugin's own scan ranks a memory that capture wrote by its summary without the
+  one attribution label it opens with, and by the `lead` and `quote` of its
+  record. A rationale that is no such record ranks whole. A query with at least
+  one ranking term that equals the session or message id the record names matches
+  as `exact` too, which proves no origin. A ranked answer of the daemon's route
+  ends the search ahead of the scan. The result still carries the label and the
+  whole rationale, and its rendered field cuts the two texts together at 1,024
+  bytes. [Its results](../../../../../packages/opencode-plugin/src/tools/eidnara-search/kernel-memory-search.ts#memoryResultFromRow)
   render rejected approaches distinctly and carry their rationale.
 - The delivery, in the same `executeEidnaraSearch`,
   separates pre-pack ranking from delivered results. The
