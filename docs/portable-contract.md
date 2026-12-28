@@ -1560,9 +1560,10 @@ says so.
   histories or prompts of sessions that were shown the record, cited source messages, staged review facts, review
   proposals that wrote no revision of the record, or host copies such as backups. The store keeps object ids, source
   kind, source id, decision kind and links, and each commit's operation key, `request_digest`, `actor` and `cause`. A
-  party that holds the store's file or the daemon's key can confirm a guess of an erased text by that digest, where
-  the writer made it over the text; the id of a captured memory is a digest too, over the text it was taken from among
-  other members.
+  party that holds the store's file can confirm a guess of an erased text by that digest, where the writer made it over
+  the text; the id of a captured memory is a digest too, over the text it was taken from among other members. A party
+  that holds the daemon's key and not the file is answered neither that digest nor a receipt of the write, but can still
+  confirm such a guess where the build has it send that write again under the operation key.
 - A data root, with the daemon that serves it and that daemon's key, belongs to one organization: within one data root
   the contract keeps workspaces apart and knows no organization, so a host that serves two organizations gives each a
   data root of its own, served by a daemon that runs as a user of that organization alone.
