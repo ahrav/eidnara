@@ -10,7 +10,7 @@
 // the scripted answer states, and whether the caller was still there when the answer ended.
 // Run: node meter.mjs <proxy-port> <dir with leaf.pem leaf.key> <log.jsonl> <control.json>
 import { createHash } from "node:crypto";
-import { appendFileSync, existsSync, readFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer as createHttp1 } from "node:http";
 import { createSecureServer, createServer as createHttp2 } from "node:http2";
 import { connect, createServer as createTcp } from "node:net";
@@ -118,6 +118,49 @@ function foldAnswer(prompt) {
     }
     return `<output><history_segments>${segments}</history_segments><meta><unprocessed_from>${lines.at(-1)[1] + 1}</unprocessed_from></meta></output>`;
 }
+/** The prefixes a request marks for the provider's cache, in Bedrock's order: tools, system, messages. */
+function cachePrefixes(body) {
+    const prefixes = [];
+    let all = "";
+    const walk = (blocks) => {
+        for (const block of blocks ?? []) {
+            if (block?.cachePoint) prefixes.push(all);
+            else all += JSON.stringify(block);
+        }
+    };
+    walk(body.toolConfig?.tools);
+    walk(body.system);
+    for (const message of body.messages ?? []) {
+        all += message.role;
+        walk(message.content);
+    }
+    return { prefixes, all };
+}
+const cacheStore = new Map();
+/**
+ * What a provider with a prompt cache would state of `total` input tokens: the longest marked prefix it still
+ * holds is read, the rest up to the last mark is written, and what stands behind the last mark is plain input.
+ * `rule` is { lifetimeMs, minTokens }; a prefix under the minimum is not cached. `scope` keeps runs apart.
+ */
+function cacheSplit(body, total, rule, scope) {
+    const { prefixes, all } = cachePrefixes(body);
+    const scale = total / Math.max(1, Buffer.byteLength(all));
+    const tokens = (prefix) => Math.floor(Buffer.byteLength(prefix) * scale);
+    const key = (prefix) => `${scope}:${createHash("sha256").update(prefix).digest("hex")}`;
+    const min = rule.minTokens ?? 1024;
+    const now = Date.now();
+    let read = 0;
+    for (const prefix of prefixes) {
+        if (tokens(prefix) >= min && (cacheStore.get(key(prefix)) ?? 0) > now) read = tokens(prefix);
+    }
+    const last = prefixes.length > 0 ? tokens(prefixes.at(-1)) : 0;
+    const write = last >= min ? Math.max(0, last - read) : 0;
+    for (const prefix of prefixes) {
+        if (tokens(prefix) >= min) cacheStore.set(key(prefix), now + (rule.lifetimeMs ?? 300_000));
+    }
+    return { read, write, input: total - read - write };
+}
+
 function scriptedAnswer(purpose, body) {
     const messages = body.messages ?? [];
     const lastUser = blockText([...messages].reverse().find((m) => m.role === "user")?.content);
@@ -200,6 +243,8 @@ function handle(door, method, path, headers, body, sink) {
         path: path.slice(0, 160),
         userAgent: (headers["user-agent"] ?? "").slice(0, 80),
         requestBytes: body.length,
+        // How many cache points the request marks for the provider (Bedrock's `cachePoint` blocks).
+        cachePoints: body.toString("utf8").split('"cachePoint"').length - 1,
         bodySha256: createHash("sha256").update(body).digest("hex").slice(0, 16),
     };
     let parsed;
@@ -238,12 +283,26 @@ function handle(door, method, path, headers, body, sink) {
         log({ ...record, status, inputTokens: 0, outputTokens: 0, outcome: "scripted_failure", ms: Date.now() - started });
         return;
     }
+    // With METER_DUMP_DIR set, the first request of each door and purpose is kept whole, to read its shape.
+    const dumpKey = `${door}.${purpose}`;
+    if (process.env.METER_DUMP_DIR && !dumped.has(dumpKey)) {
+        dumped.add(dumpKey);
+        writeFileSync(`${process.env.METER_DUMP_DIR}/${dumpKey}.json`, body);
+    }
     const text = scriptedAnswer(purpose, parsed);
     const usage = {
         inputTokens: purpose === "harness_turn" && typeof ctl.harnessTurnInputTokens === "number" ? ctl.harnessTurnInputTokens : Math.ceil(body.length / 4),
         outputTokens: Math.ceil(Buffer.byteLength(text) / 4),
     };
-    usage.totalTokens = usage.inputTokens + usage.outputTokens;
+    // With a cache rule the answer states the split a provider with a prompt cache would state.
+    const split = ctl.cache ? cacheSplit(parsed, usage.inputTokens, ctl.cache, ctl.run ?? "") : null;
+    if (split) {
+        usage.inputTokens = split.input;
+        usage.cacheReadInputTokens = split.read;
+        usage.cacheWriteInputTokens = split.write;
+    }
+    usage.totalTokens = usage.inputTokens + (split ? split.read + split.write : 0) + usage.outputTokens;
+    const cached = split ? { cacheRead: split.read, cacheWrite: split.write } : {};
     const statesUsage = !(ctl.omitUsage ?? []).includes(purpose);
     // A hold is a number of milliseconds, or { ms, times } where the first calls alone of the purpose are held.
     const holdRule = ctl.hold?.[purpose];
@@ -275,7 +334,7 @@ function handle(door, method, path, headers, body, sink) {
                         encodeEvent("metadata", { usage, metrics: { latencyMs: stallMs } }),
                     ]),
                 );
-            log({ ...record, status: 200, inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, statesUsage: !gone, stalledMs: stallMs, outcome, ms: Date.now() - started });
+            log({ ...record, status: 200, inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, ...cached, statesUsage: !gone, stalledMs: stallMs, outcome, ms: Date.now() - started });
         }, stallMs);
         return;
     }
@@ -285,7 +344,7 @@ function handle(door, method, path, headers, body, sink) {
     });
     const finish = () => {
         if (closedEarly) {
-            log({ ...record, status: 200, inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, statesUsage, heldMs: holdMs, outcome: "caller_gone_before_answer", ms: Date.now() - started });
+            log({ ...record, status: 200, inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, ...cached, statesUsage, heldMs: holdMs, outcome: "caller_gone_before_answer", ms: Date.now() - started });
             return;
         }
         if (route[2] === "converse-stream") {
@@ -312,11 +371,12 @@ function handle(door, method, path, headers, body, sink) {
                 ),
             );
         }
-        log({ ...record, status: 200, inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, statesUsage, heldMs: holdMs, outcome: "answered", ms: Date.now() - started });
+        log({ ...record, status: 200, inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, ...cached, statesUsage, heldMs: holdMs, outcome: "answered", ms: Date.now() - started });
     };
     if (holdMs > 0) setTimeout(finish, holdMs);
     else finish();
 }
+const dumped = new Set();
 const served = {};
 const failed = {};
 const held = {};

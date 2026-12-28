@@ -70,7 +70,7 @@ for (let turn = 1; turn <= 30; turn += 1) {
     else SCRIPT.push({ text: `behind the fold, turn ${turn}: go on.`, stated: 500 });
 }
 /** What the scripted model is to do beside its script in this run: a failure, a stall, an answer without usage. */
-const controlExtra = JSON.parse(arg("control-extra", "{}")) as Record<string, unknown>;
+const controlExtra = { run: out.split("/").at(-1), ...(JSON.parse(arg("control-extra", "{}")) as Record<string, unknown>) };
 /** `--stated bytes`: the scripted model states a quarter of the request's bytes for every call, the harness's own included. */
 const statedByBytes = arg("stated", "script") === "bytes";
 const contextLimit = Number(arg("context-limit", "30000"));
