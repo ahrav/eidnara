@@ -2464,8 +2464,8 @@ async fn two_corrections_of_one_commit_come_in_the_order_of_their_keys() {
 /// page leaves out. One whose last two rows are equal is asked again whole, and the row of the lesser key, which it left
 /// out, is returned; so is one of whose rows one is no result, since a row that it left out can then be equal to row
 /// `limit`. One whose last two rows differ, or that left none out, is not asked again, nor is one whose equal rows
-/// stand behind `limit` rows of that page and those before it: no row that it left out can then reach the cut. A gateway that looks up the equal
-/// rows it holds and leaves the daemon's cut as it stands answers another key, with `complete`.
+/// stand behind `limit` rows of that page and those before it: no row that it left out can then reach the cut. A gateway
+/// that looks up the equal rows it holds and leaves the daemon's cut as it stands answers another key, with `complete`.
 #[tokio::test]
 async fn a_tie_at_a_ranked_pages_edge_is_asked_again_whole() {
     let (fixture, handle) = bound_at_version_2(usize::MAX).await;
@@ -2516,29 +2516,28 @@ async fn a_tie_at_a_ranked_pages_edge_is_asked_again_whole() {
         fixture.calls();
     }
     // A second page that leaves out the last of its equal rows, whose key is the least.
-    let one = |seq, id| at(seq, id);
     let both = |seq, id| memory(seq, id, "alpha beta");
     for (case, limit, first, second, again, returned) in [
         (
             "behind",
             1,
-            vec![one(10, "m-10")],
-            vec![one(9, "self-b"), one(9, "self-c")],
+            vec![at(10, "m-10")],
+            vec![at(9, "self-b"), at(9, "self-c")],
             false,
             &["m-10"][..],
         ),
         (
             "equal",
             1,
-            vec![one(9, "max-key")],
-            vec![one(9, "self-b"), one(9, "self-c")],
+            vec![at(9, "max-key")],
+            vec![at(9, "self-b"), at(9, "self-c")],
             true,
             &["short-key"],
         ),
         (
             "ahead",
             1,
-            vec![one(10, "m-10")],
+            vec![at(10, "m-10")],
             vec![both(9, "self-b"), both(9, "self-c")],
             true,
             &["short-key"],
@@ -2546,31 +2545,31 @@ async fn a_tie_at_a_ranked_pages_edge_is_asked_again_whole() {
         (
             "one row held",
             2,
-            vec![one(10, "m-10")],
-            vec![one(9, "self-b"), one(9, "self-c"), one(9, "self-d")],
+            vec![at(10, "m-10")],
+            vec![at(9, "self-b"), at(9, "self-c"), at(9, "self-d")],
             true,
             &["m-10", "short-key"],
         ),
         (
             "one held ahead, one behind",
             2,
-            vec![both(11, "m-11"), one(10, "m-10")],
+            vec![both(11, "m-11"), at(10, "m-10")],
             vec![both(9, "self-b"), both(9, "self-c"), both(9, "self-d")],
             true,
             &["m-11", "short-key"],
         ),
         (
-            "one held ahead, one of the page",
+            "two held ahead, one of the page",
             2,
-            vec![both(11, "m-11"), one(10, "m-10")],
-            vec![both(9, "n-9"), one(8, "self-b"), one(8, "self-c")],
+            vec![both(11, "m-11"), at(10, "m-10")],
+            vec![both(9, "n-9"), at(8, "self-b"), at(8, "self-c")],
             false,
             &["m-11", "n-9"],
         ),
         (
-            "two ahead, one of the page",
+            "one held ahead, one of the page",
             2,
-            vec![both(11, "m-11"), one(10, "m-10")],
+            vec![both(11, "m-11"), at(10, "m-10")],
             vec![both(9, "n-9"), both(8, "self-b"), both(8, "self-c")],
             false,
             &["m-11", "n-9"],
