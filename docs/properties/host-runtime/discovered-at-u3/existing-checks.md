@@ -277,8 +277,8 @@ The two tests meet only through the committed `manifest.json`, which selects
 its output by name and lists one external initializer with an ASCII name, so
 CI exercises the generator's independence for that manifest shape. Both tests
 run whenever CI runs the Rust test jobs in `.github/workflows/ci.yml`: the
-workspace nextest jobs (`test-shards` and `eval-campaign`) and `stable` on
-every push run of `main`, merge-group, scheduled, or dispatched run, and the
+workspace nextest jobs (`test-shards` and `eval-campaign`), and `stable` with
+`stable-tests`, on every push run of `main`, merge-group, scheduled, or dispatched run, and the
 nextest jobs alone on a pull request whose changed paths match the `test`
 filter, which every path under `crates/**` does. The bit-flip
 test's seven names are now at

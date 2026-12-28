@@ -863,22 +863,93 @@ jobs:
 
       - name: Tests
         # A pull request runs these tests on the pinned compiler alone, in
-        # `test-shards` and `eval-campaign`. Every other event runs them here as
-        # well, while the two compilers differ. This step alone finds a test that
-        # fails under the second compiler, and tests that disturb each other in
-        # one process: nextest gives each test a process of its own.
+        # `test-shards` and `eval-campaign`. Every other event runs them here and
+        # in `stable-tests` as well, while the two compilers differ. These two
+        # jobs alone find a test that fails under the second compiler, and tests
+        # that disturb each other in one process: nextest gives each test a
+        # process of its own. `scripts/ci-test-split.test.ts` holds that each test
+        # binary runs in exactly one of the two jobs' three shares.
         if: >-
           steps.toolchains.outputs.same != 'true' &&
           github.event_name != 'pull_request'
         run: >
-          cargo +stable test --workspace --all-targets --all-features
-          --locked
+          cargo +stable test --workspace --all-features --locked
+          --lib --bins --examples --benches --test '[a-e]*'
 
       - name: Fuzz workspace (excluded from the root workspace)
         if: steps.toolchains.outputs.same != 'true'
         run: >
           cargo +stable check --locked --bins
           --manifest-path crates/shm-transport/fuzz/Cargo.toml
+
+  # The other two shares of the tests that `stable` begins. In one job they took
+  # 45 to 62 minutes, and a landing waits for the slowest job of its run.
+  stable-tests:
+    name: test (stable, shard ${{ matrix.shard }}/3)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    needs: changes
+    if: >-
+      ${{ !cancelled() && github.event_name != 'pull_request' &&
+      (needs.changes.result != 'success' ||
+      needs.changes.outputs.rust == 'true') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # The letters are those of `test-shards` and `eval-campaign`.
+        include:
+          - shard: 2
+            targets: --test '[!a-el-r]*'
+          - shard: 3
+            targets: --test '[l-r]*'
+    env:
+      EIDNARA_DIRECT_HOST_FIXTURE_BIN: "${{ github.workspace }}\
+        /target/debug/examples/direct_host_fixture"
+    steps:
+      # actions/checkout v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Rust toolchains
+        id: toolchains
+        # As in `stable`: one compiler gives nothing new to check.
+        run: |
+          set -euo pipefail
+          rustup toolchain install 1.98 --profile minimal
+          rustup toolchain install stable --profile minimal
+          pinned=$(rustc +1.98 --version)
+          stable=$(rustc +stable --version)
+          echo "pinned: $pinned"
+          echo "stable: $stable"
+          if [ "$pinned" = "$stable" ]; then
+            echo "same=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Swatinem/rust-cache v2.9.2
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6
+        if: steps.toolchains.outputs.same != 'true'
+        env:
+          RUSTUP_TOOLCHAIN: stable
+        with:
+          # The entry that `stable` saves, so the workspaces are the same.
+          shared-key: stable
+          save-if: false
+          workspaces: |
+            . -> target
+            crates/shm-transport/fuzz -> target
+
+      - name: Fixture daemon
+        if: steps.toolchains.outputs.same != 'true'
+        run: >
+          cargo +stable build --workspace --all-features --locked
+          --example direct_host_fixture
+
+      - name: Tests
+        if: steps.toolchains.outputs.same != 'true'
+        run: >
+          cargo +stable test --workspace --all-features --locked
+          ${{ matrix.targets }}
 
   miri:
     name: unsafe boundary under Miri
@@ -1314,6 +1385,7 @@ jobs:
       - test-shards
       - eval-campaign
       - stable
+      - stable-tests
       - miri
       - valgrind
       - two-process
