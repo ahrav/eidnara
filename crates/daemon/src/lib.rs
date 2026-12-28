@@ -6618,7 +6618,8 @@ impl HandlerCore {
     }
 
     /// The canonical memory read for one pass, trimmed to the configured memory
-    /// budget; `None` when memory is disabled, so a disabled deployment never
+    /// budget, and where the pass states a window to the share of it that
+    /// [`config::memory_budget_for_window`] leaves the block; `None` when memory is disabled, so a disabled deployment never
     /// touches the kernel store for it. It serves the canonical rows at the tip
     /// at any consumer lag; lag marks come from a fresh kernel health block,
     /// and a read without one keeps the report's prior verdict.
@@ -6627,13 +6628,14 @@ impl HandlerCore {
         binding: &SessionBinding,
         cfg: &DaemonConfig,
         session_id: &str,
+        stated_history_budget: Option<f64>,
     ) -> Option<canonical_memory::CanonicalMemoryRead> {
         cfg.memory_enabled.then(|| {
             canonical_memory::read_project_memory_with(
                 &self.kernel,
                 &binding.reader(),
                 session_id,
-                cfg.memory_budget_tokens,
+                config::memory_budget_for_window(cfg.memory_budget_tokens, stated_history_budget),
                 canonical_memory::session_row_handle(cfg.memory_numbered_block, &binding.harness),
             )
         })
@@ -11128,10 +11130,24 @@ impl HandlerCore {
         // every attempt the transform makes, composes from the same pinned
         // snapshot. With `memory_auto_inject` false, or on a route that names a
         // principal, a history_summarizer firing reads its own snapshot for its prompt.
+        // A pass states a window by its geometry; the history budget beside it is the harness's
+        // share of that window, and without a geometry it is a share of an assumed one.
+        let stated_history_budget = parsed
+            .geometry
+            .as_ref()
+            .filter(|geometry| geometry.usable_soft >= scheduler::MIN_PLAUSIBLE_CONTEXT_LIMIT)
+            .and(parsed.history_budget_tokens);
         let project_memory = binding
             .config
             .memory_auto_inject
-            .then(|| self.project_memory_read(&binding, &binding.config, &parsed.session_id))
+            .then(|| {
+                self.project_memory_read(
+                    &binding,
+                    &binding.config,
+                    &parsed.session_id,
+                    stated_history_budget,
+                )
+            })
             .flatten();
         let env = PassEnv {
             store,

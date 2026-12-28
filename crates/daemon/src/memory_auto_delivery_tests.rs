@@ -294,6 +294,19 @@ async fn serve(handler: &Handler, channel: u16, session: &str) -> Value {
 }
 
 async fn serve_as(handler: &Handler, channel: u16, session: &str, is_subagent: bool) -> Value {
+    serve_with(handler, channel, session, |request| {
+        request["is_subagent"] = json!(is_subagent)
+    })
+    .await
+}
+
+/// `serve` with `fill` applied to the request before it is sent.
+async fn serve_with(
+    handler: &Handler,
+    channel: u16,
+    session: &str,
+    fill: impl FnOnce(&mut Value),
+) -> Value {
     let messages = vec![
         ck("00000001", 1, "Please tidy the README headings."),
         wire_with_role(
@@ -305,7 +318,8 @@ async fn serve_as(handler: &Handler, channel: u16, session: &str, is_subagent: b
     ];
     let mut request = request_with_usage(messages, 1_000, 200_000);
     request["session_id"] = json!(session);
-    request["is_subagent"] = json!(is_subagent);
+    request["is_subagent"] = json!(false);
+    fill(&mut request);
     call_transform_request_on_channel(handler, channel, request).await
 }
 
@@ -3154,6 +3168,40 @@ async fn hundreds_of_statements_across_projects_are_all_approved_and_delivered_w
         assert!(
             !block.contains(&oldest),
             "the budget keeps the newest statements: {block}"
+        );
+
+        // A window of 16,000 tokens leaves 12,000 usable behind an output reserve of 4,000. A
+        // session may fill 65 percent of that before a fold, and the summaries 15 percent of
+        // the 7,800: the 1,170 tokens the harness states. The block takes no more of such a
+        // window. A build that holds the configured budget whatever the window serves 4,000.
+        const WINDOW_HISTORY_BUDGET: f64 = 1_170.0;
+        let (narrow, session) = (70 + index as u16, format!("{subject}-narrow"));
+        bind(&handler, narrow, root, &session, config.clone());
+        let in_window = serve_with(&handler, narrow, &session, |request| {
+            request["geometry"] =
+                json!({"usable_soft": 12_000, "usable_hard": 12_000, "derivation": "d"});
+            request["history_budget_tokens"] = json!(WINDOW_HISTORY_BUDGET);
+        })
+        .await;
+        let block = delivered_block(&in_window).expect("a small window still carries a block");
+        assert!(
+            block_tokens(&block) <= WINDOW_HISTORY_BUDGET,
+            "{subject}: {block}"
+        );
+        assert!(block.contains(&newest), "{block}");
+
+        // With no window stated the same figure is a share of an assumed window and bounds
+        // nothing. A build that reads the history budget alone serves 1,170 here too.
+        let (unstated, session) = (80 + index as u16, format!("{subject}-unstated"));
+        bind(&handler, unstated, root, &session, config.clone());
+        let no_window = serve_with(&handler, unstated, &session, |request| {
+            request["history_budget_tokens"] = json!(WINDOW_HISTORY_BUDGET);
+        })
+        .await;
+        let block = delivered_block(&no_window).expect("the block of the configured budget");
+        assert!(
+            block_tokens(&block) > WINDOW_HISTORY_BUDGET,
+            "{subject}: {block}"
         );
     }
 }

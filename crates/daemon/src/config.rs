@@ -3317,6 +3317,18 @@ fn number_at(value: &Value, pointer: &str) -> Option<f64> {
 const MIN_MEMORY_BUDGET_TOKENS: f64 = 500.0;
 const MAX_MEMORY_BUDGET_TOKENS: f64 = 20_000.0;
 
+/// The budget of the `<project-memory>` block for one pass. Where the pass states a window,
+/// `stated_history_budget` is the history budget the harness resolved from it, the share of that
+/// window that the summaries may take: the block takes at most as much, and at least
+/// [`MIN_MEMORY_BUDGET_TOKENS`], the smallest budget a tier may set, unless `configured` is below
+/// that. A pass that states no window keeps `configured`.
+pub(crate) fn memory_budget_for_window(configured: f64, stated_history_budget: Option<f64>) -> f64 {
+    match stated_history_budget {
+        Some(share) if share.is_finite() => configured.min(share.max(MIN_MEMORY_BUDGET_TOKENS)),
+        _ => configured,
+    }
+}
+
 /// Stores `budget` in `cfg.memory_budget_tokens` when it lies in the inclusive range. Otherwise leaves
 /// `cfg.memory_budget_tokens` at its incoming value and adds a range warning naming `pointer`.
 fn apply_memory_budget(
@@ -3868,6 +3880,28 @@ mod tests {
         assert_eq!(leaf["minimum"].as_f64(), Some(MIN_MEMORY_BUDGET_TOKENS));
         assert_eq!(leaf["maximum"].as_f64(), Some(MAX_MEMORY_BUDGET_TOKENS));
         assert_eq!(leaf["default"].as_f64(), Some(DEFAULT_MEMORY_BUDGET_TOKENS));
+    }
+
+    /// The block's budget beside a stated window, by the figures a harness states: 1,170 for
+    /// the summaries of a window of 16,000 tokens and 19,500 for those of 200,000. The floor
+    /// is the smallest budget a tier may set, and it lifts no configured budget below it.
+    #[test]
+    fn the_memory_budget_follows_a_stated_window_down_to_the_smallest_tier_budget() {
+        for (configured, stated, budget) in [
+            (4_000.0, Some(1_170.0), 1_170.0),
+            (4_000.0, Some(19_500.0), 4_000.0),
+            (20_000.0, Some(19_500.0), 19_500.0),
+            (4_000.0, Some(120.0), 500.0),
+            (300.0, Some(120.0), 300.0),
+            (4_000.0, Some(f64::NAN), 4_000.0),
+            (4_000.0, None, 4_000.0),
+        ] {
+            assert_eq!(
+                memory_budget_for_window(configured, stated),
+                budget,
+                "{configured} beside {stated:?}"
+            );
+        }
     }
 
     /// `memory.injection_budget_tokens` sets the block budget. `memory.budget_tokens` is not a
