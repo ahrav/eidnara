@@ -5294,7 +5294,7 @@ fn is_indented_code(line: &str) -> bool {
 
 /// How many columns of white space a line begins with, a tab reaching to the
 /// next multiple of four.
-fn indentation(line: &str) -> usize {
+pub(super) fn indentation(line: &str) -> usize {
     line.chars()
         .take_while(|ch| matches!(ch, ' ' | '\t'))
         .fold(0, |columns, ch| match ch {
@@ -5304,7 +5304,7 @@ fn indentation(line: &str) -> usize {
 }
 
 /// The run of backticks or tildes, three or more long, that opens a code fence.
-fn fence_opener(line: &str) -> Option<&str> {
+pub(super) fn fence_opener(line: &str) -> Option<&str> {
     let marker = line.chars().next().filter(|ch| matches!(ch, '`' | '~'))?;
     let run = &line[..line.find(|ch| ch != marker).unwrap_or(line.len())];
     (run.len() >= 3).then_some(run)
@@ -5373,7 +5373,7 @@ fn is_tag_element(line: &str) -> bool {
 /// nothing or whitespace and text up to its last `>`, which hold no other
 /// `<` or `>`, also inside quotes, and end in no `/`. Returns its name and
 /// whether it closes.
-fn tag_name(line: &str) -> Option<(&str, bool)> {
+pub(super) fn tag_name(line: &str) -> Option<(&str, bool)> {
     let inner = line.trim().strip_prefix('<')?.strip_suffix('>')?;
     let (inner, closing) = match inner.strip_prefix('/') {
         Some(rest) => (rest, true),

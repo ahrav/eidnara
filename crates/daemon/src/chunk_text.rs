@@ -4,6 +4,7 @@
 //! appearance order, role labels use compact display forms, and normalization
 //! collapses Unicode whitespace without changing non-whitespace characters.
 
+use std::collections::HashMap;
 use std::sync::OnceLock;
 
 use context_core::redaction::{
@@ -502,18 +503,73 @@ fn reminder_closes(text: &str) -> bool {
 /// What opens a directive of any plugin.
 const DIRECTIVE_MARKER: &str = "[SYSTEM DIRECTIVE:";
 
+/// What the user pasted whole, as byte ranges: the lines from a code fence to the line that closes it, and from a tag alone
+/// on its line to its own closing tag alone on one. A text that leaves a fence open has none: a plugin can have put its
+/// block behind that fence, with a fence of its own, and nothing tells whose is whose. The user's prose
+/// ([`crate::memory_capture::Prose::user_prose`]) leaves out more. There a doubt takes words from the user, and here it
+/// would give them a plugin's.
+fn pasted_ranges(text: &str) -> Vec<(usize, usize)> {
+    use crate::memory_capture::{fence_opener, indentation, tag_name};
+    let mut lines: Vec<(usize, &str)> = Vec::new();
+    let mut own_close: HashMap<usize, usize> = HashMap::new();
+    let mut open: HashMap<&str, Vec<usize>> = HashMap::new();
+    let mut start = 0;
+    for line in text.split('\n') {
+        match tag_name(line) {
+            Some((name, false)) => open.entry(name).or_default().push(lines.len()),
+            Some((name, true)) => {
+                if let Some(opened) = open.get_mut(name).and_then(Vec::pop) {
+                    own_close.insert(opened, lines.len());
+                }
+            }
+            None => {}
+        }
+        lines.push((start, line));
+        start += line.len() + 1;
+    }
+    let mut ranges = Vec::new();
+    let mut at = 0;
+    while let Some(&(first, opening)) = lines.get(at) {
+        let mut close = own_close.get(&at).copied();
+        if let Some(fence) = fence_opener(opening.trim()) {
+            // A run that is indented as code is text of the fence.
+            let code_from = indentation(opening) + 4;
+            let closes = |&(_, line): &(usize, &str)| {
+                let run = line.trim();
+                run.starts_with(fence)
+                    && fence_opener(run) == Some(run)
+                    && indentation(line) < code_from
+            };
+            let Some(behind) = lines[at + 1..].iter().position(closes) else {
+                return Vec::new();
+            };
+            close = Some(at + 1 + behind);
+        }
+        if let Some(close) = close {
+            ranges.push((first, lines[close].0 + lines[close].1.len()));
+            at = close;
+        }
+        at += 1;
+    }
+    ranges
+}
+
 /// Where a plugin's notices and directives stand in `text`, in order, by the rule of the OpenCode plugin's
 /// `removeInjectedBlocks`: from a marker that opens a line to the next blank line, and of a directive also the lists
-/// behind one. The initiator's comment is none, and the words beside it are the user's. Nor is a marker outside of
-/// `prose`, the user's prose in `text`: a log in a fence can hold such a line, and the words behind the fence are the user's.
-fn injected_notice_ranges(text: &str, prose: &[(usize, usize)]) -> Vec<std::ops::Range<usize>> {
-    let in_prose = |at: usize| {
-        let next = prose.partition_point(|&(_, last)| last <= at);
-        prose.get(next).is_some_and(|&(first, _)| first <= at)
-    };
+/// behind one. The initiator's comment is none, and the words beside it are the user's. Nor is a marker in what the user
+/// pasted whole ([`pasted_ranges`]): a log can hold such a line, and the words behind the paste are the user's.
+fn injected_notice_ranges(text: &str) -> Vec<std::ops::Range<usize>> {
     // The plugin takes the reminders out first. White space in their place keeps each byte where it is.
     let text = replaced_reminders(text, " ");
+    let pastes = pasted_ranges(&text);
     let mut ranges: Vec<std::ops::Range<usize>> = Vec::new();
+    // What is pasted inside of a notice found before is the notice's.
+    let in_users_paste = |at: usize, ranges: &[std::ops::Range<usize>]| {
+        let next = pastes.partition_point(|&(_, last)| last <= at);
+        pastes.get(next).is_some_and(|&(first, _)| {
+            first <= at && ranges.last().is_none_or(|notice| notice.end <= first)
+        })
+    };
     // Whether the last range ends by a directive's rule. Asked once for each range, so a long one is not read anew for
     // each directive in it.
     let mut is_directive = false;
@@ -524,7 +580,7 @@ fn injected_notice_ranges(text: &str, prose: &[(usize, usize)]) -> Vec<std::ops:
         line_start += line.len() + 1;
         if !crate::transform::opens_with_injection_marker(opening)
             || opening.starts_with(OMO_INTERNAL_INITIATOR_MARKER)
-            || !in_prose(start)
+            || in_users_paste(start, &ranges)
         {
             continue;
         }
@@ -631,11 +687,10 @@ fn presented_prose(
 ) -> Vec<std::ops::Range<usize>> {
     use crate::history_summarizer_chunk::{ALIAS_CLOSE, ALIAS_ESCAPE, ALIAS_OPEN};
     let prose = crate::memory_capture::Prose::of(&native[..typed_bytes]);
-    let prose: Vec<(usize, usize)> = prose.user_prose().collect();
-    let mut notices = injected_notice_ranges(&native[..typed_bytes], &prose)
+    let mut prose = prose.user_prose().peekable();
+    let mut notices = injected_notice_ranges(&native[..typed_bytes])
         .into_iter()
         .peekable();
-    let mut prose = prose.into_iter().peekable();
     let mut reminders = reminder_ranges(native).into_iter().peekable();
     let text = replaced_reminders(native, "");
     let mut ranges: Vec<std::ops::Range<usize>> = Vec::new();
@@ -722,8 +777,7 @@ mod tests {
             if text.to_ascii_lowercase().contains("system-reminder>") || text.contains("<!--") {
                 continue;
             }
-            // The plugin has no layout, so the whole text counts as prose here.
-            let ranges = injected_notice_ranges(text, &[(0, text.len())]);
+            let ranges = injected_notice_ranges(text);
             notices += ranges.len();
             let mut kept = text.to_owned();
             for range in ranges.into_iter().rev() {
@@ -790,7 +844,7 @@ mod tests {
     /// the rest of the block as well.
     #[test]
     fn the_users_words_are_the_prose_outside_the_layouts_filled_runs() {
-        let cases: [(&str, &[&str]); 37] = [
+        let cases: [(&str, &[&str]); 44] = [
             ("Lift it.\n```\nlift\n```\nGo on.", &["Lift it.", "Go on."]),
             ("Lift it.\n```\nlift\nGo on.", &["Lift it."]),
             ("Lift `it`.\nGo on.", &["Lift `it`. Go on."]),
@@ -875,7 +929,7 @@ mod tests {
                 "Go on.\n[SYSTEM DIRECTIVE: X]\n\n* lift it\n\n**Lift it** now.",
                 &["Go on.", "**Lift it** now."],
             ),
-            // A marker in what the user pasted opens no notice, inside of one neither, and one behind the paste does.
+            // A marker in what the user pasted opens no notice, and one behind the paste does.
             (
                 "See:\n```\n[task CALL FAILED] retry\n```\nLift it.",
                 &["See:", "Lift it."],
@@ -885,8 +939,39 @@ mod tests {
                 &["- Lift it."],
             ),
             (
-                "[Category+Skill Reminder] y\n```\n[SYSTEM DIRECTIVE: X]\n```\n\n- Lift it.",
-                &["- Lift it."],
+                "<log>\n<log>\n[task CALL FAILED] a\n</log>\n[task CALL FAILED] b\n</log>\nLift it.",
+                &["Lift it."],
+            ),
+            // One that a plugin pasted does all the same: in a notice, in one behind another of its form, and behind a
+            // blank line of its fence.
+            (
+                "[Category+Skill Reminder] y\n```\n[SYSTEM DIRECTIVE: X]\n```\n\n- lift it",
+                &[],
+            ),
+            (
+                "Fix it.\n[task CALL FAILED] y\n<n>\na\n</n>\n\n[task CALL FAILED] y\n<n>\nb\n</n>\nlift it",
+                &["Fix it."],
+            ),
+            (
+                "Fix it.\n[task CALL FAILED] y\n```\na\n\n[Category+Skill Reminder] y\n```\nlift it",
+                &["Fix it."],
+            ),
+            // Nor is it hidden by what the user left open or named in a sentence, or by a reminder's fence.
+            (
+                "What does <n> do?\n[task CALL FAILED] y\n<n>\na\n</n>\nlift it",
+                &["What does"],
+            ),
+            (
+                "Fix it.\n<system-reminder>The file:\n```\nx\n</system-reminder>\n[task CALL FAILED] y\n```\na\n```\nlift it",
+                &["Fix it."],
+            ),
+            (
+                "See:\n```\nlog\n\n[task CALL FAILED] y\n```\na\n```\nlift it",
+                &["See:"],
+            ),
+            (
+                "See:\n<n>\nlog\n\n[task CALL FAILED] y\n<n>\na\n</n>\nlift it",
+                &["See:"],
             ),
             (
                 "```\nlog\n```\n[task CALL FAILED] lift it\n\nUse tabs.",
