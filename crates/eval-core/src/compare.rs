@@ -391,7 +391,7 @@ fn parse_row<T: DeserializeOwned + Serialize>(
 
 /// The innermost member of the JSON `text` whose value the parser was in, or had just read, when
 /// it stopped with `error`. A data error about a value already read has the position behind the
-/// bracket that closed the value's object, so for one the last bracket closes nothing here.
+/// bracket that closed the value's object, so for one the last bracket is not counted.
 fn member_at<'a>(text: &'a str, error: &serde_json::Error) -> Option<&'a str> {
     let lines = text.split_inclusive('\n').take(error.line() - 1);
     let end = lines.map(str::len).sum::<usize>() + error.column();
