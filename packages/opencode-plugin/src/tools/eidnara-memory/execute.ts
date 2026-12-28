@@ -128,7 +128,7 @@ function boundedMemoryViewWithinBudget(
     return null;
 }
 
-/** Retains the leading rows whose serialized views fit `budgetBytes` and elides the rest. A first row that alone exceeds the budget is field-bounded and re-measured against the same budget, so the rendered response never exceeds it; the row is elided only when no field cap fits. */
+/** Retains the leading rows whose serialized views fit `budgetBytes` and elides the rest. A first row that alone exceeds the budget is field-bounded and re-measured against the same budget, so the serialized views never exceed it; the row is elided only when no field cap fits. */
 function packMemoryViews(
     rows: readonly ReadRow[],
     viewOf: (row: ReadRow) => Record<string, unknown>,
@@ -405,6 +405,7 @@ async function readMemoryRowsChunked(
     client: KernelClient,
     objectIds: readonly string[],
     signal?: AbortSignal,
+    asOf?: number,
 ): Promise<
     | { ok: true; rows: ReadRow[]; knownAsOf: number; truncated: boolean }
     | { ok: false; state: MemoryState }
@@ -414,6 +415,7 @@ async function readMemoryRowsChunked(
         surface: "explicit_search",
         gated: false,
         objectIds,
+        asOf,
         ...(signal ? { signal } : {}),
     });
     if (!read.ok) return read;
@@ -596,24 +598,18 @@ function renderReplayedOutcome(action: EidnaraMemoryAction, row: ReadRow): strin
     });
 }
 
-/** The served rows that stand for the asked `earlierIds` in a `get`, and the head that each of these ids leads to. A head that `served` holds is not read again. */
+/** `get` reads additional head rows at the first read's `knownAsOf` so both row reads use the same store snapshot. */
 async function readNewestVersions(
     client: KernelClient,
     earlierIds: readonly string[],
-    served: ReadonlySet<string>,
-    nowMs: number,
+    returned: ReadonlySet<string>,
+    asOf: number,
     signal?: AbortSignal,
-): Promise<{ rows: ReadRow[]; heads: [string, string][] }> {
+): Promise<{ heads: [string, string][]; rows: ReadRow[]; truncated: boolean }> {
     const heads = [...(await newestVersions(client, earlierIds, { signal }))];
-    const unread = new Set(heads.map(([, head]) => head).filter((head) => !served.has(head)));
-    const read = unread.size > 0 ? await readMemoryRows(client, signal, [...unread]) : undefined;
-    const rows = read?.ok
-        ? read.rows.filter(
-              (row) => unread.has(row.object.object_id) && isServedMemoryDecisionRow(row, nowMs),
-          )
-        : [];
-    const shown = new Set([...served, ...rows.map((row) => row.object.object_id)]);
-    return { rows, heads: heads.filter(([, head]) => shown.has(head)) };
+    const unread = heads.map(([, head]) => head).filter((head) => !returned.has(head));
+    const read = await readMemoryRowsChunked(client, [...new Set(unread)], signal, asOf);
+    return read.ok ? { ...read, heads } : { heads, rows: [], truncated: false };
 }
 
 export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Promise<string> {
@@ -670,11 +666,22 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             (row) => wanted.includes(row.object.object_id) && isServedMemoryDecisionRow(row, nowMs),
         );
         const foundIds = new Set(found.map((row) => row.object.object_id));
-        const unreturned = wanted.filter((id) => !returnedIds.has(id));
-        const newest = await readNewestVersions(client, unreturned, foundIds, nowMs, signal);
-        found.push(...newest.rows);
-        const answered = new Set([...foundIds, ...newest.heads.map(([id]) => id)]);
-        const notes = newest.heads.map(([id, head]) => earlierVersionText(id, head));
+        const unread = wanted.filter((id) => !returnedIds.has(id));
+        const newest = await readNewestVersions(
+            client,
+            unread,
+            returnedIds,
+            read.knownAsOf,
+            signal,
+        );
+        read.truncated ||= newest.truncated;
+        const served = newest.rows.filter((row) => isServedMemoryDecisionRow(row, Date.now()));
+        for (const row of newest.rows) returnedIds.add(row.object.object_id);
+        for (const row of served) foundIds.add(row.object.object_id);
+        found.push(...served);
+        const heads = newest.heads.filter(([, head]) => foundIds.has(head));
+        const answered = new Set([...foundIds, ...heads.map(([id]) => id)]);
+        const notes = heads.map(([id, head]) => earlierVersionText(id, head));
         const budgetBytes =
             EIDNARA_MEMORY_RESPONSE_BUDGET_BYTES -
             (notes.length > 0 ? serializedBytes({ notes }) : 0);

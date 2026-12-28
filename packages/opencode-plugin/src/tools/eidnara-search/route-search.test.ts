@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, setSystemTime } from "bun:test";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { resolveProjectRootDirectory } from "../../features/context/project-identity";
@@ -1572,6 +1572,36 @@ describe("eidnara_search through the fused route", () => {
                 expect(found.delivered.map(({ objectId }) => objectId)).toEqual([newest]);
                 // The sentence writes the id as the mark command takes it.
                 expect(found.text).toContain(`version of --id=${encodeURIComponent(newest)};`);
+            }
+        });
+
+        it("leaves out a warning that expires while its row is read", async () => {
+            try {
+                for (const ranked of [true, false]) {
+                    setSystemTime(new Date("2026-03-01T12:00:00Z"));
+                    const expiresAt = Date.now() + 1_000;
+                    const { kernel, run } = revised();
+                    kernel.seedDecision({
+                        object_id: id(1),
+                        decision_kind: "REJECTED_APPROACH",
+                        summary: renderAntiMemoryContent({
+                            trigger: "a rename",
+                            rejectedStrategy: "Keep both names",
+                            rejectionReason: "it confuses",
+                            expiresAt,
+                        }),
+                    });
+                    if (ranked) kernel.routeReply = ranksLive(kernel);
+                    expect((await run({ query: id(1) })).text).toContain("Keep both names");
+                    const reply = kernel.reply.bind(kernel);
+                    kernel.reply = (call) => {
+                        if (call.method === "kernel.read") setSystemTime(expiresAt);
+                        return reply(call);
+                    };
+                    expect((await run({ query: id(1) })).text).not.toContain("Keep both names");
+                }
+            } finally {
+                setSystemTime();
             }
         });
 

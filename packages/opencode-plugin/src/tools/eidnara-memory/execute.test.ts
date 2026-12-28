@@ -538,14 +538,112 @@ describe("executeEidnaraMemory get of an earlier version", () => {
     const id = (digit: string) => `mem_${digit.repeat(32)}`;
     const note = (earlier: string, newest: string) =>
         `${id(earlier)} is an earlier version of ${id(newest)}; this answer is for the newest.`;
+    const seed = (digit: string) => ({
+        object_id: id(digit),
+        decision_kind: "ARCHITECTURE",
+        summary: `Version ${digit}.`,
+    });
+    const get = async (client: KernelClient, ...digits: string[]) =>
+        JSON.parse(await run(client, "get", { objectIds: digits.map(id) }, "call-get-newest"));
+    const idsOf = (reply: { memories: { objectId: string }[] }) =>
+        reply.memories.map((memory) => memory.objectId);
+    const beforeEachLookup = (kernel: FakeKernel, act: () => void) => {
+        const reply = kernel.reply.bind(kernel);
+        kernel.reply = (call) => {
+            if (call.method === "kernel.chain") act();
+            return reply(call);
+        };
+    };
+
+    test("newest versions that one page cannot hold are read page by page", async () => {
+        const { kernel, client } = harness();
+        for (const [first, newest] of [
+            ["1", "2"],
+            ["4", "5"],
+        ] as const) {
+            kernel.seedDecision(seed(first));
+            kernel.seedCorrection(id(first), seed(newest));
+        }
+        kernel.filteredReadRowCap = 1;
+        const reply = await get(client, "1", "4");
+        expect(idsOf(reply).sort()).toEqual([id("2"), id("5")]);
+        expect(reply.notes).toEqual([note("1", "2"), note("4", "5")]);
+        expect(reply.missingObjectIds).toEqual([]);
+    });
+
+    test("a newest version that a cut first read left out is not called unresolved once it is read", async () => {
+        const { kernel, client } = harness();
+        kernel.seedDecision(seed("1"));
+        kernel.seedCorrection(id("1"), seed("2"));
+        kernel.seedDecision(seed("3"));
+        kernel.filteredReadRowCap = 1;
+        const reply = await get(client, "1", "2", "3", "9");
+        expect(idsOf(reply)).toEqual([id("3"), id("2")]);
+        expect(reply.missingObjectIds).toEqual([]);
+        expect(reply.unresolvedObjectIds).toEqual([id("9")]);
+    });
+
+    test("a newest version that no page serves is unresolved", async () => {
+        const { kernel, client } = harness();
+        kernel.seedDecision(seed("1"));
+        kernel.seedCorrection(id("1"), seed("2"));
+        kernel.filteredReadRowCap = 0;
+        const reply = await get(client, "1");
+        expect(reply.missingObjectIds).toEqual([]);
+        expect(reply.unresolvedObjectIds).toEqual([id("1")]);
+    });
+
+    test("an expired newest version that the second read returns is missing behind a cut first read", async () => {
+        const { kernel, client } = harness();
+        kernel.seedDecision(seed("1"));
+        kernel.seedCorrection(id("1"), {
+            object_id: id("2"),
+            decision_kind: "REJECTED_APPROACH",
+            summary: renderAntiMemoryContent({ ...ANTI_MEMORY, expiresAt: 1_000 }),
+        });
+        kernel.seedDecision(seed("3"));
+        kernel.filteredReadRowCap = 1;
+        const reply = await get(client, "1", "2", "3");
+        expect(idsOf(reply)).toEqual([id("3")]);
+        expect(reply.missingObjectIds).toEqual([id("2")]);
+        expect(reply.unresolvedObjectIds).toEqual([id("1")]);
+    });
+
+    test("a correction that lands behind the first read is left to the next get", async () => {
+        const { kernel, client } = harness();
+        kernel.seedDecision(seed("1"));
+        kernel.seedCorrection(id("1"), seed("2"));
+        beforeEachLookup(kernel, () => kernel.seedCorrection(id("2"), seed("3")));
+        const reply = await get(client, "1", "2");
+        expect(idsOf(reply)).toEqual([id("2")]);
+        expect(reply.memories[0].knownAsOf).toBe(reply.knownAsOf);
+        expect(reply.notes).toBeUndefined();
+        expect(reply.missingObjectIds).toEqual([id("1")]);
+    });
+
+    test("a newest version that expires behind the first read is missing", async () => {
+        const { kernel, client } = harness();
+        try {
+            setSystemTime(new Date("2026-03-01T12:00:00Z"));
+            const expiresAt = Date.now() + 1_000;
+            kernel.seedDecision(seed("1"));
+            kernel.seedCorrection(id("1"), {
+                object_id: id("2"),
+                decision_kind: "REJECTED_APPROACH",
+                summary: renderAntiMemoryContent({ ...ANTI_MEMORY, expiresAt }),
+            });
+            expect((await get(client, "1")).notes).toEqual([note("1", "2")]);
+            beforeEachLookup(kernel, () => setSystemTime(expiresAt));
+            const reply = await get(client, "1");
+            expect(reply.memories).toEqual([]);
+            expect(reply.missingObjectIds).toEqual([id("1")]);
+        } finally {
+            setSystemTime();
+        }
+    });
 
     test("one lookup and one read answer for every id, and what stays unserved is missing", async () => {
         const { kernel, transport, client } = harness();
-        const seed = (digit: string) => ({
-            object_id: id(digit),
-            decision_kind: "ARCHITECTURE",
-            summary: `Version ${digit}.`,
-        });
         kernel.seedDecision(seed("1"));
         kernel.seedCorrection(id("1"), seed("2"));
         kernel.seedCorrection(id("2"), seed("3"));
