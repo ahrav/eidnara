@@ -3825,15 +3825,21 @@ fn record_statement(
     Ok(id)
 }
 
+/// Retires the statement record that approves `memory_id` where it stands
+/// under the route's own scope, as each record that the route writes does.
+/// A record of any other scope is left as it is.
 fn retire_statement(
     envelope: &mut kernel::Envelope<'_>,
+    project: &ProjectBinding,
     memory_id: &str,
 ) -> Result<(), kernel::KernelError> {
     let Some((_, Some(approval))) = envelope.subject_admission(memory_id)? else {
         return Ok(());
     };
     if envelope.object_state(&approval)?.is_some_and(|state| {
-        state.object.invalidated_commit_seq.is_none() && is_statement_record(&state.object)
+        state.object.invalidated_commit_seq.is_none()
+            && is_statement_record(&state.object)
+            && state.scope_id == Some(project.reader_id())
     }) {
         envelope.retire_decision(&approval)?;
     }
@@ -6061,6 +6067,13 @@ fn rewrite_statement(
             None
         }
     };
+    // A record that stands outside the route's own scope approves no successor: the row is rewritten as one
+    // with no record, and the record stays as it is.
+    let scope_of = |record: &String| envelope.object_state(record).map(|state| state?.scope_id);
+    let approval = match approval {
+        Some(record) if scope_of(&record)? == Some(project.reader_id()) => Some(record),
+        _ => None,
+    };
     // Citations are events of the superseded decision, judged live by their
     // evidence ids as the Kernel judges a citation event.
     let live: HashSet<String> = envelope
@@ -6139,7 +6152,7 @@ fn rewrite_statement(
     )?;
     kernel_routes::commit::admit_capture(envelope, id, approval.as_deref())?;
     if approval.is_none() {
-        retire_statement(envelope, &statement.object_id)?;
+        retire_statement(envelope, project, &statement.object_id)?;
     }
     Ok(Some(id.to_owned()))
 }
@@ -7722,7 +7735,7 @@ fn write_captured_memories(
             envelope.retire_decision(target)?;
         }
         for target in superseded.into_iter().chain(retired) {
-            retire_statement(envelope, target)?;
+            retire_statement(envelope, project, target)?;
             passed_over.insert(target.clone());
         }
         for (target, statement, revision) in ended {
@@ -7740,7 +7753,7 @@ fn write_captured_memories(
             .is_none()
             {
                 envelope.retire_decision(target)?;
-                retire_statement(envelope, target)?;
+                retire_statement(envelope, project, target)?;
             }
             passed_over.insert(target.clone());
         }
@@ -15912,10 +15925,13 @@ mod tests {
     }
 
     /// A correction on a named route retires no row of the workspace, also where
-    /// its plan lists the row as one that it may replace. Its own row goes.
+    /// its plan lists the row as one that it may replace, and no statement record
+    /// of the workspace that her row rests on. Its own row and record go. A contest
+    /// that rewrites such a row gives its successor no record of the workspace.
     #[test]
     fn a_named_correction_retires_no_row_of_the_workspace() {
-        for listed in [true, false] {
+        for case in ["listed", "unlisted", "approval", "rewrite"] {
+            let (listed, rests) = (case == "listed", case == "approval" || case == "rewrite");
             let dir = tempfile::tempdir().unwrap();
             let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
             let project = ProjectBinding::new(dir.path());
@@ -15924,10 +15940,14 @@ mod tests {
             let (shared_job, plan) = stated_job("job-shared", &text("the harbor"));
             publish_plan(&kernel, &project, &shared_job, &plan);
             let shared = current(&kernel, &project);
-            let (own_job, plan) = stated_job("job-own", &text("the harbor"));
+            let (own_job, mut plan) = stated_job("job-own", &text("the harbor"));
+            if rests {
+                plan.memories[0].lifetime = Some(Lifetime::Request);
+            }
             publish_plan(&kernel, &alice, &own_job, &plan);
             let own = ExistingCaptureMemory {
                 id: published_id(&own_job, 0),
+                automatic: case == "rewrite",
                 ..shared.clone()
             };
             let state = object_state(&kernel, &own.id).unwrap().object;
@@ -15936,9 +15956,38 @@ mod tests {
                 created_commit_seq: state.created_commit_seq,
                 ..own
             };
+            // The record that the kernel holds as the approval of a memory.
+            let record_of = |id: &str| {
+                let read = |envelope: &mut kernel::Preview<'_>| envelope.subject_admission(id);
+                let wait = Instant::now() + COMMIT_WAIT;
+                let read = kernel.preview(wait, read).unwrap().1;
+                read.and_then(|(_, approval)| approval)
+            };
+            let (theirs, hers) = (record_of(&shared.id).unwrap(), record_of(&own.id));
+            assert_eq!(hers.is_none(), rests);
+            if rests {
+                let intent = kernel::CommitIntent {
+                    producer: "test".into(),
+                    operation_key: alice.operation_key("test", "approve").unwrap(),
+                    request_digest: "0".repeat(64),
+                    actor: "test".into(),
+                    cause: "test".into(),
+                };
+                let approve = |envelope: &mut kernel::Envelope<'_>| {
+                    kernel_routes::commit::admit_capture(envelope, &own.id, Some(&theirs))?;
+                    Ok(String::new())
+                };
+                kernel.commit(intent, approve).unwrap();
+                assert_eq!(record_of(&own.id).as_ref(), Some(&theirs));
+            }
             let quote = "Deploys of the harbor run from branches.".to_owned();
+            let served = delivered_rows(&kernel, &project);
+            assert_eq!(served.len(), 1, "{case}: {served:?}");
             let (source, mut plan) = stated_job("job-correcting", &[quote]);
-            plan.memories[0].replaces = Some(own.id.clone());
+            match case {
+                "rewrite" => plan.memories[0].contests = vec![own.id.clone()],
+                _ => plan.memories[0].replaces = Some(own.id.clone()),
+            }
             if listed {
                 plan.memories[0].also_replaces = vec![shared.id.clone()];
             }
@@ -15958,8 +16007,18 @@ mod tests {
                 let state = object_state(&kernel, id).unwrap();
                 state.object.invalidated_commit_seq.is_none()
             };
-            assert!(live(&shared.id), "{listed}");
+            assert!(live(&shared.id) && live(&theirs), "{case}");
+            assert_eq!(delivered_rows(&kernel, &project), served, "{case}");
+            assert_eq!(record_of(&shared.id).as_ref(), Some(&theirs), "{case}");
             assert_eq!(live(&own.id), listed);
+            assert!(hers.is_none_or(|hers| live(&hers) == listed), "{case}");
+            if case == "rewrite" {
+                let successor = object_state(&kernel, &own.id).unwrap().object.superseded_by;
+                assert_eq!(
+                    record_of(&successor.expect("the contest rewrites her row")),
+                    None
+                );
+            }
             assert_eq!(
                 answer.err(),
                 listed.then_some(kernel::KernelError::Conflict)
