@@ -780,6 +780,15 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         }
     }
 
+    /**
+     * Whether Eidnara folds in the project of `ctx`. Where its file is refused Eidnara is off, and the footer says why;
+     * Pi would write a hook that throws there into the chat at each turn.
+     */
+    function foldsIn(ctx: { cwd: string }): boolean {
+        const deps = resolveProjectDepsOrRefusal(ctx);
+        return typeof deps !== "string" && isCompactionEnabled(deps.config);
+    }
+
     const bootProjectDeps = buildProjectDeps(projectDir, projectIdentity, loaded);
     projectDepsByDir.set(projectDir, bootProjectDeps);
     const todowriteEnabled = bootProjectDeps.config.todowrite.enabled !== false;
@@ -2145,7 +2154,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         const sessionId = sessionIdFromContext(ctx);
         if (compactionOff || !sessionId || evicting.has(sessionId)) return;
         const due = () =>
-            isCompactionEnabled(resolveCurrentProjectDeps(ctx).config) &&
+            foldsIn(ctx) &&
             piTransform.eviction(sessionId, ctx.sessionManager, 0, "unasked") !== undefined;
         if (!due()) return;
         const refused = refusals.get(sessionId);
@@ -2227,9 +2236,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         );
         if (reason === "overflow") logFact("overflow", {}, sessionId);
         const answer = await handlePiSessionBeforeCompact({
-            compactionOff:
-                compactionOff ||
-                (!ownEviction && !isCompactionEnabled(resolveCurrentProjectDeps(ctx).config)),
+            compactionOff: compactionOff || (!ownEviction && !foldsIn(ctx)),
             // An overflow proceeds whether or not the last pass folded: the provider refused
             // the served array, so Pi shrinks it to fit the window. After a pass that did not fold,
             // a threshold compaction proceeds only for a session with no Eidnara compaction; over
