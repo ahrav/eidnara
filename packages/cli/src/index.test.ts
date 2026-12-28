@@ -368,7 +368,13 @@ describe("import-safe CLI dispatch", () => {
     test("a doctor whose harness selection is refused says so on standard error and ends the process with status 1", () => {
         const child = spawnSync(process.execPath, ["src/index.ts", "doctor", "--harness", "omp"], {
             cwd: join(import.meta.dir, ".."),
-            env: { ...process.env, HOME: entrypointHome, XDG_DATA_HOME: entrypointDataRoot },
+            env: {
+                ...process.env,
+                HOME: entrypointHome,
+                XDG_DATA_HOME: entrypointDataRoot,
+                // Bun colors standard error where the caller's environment forces color.
+                FORCE_COLOR: "0",
+            },
             encoding: "utf8",
         });
         expect([child.status, child.stdout, child.stderr]).toEqual([
