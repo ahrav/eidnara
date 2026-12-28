@@ -1057,6 +1057,7 @@ export class HostModuleTransport {
     /** Asks of each call under way whether its session is still open. */
     private readonly callsUnderWay = new Set<() => boolean>();
     private ended = false;
+    private startsNone = false;
     private nextProbeMs = 0;
     /** What began the time until then. */
     private failure: unknown;
@@ -1571,6 +1572,11 @@ export class HostModuleTransport {
         });
     }
 
+    /** From here on no call of this transport asks for a managed start, also where it meets a lost connection. */
+    endStarts(): void {
+        this.startsNone = true;
+    }
+
     hasSessionRoute(sessionId: string): boolean {
         const prefix = `${sessionId}\0`;
         return (
@@ -2017,6 +2023,7 @@ export class HostModuleTransport {
     ): Promise<Uint8Array | undefined> {
         if (this.connectionOrigin !== "managed-default") return undefined;
         if (!this.demandStart) return undefined;
+        if (this.startsNone) throw new Error("no daemon is started while the instance closes");
         const outcome = await this.demandStart({
             origin: this.connectionOrigin,
             capability: "context",
@@ -2469,6 +2476,7 @@ export function createHostModuleClient(
         deleteSession: (sessionId, projectRoot) => transport.deleteSession(sessionId, projectRoot),
         closeSession: (sessionId) => transport.closeSession(sessionId),
         hasSessionRoute: (sessionId) => transport.hasSessionRoute(sessionId),
+        endStarts: () => transport.endStarts(),
         generation: () => transport.generation,
         endBackoff: () => transport.endBackoff(),
         disconnect: () => transport.disconnect(),

@@ -331,6 +331,8 @@ const server: Plugin = async (ctx) => {
             isRefusalShown = false;
             // Without the addresses the route claims no credential that the daemon has.
             isUnfoldedByRoute = moved === undefined || foldsNothing(pluginConfig, answer);
+            // The hook is made with this client, whose first answer cannot come ahead of it.
+            void eidnara?.checkpointWaitingSessions();
             const notice = routeNotices.answered(pluginConfig, answer, daemonId, moved);
             if (notice !== undefined) log.warn(`[eidnara] ${notice}`);
             const show = () => routeNotices.deliver((text) => showLong(routeToast(text)));

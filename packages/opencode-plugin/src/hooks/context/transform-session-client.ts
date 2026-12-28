@@ -89,6 +89,8 @@ export interface RustModeModuleClient {
      * client without it gives each call its usual time, and no failure of it reads as a daemon that is not up yet.
      */
     hasSessionRoute?(sessionId: string): boolean;
+    /** Lets no later call ask for a managed start of the daemon. */
+    endStarts?(): void;
     /** A number for the connection that the next call uses. Behind another number the daemon can be another one. */
     generation?(): number;
     /** Lets the next call ask for a daemon that did not answer without waiting out the time between two tries. */
@@ -3083,7 +3085,9 @@ export function createTransformSessionClient(
             // A request that never goes out and a summary call of the harness are none of the row.
             if (!isOver && !source.summarizes) {
                 const wasMet = error instanceof PassDeclined ? error.wasSent : wasSent(error);
-                if (isWhole && !wasMet && isNotUp(options.moduleClient, sessionId, later))
+                // A try that the end of the wait cut off says what a daemon without an answer says, where the wait told of one.
+                const said = reason === "answer_late" && rerun?.absent?.isTold ? "absent" : later;
+                if (isWhole && !wasMet && isNotUp(options.moduleClient, sessionId, said))
                     deliveries.outcome = { ...deliveries.outcome, isNotUp: true };
                 const isQuiet =
                     !isTooLong &&

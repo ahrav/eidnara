@@ -2460,12 +2460,15 @@ exception and no precedent.
 - Reason: in a first start that was held, a status answered after 15 seconds as a dialog, and a message typed a minute in
   went into it. With the change the status came after 2.1 seconds and the message reached the provider. One run each.
 - Rejected: a new reader of the start's state in the transport. The client says whether a route of the session stands,
-  and the error says the rest. To say that typed text is handed in later: nothing holds it for that yet.
+  and the error says the rest. To say that typed text is handed in later: the checkpoint is made again when the daemon
+  answers, for 30 minutes at the most and once more at the close, and the toast promises nothing of it.
 - Known limits: "still starting" is also said where nothing starts a daemon, as for one that `host.connection_file` names
   and that was stopped, and of one that refuses a session without a route as busy. The first status of a session beside
   a daemon that needs more than two seconds is not waited for. Each notice comes once a session, so a second outage is
   silent. Where toasts are turned off, a terminal that has the status's answer and is slow to handle it can still open
-  its dialog late: the frame carries no deadline. The toast on capture keeps the words of the failure that began the
-  outage, so one that waits for its turn can name a start that has ended.
+  its dialog late: the frame carries no deadline. The toast on capture is worded from the failure that began the outage
+  and from whether the session has a route at the toast's turn. So a toast that waits can name a start that has ended;
+  and where the failure said only that nothing answered and a route stands by its turn, it has the general words and
+  not those of a start.
 - Evidence: `packages/opencode-plugin/src/hooks/context/hook.test.ts` and `command-handler.test.ts` beside it,
   `packages/pi-plugin/src/daemon-still-starting.test.ts`, and the two runs in the pull request.
