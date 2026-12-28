@@ -545,7 +545,7 @@ isolation requires, less those that the run's tables mark `same` by a sentence o
 `cargo +1.98 nextest run --profile ci -p daemon --all-features --locked --test portable_isolation --success-output final`.
 
 What keeps two organizations apart is a data root each, served by a daemon that runs as a user of that organization
-alone, as the contract's section [Deployment](docs/portable-contract.md#deployment) gives it: each probe of the six
+alone, as the contract's section [Deployment](docs/portable-contract.md#deployment) gives it. Each probe of the six
 cases that gives the two sides a data root each gets the answer that isolation requires. Within one data root the
 contract keeps workspaces apart and knows no organization: a project is the path of its root, and a workspace id, a
 session id and an object id are names of the whole store, so the names that two organizations choose must differ there.
@@ -1189,7 +1189,7 @@ and Pi and stop the daemon with its own copy: run `payload/bin/eidnara-host stop
 that the harness had. It lies in the data home, which is `~/.local/share` where `XDG_DATA_HOME` is not set, in the
 directory under `eidnara/lifecycle/generations/` that `eidnara/lifecycle/current-profile.json` names. For the next
 section `eidnara-host status` there takes the place of `eidnara daemon status`: go on when it says `not_running`. The
-daemon that a harness started runs on from its own copy until then, and nothing starts it again.
+daemon that a harness started runs on from its own copy until the restart or the stop, and nothing starts it again.
 
 ### Removing what Eidnara stored
 
