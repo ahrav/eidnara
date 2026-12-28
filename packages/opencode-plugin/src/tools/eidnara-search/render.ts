@@ -55,9 +55,11 @@ function formatResult(result: KernelMemorySearchResult, index: number): string {
         return `[${index}] [anti-memory warning] score=${result.score.toFixed(2)} id=${result.objectId} match=${result.matchType}${routeFieldsOf(result)}${policy}${labeled}\n${renderAntiMemoryWarning(result)}${rationale}`;
     }
     // A cut of the rationale behind a stored text that fits stays unmarked, so a pasted block that fills the field keeps its closing fence.
-    const stored = result.content.slice(0, result.storedLength);
-    const bounded = boundStoredText(stored, result.objectId);
-    const content = bounded === stored ? boundDynamicField(result.content) : bounded;
+    const stored = boundStoredText(result.content, result.objectId);
+    const content =
+        stored === result.content && result.rationale
+            ? boundDynamicField(`${stored}\n${result.rationale}`)
+            : stored;
     const source = result.sourceName ? ` source=${boundDynamicField(result.sourceName)}` : "";
     const policy = result.policyLabel ? ` trust=[${boundDynamicField(result.policyLabel)}]` : "";
     // The contest renders on its own line, so a long statement keeps the contesting memory's id and excerpt. The excerpt is bounded and quoted where it is made, so it renders whole with its closing quotation mark.

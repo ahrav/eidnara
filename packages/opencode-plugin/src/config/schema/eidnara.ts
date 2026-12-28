@@ -1214,16 +1214,15 @@ function isVisible(char = ""): boolean {
  */
 function sentencePieces(text: string): string[] {
     const chars = Array.from(text);
-    let before = "";
+    const isVisibleBeside = (at: number, step: 1 | -1): boolean => {
+        let near = at + step;
+        while (VARIATION_SELECTOR.test(chars[near] ?? "")) near += step;
+        return isVisible(chars[near]);
+    };
     return chars.map((char, at) => {
-        const isSelector = VARIATION_SELECTOR.test(char);
-        let isKept = isSelector && isVisible(chars[at - 1]);
-        if (JOINER_AT_END.test(char)) {
-            let next = at + 1;
-            while (VARIATION_SELECTOR.test(chars[next] ?? "")) next += 1;
-            isKept = isVisible(before) && isVisible(chars[next]);
-        }
-        if (!isSelector) before = char;
+        const isKept = JOINER_AT_END.test(char)
+            ? isVisibleBeside(at, -1) && isVisibleBeside(at, 1)
+            : VARIATION_SELECTOR.test(char) && isVisible(chars[at - 1]);
         return isKept ? char : escapePlainCodePoint(char);
     });
 }
@@ -1235,11 +1234,13 @@ function sentencePieces(text: string): string[] {
  * since a joiner can hide a name.
  */
 export function shownSentence(text: string, limit: number): string {
-    const pieces = sentencePieces(text);
+    // No code point is shown shorter than it is, so these units decide the cut. A cluster that the slice splits is past `limit`.
+    const near = text.slice(0, limit + 2);
+    const pieces = sentencePieces(near);
     let at = 0;
     let shown = "";
     let head = "";
-    for (const { segment } of new Intl.Segmenter().segment(text)) {
+    for (const { segment } of new Intl.Segmenter().segment(near)) {
         for (const _ of segment) shown += pieces[at++];
         if (shown.length > limit) return `${head}…`;
         if (!JOINER_AT_END.test(shown)) head = shown;

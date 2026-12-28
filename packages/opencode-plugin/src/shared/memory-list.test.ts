@@ -912,10 +912,15 @@ describe("renderMemoryList", () => {
     test("escapes a bidi control, and a joiner or variation selector that joins nothing", async () => {
         for (const [text, shown] of [
             ["a\u202Eb", "a\\u202eb"],
+            ["a\u2066b", "a\\u2066b"],
+            ["a\u200Fb", "a\\u200fb"],
+            ["a\u200Bb", "a\\u200bb"],
             ["a \u200D b", "a \\u200d b"],
             ["\u200Dab", "\\u200dab"],
             ["ab\u200D", "ab\\u200d"],
             ["a\u200D\u200Db", "a\\u200d\\u200db"],
+            // The joiner joins past the selector, and the selector stands behind no visible code point.
+            ["a\u200D\uFE0Fb", "a\u200D\\ufe0fb"],
             ["a \uFE0Fb", "a \\ufe0fb"],
             ["a\uFE0F\uFE0Fb", "a\uFE0F\\ufe0fb"],
         ] as const) {

@@ -42,9 +42,10 @@ export interface MemoryContest {
 
 export interface MemorySearchResult {
     source: "memory";
+    /** The memory's stored text. */
     content: string;
-    /** The UTF-16 units of `content` that are the stored text, where a line feed and the rationale follow it. */
-    storedLength?: number;
+    /** Decision rationale served alongside the stored text; lexical ranking scores it, so renderers that show ranked text include it. */
+    rationale?: string;
     score: number;
     /** Kernel object id of the memory (`mem_<32hex>`). */
     objectId: string;
@@ -462,11 +463,9 @@ export function memoryResultFromRow(
     const changedBy = decision ? changeOf(row, decision) : undefined;
     return {
         source: "memory",
+        content: decision?.payload.summary ?? "",
         // `rowText` ranks the rationale, so the rationale renders too; a hit matched only in the rationale would otherwise display none of the matched terms and read as unrelated.
-        content: decision?.payload.rationale
-            ? `${decision.payload.summary}\n${decision.payload.rationale}`
-            : (decision?.payload.summary ?? ""),
-        ...(decision?.payload.rationale ? { storedLength: decision.payload.summary.length } : {}),
+        ...(decision?.payload.rationale ? { rationale: decision.payload.rationale } : {}),
         score,
         objectId: row.object.object_id,
         category: decision?.decision_kind ?? row.object.object_kind,
