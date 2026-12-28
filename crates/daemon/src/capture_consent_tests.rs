@@ -396,23 +396,27 @@ fn asks_the_file_under(handler: &mut Handler, home: &Path) {
         crate::memory_capture::UserConsent::of_user_file(base, &core.capture_switch).of_capture();
 }
 
-/// A typing error in the user's file stops capture as their no does, also one in the name of a key. The answer to each call says which of the two it is.
+/// A typing error in the user's file stops capture as their no does, also one in the name of a key, and so does a directory of the configuration that the daemon cannot follow. The answer to each call says which of the two it is.
 #[tokio::test]
 async fn an_answer_tells_a_file_that_does_not_read_from_the_users_no() {
     let off = r#"{"memory":{"auto_capture":false}}"#;
+    // The directory of the configuration goes up from `up`, and a row without a document takes `up` away.
     for (document, no) in [
-        ("{", json!({"state": "disabled", "unread": true})),
+        (Some("{"), json!({"state": "disabled", "unread": true})),
         (
-            r#"{"memory.auto_capture":false}"#,
+            Some(r#"{"memory.auto_capture":false}"#),
             json!({"state": "disabled", "unread": true}),
         ),
-        (off, json!({"state": "disabled"})),
+        (None, json!({"state": "disabled", "unread": true})),
+        (Some(off), json!({"state": "disabled"})),
     ] {
         let (mut handler, _store, _dir, _project) = capturing().await;
         let home = tempfile::tempdir().unwrap();
-        let file = home.path().join("eidnara/eidnara.jsonc");
-        std::fs::create_dir(file.parent().unwrap()).unwrap();
-        asks_the_file_under(&mut handler, home.path());
+        let up = home.path().join("up");
+        std::fs::create_dir(&up).unwrap();
+        let file = home.path().join("cfg/eidnara/eidnara.jsonc");
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        asks_the_file_under(&mut handler, &up.join("../cfg"));
         let named = r#"{"history_summarizer":{"model":"test/model"}}"#;
         std::fs::write(&file, named).unwrap();
         answer(&handler, "memory.capture", rule()).await;
@@ -420,7 +424,10 @@ async fn an_answer_tells_a_file_that_does_not_read_from_the_users_no() {
         assert_eq!(work["state"], "work", "{work}");
         let submission = json!({"lease": work["lease"], "model": work["model"], "output": "{}"});
 
-        std::fs::write(&file, document).unwrap();
+        match document {
+            Some(document) => std::fs::write(&file, document).unwrap(),
+            None => std::fs::remove_dir(&up).unwrap(),
+        }
         for (method, fields) in [
             ("memory.capture", rule()),
             ("memory.capture.submit", submission),

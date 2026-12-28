@@ -9742,6 +9742,39 @@ mod memory_switch {
         }
     }
 
+    /// A look of capture under a configuration home with a fault. No file stands under the first two. Rejects a look that takes the missing file for a yes, one that lets the version of an earlier look stand in, and one that falls back to the file under `HOME`.
+    #[test]
+    fn consent_to_capture_is_an_unread_no_under_a_home_that_is_not_followed() {
+        let dir = tempfile::tempdir().unwrap();
+        let up = dir.path().join("up");
+        std::fs::create_dir(&up).unwrap();
+        write_tier(dir.path().join(".config/eidnara"), Some(ON), 1_000);
+        let usable = dir.path().to_str();
+        let unread = CaptureSetting::No {
+            in_jsonc: true,
+            unread: true,
+        };
+        for home in ["home-\u{fffd}", "missing/../cfg"] {
+            let faulty = dir.path().join(home);
+            for beside in [None, usable] {
+                let word = CaptureConsent::default().says(faulty.to_str(), beside);
+                assert_eq!(word, unread, "{home}, beside {beside:?}");
+            }
+        }
+        let word = CaptureConsent::default().says(None, usable);
+        assert!(matches!(word, CaptureSetting::Yes { .. }), "{word:?}");
+
+        write_tier(dir.path().join("cfg/eidnara"), Some(ON), 1_000);
+        let home = up.join("../cfg");
+        let mut consent = CaptureConsent::default();
+        let mut says = || consent.says(home.to_str(), None);
+        assert!(matches!(says(), CaptureSetting::Yes { .. }));
+        std::fs::remove_dir(&up).unwrap();
+        assert_eq!(says(), unread);
+        std::fs::create_dir(&up).unwrap();
+        assert!(matches!(says(), CaptureSetting::Yes { .. }));
+    }
+
     /// The plugins admit a file with a key that they have removed, so capture goes on for it.
     #[test]
     fn the_removed_keys_are_those_that_the_plugins_drop() {

@@ -149,7 +149,8 @@ async fn a_home_that_is_not_decoded_or_not_resolved_turns_memory_off() {
             let below = Path::new(directory).join("eidnara");
             let tier = scratch.path().join(stands).join(&below);
             std::fs::create_dir_all(&tier).unwrap();
-            let on = r#"{ "memory": { "enabled": true } }"#;
+            // The verifier is off by default, so it shows whether the file was read.
+            let on = r#"{ "memory": { "enabled": true }, "verifier": { "enabled": true } }"#;
             std::fs::write(tier.join("eidnara.jsonc"), on).unwrap();
             let home = scratch.path().join(home);
 
@@ -159,6 +160,7 @@ async fn a_home_that_is_not_decoded_or_not_resolved_turns_memory_off() {
             let reads = |line: &str| read.iter().any(|read| read == line);
             assert_eq!(reads("route.memory=true"), sign.is_none(), "{case}");
             assert_eq!(reads("route.memory=false"), sign.is_some(), "{case}");
+            assert_eq!(reads("route.verifier=true"), sign.is_none(), "{case}");
             let unread = "consent.capture=No { unread: true }";
             assert_eq!(reads(unread), sign.is_some(), "{case}");
             let file = home.join(below).join("eidnara.jsonc");
