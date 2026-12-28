@@ -102,11 +102,6 @@ export const PLUGIN_DIFFERS: ReadonlyArray<{
         ],
     },
     {
-        why: "Written to turn Eidnara off in one project. The daemon keeps that project's memory off; a plugin follows the user's `enabled` alone, and ignores a project's with a warning.",
-        reads: { memory: "on" },
-        rows: ["project: enabled false at the top"],
-    },
-    {
         why: "An unknown key beside keys that are read. The daemon reads the switches as they are written, and where the key stands under `compaction` it withdraws the admission; a plugin refuses the file (D22).",
         reads: "refused",
         rows: [

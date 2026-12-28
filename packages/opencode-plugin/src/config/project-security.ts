@@ -788,10 +788,21 @@ export function memorySwitchIn(
 }
 
 /**
+ * Whether a project's file turns its memory off by the product's switch, `enabled` at its top with any value but `true`.
+ * The daemon keeps such a project's memory off, by a read of the file under the path that the session names, in the
+ * daemon's own file system. A session in a container that joined a daemon outside it, or the reverse, has a file that
+ * this daemon cannot see, so the plugin, which reads the file where the session runs, takes the same no.
+ */
+function turnsProjectMemoryOff({ tier, raw, unread }: MemoryOptOutTier): boolean {
+    return tier === "project" && !unread && raw.enabled !== undefined && raw.enabled !== true;
+}
+
+/**
  * `config` takes each tier's no to a memory switch: its `false`, a form that `memorySwitchIn` cannot read, and a file
  * that gives no object, which is a no to all of them. A no to one of `PROJECT_TURN_OFF_ONLY_MEMORY_SWITCHES` holds from
  * either tier; of `auto_search.enabled`, which a project may turn on again, the last tier that says anything decides,
  * also over what a schema recovery made of it. So `tiers` stand in the order of the merge, the user's first.
+ * A project's `enabled` that is not `true` is a no to `memory.enabled` ({@link turnsProjectMemoryOff}).
  * One warning for each `false` that a schema recovery had replaced names the tiers it counts from, one for each wrong form
  * names the key and the file, and one for each file that gives no object names the file. The user tier's literal `false` of `enabled`, which no project may set, is kept as well.
  */
@@ -836,6 +847,7 @@ export function keepMemorySwitchOptOuts(
     const { memory } = config;
     for (const leaf of PROJECT_TURN_OFF_ONLY_MEMORY_SWITCHES)
         memory[leaf] = settle(leaf, memory[leaf]);
+    if (tiers.some(turnsProjectMemoryOff)) memory.enabled = false;
     // The schema gives one `auto_search` object to every load that names none, so it is replaced and not written to.
     const enabled = settle("auto_search.enabled", memory.auto_search.enabled, {
         lastDecides: true,

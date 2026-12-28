@@ -1289,11 +1289,30 @@ describe("keepMemorySwitchOptOuts", () => {
         expect(
             keepMemorySwitchOptOuts(untouched, [
                 { tier: "user", raw: { enabled: "false", memory: { auto_promote: true } } },
-                { tier: "project", raw: { enabled: false } },
+                { tier: "project", raw: { enabled: true } },
                 { tier: "project", raw: { memory: { auto_capture: true } } },
             ]),
         ).toEqual([]);
         expect(untouched).toEqual(config(true, false, true));
+    });
+
+    // Rejects a loader that leaves a project's memory on under the project's own `enabled: false`, where the daemon alone
+    // turned it off: a daemon that runs outside the session's container cannot read that file. The daemon's record of the
+    // state `project: enabled false at the top` (`__fixtures__/memory-switch-daemon.json`) reads memory off and the three
+    // other switches on, and so does this. The user's own `enabled` is no switch of memory here.
+    it("takes a project's enabled that is not true as that project's no to memory, and to nothing else", () => {
+        for (const [tier, enabled, memory] of [
+            ["project", false, false],
+            ["project", "true", false],
+            ["project", null, false],
+            ["project", true, true],
+            ["project", undefined, true],
+            ["user", "false", true],
+        ] as const) {
+            const loaded = config(true, true, true);
+            expect(keepMemorySwitchOptOuts(loaded, [{ tier, raw: { enabled } }])).toEqual([]);
+            expect([tier, enabled, loaded]).toEqual([tier, enabled, config(memory, true, true)]);
+        }
     });
 
     // Rejects a guard that restores a literal `false` alone.
