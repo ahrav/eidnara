@@ -490,7 +490,8 @@ until it ends. So a host that takes a workspace from a principal sends `end` to 
 principal, or ends that gateway.
 
 A build of release 1 refuses the line with `malformed_request` and the request id the line yields, and its binding
-serves on; there the host ends the gateway instead.
+serves on; there the host ends the gateway instead. On a binding of version 1 the host cancels each pending Find and
+Read as it begins to end the gateway, so that an answer that arrives later is dropped, as the client rules give.
 
 In this example the handle names a binding of version 2 whose Bind listed `end` and the alias `team`:
 
@@ -501,12 +502,13 @@ In this example the handle names a binding of version 2 whose Bind listed `end` 
 
 ### What the host holds under an ended source
 
-From the instant it writes an `end`, the host takes no result, key, revision or text of that handle and source from
-any answer, the answer to a line it wrote ahead of the `end` among them; for an `end` without `source`, none under the
-handle. The host drops every key, revision and text it holds under the affected source or handle no later than the
-first of these: the answer to `end`, a `denied` for the affected source or handle, the end of the gateway's output, or
-the end of its own wait for the answer. If its wait expires without an answer, it ends the gateway. Nothing lifts the
-rule for that handle.
+From the instant it writes an `end`, or begins to end a gateway in order to take a source or the binding from its
+principal, the host takes no result, key, revision or text of that handle and source from any answer, the answer to a
+line it wrote ahead of that instant among them; where the `end` names no `source`, or the gateway is ended to take the
+binding, none under the handle. The host drops every key, revision and text it holds under the affected source or
+handle no later than the first of these: the answer to `end`, a `denied` for the affected source or handle, the end of
+the gateway's output, or the end of its own wait for the answer. Where it ends the gateway with no `end` sent, it drops
+them as it begins. If its wait expires without an answer, it ends the gateway. Nothing lifts the rule for that handle.
 
 The contract sends no notice when a record is corrected, retired or hidden, and promises no bound on how far held text
 lags the store. Only a Read that answers `content` confirms the text as current at the revision and in the state it
@@ -904,7 +906,7 @@ and writes a new one in its place starts a new key, since no link joins the two.
 | `reached` | `reach` | Each alias that the `reach` named is a source of memory, and one that it left out stays `denied` for the binding's life. Send no second `reach` on this binding. |
 | `ended` | `end` | The source, or without `source` the binding, is ended for the gateway's life. Keep the rule on what the host holds under an ended source. Send no `reach` that names the source; to grant again, start a new gateway. |
 | `denied` | Find, Read, `reach`, `end` | Do not resend; the binding does not allow the request. Bind this gateway first if no Bind has bound it, or bind a new gateway if the binding should allow the request. On a binding of version 2 one case differs: where the source is an alias that Bind's `sources` lists, Bind's `operations` lists `reach`, the binding has answered no `reached` and the host has sent no `end` for that alias or for the whole binding, the host sends a `reach` that names the alias and, once it answers `reached`, the request is sent again. For a `reach`: the same line is denied again. Where this binding has answered `reached`, go on with the map it has. Where an entry named a source that Bind's `sources` does not list, or that an `end` has ended, and other entries are left, send a `reach` without it. Otherwise bind a new gateway with version 2 and with `reach` among `operations`. For an `end`: it ended nothing. Where the binding it was to end still stands, end that binding's gateway. |
-| `unavailable` | Find, Read | Resend a bounded number of times, each once the earlier line has its answer or on a new gateway, since a line the client gave up still occupies the gateway; an outcome that stays at a deadline long enough for the store may be a provider that is down or no longer serves the binding's project, or the bound on corrections under keys and revisions, among other causes; an `unavailable` the client made at its own cutoff says nothing of the provider. After the gateway's output ends, start a new gateway and bind again, and, where the binding had a map and the new one is of version 2, send its `reach` again without each source that the host has ended, where an entry is left, unless the client rule on `version` says to stop or the host has sent an `end` for the whole binding. |
+| `unavailable` | Find, Read | Resend a bounded number of times, each once the earlier line has its answer or on a new gateway, since a line the client gave up still occupies the gateway; an outcome that stays at a deadline long enough for the store may be a provider that is down or no longer serves the binding's project, or the bound on corrections under keys and revisions, among other causes; an `unavailable` the client made at its own cutoff says nothing of the provider. After the gateway's output ends, start a new gateway and bind again, and, where the binding had a map and the new one is of version 2, send its `reach` again without each source that the host has ended, by an `end` or by ending the gateway in order to take it, where an entry is left, unless the client rule on `version` says to stop or the host has sent an `end` for the whole binding or has begun to end the gateway in order to end the binding. |
 | an unknown outcome | Find, Read, `reach`, `end` | For a Find and a Read, read it as `unavailable`. For a `reach`: take no alias as mapped, end the gateway and bind a new one. For an `end`: keep the rule on what the host holds under an ended source, and end the gateway. |
 | `inferred` | label | No verification or approval stands behind the record in the store now. Use it as a claim: show the caution with it, and check what it says before an act rests on it. |
 | `outdated` | label | The store holds the record as stale: what it says may have held once and may hold no longer. Use it as history, and look for the current fact before relying on it. |
@@ -979,11 +981,13 @@ A client keeps these rules whatever the provider does:
 - When the gateway's output has ended and no such line answers them, it answers every pending Find and Read
   `unavailable`, and every later one too; a pending Bind, `reach` or `end` returns the client's own outcome that the
   gateway gave no answer, since none of Bind's seven refusal words says so. It reports the end once for each gateway
-  process and, unless the rule on `version` above says to stop or the host has sent an `end` for the whole binding,
-  starts a new gateway and sends a new Bind. The old handle is gone with the old process.
+  process and, unless the rule on `version` above says to stop or the host has sent an `end` for the whole binding or
+  has begun to end the gateway in order to end the binding, starts a new gateway and sends a new Bind. The old handle
+  is gone with the old process.
 - It may end its gateway by closing the gateway's input, behind which the gateway finishes a line it had taken
   and exits; a gateway whose later answer's write fails ends there.
-- Under version 2 it keeps the rule on what the host holds under an ended source, as the section on End gives.
+- Under version 2 it keeps the rule on what the host holds under an ended source, as the section on End gives, and that
+  rule goes ahead of the rule above on the answer lines that the gateway wrote ahead of the end of its output.
 - It answers no Read from content it holds: a Read of a pair whose content it holds is sent as any other Read is.
   Content it holds from a Read of the binding may stand, for that binding's life alone, beside a later Find's
   result that names the same source, key and revision, with that result's own label: it says what the pair names
@@ -1149,8 +1153,9 @@ never written answers `missing`.
 Under version 2 the records of a source that an `end` has ended are, for every request taken up behind it, records
 outside the binding. What this section says of such records holds for them, with its exceptions and no others, so the
 binding's other sources answer as on a binding that never reached the ended one. A Read that names the ended source
-answers `denied` whatever its key, and a key of that source's memory read under another source of the binding answers
-`missing`, as a key never written. The answer `ended` is the same whatever stood under the source's name.
+answers `denied` whatever its key, and a key of that source's memory read under another source of memory on which the
+binding serves Read answers `missing`, as a key never written. The answer `ended` is the same whatever stood under the
+source's name.
 
 No answer carries a score, a count of records the binding cannot see, a position in a store or a measure of how
 far a store lags. `unavailable` carries no cause.
