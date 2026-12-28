@@ -91,6 +91,7 @@ import {
     MAX_TRACKED_SESSIONS,
 } from "./live-session-state";
 import { openCodeMemoryCaptureExecutor } from "./memory-capture-native";
+import { answersLater } from "./module-transport";
 import {
     createRustModeTransform,
     NO_HISTORY_ELSEWHERE_NOTICE,
@@ -123,6 +124,15 @@ export const __nameWaitForTest = nameWait;
 const lossToast = { forMs: 20_000 };
 /** Tests shorten it. */
 export const __lossToastForTest = lossToast;
+
+/** A session whose checkpoint found no daemon is checkpointed again so long behind that failure, then at twice the
+ * wait each time, up to the most, and for so long in all. */
+const FURTHER_FIRST_MS = 5_000;
+const FURTHER_MOST_MS = 60_000;
+const FURTHER_FOR_MS = 30 * 60_000;
+/** How long a close waits for such checkpoints. What it says and writes of lost text behind that is to be done within
+ * two seconds. */
+const CLOSE_ATTEMPT_MS = 1_800;
 
 /** Long enough to copy a memory's id out of the toast that names it. */
 const REPEATS_TOAST_MS = 30_000;
@@ -795,8 +805,43 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             },
         );
     };
-    const checkpointMemory = async (sessionId: string): Promise<void> => {
+    /** The sessions whose checkpoint failed since the daemon was not there, each with an entry of its latest such
+     * failure, so that an accepted checkpoint takes out only the one it began with. */
+    const waitingSessions = new BoundedSessionMap<{ isFurther: boolean }>(MAX_LIVE_USAGE_SESSIONS);
+    /** A round of further checkpoints: the session it is at, and whether a route was answered at its start or since, so
+     * that the daemon serves. */
+    interface FurtherRound {
+        done: Promise<void>;
+        isAnswered: boolean;
+        sessionId?: string;
+    }
+    let furtherRound: FurtherRound | undefined;
+    /** From when on an answered route begins a round, by `performance.now()`: a minute behind the latest such round that
+     * found no daemon again. The drain behind each failure opens a route anew, so a daemon that answers a route and is
+     * lost at the checkpoint would be asked without a pause. */
+    let answersFrom = 0;
+    /** Set at the start of a close, whose own attempts run ahead of `captureClosed` and with no round beside them. */
+    let isClosing = false;
+    let furtherTimer: ReturnType<typeof setTimeout> | undefined;
+    let furtherWaitMs = FURTHER_FIRST_MS;
+    /** When the timer ends, by `performance.now()`. A further checkpoint that fails does not move it. */
+    let furtherUntil = 0;
+    /** A daemon with no place, or whose start failed, makes no session wait, but one that waits waits on. */
+    const failsForWantOfDaemon = (error: unknown, isWaiting: boolean): boolean => {
+        try {
+            // The refusal of a full queue is the daemon's own answer, and the transport has the same word.
+            if (!isHostCallError(error) && caughtField(error, "code") === "queue_full")
+                return false;
+            const later = answersLater(error);
+            return later === "starting" || later === "absent" || (isWaiting && later !== undefined);
+        } catch {
+            // An error whose members cannot be read says nothing of the daemon.
+            return false;
+        }
+    };
+    const checkpointMemory = async (sessionId: string, isFurther = false): Promise<void> => {
         if (captureClosed || captureDisabled() || excludedFromCapture(sessionId)) return;
+        const failureBefore = waitingSessions.peek(sessionId);
         const until = Date.now() + nameWait.forMs;
         const guard = guardCheckpoint(sessionId);
         let scope: MemoryCaptureScope | undefined;
@@ -889,6 +934,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 stop: guard.stop,
                 signal: captureStop.signal,
             });
+            if (accepted !== "stopped" && waitingSessions.peek(sessionId) === failureBefore)
+                waitingSessions.delete(sessionId);
             // A disabled daemon wrote nothing and a stopped checkpoint left batches unsent; those
             // messages stay ahead of the watermark.
             if (accepted !== "accepted") return;
@@ -922,8 +969,22 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             log(`memory capture checkpoint pending: ${failureMessage(error)}`);
             logFact("capture", { event: "pending", ...errorFields(error) }, sessionId);
             if (captureClosed) return;
-            if (refusesForeignSession(error)) warnForeignSession(sessionId);
-            else warnCaptureIncomplete(scope?.projectRoot ?? deps.directory);
+            if (!guard.stop() && failsForWantOfDaemon(error, isFurther)) {
+                waitingSessions.set(sessionId, { isFurther });
+                if (!isFurther) {
+                    furtherWaitMs = FURTHER_FIRST_MS;
+                    furtherUntil = performance.now() + FURTHER_FOR_MS;
+                    armFurtherCheckpoints();
+                }
+            }
+            if (refusesForeignSession(error)) {
+                warnForeignSession(sessionId);
+                // Each later checkpoint would meet this refusal again.
+                waitingSessions.delete(sessionId);
+            } else if (!isFurther) {
+                // A waiting session's user was told at the end of the turn that failed.
+                warnCaptureIncomplete(scope?.projectRoot ?? deps.directory);
+            }
         } finally {
             guard.release();
             // Draining is what frees a full queue, so a refused checkpoint must not skip it; a
@@ -931,18 +992,83 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             if (scope && !guard.stop()) memoryCaptureDrain.schedule(scope);
         }
     };
-    /** Stops capture for this hook before its transport is torn down: later checkpoints write
+    /** Checkpoints the waiting sessions once more, one after another, and stops at one that finds no daemon again: that
+     * one goes behind the others, and each reads its transcript first. One round runs at a time. */
+    const checkpointAgain = (byAnswer: boolean): Promise<void> => {
+        if (isClosing || waitingSessions.size === 0) return Promise.resolve();
+        if (furtherRound) {
+            furtherRound.isAnswered ||= byAnswer;
+            return furtherRound.done;
+        }
+        const round: FurtherRound = { done: Promise.resolve(), isAnswered: byAnswer };
+        furtherRound = round;
+        round.done = (async () => {
+            // As at the end of a turn, since the drain behind a checkpoint could read a deleted session's messages.
+            await resendDeletions(moduleClient);
+            for (const [id, failure] of [...waitingSessions.entries()]) {
+                // What a session has under way ends with a checkpoint of its own, which can also have been accepted by now.
+                if (!waitingSessions.has(id) || checkpointMarks.has(id)) continue;
+                round.sessionId = id;
+                await checkpointMemory(id, true);
+                if (excludedFromCapture(id)) waitingSessions.delete(id);
+                const latest = waitingSessions.peek(id);
+                if (latest === failure || !latest?.isFurther) continue;
+                if (byAnswer) answersFrom = performance.now() + FURTHER_MOST_MS;
+                break;
+            }
+        })().finally(() => {
+            furtherRound = undefined;
+        });
+        return round.done;
+    };
+    /** For the plugin's entry, which hears of each answered route of this instance. */
+    const checkpointWaitingSessions = async (): Promise<void> => {
+        // A round that is out learns of each answer, for a close that would wait for it.
+        if (furtherRound || performance.now() >= answersFrom) await checkpointAgain(true);
+    };
+    /** For an instance in which nothing asks the daemon, so that no answer to a route begins a round. */
+    const armFurtherCheckpoints = (): void => {
+        clearTimeout(furtherTimer);
+        if (isClosing || waitingSessions.size === 0) return;
+        if (performance.now() + furtherWaitMs > furtherUntil) return;
+        furtherTimer = setTimeout(() => {
+            furtherWaitMs = Math.min(furtherWaitMs * 2, FURTHER_MOST_MS);
+            // This paces itself, so its failures are not to lengthen the pause in which the user's own calls are refused.
+            moduleClient.endBackoff?.();
+            void checkpointAgain(false).finally(armFurtherCheckpoints);
+        }, furtherWaitMs);
+        furtherTimer.unref();
+    };
+    /** Stops capture for this hook before its transport is torn down: a session that waits for the
+     * daemon and has a route to it is checkpointed once more, later checkpoints write
      * nothing, no text that still waits to be offered is sent, pending user checkpoints settle, and
      * the drain cancels its batch in flight. A call of the drain that waits in the transport is not
      * stopped: it is sent in its turn. */
     const closeMemoryCapture = async (): Promise<void> => {
+        // Ahead of the waits below, so that a claim which is answered during one of them starts no model call.
+        const drained = memoryCaptureDrain.close();
+        isClosing = true;
+        clearTimeout(furtherTimer);
+        // A call of a session without a route would ask for a start of the daemon, which outlives a quit. So a round that
+        // the timer began is waited for only where a waiting session has one.
+        const reachable = [...waitingSessions.entries()]
+            .map(([id]) => id)
+            .filter((id) => moduleClient.hasSessionRoute?.(id) === true);
+        if (reachable.length > 0 || furtherRound?.isAnswered) {
+            const attempts = reachable
+                .filter((id) => id !== furtherRound?.sessionId)
+                .map((id) => checkpointMemory(id, true));
+            await withTimeout(
+                Promise.all([furtherRound?.done, ...attempts]),
+                CLOSE_ATTEMPT_MS,
+                "the waiting sessions are still out",
+            ).catch(() => undefined);
+        }
         captureClosed = true;
         // OpenCode's terminal ends the process five seconds into a quit, which the waits below can
         // outlast, so what is lost is said and written first.
         for (const waiting of waitingLines) waiting();
         captureStop.abort(new Error("memory capture closed"));
-        // Ahead of the waits below, so that a claim which is answered during one of them starts no model call.
-        const drained = memoryCaptureDrain.close();
         // A call that stood in the transport has ended by the next turn, and its line has said so.
         await new Promise<void>((resolve) => setTimeout(resolve, 0));
         flushLogger();
@@ -1244,6 +1370,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             commandLifetimes.end(sessionId);
             dropWaitingAnswers(sessionId);
             rejectedRepeats.delete(sessionId);
+            waitingSessions.delete(sessionId);
             // Memory reads from hooks, tools, and sidebar polls hold kernel routes on the shared transport; host route capacity is finite.
             closeKernelSession(deps.config, sessionId);
             systemPromptHash.clearSession(sessionId);
@@ -1401,6 +1528,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         resolveSessionDirectory: typeof sessionDirectoryFor;
         memoryCaptureDrain: MemoryCaptureDrain;
         closeMemoryCapture: () => Promise<void>;
+        checkpointWaitingSessions: () => Promise<void>;
     };
     Object.defineProperty(hooksWithBackends, "rustToolBackends", {
         value: rustToolBackends,
@@ -1416,6 +1544,10 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     });
     Object.defineProperty(hooksWithBackends, "closeMemoryCapture", {
         value: closeMemoryCapture,
+        enumerable: false,
+    });
+    Object.defineProperty(hooksWithBackends, "checkpointWaitingSessions", {
+        value: checkpointWaitingSessions,
         enumerable: false,
     });
     return hooksWithBackends;

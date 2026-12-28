@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { ConnectionTurnoverHarness } from "./hooks/context/__tests__/connection-turnover-harness";
 import * as kernelTransport from "./hooks/context/kernel-transport";
 import * as nativeCapture from "./hooks/context/memory-capture-native";
+import * as moduleTransport from "./hooks/context/module-transport";
 import { HostModuleTransport } from "./hooks/context/module-transport";
 import type { HostClient } from "./shared/host-client";
 import * as owner from "./shared/host-client/owner";
@@ -74,6 +75,62 @@ describe("daemon transport teardown on instance disposal", () => {
 
             await disposeInstance(hooks, directory);
             expect(endSpy).toHaveBeenCalledTimes(1);
+        }
+    });
+
+    test("an answered route brings what a checkpoint could not hand to a late daemon", async () => {
+        const offered: unknown[] = [];
+        let isUp = false;
+        const callSpy = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+            async ({ method, body }) => {
+                if (!isUp) throw Object.assign(new Error("no daemon"), { code: "lifecycle_busy" });
+                if (method === "memory.capture") offered.push(body);
+                return { state: method === "memory.capture" ? "accepted" : "ready" };
+            },
+        );
+        const clientSpy = spyOn(moduleTransport, "createHostModuleClient");
+        const sessionID = "ses_late_daemon";
+        const created = Date.now();
+        const session = {
+            ...fakeClient().session,
+            get: async () => ({
+                data: {
+                    id: sessionID,
+                    projectID: "project",
+                    directory,
+                    title: "A session",
+                    time: { created, updated: created },
+                },
+            }),
+            messages: async () => ({
+                data: [
+                    {
+                        info: { id: "msg_rule", role: "user", sessionID, time: { created } },
+                        parts: [{ type: "text", text: "Always run clippy." }],
+                    },
+                ],
+            }),
+        };
+        const server = await freshPluginServer();
+        const hooks = await server({ directory, client: { ...fakeClient(), session } });
+        try {
+            const event = { type: "session.idle", properties: { sessionID } };
+            await (hooks.event as (input: unknown) => Promise<void>)({ event });
+            isUp = true;
+            await Bun.sleep(5);
+            expect(offered).toEqual([]);
+            clientSpy.mock.calls.at(-1)?.[1]?.({ credentialDifferences: {} }, Uint8Array.of(1), {});
+            for (let turn = 0; turn < 100 && offered.length === 0; turn++) await Bun.sleep(5);
+            expect(offered).toMatchObject([
+                {
+                    session_id: sessionID,
+                    messages: [{ id: "msg_rule", text: "Always run clippy." }],
+                },
+            ]);
+        } finally {
+            await disposeInstance(hooks, directory);
+            clientSpy.mockRestore();
+            callSpy.mockRestore();
         }
     });
 

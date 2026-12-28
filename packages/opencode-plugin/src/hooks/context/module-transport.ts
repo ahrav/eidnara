@@ -1555,7 +1555,9 @@ export class HostModuleTransport {
         });
     }
 
+    /** Over a lost connection there is none: the session's next call would ask for the daemon anew. */
     hasSessionRoute(sessionId: string): boolean {
+        if (this.client && isLost(this.client)) return false;
         const prefix = `${sessionId}\0`;
         return (
             [...this.routes.keys()].some((key) => key.startsWith(prefix)) ||

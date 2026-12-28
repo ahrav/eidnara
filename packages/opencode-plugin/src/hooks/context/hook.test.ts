@@ -3575,6 +3575,538 @@ describe("eidnara hook", () => {
             await closing;
         });
 
+        describe("a session whose checkpoint came ahead of the daemon", () => {
+            const RULES = ["Always run clippy.", "Indent with tabs.", "Write short commits."];
+            const IDLE = { event: { type: "session.idle", properties: { sessionID: SESSION } } };
+            const typed = (index: number) => ({
+                info: {
+                    id: `native-rule-${index}`,
+                    role: "user",
+                    sessionID: SESSION,
+                    time: { created: Date.now() },
+                },
+                parts: [{ type: "text", text: RULES[index] }],
+            });
+            /** What the transport throws while another start is at work. */
+            const starting = () =>
+                Object.assign(new Error("managed daemon demand failed: lifecycle_busy"), {
+                    code: "lifecycle_busy",
+                });
+            /** Lets what is under way go on while the timers stand. */
+            const settle = async () => {
+                for (let turn = 0; turn < 200; turn++) await Promise.resolve();
+            };
+
+            /**
+             * A hook on fake timers. The transport throws `starting` for each call and has no route until `serve`, behind
+             * which `answer` gives what the daemon says to a checkpoint. `offers` takes the texts of the checkpoints
+             * that were handed to the transport since it was last asked.
+             */
+            function lateHook(rules = [0, 1], failure: () => Error = starting) {
+                useTempDataHome("capture-late-daemon-");
+                jest.useFakeTimers();
+                let answer: (() => unknown) | undefined;
+                const fake = createFakeModuleClient(({ method }) => {
+                    if (!answer) throw failure();
+                    return method === "memory.capture.next" ? { state: "ready" } : answer();
+                });
+                fake.client.hasSessionRoute = () => answer !== undefined;
+                const transcript = rules.map(typed);
+                const { hook, client } = createCaptureHook(fake, []);
+                client.session.messages = mock(async () => ({ data: [...transcript] })) as never;
+                const offers = () =>
+                    fake.calls
+                        .splice(0)
+                        .filter(({ method }) => method === "memory.capture")
+                        .map(({ body }) =>
+                            (body as { messages: CaptureMessage[] }).messages.map(
+                                ({ text }) => text,
+                            ),
+                        );
+                const idle = async () => {
+                    await hook.event(IDLE);
+                    await settle();
+                };
+                const pass = async (ms: number) => {
+                    jest.advanceTimersByTime(ms);
+                    await settle();
+                };
+                const serve = (said: () => unknown = () => ({ state: "accepted" })) => {
+                    answer = said;
+                };
+                return { hook, fake, client, transcript, offers, idle, pass, serve };
+            }
+
+            it.each([
+                "an answered route",
+                "the first firing of the timer",
+            ])("a_checkpoint_that_failed_for_a_late_daemon_is_made_again_when_the_daemon_answers (%s)", async (moment) => {
+                const { hook, client, transcript, offers, idle, pass, serve } = lateHook([]);
+                for (const index of [0, 1]) {
+                    transcript.push(typed(index));
+                    await idle();
+                }
+                expect(offers()).toEqual([[RULES[0]], [RULES[0], RULES[1]]] as string[][]);
+                serve();
+                if (moment === "an answered route") await hook.checkpointWaitingSessions();
+                else {
+                    await pass(4_999);
+                    expect(offers()).toEqual([]);
+                    await pass(1);
+                }
+                expect(offers()).toEqual([[RULES[0], RULES[1]]] as string[][]);
+                // The daemon has them, so the session waits no longer.
+                await hook.checkpointWaitingSessions();
+                await pass(60_000);
+                expect(offers()).toEqual([]);
+                expect(client.session.messages).toHaveBeenCalledTimes(3);
+            });
+
+            it.each([
+                ["a dial that no daemon took up", "shared-memory setup failed: timed out", "", 1],
+                ["a daemon of another build", "refused", "incompatible_daemon", 0],
+                ["a daemon with no place", "refused", "connections_full", 0],
+            ])("behind %s a session waits or not", async (_, message, code, count) => {
+                const { hook, offers, idle, pass, serve } = lateHook([0], () =>
+                    Object.assign(new Error(message), code ? { code } : {}),
+                );
+                await idle();
+                offers();
+                serve();
+                await hook.checkpointWaitingSessions();
+                await pass(60_000);
+                expect(offers()).toHaveLength(count);
+            });
+
+            it("tries at twice the wait each time, up to a minute, until half an hour behind the last end of a turn, and warns once", async () => {
+                const { client, offers, idle, pass } = lateHook();
+                const triesAt = async () => {
+                    offers();
+                    const at: number[] = [];
+                    for (let second = 1; second <= 3_600; second++) {
+                        await pass(1_000);
+                        if (offers().length > 0) at.push(second);
+                    }
+                    return at;
+                };
+                const timers = spyOn(globalThis, "setTimeout");
+                await idle();
+                const own = timers.mock.calls.findIndex(([, ms]) => ms === 5_000);
+                expect(timers.mock.results[own]?.value.hasRef()).toBe(false);
+                timers.mockRestore();
+                const at = await triesAt();
+                expect(at.slice(0, 6)).toEqual([5, 15, 35, 75, 135, 195]);
+                expect(at.at(-1)).toBe(1_755);
+                await idle();
+                expect(await triesAt()).toEqual(at);
+                expect(client.tui.showToast).toHaveBeenCalledTimes(1);
+            });
+
+            it("warns of nothing more where the daemon answers a waiting session with another failure", async () => {
+                const { client, offers, idle, pass, serve } = lateHook();
+                await idle();
+                serve(() => ({ state: "store_failed" }));
+                offers();
+                await pass(5_000);
+                await pass(10_000);
+                expect(offers()).toHaveLength(2);
+                expect(client.tui.showToast).toHaveBeenCalledTimes(1);
+            });
+
+            it("ends the wait of a session that the store keeps for another folder", async () => {
+                const { hook, offers, idle, serve } = lateHook();
+                await idle();
+                serve(() => ({ state: "project_mismatch" }));
+                offers();
+                await hook.checkpointWaitingSessions();
+                expect(offers()).toHaveLength(1);
+                await hook.checkpointWaitingSessions();
+                expect(offers()).toEqual([]);
+            });
+
+            it("asks a daemon that opens a route and is lost at each checkpoint by the timer, and for an answer once a minute", async () => {
+                const { hook, fake, offers, idle, pass, serve } = lateHook();
+                await idle();
+                offers();
+                // Each call opens a route anew, and the plugin's entry hears the answer.
+                const { call } = fake.client;
+                fake.client.call = async (request) => {
+                    for (let turn = 0; turn < 20; turn++) await Promise.resolve();
+                    // A loop without a pause would end no test.
+                    if (fake.calls.length > 20) return new Promise(() => {});
+                    void hook.checkpointWaitingSessions();
+                    return call(request);
+                };
+                serve(() => {
+                    throw starting();
+                });
+                await hook.checkpointWaitingSessions();
+                await pass(4_999);
+                expect(offers()).toHaveLength(1);
+                await pass(1);
+                expect(offers()).toHaveLength(1);
+                // The timer has ended, and the daemon comes to stay.
+                for (let minute = 0; minute <= 31; minute++) {
+                    await pass(60_000);
+                    offers();
+                }
+                await hook.checkpointWaitingSessions();
+                expect(offers()).toHaveLength(1);
+                serve();
+                await pass(59_999);
+                await hook.checkpointWaitingSessions();
+                expect(offers()).toEqual([]);
+                await pass(1);
+                await hook.checkpointWaitingSessions();
+                expect(offers()).toEqual([[RULES[0], RULES[1]]] as string[][]);
+            });
+
+            it("asks without the pause that the failures ahead of it have left", async () => {
+                const { fake, offers, idle, pass, serve } = lateHook();
+                await idle();
+                offers();
+                let isPaused = true;
+                fake.client.endBackoff = () => {
+                    isPaused = false;
+                };
+                serve(() => {
+                    if (isPaused) throw starting();
+                    return { state: "accepted" };
+                });
+                await pass(5_000);
+                expect(offers()).toHaveLength(1);
+                await pass(60_000);
+                expect(offers()).toEqual([]);
+            });
+
+            it("goes from one waiting session to the next, and stops where the daemon is not there", async () => {
+                const { hook, asked, pass, serve } = await twoWaiting();
+                await pass(5_000);
+                expect(asked()).toEqual([SESSION]);
+                // It has no place for another connection, which makes no session wait and ends no wait.
+                serve(() => {
+                    throw Object.assign(new Error("full"), { code: "connections_full" });
+                });
+                await pass(10_000);
+                expect(asked()).toEqual([OTHER]);
+                serve();
+                await hook.checkpointWaitingSessions();
+                expect(asked()).toEqual([SESSION, OTHER]);
+            });
+
+            it("leaves a waiting session to its own end of a turn, whose call opens the route", async () => {
+                const { hook, client, offers, idle, serve } = lateHook();
+                await idle();
+                offers();
+                serve(() => {
+                    void hook.checkpointWaitingSessions();
+                    return { state: "accepted" };
+                });
+                await idle();
+                expect(offers()).toEqual([[RULES[0], RULES[1]]] as string[][]);
+                expect(client.session.messages).toHaveBeenCalledTimes(2);
+            });
+
+            it("sends the noted deletions ahead of a further checkpoint", async () => {
+                const { hook, fake, idle, serve } = lateHook();
+                const order: string[] = [];
+                let isUp = false;
+                fake.client.deleteSession = async () => {
+                    if (!isUp) throw starting();
+                    order.push("session.delete");
+                };
+                await hook.event({
+                    event: { type: "session.deleted", properties: { info: { id: "ses-gone" } } },
+                });
+                await idle();
+                isUp = true;
+                serve(() => {
+                    order.push("memory.capture");
+                    return { state: "accepted" };
+                });
+                await hook.checkpointWaitingSessions();
+                expect(order).toEqual(["session.delete", "memory.capture"]);
+            });
+
+            it("keeps a session waiting whose next checkpoint failed while an earlier one was out", async () => {
+                const { hook, transcript, offers, idle, serve } = lateHook();
+                await idle();
+                const first = Promise.withResolvers<unknown>();
+                serve(() => first.promise);
+                const further = hook.checkpointWaitingSessions();
+                await settle();
+                transcript.push(typed(2));
+                serve(() => {
+                    throw starting();
+                });
+                await idle();
+                serve();
+                first.resolve({ state: "accepted" });
+                await further;
+                offers();
+                await hook.checkpointWaitingSessions();
+                expect(offers()).toEqual([[RULES[2]]] as string[][]);
+            });
+
+            it("a_close_makes_one_attempt_for_a_waiting_session_where_the_daemon_answers", async () => {
+                const { hook, offers, idle, serve } = lateHook();
+                await idle();
+                offers();
+                serve();
+                const closing = hook.closeMemoryCapture();
+                await settle();
+                expect(offers()).toEqual([[RULES[0], RULES[1]]] as string[][]);
+                jest.advanceTimersByTime(0);
+                await closing;
+            });
+
+            const OTHER = "capture-drain-other";
+            /** Two sessions that wait, and what each was asked with, in order. */
+            async function twoWaiting() {
+                const late = lateHook([0]);
+                const { hook, fake, idle } = late;
+                await idle();
+                await hook.event({
+                    event: { type: "session.idle", properties: { sessionID: OTHER } },
+                });
+                await settle();
+                const asked = () =>
+                    fake.calls
+                        .splice(0)
+                        .filter(({ method }) => method === "memory.capture")
+                        .map(({ sessionId }) => sessionId);
+                asked();
+                return { ...late, asked };
+            }
+
+            it.each([
+                ["both have a route", [SESSION, OTHER]],
+                ["one has a route", [OTHER]],
+                ["the client does not know of routes", undefined],
+            ])("makes one attempt at a close for each waiting session with a route: %s", async (_, routed) => {
+                const { hook, fake, asked, serve, pass } = await twoWaiting();
+                serve();
+                if (routed) fake.client.hasSessionRoute = (id) => routed.includes(id);
+                else delete fake.client.hasSessionRoute;
+                const closing = hook.closeMemoryCapture();
+                await settle();
+                await pass(0);
+                await closing;
+                expect(asked()).toEqual(routed ?? []);
+            });
+
+            it("keeps one bound over a round that is out and the attempts of a close", async () => {
+                const { hook, asked, serve, pass } = await twoWaiting();
+                serve(() => new Promise(() => {}));
+                void hook.checkpointWaitingSessions();
+                await settle();
+                let isClosed = false;
+                void hook.closeMemoryCapture().then(() => {
+                    isClosed = true;
+                });
+                await settle();
+                expect(asked()).toEqual([SESSION, OTHER]);
+                for (let ms = 0; ms < 2_000; ms += 100) await pass(100);
+                expect(isClosed).toBe(true);
+            });
+
+            it("waits at a close for the further checkpoint that is out", async () => {
+                const { hook, offers, idle, serve, pass } = lateHook();
+                await idle();
+                offers();
+                const out = Promise.withResolvers<unknown>();
+                serve(() => out.promise);
+                void hook.checkpointWaitingSessions();
+                await settle();
+                let isClosed = false;
+                const closing = hook.closeMemoryCapture().then(() => {
+                    isClosed = true;
+                });
+                await pass(1_000);
+                expect(isClosed).toBe(false);
+                out.resolve({ state: "accepted" });
+                await settle();
+                await pass(0);
+                await closing;
+                expect(offers()).toEqual([[RULES[0], RULES[1]]] as string[][]);
+            });
+
+            it.each([
+                ["an answered route", 1],
+                ["the timer", 0],
+                ["the timer, ahead of an answer behind a failed one,", 1],
+            ])("waits at a close for a round that %s began where no waiting session has a route yet: %d", async (by, count) => {
+                const { hook, fake, client, transcript, offers, idle, pass, serve } = lateHook();
+                await idle();
+                if (by.includes("failed")) await hook.checkpointWaitingSessions();
+                offers();
+                serve();
+                fake.client.hasSessionRoute = () => false;
+                const read = Promise.withResolvers<unknown>();
+                client.session.messages = mock(() => read.promise) as never;
+                if (by.startsWith("the timer")) await pass(5_000);
+                if (by !== "the timer") void hook.checkpointWaitingSessions();
+                await settle();
+                expect(client.session.messages).toHaveBeenCalledTimes(1);
+                const closing = hook.closeMemoryCapture();
+                await settle();
+                read.resolve({ data: [...transcript] });
+                await settle();
+                await pass(0);
+                await closing;
+                expect(offers()).toHaveLength(count);
+            });
+
+            it("begins no model call for a claim that is answered while a close makes its attempt", async () => {
+                const { hook, fake, client, idle, pass, serve } = lateHook();
+                await idle();
+                const claimed = Promise.withResolvers<unknown>();
+                const attempt = Promise.withResolvers<unknown>();
+                serve(() => attempt.promise);
+                const { call } = fake.client;
+                fake.client.call = (request) =>
+                    request.method === "memory.capture.next" ? claimed.promise : call(request);
+                hook.memoryCaptureDrain.schedule({ sessionId: SESSION, projectRoot: "/project" });
+                const create = mock(async () => ({ data: { id: "extraction" } }));
+                Object.assign(client.session, { create });
+                fake.calls.length = 0;
+                const closing = hook.closeMemoryCapture();
+                await settle();
+                claimed.resolve(extractionWork);
+                await settle();
+                expect(fake.calls.map(({ method }) => method)).toEqual([
+                    "memory.capture",
+                    "memory.capture.submit",
+                ]);
+                expect(fake.calls[1]?.body).toMatchObject({ error: "cancelled" });
+                attempt.resolve({ state: "accepted" });
+                await settle();
+                await pass(0);
+                await closing;
+            });
+
+            describe("a_close_starts_no_daemon_and_waits_no_longer_than_its_bound", () => {
+                it("with no route", async () => {
+                    useTempDataHome("capture-late-close-");
+                    let asked = 0;
+                    const transport = new HostModuleTransport({
+                        demandStart: async () => {
+                            asked += 1;
+                            return { ok: false, reason: "lifecycle_busy" } as never;
+                        },
+                    });
+                    const client = transport as unknown as RustModeModuleClient;
+                    const { hook } = createCaptureHook({ client } as FakeModuleClient, [typed(0)]);
+                    await hook.event(IDLE);
+                    await hook.memoryCaptureDrain.settle();
+                    // Behind this the next call asks for a start again.
+                    transport.endBackoff();
+                    const before = asked;
+                    const callSpy = spyOn(transport, "call");
+                    await hook.closeMemoryCapture();
+                    expect(callSpy).not.toHaveBeenCalled();
+                    expect(asked).toBe(before);
+                    const method = "memory.capture.next";
+                    const call = { sessionId: SESSION, projectRoot: "/project", method } as const;
+                    await transport.call({ ...call, body: { method } }).catch(() => undefined);
+                    expect(asked).toBeGreaterThan(before);
+                });
+
+                it("with a route and a call that never returns", async () => {
+                    const { hook, fake, asked, serve, pass } = await twoWaiting();
+                    // The timer would fire during the close, and an answer comes then too. Neither is to ask for the
+                    // session that has no route.
+                    await pass(4_000);
+                    serve(() => new Promise(() => {}));
+                    fake.client.hasSessionRoute = (id) => id === SESSION;
+                    let isClosed = false;
+                    void hook.closeMemoryCapture().then(() => {
+                        isClosed = true;
+                    });
+                    await settle();
+                    const fire = mock(() => {});
+                    fake.client.endBackoff = fire;
+                    void hook.checkpointWaitingSessions();
+                    for (let ms = 0; ms < 2_000; ms += 100) await pass(100);
+                    expect(isClosed).toBe(true);
+                    await pass(60_000);
+                    expect(asked()).toEqual([SESSION]);
+                    expect(fire).not.toHaveBeenCalled();
+                });
+            });
+
+            it.each([
+                "a deleted session",
+                "a subagent",
+                "a session with capture off",
+                "a session that the daemon answers `disabled`",
+            ])("no_message_is_offered_for_a_deleted_session_a_subagent_or_a_session_with_capture_off (%s)", async (which) => {
+                const { hook, client, offers, idle, pass, serve } = lateHook();
+                const saved = process.env.OPENCODE_DISABLE_PROJECT_CONFIG;
+                await idle();
+                expect(offers()).toHaveLength(1);
+                try {
+                    const info = { id: SESSION, parentID: "parent" };
+                    if (which === "a deleted session")
+                        await hook.event({
+                            event: { type: "session.deleted", properties: { info } },
+                        });
+                    else if (which === "a subagent")
+                        await hook.event({
+                            event: {
+                                type: "session.updated",
+                                properties: {
+                                    sessionID: SESSION,
+                                    info: { ...hostSession(SESSION), ...info },
+                                },
+                            },
+                        });
+                    else if (which === "a session with capture off")
+                        process.env.OPENCODE_DISABLE_PROJECT_CONFIG = "1";
+                    const isAsked = which === "a session that the daemon answers `disabled`";
+                    serve(() => ({ state: isAsked ? "disabled" : "accepted" }));
+                    await hook.checkpointWaitingSessions();
+                    expect(offers()).toHaveLength(isAsked ? 1 : 0);
+                    await hook.checkpointWaitingSessions();
+                    await pass(5_000);
+                    const closing = hook.closeMemoryCapture();
+                    await settle();
+                    jest.advanceTimersByTime(0);
+                    await closing;
+                    expect(offers()).toEqual([]);
+                    expect(client.session.messages).toHaveBeenCalledTimes(isAsked ? 2 : 1);
+                } finally {
+                    if (saved === undefined) delete process.env.OPENCODE_DISABLE_PROJECT_CONFIG;
+                    else process.env.OPENCODE_DISABLE_PROJECT_CONFIG = saved;
+                }
+            });
+
+            it.each([
+                "queue_full",
+                "store_failed",
+                "project_mismatch",
+                "invalid_response",
+                "a transcript read that timed out",
+            ])("a_full_queue_and_a_transcript_read_that_timed_out_join_no_waiting_set (%s)", async (failure) => {
+                const { hook, client, offers, idle, pass, serve } = lateHook();
+                serve(() => ({ state: failure }));
+                if (failure === "a transcript read that timed out") {
+                    client.session.messages = mock(() => new Promise(() => {})) as never;
+                    const ended = hook.event(IDLE);
+                    await settle();
+                    await pass(2_000);
+                    await ended;
+                } else await idle();
+                expect(client.tui.showToast).toHaveBeenCalledTimes(1);
+                expect(client.session.messages).toHaveBeenCalledTimes(1);
+                offers();
+                await hook.checkpointWaitingSessions();
+                await pass(60_000);
+                expect(offers()).toEqual([]);
+                expect(client.session.messages).toHaveBeenCalledTimes(1);
+            });
+        });
+
         it("closing capture waits for every session's checkpoints", async () => {
             useTempDataHome("capture-close-evicted-user-");
             const first = Promise.withResolvers<unknown>();

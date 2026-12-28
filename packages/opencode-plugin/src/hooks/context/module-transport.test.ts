@@ -3037,6 +3037,15 @@ describe("a local close wins over recovery", () => {
 
         expect(instance.hasSessionRoute("s")).toBe(true);
         expect(instance.hasSessionRoute("other")).toBe(false);
+        // A route of a lost connection is none: the next call over it would ask for the daemon anew.
+        for (const [lost, expected] of [
+            [{ isClosed: false, authenticated: {} }, true],
+            [{ isClosed: true, authenticated: {} }, false],
+            [{ isClosed: false, authenticated: null }, false],
+        ] as const) {
+            Object.assign(transport, { client: lost });
+            expect(instance.hasSessionRoute("s")).toBe(expected);
+        }
     });
 
     test("a call queued behind the lane when the session closes does not send", async () => {
