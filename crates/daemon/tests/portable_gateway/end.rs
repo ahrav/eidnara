@@ -531,3 +531,26 @@ async fn an_end_of_a_name_the_binding_does_not_list_closes_no_route() {
     assert!(dropped.await.is_err());
     assert_eq!(open(&double), roots(&["ws-own"]));
 }
+
+/// Behind an `end` of the binding whose routes its caller has not closed, a close of the gateway ends them and waits for
+/// the end of the client's tasks, as a close of a bound gateway does. A drop of the client leaves its tasks at work.
+#[tokio::test]
+async fn a_close_of_the_gateway_ends_the_routes_that_an_end_left() {
+    let tasks = || {
+        tokio::runtime::Handle::current()
+            .metrics()
+            .num_alive_tasks()
+    };
+    let idle = tasks();
+    let host = ScriptedHost::start();
+    let mut gateway = Gateway::new(host.config());
+    let handle = handle_of(&gateway.bind(&bind_with_end(&["a"])).await);
+    let reach = gateway.reach(&reach_of(&handle, &[("a", "ws-beta")])).await;
+    assert_eq!(json!(reach)["outcome"], "reached");
+    let answer = gateway.end(&end_request(&handle, None));
+    assert_eq!(json!(answer), answered("ended"));
+    assert!(tasks() > idle);
+    gateway.close().await;
+    assert_eq!(tasks(), idle);
+    host.await_ended(2).await;
+}

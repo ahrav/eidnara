@@ -529,8 +529,10 @@ impl Gateway {
     ///
     /// Panics where a binding's client is closed outside a Tokio runtime with its I/O and time drivers.
     pub async fn close(self) {
-        if let Some(binding) = self.binding {
-            binding.route.close().await;
+        // Behind an `end` of the binding whose routes still wait, each of them holds the connection.
+        let route = self.binding.map(|binding| binding.route);
+        if let Some(route) = route.or_else(|| self.ended.into_iter().next()) {
+            route.close().await;
         }
     }
 }
