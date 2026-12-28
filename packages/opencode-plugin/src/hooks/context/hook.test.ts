@@ -2319,7 +2319,7 @@ describe("eidnara hook", () => {
         function createCaptureHook(
             fake: FakeModuleClient,
             transcript: unknown[],
-            options: { liveModel?: boolean; processArgv?: string[] } & Pick<
+            options: { liveModel?: boolean; processArgv?: string[]; pluginUrl?: string } & Pick<
                 Partial<EidnaraDeps["config"]>,
                 "host" | "history_summarizer"
             > = {},
@@ -2335,7 +2335,7 @@ describe("eidnara hook", () => {
                     providerID: "provider",
                     modelID: "model",
                 });
-            const { liveModel: _, processArgv, ...named } = options;
+            const { liveModel: _, processArgv, pluginUrl, ...named } = options;
             const hook = requireHook(
                 createEidnaraHook(
                     createDeps({
@@ -2344,6 +2344,7 @@ describe("eidnara hook", () => {
                         liveSessionState,
                         rustModeModuleClient: fake.client,
                         ...(processArgv === undefined ? {} : { processArgv }),
+                        ...(pluginUrl === undefined ? {} : { pluginUrl }),
                     }),
                 ),
             );
@@ -4025,6 +4026,79 @@ describe("eidnara hook", () => {
                 told.push(showToast.mock.calls.length);
             }
             expect(told).toEqual([0, 0, 0, 0, 1]);
+        });
+
+        it("tells once for each model that OpenCode does not list it, and in the status until any reading is answered", async () => {
+            useTempDataHome("capture-unlisted-");
+            let model = "provider/model";
+            let isTaken = false;
+            const fake = createFakeModuleClient(({ method }) => {
+                if (method === "memory.capture.next") return { ...extractionWork, model };
+                if (method === "session.status") return { result: {} };
+                return { state: method === "memory.capture.submit" ? "pending" : "accepted" };
+            });
+            const transcript = [
+                assistantMessage("native-answer", [{ type: "text", text: "A decision." }]),
+            ];
+            const { hook, client } = createCaptureHook(fake, transcript, {
+                history_summarizer: { model },
+                pluginUrl: "file:///opt/eidnara/dist/index.js",
+            });
+            const providers = [{ id: "provider", models: { listed: {} } }];
+            client.config = {
+                get: async () => ({ data: { share: "disabled" } }),
+                providers: async () => ({ data: { providers } }),
+            } as never;
+            client.session.create = (async () => ({ data: { id: "ses-reading" } })) as never;
+            client.session.prompt = (async () =>
+                isTaken
+                    ? {
+                          data: {
+                              info: { providerID: "provider", modelID: "listed", finish: "stop" },
+                              parts: [{ type: "text", text: "{}" }],
+                          },
+                      }
+                    : { error: { name: "ProviderModelNotFoundError", data: {} } }) as never;
+            const showToast = client.tui.showToast as unknown as ReturnType<typeof mock>;
+            // OpenCode refuses the first one, so it comes again with the next reading.
+            showToast.mockImplementationOnce(async () => ({ error: new Error("no terminal") }));
+            const turn = async (): Promise<[number, string | undefined]> => {
+                await hook.event({
+                    event: { type: "session.idle", properties: { sessionID: SESSION } },
+                });
+                await hook.memoryCaptureDrain.settle();
+                await Promise.resolve();
+                const status = await answerOf(
+                    hook["command.execute.before"](
+                        { command: "eidnara-status", sessionID: SESSION, arguments: "" },
+                        { parts: [{ type: "text", text: "" }] },
+                    ),
+                );
+                const named = /read for memory by (\S+)\. OpenCode does not list/.exec(status);
+                // The answer of a command has a toast of its own here.
+                const told = showToast.mock.calls.filter(([toast]) =>
+                    toast.body.message.startsWith(
+                        "A message of yours was to be read for memory by ",
+                    ),
+                );
+                return [told.length, named?.[1]];
+            };
+            const [first, other] = ["provider/model", "provider/gone"];
+            expect([await turn(), await turn(), await turn()]).toEqual([
+                [1, first],
+                [2, first],
+                [2, first],
+            ]);
+            model = other;
+            expect([await turn(), await turn()]).toEqual([
+                [3, other],
+                [3, other],
+            ]);
+            // The model that is asked behind it is listed, and answers.
+            [model, isTaken] = ["provider/listed", true];
+            expect(await turn()).toEqual([3, undefined]);
+            [model, isTaken] = [first, false];
+            expect(await turn()).toEqual([3, first]);
         });
 
         it("shows what a refused call costs in place of the warning of the third failure", async () => {

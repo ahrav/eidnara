@@ -447,7 +447,14 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         }
         listedDirectories.set(directory, true);
     };
-    const executeCapture = openCodeMemoryCaptureExecutor(deps.client, deps.pluginUrl);
+    const readForMemory = openCodeMemoryCaptureExecutor(deps.client, deps.pluginUrl);
+    const executeCapture: typeof readForMemory = async (work, signal) => {
+        const answer = await readForMemory(work, signal);
+        if (deps.liveSessionState) deps.liveSessionState.unlistedReader = undefined;
+        return answer;
+    };
+    /** The models of which a user was told that OpenCode does not list them. */
+    const unlistedTold = new Set<string>();
     /** One warning per project outage: the toast repeats only after that project's drain ends
      * with no work left. A checkpoint alone, a `pending` drain (retry backoff, another claimant),
      * or another project's recovery cannot re-arm it, or a persistent model outage would warn on
@@ -587,11 +594,24 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         },
         onFailed: (scope, error, isLossTold) => {
             sessionLog.warn(scope.sessionId, "memory capture drain failed:", error);
+            const unlisted = error instanceof NativeCaptureError ? error.obstacle : undefined;
+            if (unlisted && deps.liveSessionState) deps.liveSessionState.unlistedReader = unlisted;
             // The loss is told in one notice alone. Nothing is noted as told or counted here then, so a later failure is
             // told as if it were this one.
             if (isLossTold) return;
             if (!(error instanceof NativeCaptureError)) {
                 warnCaptureIncomplete(scope.projectRoot, DRAIN, scope.sessionId, error);
+                return;
+            }
+            if (unlisted) {
+                if (unlistedTold.has(unlisted)) return;
+                unlistedTold.add(unlisted);
+                sessionLog.warn(scope.sessionId, `memory capture: ${unlisted}`);
+                void showCaptureWarning(
+                    () => unlisted,
+                    () => true,
+                    20_000,
+                ).then((isShown) => isShown || unlistedTold.delete(unlisted));
                 return;
             }
             const { failed, holds } = failuresOf(scope.projectRoot);
@@ -1674,7 +1694,10 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         compactionOff: compactionOffText(deps.foldAuthority.startup),
         servesEditor,
         foldAuthority: deps.foldAuthority,
-        memoryNotice: memoryExtractionNotice(deps.config, deps.admission),
+        get memoryNotice() {
+            const waits = memoryExtractionNotice(deps.config, deps.admission);
+            return waits ?? deps.liveSessionState?.unlistedReader;
+        },
         memoryOffUnread: isMemoryOffUnread(deps.config)
             ? storedMemoryOffNotice(deps.config)
             : undefined,

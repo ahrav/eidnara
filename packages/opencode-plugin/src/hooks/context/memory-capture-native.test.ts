@@ -939,6 +939,45 @@ describe("OpenCode native memory capture executor", () => {
         ]);
     });
 
+    it("says of a reading without an answer that OpenCode does not list its model, by the list of the reading's own project", async () => {
+        const refused = { error: { name: "ProviderModelNotFoundError", data: {} } };
+        const h = harness({ answered: refused });
+        lastClient = h.client;
+        let list: unknown;
+        const asked: string[] = [];
+        const { config } = h.client as { config: Record<string, unknown> };
+        config.providers = async (input: { query: { directory: string } }) => {
+            asked.push(input.query.directory);
+            if (list === undefined) throw new Error("no list");
+            return { data: { providers: list } };
+        };
+        const reading = openCodeMemoryCaptureExecutor(h.client as never, PLUGIN);
+        const other = { id: "other", models: { m: {} } };
+        for (const [providers, isTold] of [
+            [[other, { id: "custom", models: { x: {} } }], true],
+            [[other], true],
+            [[other, { id: "custom", models: { m: {} } }], false],
+            // None of these says what OpenCode lists.
+            [[other, { id: "custom" }], false],
+            [[], false],
+            ["another form", false],
+            [undefined, false],
+        ] as const) {
+            list = providers;
+            const failure = await reading(work, new AbortController().signal).catch(
+                (error) => error,
+            );
+            expect([providers, failure.code]).toEqual([providers, "provider_unavailable"]);
+            expect([providers, failure.obstacle]).toEqual([
+                providers,
+                isTold
+                    ? "A message of yours was to be read for memory by custom/m. OpenCode does not list that model, so no memory came of the message by it. Look at your sign-in, `disabled_providers` and `enabled_providers` in your own OpenCode settings: a project's do not count for this. Or run `eidnara setup` and answer `Choose a summarizer model`."
+                    : undefined,
+            ]);
+        }
+        expect(new Set(asked)).toEqual(new Set(h.directories));
+    });
+
     it("keeps a produced answer when only cleanup fails and releases the admission slot", async () => {
         const warn = spyOn(logger.log, "warn");
         try {

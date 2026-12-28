@@ -925,7 +925,10 @@ export function registerRpcHandlers(
     const own: SessionOwner = {
         liveSessionState,
         config: rawConfig,
-        memoryNotice: memoryExtractionNotice(config, args.admission),
+        get memoryNotice() {
+            const waits = memoryExtractionNotice(config, args.admission);
+            return waits ?? liveSessionState.unlistedReader;
+        },
         memoryOffUnread: isMemoryOffUnread(config) ? memoryOffNotice(config) : undefined,
         offersCapture: memoryAutoCaptureEnabled(config) && !projectConfigDisabled(),
         ownership: {

@@ -283,6 +283,20 @@ describe("registerRpcHandlers", () => {
         }
     });
 
+    test("status-detail says why the last reading brought nothing, as it stands when it is asked", async () => {
+        const liveSessionState = createLiveSessionState();
+        const chain = { history_summarizer: { model: "provider/summarizer" } };
+        const { handlers } = register(chain, DAEMON_STATUS, liveSessionState);
+        const noticeOf = async (sessionId: string) =>
+            ((await handlers.get("status-detail")?.({ sessionId })) as unknown as StatusDetail)
+                .memoryNotice;
+        expect(await noticeOf("ses-none")).toBeUndefined();
+        liveSessionState.unlistedReader = "OpenCode does not list that model.";
+        expect(await noticeOf("ses-unlisted")).toBe("OpenCode does not list that model.");
+        liveSessionState.unlistedReader = undefined;
+        expect(await noticeOf("ses-read")).toBeUndefined();
+    });
+
     test("status-detail says what a notice said of the session, ahead of what waits for a model", async () => {
         const liveSessionState = createLiveSessionState();
         liveSessionState.standingNotices.set("ses-stands", "Its requests go out without memory.");

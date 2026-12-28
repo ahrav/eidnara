@@ -17,7 +17,9 @@ import { NativeCaptureError, type NativeCaptureExecutor } from "../../shared/mem
 import { resolvedSdkError } from "../../shared/model-suggestion-retry";
 import { normalizeSDKResponse } from "../../shared/normalize-sdk-response";
 import { getOpenCodeConfigPaths } from "../../shared/opencode-config-dir";
+import { isRecord } from "../../shared/record-type-guard";
 import { readRegularFileSync } from "../../shared/regular-file";
+import { CHOOSE_MODEL_ANSWER } from "../../shared/setup-answers";
 import { withTimeout } from "../../shared/with-timeout";
 import { createChildSession, deleteChildSession } from "./child-session-spawn";
 import type { EidnaraDeps } from "./hook";
@@ -416,6 +418,38 @@ async function refuseSharing(
     throw new NativeCaptureError("provider_unavailable");
 }
 
+/**
+ * What a user is told where OpenCode's list for the private project lacks `model`, for which OpenCode takes no prompt then.
+ * The project has the user's own settings and none of a repository's, and so does this list. One that is empty, late or not
+ * to be had says nothing.
+ */
+async function unlistedReader(
+    client: EidnaraDeps["client"],
+    directory: string,
+    model: string,
+): Promise<string | undefined> {
+    const [provider = "", ...id] = model.split("/");
+    let providers: unknown;
+    try {
+        const asked = Promise.resolve(client.config.providers({ query: { directory } }));
+        const answer = await withTimeout(asked, CLEANUP_MS, "private project's models timed out");
+        providers = normalizeSDKResponse(answer, null as { providers?: unknown } | null, {
+            preferResponseOnMissingData: true,
+        })?.providers;
+    } catch {
+        return undefined;
+    }
+    if (!Array.isArray(providers) || providers.length === 0) return undefined;
+    const entry = providers.find((listed) => isRecord(listed) && listed.id === provider);
+    const models = entry === undefined ? {} : entry.models;
+    if (!isRecord(models) || Object.hasOwn(models, id.join("/"))) return undefined;
+    return (
+        `A message of yours was to be read for memory by ${model}. OpenCode does not list that model, so no memory came of the ` +
+        "message by it. Look at your sign-in, `disabled_providers` and `enabled_providers` in your own OpenCode settings: a " +
+        `project's do not count for this. Or run \`eidnara setup\` and answer \`${CHOOSE_MODEL_ANSWER}\`.`
+    );
+}
+
 /** Where private project roots are allocated; tests point it at a directory that cannot hold one. */
 let privateRootParent: () => string = tmpdir;
 
@@ -604,6 +638,10 @@ export function openCodeMemoryCaptureExecutor(
                 : error instanceof NativeCaptureError
                   ? error
                   : new NativeCaptureError("provider_unavailable");
+            if (failure.code === "provider_unavailable") {
+                const obstacle = await unlistedReader(client, directory, work.model);
+                if (obstacle) failure = new NativeCaptureError("provider_unavailable", obstacle);
+            }
         } finally {
             signal.removeEventListener("abort", abort);
             if (session)
