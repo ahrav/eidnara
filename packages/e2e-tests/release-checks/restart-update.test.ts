@@ -4,20 +4,20 @@
  *
  * - Pi and OpenCode, each in a home of its own, with the daemon of the earlier release left running: one daemon runs
  *   behind the command, it is the new build's, it holds the harness release of the old one, and the next session is
- *   folded.
+ *   folded, told and given the user's rule as one of the newer release with no update ahead of it.
  * - The same with no daemon left. It holds no harness then, and the session brings its own.
  * - The daemon's selection names a harness release that the new build cannot use: the command says
  *   `harness_unavailable`, the old daemon runs on, and behind `eidnara daemon stop` the next session is folded. The
  *   digest is made up, so no copy of it lies there either: of the two reasons to refuse one, the walk does not tell which.
  * - OpenCode with its own compaction on and `history_summarizer.disable: true` in the file from before: behind the update
- *   what is typed waits and no model reads it for memory, and the user is told so once. The sessions are too short for a
- *   summary; that none comes either is `no-model.test.ts`'s to show.
+ *   what is typed waits, no model reads it for memory, and the log of each start names the key. The toast needs a terminal.
+ *   `no-model.test.ts` covers summaries under the key.
  *
  * `EIDNARA_E2E_UPDATE_FROM` names the install of the earlier release and `EIDNARA_E2E_UPDATE_TO` that of the newer one.
  */
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { readdirSync, readFileSync, readlinkSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, readlinkSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { managedSubtreePath } from "@eidnara/opencode/shared/host-lifecycle/paths";
 import {
@@ -41,7 +41,13 @@ import {
     type User,
 } from "../src/installed-update";
 import { foldedIn, numbered, numberedAnswer } from "../src/numbered-talk";
-import { requestsFor } from "../src/standing-rules";
+import {
+    type Rule,
+    requestsFor,
+    scriptedCaptures,
+    shownAs,
+    standingRules,
+} from "../src/standing-rules";
 
 const FROM = process.env.EIDNARA_E2E_UPDATE_FROM ?? "";
 const TO = process.env.EIDNARA_E2E_UPDATE_TO ?? "";
@@ -52,18 +58,13 @@ const WALK_MS = 1_200_000;
 const START_MS = 240_000;
 const BALLAST = "ballast words ".repeat(400);
 type Harness = "Pi" | "OpenCode";
+const TYPED = "Name every temporary file with the prefix zq17.";
+const RULE: Rule = { typed: TYPED, quote: TYPED, stated: TYPED };
 /** What the model says it was sent: enough of the window for a summary. */
 const FULL: Record<Harness, number> = { Pi: 19_600, OpenCode: 27_000 };
 
-interface Process {
-    readonly pid: number;
-    readonly exe: string;
-    readonly env: Record<string, string>;
-}
-
-/** The processes whose environment names this data directory. */
-function processesOf(dataDir: string): Process[] {
-    const found: Process[] = [];
+function environmentsOf(dataDir: string): Record<string, string>[] {
+    const found: Record<string, string>[] = [];
     for (const name of readdirSync("/proc")) {
         if (!/^\d+$/.test(name)) continue;
         try {
@@ -77,7 +78,7 @@ function processesOf(dataDir: string): Process[] {
                     ]),
             );
             if (env.XDG_DATA_HOME !== dataDir) continue;
-            found.push({ pid: Number(name), exe: readlinkSync(`/proc/${name}/exe`), env });
+            found.push(env);
         } catch {
             // The process has ended since, or it is another user's.
         }
@@ -85,7 +86,20 @@ function processesOf(dataDir: string): Process[] {
     return found;
 }
 
-const isHost = ({ exe }: Process): boolean => exe.includes("eidnara-host");
+function hostsOf(dataDir: string): { pid: number; exe: string }[] {
+    const root = `${realpathSync(dataDir)}/`;
+    return readdirSync("/proc").flatMap((name) => {
+        if (!/^\d+$/.test(name)) return [];
+        try {
+            const exe = readlinkSync(`/proc/${name}/exe`);
+            return exe.startsWith(root) && exe.includes("eidnara-host")
+                ? [{ pid: Number(name), exe }]
+                : [];
+        } catch {
+            return [];
+        }
+    });
+}
 
 /** What README has the user give the command, and where its programs lie. */
 const NAMED =
@@ -108,6 +122,13 @@ interface Answer {
     readonly effects: unknown;
 }
 
+interface Fold {
+    /** How many messages the first request with a summary shows in one. */
+    readonly shown: number;
+    /** Whether the rule stands in the request, for each one of the fold: in the small window, the full one and the small one again. */
+    readonly rule: { ahead: boolean[]; full: boolean[]; behind: boolean[] };
+}
+
 interface Home {
     readonly peer: BedrockPeer;
     readonly install: Install;
@@ -115,8 +136,10 @@ interface Home {
     readonly store: Store;
     open(session?: string): Promise<Terminal>;
     untilOn(terminal: Terminal): Promise<void>;
-    /** Goes on with `terminal` until a request shows a summary, and answers how many messages it shows in one. */
-    fold(terminal: Terminal): Promise<number>;
+    /** Types the rule in `terminal` and waits until nothing of the session is left to read. */
+    learn(terminal: Terminal): Promise<void>;
+    /** Goes on with `terminal` until a request shows a summary, and for three requests of a small window behind it. */
+    fold(terminal: Terminal): Promise<Fold>;
     /** `eidnara daemon ACTION --json` of the packages that are there now, with those variables of the harness that README names. */
     daemon(action: string): Answer;
     hosts(): number[];
@@ -138,6 +161,7 @@ async function homeOf(
     await peer.start();
     ends.add(() => peer.stop());
     peer.says = numberedAnswer;
+    peer.captures = scriptedCaptures([RULE]);
     const install = new Install();
     ends.add(() => install.remove());
     install.replaceWith(FROM);
@@ -172,7 +196,7 @@ async function homeOf(
         async open(session) {
             const terminal = await user.open(session);
             ends.add(() => terminal.close());
-            shell = processesOf(user.dataDir).find((one) => !isHost(one))?.env;
+            shell = environmentsOf(user.dataDir)[0];
             return terminal;
         },
         async untilOn(terminal) {
@@ -187,23 +211,39 @@ async function homeOf(
                 report(terminal),
             );
         },
+        async learn(terminal) {
+            await terminal.prompt(TYPED);
+            let quiet = 0;
+            await waitFor(
+                "the reading of the rule",
+                () => {
+                    quiet = store.queue(terminal.sessionId).waiting === 0 ? quiet + 1 : 0;
+                    return quiet > 12 ? true : undefined;
+                },
+                START_MS,
+                report(terminal),
+            );
+        },
         async fold(terminal) {
             let last = 0;
-            const ask = async (text: string): Promise<number> => {
+            const rule: Fold["rule"] = { ahead: [], full: [], behind: [] };
+            const ask = async (text: string, part: keyof Fold["rule"]): Promise<number> => {
                 const own = last + 1;
                 last += 2;
                 await terminal.prompt(`${numbered(own)}\n\n${text}`);
                 const request = requestsFor(peer, numbered(own)).at(-1);
                 if (!request)
                     throw new Error(`no request held message ${own}\n${report(terminal)()}`);
+                rule[part].push(standingRules(request).includes(shownAs(RULE)));
                 return foldedIn(request.request?.messages ?? "").length;
             };
             peer.conversationInputTokens = 3_000;
-            for (let turn = 1; turn <= 10; turn += 1) await ask(`Filler ${turn}: ${BALLAST}`);
+            for (let turn = 1; turn <= 10; turn += 1)
+                await ask(`Filler ${turn}: ${BALLAST}`, "ahead");
             peer.conversationInputTokens = FULL[harness];
             let shown = 0;
             for (let turn = 1; turn <= 24 && shown === 0; turn += 1) {
-                shown = await ask(`Go on: ${turn <= 8 ? BALLAST : "please."}`);
+                shown = await ask(`Go on: ${turn <= 8 ? BALLAST : "please."}`, "full");
                 for (
                     let second = 0;
                     second < 5 && store.summaries(terminal.sessionId).length === 0;
@@ -213,7 +253,8 @@ async function homeOf(
             }
             peer.conversationInputTokens = 3_000;
             if (shown === 0) console.log(`[restart] nothing folded\n${report(terminal)()}`);
-            return shown;
+            for (let turn = 1; turn <= 3; turn += 1) await ask("And now?", "behind");
+            return { shown, rule };
         },
         daemon(action) {
             if (!shell) throw new Error("no harness of this home was seen");
@@ -233,14 +274,8 @@ async function homeOf(
                 effects: said.effects,
             };
         },
-        hosts: () =>
-            processesOf(user.dataDir)
-                .filter(isHost)
-                .map(({ pid }) => pid),
-        programs: () =>
-            processesOf(user.dataDir)
-                .filter(isHost)
-                .map(({ exe }) => exe),
+        hosts: () => hostsOf(user.dataDir).map(({ pid }) => pid),
+        programs: () => hostsOf(user.dataDir).map(({ exe }) => exe),
         held: () =>
             JSON.parse(readFileSync(selectionFile, "utf8"))[harness === "Pi" ? "pi" : "opencode"],
         selectionFile,
@@ -270,6 +305,44 @@ describe.skipIf(!active)("an update with eidnara daemon restart in place of the 
         return homeOf(harness, ends, config, openCode);
     };
 
+    /** What a new session is told in a fold, and whether the last request of it holds the rule. */
+    type Seen = { told: string[]; isBack: boolean | undefined };
+    /** By harness, that of the newer release with no update ahead of it: the full window brings a notice of its own. */
+    const alone: Partial<Record<Harness, Seen>> = {};
+    const seen = async (home: Home, name: string): Promise<Seen> => {
+        const later = await home.open();
+        await home.untilOn(later);
+        const { shown, rule } = await home.fold(later);
+        console.log(`[restart] ${name}: ${JSON.stringify({ shown, rule, told: later.told })}`);
+        expect(shown).toBeGreaterThan(0);
+        // OpenCode shows a refused start in a terminal alone, and each plugin logs it.
+        expect(later.logged("Eidnara is off in this process"), "no start was refused").toBe(false);
+        return { told: [...later.told], isBack: rule.behind.at(-1) };
+    };
+    const looks: [string, "from" | "to" | "stops", Harness][] = [
+        ["Pi, the newer release alone and no update", "to", "Pi"],
+        ["OpenCode, the newer release alone and no update", "to", "OpenCode"],
+    ];
+    for (const [name, way, harness] of looks)
+        it(
+            name,
+            async () => {
+                const home = await begin(harness);
+                if (way === "to") home.install.replaceWith(TO);
+                const early = await home.open();
+                await home.untilOn(early);
+                await home.learn(early);
+                await early.close();
+                if (way === "stops") {
+                    await home.install.stopDaemon(home.user.dataDir);
+                    home.install.replaceWith(TO);
+                    await home.install.stopDaemon(home.user.dataDir);
+                }
+                const found = await seen(home, name);
+                if (way === "to") alone[harness] = found;
+            },
+            WALK_MS,
+        );
     for (const harness of ["Pi", "OpenCode"] as const) {
         it(
             `${harness}, with the old daemon left running`,
@@ -277,6 +350,7 @@ describe.skipIf(!active)("an update with eidnara daemon restart in place of the 
                 const home = await begin(harness);
                 const early = await home.open();
                 await home.untilOn(early);
+                await home.learn(early);
                 await early.close();
                 const old = home.hosts();
                 expect(old).toHaveLength(1);
@@ -302,10 +376,9 @@ describe.skipIf(!active)("an update with eidnara daemon restart in place of the 
                     state: "running",
                     reason: "healthy",
                 });
-                const later = await home.open();
-                await home.untilOn(later);
-                expect(await home.fold(later)).toBeGreaterThan(0);
-                expect(later.told).toEqual([]);
+                expect(await seen(home, `${harness}, behind the update`)).toEqual(
+                    alone[harness] as Seen,
+                );
                 expect(home.hosts(), "no harness started another daemon").toEqual(ours);
             },
             WALK_MS,
@@ -317,6 +390,7 @@ describe.skipIf(!active)("an update with eidnara daemon restart in place of the 
                 const home = await begin(harness);
                 const early = await home.open();
                 await home.untilOn(early);
+                await home.learn(early);
                 await early.close();
                 await home.install.stopDaemon(home.user.dataDir);
                 expect(home.hosts()).toEqual([]);
@@ -324,10 +398,9 @@ describe.skipIf(!active)("an update with eidnara daemon restart in place of the 
                 expect(home.daemon("restart")).toMatchObject({ exit: 0, state: "running" });
                 const ours = home.hosts();
                 expect(ours).toHaveLength(1);
-                const later = await home.open();
-                await home.untilOn(later);
-                expect(await home.fold(later)).toBeGreaterThan(0);
-                expect(later.told).toEqual([]);
+                expect(await seen(home, `${harness}, behind the update`)).toEqual(
+                    alone[harness] as Seen,
+                );
                 expect(home.hosts(), "no harness started another daemon").toEqual(ours);
             },
             WALK_MS,
@@ -339,6 +412,7 @@ describe.skipIf(!active)("an update with eidnara daemon restart in place of the 
                 const home = await begin(harness);
                 const early = await home.open();
                 await home.untilOn(early);
+                await home.learn(early);
                 await early.close();
                 const old = home.hosts();
                 expect(old).toHaveLength(1);
@@ -357,10 +431,9 @@ describe.skipIf(!active)("an update with eidnara daemon restart in place of the 
                 expect(home.hosts(), "the old daemon runs on").toEqual(old);
                 await home.install.stopDaemon(home.user.dataDir);
                 expect(home.hosts()).toEqual([]);
-                const later = await home.open();
-                await home.untilOn(later);
-                expect(await home.fold(later)).toBeGreaterThan(0);
-                expect(later.told).toEqual([]);
+                expect(await seen(home, `${harness}, behind the update`)).toEqual(
+                    alone[harness] as Seen,
+                );
             },
             WALK_MS,
         );
@@ -410,10 +483,11 @@ describe.skipIf(!active)("an update with eidnara daemon restart in place of the 
                 expect(home.store.waiting(sessionId).some((text) => text.includes(typed))).toBe(
                     true,
                 );
-                expect(
-                    told.filter((text) => text.includes("history_summarizer.disable")),
-                    "the notice comes once",
-                ).toHaveLength(1);
+                const says = "history_summarizer.disable is true in your eidnara.jsonc";
+                expect([first.logged(says), second.logged(says)], "each start logs it").toEqual([
+                    true,
+                    true,
+                ]);
             },
             WALK_MS,
         );
