@@ -14,8 +14,8 @@ use crate::claim_facts::{
 };
 use crate::commit_read::CommitReadIncarnation;
 use crate::scope::{
-    CanonicalScope, Dimension, MatchOutcome, ScopeMatchContext, ScopeTermSpec, UnknownGraph,
-    load_scope_terms, scope_matches,
+    CanonicalScope, Dimension, MatchOutcome, ScopeMatchContext, ScopeTermSpec, TermValue,
+    UnknownGraph, load_scope_terms, scope_matches,
 };
 use crate::{KernelError, KernelStore, ObjectState, SurfaceVisibility};
 
@@ -81,6 +81,15 @@ impl ProjectScope {
         Ok(Self {
             context: ScopeMatchContext::new().with_value(Dimension::Project, project_digest),
         })
+    }
+
+    /// The project that the stored `terms` name: the digest in their one exact `project` term. A principal's `entity` term beside it is not read.
+    pub fn named_by(terms: &[ScopeTermSpec]) -> Option<Self> {
+        let scope = CanonicalScope::from_term_specs(terms).ok()?;
+        match scope.term(Dimension::Project)? {
+            TermValue::Exact(digest) => Self::new(digest).ok(),
+            _ => None,
+        }
     }
 
     /// The scope of a reader that also resolves the `entity` dimension to `value`: it names the scopes the project alone names and those whose exact `entity` term is `value`.

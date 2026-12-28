@@ -248,8 +248,8 @@ pub enum ArtifactErrorKind {
     ReferenceUnavailable,
     /// An ingest or a deletion was refused at the database and no other kind says why: a step failed and was not counted
     /// as exhausted storage, which it can still have been, as at an exhausted quota; the writer's fence was lost; the
-    /// operation key of a deletion holds another request's receipt; or the commit stands and the store could not record
-    /// it as acknowledged, which a repeat reports.
+    /// operation key of a deletion holds another request's receipt; the row of a held ingest did not read back as its
+    /// holder's; or the commit stands and the store could not record it as acknowledged, which a repeat reports.
     ReferenceCommit,
     AlignmentRebuild,
     ReclaimInProgress,

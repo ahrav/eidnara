@@ -22,6 +22,7 @@ mod current_input;
 mod durable_fs;
 mod eligibility;
 mod envelope;
+mod evidence_holder;
 mod evidence_liveness;
 mod facts;
 mod local_file;

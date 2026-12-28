@@ -35,11 +35,12 @@ use crate::durable_fs::{
 use crate::envelope::{
     ObjectRow, PendingChange, PreparedIntent, check_fence, commit_with_writer, recorded_receipt,
 };
+use crate::evidence_holder::check_holder;
 use crate::object_write::map_write_error;
 use crate::redaction::{
     RedactedField, identity, payload_has_secret, record, redact_lossy, redact_payload,
 };
-use crate::{CachedSql, KernelError, KernelStore, Sensitivity};
+use crate::{CachedSql, KernelError, KernelStore, ProjectScope, Sensitivity};
 
 const RESERVATION_MS: i64 = 60 * 60 * 1_000;
 
@@ -303,6 +304,29 @@ impl KernelStore {
         self.ingest_artifact_inner(
             request,
             PayloadFidelity::Redacting,
+            None,
+            IngestFaults::default(),
+            None,
+            None,
+        )
+    }
+
+    /// [`Self::ingest_artifact`] for the project `holder`, which [`Self::evidence_holder`] answers for the row from its
+    /// commit on. A principal that `holder` also resolves is not read.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::ingest_artifact`], and [`ArtifactErrorKind::ReferenceCommit`] with nothing stored where the row of a
+    /// new commit does not read back as `holder`'s: its operation key names another project, or none.
+    pub fn ingest_artifact_held_by(
+        &self,
+        request: ArtifactIngestRequest,
+        holder: &ProjectScope,
+    ) -> Result<ArtifactHandle, ArtifactError> {
+        self.ingest_artifact_inner(
+            request,
+            PayloadFidelity::Redacting,
+            Some(holder),
             IngestFaults::default(),
             None,
             None,
@@ -325,6 +349,28 @@ impl KernelStore {
         self.ingest_artifact_inner(
             request,
             PayloadFidelity::Exact,
+            None,
+            IngestFaults::default(),
+            None,
+            None,
+        )
+    }
+
+    /// [`Self::ingest_exact_artifact`] for the project `holder`, as [`Self::ingest_artifact_held_by`] is for
+    /// [`Self::ingest_artifact`].
+    ///
+    /// # Errors
+    ///
+    /// As the two.
+    pub fn ingest_exact_artifact_held_by(
+        &self,
+        request: ArtifactIngestRequest,
+        holder: &ProjectScope,
+    ) -> Result<ArtifactHandle, ArtifactError> {
+        self.ingest_artifact_inner(
+            request,
+            PayloadFidelity::Exact,
+            Some(holder),
             IngestFaults::default(),
             None,
             None,
@@ -359,6 +405,7 @@ impl KernelStore {
         self.ingest_artifact_inner(
             request,
             PayloadFidelity::Redacting,
+            None,
             fault.into(),
             None,
             None,
@@ -379,6 +426,7 @@ impl KernelStore {
         self.ingest_artifact_inner(
             request,
             PayloadFidelity::Redacting,
+            None,
             IngestFaults::default(),
             Some(&mut hook),
             None,
@@ -402,6 +450,7 @@ impl KernelStore {
         self.ingest_artifact_inner(
             request,
             PayloadFidelity::Redacting,
+            None,
             faults,
             None,
             Some(&mut hook),
@@ -412,6 +461,7 @@ impl KernelStore {
         &self,
         request: ArtifactIngestRequest,
         fidelity: PayloadFidelity,
+        holder: Option<&ProjectScope>,
         faults: IngestFaults,
         temp_written_hook: Option<&mut dyn FnMut(&str)>,
         mut protocol_hook: Option<&mut dyn FnMut(ArtifactIngestHook)>,
@@ -635,7 +685,11 @@ impl KernelStore {
             prepared.request.intent.clone(),
             |envelope| {
                 entered = true;
-                insert_reference(envelope, &prepared, &reservation_id, &mut refusal)
+                let evidence_id =
+                    insert_reference(envelope, &prepared, &reservation_id, &mut refusal)?;
+                check_holder(envelope.tx, &evidence_id, holder)
+                    .inspect_err(|_| refusal = Some(ArtifactErrorKind::ReferenceCommit))?;
+                Ok(evidence_id)
             },
             || {
                 if faults.after_events {
@@ -738,6 +792,31 @@ impl KernelStore {
             &[ArtifactHandle],
         ) -> Result<String, KernelError>,
     ) -> Result<crate::CommitReceipt, KernelError> {
+        let unheld = requests.into_iter().map(|request| (request, None));
+        self.ingest_exact_artifacts_held_with(intent, unheld.collect(), budget, operation)
+    }
+
+    /// [`Self::ingest_exact_artifacts_with`] with the project that holds each request's row, or `None` for a request
+    /// whose writer knows of none. The rows are read back behind `operation`, whose descriptors can name the holders.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::ingest_exact_artifacts_with`], and [`KernelError::Conflict`] with nothing committed where a new row
+    /// does not read back as its holder's.
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::ingest_exact_artifacts_with`].
+    pub fn ingest_exact_artifacts_held_with(
+        &self,
+        intent: crate::CommitIntent,
+        requests: Vec<(ArtifactIngestRequest, Option<ProjectScope>)>,
+        budget: Option<&crate::applicability::EvalBudget>,
+        operation: impl FnOnce(
+            &mut crate::Envelope<'_>,
+            &[ArtifactHandle],
+        ) -> Result<String, KernelError>,
+    ) -> Result<crate::CommitReceipt, KernelError> {
         intent.refuse_reserved_producer()?;
         if requests.is_empty() {
             let mut writer = match budget {
@@ -764,6 +843,7 @@ impl KernelStore {
         if self.cas_is_failed() {
             return Err(KernelError::Io);
         }
+        let (requests, holders): (Vec<_>, Vec<_>) = requests.into_iter().unzip();
         let prepared = requests
             .into_iter()
             .map(|request| PreparedArtifact::new(request, PayloadFidelity::Exact))
@@ -933,7 +1013,11 @@ impl KernelStore {
                             insert_reference(envelope, prepared, reservation_id, &mut None)?;
                         envelope.record_receipt(prepared.request.intent.clone(), &evidence_id)?;
                     }
-                    operation(envelope, &handles)
+                    let result = operation(envelope, &handles)?;
+                    for (handle, holder) in handles.iter().zip(&holders) {
+                        check_holder(envelope.tx, &handle.evidence_id, holder.as_ref())?;
+                    }
+                    Ok(result)
                 },
                 || Ok(()),
             )
