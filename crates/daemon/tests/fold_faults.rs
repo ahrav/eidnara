@@ -874,7 +874,7 @@ async fn a_delete_ends_the_run_of_a_held_fold() {
     let count = |name: &str| counters[name].as_u64().expect("a counter");
     let live = count("started") - count("completed") - count("failed") - count("cancelled");
     let cancelled = count("cancelled");
-    // The kill stands behind the counter; the process goes, and is reaped, a moment later.
+    // The child is killed ahead of the count, and reaped a moment later.
     let deadline = Instant::now() + Duration::from_secs(5);
     while cancelled == 1 && alive(pid) && Instant::now() < deadline {
         tokio::time::sleep(Duration::from_millis(20)).await;

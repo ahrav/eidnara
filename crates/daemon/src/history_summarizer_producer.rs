@@ -1829,7 +1829,7 @@ fn retry_after_secs_from_value(value: &Value) -> Option<u64> {
 mod host_tests;
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use std::collections::{HashSet, VecDeque};
     use std::sync::Mutex;
@@ -2302,6 +2302,30 @@ mod tests {
         assert_eq!(first.requests.len(), 1);
         assert_eq!(second.requests.len(), 1);
         assert_eq!(first.requests[0], second.requests[0]);
+    }
+
+    /// A producer whose first connection is lost behind its first request. It sends that again over a second one, where
+    /// the run is `run-2`, and `cancelled` is cancelled while the route for it opens. The second value tells the methods
+    /// asked over each connection, with the run that each names.
+    pub(crate) async fn a_producer_that_sends_its_start_again(
+        cancelled: CancellationToken,
+    ) -> (HistorySummarizerProducer, impl Fn() -> [Vec<String>; 2]) {
+        let first = connection(7, [Err(unknown())]);
+        let second = connection(7, [Ok(br#"{"run_id":"run-2"}"#.to_vec())]);
+        second.state.lock().unwrap().cancel_on_open_route = Some(cancelled);
+        let states = [Arc::clone(&first.state), Arc::clone(&second.state)];
+        let (producer, _connector) = producer(first, Some((second, None))).await;
+        let asked = move || {
+            states.each_ref().map(|state| {
+                let asked = |body: &Vec<u8>| {
+                    let body: Value = serde_json::from_slice(body).unwrap();
+                    let run = body["params"]["run_id"].as_str().unwrap_or("no run");
+                    format!("{} {run}", body["method"].as_str().unwrap())
+                };
+                state.lock().unwrap().requests.iter().map(asked).collect()
+            })
+        };
+        (producer, asked)
     }
 
     #[tokio::test]

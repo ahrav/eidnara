@@ -784,8 +784,8 @@ async fn a_fold_that_moved_behind_the_pass_holds_the_archive_back() {
     assert!(!stored().contains(&(1, 3, false)), "{next}");
 }
 
-/// The archive drops the answer of the run that stalled, so that run is cancelled at the producer. Its end leaves the row
-/// as the archive wrote it.
+/// The archive drops the answer of the run that stalled, so that run is cancelled at the producer. Its end writes no
+/// other reason over the archive's.
 #[tokio::test(flavor = "current_thread")]
 async fn an_archive_cancels_the_run_of_the_firing_it_ends() {
     let producer = Arc::new(ProducerState::default());
@@ -795,12 +795,62 @@ async fn an_archive_cancels_the_run_of_the_firing_it_ends() {
         archiving["history_summarizer"]["no_fire"], "archived",
         "{archiving}"
     );
-    let archived = store.load("ses").unwrap();
     wait_for_the_cancelled_firing_to_end(&handler, 0).await;
     assert_eq!(*producer.cancels.lock().unwrap(), [first_run(&producer)]);
-    let after = store.load("ses").unwrap();
-    assert_eq!(after.row_version, archived.row_version);
-    assert_eq!(after.meta, archived.meta);
+    let after = store.load("ses").unwrap().meta.history_summarizer;
+    assert_eq!(after.state, HistorySummarizerPhase::Idle);
+    assert_eq!(
+        after.last_abandon.map(|abandon| abandon.reason),
+        Some(memory_store::HistorySummarizerAbandonReason::WindowArchived)
+    );
+}
+
+/// The first model's run is over when its firing is cancelled ahead of the next model: one that answered gets no cancel,
+/// and one that failed keeps the one that its failure got.
+#[tokio::test(flavor = "current_thread")]
+async fn a_firing_cancelled_between_two_models_cancels_no_run_that_is_over() {
+    for failed in [false, true] {
+        let producer = Arc::new(ProducerState::default());
+        if failed {
+            let permanent = HistorySummarizerProducerError::RunFailed {
+                run_id: "run-1".to_string(),
+                detail: "the model refused".to_string(),
+                classification: Some(history_summarizer_producer::ErrorClassification {
+                    class: history_summarizer_producer::ErrorClass::Permanent,
+                    retry_after_secs: None,
+                    scope: host_runtime::model_execution::protocol::ErrorScope::Model,
+                }),
+                class_field_present: true,
+            };
+            producer
+                .await_results
+                .lock()
+                .unwrap()
+                .push_back(Err(permanent));
+        } else {
+            let unusable = "no document".to_string();
+            producer.outputs.lock().unwrap().push_back(unusable);
+        }
+        producer.block_close_attempt.store(true, Ordering::SeqCst);
+        let config = DaemonConfig {
+            model_chain: vec!["test/model".to_string(), "test/fallback".to_string()],
+            ..default_test_config()
+        };
+        let (handler, _store, _dir, _project) = handler_with_store(Arc::clone(&producer), config);
+        call_transform(&handler, big_messages()).await;
+        wait_for_count(&producer.close_attempts, 1).await;
+        let ended = if failed {
+            vec![first_run(&producer)]
+        } else {
+            vec![]
+        };
+        assert_eq!(*producer.cancels.lock().unwrap(), ended, "failed: {failed}");
+
+        handler.cancel_history_summarizer_work("ses");
+        wait_for_the_cancelled_firing_to_end(&handler, 0).await;
+        assert_eq!(*producer.cancels.lock().unwrap(), ended, "failed: {failed}");
+        assert_eq!(producer.starts.load(Ordering::SeqCst), 1);
+    }
 }
 
 /// A cancelled firing writes no end of its run, also where its row still holds the run.
