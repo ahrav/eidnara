@@ -615,7 +615,11 @@ Existing check:
 `session_delete_waits_for_the_capture_gate_off_the_runtime_worker`
 (`crates/daemon/src/lib.rs#session_delete_waits_for_the_capture_gate_off_the_runtime_worker`);
 `a_delete_marks_the_records_before_the_memory_rows_go_and_a_retry_keeps_the_first_time`
-(`crates/daemon/src/use_outcome_lifecycle_tests.rs:41`). Status: unaudited.
+(`crates/daemon/src/use_outcome_lifecycle_tests.rs:41`);
+`a_rebuild_behind_a_session_delete_holds_nothing_of_its_text` and
+`a_deleted_sessions_object_stands_under_the_hold_of_a_current_projection`
+(`crates/daemon/tests/workspace_lifecycle/evidence.rs`), beside a search
+projection. Status: unaudited.
 Impact: #1156 places the `deleted_at` write in this Kernel step; a reordering
 would let the record miss the delete.
 Open questions: None.

@@ -1863,7 +1863,7 @@ fn object_of(dir: &Path, row: &LiveDescriptor) -> PathBuf {
     dir.join("kernel/artifacts/objects").join(shard).join(name)
 }
 
-/// Registers a consumer that has passed every commit so far, as the projections of a running daemon have in time.
+/// Registers a consumer that has passed every commit so far, as the projections of a running daemon have in time. A search projection would keep a source hold on the captures too; this one keeps none.
 fn consumers_have_passed(store: &KernelStore) {
     store
         .commit(kernel_route_fixtures::intent("consumer"), |envelope| {
@@ -1891,7 +1891,7 @@ fn cite(store: &KernelStore, project: &Path, memory: &str, row: &LiveDescriptor)
         .unwrap();
 }
 
-/// AC5 and AC15 (`sc-delete-retires-before-memory-store-delete`, `sc-delete-retry-recovers-crash-between-stores`): `session.delete` retires every live `messages` and `raw_tool_spans` descriptor the session owns before the memory-store delete, and with them each capture of the session that no live row cites, that of a tool call's replaced run included: a read by its id is refused and, with every consumer past its descriptor, its object is gone. A capture that a live memory cites is read as before, until a delete behind that memory's end. Another session of the project keeps its descriptors, its captures, that of its own replaced run included, and the bytes the two sessions share. An application-fault cut between the Kernel commit and the memory-store delete (F23) leaves the memory rows; one retry answers `ok`, commits nothing new, and completes the delete. The cut runs in one process; process restart and power loss are not exercised.
+/// AC5 and AC15 (`sc-delete-retires-before-memory-store-delete`, `sc-delete-retry-recovers-crash-between-stores`): `session.delete` retires every live `messages` and `raw_tool_spans` descriptor the session owns before the memory-store delete, and with them each capture of the session that no live row cites, that of a tool call's replaced run included: a read by its id is refused and, with every consumer past its descriptor and no pin on it, its object is gone. A capture that a live memory cites is read as before, until a delete behind that memory's end. Another session of the project keeps its descriptors, its captures, that of its own replaced run included, and the bytes the two sessions share. An application-fault cut between the Kernel commit and the memory-store delete (F23) leaves the memory rows; one retry answers `ok`, commits nothing new, and completes the delete. The cut runs in one process; process restart and power loss are not exercised.
 #[tokio::test]
 async fn session_delete_retires_captured_sources_and_a_retry_recovers_a_stop_between_stores() {
     let (handler, dir, project) = capture_handler(capture_config(true), true).await;

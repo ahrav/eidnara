@@ -454,6 +454,8 @@ export interface KernelMemorySearchArgs {
     rows: readonly ReadRow[];
     query: string | SnapshotWords;
     limit: number;
+    /** When `ids` is omitted or `null` and `query` is a string, the resolver parses object ids from `query`. */
+    ids?: readonly string[] | null;
     /** Objects already rendered in the injected baseline; a hit on one spends budget on visible text. */
     excludeObjectIds?: ReadonlySet<string> | null;
     /** The rows that a person marked stale. A row says that it is labeled and not why, so the caller asks the daemon. */
@@ -474,7 +476,8 @@ export function searchKernelMemoryRows(
 ): KernelMemorySearchResult[] | null {
     const nowMs = args.nowMs ?? Date.now();
     const decisionRows = args.rows.filter((row) => isSearchableMemoryRow(row, nowMs));
-    const ids = typeof args.query === "string" ? parseObjectIdQuery(args.query) : null;
+    const ids =
+        args.ids ?? (typeof args.query === "string" ? parseObjectIdQuery(args.query) : null);
     if (ids) {
         const byId = new Map(decisionRows.map((row) => [row.object.object_id, row]));
         const hits = ids

@@ -11,8 +11,8 @@ use daemon::claim_sources::{
 use daemon::harness_sources::SourcePublisher;
 use daemon::kernel_route_fixtures::{ingest_request, intent, sha256_hex};
 use kernel::{
-    ArtifactIngestRequest, ArtifactStorageStep, DecisionEventPayload, DecisionEventSpec,
-    KernelStore, ProviderEgress, Sensitivity,
+    ArtifactIngestRequest, ArtifactStorageStep, CommitPageBounds, DecisionEventPayload,
+    DecisionEventSpec, KernelStore, ProviderEgress, Sensitivity,
 };
 use serde_json::json;
 
@@ -33,9 +33,13 @@ pub async fn start() -> KernelDaemon {
 
 /// Runs episodes until the consumer has passed its own publications too.
 pub fn materialize(store: &KernelStore) {
+    materialize_within(store, commit_bounds());
+}
+
+pub fn materialize_within(store: &KernelStore, bounds: CommitPageBounds) {
     loop {
         let report = ClaimMaterializer::new(store, ProviderEgress::LocalOnly)
-            .run_episode(commit_bounds(), NOW)
+            .run_episode(bounds, NOW)
             .unwrap();
         assert!(
             matches!(report.end, MaterializationEnd::ReachedTarget),
@@ -112,7 +116,7 @@ pub fn cite(store: &KernelStore, decision_id: &str, evidence: &str) {
 }
 
 /// How many objects of `kind` are live.
-fn live(root: &Path, kind: &str) -> i64 {
+pub fn live(root: &Path, kind: &str) -> i64 {
     let sql = "SELECT COUNT(*) FROM object_registry
                WHERE object_kind=?1 AND invalidated_commit_seq IS NULL";
     kernel(root)

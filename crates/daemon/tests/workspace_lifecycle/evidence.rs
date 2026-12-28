@@ -301,8 +301,8 @@ async fn a_rebuild_and_a_copy_behind_an_expiry_hold_nothing_of_its_text() {
     opened_with_kept(copy.path(), &scene.kept);
 }
 
-/// Behind the delete of a session and a rebuild, no family holds the session's captured text, cited or not, and in a
-/// later copy the uncited capture is refused by its evidence id and the one that a live memory cites is read. Behind the
+/// Behind the delete of a session and a rebuild, no family holds the session's captured text, cited or not, the uncited
+/// capture is refused by its evidence id, and a later copy reads the one that a live memory cites. Behind the
 /// collector's run the copy holds no byte of the uncited text. It rejects a rebuild that reads an ended row, a delete
 /// that leaves the descriptor of a cited capture, and one that leaves the evidence of an uncited capture.
 ///
