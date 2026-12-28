@@ -299,6 +299,9 @@ function branchReader(branch: unknown[]) {
             if (index < 0) return undefined;
             return { ...entries[index], parentId: index > 0 ? entries[index - 1]?.id : null };
         },
+        buildSessionProjection: () => ({
+            messages: (branch as { message?: unknown }[]).flatMap(({ message }) => message ?? []),
+        }),
     };
 }
 
@@ -1109,7 +1112,6 @@ describe("Pi daemon transport across runtime teardown", () => {
         const branch = [userEntry("asked", "Use port 4321.")];
         const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
         try {
-            Object.assign(ctx.sessionManager, { buildSessionProjection: () => ({ messages: [] }) });
             Object.assign(ctx, { getSystemPrompt: () => "" });
             await handlerOf(registrations, "session_start")({ reason: "startup" }, ctx);
             await behindTheFirstDrain();
@@ -5228,15 +5230,15 @@ describe("Pi daemon transport across runtime teardown", () => {
             const branch: unknown[] = [];
             const { registrations } = await typingExtension(branch);
             const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
-            Object.assign(ctx.sessionManager, { buildSessionProjection: () => ({ messages: [] }) });
             Object.assign(ctx, { getSystemPrompt: () => "" });
             await handlerOf(registrations, "input")(
                 { type: "input", text: "/release v1", source: "interactive" },
                 ctx,
             );
-            branch.push(userEntry("expanded", "The template's body."));
+            const expanded = userEntry("expanded", "The template's body.");
+            branch.push(expanded);
             await handlerOf(registrations, "context")(
-                { type: "context", messages: [{ role: "user", content: "body", timestamp: 1 }] },
+                { type: "context", messages: [structuredClone(expanded.message)] },
                 ctx,
             );
             const transform = methods.findIndex((method) => method.startsWith("transform"));
@@ -5611,7 +5613,6 @@ describe("Pi daemon transport across runtime teardown", () => {
                 throw new Error("EIO");
             };
             const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
-            Object.assign(ctx.sessionManager, { buildSessionProjection: () => ({ messages: [] }) });
             Object.assign(ctx, { getSystemPrompt: () => "" });
             await handlerOf(registrations, "input")(
                 { type: "input", text: "/release v1", source: "interactive" },
@@ -5765,7 +5766,6 @@ describe("Pi daemon transport across runtime teardown", () => {
             const branch: unknown[] = [];
             const { registrations } = await typingExtension(branch);
             const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
-            Object.assign(ctx.sessionManager, { buildSessionProjection: () => ({ messages: [] }) });
             Object.assign(ctx, { getSystemPrompt: () => "" });
             const base = Date.now() - 600_000;
             const plain = "Use port 4321 for staging.";
@@ -6015,7 +6015,6 @@ describe("Pi daemon transport across runtime teardown", () => {
             [`${given}\n\nSummarize the open issues.`],
         );
         try {
-            Object.assign(ctx.sessionManager, { buildSessionProjection: () => ({ messages: [] }) });
             // The command leaves the blanks around its arguments out of what it sends, and the
             // offer holds none of them.
             const text = await aug(` ${given}\n`);

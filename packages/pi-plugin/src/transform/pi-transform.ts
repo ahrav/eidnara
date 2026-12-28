@@ -1,5 +1,4 @@
 import { createHash } from "node:crypto";
-import { types } from "node:util";
 import type { CompactionEntry, SessionEntry } from "@earendil-works/pi-coding-agent";
 import { shownPlainText } from "@eidnara/opencode/config/schema/eidnara";
 import {
@@ -24,7 +23,13 @@ import {
 import { type PiTyped, piMessageText, piUserOffer } from "@eidnara/opencode/shared/memory-capture";
 
 import type { PiBranchIndex, PiBranchReader } from "./pi-branch";
-import { isPiRole, PI_RESERVED_ID_PREFIX, type PiRow, piRowSize } from "./pi-ck";
+import {
+    type ChangedContext,
+    changedContext,
+    NOTE_LEFT_OUT,
+    withChange,
+} from "./pi-changed-context";
+import { isPiRole, PI_RESERVED_ID_PREFIX, type PiRow, piRowSize, withoutDetails } from "./pi-ck";
 import { piRequestTokens } from "./pi-pass-inputs";
 
 type Json = Record<string, unknown>;
@@ -225,6 +230,8 @@ export interface PiPassInputs {
     sessionId: string;
     messages: readonly Json[];
     reader: PiBranchReader;
+    /** The session's own messages, as Pi has them ahead of every extension's change. */
+    sessionMessages?: () => readonly Json[];
     projectRoot: string;
     /**
      * Whether the session's project configuration lets Eidnara fold. Only then does a window end at
@@ -489,17 +496,6 @@ export function missingTurnsNotice({ prompt }: MissingTurns): string {
 }
 
 /**
- * `message` without its `details`. An extension puts what it likes there, such as a date or a map, until Pi reads the
- * message from its file again. The capture refuses what is no plain JSON, and with it each request of the session, and
- * the daemon reads nothing of that field. No code of the message is called.
- */
-function withoutDetails(message: Json): Json {
-    if (types.isProxy(message)) return message;
-    const { details: _, ...slots } = Object.getOwnPropertyDescriptors(message);
-    return Object.defineProperties({}, slots) as Json;
-}
-
-/**
  * What Pi gets for `own`, which the daemon had without its `details`: `own` itself, or `served` with them where the
  * daemon edited it.
  */
@@ -517,13 +513,27 @@ export function createPiTransform(options: PiTransformOptions) {
     const acknowledged = new Map<string, Acknowledged>();
 
     async function run(inputs: PiPassInputs): Promise<PiPassResult> {
+        let session: readonly Json[] | undefined;
+        try {
+            session = inputs.sessionMessages?.();
+        } catch {
+            // Pi cannot read its branch as a whole. The alignment looks at each message by itself.
+        }
+        const change = session && changedContext(inputs.messages, session);
+        return pass(change ? { ...inputs, messages: change.messages } : inputs, change);
+    }
+
+    async function pass(
+        inputs: PiPassInputs,
+        change: ChangedContext | null | undefined,
+    ): Promise<PiPassResult> {
         const branch = options.branchOf(inputs.sessionId);
         const branchEntriesVisited = branch.sync(inputs.reader);
         const hostLength = inputs.messages.length;
         // If options.typedFor throws, the pass exits before admission.admit acquires the session lease.
         const typed = options.typedFor?.(inputs.sessionId);
         const admitted = admission.admit(inputs.sessionId);
-        const alignment = new PiAlignment(inputs.messages, branch, inputs.reader);
+        const alignment = new PiAlignment(change?.own ?? inputs.messages, branch, inputs.reader);
         if ("declined" in admitted) {
             // Pi sends its own array, and the next pass has to know of it. A turn that is over sends none.
             if (!inputs.routed && !inputs.turn?.aborted)
@@ -560,7 +570,10 @@ export function createPiTransform(options: PiTransformOptions) {
                     if (id === undefined)
                         throw new PassDeclined(inputs.sessionId, "context_changed");
                     if (!isPiRole(message.role)) return undefined;
-                    row = entryRow(id, message, inputs.reader, allowance, userOffer);
+                    row =
+                        message === NOTE_LEFT_OUT
+                            ? { id, message }
+                            : entryRow(id, message, inputs.reader, allowance, userOffer);
                     // The row of a message entry has its type only where the message has been read whole.
                     const isRead = row.type === "message";
                     if (!isRead && !new ReferenceableAllowance().admits(message)) {
@@ -596,6 +609,7 @@ export function createPiTransform(options: PiTransformOptions) {
                 },
             },
             preflight: async () => {
+                if (change === null) throw new PassDeclined(inputs.sessionId, "context_changed");
                 allowance = new ReferenceableAllowance();
                 return inputs.projectRoot;
             },
@@ -610,6 +624,7 @@ export function createPiTransform(options: PiTransformOptions) {
                       },
                   }
                 : {}),
+            besideBytes: () => change?.otherBytes ?? 0,
             restStart: (index) => behindAnswers(inputs.messages, index),
             idOf: (value) => (value as PiRow).id,
             textAhead: (value) =>
@@ -656,7 +671,7 @@ export function createPiTransform(options: PiTransformOptions) {
             },
             publicationRejection: () => null,
             failOpen: false,
-            publish(values, _window, _boundaryIndex, end) {
+            publish(values, _window, boundaryIndex, end) {
                 const messages = [
                     ...values.map((value) => {
                         const { id, message } = value as PiRow;
@@ -679,7 +694,21 @@ export function createPiTransform(options: PiTransformOptions) {
                     if (since === undefined) summary = "";
                     else if (since) summary = summary ? `${summary}\n\n${since}` : since;
                 }
-                replacement = messages;
+                if (change) {
+                    const places = new Map<string | undefined, number>();
+                    for (let index = boundaryIndex; index < end; index += 1)
+                        places.set(alignment.idAt(index), index);
+                    replacement = withChange(
+                        change,
+                        messages.map((message, at) => ({
+                            message,
+                            index:
+                                at < values.length
+                                    ? places.get((values[at] as PiRow).id)
+                                    : end + at - values.length,
+                        })),
+                    );
+                } else replacement = messages;
                 return undefined;
             },
             applied({ boundary, grew }) {

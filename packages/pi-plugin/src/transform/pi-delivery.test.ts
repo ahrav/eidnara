@@ -28,6 +28,7 @@ import { createTestAgentSession, type TestAgentSession } from "../__tests__/agen
 import { createCountingPi, textOf, userMessage } from "../__tests__/test-utils";
 import eidnaraPiExtension, { __test, showPendingStartNotices } from "../index";
 import { EIDNARA_PI_SUBAGENT_ENV } from "../subagent-runner";
+import { NOTE_LEFT_OUT } from "./pi-changed-context";
 import { missingTurnsNotice } from "./pi-transform";
 
 type Json = Record<string, unknown>;
@@ -39,13 +40,6 @@ const refusedFor = (cause: "form" | "changed" | "half") =>
         "pi",
     ) as string;
 const FORM_NOTICE = refusedFor("form");
-const note = (): Json => ({
-    role: "custom",
-    customType: "note",
-    content: "a line of another extension",
-    display: false,
-    timestamp: Date.now(),
-});
 const isAnswer = (message: Json) => message.role !== "user";
 
 const saved = {
@@ -836,11 +830,57 @@ describe("Pi context handler in compaction-off mode", () => {
         }
     });
 
+    it("keeps memory and summaries behind plan mode, as Pi's own example takes its lines out of ten requests", async () => {
+        writeUserConfig(CHAIN);
+        const example = import.meta
+            .resolve("@earendil-works/pi-coding-agent")
+            .replace(/\/dist\/.*$/, "/examples/extensions/plan-mode/index.ts");
+        const { default: planMode } = (await import(example)) as {
+            default: ExtensionFactory;
+        };
+        const { call, transforms } = daemon(keepWindow);
+        const theme = { fg: (_color: string, text: string) => text };
+        const ui = {
+            notify() {},
+            setStatus() {},
+            setWidget() {},
+            select: async () => undefined,
+            theme,
+        };
+        try {
+            harness = await createTestAgentSession({
+                cwd: root,
+                // A file in Pi's own directory loads ahead of a package.
+                extensionFactories: [planMode, eidnaraPiExtension],
+                ui: ui as never,
+            });
+            const { session, requests } = harness;
+            await session.prompt("/plan");
+            await session.prompt("prompt 0");
+            expect(served(requests.at(-1)).join()).toContain("[PLAN MODE ACTIVE]");
+            await session.prompt("/plan");
+            for (let at = 1; at <= 10; at += 1) {
+                await session.prompt(`prompt ${at}`);
+                const texts = served(requests.at(-1));
+                expect(texts.join()).not.toContain("[PLAN MODE ACTIVE]");
+                expect(texts.filter((text) => text.startsWith("prompt "))).toEqual(
+                    Array.from({ length: at + 1 }, (_, before) => `prompt ${before}`),
+                );
+                const rows = rowsOf(transforms.at(-1) as Json);
+                expect(transforms).toHaveLength(at + 1);
+                expect(JSON.stringify(rows)).not.toContain("[PLAN MODE ACTIVE]");
+                expect(JSON.stringify(rows).split(JSON.stringify(NOTE_LEFT_OUT))).toHaveLength(2);
+            }
+        } finally {
+            call.mockRestore();
+        }
+    });
+
     // Rejects silence where the daemon is asked for nothing any more, and a word that outlasts the extension's change.
     it.each([
-        ["adds a line behind the others", (messages: Json[]) => [...messages, note()]],
-        ["adds a line ahead of the others", (messages: Json[]) => [note(), ...messages]],
         ["takes the user's lines out", (messages: Json[]) => messages.filter(isAnswer)],
+        ["sends the first line twice", (messages: Json[]) => [...messages, { ...messages[0] }]],
+        ["takes the oldest line out", (messages: Json[]) => messages.slice(1)],
     ])("says in a session that another extension changes it, where one %s", async (_, change) => {
         writeUserConfig(CHAIN);
         let isChanged = true;

@@ -19,6 +19,12 @@ import {
 
 import memoryGolden from "../../../../crates/daemon/testdata/delivered-memory-golden.json";
 import { PiBranchIndex, type PiBranchReader } from "./pi-branch";
+import {
+    type ChangedContext,
+    changedContext,
+    NOTE_LEFT_OUT,
+    withChange,
+} from "./pi-changed-context";
 import { type PiRow, piRowSize } from "./pi-ck";
 import {
     behindAnswers,
@@ -1188,6 +1194,236 @@ describe("a tool's details that are no plain JSON", () => {
         expect(body?.suffix_follows).toBe(true);
         expect((body?.native_messages as unknown[]).length).toBeLessThan(messages.length);
         expect(result.messages).toHaveLength(messages.length);
+    });
+});
+
+describe("a request that another extension changed ahead of Eidnara", () => {
+    const goal = {
+        role: "custom",
+        customType: "goal",
+        content: "GOAL",
+        display: false,
+        timestamp: 1,
+    };
+    const rules = { role: "user", content: "RULES", timestamp: 2 };
+    const plan = { ...goal, customType: "plan-mode-context", content: "[PLAN MODE ACTIVE]" };
+    const session: Json[] = [
+        user("one"),
+        plan,
+        toolCall("c1"),
+        toolResult("c1"),
+        user("two"),
+        assistant("done"),
+        user("three"),
+    ];
+    const ids = session.map((_, at) => (at === 1 ? "eidnara:custom:e2" : `e${at + 1}`));
+    /** The branch over `messages`, with each note as an extension's entry. */
+    function readerOver(messages: readonly Json[]): PiBranchReader {
+        const branch = branchOver(messages);
+        return {
+            ...branch,
+            getEntry: (id) => {
+                const entry = branch.getEntry(id);
+                const { message, ...rest } = (entry ?? {}) as unknown as { message?: Json };
+                if (message?.role !== "custom") return entry;
+                const { role: _, ...note } = message;
+                return { ...rest, ...note, type: "custom_message" } as unknown as SessionEntry;
+            },
+        };
+    }
+    const without = (...gone: number[]) => session.filter((_, at) => !gone.includes(at));
+    function over(replies: Reply[], own: readonly Json[] = session) {
+        const transport = fakeTransport({
+            "transform.boundary": Array.from({ length: 9 }, () => () => ({ anchors: [] })),
+            transform: replies,
+        });
+        const index = new PiBranchIndex();
+        const transform = transformOver(transport.client, index);
+        const bodies = () =>
+            transport.calls.filter(({ method }) => method === "transform").map(({ body }) => body);
+        return {
+            request: (messages: readonly Json[], inputs: Json = {}) =>
+                transform.run({
+                    ...passOver(readerOver(own), messages, index),
+                    sessionMessages: () => own,
+                    ...inputs,
+                }),
+            bodies,
+            /** The rows of the latest pass. */
+            rows: () => bodies().at(-1)?.native_messages as PiRow[],
+        };
+    }
+
+    // Rejects a pass that is given up for a message which stands in no entry, or for a note that no message stands for.
+    it.each<[string, Json[]]>([
+        ["a line at the end", [...session, goal]],
+        ["a line at the front", [rules, ...session]],
+        ["two lines in the middle", [...session.slice(0, 5), rules, goal, ...session.slice(5)]],
+        ["a note taken out, as plan-mode does", without(1)],
+        ["a note taken out and a line put in", [...without(1), goal]],
+        ["a note in other words", session.map((one, at) => (at === 1 ? goal : one))],
+    ])("goes to the daemon as the session has it, and to the model as the extension left it: %s", async (_, messages) => {
+        const { request, bodies, rows } = over([rawReply, rawReply]);
+        for (const round of [1, 2]) {
+            const result = await request(messages);
+            expect(result.outcome?.kind).toBe("applied");
+            expect(bodies()).toHaveLength(round);
+            expect(rows().map(({ id }) => id)).toEqual(ids);
+            expect(result.messages).toHaveLength(messages.length);
+            for (const [at, message] of messages.entries())
+                expect(result.messages?.[at]).toBe(message);
+            for (const [at, message] of session.entries()) {
+                const isThere = messages.includes(message);
+                if (isThere) expect(rows()[at]?.message).toEqual(message);
+                // Of a note that was taken out the daemon has the id, the role and the mark, and no other field.
+                else expect(rows()[at]).toEqual({ id: ids[at] as string, message: NOTE_LEFT_OUT });
+            }
+        }
+    });
+
+    it("sends a note that is let in again as it is, in the same place", async () => {
+        const { request, rows } = over([rawReply, rawReply, rawReply]);
+        for (const messages of [session, without(1), session]) {
+            expect((await request(messages)).messages).toEqual(messages);
+            const isOut = messages.length < session.length;
+            expect(rows()[1]?.message).toEqual(isOut ? NOTE_LEFT_OUT : plan);
+        }
+    });
+
+    // Rejects a match that would put a message in the place of another one, or that loses one without a word.
+    it.each<[string, Json[]]>([
+        ["a message of the user is missing", without(4)],
+        ["the start is missing", without(0, 1)],
+        ["the newest is missing", without(6)],
+        ["an answer is missing", without(5)],
+        ["a result is missing while its call stays", without(3)],
+        ["a call is missing with its result", without(2, 3)],
+        ["one stands there twice", [...session, { ...session[4] }]],
+        ["a copy of the newest stands at the front", [{ ...session[6] }, ...session]],
+        ["two are the other way round", [...without(4, 5), session[5] as Json, session[4] as Json]],
+        ["a note stands elsewhere", [plan, ...without(1)]],
+        [
+            "one has another time",
+            session.map((one, at) => (at === 4 ? { ...one, timestamp: 9 } : one)),
+        ],
+        ["one has a role that Pi does not have", [...session, { role: "other", content: "" }]],
+        [
+            "one that was put in is no plain JSON",
+            [...session, { ...goal, content: [{ type: "text", text: "t", at: new Date(0) }] }],
+        ],
+    ])("is declined, and the daemon is sent nothing, where %s", async (_, messages) => {
+        const { request, bodies } = over([rawReply]);
+        const first = await request(messages);
+        expect(first.messages).toBeUndefined();
+        expect(first.outcome).toEqual({ kind: "declined", servedLastApplied: false });
+        const next = await request([...messages, { ...goal, content: "another line" }]);
+        expect(next.outcome).toMatchObject({ kind: "declined", refusedFor: "changed" });
+        expect(bodies()).toHaveLength(0);
+    });
+
+    // Rejects a session without memory behind each failed answer that Pi sends again.
+    it("is no other extension's where Pi drops a failed answer ahead of its retry", async () => {
+        const failed = { ...assistant(""), stopReason: "error" };
+        const own = [...session, failed];
+        const { request, rows } = over([rawReply, rawReply], own);
+        for (const messages of [session, own]) {
+            const result = await request(messages);
+            expect(result.messages).toEqual(messages);
+            expect(rows()).toHaveLength(messages.length);
+        }
+    });
+
+    it("knows a summary of Pi's by its text, and takes none for a line that was put in", async () => {
+        const summary = (text: string) => ({
+            role: "compactionSummary",
+            summary: text,
+            tokensBefore: 10,
+            timestamp: 5,
+        });
+        const own = [summary("what was before"), user("four")];
+        expect(changedContext(own, own)).toBeUndefined();
+        expect(changedContext([...own, goal], own)?.messages).toEqual(own);
+        expect(changedContext([summary("other words"), own[1] as Json], own)).toBeNull();
+        expect(changedContext([own[1] as Json], own)).toBeNull();
+        expect(changedContext([own[0] as Json], own)).toBeNull();
+        expect(changedContext(own, [own[1] as Json])).toBeNull();
+    });
+
+    // Rejects a summary that brings a note back which the extension took out, and one that loses its line.
+    it("keeps the change where a summary covers what stood around it", async () => {
+        const note = { op: "insert", values: [{ ...m0, id: "eidnara:synthetic:note" }] };
+        const fold: Reply = (body) => ({
+            ...rawReply(body),
+            operations: [
+                { op: "insert", values: [m0] },
+                { op: "keep", source: "input", start: 3, count: 3 },
+                note,
+                { op: "keep", source: "input", start: 6, count: 1 },
+            ],
+        });
+        const { request } = over([fold]);
+        const [one, , call, answer, two, done, three] = session as [Json, ...Json[]];
+        const line = { ...goal, content: "ANOTHER GOAL" };
+        const result = await request([
+            rules,
+            one,
+            line,
+            call,
+            answer,
+            two,
+            done,
+            goal,
+            three,
+        ] as Json[]);
+        expect(result.messages).toEqual([
+            m0.message,
+            rules,
+            line,
+            answer,
+            two,
+            done,
+            goal,
+            m0.message,
+            three,
+        ] as Json[]);
+    });
+
+    it("sends what was put in where the daemon keeps no message behind it", () => {
+        const [first] = session as [Json, ...Json[]];
+        const changed = changedContext([first, goal], [first]) as ChangedContext;
+        const summary = { message: m0.message, index: undefined };
+        expect(withChange(changed, [summary])).toEqual([m0.message, goal]);
+    });
+
+    // Rejects a request that goes out over the model's limit, since a line that was put in counted for nothing.
+    it("counts what was put in with its whole length against the limit", async () => {
+        const long = { ...goal, details: { note: "x".repeat(40_000) } };
+        const isTaken = async (messages: Json[], own: Json[], contextLimit: number) => {
+            const { request } = over([foldReply({ mid: "e1", sequence: 1 })], own);
+            return (await request(messages, { contextLimit })).outcome;
+        };
+        const applied = await isTaken([...session, long], session, 100_000);
+        expect(applied?.kind).toBe("applied");
+        const over_ = await isTaken([...session, long], session, 5_000);
+        expect(over_).toMatchObject({ kind: "declined", overLimit: true });
+        expect((await isTaken([...session, goal], session, 5_000))?.kind).toBe("applied");
+        expect(changedContext([...session, goal], session)?.otherBytes).toBe(
+            Buffer.byteLength(JSON.stringify(goal)),
+        );
+    });
+
+    it("matches each of two equal notes once, in order", () => {
+        const own = [user("a"), { ...plan }, user("b"), { ...plan }, user("c")] as Json[];
+        const gone = (at: number) => own.filter((_, index) => index !== at);
+        for (const at of [1, 3]) {
+            const changed = changedContext(gone(at), own);
+            expect(changed?.messages.map((message) => message === NOTE_LEFT_OUT)).toEqual(
+                own.map((_, index) => index === at),
+            );
+            expect(changed?.own).toEqual(own);
+        }
+        expect(changedContext([own[0], own[2], own[4]] as Json[], own)?.others).toEqual([]);
+        expect(changedContext(own, own)).toBeUndefined();
     });
 });
 
