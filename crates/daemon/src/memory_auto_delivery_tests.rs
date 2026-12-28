@@ -3616,21 +3616,17 @@ async fn end_without_answer(
     session: &str,
     work: &Value,
     error: &str,
-) {
+) -> Value {
     let submission = json!({
         "method": "memory.capture.submit",
         "session_id": session,
         "lease": work["lease"],
         "error": error,
     });
-    assert_eq!(
-        body(
-            handler
-                .handle_native_capture_submit(test_route(channel), &submission)
-                .await
-        )["state"],
-        "pending"
-    );
+    let answer = handler.handle_native_capture_submit(test_route(channel), &submission);
+    let answer = body(answer.await);
+    assert_eq!(answer["state"], "pending");
+    answer
 }
 
 /// Answers `work`, whose prompt holds one source, with one fact quoting `quote`.

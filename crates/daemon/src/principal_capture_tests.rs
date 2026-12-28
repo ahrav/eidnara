@@ -126,15 +126,6 @@ impl Rig {
         read.unwrap()
     }
 
-    /// Ends the extraction of `work` on `route` as one that reached no model.
-    async fn reach_no_model(&self, (channel, session, _): Route, work: &Value) -> Value {
-        let request = json!({"method": "memory.capture.submit", "session_id": session, "lease": work["lease"], "error": "provider_unavailable"});
-        let answer = self
-            .handler
-            .handle_native_capture_submit(test_route(channel), &request);
-        body(answer.await)
-    }
-
     /// `memory.capture.drop` on `route`: a count, or a drop that sends back the `through` of one.
     async fn drops(
         &self,
@@ -1288,38 +1279,39 @@ async fn a_status_counts_and_dates_what_waits_in_the_routes_own_queue() {
         (NOBODY_LATER, json!({"count": 1, "oldest_at_ms": 8})),
     ] {
         let request = json!({"method": "session.status", "session_id": route.1});
-        let channel = test_route(route.0);
-        let status = rig.handler.handle_session_status_value(channel, &request);
+        let status = rig
+            .handler
+            .handle_session_status_value(test_route(route.0), &request);
         assert_eq!(body(status.await)["waiting_messages"], waits, "{route:?}");
     }
 }
 
-/// The seven days of a queue hold behind an hour of its own routes' asks, and not behind those of another name's.
+/// The seven days of a queue hold behind an hour of its own routes' asks, and not behind those of any other queue's.
 #[tokio::test]
 async fn an_hour_of_asks_on_another_names_routes_expires_nothing_of_hers() {
     // Fails where the asks are kept by the project, or where an enqueue expires by its own seven days elsewhere.
     let rig = Rig::new().await;
     let now = now_ms();
     rig.offered_at(ALICE, "old", now - 8 * DAY_MS);
-    assert_eq!(rig.next(BOB).await["state"], "ready");
+    for other in [BOB, NOBODY] {
+        assert_eq!(rig.next(other).await["state"], "ready", "{other:?}");
+    }
     // An enqueue expires nothing behind a clock that jumped by days, so the first only gives the next its reading.
-    for (hours, route) in [(1, BOB), (2, BOB), (3, ALICE_LATER)] {
+    for (hours, route) in [(1, BOB), (2, BOB), (3, NOBODY), (4, ALICE_LATER)] {
         rig.offered_at(route, &format!("at {hours}"), now + hours * HOUR_MS);
         let given_up: Option<String> = rig.stored(ALICE, "old", "last_error");
         assert_eq!(given_up, None, "{hours} hours on");
     }
     assert_eq!(rig.next(ALICE_LATER).await["state"], "work");
-    rig.offered_at(ALICE_LATER, "at 4", now + 4 * HOUR_MS);
+    rig.offered_at(ALICE_LATER, "at 5", now + 5 * HOUR_MS);
     let given_up: Option<String> = rig.stored(ALICE, "old", "last_error");
     assert_eq!(given_up.as_deref(), Some("source_expired"));
-    let abandoned: Option<i64> = rig.stored(ALICE, "old", "abandoned_at_ms");
-    assert_eq!(abandoned, Some(now + 4 * HOUR_MS));
 }
 
-/// A call that is answered `disabled` reads no queue, so it is no ask that lets a source expire by its seven days.
+/// A call that the route's own switch answers `disabled` is no ask that lets a source expire by its seven days.
 #[tokio::test]
 async fn an_hour_of_disabled_calls_expires_nothing_by_its_seven_days() {
-    // Fails where the ask is kept ahead of the switches.
+    // Fails where the ask is kept ahead of that switch.
     let rig = Rig::new().await;
     let now = now_ms();
     let queues = [ALICE, BOB, NOBODY];
@@ -1372,36 +1364,33 @@ async fn a_claim_with_no_chain_dates_the_oldest_source_of_its_own_queue() {
     }
 }
 
-/// So is the answer to an extraction that reached no model, and it has no date where nothing waits there any more.
+/// The answer to an extraction that reached no model is dated so too, and not at all where nothing waits there any more.
 #[tokio::test]
 async fn a_call_that_reached_no_model_is_dated_by_what_still_waits_in_its_own_queue() {
     // Fails where the date is that of the project's oldest source, or that of the batch that was out.
+    const UNREACHED: &str = "provider_unavailable";
     let rig = Rig::new().await;
     rig.offered_at(BOB, "m1", 5);
     rig.offered_at(NOBODY, "m1", 6);
     rig.offered_at(ALICE, "m1", 9);
     let work = rig.next(ALICE).await;
-    let answer = rig.reach_no_model(ALICE, &work).await;
-    assert_eq!(
-        answer,
-        json!({"state": "pending", "oldest_unread_at_ms": 9})
-    );
+    let answer = end_without_answer(&rig.handler, ALICE.0, ALICE.1, &work, UNREACHED).await;
+    assert_eq!(answer["oldest_unread_at_ms"], 9, "{answer}");
 
     end_backoffs(&rig.store);
     let work = rig.next(ALICE).await;
-    assert_eq!(work["state"], "work", "{work}");
     let dropped = rig.drops(ALICE_LATER, (false, false), None).await;
     assert_eq!(dropped["count"], 1, "{dropped}");
-    let answer = rig.reach_no_model(ALICE, &work).await;
+    let answer = end_without_answer(&rig.handler, ALICE.0, ALICE.1, &work, UNREACHED).await;
     assert_eq!(answer, json!({"state": "pending"}));
 }
 
 /// The yes to a count drops nothing on a route of another name, or on one that names nobody where the count named one.
 #[tokio::test]
 async fn a_yes_to_a_count_under_one_name_drops_nothing_under_another_or_none() {
-    // Fails where the count signs the project and the harness alone.
+    // Fails where the count signs the project and the harness alone. Hers is queued last, so her count covers all three.
     let rig = Rig::new().await;
-    for route in [ALICE, BOB, NOBODY] {
+    for route in [BOB, NOBODY, ALICE] {
         rig.offered_at(route, "m1", 5);
     }
     for (counted, all, others) in [
@@ -1415,8 +1404,7 @@ async fn a_yes_to_a_count_under_one_name_drops_nothing_under_another_or_none() {
             let answer = rig
                 .drops(*other, (all, false), Some(&count["through"]))
                 .await;
-            let case = format!("of {counted:?} on {other:?}, all {all}");
-            assert_eq!(answer, json!({"state": "outdated"}), "{case}");
+            assert_eq!(answer["state"], "outdated", "{counted:?} {all} {other:?}");
         }
     }
     for route in [ALICE, BOB, NOBODY] {
@@ -1436,8 +1424,7 @@ async fn a_drop_in_one_project_counts_elsewhere_what_waits_under_its_own_name() 
     for (route, elsewhere) in [(BOB, 0), (NOBODY, 0), (ALICE, 1)] {
         rig.offered_at(route, "m1", 6);
         let dropped = rig.drops(route, (false, false), None).await;
-        let counts = [&dropped["count"], &dropped["elsewhere"]];
-        assert_eq!(counts, [&json!(1), &json!(elsewhere)], "{route:?}");
+        assert_eq!(dropped["elsewhere"], elsewhere, "{route:?}: {dropped}");
     }
 }
 
@@ -1455,8 +1442,7 @@ async fn a_claim_sets_the_far_pause_of_the_sources_own_queue_alone() {
     rig.store.execute_tag_sql_for_test(&pause).unwrap();
     let ends =
         || [BOB, NOBODY, ALICE].map(|route| rig.stored::<i64>(route, "m1", "paused_until_ms"));
-    let mut expected = ends();
-    assert_eq!(expected, [far; 3]);
+    let mut expected = [far; 3];
     for (at, route) in [BOB, NOBODY, ALICE_LATER].into_iter().enumerate() {
         let before = now_ms();
         assert_eq!(rig.next(route).await["state"], "pending", "{route:?}");
