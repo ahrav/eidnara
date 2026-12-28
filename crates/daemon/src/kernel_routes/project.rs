@@ -64,9 +64,8 @@ impl ProjectBinding {
     }
 
     /// The bytes the root's own digest is taken over.
-    pub(crate) fn root_bytes(&self) -> &[u8] {
-        use std::os::unix::ffi::OsStrExt as _;
-        self.root.as_os_str().as_bytes()
+    pub(crate) fn root_bytes(&self) -> std::borrow::Cow<'_, [u8]> {
+        identity_bytes(&self.root)
     }
 
     /// `sha256(root)` as lower hex: the project identity Kernel review inputs and MemoryReviewer holds are scoped under.

@@ -31,9 +31,8 @@ const CHECKOUT_NAME_FILE: &str = "eidnara-project";
 /// candidates, read from `EIDNARA_PROJECT_ADOPTION` in the daemon's environment, and no setting of the product.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Adoption {
-    /// `first-commit`, also where the variable is unset: every checkout of one first commit is one project. Two
-    /// clones are, and so are a fork and two repositories made from one template. `git` reads the history at each
-    /// open.
+    /// `first-commit`: every checkout of one first commit is one project. Two clones are, and so are a fork and two
+    /// repositories made from one template. `git` reads the history at each open.
     FirstCommit,
     /// `first-commit+origin`: one first commit and one address of the remote `origin`.
     FirstCommitAndOrigin,
@@ -44,20 +43,26 @@ pub(crate) enum Adoption {
     /// `checkout+first-commit`: the checkout's own name where it is on record, and the first commit at the first
     /// sight of a checkout.
     CheckoutThenFirstCommit,
+    /// `checkout+first-commit+origin`, also where the variable is unset: the checkout's own name where it is on
+    /// record, and at the first sight of a checkout the first commit with the address of the remote `origin`, where
+    /// there is one. Two clones of one remote are one project; a fork with a remote of its own and a repository
+    /// without a remote are their own.
+    CheckoutThenFirstCommitAndOrigin,
 }
 
 impl Adoption {
     pub(crate) fn from_env() -> Self {
         match std::env::var("EIDNARA_PROJECT_ADOPTION").as_deref() {
+            Ok("first-commit") => Self::FirstCommit,
             Ok("first-commit+origin") => Self::FirstCommitAndOrigin,
             Ok("checkout") => Self::Checkout,
             Ok("checkout+first-commit") => Self::CheckoutThenFirstCommit,
-            _ => Self::FirstCommit,
+            _ => Self::CheckoutThenFirstCommitAndOrigin,
         }
     }
 
     fn by_checkout(self) -> bool {
-        matches!(self, Self::Checkout | Self::CheckoutThenFirstCommit)
+        !matches!(self, Self::FirstCommit | Self::FirstCommitAndOrigin)
     }
 }
 
@@ -90,15 +95,14 @@ impl ProjectIdentities {
         has_rows: impl FnOnce() -> bool,
     ) -> String {
         let adoption = Adoption::from_env();
-        let checkout = adoption
-            .by_checkout()
-            .then(|| checkout_name(root))
-            .flatten();
+        let top = work_tree_top(root);
+        let top = top.as_deref().unwrap_or(root);
+        let checkout = adoption.by_checkout().then(|| checkout_name(top)).flatten();
         self.digest_for(
             root_bytes,
             path_digest,
             checkout.as_deref(),
-            || repository(root, adoption),
+            || repository(top, adoption),
             has_rows,
         )
     }
@@ -238,6 +242,25 @@ fn stage(path: &Path, line: &str) -> Option<PathBuf> {
     Some(staged)
 }
 
+/// The work tree's top that a route of `root` is read at, where that is not `root`. Without the switch there is
+/// none: a directory below a top is its own project, as before, since `git` would answer there for a repository
+/// above it, which may be the one of a home directory. With `EIDNARA_PROJECT_BELOW_TOP=1` in the daemon's
+/// environment, for the comparison alone, it is the nearest directory above a `root` without a `.git` that holds
+/// one, unless that is the home directory: a session that opens below a checkout's top, as one of OpenCode's does,
+/// is then the checkout's project where the directory holds no rows of its own.
+fn work_tree_top(root: &Path) -> Option<PathBuf> {
+    let below = std::env::var_os("EIDNARA_PROJECT_BELOW_TOP").is_some_and(|value| value == "1");
+    if !below || std::fs::symlink_metadata(root.join(".git")).is_ok() {
+        return None;
+    }
+    let home = std::env::var_os("HOME").and_then(|home| std::fs::canonicalize(home).ok());
+    root.ancestors()
+        .skip(1)
+        .find(|above| std::fs::symlink_metadata(above.join(".git")).is_ok())
+        .filter(|top| home.as_deref() != Some(*top))
+        .map(Path::to_path_buf)
+}
+
 /// The common git directory of the repository whose work tree's top is `root`: `.git` itself, or what a worktree's
 /// or a submodule's `.git` file and its `commondir` name. `None` where `root` holds no `.git`. A directory below
 /// the top is not asked: `git` would answer for a repository above it, which may be the one of a home directory.
@@ -283,19 +306,23 @@ pub(crate) fn repository(root: &Path, adoption: Adoption) -> Option<Repository> 
         .filter(|line| is_lower_hex(line, 40))
         .min()?
         .to_string();
-    let shared = match adoption {
-        Adoption::FirstCommit | Adoption::CheckoutThenFirstCommit => Some(first_commit.clone()),
-        Adoption::FirstCommitAndOrigin => {
-            let origin = git(root, &["config", "--get", "remote.origin.url"]).unwrap_or_default();
-            Some(format!(
+    let with_origin = |needs_address: bool| {
+        let origin = git(root, &["config", "--get", "remote.origin.url"]).unwrap_or_default();
+        (!needs_address || !origin.trim().is_empty()).then(|| {
+            format!(
                 "{:x}",
                 Sha256::new()
                     .chain_update(&first_commit)
                     .chain_update([0])
                     .chain_update(origin.trim())
                     .finalize()
-            ))
-        }
+            )
+        })
+    };
+    let shared = match adoption {
+        Adoption::FirstCommit | Adoption::CheckoutThenFirstCommit => Some(first_commit.clone()),
+        Adoption::FirstCommitAndOrigin => with_origin(false),
+        Adoption::CheckoutThenFirstCommitAndOrigin => with_origin(true),
         Adoption::Checkout => None,
     };
     Some(Repository {
@@ -534,5 +561,55 @@ mod tests {
         assert_eq!(checkout_name(&main).unwrap(), name);
         assert_eq!(checkout_name(&linked).unwrap(), name);
         assert_eq!(checkout_name(dir.path()), None);
+    }
+
+    fn run_git(dir: &Path, args: &[&str]) {
+        let done = Command::new("git")
+            .arg("-C")
+            .arg(dir)
+            .args([
+                "-c",
+                "init.defaultBranch=main",
+                "-c",
+                "commit.gpgsign=false",
+            ])
+            .args(args)
+            .env("GIT_AUTHOR_NAME", "test")
+            .env("GIT_AUTHOR_EMAIL", "test@example.invalid")
+            .env("GIT_COMMITTER_NAME", "test")
+            .env("GIT_COMMITTER_EMAIL", "test@example.invalid")
+            .output()
+            .unwrap();
+        assert!(done.status.success(), "git {args:?}: {done:?}");
+    }
+
+    /// As `git` reads them: two clones of one remote share a name, and a repository without a remote shares none,
+    /// though the three have one first commit. By the first commit alone all three would share.
+    #[test]
+    fn clones_of_one_remote_share_a_name_and_a_repository_without_a_remote_shares_none() {
+        let dir = tempfile::tempdir().unwrap();
+        let [seed, one, two] = ["seed", "one", "two"].map(|name| dir.path().join(name));
+        std::fs::create_dir(&seed).unwrap();
+        run_git(&seed, &["init", "-q"]);
+        run_git(&seed, &["commit", "-q", "--allow-empty", "-m", "first"]);
+        for clone in [&one, &two] {
+            run_git(
+                dir.path(),
+                &["clone", "-q", "seed", clone.to_str().unwrap()],
+            );
+        }
+        let chosen = Adoption::CheckoutThenFirstCommitAndOrigin;
+        let read = |root: &Path, adoption| repository(root, adoption).unwrap();
+        let (first, second, alone) = (read(&one, chosen), read(&two, chosen), read(&seed, chosen));
+        assert_eq!(first.first_commit, alone.first_commit);
+        assert_eq!(second.first_commit, alone.first_commit);
+        assert!(first.shared.is_some());
+        assert_eq!(first.shared, second.shared);
+        assert_eq!(alone.shared, None);
+        assert_eq!(
+            read(&seed, Adoption::FirstCommit).shared,
+            Some(alone.first_commit)
+        );
+        assert!(repository(dir.path(), chosen).is_none());
     }
 }

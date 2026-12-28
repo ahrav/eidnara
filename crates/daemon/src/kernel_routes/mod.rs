@@ -360,7 +360,7 @@ impl KernelOpenCoordinator {
         };
         let digest = project_identity::ProjectIdentities::beside(kernel_root).digest_of(
             by_path.root(),
-            by_path.root_bytes(),
+            &by_path.root_bytes(),
             by_path.digest(),
             || {
                 !matches!(
