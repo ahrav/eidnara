@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, spyOn } from "bun:test";
+import { afterEach, describe, expect, it, mock, spyOn } from "bun:test";
 import {
     chmodSync,
     existsSync,
@@ -13,6 +13,7 @@ import { join } from "node:path";
 import type { Hooks } from "@opencode-ai/plugin";
 import * as config from "../../config";
 import * as logger from "../../shared/logger";
+import { MAX_NOTICE_WORDS, wordsIn } from "../../shared/notice-limit";
 import { freshPluginServer, isolateEnv } from "../../testing/plugin-server";
 import { QUOTA_REFUSAL } from "../../testing/quota-refusal";
 import {
@@ -1011,11 +1012,83 @@ describe("OpenCode native memory capture executor", () => {
             expect([providers, failure.obstacle]).toEqual([
                 providers,
                 isTold
-                    ? "A message of yours was to be read for memory by custom/m. OpenCode does not list that model, so no memory came of the message by it. Look at your sign-in, `disabled_providers` and `enabled_providers` in your own OpenCode settings: a project's do not count for this. Or choose another model: outside of a project with OpenCode settings of its own, run `eidnara setup --harness opencode` and answer `Choose a summarizer model`."
+                    ? "A message of yours was to be read for memory by custom/m. OpenCode does not list that model, so no memory came of the message by it. Look at your sign-in, `disabled_providers` and `enabled_providers` in your own OpenCode settings, not a project's: custom then gets these messages. Or choose another model: outside of a project with OpenCode settings, run `eidnara setup --harness opencode` and answer `Choose a summarizer model`."
                     : undefined,
             ]);
         }
         expect(new Set(asked)).toEqual(new Set(h.directories));
+    });
+
+    /** A harness whose OpenCode lists another provider alone, and how often it was asked for the list. */
+    const unlisting = (
+        over: Parameters<typeof harness>[0],
+        list: () => Promise<unknown> = async () => ({
+            data: { providers: [{ id: "other", models: {} }] },
+        }),
+    ) => {
+        const h = harness(over);
+        lastClient = h.client;
+        const providers = mock(async (_input: { signal?: AbortSignal }) => list());
+        (h.client as { config: Record<string, unknown> }).config.providers = providers;
+        return { h, providers };
+    };
+    const refusal = { error: { name: "ProviderModelNotFoundError", data: {} } };
+    const failureOf = (h: Harness, config = {}, signal = new AbortController().signal) =>
+        openCodeMemoryCaptureExecutor(
+            h.client as never,
+            PLUGIN,
+            config,
+        )(work, signal).catch((error) => error);
+
+    it("names the key of a model that reads the statements alone, and not a setup that leaves that key", async () => {
+        const { h } = unlisting({ answered: refusal });
+        const reading = { enabled: true, model: "custom /m" };
+        const said = async (statement_reading: object) =>
+            (await failureOf(h, { memory: { statement_reading } })).obstacle as string;
+        const named = await said(reading);
+        expect(named).toEndWith(
+            " custom then gets these messages. Or name another model at `memory.statement_reading.model` in your own eidnara.jsonc.",
+        );
+        for (const other of [
+            { ...reading, enabled: false },
+            { ...reading, model: "custom/x" },
+        ]) {
+            const sent = await said(other);
+            expect(sent).toContain("run `eidnara setup --harness opencode`");
+            expect(sent).not.toContain("statement_reading");
+            expect(wordsIn(sent)).toBeLessThanOrEqual(MAX_NOTICE_WORDS);
+        }
+    });
+
+    it("asks for the list only behind a prompt that got no answer from any model", async () => {
+        // The model's own failure keeps its code, since the daemon counts it against the message.
+        const tool = { info: { providerID: "custom", modelID: "m" }, parts: [{ type: "tool" }] };
+        const failed = unlisting({ answered: { data: tool } });
+        expect(await failureOf(failed.h)).toMatchObject({ code: "model_failed" });
+        expect(failed.providers).not.toHaveBeenCalled();
+        // Without a session the project can be gone, and a question would start OpenCode in its directory.
+        for (const over of [
+            { createError: new Error("no session") },
+            { merged: async () => ({ data: { share: "auto" } }) },
+        ]) {
+            const { h, providers } = unlisting(over);
+            const failure = await failureOf(h);
+            expect([failure.code, failure.obstacle]).toEqual(["provider_unavailable", undefined]);
+            expect(providers).not.toHaveBeenCalled();
+        }
+        // The control.
+        const asked = unlisting({ answered: refusal });
+        const { signal } = new AbortController();
+        expect((await failureOf(asked.h, {}, signal)).obstacle).toStartWith("A message of yours ");
+        expect(asked.providers.mock.calls[0]?.[0].signal).toBe(signal);
+    });
+
+    it("does not wait longer than two seconds for a list", async () => {
+        const { h } = unlisting({ answered: refusal }, () => new Promise(() => {}));
+        const from = performance.now();
+        const failure = await failureOf(h);
+        expect([failure.code, failure.obstacle]).toEqual(["provider_unavailable", undefined]);
+        expect(performance.now() - from).toBeLessThan(5_000);
     });
 
     it("keeps a produced answer when only cleanup fails and releases the admission slot", async () => {

@@ -574,11 +574,12 @@ What a fresh install does:
   cause. A turn waits as long where the configured model gives no answer about it: with a refused key, where the model
   is too slow, or where the provider refuses that turn and names no reason. In both cases OpenCode and Pi with a UI say
   it unasked, once per process, when the oldest has waited four days. They also say how many were given up, for that
-  reason or because nine tries failed, once a day at most. Where OpenCode does not list the model that a message was to be
-  read by, as behind a sign-in without it or with its provider switched off in your own settings, OpenCode says that at
-  once, for each such model, and `/eidnara-status` until a message is read again. A session that saves no memories since
-  Eidnara cannot tell where a provider is called is another matter, and has a notice of its own. While no terminal that
-  loads Eidnara is connected to OpenCode, as with its desktop, its web page or an editor, both stand in the log of the plugin alone.
+  reason or because nine tries failed, once a day at most. While no terminal that loads Eidnara is connected to
+  OpenCode, as with its desktop, its web page or an editor, both stand in the log of the plugin alone. Where OpenCode
+  does not list the model that a message was to be read by, as behind a sign-in without it or with its provider switched
+  off in your own settings, a terminal of OpenCode is told so once for each such model, and `/eidnara-status` says it until
+  a message is read again. A session that saves no memories since Eidnara cannot tell where a provider is called is
+  another matter, and has a notice of its own.
   With `memory.auto_capture` set to `false`, no turn is queued
   and nothing is said unasked. What was queued before stays stored, also beyond these days, until you turn it on again,
   drop it or delete the project's memory.

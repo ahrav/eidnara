@@ -4029,12 +4029,15 @@ describe("eidnara hook", () => {
             expect(told).toEqual([0, 0, 0, 0, 1]);
         });
 
-        it("tells once for each model that OpenCode does not list it, and in the status until any reading is answered", async () => {
-            useTempDataHome("capture-unlisted-");
-            let model = "provider/model";
-            let isTaken = false;
+        const UNLISTED_TOLD = Symbol.for("eidnara.unlisted-models-told");
+        const TOLD = "A message of yours was to be read for memory by ";
+        /** An instance whose OpenCode lists the model `provider/listed` alone, which answers. `turn` gives how often a toast
+         * told of another one so far, and which one the status names behind it. */
+        function unlisting(options: { processArgv?: string[] } = {}) {
+            const asked = { model: "provider/model" };
             const fake = createFakeModuleClient(({ method }) => {
-                if (method === "memory.capture.next") return { ...extractionWork, model };
+                if (method === "memory.capture.next")
+                    return { ...extractionWork, model: asked.model };
                 if (method === "session.status") return { result: {} };
                 return { state: method === "memory.capture.submit" ? "pending" : "accepted" };
             });
@@ -4042,8 +4045,9 @@ describe("eidnara hook", () => {
                 assistantMessage("native-answer", [{ type: "text", text: "A decision." }]),
             ];
             const { hook, client } = createCaptureHook(fake, transcript, {
-                history_summarizer: { model },
+                history_summarizer: { model: asked.model },
                 pluginUrl: "file:///opt/eidnara/dist/index.js",
+                ...options,
             });
             const providers = [{ id: "provider", models: { listed: {} } }];
             client.config = {
@@ -4052,7 +4056,7 @@ describe("eidnara hook", () => {
             } as never;
             client.session.create = (async () => ({ data: { id: "ses-reading" } })) as never;
             client.session.prompt = (async () =>
-                isTaken
+                asked.model === "provider/listed"
                     ? {
                           data: {
                               info: { providerID: "provider", modelID: "listed", finish: "stop" },
@@ -4061,14 +4065,15 @@ describe("eidnara hook", () => {
                       }
                     : { error: { name: "ProviderModelNotFoundError", data: {} } }) as never;
             const showToast = client.tui.showToast as unknown as ReturnType<typeof mock>;
-            // OpenCode refuses the first one, so it comes again with the next reading.
-            showToast.mockImplementationOnce(async () => ({ error: new Error("no terminal") }));
-            const turn = async (): Promise<[number, string | undefined]> => {
+            const read = async () => {
                 await hook.event({
                     event: { type: "session.idle", properties: { sessionID: SESSION } },
                 });
                 await hook.memoryCaptureDrain.settle();
                 await Promise.resolve();
+            };
+            const turn = async (): Promise<[number, string | undefined]> => {
+                await read();
                 const status = await answerOf(
                     hook["command.execute.before"](
                         { command: "eidnara-status", sessionID: SESSION, arguments: "" },
@@ -4078,28 +4083,76 @@ describe("eidnara hook", () => {
                 const named = /read for memory by (\S+)\. OpenCode does not list/.exec(status);
                 // The answer of a command has a toast of its own here.
                 const told = showToast.mock.calls.filter(([toast]) =>
-                    toast.body.message.startsWith(
-                        "A message of yours was to be read for memory by ",
-                    ),
+                    toast.body.message.startsWith(TOLD),
                 );
                 return [told.length, named?.[1]];
             };
+            return { asked, client, showToast, read, turn };
+        }
+
+        it("tells once for each model that OpenCode does not list it, and in the status until any reading is answered", async () => {
+            useTempDataHome("capture-unlisted-");
+            delete (globalThis as Record<symbol, unknown>)[UNLISTED_TOLD];
+            const { asked, showToast, turn } = unlisting();
+            // OpenCode refuses the first one, so it comes again with the next reading.
+            showToast.mockImplementationOnce(async () => ({ error: new Error("no terminal") }));
             const [first, other] = ["provider/model", "provider/gone"];
             expect([await turn(), await turn(), await turn()]).toEqual([
                 [1, first],
                 [2, first],
                 [2, first],
             ]);
-            model = other;
+            asked.model = other;
             expect([await turn(), await turn()]).toEqual([
                 [3, other],
                 [3, other],
             ]);
             // The model that is asked behind it is listed, and answers.
-            [model, isTaken] = ["provider/listed", true];
+            asked.model = "provider/listed";
             expect(await turn()).toEqual([3, undefined]);
-            [model, isTaken] = [first, false];
+            asked.model = first;
             expect(await turn()).toEqual([3, first]);
+        });
+
+        it("tells it once for all directories of the process, and counts no toast that nobody can see", async () => {
+            useTempDataHome("capture-unlisted-twice-");
+            delete (globalThis as Record<symbol, unknown>)[UNLISTED_TOLD];
+            // A server without a terminal.
+            const unseen = unlisting({ processArgv: ["bun", "/$bunfs/root/opencode", "serve"] });
+            const warn = spyOn(logger.sessionLog, "warn").mockImplementation(() => {});
+            try {
+                expect([await unseen.turn(), await unseen.turn()]).toEqual([
+                    [0, "provider/model"],
+                    [0, "provider/model"],
+                ]);
+                const lines = warn.mock.calls.filter(([, line]) =>
+                    String(line).startsWith(`memory capture: ${TOLD}`),
+                );
+                expect(lines).toHaveLength(1);
+            } finally {
+                warn.mockRestore();
+            }
+            const [one, two] = [unlisting(), unlisting()];
+            expect(await one.turn()).toEqual([1, "provider/model"]);
+            expect(await two.turn()).toEqual([0, "provider/model"]);
+        });
+
+        it("does not tell it any more where a reading was answered while the toast waited for its turn", async () => {
+            useTempDataHome("capture-unlisted-late-");
+            for (const isAnswered of [false, true]) {
+                delete (globalThis as Record<symbol, unknown>)[UNLISTED_TOLD];
+                const { asked, client, read } = unlisting();
+                const screen = screenHeld(client);
+                await read();
+                if (isAnswered) asked.model = "provider/listed";
+                if (isAnswered) await read();
+                await screen.leave();
+                await screen.move(60_000);
+                expect([
+                    isAnswered,
+                    screen.said().filter((text) => text.startsWith(TOLD)).length,
+                ]).toEqual([isAnswered, isAnswered ? 0 : 1]);
+            }
         });
 
         it("shows what a refused call costs in place of the warning of the third failure", async () => {

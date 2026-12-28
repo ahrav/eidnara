@@ -11,7 +11,9 @@ import {
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { Hooks } from "@opencode-ai/plugin";
+import { literalChainModel } from "../../config/fold-authority";
 import { countsTokens, namesWindow } from "../../features/context/overflow-detection";
+import type { AskedModelsConfig } from "../../shared/asked-models";
 import { log } from "../../shared/logger";
 import { NativeCaptureError, type NativeCaptureExecutor } from "../../shared/memory-capture";
 import { resolvedSdkError } from "../../shared/model-suggestion-retry";
@@ -26,6 +28,8 @@ import type { EidnaraDeps } from "./hook";
 
 const AGENT = "eidnara-memory-capture";
 const CLEANUP_MS = 10_000;
+/** How long a failed reading waits for OpenCode's list of models, which the project has made for the prompt. */
+const LIST_MS = 2_000;
 const MAX_IN_FLIGHT = 16;
 /** `other` and `unknown` indicate an omitted `finish_reason`; the part checks determine
  * whether the response text is usable. */
@@ -431,12 +435,14 @@ async function unlistedReader(
     client: EidnaraDeps["client"],
     directory: string,
     model: string,
+    config: Pick<AskedModelsConfig, "memory">,
+    signal: AbortSignal,
 ): Promise<string | undefined> {
     const [provider = "", ...id] = model.split("/");
     let providers: unknown;
     try {
-        const asked = Promise.resolve(client.config.providers({ query: { directory } }));
-        const answer = await withTimeout(asked, CLEANUP_MS, "private project's models timed out");
+        const asked = Promise.resolve(client.config.providers({ query: { directory }, signal }));
+        const answer = await withTimeout(asked, LIST_MS, "private project's models timed out");
         providers = normalizeSDKResponse(answer, null as { providers?: unknown } | null, {
             preferResponseOnMissingData: true,
         })?.providers;
@@ -447,11 +453,16 @@ async function unlistedReader(
     const entry = providers.find((listed) => isRecord(listed) && listed.id === provider);
     const models = entry === undefined ? {} : entry.models;
     if (!isRecord(models) || Object.hasOwn(models, id.join("/"))) return undefined;
+    const reading = config.memory?.statement_reading;
+    const isStatementReader = reading?.enabled && literalChainModel(reading.model) === model;
     return (
         `A message of yours was to be read for memory by ${model}. OpenCode does not list that model, so no memory came of the ` +
-        "message by it. Look at your sign-in, `disabled_providers` and `enabled_providers` in your own OpenCode settings: a " +
-        "project's do not count for this. Or choose another model: outside of a project with OpenCode settings of its own, run " +
-        `\`eidnara setup --harness opencode\` and answer \`${CHOOSE_MODEL_ANSWER}\`.`
+        "message by it. Look at your sign-in, `disabled_providers` and `enabled_providers` in your own OpenCode settings, not a " +
+        `project's: ${provider} then gets these messages. ` +
+        (isStatementReader
+            ? "Or name another model at `memory.statement_reading.model` in your own eidnara.jsonc."
+            : "Or choose another model: outside of a project with OpenCode settings, run `eidnara setup --harness opencode` and " +
+              `answer \`${CHOOSE_MODEL_ANSWER}\`.`)
     );
 }
 
@@ -492,6 +503,7 @@ export async function disposeNativeCaptureProjects(client: EidnaraDeps["client"]
 export function openCodeMemoryCaptureExecutor(
     client: EidnaraDeps["client"],
     pluginUrl: string | undefined,
+    config: Pick<AskedModelsConfig, "memory"> = {},
 ): NativeCaptureExecutor {
     return async (work, signal) => {
         const separator = work.model.indexOf("/");
@@ -644,8 +656,10 @@ export function openCodeMemoryCaptureExecutor(
                 : error instanceof NativeCaptureError
                   ? error
                   : new NativeCaptureError("provider_unavailable");
-            if (failure.code === "provider_unavailable") {
-                const obstacle = await unlistedReader(client, directory, work.model);
+            // Without a session no prompt was sent, and the project can be gone: a question would start another instance there.
+            if (session && failure.code === "provider_unavailable") {
+                const { model } = work;
+                const obstacle = await unlistedReader(client, directory, model, config, signal);
                 if (obstacle) failure = new NativeCaptureError("provider_unavailable", obstacle);
             }
         } finally {
