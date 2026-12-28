@@ -11,12 +11,13 @@ observation, filtered before newest-per-root in one shared participating view.
 ## Evidence trail
 
 `crates/daemon/src/lib.rs` - `SessionBinding::is_observational`,
-`OBSERVATIONAL_HARNESS`, `RouteBindings::participating`, `latest_for_root`,
-`latest_per_root`, `bound_projects`; `SchedulerBridge::scheduled_projects` and
+`OBSERVATIONAL_HARNESS`, `RouteBindings::participating`, `model_callers`,
+`latest_for_root`, `latest_callers`, `latest_per_root`, `review_roots`,
+`bound_projects`; `SchedulerBridge::scheduled_projects` and
 `binding_for_root`.
 
 `crates/daemon/src/memory_reviewer/worker.rs` - `module_projects` reads
-`latest_per_root`.
+`latest_per_root` and `review_roots`, and `open_routes` reads `participating`.
 
 `crates/daemon/src/lib.rs` search lifecycle owner roster reads `bound_projects`.
 
@@ -47,11 +48,14 @@ the gate open and two worker passes over an empty view.
 
 ### Q: Is the worker's view the same one the scheduler and roster read?
 
-- Sources examined: every caller of `latest_per_root`, `latest_for_root`,
-  and `RouteBindings::values`.
-- Findings: the scheduler and the roster read `latest_per_root` or
-  `latest_for_root` only, and the worker's `module_projects` reads
-  `latest_per_root`, `review_roots` and `participating`. `values()` is read by bind and unbind for
+- Sources examined: every caller of `participating`, `model_callers`,
+  `latest_per_root`, `latest_for_root`, `latest_callers`, `review_roots`, and
+  `RouteBindings::values`.
+- Findings: the roster reads `latest_per_root`. The scheduler reads
+  `latest_callers` and `latest_for_root`, which go through `model_callers`. The
+  worker reads `latest_per_root` and `review_roots`, and `participating` for
+  what its open routes state. `participating` and `model_callers` each filter
+  the observational bindings. `values()` is read by bind and unbind for
   session-purge and note-capability decisions, which are route-local and must
   see observers.
 - Missing evidence: none.
