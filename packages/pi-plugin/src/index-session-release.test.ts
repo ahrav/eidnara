@@ -7089,7 +7089,7 @@ describe("Pi daemon transport across runtime teardown", () => {
             parent.branch(first);
             parent.appendMessage(user(PARENT[1]));
             parent.appendLabelChange(first, "start here");
-            return { parent, file: parent.getSessionFile() as string, own, other, sessions };
+            return { parent, first, file: parent.getSessionFile() as string, own, other, sessions };
         }
 
         /** The requests of `memory.capture`, in order; the daemon fails to store the text `refused`. */
@@ -7125,7 +7125,13 @@ describe("Pi daemon transport across runtime teardown", () => {
                 manager.appendMessage(user(text));
                 await endRun();
             };
-            return { type, endRun, quit: () => shutdown({ reason: "quit" }, ctx) };
+            const quit = () => shutdown({ reason: "quit" }, ctx);
+            /** Pi's `/new`: the switch is announced, then the same runtime is shut down. */
+            const goOn = async () => {
+                await handlerOf(registrations, "session_before_switch")({ reason: "new" }, ctx);
+                await shutdown({ reason: "new" }, ctx);
+            };
+            return { type, endRun, quit, goOn };
         }
 
         it.each([
@@ -7141,6 +7147,40 @@ describe("Pi daemon transport across runtime teardown", () => {
                 await type("Releases need two reviews.");
                 expect(requests).toEqual([
                     { projectRoot, texts: ["Releases need two reviews."], state: "accepted" },
+                ]);
+            } finally {
+                call.mockRestore();
+            }
+        });
+
+        it.each([
+            "startup",
+            "fork",
+        ])("offers nothing inherited as the user goes on to a new session, started with %s", async (reason) => {
+            const { requests, call } = captureRequests();
+            try {
+                const { file, other, sessions } = parentSession();
+                const run = await started(SessionManager.forkFrom(file, other, sessions), reason);
+                await run.type("Releases need two reviews.");
+                await run.goOn();
+                expect(requests.map(({ texts }) => texts)).toEqual([
+                    ["Releases need two reviews."],
+                ]);
+            } finally {
+                call.mockRestore();
+            }
+        });
+
+        it("offers an inherited message under its own session behind a step in the tree to ahead of the fork point", async () => {
+            const { requests, call } = captureRequests();
+            try {
+                const { first, file, other, sessions } = parentSession();
+                const fork = SessionManager.forkFrom(file, other, sessions);
+                const { type } = await started(fork, "startup");
+                fork.branch(first);
+                await type("Releases need two reviews.");
+                expect(requests.map(({ texts }) => texts)).toEqual([
+                    [PARENT[0], "Releases need two reviews."],
                 ]);
             } finally {
                 call.mockRestore();
