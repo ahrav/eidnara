@@ -142,7 +142,8 @@ pub async fn serve_arrivals<D: Daemon>(
 }
 
 /// Answers one line, `None` for a line over the bound, that arrived at `arrived` and is taken up at `received`,
-/// writes the answer, logs it, and then closes what an `end` ended, so no close stands ahead of an answer.
+/// writes the answer, logs it, and then closes what an `end` ended, so no close stands ahead of an answer. A failed
+/// write is not logged, and the routes are closed behind it too.
 async fn respond<D: Daemon>(
     gateway: &mut Gateway<D>,
     line: Option<&[u8]>,
@@ -157,13 +158,14 @@ async fn respond<D: Daemon>(
         None => refused(None, Fault::UNREAD)?,
     };
     answered.line.push(b'\n');
-    output.write_all(&answered.line)?;
-    output.flush()?;
-    let took = (gateway.clock)().saturating_duration_since(received.at);
-    note(log, &Note::answered(&answered, took, waited));
-    note_another_build(gateway, log);
+    let written = (output.write_all(&answered.line)).and_then(|()| output.flush());
+    if written.is_ok() {
+        let took = (gateway.clock)().saturating_duration_since(received.at);
+        note(log, &Note::answered(&answered, took, waited));
+        note_another_build(gateway, log);
+    }
     gateway.close_ended().await;
-    Ok(())
+    written
 }
 
 /// Writes the log's one `another_build` event where the request just answered is the first to meet a daemon of another

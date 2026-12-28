@@ -483,3 +483,17 @@ async fn the_process_exits_0_behind_an_end_and_1_where_its_daemon_is_lost() {
         }
     }
 }
+
+/// An answer that cannot be written ends the serving with the error, and the routes of the `end` are closed all the same.
+#[tokio::test]
+async fn an_end_whose_answer_cannot_be_written_closes_its_routes() {
+    let double = Workspaces::default();
+    let mut bound = reached(&double, &[("a", "w-a")]).await;
+    let input = lines(&[end(&bound.handle, Some("a"))]);
+    let mut full: &mut [u8] = &mut [];
+    let mut log = Vec::new();
+    let served = serve(&mut bound.gateway, input.as_bytes(), &mut full, &mut log).await;
+    assert_eq!(served.unwrap_err().kind(), io::ErrorKind::WriteZero);
+    assert_eq!(json_lines(log), Vec::<Value>::new());
+    assert_eq!(open(&double), roots(&["ws-own"]));
+}
