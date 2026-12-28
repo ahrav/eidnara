@@ -9,7 +9,7 @@ export function anyRelease(releases: readonly string[]): string {
     return OR.format(releases);
 }
 
-const MAX_PACKAGE_JSON_BYTES = 1024 * 1024;
+export const MAX_PACKAGE_JSON_BYTES = 1024 * 1024;
 
 /** `directory` is relative to `root`. Callers format a failure as `${directory} ${reason}`. */
 export type ClosureFit =

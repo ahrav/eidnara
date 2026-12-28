@@ -247,7 +247,7 @@ function announceConfigRefusal(
     error: UnknownConfigKeyError,
     firstFactoryRun: boolean,
 ): void {
-    const refusal = `Eidnara is off: ${error.message}`;
+    const refusal = configRefusal(error);
     log.error(`${PREFIX} ${refusal} ${PI_RELOAD_RETRY}`);
     let reported = false;
     pi.on("session_start", (_event, ctx) => {
@@ -266,6 +266,8 @@ function announceConfigRefusal(
         }
     });
 }
+
+const configRefusal = (error: UnknownConfigKeyError) => `Eidnara is off: ${error.message}`;
 
 /** Module instances share the `globalThis` flag across `/reload`, so Pi shows the home-directory warning at most once per process. */
 const PI_HOME_NOTICE_SHOWN = Symbol.for("eidnara.pi.home-notice-shown");
@@ -767,6 +769,16 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         return resolveProjectDepsForDir(ctx.cwd);
     }
 
+    /** The project of `ctx`, or what the start says of a root whose file it refuses, for a status that names the state. */
+    function resolveProjectDepsOrRefusal(ctx: { cwd: string }): ResolvedPiProjectDeps | string {
+        try {
+            return resolveCurrentProjectDeps(ctx);
+        } catch (error) {
+            if (error instanceof UnknownConfigKeyError) return configRefusal(error);
+            throw error;
+        }
+    }
+
     const bootProjectDeps = buildProjectDeps(projectDir, projectIdentity, loaded);
     projectDepsByDir.set(projectDir, bootProjectDeps);
     const todowriteEnabled = bootProjectDeps.config.todowrite.enabled !== false;
@@ -978,7 +990,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         ...daemonSessionDeps,
         kernelClient,
         resolveProjectSettings: (ctx) => {
-            const { projectIdentity: identity, config: cfg } = resolveCurrentProjectDeps(ctx);
+            const deps = resolveProjectDepsOrRefusal(ctx);
+            if (typeof deps === "string") return deps;
+            const { projectIdentity: identity, config: cfg } = deps;
             return {
                 projectIdentity: identity,
                 protectedTags: cfg.protected_tags,
@@ -996,11 +1010,16 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     info("registered /eidnara-status");
     const paintMemoryNotice = registerStatusLine(pi, {
         projectIdentity,
-        memoryNotice: (ctx) =>
-            memoryOffNotice(resolveCurrentProjectDeps(ctx).config) ??
-            memoryExtractionStatus(resolveCurrentProjectDeps(ctx).config) ??
-            (unreadProjectFileNotice(ctx.cwd) &&
-                "A settings file in this directory is not read: see /eidnara-status."),
+        memoryNotice: (ctx) => {
+            const deps = resolveProjectDepsOrRefusal(ctx);
+            if (typeof deps === "string") return deps;
+            return (
+                memoryOffNotice(deps.config) ??
+                memoryExtractionStatus(deps.config) ??
+                (unreadProjectFileNotice(ctx.cwd) &&
+                    "A settings file in this directory is not read: see /eidnara-status.")
+            );
+        },
     });
     const offNotice = summarizerOffNotice(config);
     if (offNotice !== undefined) warn(offNotice);
