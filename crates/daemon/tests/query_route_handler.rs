@@ -1018,30 +1018,29 @@ async fn committed_memories_are_served_with_canonical_references_under_productio
         .await;
     assert_eq!(created["state"]["kind"], "available", "{created}");
     daemon.handler().resume_claim_sources_for_test();
-    let project = daemon.project().to_owned();
-    let started = Instant::now();
-    let served = loop {
-        let fused = body(
-            daemon
-                .outcome(request(&project, "id:rule explicit contract"))
-                .await,
-        );
-        // The family is briefly unavailable while the lifecycle catches up with the commit.
-        if fused["kind"] == "fused" && !fused["entries"].as_array().unwrap().is_empty() {
-            break fused;
-        }
-        assert!(
-            started.elapsed() < Duration::from_secs(30),
-            "the committed memory never reached the route: {fused}"
-        );
-        tokio::time::sleep(Duration::from_millis(100)).await;
-    };
+    let served = served_entries(&daemon, "id:rule explicit contract").await;
     for entry in served["entries"].as_array().unwrap() {
         assert_eq!(entry["canonical"]["decision_object_id"], "rule", "{served}");
         assert_eq!(entry["canonical"]["source_revision"], 1, "{served}");
     }
     assert!(serde_json::to_vec(&served).unwrap().len() <= 65_536);
     daemon.shutdown().await;
+}
+
+/// The route's answer to `query`, once a memory that was just committed reaches it: the family is briefly unavailable while the lifecycle catches up with the commit.
+async fn served_entries(daemon: &KernelDaemon, query: &str) -> Value {
+    let started = Instant::now();
+    loop {
+        let fused = body(daemon.outcome(request(daemon.project(), query)).await);
+        if fused["kind"] == "fused" && !fused["entries"].as_array().unwrap().is_empty() {
+            break fused;
+        }
+        assert!(
+            started.elapsed() < Duration::from_secs(30),
+            "no committed memory reached the route for {query:?}: {fused}"
+        );
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
 }
 
 /// A decision of the kind of a pasted block of a user message (`PASTED_TEXT`) is a memory the claim sources publish and the route serves like any other: words of its stored text find it through the lexical lane with the canonical decision it validates to, served labeled, and words it does not hold do not. The row is committed here through `kernel.commit`, with the kind and the stored text of a pasted block and with that route's lineage and admission, not capture's; the handler tests of `memory.pasted_text.enabled` show the row capture writes and that explicit search serves it labeled.
@@ -1082,28 +1081,9 @@ async fn a_pasted_block_is_found_through_the_route_by_words_of_its_stored_text()
         .await;
     assert_eq!(created["state"]["kind"], "available", "{created}");
     daemon.handler().resume_claim_sources_for_test();
-    let project = daemon.project().to_owned();
-    let served = |query: &'static str| {
-        let (daemon, project) = (&daemon, &project);
-        async move {
-            let started = Instant::now();
-            loop {
-                let fused = body(daemon.outcome(request(project, query)).await);
-                // The family is briefly unavailable while the lifecycle catches up with the commit.
-                if fused["kind"] == "fused" && !fused["entries"].as_array().unwrap().is_empty() {
-                    break fused;
-                }
-                assert!(
-                    started.elapsed() < Duration::from_secs(30),
-                    "no committed memory reached the route for {query:?}: {fused}"
-                );
-                tokio::time::sleep(Duration::from_millis(100)).await;
-            }
-        }
-    };
     // The lead-in's words and a word of the pasted line.
     for query in ["staging import stopped", "region"] {
-        let found = served(query).await;
+        let found = served_entries(&daemon, query).await;
         for entry in found["entries"].as_array().unwrap() {
             assert_eq!(entry["canonical"]["decision_object_id"], "paste", "{found}");
             assert_eq!(entry["canonical"]["source_revision"], 1, "{found}");
@@ -1112,9 +1092,59 @@ async fn a_pasted_block_is_found_through_the_route_by_words_of_its_stored_text()
         }
     }
     // The other memory's words find that memory and not the block.
-    let other = served("explicit contract").await;
+    let other = served_entries(&daemon, "explicit contract").await;
     for entry in other["entries"].as_array().unwrap() {
         assert_eq!(entry["canonical"]["decision_object_id"], "rule", "{other}");
+    }
+    daemon.shutdown().await;
+}
+
+/// The plugins' memory tool stores a finding of an investigation under the kind `FINDING`, which is on no list of the daemon, with what showed it as the rationale. The route finds it by words of its summary and by a word that its rationale alone holds. A route that ranked the kinds on its list alone would find it by neither, and one that ranked no rationale would miss the second.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn a_finding_is_found_through_the_route_by_words_of_its_summary_and_of_its_evidence() {
+    let daemon = converged_daemon_with(&[("catchup_lag_commits", 1_000)]).await;
+    let decision = |id: &str, kind: &str, summary: &str, rationale: &str| {
+        json!({"op": "insert_decision", "spec": {
+            "decision_id": format!("{id}-decision"),
+            "object_id": id,
+            "domain_id": "memory",
+            "decision_kind": kind,
+            "payload": {"summary": summary, "rationale": rationale},
+            "source_id": format!("{id}-lineage"),
+            "source_revision": 1,
+        }})
+    };
+    let created = daemon
+        .commit(
+            "create",
+            vec![
+                decision(
+                    "finding",
+                    "FINDING",
+                    "The nightly import stops at the staging queue.",
+                    "src/queue.rs:41 returns AttemptsExhausted",
+                ),
+                decision(
+                    "rule",
+                    "PROJECT_RULES",
+                    "Keep the public contract explicit.",
+                    "because rule",
+                ),
+            ],
+        )
+        .await;
+    assert_eq!(created["state"]["kind"], "available", "{created}");
+    daemon.handler().resume_claim_sources_for_test();
+    for (query, object) in [
+        ("explicit contract", "rule"),
+        ("nightly import", "finding"),
+        ("AttemptsExhausted", "finding"),
+    ] {
+        let found = served_entries(&daemon, query).await;
+        for entry in found["entries"].as_array().unwrap() {
+            assert_eq!(entry["canonical"]["decision_object_id"], object, "{found}");
+            assert!(entry["lanes"].get("lexical").is_some(), "{found}");
+        }
     }
     daemon.shutdown().await;
 }

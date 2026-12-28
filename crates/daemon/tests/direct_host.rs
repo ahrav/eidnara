@@ -591,6 +591,49 @@ async fn a_drained_capture_queue_runs_the_judging_on_the_hosts_model_execution()
     fixture.shutdown();
 }
 
+/// The plugins' memory tool commits a finding of an investigation under the kind `FINDING`, which is on no list of the
+/// daemon, with what showed it as the rationale. The surface that a search reads serves both as they were sent.
+#[tokio::test]
+async fn a_finding_commits_through_the_route_and_is_read_back_with_its_evidence() {
+    use daemon::kernel_route_fixtures::{commit_request, read_request};
+
+    let fixture = FixtureProcess::start();
+    let client = fixture.client().await;
+    let session = "finding";
+    let route = fixture
+        .open_route(&client, "context", TargetKind::ToolProvider, session)
+        .await;
+    wait_for_store(&client, route, session).await;
+    let project = fixture.root().join("project");
+    let payload = json!({
+        "summary": "The nightly import stops at the staging queue.",
+        "rationale": "src/queue.rs:41 returns AttemptsExhausted",
+    });
+    let spec = json!({
+        "decision_id": "finding-decision",
+        "object_id": "finding-object",
+        "domain_id": "memory",
+        "decision_kind": "FINDING",
+        "payload": payload,
+        "source_id": "eidnara_memory",
+        "source_revision": 1,
+    });
+    let operations = vec![json!({"op": "insert_decision", "spec": spec})];
+    let commit = commit_request(&project, session, "finding", operations, vec![]);
+    let committed = request_json(&client, route, commit).await;
+    assert_eq!(committed["state"]["kind"], "available", "{committed}");
+
+    let search = read_request(&project, session, "explicit_search", None);
+    let read = request_json(&client, route, search).await;
+    let rows = read["rows"].as_array().expect("the read answers rows");
+    assert_eq!(rows.len(), 1, "{read}");
+    assert_eq!(rows[0]["object"]["object_id"], "finding-object", "{read}");
+    assert_eq!(rows[0]["decision"]["decision_kind"], "FINDING", "{read}");
+    assert_eq!(rows[0]["decision"]["payload"], payload, "{read}");
+    drop(client);
+    fixture.shutdown();
+}
+
 #[tokio::test]
 async fn sigterm_releases_blocked_backend_and_cleans_runtime_state() {
     let mut fixture = FixtureProcess::start();
