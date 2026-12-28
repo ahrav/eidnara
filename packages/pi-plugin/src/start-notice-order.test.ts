@@ -21,6 +21,7 @@ import {
     startedWith,
     statedAddresses,
 } from "@eidnara/opencode/shared/provider-address";
+import { eventually } from "./__tests__/test-utils";
 import type { default as IndexExtension, __test as IndexTest } from "./index";
 import { resetPiKernelClientsForTest } from "./kernel-client-pi";
 import { EIDNARA_PI_SUBAGENT_ENV } from "./subagent-runner";
@@ -129,7 +130,7 @@ describe("Pi start notice delivery order", () => {
         };
         // The turn does not wait for the capture, whose end shows what the start refused.
         for (const handler of agentEnds) await handler({}, ctx);
-        while (notify.mock.calls.length === 0) await Bun.sleep(1);
+        await eventually(() => notify.mock.calls.length > 0);
         await __test.settleMemoryCapture();
 
         expect(notify).toHaveBeenCalledTimes(1);

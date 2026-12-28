@@ -1738,8 +1738,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const send = (messages: typeof added) => captureCheckpoint({ ...scope, messages });
             return () => {
                 const previous = typedOffers.get(sessionId);
-                // While no daemon serves the session each offer waits out its time, and a switch and
-                // the close wait for them all. The checkpoint of the turn's end offers these too.
+                // While no daemon serves the session each offer waits out its time, and a switch and the
+                // close wait for them all. The turn's checkpoint reads the entries still on the branch.
                 if (previous && moduleClient.hasSessionRoute?.(sessionId) === false) return;
                 const offer = (async () => {
                     await previous;
@@ -1976,6 +1976,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
      * the daemon refused the checkpoint: draining is what frees a full queue. */
     async function checkpointMemory(
         ctx: ExtensionContext,
+        stop?: () => boolean,
     ): Promise<MemoryCaptureScope | undefined> {
         let scope: MemoryCaptureScope | undefined;
         const sessionId = readableSessionId(ctx);
@@ -1998,6 +1999,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const accepted = await captureCheckpoint({
                 ...scope,
                 offer,
+                stop,
                 messages: piCaptureMessages(entries, {
                     notBefore,
                     typed: typedFor(scope.sessionId),
@@ -2026,20 +2028,27 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         }
         return scope;
     }
-    async function checkpointAndDrainMemory(ctx: ExtensionContext): Promise<void> {
-        const scope = await checkpointMemory(ctx);
-        if (scope) scheduleMemoryDrain(ctx, scope);
+    async function checkpointAndDrainMemory(
+        ctx: ExtensionContext,
+        stop?: () => boolean,
+    ): Promise<void> {
+        const scope = await checkpointMemory(ctx, stop);
+        if (scope && !stop?.()) scheduleMemoryDrain(ctx, scope);
     }
     /**
      * The checkpoint of each session's latest turn, which never rejects. One runs at a time, and a
-     * later turn takes the place of one that waits.
+     * later turn takes the place of one that waits. A compaction can run its own checkpoint beside them.
      */
     const turnCheckpoints = new Map<string, Promise<void>>();
+    /** Each session switch increments `switches` to signal earlier turn checkpoints to stop. */
+    let switches = 0;
     async function checkpointTurn(sessionId: string, ctx: ExtensionContext): Promise<void> {
         // With no route on the present connection the daemon does not serve the session, as while it
         // starts. The checkpoint can then take the time limits of two calls, for which Pi would hold
         // what the user types, so it goes on behind the turn.
         const isAwaited = moduleClient.hasSessionRoute?.(sessionId) !== false;
+        const begunAt = switches;
+        const stop = () => isEnding || switches !== begunAt;
         const run = async () => {
             const previous = turnCheckpoints.get(sessionId);
             try {
@@ -2048,12 +2057,13 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 pairTypedSafely(sessionId, ctx.sessionManager);
                 await previous;
                 await typedOffers.get(sessionId);
-                // The close makes an attempt of its own, and a later turn's reads these entries too.
-                if (isEnding || turnCheckpoints.get(sessionId) !== settled) return;
-                await checkpointAndDrainMemory(ctx);
+                // Shutdown attempts a checkpoint. A later turn's checkpoint reads the entries that remain on
+                // the active branch.
+                if (stop() || turnCheckpoints.get(sessionId) !== settled) return;
+                await checkpointAndDrainMemory(ctx, stop);
             } finally {
-                // The checkpoint is this turn's daemon demand, so a refusal it raised is queued by
-                // now. A session that ends leaves it to the next one.
+                // A refusal of the start that this checkpoint asked for is queued by now. If the session
+                // ends, the next session in the same module instance reports it.
                 if (!isEnding) showPendingStartNotices(ctx);
             }
         };
@@ -2432,11 +2442,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const outgoingSessionId = sessionIdFromContext(ctx);
             if (outgoingSessionId) {
                 reviewClassifier.pump?.stop(outgoingSessionId);
-                // A turn's checkpoint that has yet to begin is replaced: the session's shutdown makes
-                // one, and waits for one that runs. Where the switch is cancelled, the next prompt
-                // offers its entries.
-                const turn = turnCheckpoints.get(outgoingSessionId);
-                if (turn) turnCheckpoints.set(outgoingSessionId, turn.then());
+                // A turn's checkpoint sends nothing more: the session's shutdown makes one. Where the switch
+                // is cancelled, the next prompt offers its entries.
+                switches += 1;
                 // Closing the routes would refuse an early offer still in flight. The typed input
                 // stays: the run may end after the switch, and another extension may cancel it.
                 await typedOffers.get(outgoingSessionId);
