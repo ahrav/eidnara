@@ -485,6 +485,20 @@ fn check_refuses_each_case_no_answer_can_meet() {
         read_latest,
         bind("g", "[1]", r#""expect": {"refused": "already_bound"}"#),
         format!("{close}{}", bind("g", "[1]", r#""expect": {"bound": {}}"#)),
+        // One build names no class under version 1 and one under version 2.
+        format!(
+            "{}{}",
+            bind(
+                "h",
+                "[1]",
+                r#""expect": {"bound": {"retention": {"memory": null}}}"#
+            ),
+            bind(
+                "i",
+                "[2]",
+                r#""expect": {"bound": {"retention": {"memory": "durable"}}}"#
+            )
+        ),
         bind(
             "h",
             "[1]",
@@ -527,8 +541,19 @@ fn check_refuses_each_case_no_answer_can_meet() {
         (bind("h", "[1]", r#""expect": {"bound": {"version": 2}}"#), "one of the request's"),
         (bind("h", "[1]", r#""expect": {"refused": "too_busy"}"#), "is no value the contract defines"),
         (bind("h", "[2]", r#""expect": {"bound": {"retention": {"memory": "kept"}}}"#), "is no value the contract defines"),
-        (bind("h", "[1]", r#""expect": {"bound": {"retention": {"memory": "durable"}}}"#), "under version 2 alone"),
-        (bind("h", "[1, 2]", r#""expect": {"bound": {"retention": {"memory": "durable"}}}"#), "under version 2 alone"),
+        (bind("h", "[1]", r#""expect": {"bound": {"retention": {"memory": "durable"}}}"#), "version 2 alone"),
+        (bind("h", "[1, 2]", r#""expect": {"bound": {"retention": {"memory": "durable"}}}"#), "version 2 alone"),
+        (bind("h", "[2]", r#""expect": {"bound": {"retention": {"memory": "transient"}}}"#), "version 2 alone"),
+        (bind("h", "[2]", r#""expect": {"bound": {"retention": {"host_records": "durable"}}}"#), "version 2 alone"),
+        (
+            ["h", "i"]
+                .map(|gateway| {
+                    let class = if gateway == "h" { r#""durable""# } else { "null" };
+                    bind(gateway, "[2]", &format!(r#""expect": {{"bound": {{"retention": {{"memory": {class}}}}}}}"#))
+                })
+                .concat(),
+            "one retention class of \"memory\"",
+        ),
         (bind("h", "[1]", r#""expect": {"bound": {"retention": {"Memory": null}}}"#), "is no source that a capability"),
         (bind("h", "[2]", r#""expect": {"bound": {"retention": {"north": null}}}"#), "is no source that a capability"),
         (

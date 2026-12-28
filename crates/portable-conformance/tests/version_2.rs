@@ -12,8 +12,8 @@ use portable_conformance::{
 };
 use portable_contract::{
     BindAnswer, BindBody, BindRequest, Candidate, Coverage, FindAnswer, FindBody, FindRequest,
-    Freshness, HOST_RECORDS_SOURCE, Operation, ReachAnswer, ReachBody, ReachOutcome, ReachRequest,
-    ReachSource, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Retention,
+    Freshness, HOST_RECORDS_SOURCE, Label, Operation, ReachAnswer, ReachBody, ReachOutcome,
+    ReachRequest, ReachSource, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Retention,
 };
 use serde_json::{Map, Value, json};
 
@@ -108,13 +108,19 @@ enum Fault {
     /// A Bind is answered as if the members the contract does not define were left out.
     PassesOverMembersOfABind,
     /// A Bind answer of version 2 names no retention class for `memory`, calls `host_records` durable, or names the
-    /// classes at the first Bind of the case alone; one of version 1 calls `host_records` transient.
+    /// classes at the first Bind of the run alone; one of version 1 calls `host_records` transient.
     NamesNoClassForMemory,
     CallsHostRecordsDurable,
     NamesItsClassesOnce,
     NamesAClassOnVersion1,
     /// A result of `host_records` holds its candidate's first field in place of the key.
     AnswersAFieldOfTheCandidate,
+    /// A result of `host_records` holds a label.
+    LabelsAHostsRecord,
+    /// A Read of `host_records` answers for a key that a Find carried, and `denied` for every other.
+    ServesAReturnedCandidate,
+    /// A candidate is ranked by the fields its key was first sent with.
+    RanksByTheFirstText,
     /// A result of `host_records` holds the revision that the key was first sent at.
     AnswersTheFirstRevision,
     /// A Find of `host_records` that carries no candidates is answered `complete` from the last one sent ahead of it.
@@ -191,14 +197,14 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
         (Fault::MapsAheadOfRefusal(1), "existing-project", 8),
         (Fault::TakesADirectoryForAStatement, "existing-project", 10),
         (Fault::ResolvesAheadOfDenied, "existing-project", 15),
-        (Fault::PassesOverMembersOfABind, "class-of-each-source", 4),
-        (Fault::NamesNoClassForMemory, "class-of-each-source", 5),
-        (Fault::CallsHostRecordsDurable, "class-of-each-source", 5),
-        (Fault::PassesOverMembersOfAFind, "class-of-each-source", 7),
-        (Fault::PassesOverMembersOfARead, "class-of-each-source", 8),
-        (Fault::NamesItsClassesOnce, "class-of-each-source", 11),
-        // This case states no class, so the comparison of its Binds alone fails it.
+        (Fault::PassesOverMembersOfABind, "class-of-each-source", 2),
+        (Fault::NamesNoClassForMemory, "class-of-each-source", 3),
+        (Fault::PassesOverMembersOfAFind, "class-of-each-source", 5),
+        (Fault::PassesOverMembersOfARead, "class-of-each-source", 6),
+        (Fault::NamesItsClassesOnce, "class-of-each-source", 7),
+        // These two cases state no class, so what the suite holds of every Bind alone fails them.
         (Fault::NamesItsClassesOnce, "four-workspaces", 17),
+        (Fault::CallsHostRecordsDurable, "reach-once", 5),
         (Fault::NamesAClassOnVersion1, "version-1-binding", 4),
         (
             Fault::AnswersAFieldOfTheCandidate,
@@ -206,9 +212,19 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
             2,
         ),
         (
+            Fault::LabelsAHostsRecord,
+            "host-records-key-and-revision",
+            2,
+        ),
+        (
             Fault::TellsAnUnwrittenKey,
             "host-records-key-and-revision",
-            3,
+            4,
+        ),
+        (
+            Fault::ServesAReturnedCandidate,
+            "host-records-key-and-revision",
+            4,
         ),
         (
             Fault::AnswersTheFirstRevision,
@@ -221,9 +237,14 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
             8,
         ),
         (
-            Fault::FillsTheLimitBySource,
+            Fault::RanksByTheFirstText,
             "host-records-change-between-finds",
             9,
+        ),
+        (
+            Fault::FillsTheLimitBySource,
+            "host-records-change-between-finds",
+            10,
         ),
     ];
     let mut files: BTreeSet<PathBuf> = (std::fs::read_dir(fixtures_version_2_dir()).unwrap())
@@ -241,32 +262,52 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
 }
 
 /// A build that lists no `host_records` does not serve the case that expects its class, and it fails a case that expects
-/// the class and needs nothing of the source. A class that is named fails a case that expects none.
+/// the class and needs nothing of the source. A case that expects `memory` to name none passes on a build that names
+/// none, which the contract allows, and fails on one that names it.
 #[test]
 fn a_class_is_weighed_of_a_listed_source_and_behind_what_the_case_needs() {
-    let result = |case: Value| {
-        let case = serde_json::from_value(case).expect("the case decodes");
-        let mut provider = ScriptedProvider::memory_only().with_version_2();
-        run(&mut provider, &[case], "t").cases.remove(0).result
+    let result = |provider: &mut dyn Provider, case: &Value| {
+        let case = serde_json::from_value(case.clone()).expect("the case decodes");
+        run(provider, &[case], "t").cases.remove(0).result
     };
+    let fails = |result: &CaseResult, words: &str| matches!(result, CaseResult::Fail { step: Some(3), reason } if reason.contains(words));
     let mut case = text_of("class-of-each-source");
-    let unserved = result(case.clone());
+    let mut memory_only = ScriptedProvider::memory_only().with_version_2();
+    let unserved = result(&mut memory_only, &case);
     assert!(
         matches!(unserved, CaseResult::NotServed { .. }),
         "{unserved:?}"
     );
     case.as_object_mut().expect("a case").remove("capability");
-    let mut unnamed = case.clone();
-    unnamed["steps"][5]["bind"]["expect"]["bound"]["retention"] = json!({"memory": null});
-    let named = result(unnamed);
+    let unlisted = result(&mut memory_only, &case);
     assert!(
-        matches!(&named, CaseResult::Fail { step: Some(5), reason } if reason.contains("[Some(Durable)], not None")),
+        fails(&unlisted, "\"host_records\", which no capability lists"),
+        "{unlisted:?}"
+    );
+    for bind in [3, 7] {
+        case["steps"][bind]["bind"]["expect"]["bound"]["retention"] = json!({"memory": null});
+    }
+    let named = result(&mut ScriptedProvider::both_versions(), &case);
+    assert!(
+        fails(&named, "\"memory\" is Some(Durable), not None"),
         "{named:?}"
     );
-    let failed = result(case);
+    let mut unnamed = Faulty::new(Some(Fault::NamesNoClassForMemory));
+    assert_eq!(result(&mut unnamed, &case), CaseResult::Pass);
+}
+
+/// A build's classes are held over the whole run: a build that names them at its first Bind alone fails the second case,
+/// which states no class and has one accepted Bind.
+#[test]
+fn a_class_that_changes_between_two_cases_fails_the_second() {
+    let case = || serde_json::from_value(text_of("records-of-an-alias")).expect("the case decodes");
+    let mut provider = Faulty::new(Some(Fault::NamesItsClassesOnce));
+    let report = run(&mut provider, &[case(), case()], "t");
+    assert_eq!(report.cases[0].result, CaseResult::Pass);
+    let second = &report.cases[1].result;
     assert!(
-        matches!(&failed, CaseResult::Fail { step: Some(5), reason } if reason.contains("\"host_records\" name the retention classes []")),
-        "{failed:?}"
+        matches!(second, CaseResult::Fail { step: Some(5), reason } if reason.contains("a constant of the build")),
+        "{second:?}"
     );
 }
 
@@ -595,6 +636,8 @@ struct Faulty {
     workspaces: Vec<String>,
     /// The candidates of the case's Finds, in the order they were sent.
     candidates: Vec<Candidate>,
+    /// Whether a Bind of the run has been accepted.
+    has_bound: bool,
 }
 
 impl Faulty {
@@ -614,6 +657,7 @@ impl Faulty {
             stored: HashSet::new(),
             workspaces: Vec::new(),
             candidates: Vec::new(),
+            has_bound: false,
         }
     }
 
@@ -665,6 +709,7 @@ impl Provider for Faulty {
     fn open(&mut self, scan_bound: Option<u32>) -> Result<Opened, ProviderError> {
         *self = Self {
             planted: self.planted.take(),
+            has_bound: self.has_bound,
             ..Self::new(self.fault)
         };
         self.inner
@@ -751,7 +796,7 @@ impl Provider for Faulty {
                 capabilities.push(alias);
             }
             let as_version_1 = altered.request.versions != sent.request.versions;
-            let later = !self.binds.is_empty();
+            let later = std::mem::replace(&mut self.has_bound, true);
             if as_version_1 || self.fault == Some(Fault::NamesItsClassesOnce) && later {
                 capabilities.iter_mut().for_each(|of| of.retention = None);
             }
@@ -920,6 +965,12 @@ impl Provider for Faulty {
             sent.request.candidates = Some(self.candidates.last().cloned().into_iter().collect());
         }
         (self.candidates).extend(sent.request.candidates.iter().flatten().cloned());
+        if self.has(Fault::RanksByTheFirstText) {
+            for entry in sent.request.candidates.iter_mut().flatten() {
+                let first = self.candidates.iter().find(|sent| sent.key == entry.key);
+                (entry.fields).clone_from(&first.expect("the entry itself").fields);
+            }
+        }
         let mut answer = self.inner.find(&gateway, &sent)?;
         if let FindBody::Found { results, sources } = &mut answer.body {
             if self.has(Fault::FillsTheLimitBySource) {
@@ -939,16 +990,22 @@ impl Provider for Faulty {
                     .for_each(|result| result.source.clone_from(first));
             }
             for result in results.iter_mut() {
-                // The first candidate of the key that the case sent.
-                let key = result.key.as_str();
-                let Some(first) = self.candidates.iter().find(|sent| sent.key == key) else {
+                let own =
+                    |sent: &&Candidate| sent.source == result.source && sent.key == result.key;
+                let Some(entry) = sent.request.candidates.iter().flatten().find(own) else {
                     continue;
                 };
                 match self.fault {
-                    Some(Fault::AnswersTheFirstRevision) => result.revision = first.revision,
-                    Some(Fault::AnswersAFieldOfTheCandidate) => {
-                        result.key = first.fields[0].clone()
+                    Some(Fault::AnswersTheFirstRevision) => {
+                        let first = self.candidates.iter().find(own).expect("the entry itself");
+                        result.revision = first.revision;
                     }
+                    Some(Fault::AnswersAFieldOfTheCandidate) => {
+                        result
+                            .key
+                            .clone_from(entry.fields.first().unwrap_or(&entry.key));
+                    }
+                    Some(Fault::LabelsAHostsRecord) => result.label = Some(Label::Inferred),
                     _ => {}
                 }
             }
@@ -990,6 +1047,10 @@ impl Provider for Faulty {
             return self.inner.read(&gateway, &sent);
         }
         let unwritten = !self.stored.contains(&sent.request.key);
+        let returned = self.candidates.iter().any(|it| it.key == sent.request.key);
+        if self.has(Fault::ServesAReturnedCandidate) && returned {
+            *outcome = ReadOutcome::Missing;
+        }
         if self.has(Fault::TellsAnUnwrittenKey) && *outcome == ReadOutcome::Denied && unwritten {
             *outcome = ReadOutcome::Missing;
         }

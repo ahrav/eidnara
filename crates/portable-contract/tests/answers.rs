@@ -418,8 +418,13 @@ fn each_unknown_word_decodes_to_its_fallback() {
     );
     let read = capabilities(bound).into_iter();
     assert_eq!(
-        read.map(|c| c.retention_class()).collect::<Vec<_>>(),
-        [Retention::Durable, Retention::Durable, Retention::Transient]
+        read.map(|c| (c.retention, c.retention_class()))
+            .collect::<Vec<_>>(),
+        [
+            (Some(Retention::Durable), Retention::Durable),
+            (None, Retention::Durable),
+            (Some(Retention::Transient), Retention::Transient)
+        ]
     );
 }
 
@@ -718,6 +723,45 @@ fn a_word_that_is_not_a_string_is_no_word() {
             r#"{{"request_id":"r-1","outcome":"content","revision":1,"content":{{"category":"c","summary":"s","rationale":"r"}},"provenance":{{"source_kind":"k","lineage":"l","label":{label},"scope":"workspace"}}}}"#
         );
         assert_eq!(decode_answer::<ReadAnswer>(line.as_bytes()), None, "{line}");
+    }
+}
+
+/// `retention` is a member of version 2 alone. An answer of version 1 reads as without it, whatever it holds and
+/// however often it stands; one of version 2 takes the word, drops the entry of a value that is no string, and does not
+/// decode where the member stands twice or its string is no text. `version` counts on both sides of the list.
+#[test]
+fn a_retention_class_is_read_under_version_2_alone() {
+    let member = r#""retention":"transient""#;
+    let classed = |class| Capability {
+        source: "memory".to_owned(),
+        operations: vec![Operation::Read],
+        candidates: false,
+        retention: class,
+    };
+    let rows = [
+        (
+            member.to_owned(),
+            Some(vec![classed(Some(Retention::Transient))]),
+        ),
+        (r#""retention":7"#.to_owned(), Some(vec![])),
+        (r#""retention":null"#.to_owned(), Some(vec![])),
+        (format!("{member},{member}"), None),
+        (r#""retention":"\ud800""#.to_owned(), None),
+    ];
+    for (written, of_version_2) in rows {
+        for (version, expected) in [(1, Some(vec![classed(None)])), (2, of_version_2)] {
+            let list = format!(
+                r#""capabilities":[{{"source":"memory","operations":["read"],{written}}}]"#
+            );
+            let version = format!(r#""version":{version}"#);
+            for members in [format!("{version},{list}"), format!("{list},{version}")] {
+                let line = format!(
+                    r#"{{"request_id":"b-1","handle":"h",{members},"scope":{{"workspace":"ws","principal":"p"}}}}"#
+                );
+                let read = decode_answer(line.as_bytes()).map(capabilities);
+                assert_eq!(read, expected, "{line}");
+            }
+        }
     }
 }
 
@@ -1326,7 +1370,7 @@ fn every_member_a_provider_encodes_decodes_back() {
     let bound = BindAnswer {
         request_id: Some("b-1".to_owned()),
         body: BindBody::Bound {
-            version: 1,
+            version: 2,
             handle: "h".to_owned(),
             capabilities: vec![Capability {
                 source: "notes".to_owned(),

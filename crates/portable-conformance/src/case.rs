@@ -52,6 +52,17 @@ pub(crate) fn of_contract(source: &str) -> bool {
     source == MEMORY_SOURCE || source == HOST_RECORDS_SOURCE
 }
 
+/// Whether a capability of the source may name the class, or none, on a binding of a version, which is version 2 where
+/// `of_version_2`: that version alone defines a class, `transient` for `host_records` and `durable` for `memory`.
+pub(crate) fn may_name(source: &str, class: Option<Retention>, of_version_2: bool) -> bool {
+    let own = if source == HOST_RECORDS_SOURCE {
+        Retention::Transient
+    } else {
+        Retention::Durable
+    };
+    class.is_none_or(|class| of_version_2 && class == own)
+}
+
 /// The word of Bind's `operations` that allows a binding of version 2 its `reach`.
 pub(crate) const REACH_WORD: &str = "reach";
 
@@ -715,6 +726,8 @@ struct Declared {
     gateways: HashSet<String>,
     /// What the binding each gateway holds allows.
     bound: HashMap<String, Grant>,
+    /// The class that the Binds of version 2 so far expect of a source, or that it names none.
+    classes: HashMap<String, Option<Retention>>,
     /// Whether each directory a workspace names resolves.
     directories: HashMap<String, bool>,
     finds: HashMap<String, bool>,
@@ -2153,8 +2166,19 @@ impl BindCall {
                     "{source:?} is no source that a capability of the binding lists"
                 ));
             }
-            if !of_version_2 && retention.values().any(Option::is_some) {
-                return Err("a capability names a retention class under version 2 alone, so the Bind states that version, or the case shows it".into());
+            for (source, class) in retention {
+                if !may_name(source, *class, of_version_2) {
+                    return Err(format!(
+                        "{source:?} never names the retention class {class:?} there: `memory` is durable and `host_records` transient, under version 2 alone, which the Bind states or the case shows"
+                    ));
+                }
+                if of_version_2
+                    && *(declared.classes.entry(source.clone())).or_insert(*class) != *class
+                {
+                    return Err(format!(
+                        "a build names one retention class of {source:?} at every Bind of version 2"
+                    ));
+                }
             }
             (declared.bound).insert(self.gateway.clone(), Grant::new(self, decided));
             if declared.bound.len() > MAX_BOUND_GATEWAYS {

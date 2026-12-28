@@ -86,8 +86,9 @@ A provider checks every request in one order and answers the first failure:
    string, an integer, a boolean, a list or an object as the tables below give. A key that appears twice in one
    object fails here, at any depth.
 2. **Ranges.** Each value lies within its bounds. Nothing is clamped: a limit of 33 is refused, never read as 32.
-   A Find's `candidates` passes only where the section on records the host owns allows it; which
-   sources take candidates is the same for every binding of a build, so this check needs no handle.
+   A Find's `candidates` passes only where the section on records the host owns allows it; the build's
+   capabilities are the same for every binding of one version, and which sources take candidates is the same for
+   every binding of a build, so this check needs no handle.
 3. **Handle.** Find, Read and `reach` name the handle of the binding this gateway holds.
 4. **Binding.** The binding allows the operation. A Read's source fails this step where Bind's `sources` does
    not list it, the build does not serve it, or the build serves it for another operation than Read. A Find weighs

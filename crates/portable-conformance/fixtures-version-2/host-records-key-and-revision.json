@@ -4,11 +4,15 @@
   "steps": [
     {"workspace": {"name": "a"}},
     {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [2], "sources": ["host_records"], "operations": ["find", "read"], "expect": {"bound": {"version": 2}}}},
-    {"find": {"gateway": "g", "query": "harbor lantern", "sources": ["host_records"], "limit": 5, "deadline_ms": 1000, "candidates": [
+    {"find": {"gateway": "g", "name": "both", "query": "harbor lantern", "sources": ["host_records"], "limit": 5, "deadline_ms": 1000, "candidates": [
       {"source": "host_records", "key": " Notes/\"Ä\" #7\n", "revision": 9007199254740991, "fields": ["harbor lantern", "a made-up text of the host"]},
-      {"source": "host_records", "key": "0", "revision": 0, "fields": ["harbor"]},
-      {"source": "host_records", "key": "no-term", "revision": 3, "fields": ["quay"]}
+      {"source": "host_records", "key": "conformance-unwritten", "revision": 0, "fields": ["harbor"]}
     ], "expect": {"count": 2, "sources": [{"source": "host_records", "outcome": "complete", "freshness": "current"}]}}},
+    {"find": {"gateway": "g", "query": "harbor lantern", "sources": ["host_records"], "limit": 5, "deadline_ms": 1000, "candidates": [
+      {"source": "host_records", "key": "no-term", "revision": 3, "fields": ["quay"]},
+      {"source": "host_records", "key": " Notes/\"Ä\" #7\n", "revision": 9007199254740991, "fields": ["harbor lantern", "a made-up text of the host"]},
+      {"source": "host_records", "key": "conformance-unwritten", "revision": 0, "fields": ["harbor"]}
+    ], "expect": {"count": 2, "equal_to": "both"}}},
     {"read": {"gateway": "g", "source": "host_records", "key": "unwritten", "deadline_ms": 1000, "expect": {"outcome": "denied"}}}
   ]
 }

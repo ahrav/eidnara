@@ -123,7 +123,7 @@ impl ScriptedProvider {
             source: source.into(),
             operations: vec![Operation::Find],
             candidates: false,
-            retention: Some(Retention::Durable),
+            retention: None,
         };
         Self::listing(vec![
             memory_capability(),
@@ -147,7 +147,8 @@ impl ScriptedProvider {
 
     /// The provider of [`new`](Self::new), which serves version 2 of the contract beside version 1. A binding of
     /// version 1 lists what `new` lists; one of version 2 lists `memory` and [`HOST_RECORDS_SOURCE`] alone, since every
-    /// other source name of its Bind is an alias the host chose.
+    /// other source name of its Bind is an alias the host chose, and names the first `durable` and the second
+    /// `transient`. One of version 1 names no retention class.
     #[must_use]
     pub fn both_versions() -> Self {
         Self::new().with_version_2()
