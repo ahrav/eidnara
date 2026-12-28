@@ -3,7 +3,11 @@ import { sep } from "node:path";
 import { bedrockElsewhere, bedrockEndpoint, type ShownEndpoint } from "./bedrock";
 import { BoundedSessionMap } from "./bounded-session-map";
 import { piModelRefToCanonical } from "./harness-provider-map";
-import { MODEL_EXECUTION_PROVIDERS } from "./host-client/credential-fingerprint";
+import { processAwsSource, selectAwsSource } from "./host-client/aws-source";
+import {
+    MODEL_EXECUTION_PROVIDERS,
+    providerRowEntries,
+} from "./host-client/credential-fingerprint";
 import { NOT_MOVED } from "./host-client/provider-address-form";
 import type { ModelExecutionProvider, ProviderAddresses } from "./host-client/types";
 import { type MovedAddresses, NOT_TOLD, OTHER_LIBRARY, urlOf } from "./moved-address";
@@ -199,6 +203,15 @@ const listedInOpenCode = (providers: readonly unknown[]): readonly ModelExecutio
         hasKnownForm(providers.find((entry) => member(entry, "id") === provider)),
     );
 
+/** Whether a session with `env` claims no credential for `provider`. The daemon calls it for no such session. */
+function isWithoutKey(provider: ModelExecutionProvider, env: Environment): boolean {
+    if (providerRowEntries(provider, env) !== undefined) return false;
+    if (provider !== "amazon-bedrock") return true;
+    // The process selects its profile once, and claims that one whatever `env` says since.
+    const source = env === process.env ? processAwsSource() : selectAwsSource(env);
+    return source.mode !== "profile";
+}
+
 /**
  * Whether an entry under `provider` of OpenCode's configuration names an address or a client library, for all its models or
  * for one. An entry that is no object can say anything.
@@ -217,12 +230,12 @@ function namesItsOwnWay(entry: unknown): boolean {
 }
 
 /**
- * The providers that OpenCode's `configuration` only switches off. OpenCode leaves them off its list and calls none of them.
- * One with an entry of its own is not among them, whatever the entry says. None is where an entry of any name has an
- * address or a client library of its own: under such a name a firm's gateway serves the models of a provider that is
- * switched off for that.
+ * The providers that OpenCode's `configuration` only switches off, or that `env` has no key for. OpenCode leaves them off
+ * its list and calls none of them. Unstated, one without a key that the user named second would keep all that he types from
+ * memory. One with an entry of its own is not among them, whatever the entry says. None is where an entry of any name has an
+ * address or a client library of its own: under such a name a firm's gateway can serve the models of any provider.
  */
-function switchedOff(configuration: unknown): readonly ModelExecutionProvider[] {
+function leftOut(configuration: unknown, env: Environment): readonly ModelExecutionProvider[] {
     const disabled = member(configuration, "disabled_providers");
     const enabled = member(configuration, "enabled_providers");
     const own = member(configuration, "provider") ?? {};
@@ -231,7 +244,8 @@ function switchedOff(configuration: unknown): readonly ModelExecutionProvider[] 
         (provider) =>
             member(own, provider) === undefined &&
             ((Array.isArray(disabled) && disabled.includes(provider)) ||
-                (Array.isArray(enabled) && !enabled.includes(provider))),
+                (Array.isArray(enabled) && !enabled.includes(provider)) ||
+                isWithoutKey(provider, env)),
     );
 }
 
@@ -323,8 +337,8 @@ export interface AddressSource {
     readonly current: () => MovedAddresses | undefined;
     /**
      * The providers that the harness's list has in a form that shows where it calls them, and in OpenCode those that the
-     * user has only switched off. Of any other one it is not known that it is called at its own address, and a source
-     * without this member knows it of none.
+     * user has only switched off or has no key for. Of any other one it is not known that it is called at its own
+     * address, and a source without this member knows it of none.
      */
     readonly listed?: () => readonly ModelExecutionProvider[];
     /** The models that the daemon can be asked for as the user's file stands. Behind another list a route is opened anew. */
@@ -546,7 +560,9 @@ export function openCodeAddressSource(
         listed(): readonly ModelExecutionProvider[] {
             const isListed = (provider: string) =>
                 answer?.some((entry) => member(entry, "id") === provider);
-            const unlisted = switchedOff(configuration).filter((provider) => !isListed(provider));
+            // Until OpenCode has said its configuration, nobody knows what that names.
+            const off = configuration === undefined ? [] : leftOut(configuration, env);
+            const unlisted = off.filter((provider) => !isListed(provider));
             return [...listedInOpenCode(answer ?? []), ...unlisted];
         },
         known: first.promise,

@@ -392,7 +392,12 @@ describe("what a route states of the addresses of its harness", () => {
 
     // OpenCode leaves these off its list. The daemon calls such a provider for summaries all the same.
     it("is a provider as well that the user has only switched off in OpenCode", () => {
-        const env: Record<string, string | undefined> = { ...REGION };
+        const key = ["made", "up"].join("-");
+        const env: Record<string, string | undefined> = {
+            ...REGION,
+            OPENAI_API_KEY: key,
+            ANTHROPIC_API_KEY: key,
+        };
         const list = untouched().filter(({ id }) => id !== "openai" && id !== "anthropic");
         const statedBy = (configuration: unknown, providers: readonly unknown[] = list) => {
             const source = openCodeAddressSource(async () => {}, env);
@@ -433,7 +438,7 @@ describe("what a route states of the addresses of its harness", () => {
             [beside({ options: { region: "us-east-1", baseURL: null }, models: { m: {} } }), both],
             [ofModel({}), both],
             [{ enabled_providers: ["corp"] }, both],
-            // Nobody switched it off, so it is missing for another reason.
+            // Nobody switched it off and it has a key, so it is missing for another reason.
             [{}, listed],
             [undefined, listed],
             [{ disabled_providers: "openai", enabled_providers: {} }, listed],
@@ -456,6 +461,42 @@ describe("what a route states of the addresses of its harness", () => {
         // The variable that its client asks for the address moves it as before.
         env.OPENAI_BASE_URL = GATEWAY;
         expect(statedBy({ disabled_providers: ["openai"] })).toEqual(listed);
+    });
+
+    // OpenCode leaves these off its list too. A second model of one kept all that the user typed from memory.
+    it("is a provider as well that the user has no key for and says nothing of", () => {
+        const key = ["made", "up"].join("-");
+        const all = ["amazon-bedrock", "anthropic", "google", "openai"];
+        const statedBy = (
+            env: Record<string, string | undefined>,
+            configuration?: unknown,
+            providers: readonly unknown[] = [{ id: "gateway" }],
+        ) => {
+            const source = openCodeAddressSource(async () => {}, env);
+            source.configuredBy(configuration);
+            expect(stated("/a", source)).toEqual({});
+            source.found(providers, 1);
+            return Object.keys(stated("/a", source)).sort();
+        };
+        expect(statedBy({}, {})).toEqual(all);
+        expect(statedBy({ OPENAI_API_KEY: "" }, { provider: { mistral: {} } })).toEqual(all);
+        // With a key it is missing for another reason. A profile is one for Bedrock.
+        const profile = { AWS_PROFILE: "work", HOME: "/home/a" };
+        expect(statedBy({ OPENAI_API_KEY: key, ...profile, ...REGION }, {})).toEqual([
+            "anthropic",
+            "google",
+        ]);
+        // Before OpenCode has said its configuration, nobody knows what that names.
+        expect(statedBy({})).toEqual([]);
+        expect(statedBy({}, { provider: { openai: { options: {} } } })).toEqual(
+            all.filter((name) => name !== "openai"),
+        );
+        expect(statedBy({}, { provider: { corp: { options: { baseURL: GATEWAY } } } })).toEqual([]);
+        // One that is signed in to is on the list, and goes by what stands there.
+        const signedIn = withOptions("openai", { baseURL: GATEWAY });
+        expect(statedBy({}, {}, signedIn)).not.toContain("openai");
+        expect(statedBy({}, {}, [{ id: "openai", settings: {} }])).not.toContain("openai");
+        expect(statedBy({ OPENAI_BASE_URL: GATEWAY }, {})).not.toContain("openai");
     });
 
     it("is each provider of which Pi's list has a model at an address", () => {
