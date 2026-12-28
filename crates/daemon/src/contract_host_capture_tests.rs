@@ -285,7 +285,7 @@ async fn the_users_switches_bind_work_that_names_no_model() {
     assert_eq!(held_texts(&store), [STATED]);
 }
 
-/// Alone here: the same for the change reading, which the user's file turns off while the reading behind it stays on.
+/// Alone here: the same for the change reading, which the user's file turns off while the reading ahead of it stays on.
 #[tokio::test]
 async fn a_change_reading_goes_to_no_host_behind_the_users_no() {
     let (handler, _store, _dir, project) = handler_on_a_kernel().await;
@@ -536,8 +536,8 @@ fn lay(handler: &Handler, project: &Path, rows: &[(&str, Option<&str>, &str)]) {
 }
 
 /// Alone here: a host's work shows the stored memories of its workspace and none that one principal alone reads, on a
-/// route of another principal and on one of none, nor one of another workspace. The project's plugins have
-/// `a_drain_on_a_principals_route_lists_the_projects_memories_alone`.
+/// route of another principal and on one of none, nor one of another workspace. For a principal's own memories a plugin's route has
+/// `a_drain_on_a_principals_route_lists_the_projects_memories_and_hers`.
 #[tokio::test]
 async fn a_hosts_work_shows_no_memory_of_another_principal_or_workspace() {
     const SHARED: &str = "The harbor lantern is lit at dusk.";

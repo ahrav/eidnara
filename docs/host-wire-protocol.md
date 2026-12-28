@@ -2607,7 +2607,7 @@ of the quotation, lies in text the user wrote under the conditions of the statem
 the message attributes to another speaker or to none, and fits 2,048 bytes together with the quotation; any other `lead`
 is dropped. An extractor's answer names neither: a `stands_alone` or `lead` member of an extraction proposal is read as
 absent, whatever value it holds. The rationale's `model` names the model of the extraction that completed the source,
-for a statement a reading named as for any other fact. It is the empty string where that work was leased to an observational route (Section 8.2), which names none. A `speaker` on a proposal of an assistant source is stored in the
+for a statement a reading named as for any other fact. It is the empty string where that extraction was leased to an observational route (Section 8.2), whose work names no `model`. A `speaker` on a proposal of an assistant source is stored in the
 same way and changes nothing. The attribution is a model's reading and can be wrong in either direction: a quotation of
 the user's own read as `other` stays on explicit search, and words the user passed on read as `user` are approved when
 they also pass the structure check and the lifetime check. For the user this means that a rule or a correction counts as

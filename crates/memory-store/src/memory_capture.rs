@@ -5707,7 +5707,7 @@ mod tests {
             };
             accepted(store.enqueue_memory_capture(source, 1).unwrap())
         };
-        let assert_gets = |sessions: &[&str], is_waited_for: bool| {
+        let assert_gets = |sessions: &[&str]| {
             let own = Some("own");
             let window = store.pending_memory_captures_for("/project", harness, 1, own);
             let window = window.unwrap();
@@ -5717,20 +5717,20 @@ mod tests {
             let unread = window.iter().filter(|job| job.prepared.is_none()).count();
             assert_eq!(ripe.unwrap().len(), unread);
             let waits = store.memory_capture_waits_for("/project", harness, own);
-            assert_eq!(waits.unwrap(), is_waited_for);
+            assert_eq!(waits.unwrap(), !sessions.is_empty());
         };
         let other = offer("other");
-        assert_gets(&[], false);
+        assert_gets(&[]);
         let of_others = store.unprepared_for("/project", harness, Some("own"));
         assert_eq!(of_others.unwrap(), (1, Some(1), 1));
         offer("own");
-        assert_gets(&["own"], true);
+        assert_gets(&["own"]);
         let of_others = store.unprepared_for("/project", harness, Some("own"));
         assert_eq!(of_others.unwrap(), (2, Some(1), 1));
         let row = store.capture_row_for_test("/project", &other);
         store.begin_memory_capture_attempt(row, 0).unwrap();
         store.prepare_memory_capture(row, "[]").unwrap();
-        assert_gets(&["other", "own"], true);
+        assert_gets(&["other", "own"]);
     }
 
     #[test]
