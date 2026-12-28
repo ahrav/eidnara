@@ -33120,8 +33120,8 @@ mod tests {
                 Some(Box::new(move || tokio::task::block_in_place(hook)));
             let retry = send(retry_channel, &last);
             staging.wait_entered().await;
-            // Both calls wait: the first in its apply, the retry between its look-up and its staging. Where the
-            // retry has the coordinator's mutex there, the first call's `finish_apply` waits on it, so the retry is
+            // Both calls are held: the first in its apply, the retry between its look-up and its staging. Where the
+            // retry has the coordinator's mutex there, the first call's `finish_apply` needs it, so the retry is
             // released first. Where the mutex is free, the look-up and the staging are apart: the first call is
             // released first and ends between them.
             let retry_has_mutex = handler.transform_pages.try_lock().is_err();
@@ -33155,8 +33155,9 @@ mod tests {
                 7 => "the first call's bytes",
                 _ => "authority_transform_page_attempt_mismatch",
             };
-            // The held retry is staged while the first call applies. One that is decided behind the first call's
-            // end, as the later retry is, shows nothing of the time between the look-up and the staging.
+            // The held retry must be staged while the first call applies. Where the mutex was free it is decided
+            // behind the first call's end, as the later retry is; that shows nothing of the time between the look-up
+            // and the staging, so the assertion fails.
             let expected_held = "authority_transform_page_in_progress";
             assert_eq!(case, (expected_held, 1, expected_later));
 
