@@ -40,6 +40,10 @@ export function callerOf(request: ConverseRequest): Caller {
 export interface ScriptedCapture {
     readonly category: string;
     readonly quote: string;
+    /** Seat h181's fill: the proposal replaces the first entry of `existing_memories` whose JSON holds this text. */
+    readonly replacesContaining?: string;
+    /** Seat h181's fill: the proposal's `lifetime`, where the script gives one. */
+    readonly lifetime?: string;
 }
 
 const CAPTURES: readonly ScriptedCapture[] = [{ category: "CONFIG_VALUES", quote: CAPTURED_FACT }];
@@ -133,23 +137,38 @@ export function captureAnswer(
     captures: readonly ScriptedCapture[] = CAPTURES,
 ): string {
     let sources: CaptureSource[] = [];
+    let existing: Array<{ id?: unknown }> = [];
     try {
-        const parsed = JSON.parse(prompt.slice(prompt.indexOf("{"))) as { messages?: unknown };
+        const parsed = JSON.parse(prompt.slice(prompt.indexOf("{"))) as {
+            messages?: unknown;
+            existing_memories?: unknown;
+        };
         if (Array.isArray(parsed.messages)) sources = parsed.messages as CaptureSource[];
+        if (Array.isArray(parsed.existing_memories))
+            existing = parsed.existing_memories as Array<{ id?: unknown }>;
     } catch {
         sources = [];
     }
+    const replaced = (needle: string | undefined): string | undefined => {
+        if (needle === undefined) return undefined;
+        const id = existing.find((entry) => JSON.stringify(entry).includes(needle))?.id;
+        return typeof id === "string" ? id : undefined;
+    };
     return JSON.stringify({
         version: 1,
         decisions: sources.map((source) => ({
             message_id: source.id,
             memories: captures
                 .filter(({ quote }) => source.role === "user" && source.text.includes(quote))
-                .map(({ category, quote }) => ({
+                .map(({ category, quote, replacesContaining, lifetime }) => ({
                     category,
                     content: quote,
                     quote,
                     speaker: "user",
+                    ...(lifetime === undefined ? {} : { lifetime }),
+                    ...(replaced(replacesContaining) === undefined
+                        ? {}
+                        : { replaces: replaced(replacesContaining) }),
                 })),
         })),
     });
