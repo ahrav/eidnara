@@ -132,6 +132,15 @@ impl<'a> Identity<'a> {
         }
     }
 
+    /// The root that a mapped directory is mapped to, where the directory's real path lies below it.
+    pub(crate) fn root_above(&self, config: &GatewayConfig) -> Option<PathBuf> {
+        let Statement::Mapped(directory) = self.statement else {
+            return None;
+        };
+        let (real, root) = real_and_root(directory, config.home())?;
+        (real != root).then_some(root)
+    }
+
     /// The internal session of the workspace, the principal and the host session.
     pub(crate) fn session(&self) -> String {
         internal_session(self.workspace, self.principal, self.host_session)
@@ -164,6 +173,11 @@ impl<'a> Identity<'a> {
 /// plugins' `existsSync` tests it: a link named `.git` whose target is absent is no entry, and the search goes on
 /// above it.
 fn mapped_root(directory: &Path, home: Option<&Path>) -> Option<PathBuf> {
+    real_and_root(directory, home).map(|(_, root)| root)
+}
+
+/// The real path of `directory` and the root of [`mapped_root`], or `None` where that gives none.
+fn real_and_root(directory: &Path, home: Option<&Path>) -> Option<(PathBuf, PathBuf)> {
     let mut lexical = PathBuf::new();
     for component in directory.components() {
         match component {
@@ -187,7 +201,7 @@ fn mapped_root(directory: &Path, home: Option<&Path>) -> Option<PathBuf> {
     if home.is_some_and(|home| home == real || home == root) {
         return None;
     }
-    Some(root)
+    Some((real, root))
 }
 
 /// Whether anything stands at `probe`, a link whose target is absent among it. A probe that fails for another

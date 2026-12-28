@@ -2,6 +2,8 @@
 //! existing project a Bind names. It is no operation of the contract. `docs/host-wire-protocol.md` states the
 //! operation and its answers in Section 7.17.
 
+use std::path::Path;
+
 use portable_contract::{BindRequest, CONTRACT_VERSION, Refusal};
 use serde_json::{Value, json};
 
@@ -28,7 +30,8 @@ const DEADLINE_MS: u64 = 25_000;
 pub struct MemoryDelete {
     /// The workspace, as a Bind names it, in 1 to 256 bytes; also beside a directory.
     pub workspace: String,
-    /// A directory of an existing project, which alone then names the project.
+    /// The root of an existing project, which alone then names the project. A directory below a checkout's root is
+    /// refused: a harness can keep a memory of its own under it, and the root's is another.
     pub directory: Option<String>,
     /// Who ordered the delete, in 1 to 512 bytes that are not all blank; the daemon stores it with each memory that the
     /// delete takes. Where it takes messages alone, only the operation key's digest holds it.
@@ -38,8 +41,9 @@ pub struct MemoryDelete {
 impl MemoryDelete {
     /// Sends the delete over a route of its own and returns the member `erase` of the daemon's answer. The error is
     /// the operator's line for every other end. What [`RecordErase::send`](crate::RecordErase::send) says of an
-    /// erase's lines, its values and the connection holds here. A repeat with the same values is the same request to the
-    /// daemon, and yet it deletes again: every memory stored, and every message captured, since the last call goes too.
+    /// erase's lines, its values and the connection holds here, but that the refusal of a directory below a checkout's
+    /// root names both. A repeat with the same values is the same request to the daemon, and yet it deletes again: every
+    /// memory stored, and every message captured, since the last call goes too.
     ///
     /// # Panics
     ///
@@ -58,6 +62,9 @@ impl MemoryDelete {
             existing_project: self.directory.is_some(),
         };
         let identity = Identity::of(&bind).map_err(|_| refused(&Refusal::MalformedRequest))?;
+        if let (Some(given), Some(root)) = (&self.directory, identity.root_above(config)) {
+            return Err(refused_below(Path::new(given), &root));
+        }
         let daemon = Wire::new(config.connection_file());
         let (route, _) = route::open(&daemon, config, &identity).await.map_err(
             |(refusal, cause)| match cause {
@@ -78,6 +85,20 @@ impl MemoryDelete {
         route.close().await;
         begun(answer, &[&self.workspace, &self.operator])
     }
+}
+
+/// The refusal of `given`, a directory below `root`. A delete cannot be taken back, so no memory goes for a directory that
+/// can have meant another one.
+fn refused_below(given: &Path, root: &Path) -> String {
+    let [given, root] = [given, root].map(one_line);
+    format!(
+        "delete refused: {given} is inside {root}, and the delete would take all memory of {root}; give that folder if you mean it; nothing was written"
+    )
+}
+
+/// `path` in a line, with `?` for each control character, as `eidnara-host` writes every path that it names.
+fn one_line(path: &Path) -> String {
+    path.to_string_lossy().replace(char::is_control, "?")
 }
 
 fn refused_with(word: &str) -> String {

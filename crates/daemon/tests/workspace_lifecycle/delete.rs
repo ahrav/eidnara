@@ -1241,6 +1241,71 @@ async fn the_command_deletes_a_mapped_project_whose_memory_is_off() {
     daemon.shutdown();
 }
 
+/// A directory below a checkout's root names no memory for certain: OpenCode's plugin stores one of its own under it, and
+/// the root's is another. The command refuses it and writes nothing, also where a link leads there. The line has the
+/// directory as it was given and the root, with `?` for a control character. A second worktree and a directory outside a
+/// repository are roots of their own, and lose their own memory alone. So does the checkout's root, by its path and by a
+/// link to it.
+#[tokio::test]
+async fn a_directory_below_a_checkouts_root_is_refused_and_each_root_loses_its_own_memory() {
+    let state = tempfile::tempdir().expect("a state root");
+    let root = std::fs::canonicalize(state.path()).expect("the root resolves");
+    let scratch = tempfile::tempdir().expect("a scratch directory");
+    let scratch = std::fs::canonicalize(scratch.path()).unwrap();
+    let [checkout, worktree, plain, to_root, to_below] =
+        ["checkout", "worktree", "plain", "to-root", "to-below"].map(|name| scratch.join(name));
+    let (below, bell) = (checkout.join("api"), checkout.join("be\u{7}ll"));
+    for directory in [&checkout.join(".git"), &below, &bell, &worktree, &plain] {
+        std::fs::create_dir_all(directory).unwrap();
+    }
+    std::fs::write(worktree.join(".git"), "gitdir: elsewhere").unwrap();
+    std::os::unix::fs::symlink(&checkout, &to_root).unwrap();
+    std::os::unix::fs::symlink(&below, &to_below).unwrap();
+    let daemon = start(&root);
+    for (project, id) in [
+        (&checkout, "of-root"),
+        (&below, "of-below"),
+        (&worktree, "of-worktree"),
+        (&plain, "of-plain"),
+    ] {
+        put(&daemon, project, "note", vec![insert(id, id)]).await;
+    }
+    let named = |directory: &Path| {
+        let directory = directory.to_str().unwrap();
+        delete_in(&root, &["--workspace", "any id", "--directory", directory])
+    };
+    let stand = |ids: [&str; 4]| ids.map(|id| payload(&root, id) != marker());
+    let ids = ["of-root", "of-below", "of-worktree", "of-plain"];
+    let commits = || count(&root, "SELECT COUNT(*) FROM commit_log");
+
+    let before = commits();
+    let above = checkout.display();
+    for (directory, shown) in [
+        (&below, format!("{above}/api")),
+        (&to_below, to_below.display().to_string()),
+        (&bell, format!("{above}/be?ll")),
+    ] {
+        let refusal = format!(
+            "eidnara-host workspace: delete refused: {shown} is inside {above}, and the delete would take all memory of {above}; give that folder if you mean it; nothing was written\n"
+        );
+        assert_eq!(named(directory), (1, Value::Null, refusal));
+        assert_eq!((commits(), stand(ids)), (before, [true; 4]));
+    }
+
+    let taken = (0, done(), DONE.to_owned());
+    assert_eq!(named(&worktree), taken);
+    assert_eq!(stand(ids), [true, true, false, true]);
+    assert_eq!(named(&plain), taken);
+    assert_eq!(stand(ids), [true, true, false, false]);
+    assert_eq!(named(&checkout), taken);
+    assert_eq!(stand(ids), [false, true, false, false]);
+    put(&daemon, &checkout, "later", vec![insert("later", "later")]).await;
+    assert_eq!(named(&to_root), taken);
+    let ids = ["of-root", "of-below", "later", "of-plain"];
+    assert_eq!(stand(ids), [false, true, false, false]);
+    daemon.shutdown();
+}
+
 /// A wrong argument is a usage error with status 2 that repeats no value, and `--key` is one here.
 #[test]
 fn a_wrong_argument_of_the_delete_is_a_usage_error() {

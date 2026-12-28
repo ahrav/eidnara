@@ -1302,15 +1302,19 @@ on in a new session.
 ### Deleting one project's memory
 
 `eidnara-host workspace delete-memory --workspace <id> --operator <id>` erases every memory of one workspace while the
-daemon runs, as [Erasing one memory](#erasing-one-memory) does for one: it replaces each memory's text in every
-revision in the store and retires the memory. It does the same for the list of files that your messages named.
-It also deletes the statements and the waiting messages that are kept under a name, whatever the name. There
-is no way back. Run it as that section says, and for the memory of a project that a harness works in add `--directory`
-in the same way. The directory alone then says whose memory is deleted, and the id is not read, so check the directory
-before you run it. The delete also removes the messages that it finds waiting to be read for new memories. Close the
-project's harness sessions first: a session that runs goes on saving. `--operator` is stored with each memory that
-the delete takes, so put no text of a memory there. A workspace for which nothing was ever stored prints `done` as a
-rule, so check the id: a mistyped one prints `done` too.
+daemon runs, as [Erasing one memory](#erasing-one-memory) does for one: it replaces each memory's text in every revision
+in the store and retires the memory. It does the same for the list of files that your messages named. It also deletes
+the statements and the waiting messages that are kept under a name, whatever the name. There is no way back. Run it as
+that section says, and for the memory of a project that a harness works in add `--directory` with the project's root:
+the folder that holds `.git`, or outside a repository the folder itself. The directory alone then says whose memory is
+deleted, and the id is not read, so check the directory before you run it. A folder below such a root is refused, with
+nothing deleted, and the line names both folders. No command deletes what OpenCode keeps for a session that you started
+in a folder below the root, other than deleting all, as [Removing what Eidnara stored](#removing-what-eidnara-stored)
+says. A second worktree and a folder that was moved are projects of their own, and one for which nothing is stored
+prints `done` as well. The delete also removes the messages that it finds waiting to be read for new memories. Close the
+project's harness sessions first: a session that runs goes on saving. `--operator` is stored with each memory that the
+delete takes, so put no text of a memory there. A workspace for which nothing was ever stored prints `done` as a rule,
+so check the id: a mistyped one prints `done` too.
 
 Where the delete has begun, the command prints one JSON line on standard output and one line on standard error that
 says what a delete leaves; that line is no error. Where it prints nothing on standard output, standard error says why,
