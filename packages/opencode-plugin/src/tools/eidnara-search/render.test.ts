@@ -1,10 +1,18 @@
 import { describe, expect, it } from "bun:test";
+import { KernelClient } from "../../shared/kernel-client";
+import {
+    ANTI_MEMORY_CATEGORY,
+    renderAntiMemoryContent,
+} from "../../shared/kernel-client/anti-memory";
+import { FakeKernel, FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
 import { estimateTokens } from "../../shared/token-estimator";
+import { EIDNARA_MEMORY_ACTOR, executeEidnaraMemory } from "../eidnara-memory/execute";
 import { boundDynamicField, MAX_RENDER_FIELD_BYTES, MAX_RENDERED_RESULT_TOKENS } from "./bounds";
-import type {
-    AntiMemorySearchResult,
-    KernelMemorySearchResult,
-    MemorySearchResult,
+import {
+    type AntiMemorySearchResult,
+    type KernelMemorySearchResult,
+    type MemorySearchResult,
+    searchKernelMemoryRows,
 } from "./kernel-memory-search";
 import { packSearchResults } from "./render";
 
@@ -201,5 +209,111 @@ describe("packSearchResults", () => {
         );
         expect(packed.tokenCount).toBe(estimateTokens(packed.text));
         expect(packed.reason).toBe("empty-results");
+    });
+});
+
+describe("a stored text that is longer than its field", () => {
+    const ID = `mem_${"5".repeat(32)}`;
+    const MARKER = "… [truncated]";
+    const endFor = (id: string) => `${MARKER} (eidnara_memory get ${id} reads up to 16 KiB of it)`;
+    /** 3,000 ASCII characters, of which only the last word is "zebrafish". */
+    const LONG = `${"staging import ".repeat(200).slice(0, 2_990)} zebrafish`;
+
+    function searched(kernel: FakeKernel, query: string): string {
+        const { rows } = kernel.snapshot();
+        return formatSearchResults(query, searchKernelMemoryRows({ rows, query, limit: 10 }) ?? []);
+    }
+
+    /** The memory that the memory tool returns for the id that the words in `text` name. */
+    async function namedRead(kernel: FakeKernel, text: string) {
+        const id = /\(eidnara_memory get (\S+) reads /.exec(text)?.[1] ?? "";
+        const answer = await executeEidnaraMemory({
+            client: new KernelClient({
+                transport: new FakeKernelTransport(kernel),
+                enabled: true,
+                sessionId: "ses-render",
+                projectRoot: "/repo",
+            }),
+            args: { action: "get", objectIds: [id] },
+            action: "get",
+            identity: { sessionId: "ses-render", toolCallId: "call-get" },
+            actor: EIDNARA_MEMORY_ACTOR,
+            disputeAdmitted: false,
+        });
+        const { memories } = JSON.parse(answer) as { memories: Record<string, unknown>[] };
+        return memories[0];
+    }
+
+    // Rejects a cut with no sign of it, and words that name another id.
+    it("a cut memory names the read that returns all of it", async () => {
+        const kernel = new FakeKernel();
+        kernel.seedDecision({
+            object_id: ID,
+            decision_kind: "PROJECT_RULES",
+            summary: LONG,
+            rationale: "stated in a review",
+        });
+        const text = searched(kernel, "zebrafish");
+        const field = text.split("\n")[3] ?? "";
+        expect(field).toBe(`${LONG.slice(0, 1024 - Buffer.byteLength(endFor(ID)))}${endFor(ID)}`);
+        expect(text).toEndWith(field);
+        expect(await namedRead(kernel, text)).toMatchObject({ objectId: ID, content: LONG });
+    });
+
+    it("a cut rationale of a rejected approach names the read that returns all of it", async () => {
+        const kernel = new FakeKernel();
+        kernel.seedDecision({
+            object_id: ID,
+            decision_kind: ANTI_MEMORY_CATEGORY,
+            summary: renderAntiMemoryContent({
+                trigger: "session caching",
+                rejectedStrategy: "Redis",
+                rejectionReason: "it creates split ownership",
+            }),
+            rationale: LONG,
+        });
+        const text = searched(kernel, "zebrafish");
+        const kept = LONG.slice(0, 1024 - Buffer.byteLength(endFor(ID)));
+        expect(text).toEndWith(`\nRationale: ${kept}${endFor(ID)}`);
+        expect(await namedRead(kernel, text)).toMatchObject({ objectId: ID, rationale: LONG });
+    });
+
+    // Rejects a marker behind 1,024 bytes of text, and a length counted in UTF-16 units.
+    it("cuts between two characters, and the marker stands inside the bound", () => {
+        const field = formatSearchResults("q", [memoryResult(5, "か".repeat(700))]).split("\n")[3];
+        const end = endFor(memoryResult(5, "").objectId);
+        const room = 1024 - Buffer.byteLength(end);
+        expect(field).toBe(`${"か".repeat(Math.floor(room / 3))}${end}`);
+    });
+
+    // Rejects a field that a long id takes past its bound.
+    it("leaves the words out where the id leaves no room for them", () => {
+        const fieldFor = (objectId: string) =>
+            formatSearchResults("q", [{ ...memoryResult(5, LONG), objectId }]).split("\n")[3];
+        const widest = "i".repeat(1024 - Buffer.byteLength(endFor("")));
+        expect(fieldFor(widest)).toBe(endFor(widest));
+        const marked = `${LONG.slice(0, 1024 - Buffer.byteLength(MARKER))}${MARKER}`;
+        expect(fieldFor(`${widest}i`)).toBe(marked);
+        expect(fieldFor("i".repeat(2_000))).toBe(marked);
+    });
+
+    // Rejects a marker in the function that bounds every field.
+    it("marks no field that is not a memory's stored text", () => {
+        const long = (letter: string) => letter.repeat(1_500);
+        const kept = (letter: string) => letter.repeat(1_024);
+        const memory = { ...memoryResult(5, "short"), category: long("c") };
+        const text = formatSearchResults(long("q"), [memory]);
+        expect(text).toStartWith(`Found 1 result for "${kept("q")}":\n`);
+        expect(text).toContain(` category=${kept("c")} match=exact\nshort`);
+        const rejected = {
+            ...antiMemoryResult(),
+            trigger: long("t"),
+            rejectedStrategy: long("s"),
+            rejectionReason: long("r"),
+            saferAlternative: long("a"),
+        };
+        expect(formatSearchResults("q", [rejected])).toEndWith(
+            `\n⚠ Previously rejected: ${kept("s")}. Reason: ${kept("r")}. Safer alternative: ${kept("a")}. Verify before proceeding: confirm the rejection no longer applies to ${kept("t")}. (see ${rejected.objectId})`,
+        );
     });
 });

@@ -43,6 +43,8 @@ export interface MemoryContest {
 export interface MemorySearchResult {
     source: "memory";
     content: string;
+    /** The UTF-16 units of `content` that are the stored text, where a line feed and the rationale follow it. */
+    storedLength?: number;
     score: number;
     /** Kernel object id of the memory (`mem_<32hex>`). */
     objectId: string;
@@ -464,6 +466,7 @@ export function memoryResultFromRow(
         content: decision?.payload.rationale
             ? `${decision.payload.summary}\n${decision.payload.rationale}`
             : (decision?.payload.summary ?? ""),
+        ...(decision?.payload.rationale ? { storedLength: decision.payload.summary.length } : {}),
         score,
         objectId: row.object.object_id,
         category: decision?.decision_kind ?? row.object.object_kind,

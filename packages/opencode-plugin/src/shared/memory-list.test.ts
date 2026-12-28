@@ -870,6 +870,63 @@ describe("renderMemoryList", () => {
         expect(row.length).toBeLessThanOrEqual("  block: ".length + 91);
     });
 
+    /** What the list prints behind the state of a memory whose stored text is `text`. */
+    async function shownOf(text: string): Promise<string> {
+        const h = harness();
+        h.capture(1, text, false);
+        const row = (await h.list()).split("\n").find((line) => line.startsWith("  block: "));
+        return row?.slice("  block: ".length) ?? "no row";
+    }
+    const FAMILY = "\u{1F468}\u200D\u{1F469}\u200D\u{1F467}\u200D\u{1F466}";
+    const WORD = "\u091C\u094D\u200D\u091E\u093E\u0928";
+
+    // Rejects a list that escapes each joiner and variation selector, as a path's display does.
+    test("prints joined emoji and letters as written", async () => {
+        for (const text of [
+            `Ship only after ${FAMILY} signs.`,
+            `Keep the name ${WORD}`,
+            // The zero-width non-joiner of a Persian word.
+            "\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645",
+            // The joiner's nearest visible code point stands ahead of a variation selector.
+            "Mark it \u2764\uFE0F\u200D\u{1F525} when done.",
+            // A Han character with the selector of its written form, which lies above U+FFFF.
+            "Spell it \u845B\u{E0100} here.",
+        ]) {
+            expect(await shownOf(text)).toBe(text);
+        }
+    });
+
+    // Rejects a cut between code points, and one inside an escape.
+    test("cuts a long text between clusters, and never behind a kept joiner", async () => {
+        const letters = (count: number) => "a".repeat(count);
+        expect(await shownOf(`${letters(85)}${FAMILY}`)).toBe(`${letters(85)}…`);
+        expect(await shownOf(`${letters(79)}${FAMILY}x`)).toBe(`${letters(79)}${FAMILY}…`);
+        expect(await shownOf(`${letters(87)}${WORD}`)).toBe(`${letters(87)}…`);
+        // The cluster of the first Persian letter ends in the non-joiner, at 90 units.
+        expect(await shownOf(`${letters(88)}\u06CC\u200C\u062E`)).toBe(`${letters(88)}…`);
+        expect(await shownOf(`${letters(88)}\u202Eb`)).toBe(`${letters(88)}…`);
+        expect(await shownOf(`${letters(84)}\u202Eb`)).toBe(`${letters(84)}\\u202e…`);
+    });
+
+    // Rejects a list that lets the whole class through, or every joiner and selector.
+    test("escapes a bidi control, and a joiner or variation selector that joins nothing", async () => {
+        for (const [text, shown] of [
+            ["a\u202Eb", "a\\u202eb"],
+            ["a \u200D b", "a \\u200d b"],
+            ["\u200Dab", "\\u200dab"],
+            ["ab\u200D", "ab\\u200d"],
+            ["a\u200D\u200Db", "a\\u200d\\u200db"],
+            ["a \uFE0Fb", "a \\ufe0fb"],
+            ["a\uFE0F\uFE0Fb", "a\uFE0F\\ufe0fb"],
+        ] as const) {
+            expect(await shownOf(text)).toBe(shown);
+        }
+        const arabic = "ادمج الفرع بعد مراجعة واحدة.";
+        const h = harness();
+        h.capture(1, arabic, false);
+        expect(await h.list()).toContain(`\n- ${id(1)}\n  block: ${arabic}\n`);
+    });
+
     test("tells the user of an empty project what to do next, and counts no named file", async () => {
         const h = harness();
         const empty =

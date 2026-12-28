@@ -10,6 +10,7 @@ import { estimateTokens } from "../../shared/token-estimator";
 import {
     binarySearchLargestFit,
     boundDynamicField,
+    boundStoredText,
     isWellFormed,
     MAX_RENDERED_RESULT_TOKENS,
     renderAntiMemoryWarningLine,
@@ -49,10 +50,14 @@ function formatResult(result: KernelMemorySearchResult, index: number): string {
             : " status=active";
         // The rationale renders only in this full-result view; the compact auto-search hint keeps the warning-line field set.
         const rationale = result.rationale
-            ? `\nRationale: ${boundDynamicField(result.rationale)}`
+            ? `\nRationale: ${boundStoredText(result.rationale, result.objectId)}`
             : "";
         return `[${index}] [anti-memory warning] score=${result.score.toFixed(2)} id=${result.objectId} match=${result.matchType}${routeFieldsOf(result)}${policy}${labeled}\n${renderAntiMemoryWarning(result)}${rationale}`;
     }
+    // A cut of the rationale behind a stored text that fits stays unmarked, so a pasted block that fills the field keeps its closing fence.
+    const stored = result.content.slice(0, result.storedLength);
+    const bounded = boundStoredText(stored, result.objectId);
+    const content = bounded === stored ? boundDynamicField(result.content) : bounded;
     const source = result.sourceName ? ` source=${boundDynamicField(result.sourceName)}` : "";
     const policy = result.policyLabel ? ` trust=[${boundDynamicField(result.policyLabel)}]` : "";
     // The contest renders on its own line, so a long statement keeps the contesting memory's id and excerpt. The excerpt is bounded and quoted where it is made, so it renders whole with its closing quotation mark.
@@ -70,7 +75,7 @@ function formatResult(result: KernelMemorySearchResult, index: number): string {
         result.changedBy === undefined
             ? ""
             : `\nChanged (${result.changedBy.effect})${result.changedBy.memory === undefined ? "" : ` by ${contestMemoryId(result.changedBy.memory)}`}`;
-    return `[${index}] [memory] score=${result.score.toFixed(2)} id=${result.objectId} category=${boundDynamicField(result.category)}${source} match=${result.matchType}${routeFieldsOf(result)}${policy}${labeled}${work}\n${boundDynamicField(result.content)}${contest}${ended}${changed}`;
+    return `[${index}] [memory] score=${result.score.toFixed(2)} id=${result.objectId} category=${boundDynamicField(result.category)}${source} match=${result.matchType}${routeFieldsOf(result)}${policy}${labeled}${work}\n${content}${contest}${ended}${changed}`;
 }
 
 const SECTION_SEPARATOR = "\n\n";

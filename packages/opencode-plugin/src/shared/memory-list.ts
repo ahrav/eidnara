@@ -4,7 +4,7 @@
  * `memoryMarkAnswer` words the answers of that other form.
  */
 
-import { shownFilePath, shownPlainText } from "../config/schema/eidnara";
+import { shownFilePath, shownPlainText, shownSentence } from "../config/schema/eidnara";
 import { EIDNARA_MEMORY_SOURCE_ID } from "../tools/eidnara-memory/execute";
 import {
     type KernelMemorySearchResult,
@@ -191,7 +191,7 @@ function listedRow(
         }
     }
     const text = listedText(row).replace(/\s+/g, " ").trim();
-    const shown = shownPlainText(text, MAX_SHOWN_TEXT_CHARS);
+    const shown = shownSentence(text, MAX_SHOWN_TEXT_CHARS);
     return `- ${markableId(row.object.object_id)}\n  ${state.join(", ")}: ${shown}`;
 }
 

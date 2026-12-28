@@ -18,6 +18,22 @@ export function boundDynamicField(text: string): string {
     return truncateUtf8Bytes(text, MAX_RENDER_FIELD_BYTES);
 }
 
+/** The end of a memory's text that a tool cut, in the search's fields and the memory tool's. */
+export const TRUNCATION_MARKER = "… [truncated]";
+
+/**
+ * A text that `eidnara_memory` `get` returns for `objectId`, in one field. A longer one ends in the
+ * marker and the words that name that read, whose answer holds `EIDNARA_MEMORY_RESPONSE_BUDGET_BYTES`,
+ * or in the marker alone where the id leaves no room for the words.
+ */
+export function boundStoredText(text: string, objectId: string): string {
+    if (Buffer.byteLength(text, "utf8") <= MAX_RENDER_FIELD_BYTES) return text;
+    const named = `${TRUNCATION_MARKER} (eidnara_memory get ${objectId} reads up to 16 KiB of it)`;
+    const end =
+        Buffer.byteLength(named, "utf8") <= MAX_RENDER_FIELD_BYTES ? named : TRUNCATION_MARKER;
+    return truncateUtf8Bytes(text, MAX_RENDER_FIELD_BYTES - Buffer.byteLength(end, "utf8")) + end;
+}
+
 export function renderAntiMemoryWarningLine(args: {
     trigger: string;
     rejectedStrategy: string;

@@ -950,6 +950,8 @@ describe("eidnara_search shows a stored pasted block whole", () => {
         const summary = pastedSummary(MAX_RENDER_FIELD_BYTES + 1);
         const result = await search(seedPasteAndFollower(summary), OBJECT_A);
         expect(result.text).not.toContain(summary);
-        expect(result.text).toEndWith(summary.slice(0, MAX_RENDER_FIELD_BYTES));
+        const end = `… [truncated] (eidnara_memory get ${OBJECT_A} reads up to 16 KiB of it)`;
+        const kept = summary.slice(0, MAX_RENDER_FIELD_BYTES - Buffer.byteLength(end, "utf8"));
+        expect(result.text).toEndWith(`\n${kept}${end}`);
     });
 });
