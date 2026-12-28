@@ -1101,7 +1101,7 @@ eidnara-host gateway --tools '{"request_id":"launch","versions":[1],"workspace":
   ]
   ```
 
-- **What this release gives.** A harness with tool access alone gets retrieval, through Find and Read. Explicit memory waits for the contract's writes. A harness with tool access alone is given no rule unasked: a standing rule of yours reaches it only through a Find that holds a word of the rule. Have it ask Find for the words of what it is about to change (a path, a tool, a file type) before it changes it.
+- **What this release gives.** A harness with tool access alone gets retrieval, through Find and Read. Explicit memory waits for the contract's writes. A harness with tool access alone is given no rule unasked: a standing rule of yours reaches it only through a Find that holds a word of the rule's record. Have it ask Find for the words of what it is about to change (a path, a tool, a file type) before it changes it.
 
 **In Claude Code.** From the root of the project in which you will run it, register the server once:
 
@@ -1206,7 +1206,7 @@ notes.
 Where `XDG_DATA_HOME` is set, the first three are in that directory and not in `~/.local/share`; where `TMPDIR` is set,
 the fourth are there and not in `/tmp`. The settings are apart, in the directory of [your user file](#configuration)
 and in the `.eidnara` directory of a project. What stays are the harness's own transcripts, which on
-Pi hold the folds too, and your backups. OpenCode's `opencode/opencode.db` and its `-wal` under the data home can keep
+Pi hold the folds too, any copy that a host made through the gateway's Find and Read, and your backups. OpenCode's `opencode/opencode.db` and its `-wal` under the data home can keep
 Eidnara's extraction prompts, including your message and any memories it was compared with, even after the sessions and
 Eidnara's files are removed. While the plugin is on, the next session begins to store again.
 
@@ -1263,7 +1263,7 @@ that an earlier build freed in the store's file; the contract's section
 was shown it keeps it in its stored history; on OpenCode deleting that session removes that history; on Pi no
 command removes it short of deleting the store. Deleting all, as
 [Removing what Eidnara stored](#removing-what-eidnara-stored) says, removes these too. The harness's own transcripts
-and your backups are outside the store. So is a copy that a host made through the gateway's Find and Read, and any store it wrote that copy into. The same words stated again are stored as a new memory, also where you had
+and your backups are outside the store. So is a copy that a host made through the gateway's Find and Read, and any other store it wrote that copy into. The same words stated again are stored as a new memory, also where you had
 rejected the erased one.
 
 ### Deleting one project's memory
@@ -1432,7 +1432,7 @@ session what you attached so, and what it knows as attached stays out also where
 
 With `memory.auto_capture` on, whoever posts a message or a command to your OpenCode server speaks as you, since
 OpenCode does not say who posted. A script that uses `opencode run --attach` or the SDK, and another plugin that sends
-a prompt, can state a rule, where the sentence is given as separate words; given as one argument it arrives in quotation marks, and capture can then take it for a quotation and keep it for search alone; `opencode run` on its own cannot, and neither can `pi -p`, since a script gives its prompt
+a prompt, can state a rule; with `opencode run --attach` give the sentence as separate words, since given as one argument it arrives in quotation marks, and capture can then take it for a quotation and keep it for search alone; `opencode run` on its own cannot, and neither can `pi -p`, since a script gives its prompt
 as well as a person does. What you type behind the name of a command that runs in a subagent, as in `/review main`, is
 offered to memory once, as you submit it. If the daemon refuses it or cannot be reached, or you quit first, it can be
 missing from memory. Eidnara's log says so, unless OpenCode was killed. When you quit Pi, Eidnara waits three seconds at
