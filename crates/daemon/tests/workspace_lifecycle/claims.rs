@@ -324,6 +324,15 @@ async fn a_publication_sent_again_behind_done_leaves_no_file_and_no_address() {
         request
     });
     erased_record(&daemon, "note").await;
+    for request in &requests {
+        let receipts = "SELECT COUNT(*) FROM operation_receipts WHERE request_digest=?1";
+        let digest = [&request.intent.request_digest];
+        let kept = kernel(root).query_row(receipts, digest, |row| row.get(0));
+        assert!(
+            kept.is_ok_and(|kept: i64| kept > 0),
+            "the receipt's digest stays"
+        );
+    }
 
     publish();
     for request in requests {
@@ -533,6 +542,79 @@ async fn a_claims_commit_that_failed_is_pending() {
     materialize(&store);
     let again = write(&daemon, "erase", vec![erase("note")]).await;
     assert_eq!(again["erase"], done());
+}
+
+/// A reader holds the log where all else of an erase holds: the answer names the log, and nothing is overwritten ahead of
+/// the four facts, so the tip stands and the rows hold the address. The repeat overwrites it. It rejects an overwrite
+/// that does not wait for the first checkpoint.
+#[tokio::test]
+async fn a_log_that_is_held_leaves_the_address_until_the_repeat() {
+    let daemon = start().await;
+    let (root, store) = (daemon.data_home(), daemon.store());
+    write(&daemon, "note", vec![insert("note", "note")]).await;
+    materialize(&store);
+    write(&daemon, "erase", vec![erase("note")]).await;
+    materialize(&store);
+    let reader = kernel(root);
+    let snapshot = "BEGIN; SELECT COUNT(*) FROM commit_log;";
+    reader.execute_batch(snapshot).unwrap();
+    let texts = [prose("note", 12), prose("notewhy", 12)];
+    let tip = daemon.tip();
+    let held = write(&daemon, "erase", vec![erase("note")]).await;
+    assert_eq!(held["erase"], pending("write_ahead_log"));
+    assert_eq!((daemon.tip(), traces(root, &texts).0), (tip, 2));
+    assert!(texts.iter().all(|text| !object(&daemon, text).exists()));
+    drop(reader);
+    let answer = write(&daemon, "erase", vec![erase("note")]).await;
+    assert_eq!(answer["erase"], done());
+    assert_eq!(traces(root, &texts), (0, 0));
+}
+
+/// The request's deadline passes in the overwrite's commit, which runs to its end: the rows are overwritten, no second
+/// checkpoint runs, and the answer names the log. The repeat is `done`. A trigger of the test's own, whose work is
+/// measured on this host first, makes the commit outlast the deadline. It rejects a `done` by the commit alone where the
+/// checkpoint could not run.
+#[tokio::test]
+async fn a_deadline_between_the_overwrite_and_its_checkpoint_is_pending() {
+    let daemon = start().await;
+    let (root, store) = (daemon.data_home(), daemon.store());
+    let texts = [prose("note", 12)];
+    let note = json!({"op": "insert_decision", "spec": spec("note", 1, &texts[0], "")});
+    write(&daemon, "note", vec![note]).await;
+    materialize(&store);
+    write(&daemon, "erase", vec![erase("note")]).await;
+    materialize(&store);
+    let counting = |steps: u128| {
+        format!(
+            "SELECT (WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM n LIMIT {steps})
+                     SELECT COUNT(*) FROM n)"
+        )
+    };
+    let writer = rusqlite::Connection::open(root.join(KERNEL_STORE)).unwrap();
+    let (begun, measured) = (std::time::Instant::now(), 1_000_000);
+    let counted: i64 = writer
+        .query_row(&counting(measured), [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(counted as u128, measured);
+    let steps = measured * 5_000 / begun.elapsed().as_millis().max(1);
+    let slow = format!(
+        "CREATE TRIGGER slow AFTER UPDATE OF byte_length ON evidence_meta BEGIN {}; END",
+        counting(steps)
+    );
+    writer.execute_batch(&slow).unwrap();
+
+    let mut request = commit_request(daemon.project(), "erase", "erase", vec![erase("note")]);
+    request["deadline_ms"] = json!(2_000);
+    let late = daemon.call(request).await;
+    assert_eq!(erased(&late), &pending("write_ahead_log"));
+    let (retired, found) = traces(root, &texts);
+    assert!(retired == 0 && found > 0, "{retired} rows, {found} times");
+    writer.execute_batch("DROP TRIGGER slow").unwrap();
+    drop(writer);
+    let tip = daemon.tip();
+    let answer = write(&daemon, "erase", vec![erase("note")]).await;
+    assert_eq!((&answer["erase"], daemon.tip()), (&done(), tip));
+    assert_eq!(traces(root, &texts), (0, 0));
 }
 
 /// The overwrite's own commit is refused, its operation key spent by a direct writer, behind the four facts: the answer

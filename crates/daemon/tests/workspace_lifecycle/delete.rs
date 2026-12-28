@@ -300,6 +300,46 @@ async fn behind_a_deletes_done_no_retired_row_holds_the_address_of_a_deleted_tex
     assert_eq!((&again["erase"], daemon.tip()), (&done(), tip));
 }
 
+/// The second commit of a delete's overwrite is refused, its operation key spent by a direct writer: the answer names the
+/// claims, the first commit's rows are overwritten and the others hold the address. At a later tip the repeat takes them.
+/// It rejects a `done` behind a commit that failed, and an overwrite in one commit.
+#[tokio::test]
+async fn a_later_commit_of_the_overwrite_that_failed_is_pending() {
+    let daemon = KernelDaemon::start().await;
+    let (root, store) = (daemon.data_home(), daemon.store());
+    ClaimMaterializer::register(&store, NOW).unwrap();
+    fill(&daemon, 0..70).await;
+    materialize(&store);
+    write(&daemon, "delete", vec![delete()]).await;
+    materialize(&store);
+    let ended = count(root, "SELECT MAX(invalidated_commit_seq) FROM decisions");
+    let mut spent = intent(&format!("addresses:{ended}@{}", daemon.tip() + 2));
+    spent.producer = DAEMON.to_owned();
+    store.commit(spent, |_| Ok(String::new())).unwrap();
+    let overwritten = || {
+        let zeros = "0".repeat(32);
+        let sql = "SELECT COUNT(*) FROM evidence_meta WHERE byte_length";
+        [
+            count(
+                root,
+                &format!("{sql}=0 AND artifact_digest GLOB '*{zeros}'"),
+            ),
+            count(
+                root,
+                &format!("{sql}>0 AND artifact_digest NOT GLOB '*{zeros}'"),
+            ),
+        ]
+    };
+    let refused = write(&daemon, "delete", vec![delete()]).await;
+    assert_eq!(refused["erase"], pending("claim_artifacts"));
+    assert_eq!(overwritten(), [128, 12]);
+    let later = store.commit(intent("later"), |_| Ok(String::new()));
+    later.unwrap();
+    let answer = write(&daemon, "delete", vec![delete()]).await;
+    assert_eq!(answer["erase"], done());
+    assert_eq!(overwritten(), [140, 0]);
+}
+
 /// A delete that a build ahead of the overwrite answered with `done` is cleared by the same delete under its own key, as
 /// the README says.
 #[tokio::test]
