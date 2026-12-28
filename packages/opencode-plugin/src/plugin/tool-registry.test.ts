@@ -112,6 +112,36 @@ describe("createToolRegistry — registered tool set", () => {
     });
 });
 
+describe("createToolRegistry — memory off", () => {
+    it("both tools name each file that the loaded configuration names, and none where it names none", async () => {
+        const user = { tier: "user", shownPath: "/home/u/eidnara.jsonc" } as const;
+        const project = { tier: "project", shownPath: "/repo/.eidnara/eidnara.jsonc" } as const;
+        const own = ` in your own file ${user.shownPath}`;
+        const repo = ` in the project's file ${project.shownPath}`;
+        const memory = { enabled: false } as EidnaraPluginConfig["memory"];
+        const context = { sessionID: "ses-off", directory: "/repo", callID: "call-off" } as never;
+        for (const [memoryOffSources, cause] of [
+            [[user], own],
+            [[project], repo],
+            [[user, project], `${own} and${repo}`],
+            [undefined, ""],
+        ] as const) {
+            const registry = buildRegistry({ memory, memoryOffSources });
+            for (const answer of [
+                await registry.eidnara_search?.execute({ query: "clippy" }, context),
+                await registry.eidnara_memory?.execute(
+                    { action: "get", objectIds: ["mem_a"] },
+                    context,
+                ),
+            ]) {
+                expect(answer).toStartWith(
+                    `Error: Memory is disabled by configuration (memory.enabled = false${cause}). The plugin read this when it was loaded.`,
+                );
+            }
+        }
+    });
+});
+
 describe("createToolRegistry — eidnara_memory's candidates", () => {
     /** What a provider gets of the tool: its description, and each parameter by its name. */
     const surface = (config: Partial<EidnaraPluginConfig>) => {

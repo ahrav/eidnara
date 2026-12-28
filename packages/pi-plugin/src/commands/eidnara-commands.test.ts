@@ -280,6 +280,25 @@ describe("Pi /eidnara-status", () => {
         );
     });
 
+    it("asks for the project's settings again at each refresh of the dialog", async () => {
+        const off = "Memory is off, by a file.";
+        let memoryOff: string | undefined = off;
+        const { pi, run } = harness();
+        registerCtxStatusCommand(pi, {
+            ...statusDeps(fakeModuleClient(() => ({ result: DAEMON_STATUS })).client),
+            resolveProjectSettings: () => ({ projectIdentity: "proj", memoryOff }),
+        });
+        const said: boolean[] = [];
+        const { ui } = dialogUi(async (dialog) => {
+            said.push(dialog.render(100).join("\n").includes(off));
+            memoryOff = undefined;
+            await dialog.refresh();
+            said.push(dialog.render(100).join("\n").includes(off));
+        });
+        await run("eidnara-status", "", { hasUI: true, ui });
+        expect(said).toEqual([true, false]);
+    });
+
     it("has the daemon look at the user's file as the dialog opens, and at no refresh of it", async () => {
         const on = "Capture is on";
         const off = "Automatic capture is off";
@@ -535,11 +554,18 @@ describe("Pi /eidnara-status", () => {
         const module = fakeModuleClient(() => {
             throw new Error("socket closed");
         });
-        registerCtxStatusCommand(pi, statusDeps(module.client));
+        // The plugin knows from its own load that memory is off, so the text says it with no word of the daemon.
+        const storedMemoryOff = "Memory is off, by a file.";
+        const memoryOff = "Memory is off, by /home/u/a-file.";
+        registerCtxStatusCommand(pi, {
+            ...statusDeps(module.client),
+            resolveProjectSettings: () => ({ projectIdentity: "proj", memoryOff, storedMemoryOff }),
+        });
         const { ui, opened } = dialogUi();
         const [entry] = await run("eidnara-status", "", { hasUI: true, ui });
         expect(opened()).toBe(0);
         expect(entry?.text).toContain("Session status is unavailable: socket closed");
+        expect(entry?.text).toEndWith(`\n\n**Memory:** ${storedMemoryOff}`);
     });
 
     it("reports compaction-off as text instead of a dialog that cannot show the mode", async () => {

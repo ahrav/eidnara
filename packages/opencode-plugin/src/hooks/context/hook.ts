@@ -6,6 +6,7 @@ import {
     isContextResearcherRunnable,
 } from "../../config/agent-disable";
 import { compactionOffText, emptyChainCause } from "../../config/fold-authority";
+import type { MemoryOffSource } from "../../config/project-security";
 import type { ContextResearcherConfig, HistorySummarizerConfig } from "../../config/schema/eidnara";
 import {
     clearHookInitFailure,
@@ -164,6 +165,7 @@ export interface EidnaraDeps {
             enabled: boolean;
             min_chars: number;
         };
+        memoryOffSources?: readonly MemoryOffSource[];
         host?: { connection_file: string };
         /** Compaction-off mode gate. Resolved ONCE here at the
          *  session-hook construction boundary via isCompactionEnabled; the
@@ -1257,6 +1259,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const commandHandler = createEidnaraCommandHandler({
         moduleClient,
         kernelClient: kernelClientResolver(deps.config, deps.lifetime),
+        memoryOffSources: deps.config.memoryOffSources,
         compactionOff: compactionOffText(deps.foldAuthority.startup),
         servesEditor,
         foldAuthority: deps.foldAuthority,
