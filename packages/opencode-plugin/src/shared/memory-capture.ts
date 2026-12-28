@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
+import { basename } from "node:path";
 import { unknownUserKeyRefusal } from "../config";
 import { resolveEidnaraUserConfigPath } from "../config/config-paths";
 import {
@@ -8,10 +9,12 @@ import {
     SUMMARIZER_DISABLED_NOTICE,
 } from "../config/fold-authority";
 import { shownFilePath } from "../config/schema/eidnara";
+import type { KernelClientConfig } from "../hooks/context/kernel-transport";
 import type { RustModeModuleClient } from "../hooks/context/transform-session-client";
 import { type AskedModelsConfig, activeReviewer } from "./asked-models";
 import { caughtField } from "./guarded-read";
 import { isHostCallError } from "./host-client/errors";
+import { memoryOffCause } from "./kernel-client/state";
 import { MEMORY_MARK_COMMAND } from "./memory-mark-command";
 import { CHOOSE_MODEL_ANSWER } from "./setup-answers";
 import { hasPluginMarker, removeInjectedBlocks } from "./system-directive";
@@ -336,6 +339,26 @@ export function noticeUnreadText(
     );
     settle(isShown !== false);
     if (typeof isShown !== "boolean") void isShown.then(settle, () => settle(false));
+}
+
+/**
+ * For a footer and a status, where the plugin's own load reads memory as off. A footer cuts what is longer than its line,
+ * so the key and the file come first. It promises nothing for later: a session resumed with memory on again offers its
+ * messages of the last 48 hours.
+ */
+export function memoryOffNotice(config: KernelClientConfig): string | undefined {
+    return config.memory?.enabled === false
+        ? `Memory is off (${memoryOffCause(config.memoryOffSources)}), and nothing you say in this session is stored as a memory while it is off.`
+        : undefined;
+}
+
+/** `memoryOffNotice` for a text that Pi's session or the log keeps: each file by its name, with no directory. */
+export function storedMemoryOffNotice(config: KernelClientConfig): string | undefined {
+    const memoryOffSources = config.memoryOffSources?.map(({ tier, shownPath }) => ({
+        tier,
+        shownPath: basename(shownPath),
+    }));
+    return memoryOffNotice({ ...config, memoryOffSources });
 }
 
 /** Memory extraction requires a summarizer model even when auto-capture is enabled. */

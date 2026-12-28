@@ -23,6 +23,10 @@ const PROJECT = "/repo/project";
 
 const id = (n: number) => `mem_${n.toString(16).padStart(32, "0")}`;
 
+/** The plugin reads memory as on here, so the daemon's own reading is a possibility and no file is named. */
+const DAEMON_MAY_READ_OFF =
+    "The daemon may read memory as off for this project. Its log names your own configuration file at its start and at each change of whether that file turns memory off, and warns of a file that it could not read whole.";
+
 type ListInput = Parameters<typeof renderMemoryList>[0];
 
 function harness(enabled = true, projectRoot = PROJECT) {
@@ -582,22 +586,40 @@ describe("renderMemoryList", () => {
 
     test("tells the user of an empty project what to do next, and counts no named file", async () => {
         const h = harness();
-        // The list's read returns the daemon's record of a named file beside the memories.
+        const empty =
+            "/repo/project has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list.";
+        const next =
+            'To store a rule, state it as a plain sentence in a message of its own, such as "From now on always run clippy." With memory.auto_capture on and a summarizer model configured and not turned off, that model can read it after the turn, and a rule it finds is normally listed here.';
+        expect(await h.list("", MEMORY_EXTRACTION_WAITS_NOTICE)).toBe(
+            [empty, DAEMON_MAY_READ_OFF, MEMORY_EXTRACTION_WAITS_NOTICE, next].join("\n"),
+        );
+        expect(await h.list()).toBe([empty, DAEMON_MAY_READ_OFF, next].join("\n"));
+        // The list's read returns the daemon's record of a named file beside the memories: a row, so no clause.
         h.kernel.seedDecision({
             object_id: "nfu_58543811d6f363858f368626007af796",
             decision_kind: "named_file_use",
             summary: "docs/plan.md",
             domain_id: "named-files",
         });
-        const empty =
-            "/repo/project has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list.";
-        const next =
-            'To store a rule, state it as a plain sentence in a message of its own, such as "From now on always run clippy." With memory.auto_capture on and a summarizer model configured and not turned off, that model can read it after the turn, and a rule it finds is normally listed here.';
         expect(await h.list("", MEMORY_EXTRACTION_WAITS_NOTICE)).toBe(
             [empty, MEMORY_EXTRACTION_WAITS_NOTICE, next].join("\n"),
         );
         expect(await h.list()).toBe([empty, next].join("\n"));
-        expect(h.transport.methods()).toEqual(["kernel.read", "kernel.read"]);
+        // One read for each list: the clause on the daemon asks it nothing more.
+        expect(h.transport.methods()).toEqual(Array(4).fill("kernel.read"));
+    });
+
+    test("does not say that the daemon may read memory as off where its read gave a row", async () => {
+        const h = harness();
+        h.kernel.seedDecision({
+            object_id: "adr_1",
+            decision_kind: "adr_accepted",
+            summary: "Approved by the user.",
+            domain_id: "decisions",
+        });
+        const text = await h.list();
+        expect(text).toStartWith("/repo/project has no memory to list.");
+        expect(text).not.toContain("may read memory as off");
     });
 
     test("does not call a project empty when a cut read holds rows of other kinds alone", async () => {
@@ -636,7 +658,7 @@ describe("renderMemoryList", () => {
         const title = "Eidnara Memory: Unavailable";
         expect(await off.answer()).toEqual({
             title,
-            text: "Memory is disabled by configuration (memory.enabled = false). (disabled)",
+            text: "Memory is disabled by configuration (memory.enabled = false). The plugin read this when it was loaded. After a change of the setting, memory is back in a new session in Pi, and in OpenCode once the server is started anew. (disabled)",
         });
         const away = harness();
         away.transport.fileExists = false;
