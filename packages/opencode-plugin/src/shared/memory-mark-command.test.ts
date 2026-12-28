@@ -2042,5 +2042,7 @@ test("the answer to any applied mark says what that mark did, in the usage's own
         expect(title).toBe("## Eidnara Memory: Applied");
         expect(meaning).toStartWith(`${event}: `);
         expect(MEMORY_MARK_USAGE.split("\n")).toContain(meaning);
+        // The way back by stating the rule again is a stale rule's alone: each of these is found or hidden otherwise.
+        expect(reply).not.toContain("To have it back");
     }
 });

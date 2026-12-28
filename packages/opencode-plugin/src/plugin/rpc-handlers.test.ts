@@ -986,6 +986,8 @@ describe("registerRpcHandlers", () => {
         seedMemories(kernel);
         let holdsRead: (() => void) | undefined;
         let release = () => {};
+        let holdsCommit: (() => void) | undefined;
+        let commit = () => {};
         const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
             async (request) => {
                 const answer = kernel.reply(request);
@@ -1013,6 +1015,20 @@ describe("registerRpcHandlers", () => {
             namedProjectRoot: async () => "/repo/project",
             kernelClient: (scope) => {
                 const transport = new FakeKernelTransport(kernel);
+                const send = transport.call.bind(transport);
+                transport.call = async (request) => {
+                    const { method, body } = request;
+                    const isCommit = method === "kernel.commit" && !("preview" in (body as object));
+                    if (isCommit && holdsCommit) {
+                        const gate = new Promise<void>((resolve) => {
+                            commit = resolve;
+                        });
+                        holdsCommit();
+                        holdsCommit = undefined;
+                        await gate;
+                    }
+                    return send(request);
+                };
                 return new KernelClient({ transport, enabled: true, ...scope });
             },
         });
@@ -1040,6 +1056,25 @@ describe("registerRpcHandlers", () => {
             release();
             expect(await ahead).toEqual({ error: "sidebar snapshot unavailable" });
             expect(await memories("sidebar-snapshot")).toBe("2 (2 marked stale)");
+
+            // A read that ends while the mark's commit is under way holds the count of before it, and the mark drops that one too.
+            kernel.seedDecision({
+                object_id: `mem_${"c".repeat(32)}`,
+                decision_kind: "PROJECT_RULES",
+                summary: "Use tabs.",
+            });
+            clearSessionPollCaches(sessionId);
+            const isSending = new Promise<void>((resolve) => {
+                holdsCommit = resolve;
+            });
+            const marking = mark("c");
+            await isSending;
+            expect(await memories("sidebar-snapshot")).toBe(
+                "3, 1 by search alone (2 marked stale)",
+            );
+            commit();
+            expect(await marking).toContain("active -> stale");
+            expect(await memories("sidebar-snapshot")).toBe("3 (3 marked stale)");
         } finally {
             setSystemTime();
             clearSessionPollCaches(sessionId);
