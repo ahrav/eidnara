@@ -377,7 +377,7 @@ fn result(answered: &Answered) -> io::Result<Value> {
     });
     let of_read = &answer["provenance"]["label"];
     let next = if of_read == "outdated" {
-        RETIRED_CONTENT
+        OUTDATED_CONTENT
     } else {
         next_step(of_memory.unwrap_or(&answered.outcome))
     };
@@ -399,7 +399,8 @@ fn result(answered: &Answered) -> io::Result<Value> {
             .collect();
         blocks.push(json!({"type": "text", "text": lines.join("\n")}));
     }
-    let mut result = json!({"content": blocks});
+    let mut result = json!({});
+    result["content"] = blocks.into();
     result["structuredContent"] = answer;
     if answered.outcome == word(&Refusal::MalformedRequest) {
         result["isError"] = json!(true);
@@ -409,7 +410,7 @@ fn result(answered: &Answered) -> io::Result<Value> {
 
 /// The sentence of a Read's `content` beside the label `outdated`, in the place of the word's row, which calls the
 /// content current.
-const RETIRED_CONTENT: &str =
+const OUTDATED_CONTENT: &str =
     "Use the content as the label's line below says; it is the record at the revision asked for.";
 
 /// What a label asks of the caller, the third column of its row of "The caller's action for each word" in
