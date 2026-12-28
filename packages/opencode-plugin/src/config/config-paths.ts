@@ -1,13 +1,15 @@
 import { existsSync, lstatSync } from "node:fs";
 import { dirname, isAbsolute, join } from "node:path";
 
+import { followParents } from "./variable";
+
 const CONFIG_FILE_BASENAME = "eidnara";
 
 export const MAX_CONFIG_TIER_BYTES = 1 << 20;
 
 // Only an absolute home prevents user-tier paths from resolving relative to the process CWD.
 function absoluteOrUndefined(value: string | undefined): string | undefined {
-    return value && isAbsolute(value) ? value : undefined;
+    return value && isAbsolute(value) ? followParents(value) : undefined;
 }
 
 /** Only an absolute home from the environment yields a user tier; an unset or empty home does not fall back to the passwd entry. */
@@ -23,21 +25,16 @@ function homeDir(): string | undefined {
     return undefined;
 }
 
-/** Appends as the daemon does (`user_config_base_from` in `crates/daemon/src/config.rs`). `join` folds a `..` that stands behind a link, and the path then names another directory. */
-function below(home: string, path: string): string {
-    return home.endsWith("/") ? `${home}${path}` : `${home}/${path}`;
-}
-
 function configHome(): string | undefined {
     const xdg = absoluteOrUndefined(process.env.XDG_CONFIG_HOME);
     if (xdg) return xdg;
     const home = homeDir();
-    return home === undefined ? undefined : below(home, ".config");
+    return home === undefined ? undefined : join(home, ".config");
 }
 
 export function eidnaraUserConfigBasePath(): string | undefined {
     const home = configHome();
-    return home === undefined ? undefined : below(home, `eidnara/${CONFIG_FILE_BASENAME}`);
+    return home === undefined ? undefined : join(home, "eidnara", CONFIG_FILE_BASENAME);
 }
 
 /**

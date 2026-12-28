@@ -158,10 +158,7 @@ export function createPromptSurfaceRuntime(
             );
             return undefined;
         } else {
-            // As for `{file:}` in `variable.ts`, a `..` of the home that stands behind a link is not folded, nor does the daemon fold it.
-            path = userConfigDirectory.includes("/../")
-                ? `${userConfigDirectory}/${configuredPath}`
-                : resolve(userConfigDirectory, configuredPath);
+            path = resolve(userConfigDirectory, configuredPath);
         }
 
         let content: string;

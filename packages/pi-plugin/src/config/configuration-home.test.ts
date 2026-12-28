@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -26,12 +26,10 @@ afterEach(() => {
     rmSync(dir, { recursive: true, force: true });
 });
 
-/** Writes `text` as the configuration file below `directory`, and gives its path. */
-function place(directory: string, text: string): string {
+/** Writes `text` as the configuration file below `directory`. */
+function place(directory: string, text: string): void {
     mkdirSync(directory, { recursive: true });
-    const file = join(directory, "eidnara.jsonc");
-    writeFileSync(file, text);
-    return file;
+    writeFileSync(join(directory, "eidnara.jsonc"), text);
 }
 
 function load() {
@@ -84,7 +82,14 @@ test("a `..` behind a link in the home leads to the file that the daemon reads",
     process.env.XDG_CONFIG_HOME = `${dir}/link/../cfg`;
     const { config, loadedFromPaths } = loadPiConfig({ cwd: project });
     expect(config.memory.enabled).toBe(false);
-    expect(loadedFromPaths).toEqual([`${dir}/link/../cfg/eidnara/eidnara.jsonc`]);
+    expect(loadedFromPaths).toEqual([join(realpathSync(dir), "real/cfg/eidnara/eidnara.jsonc")]);
+});
+
+// Rejects a path that keeps a `..` it cannot follow.
+test("a `..` behind a directory that is not there is folded, so the file that was read before is still read", () => {
+    place(join(dir, "cfg", "eidnara"), OFF);
+    process.env.XDG_CONFIG_HOME = `${dir}/missing/../cfg`;
+    expect(load().memory).toBe(false);
 });
 
 // The refused file stands in "refuses a link in the place of a project's file alone" of `index.test.ts`. For the daemon,

@@ -20,7 +20,7 @@ const READ: [&str; 10] = [
     "route.memory=false",
     "route.pasted_text=true",
     "route.verifier=true",
-    "consent.capture=false",
+    "consent.capture=No { unread: false }",
     "consent.pasted_text=true",
     "consent.review_reads=Memories",
     "verifier.enabled=true",
@@ -60,7 +60,7 @@ async fn print_what_each_reader_reads() {
     println!("route.memory={}", route.memory_enabled);
     println!("route.pasted_text={}", route.memory_pasted_text);
     println!("route.verifier={}", route.verifier_enabled);
-    println!("consent.capture={}", handler.capture_consent.enabled());
+    println!("consent.capture={:?}", handler.capture_consent.word());
     println!("consent.pasted_text={}", handler.pasted_text.enabled());
     println!("consent.review_reads={:?}", handler.review_reads.word());
     println!(

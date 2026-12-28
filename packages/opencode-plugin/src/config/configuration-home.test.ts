@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
+import { execFileSync } from "node:child_process";
 import {
     mkdirSync,
     mkdtempSync,
@@ -73,11 +74,26 @@ test("a home whose name is no UTF-8 gives one warning that names the variable", 
         ],
         admission: "admitted",
     });
+    process.env.XDG_CONFIG_HOME = "";
+    expect(load().warnings).toEqual([expect.stringContaining("HOME cannot be followed here")]);
     process.env.XDG_CONFIG_HOME = join(dir, "xdg-\uFFFD");
     mkdirSync(join(process.env.XDG_CONFIG_HOME, "opencode"), { recursive: true });
     expect(load().warnings).toEqual([
         "[user config] $XDG_CONFIG_HOME/eidnara/eidnara.jsonc: failed to read config: XDG_CONFIG_HOME cannot be followed here: its name is not UTF-8",
     ]);
+});
+
+// The value that the tests around this one write out, as the runtime makes it of the byte. Rejects a runtime that hands
+// over no value, or another one.
+test("a byte that is no UTF-8 reaches a loader as U+FFFD", () => {
+    const script = `
+        const { homeFault } = await import(${JSON.stringify(join(import.meta.dir, "config-paths.ts"))});
+        console.log(homeFault("read"));`;
+    const started = 'XDG_CONFIG_HOME="$(printf "/home-\\377")" exec "$0" -e "$1"';
+    const said = execFileSync("/bin/sh", ["-c", started, process.execPath, script], {
+        encoding: "utf8",
+    });
+    expect(said).toContain("XDG_CONFIG_HOME cannot be followed here");
 });
 
 // Rejects a warning wherever no user's file is found, one for a `HOME` that is not used, and one for a file that is read.
@@ -88,6 +104,9 @@ test("no absolute home, a home without a file and one that is not there yet give
         process.env.HOME = home;
         expect({ home, ...load() }).toEqual({ home, ...silent });
     }
+    process.env.HOME = dir;
+    process.env.XDG_CONFIG_HOME = "relative/\uFFFD";
+    expect(load()).toEqual(silent);
     process.env.HOME = join(dir, "unused-\uFFFD");
     process.env.XDG_CONFIG_HOME = dir;
     expect(load()).toEqual(silent);
@@ -97,21 +116,52 @@ test("no absolute home, a home without a file and one that is not there yet give
     expect(load()).toEqual({ ...silent, memory: false });
 });
 
-// Rejects a path that `join` made: it folds `link/..` to the directory of the link, where the other file stands. The files
-// are compared by inode, since Bun's `realpathSync` folds the path in the same way.
+// Rejects a path that `join` made of the home as it is spelled: it folds `link/..` to the directory of the link, where the
+// other file stands. A path that keeps the `..` is rejected too: what reads or writes beside it would fold it.
 test("a `..` behind a link in the home leads where the operating system takes it", () => {
-    mkdirSync(join(dir, "real", "deep"), { recursive: true });
+    mkdirSync(join(dir, "real", "deep", "plain"), { recursive: true });
     symlinkSync(join("real", "deep"), join(dir, "link"));
     for (const [variable, home, below] of [
         ["HOME", `${dir}/link/..`, ".config/eidnara"],
         ["XDG_CONFIG_HOME", `${dir}/link/../cfg`, "cfg/eidnara"],
+        ["XDG_CONFIG_HOME", `${dir}/link/plain/../../cfg`, "cfg/eidnara"],
+        ["XDG_CONFIG_HOME", `${dir}/link/plain/..//./../cfg`, "cfg/eidnara"],
     ] as const) {
         const real = place(join(dir, "real", below), OFF);
         place(join(dir, below), "{}");
         process.env[variable] = home;
         const path = resolveEidnaraUserConfigPath() ?? "";
-        expect(path).toStartWith(`${home}/`);
+        expect(path).not.toContain("..");
         expect(statSync(path).ino).toBe(statSync(real).ino);
+        expect(load().memory).toBe(false);
+    }
+});
+
+// Rejects a path in which a link further up is followed as well: the file is the same, and a comparison of paths or a
+// `{file:}` that climbs out of the home would take another directory.
+test("a `..` that stands behind no link keeps the spelling of the home", () => {
+    mkdirSync(join(dir, "store", "plain"), { recursive: true });
+    symlinkSync("store", join(dir, "alias"));
+    const file = place(join(dir, "alias", "cfg", "eidnara"), OFF);
+    writeFileSync(join(dir, "alias", "cfg", "eidnara", "guide.md"), "## Eidnara\n\nIts own.\n");
+    process.env.XDG_CONFIG_HOME = `${dir}/alias/plain/../cfg`;
+    expect(resolveEidnaraUserConfigPath()).toBe(file);
+    // The configured path is folded, so a directory in it that is not there takes nothing away.
+    expect(guidance("missing/../guide.md")).toContain("Its own.");
+});
+
+// Setup makes the directory of the file it writes. Were the path left as it is spelled, it would find no file, make
+// `missing` and write over the one that the path leads to by then. Rejects a path that keeps a `..` it cannot follow, and
+// one that holds U+FFFD for a byte of a link's target.
+test("a `..` that cannot be followed is folded, so the file that was read before is still read", () => {
+    const file = place(join(dir, "cfg", "eidnara"), OFF);
+    const target = Buffer.from(join(dir, "real-?", "deep"));
+    target[target.indexOf("?")] = 0xff;
+    mkdirSync(target, { recursive: true });
+    symlinkSync(target, join(dir, "link"));
+    for (const home of ["missing/../cfg", "link/../cfg"]) {
+        process.env.XDG_CONFIG_HOME = `${dir}/${home}`;
+        expect({ home, path: resolveEidnaraUserConfigPath() }).toEqual({ home, path: file });
         expect(load().memory).toBe(false);
     }
 });
@@ -126,11 +176,17 @@ test("a `..` behind a link in the home parts no file from one that it names by {
     place(join(dir, "cfg", "eidnara"), "{}");
     writeFileSync(join(dir, "cfg", "eidnara", "model.txt"), "the/other-one");
     process.env.XDG_CONFIG_HOME = `${dir}/link/../cfg`;
-    const { config } = loadPluginConfigDetailed(project);
-    expect(config.context_researcher?.model).toBe("the/real-one");
+    const model = () => loadPluginConfigDetailed(project).config.context_researcher?.model;
+    expect(model()).toBe("the/real-one");
+
+    process.env.HOME = `${dir}/link/..`;
+    writeFileSync(join(dir, "real", "model.txt"), "the/real-home");
+    writeFileSync(join(dir, "model.txt"), "the/other-home");
+    place(real, '{ "context_researcher": { "model": "{file:~/model.txt}" } }');
+    expect(model()).toBe("the/real-home");
 });
 
-// Rejects a cut of the path that leaves `/cfg` behind `..//cfg`, or an empty name ahead of a `..` at the root, which is the
+// Rejects a cut of the path that takes `..//cfg` for `/cfg`, and an empty name ahead of a `..` at the root, which is the
 // working directory.
 test("a {file:} is found however the home spells its `..`", () => {
     place(
@@ -159,9 +215,14 @@ test("a sensitive file that a {file:} reaches through such a home is named as on
     const real = join(dir, "real", "cfg", "eidnara");
     mkdirSync(real, { recursive: true });
     symlinkSync(join(dir, "real", ".ssh", "note.txt"), join(real, "linked.txt"));
-    process.env.HOME = join(dir, "real");
     process.env.XDG_CONFIG_HOME = `${dir}/link/../cfg`;
-    for (const token of ["../../.ssh/note.txt", "./linked.txt"]) {
+    for (const [home, token] of [
+        [join(dir, "real"), "../../.ssh/note.txt"],
+        [join(dir, "real"), "./linked.txt"],
+        [`${dir}/link/..`, "../../.ssh/note.txt"],
+        [`${dir}/link/..`, "~/.ssh/note.txt"],
+    ] as const) {
+        process.env.HOME = home;
         place(real, JSON.stringify({ context_researcher: { model: `{file:${token}}` } }));
         const { config } = loadPluginConfigDetailed(project);
         expect(config.context_researcher?.model).toBe("inlined/model");
@@ -188,7 +249,7 @@ test("a `..` behind a link in the home parts no file from the guidance that it n
 });
 
 // A linked `eidnara` directory in a home without `..` keeps the reading it had: `{file:../x}` stands beside the link.
-// Rejects a path that is never folded.
+// Rejects a path in which the `..` of the token is followed too.
 test("a file that a linked eidnara directory names upwards stands beside the link", () => {
     mkdirSync(join(dir, "home"));
     place(

@@ -27,9 +27,10 @@ privilege rules that a project tier must never bypass.
   [`merge_tiers_with_warnings`][merge], called
   [`resolve_user_guidance_override`][guidance] (a `metadata` and a full
   bounded read of the override file on every call, no mtime gate), and
-  returned a clone of the merged config on every call. At HEAD that work is
-  the memo miss path of [`merge_load`][eff-warn-doc], which returns
-  [a new `Arc`][eff-clone]. The [doc of `merge_load`][eff-warn-doc]
+  returned a clone of the merged config on every call. At HEAD
+  [`load_for_project`][load-proj] looks each tier up on every load, and the
+  merge and the override's read are the memo miss path of
+  [`merge_load`][eff-warn-doc], which returns [a new `Arc`][eff-clone]. The [doc of `merge_load`][eff-warn-doc]
   says tier read failures are reported on every load so a long-running
   daemon keeps surfacing them.
 - One [`ConfigCache`][cache-struct] holds one `user` and one `project`
