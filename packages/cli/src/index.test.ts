@@ -365,6 +365,19 @@ describe("import-safe CLI dispatch", () => {
         expect(readFileSync(file, "utf8")).toBe(text);
     });
 
+    test("a doctor whose harness selection is refused says so on standard error and ends the process with status 1", () => {
+        const child = spawnSync(process.execPath, ["src/index.ts", "doctor", "--harness", "omp"], {
+            cwd: join(import.meta.dir, ".."),
+            env: { ...process.env, HOME: entrypointHome, XDG_DATA_HOME: entrypointDataRoot },
+            encoding: "utf8",
+        });
+        expect([child.status, child.stdout, child.stderr]).toEqual([
+            1,
+            "",
+            "Invalid --harness value: omp (expected opencode or pi)\n",
+        ]);
+    });
+
     test("subprocess entrypoint dispatches a daemon action as one JSON result", async () => {
         const cliRoot = join(import.meta.dir, "..");
         const child = Bun.spawn({
