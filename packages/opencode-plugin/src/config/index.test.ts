@@ -769,6 +769,38 @@ describe("a field that its block cannot do without", () => {
         expect((missing.configWarnings ?? []).join("\n")).not.toContain("field(s) ,");
     });
 
+    it("puts the default in the place of a time in a slipped unit, and nowhere else", () => {
+        const context_researcher = { model: "anthropic/example" };
+        for (const [wrong, stands] of [
+            [{ cache_ttl: "300" }, { cache_ttl: "5m" }],
+            [
+                { cache_ttl: { default: "5", "openai/gpt-6": "10m" } },
+                { cache_ttl: { default: "5m", "openai/gpt-6": "10m" } },
+            ],
+            [
+                { cache_ttl: { default: "1h", "openai/gpt-6": "5", "a/b": "0" } },
+                { cache_ttl: { default: "1h", "a/b": "0" } },
+            ],
+            [{ toast_duration_ms: 5 }, { toast_duration_ms: 5_000 }],
+            [
+                { context_researcher: { ...context_researcher, timeout_ms: 30 } },
+                { context_researcher: { ...context_researcher, timeout_ms: 30_000 } },
+            ],
+        ]) {
+            const { config } = loadDetailedWithUserConfig(JSON.stringify({ ...rest, ...wrong }));
+            expect(config).toMatchObject({ ...rest, ...stands });
+            const [key = ""] = Object.keys(wrong ?? {});
+            expect(config.configWarnings?.join("\n")).toContain(`"${key}": invalid `);
+        }
+        const zero = {
+            cache_ttl: "0",
+            context_researcher: { ...context_researcher, timeout_ms: 0 },
+        };
+        const { config } = loadDetailedWithUserConfig(JSON.stringify(zero));
+        expect(config).toMatchObject(zero);
+        expect(config.configWarnings ?? []).toEqual([]);
+    });
+
     it("has a default of its own in cache_ttl, so that a time for one model can stand alone", () => {
         const only = loadDetailedWithUserConfig('{"cache_ttl":{"openai/gpt-6":"10m"}}').config;
         expect(only.cache_ttl).toEqual({ default: "5m", "openai/gpt-6": "10m" });

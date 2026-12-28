@@ -1000,6 +1000,7 @@ describe("loadPiConfig", () => {
     it("keeps the USER researcher's model, or its no, beside another field of a wrong form", () => {
         for (const wrong of [
             { timeout_ms: "soon" },
+            { timeout_ms: 30 },
             { fallback_models: 7 },
             { temperature: "warm" },
         ]) {
@@ -1024,6 +1025,19 @@ describe("loadPiConfig", () => {
                 );
             }
         }
+    });
+
+    it("keeps a USER researcher's timeout_ms of 0, which sets no limit", () => {
+        const cwd = makeTempRoot("eidnara-pi-cwd-");
+        const home = makeTempRoot("eidnara-pi-home-");
+        withHome(home);
+        const context_researcher = { model: "anthropic/example", timeout_ms: 0 };
+        writeUserConfig(home, JSON.stringify({ context_researcher }));
+
+        const { config, warnings } = loadPiConfigDetailed({ cwd });
+
+        expect(config.context_researcher).toMatchObject(context_researcher);
+        expect(warnings).toEqual([]);
     });
 
     it("runs no USER researcher whose disable or whole block has a wrong form, also beside another wrong field", () => {
