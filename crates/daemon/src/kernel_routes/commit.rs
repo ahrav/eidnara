@@ -97,8 +97,9 @@ use crate::transform_unit::UnitRunner;
 const OPERATION: &str = "kernel.commit";
 /// Namespace of this route's receipts within a project.
 const RECEIPT_FAMILY: &str = "commit";
-/// Namespace of an erase's receipts: the steps behind its commit act on the object the request names, so no receipt of
-/// another operation may answer it.
+/// Namespace of an erase's receipts, of a record's and of a project's: steps behind the commit act on what the request
+/// names, or on the project, so no receipt of another operation may answer it. A project's batches have a namespace of
+/// their own.
 const ERASE_FAMILY: &str = "erase";
 const DEFAULT_DEADLINE: Duration = Duration::from_secs(5);
 const MAX_DEADLINE: Duration = Duration::from_secs(30);
