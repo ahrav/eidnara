@@ -113,7 +113,7 @@ export function detectConfigPaths(configDir = getOpenCodeConfigDir()): ConfigPat
 }
 
 /**
- * The files that doctor looks into, for each user directory that OpenCode reads. They are `paths` alone, unless
+ * The files that `detectConfigPaths` picks in each user directory that OpenCode reads. They are `paths` alone, unless
  * `OPENCODE_CONFIG_DIR` names a directory beside the person's own, in which case the person's files come first.
  */
 export function userConfigPaths(paths: ConfigPaths): ConfigPaths[] {

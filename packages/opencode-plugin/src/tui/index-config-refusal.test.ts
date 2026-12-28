@@ -11,6 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as atomicFile from "../shared/atomic-file";
+import { detectConflicts } from "../shared/conflict-detector";
 import { openCodeConfigDirs } from "../shared/opencode-config-dir";
 import * as notificationSocket from "./data/notification-socket";
 import * as sessionRpc from "./data/session-rpc";
@@ -37,6 +38,7 @@ function fakeApi(options: {
     directory: string;
     pathGet?: () => Promise<{ data?: { directory?: string } }>;
     nativeAuto?: boolean;
+    nativePrune?: boolean;
 }) {
     const alerts: AlertProps[] = [];
     const questions: AlertProps[] = [];
@@ -67,7 +69,12 @@ function fakeApi(options: {
             session,
             config: {
                 get: async () => ({
-                    data: { compaction: { auto: options.nativeAuto ?? true, prune: false } },
+                    data: {
+                        compaction: {
+                            auto: options.nativeAuto ?? true,
+                            prune: options.nativePrune ?? false,
+                        },
+                    },
                 }),
             },
         },
@@ -327,8 +334,8 @@ function unsetEnv(names: readonly string[]): void {
     }
 }
 
-async function startEntry(options: { nativeAuto?: boolean } = {}) {
-    const fake = fakeApi({ directory, nativeAuto: options.nativeAuto ?? false });
+async function startEntry(options: { nativeAuto?: boolean; nativePrune?: boolean } = {}) {
+    const fake = fakeApi({ directory, ...options, nativeAuto: options.nativeAuto ?? false });
     await plugin.tui(fake.api as never, undefined, undefined as never);
     return fake;
 }
@@ -677,12 +684,18 @@ describe("TUI entry's repair of a conflict", () => {
             user = CHAIN,
             plugin,
             nativeAuto = true,
-        }: { user?: string; plugin?: string[]; nativeAuto?: boolean } = {},
+            nativePrune = false,
+        }: {
+            user?: string;
+            plugin?: string[];
+            nativeAuto?: boolean;
+            nativePrune?: boolean;
+        } = {},
     ) {
         writeUserConfig(user);
         const file = join(directory, "opencode.json");
         writeFileSync(file, JSON.stringify({ compaction, plugin }));
-        const fake = await startEntry({ nativeAuto });
+        const fake = await startEntry({ nativeAuto, nativePrune });
         try {
             expect(fake.confirms()).toEqual([
                 nativeAuto || plugin ? "⚠️ Eidnara Disabled" : "⚠️ Eidnara Warning",
@@ -759,10 +772,20 @@ describe("TUI entry's repair of a conflict", () => {
         expect(part.alert.title).toBe("⚠️ Configuration Partly Fixed");
         expect(part.alert.message).toContain(source);
 
-        // With no summarizer by now OpenCode folds, and what holds its setting on is no conflict any more.
+        const pruned = await confirmBehind({ auto: false }, () => {}, {
+            plugin: ["@tarquinen/opencode-dcp"],
+            nativeAuto: false,
+            nativePrune: true,
+        });
+        expect(JSON.parse(pruned.text)).toEqual({ compaction: { auto: false }, plugin: [] });
+        expect(pruned.alert.title).toBe("⚠️ Configuration Partly Fixed");
+        expect(pruned.alert.message).toContain("OpenCode prune is enabled (compaction.prune=true)");
+
+        // With no summarizer by now OpenCode folds, and what holds its setting on is no conflict any more. The server
+        // plugin goes by the files alone, so the file gets the setting too.
         const native = await confirmBehind({ auto: false }, () => writeUserConfig("{}"));
-        expect(native.text).toBe('{"compaction":{"auto":false}}');
-        expect(native.alert).toEqual(NOTHING_LEFT);
+        expect(native.text).toBe('{"compaction":{"auto":true}}');
+        expect(native.alert.title).toBe("✅ Configuration Fixed");
         // A source that had it right holds it wrong once the other side folds, and the files alone do not show it.
         const blocked = await confirmBehind(undefined, () => writeUserConfig("{}"), {
             plugin: ["@tarquinen/opencode-dcp"],
@@ -826,6 +849,11 @@ describe("TUI entry's repair of a conflict", () => {
         const fixed = await confirmBehind({ auto: true }, () => {});
         expect(fixed.text).toBe('{"compaction":{"auto":false}}');
         expect(fixed.alert.title).toBe("✅ Configuration Fixed");
+        const both = await confirmBehind({ auto: true, prune: true }, () => {}, {
+            nativePrune: true,
+        });
+        expect(both.text).toBe('{"compaction":{"auto":false,"prune":false}}');
+        expect(both.alert.title).toBe("✅ Configuration Fixed");
 
         const gone = await confirmBehind({ auto: true }, (file) => writeFileSync(file, "{ broken"));
         expect(gone.text).toBe("{ broken");
@@ -836,30 +864,40 @@ describe("TUI entry's repair of a conflict", () => {
         expect(gone.writes).toEqual([]);
     });
 
-    // Rejects a repair that writes a setting which was never a conflict: OpenCode's files say nothing of it, and a source
-    // outside them has it right.
-    test("a setting that a source outside the files has right is not written beside another repair", async () => {
+    // Rejects a repair that calls the whole fixed by the host's word alone: the server plugin starts by the files, and
+    // files that say nothing of auto-compaction would turn it off.
+    test("a setting that only a source outside the files has right is written for the server plugin", async () => {
         const plugin = ["@tarquinen/opencode-dcp"];
-        const { text, alert } = await confirmBehind(undefined, () => {}, {
-            plugin,
-            nativeAuto: false,
-        });
-        expect(JSON.parse(text)).toEqual({ plugin: [] });
-        expect(alert.title).toBe("✅ Configuration Fixed");
+        for (const [user, change] of [
+            [CHAIN, () => {}],
+            ["{}", () => writeUserConfig(CHAIN)],
+        ] as const) {
+            const { text, alert } = await confirmBehind(undefined, change, {
+                user,
+                plugin,
+                nativeAuto: false,
+            });
+            expect(JSON.parse(text)).toEqual({ plugin: [], compaction: { auto: false } });
+            expect(alert.title).toBe("✅ Configuration Fixed");
+            expect(detectConflicts(directory).disposition).toBe("none");
+        }
     });
 
     // Rejects a dialog that sends the user to what is mended already, or to what the opening saw alone.
-    test("a write that fails behind another one tells the failure and what still stands", async () => {
-        const locked = join(directory, ".opencode");
-        mkdirSync(locked);
-        const { text, alert } = await confirmBehind({ auto: true }, () => {
-            writeFileSync(join(locked, "opencode.json"), '{"compaction":{"prune":true}}');
-            chmodSync(locked, 0o500);
-        }).finally(() => chmodSync(locked, 0o700));
-        expect(text).toBe('{"compaction":{"auto":false}}');
-        expect(alert.title).toBe("⚠️ Eidnara Still Disabled");
-        expect(alert.message).toContain("Editing the configuration failed: EACCES");
-        expect(alert.message).toContain("OpenCode prune is enabled (compaction.prune=true)");
-        expect(alert.message).not.toContain(AUTO_ON);
-    });
+    test.skipIf(process.getuid?.() === 0)(
+        "a write that fails behind another one tells the failure and what still stands",
+        async () => {
+            const locked = join(directory, ".opencode");
+            mkdirSync(locked);
+            const { text, alert } = await confirmBehind({ auto: true }, () => {
+                writeFileSync(join(locked, "opencode.json"), '{"compaction":{"prune":true}}');
+                chmodSync(locked, 0o500);
+            }).finally(() => chmodSync(locked, 0o700));
+            expect(text).toBe('{"compaction":{"auto":false}}');
+            expect(alert.title).toBe("⚠️ Eidnara Still Disabled");
+            expect(alert.message).toContain("Editing the configuration failed: EACCES");
+            expect(alert.message).toContain("OpenCode prune is enabled (compaction.prune=true)");
+            expect(alert.message).not.toContain(AUTO_ON);
+        },
+    );
 });

@@ -146,10 +146,10 @@ the directory itself. No project is named where a session has none.
   ([Supported harnesses](../../README.md#supported-harnesses-and-platform))
   fails, unless the daemon has its copy of the pinned release from before.
   OpenCode Desktop, an unreadable version, a release below the plugin
-  minimum, an off-pin release without that copy, and a missing local server
-  plugin entry each
-  make `--force` withhold the repairs that turn off native compaction, remove
-  DCP, or disable OMO hooks; turning `compaction.auto` back on under native
+  minimum, an off-pin release without that copy, a missing local server plugin
+  entry, and, with `OPENCODE_CONFIG_DIR` set, a user OpenCode file that cannot
+  be parsed each make `--force` withhold the repairs that turn off native
+  compaction, remove DCP, or disable OMO hooks; turning `compaction.auto` back on under native
   folds still runs. With `enabled: false`, doctor runs no conflict detection
   and `--force` changes none of these settings.
 - Pi: registers the installed `@eidnara/pi` package as setup does, where no

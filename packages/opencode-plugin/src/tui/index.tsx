@@ -145,13 +145,12 @@ function conflictMode(loaded: LoadResultDetailed | undefined) {
     };
 }
 
-/** `files` is OpenCode's compaction by its files at the start, and `host` what the running OpenCode said then. */
+/** `files` is OpenCode's compaction by its files at the start, where `result` can go by the running OpenCode's word. */
 function showConflictDialog(
     api: TuiPluginApi,
     directory: string,
     result: ConflictResult,
     files: ResolvedCompaction,
-    host: ResolvedCompaction | null,
 ) {
     const disabled = result.disposition === "disable";
     const findings = [...result.reasons, ...result.unresolved].join("\n");
@@ -175,19 +174,21 @@ function showConflictDialog(
                     // As at the start, a file that is refused leaves the mode unknown and the other repairs possible.
                 }
                 const mode = conflictMode(loaded);
-                // The running host keeps its boot configuration and is not asked again: its word stands for a key
-                // whose value in the files is the one of the start, since a source outside them can hold it.
+                // The repair goes by the files, as the server plugin does at its next start. The running host is not asked
+                // again: its word of the start tells what stands beside them, for a key whose value in them is as it was.
                 const look = () => {
-                    const { nativeCompaction: now } = detectConflicts(directory, mode);
-                    const auto = host && now.auto === files.auto ? host.auto : now.auto;
-                    const prune = host && now.prune === files.prune ? host.prune : now.prune;
-                    const held = auto !== now.auto || prune !== now.prune;
-                    const { reasons, unresolved, ...found } = detectConflicts(directory, {
-                        ...mode,
-                        resolvedCompaction: held ? { auto, prune } : undefined,
-                    });
-                    const refused = mode.authorityUnknown ? [REFUSED] : [];
-                    return { found, standing: [...reasons, ...unresolved, ...refused] };
+                    const found = detectConflicts(directory, mode);
+                    const { nativeCompaction: now } = found;
+                    const { nativeCompaction: said } = result;
+                    const resolvedCompaction = {
+                        auto: now.auto === files.auto ? said.auto : now.auto,
+                        prune: now.prune === files.prune ? said.prune : now.prune,
+                    };
+                    const beside = detectConflicts(directory, { ...mode, resolvedCompaction });
+                    const told = [found, beside].flatMap((by) => [...by.reasons, ...by.unresolved]);
+                    const standing = new Set(told.map((t) => t.replace(" (resolved config)", "")));
+                    if (mode.authorityUnknown) standing.add(REFUSED);
+                    return { found, standing: [...standing] };
                 };
                 try {
                     const { found, standing } = look();
@@ -1108,7 +1109,7 @@ const tui: TuiPlugin = async (api, _options, _meta) => {
     });
     if (conflictResult.disposition !== "none") {
         const { nativeCompaction } = detectConflicts(directory, conflictMode(loaded));
-        showConflictDialog(api, directory, conflictResult, nativeCompaction, resolvedCompaction);
+        showConflictDialog(api, directory, conflictResult, nativeCompaction);
     }
     if (conflictResult.disposition === "disable") return;
 

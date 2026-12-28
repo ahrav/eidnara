@@ -103,8 +103,8 @@ function conflictMode(loaded) {
   };
 }
 
-/** `files` is OpenCode's compaction by its files at the start, and `host` what the running OpenCode said then. */
-function showConflictDialog(api, directory, result, files, host) {
+/** `files` is OpenCode's compaction by its files at the start, where `result` can go by the running OpenCode's word. */
+function showConflictDialog(api, directory, result, files) {
   const disabled = result.disposition === "disable";
   const findings = [...result.reasons, ...result.unresolved].join("\n");
   const stillWord = disabled ? "Disabled" : "Warning";
@@ -126,30 +126,30 @@ function showConflictDialog(api, directory, result, files, host) {
         // As at the start, a file that is refused leaves the mode unknown and the other repairs possible.
       }
       const mode = conflictMode(loaded);
-      // The running host keeps its boot configuration and is not asked again: its word stands for a key
-      // whose value in the files is the one of the start, since a source outside them can hold it.
+      // The repair goes by the files, as the server plugin does at its next start. The running host is not asked
+      // again: its word of the start tells what stands beside them, for a key whose value in them is as it was.
       const look = () => {
+        const found = detectConflicts(directory, mode);
         const {
           nativeCompaction: now
-        } = detectConflicts(directory, mode);
-        const auto = host && now.auto === files.auto ? host.auto : now.auto;
-        const prune = host && now.prune === files.prune ? host.prune : now.prune;
-        const held = auto !== now.auto || prune !== now.prune;
+        } = found;
         const {
-          reasons,
-          unresolved,
-          ...found
-        } = detectConflicts(directory, {
+          nativeCompaction: said
+        } = result;
+        const resolvedCompaction = {
+          auto: now.auto === files.auto ? said.auto : now.auto,
+          prune: now.prune === files.prune ? said.prune : now.prune
+        };
+        const beside = detectConflicts(directory, {
           ...mode,
-          resolvedCompaction: held ? {
-            auto,
-            prune
-          } : undefined
+          resolvedCompaction
         });
-        const refused = mode.authorityUnknown ? [REFUSED] : [];
+        const told = [found, beside].flatMap(by => [...by.reasons, ...by.unresolved]);
+        const standing = new Set(told.map(t => t.replace(" (resolved config)", "")));
+        if (mode.authorityUnknown) standing.add(REFUSED);
         return {
           found,
-          standing: [...reasons, ...unresolved, ...refused]
+          standing: [...standing]
         };
       };
       try {
@@ -1311,7 +1311,7 @@ const tui = async (api, _options, _meta) => {
     const {
       nativeCompaction
     } = detectConflicts(directory, conflictMode(loaded));
-    showConflictDialog(api, directory, conflictResult, nativeCompaction, resolvedCompaction);
+    showConflictDialog(api, directory, conflictResult, nativeCompaction);
   }
   if (conflictResult.disposition === "disable") return;
   initRpcClient(directory);

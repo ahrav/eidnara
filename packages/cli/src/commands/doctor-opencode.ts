@@ -410,7 +410,7 @@ export async function runDoctor(
             fail(
                 `Could not parse ${configName} to verify the ${what} entry: ${error instanceof Error ? error.message : String(error)}`,
             );
-            // The file can hold the value that counts, so `--force` edits none on the word of the others. The sidebar's
+            // The file can hold the value that counts, so `--force` turns nothing off on the word of the others. The sidebar's
             // files are looked into behind the repair.
             openCodeSupported = false;
             unsupportedReason = `${configName} could not be parsed`;

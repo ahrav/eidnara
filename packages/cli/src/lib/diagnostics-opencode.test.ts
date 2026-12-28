@@ -108,9 +108,14 @@ describe("collectDiagnostics plugin registration", () => {
                 writeFileSync(join(holder, name), entry);
                 writeFileSync(join(other, name), "{}");
             }
-            const report = await collectDiagnostics(cwd);
-            expect(report.opencodeConfigHasPlugin).toBe(true);
-            expect(report.tuiConfigHasPlugin).toBe(true);
+            for (const beside of ["{}", undefined]) {
+                // OpenCode reads both siblings, so an empty `.jsonc` hides no entry.
+                if (beside === undefined) rmSync(join(holder, "tui.jsonc"));
+                else writeFileSync(join(holder, "tui.jsonc"), beside);
+                const report = await collectDiagnostics(cwd);
+                expect(report.opencodeConfigHasPlugin).toBe(true);
+                expect(report.tuiConfigHasPlugin).toBe(true);
+            }
         }
     });
 
