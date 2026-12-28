@@ -401,13 +401,8 @@ describe("automatic startup notices", () => {
         ]);
     });
 
-    test.each([
-        ["a terminal takes the notice, and behind a good start", "at once", "start", false],
-        ["a terminal comes and takes it, and behind a good start", "later", "start", false],
-        ["a terminal takes the notice, and behind a daemon that serves", "at once", "route", false],
-        ["the terminal that took an earlier notice has gone", "earlier", "start", true],
-        ["no terminal is there", "never", "start", true],
-    ] as const)("a capture behind a refused start, where %s", async (_name, comes, recovery, isTold) => {
+    /** A plugin with one message to capture, the outages of its daemon, and the toasts that OpenCode itself shows. */
+    async function capturingPlugin() {
         realRpcServer = true;
         const clientSpy = spyOn(moduleTransport, "createHostModuleClient");
         const { client } = titledSessionClient();
@@ -446,6 +441,26 @@ describe("automatic startup notices", () => {
             else await Bun.sleep(50);
             expect(incomplete()).toHaveLength(expected);
         };
+        const answersRoute = () => clientSpy.mock.calls.at(-1)?.[1]?.({}, Uint8Array.of(1));
+        const startsWell = async () => {
+            managedStartOk = true;
+            await demandStart({ origin: "plugin" as never, capability: "context" });
+        };
+        const end = async () => {
+            clientSpy.mockRestore();
+            await disposeInstance(hooks, directory);
+        };
+        return { refuse, warnings, answersRoute, startsWell, end };
+    }
+
+    test.each([
+        ["a terminal takes the notice, and behind a good start", "at once", "start", false],
+        ["a terminal comes and takes it, and behind a good start", "later", "start", false],
+        ["a terminal takes the notice, and behind a daemon that serves", "at once", "route", false],
+        ["the terminal that took an earlier notice has gone", "earlier", "start", true],
+        ["no terminal is there", "never", "start", true],
+    ] as const)("a capture behind a refused start, where %s", async (_name, comes, recovery, isTold) => {
+        const { refuse, warnings, answersRoute, startsWell, end } = await capturingPlugin();
         try {
             if (comes === "earlier") {
                 const gone = await tui(directory, SESSION_ID);
@@ -460,22 +475,40 @@ describe("automatic startup notices", () => {
             const terminal = comes === "later" ? await tui(directory, SESSION_ID) : early;
             if (terminal) await receivedEverySentFrame(terminal);
             expect(toasts(terminal?.notifications ?? [])).toHaveLength(isTold ? 0 : 1);
+            for (let start = 0; terminal && start < 3; start += 1)
+                refuseStart("startup_timeout", "wait_and_retry", {});
             await warnings(isTold ? 1 : 0);
             if (!terminal) return;
             // A reason is told once, so a second outage brings no notice of its own.
-            if (recovery === "route") clientSpy.mock.calls.at(-1)?.[1]?.({}, Uint8Array.of(1));
+            if (recovery === "route") answersRoute();
             else {
-                managedStartOk = true;
-                await demandStart({ origin: "plugin" as never, capability: "context" });
+                await startsWell();
                 tellNetwork("What the network settings are.");
             }
             refuse();
             await warnings(1);
             await receivedEverySentFrame(terminal);
-            expect(toasts(terminal.notifications)).toHaveLength(recovery === "route" ? 1 : 2);
+            expect(toasts(terminal.notifications)).toHaveLength(recovery === "route" ? 2 : 3);
         } finally {
-            clientSpy.mockRestore();
-            await disposeInstance(hooks, directory);
+            await end();
+        }
+    });
+
+    test.each([
+        ["alone", 0],
+        ["with a notice of another kind", 1],
+    ] as const)("a refusal that no terminal took ends with the daemon's return, %s", async (_name, others) => {
+        const { refuse, warnings, answersRoute, end } = await capturingPlugin();
+        try {
+            refuse();
+            answersRoute();
+            if (others > 0) tellNetwork("What the network settings are.");
+            const late = await tui(directory, SESSION_ID);
+            expect(toasts(late.notifications)).toHaveLength(others);
+            refuse();
+            await warnings(1);
+        } finally {
+            await end();
         }
     });
 

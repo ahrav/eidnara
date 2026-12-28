@@ -323,6 +323,7 @@ const server: Plugin = async (ctx) => {
             );
             isWithoutDaemon = false;
             isRefusalShown = false;
+            if (heldRefusal?.saysNoDaemon) heldRefusal = undefined;
             // Without the addresses the route claims no credential that the daemon has.
             isUnfoldedByRoute = moved === undefined || foldsNothing(pluginConfig, answer);
             const notice = routeNotices.answered(pluginConfig, answer, daemonId, moved);
