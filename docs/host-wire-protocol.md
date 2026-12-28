@@ -856,9 +856,8 @@ no wish of the user, for one whose capture an address's word withholds (Section
 13.7), for one that the daemon knows as deleted, unless the member says
 `"off"` of it, and where the store does not keep the user's word. A consumer that does
 not hand in what is said, as in a subagent's session, says nothing of `"on"` and
-`"unanswered"`. While the user's file says no, nothing is queued and so nothing
-expires; behind a no of the project alone, an enqueue of another one can still expire
-what waits.
+`"unanswered"`. While the user's file says no, nothing is queued; what waits can still
+expire (`memory.capture`, Section 7.9).
 
 It reports the models of a session's
 last failed summarizer run as `history_summarizer.model_failures`: an array of
@@ -918,8 +917,9 @@ last read failed or took longer than one second, or the last sample is older
 than five minutes. The first five fields name one state each, and their sum is
 the count of pending sources: a source is counted under the first of `leased`,
 `prepared`, `paused`, `retrying` and `waiting` that holds of it. `given_up`
-counts abandoned sources that the store still holds, so it stands across a start
-of the daemon and falls when an enqueue deletes one, more than 30 days after its
+counts the abandoned sources that its row below names and that the store still
+holds, so it stands across a start of the daemon and falls when an enqueue or the
+host's maintenance pass deletes one (Section 7.9), more than 30 days after its
 abandonment, or when one is deleted with its session. `stored`, `ended` and
 `refused` start at zero when the daemon opens its store.
 
@@ -1300,9 +1300,9 @@ identities queued before refusal; on `store_failed` an empty `accepted` does not
 prove that nothing was queued. A conversation previously captured under a
 different project, or under another principal or none, cannot be captured here while any of its capture
 identities is retained: pending sources until they finish or expire, completed ones for at least 30 days after their
-first enqueue, abandoned ones for at least 30 days after their abandonment, by the host's clock and until an enqueue deletes them (below) or their session is deleted. Unacknowledged input
+first enqueue, abandoned ones for at least 30 days after their abandonment, by the host's clock and until a prune deletes them (below) or their session is deleted. Unacknowledged input
 must remain available for retry, but for a command's line that the OpenCode plugin offers under an id of its own making (above). Limits are 1,024 pending sources per project, counted apart for each principal and for the routes that name none,
-and 8,192 overall. A pending source that holds no frozen plan can expire once more than seven days have passed since its first enqueue, by an enqueue of its own queue (below), and once more than 30 days have passed, by an enqueue of any other: its text is released, and it stays as an abandoned source with the error `source_expired`. The seven days hold where a route of that queue has asked for work with a `memory.capture.next` that read the queue, an hour or longer before the enqueue runs, by the host's clock, since the host was started and with no 24 hours between two such calls or between the last of them and the enqueue. Until then the 30 days hold for its own enqueues too, so what waited while the user worked elsewhere is asked for before it can expire. An enqueue does this at most once an hour, before it counts the pending sources against these limits, for up to 256 sources, oldest first. It reads the clock of the host, and keeps the reading when it is the first enqueue after the store opens or when that clock stands an hour or more from the last kept reading, ahead or behind; such an enqueue may expire nothing. So it expires nothing at the first enqueue after the store opens, nor when that clock stands behind its reading at the last such enqueue or more than two hours ahead of it; the next such enqueue, an hour later, can; while that clock stands less than an hour behind that reading, the reading stays and the hour counts from it. A source that was queued before the clock moved ages by that move too, and so does a retained identity. A source can expire while its extraction is out: the answer then stores nothing for it and settles the rest of its batch. A message offered again while its identity is retained is named in `jobs` and stores nothing, also when its text was dropped. An enqueue that can expire sources (above) also deletes each identity whose 30 days had already passed at the last enqueue before it that kept its reading, and a message is queued anew when it is offered after that; an enqueue that can expire nothing deletes none.
+and 8,192 overall. A pending source that holds no frozen plan can expire once more than seven days have passed since its first enqueue, by an enqueue of its own queue (below) or by the host's maintenance pass, and once more than 30 days have passed, by an enqueue of any other queue as well: its text is released, and it stays as an abandoned source with the error `source_expired`. The seven days hold where a route of that queue has asked for work with a `memory.capture.next` an hour or longer before the enqueue or the pass runs, by the host's clock, since the host was started, with no 24 hours between two such calls or since the last one. A call counts here once it reads the queue: one that is answered ahead of that, as with `disabled` by its first look at the user's file or with `pending` while another call holds the lease of that queue, does not. Until then the 30 days hold for its own enqueues and for the pass too, so what has waited for less than 30 days while the user worked elsewhere is asked for before it can expire. An enqueue holds every other queue to the 30 days, also one that was asked for work for an hour; the pass holds each to its own age. This is a prune. An enqueue runs it before it counts the pending sources against these limits, and the maintenance pass runs it with no enqueue; the two together run it at most once an hour, for up to 256 sources, oldest first. A maintenance pass begins 30 seconds behind the end of the one before it, or sooner. Both read the clock of the host and share one kept reading: an enqueue or a pass keeps its reading, and runs the prune, when it is the first of either after the store opens or when that clock stands an hour or more from the last kept reading, ahead or behind; such a prune may expire nothing. So a prune expires nothing when it is the first after the store opens, whichever runs it, nor when that clock stands behind the last kept reading or more than two hours ahead of it; the next prune, an hour later, can; while that clock stands less than an hour behind that reading, the reading stays and the hour counts from it. While a `memory.capture.next` is about to hand work out, a prune that could expire sources is left to a later enqueue or pass, and no reading is kept. A source that was queued before the clock moved ages by that move too, and so does a retained identity. A source can expire while its extraction is out: the answer then stores nothing for it and settles the rest of its batch. A message offered again while its identity is retained is named in `jobs` and stores nothing, also when its text was dropped. A prune that can expire sources (above) also deletes each identity whose 30 days had already passed at the last kept reading before it, and a message is queued anew when it is offered after that; a prune that can expire nothing deletes none.
 
 A connected harness requests work with the common envelope and
 `method: "memory.capture.next"`; optional `model` is the session's native model, validated as a provider/model
@@ -1617,7 +1617,7 @@ A `ready` reply, and a `pending` one that read the queue, hold the counts
 history-summarizer model chain is empty, such a reply also holds
 `oldest_unread_at_ms`: when the oldest source of the route's queue that
 can expire (`memory.capture`, above) was first queued. It is absent where no
-such source waits: what waits elsewhere is kept for 30 days. A plugin tells the user once in a process
+such source waits in that queue. A plugin tells the user once in a process
 when that was four days ago or longer.
 
 `ready` and `pending` can carry `rejected_repeats`, an array of memory ids: the user of the calling session stated again,
@@ -2248,9 +2248,10 @@ of their harness asked for work that does not get those of others
 (`in_other_sessions` of `session.status`), and the daemon saw no such request of
 their own. It keeps the first 256 sessions that ask so and sees no session that
 only opens, so the number is no word on what the user opened. `given_up_elsewhere`
-stands beside the two with how many others expired by an enqueue of another
-queue (above), behind their 30 days. It names no project. Each
-of the two is absent where there is none.
+stands beside the two with how many others expired behind their 30 days, by an
+enqueue of another queue (above), or by the host's maintenance pass where no route of
+their queue had asked for work since the host was started, or none in the last 24 hours.
+It names no project. Each of the two is absent where there is none.
 
 Both methods take the optional boolean `unattended`, absent for false. A client sends it as true where nobody sees a
 notice: in `opencode run`; in an OpenCode server while no terminal of Eidnara's plugin is connected to it, be it that of
@@ -2355,7 +2356,7 @@ client tells the user, and once somebody has seen it, it sends `memory.capture` 
 another time changes nothing. Two clients can both tell it before the daemon hears of the first. Where the last look of
 `next` is a no, the batch went to nobody, and the daemon takes the record of its dispatch back; where the store refuses
 that write, the attempt stays counted and the log says so. Each look is a sample: what it let in is finished, what is
-queued stays queued, and a call that a harness has begun is not cancelled. The looks of `next` at that file, ahead of a
+queued stays queued and can still expire (`memory.capture`, above), and a call that a harness has begun is not cancelled. The looks of `next` at that file, ahead of a
 batch and behind the record of its dispatch, find its models as well. An extraction goes to no model of the route's bind
 that the file no longer names in its summarizer chain, and a statement reading or the reading of what a statement
 changes to none that it names neither there nor, where that is on, for the statement reading. The next one of the chain

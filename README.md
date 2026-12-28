@@ -562,16 +562,18 @@ What a fresh install does:
   its tools refuse to run. At the first message the OpenCode TUI shows a warning that names the setting and its
   file, once per process, and none where the user configuration sets it to `false`; a host with no TUI has the warning in the plugin log alone, and a memory command typed there is answered the same way. A headless run of one of those commands prints why it did not run and exits 1.
 - Memory extraction reads captured turns with the summarizer model alone. Until one is configured, and while
-  `history_summarizer.disable` is `true`, captured turns wait in the queue, where a later turn can drop one that waited
-  over seven days, and over 30 days where that turn is in another project, under another `principal` or none, or in the
-  other harness. So what you typed
-  lies unread in your own store for up to that long, and longer where no turn follows;
+  `history_summarizer.disable` is `true`, captured turns wait in the queue, where one that waited over seven days can be
+  dropped, and over 30 days where nobody works in its project and harness under the same `principal`, or none. So what
+  you typed can lie unread in your own
+  store for longer than that: these days are the age from which the daemon can drop a message, at most 256 in an hour and
+  only where it runs for an hour at a time. One whose memories a model has written and that are not saved yet is not
+  dropped by its age;
   `/eidnara-memory-mark drop-waiting all` drops what waits in all projects of the harness you type it in, under the
   `principal` that you have set, or under none where you have set none. When you come
   back to a project and a model is set, what still waits there is read behind your next message: the seven days hold
-  again only once it was in use for an hour. A run that a timer starts, as with `pi -p`, is such a turn too. It can drop
-  what waits in your other projects while you are away. It says so in its output or in the log of the plugin, and a
-  terminal that you open later says it too, unless the daemon was started anew before that one asked.
+  again an hour after that. While you are away, a run that a timer starts, as with `pi -p`, says in its output or in the
+  log of the plugin what was dropped in your other projects, and a terminal that you open later says it too, unless the
+  daemon was started anew before that one asked.
   The status, `eidnara doctor` and setup say that turns wait, and name that key where it is the
   cause. A turn waits as long where the configured model gives no answer about it: with a refused key, where the model
   is too slow, or where the provider refuses that turn and names no reason. In both cases OpenCode and Pi with a UI say
@@ -583,8 +585,9 @@ What a fresh install does:
   a message is read again. A session that saves no memories since Eidnara cannot tell where a provider is called is
   another matter, and has a notice of its own.
   With `memory.auto_capture` set to `false`, no turn is queued
-  and nothing is said unasked. What was queued before stays stored, also beyond these days, until you turn it on again,
-  drop it or delete the project's memory.
+  and nothing is said unasked. What was queued before stays stored until you turn it on again, drop it or delete the
+  project's memory, or until the daemon drops it, which it can do once a message has waited 30 days, or seven within a
+  day of the last session that captured there.
   `/eidnara-status` says whether capture is on or off, how many messages wait and since when; a long one
   counts as several there. A later session of the same project, harness and `principal`, if any, sends what waits, under the key or the
   sign-in that this session has; one whose key is not the daemon's, or whose harness calls the provider at another
@@ -1455,7 +1458,9 @@ is another one. If the file has a `memory` already, put
 sessions too: a batch of them that has been handed out is finished, its answer is not kept if capture is still off when
 it comes, and no other goes out. What is said while it is off is not read later either: once capture is on again, each
 session is read from the last change of your file on. That passes over an earlier message too, if Eidnara had not taken
-it in by then; what it had taken in stays queued and is read. OpenCode's terminal or Pi tells you once that Eidnara
+it in by then; what it had taken in stays queued until you drop it or the daemon does, which it can do once a message
+has waited 30 days, or seven within a day of the last session that captured there, and is read if capture is on again by
+then. OpenCode's terminal or Pi tells you once that Eidnara
 reads again, also where that was not your doing: without a file of your own it is on, and an `eidnara.jsonc` counts
 alone where an `eidnara.json` beside it turns it off. A file that does not answer, as on a disk that hangs, costs
 nothing: what you said is offered again. If you set the clock back, what you say until it has caught up can be passed

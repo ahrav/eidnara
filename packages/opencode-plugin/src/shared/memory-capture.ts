@@ -222,8 +222,9 @@ export function memoryAutoCaptureEnabled(config: {
 }
 
 const EXTRACTION_WAITS = "Memory extraction waits for a summarizer model.";
-/** The daemon clears a queued text that no model has read in seven days, at a later turn of its own project and harness
- * (`CAPTURE_UNPREPARED_MAX_AGE_MS`). A turn elsewhere clears it after thirty. */
+/** The daemon can clear a queued text that no model has read once it is seven days old, at a later turn of its own project
+ * and harness or on its own clock (`CAPTURE_UNPREPARED_MAX_AGE_MS`). Where nobody works in these it can once the text is
+ * thirty days old. */
 export const WAITING_MESSAGES_EXPIRE =
     "Messages that wait can expire after seven days; memories already saved are unaffected.";
 
@@ -1204,9 +1205,10 @@ function flushOutcome(state: string | undefined): MemoryCaptureFlushResult | "wo
 
 /** What the user is told of messages that the daemon gave up. The count takes a part of a long
  * message for one. `unopened` of them waited for their own session, which the daemon did not see ask for them. It does
- * not see each one, so the notice says nothing of what the user opened. `elsewhere` others waited in another project or
- * for the other harness, and the notice names no path, since it can reach any terminal. A model gave no answer where some
- * waited for neither, and none reads anything where `cause` ({@link emptyChainCause}) says why the user's file has none. */
+ * not see each one, so the notice says nothing of what the user opened. `elsewhere` others still waited after more than thirty
+ * days, in another project or harness or in one that the user was away from, and the notice names no path, since it can
+ * reach any terminal. A model gave no answer where some waited for neither, and none reads anything where `cause`
+ * ({@link emptyChainCause}) says why the user's file has none. */
 function givenUpParts(
     count: number,
     unopened = 0,
@@ -1228,13 +1230,9 @@ function givenUpParts(
             3,
             unopened > 0,
         ],
+        [`${elsewhere} of ${count} still waited after more than thirty days.`, 2, elsewhere > 0],
         [
-            `${elsewhere} of ${count} waited thirty days in another project or for the other harness.`,
-            2,
-            elsewhere > 0,
-        ],
-        [
-            "What still waits there is read once you open that project in that harness and send a message.",
+            "What still waits is read once you open its project in its harness, under the same `principal` or none, and send a message.",
             4,
             elsewhere > 0 && cause === undefined,
         ],
