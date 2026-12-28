@@ -1603,10 +1603,14 @@ repository.
   by Escape or otherwise, ends the wait and the pass behind it, and nothing is published then. A pass that does not
   wait ends with the turn too: in Pi at the stop, since Pi goes back to its prompt behind the pass, and in OpenCode
   where the next prompt comes ahead of its answer and needs its place. The word to the daemon on delivered notes ends
-  with the turn as well. Pi still waits for the capture at the end of the stopped run, up to 15 seconds where the daemon
-  is slow. OpenCode's report of the end of a turn names the session alone, so it counts for a prompt only where OpenCode
-  has reported that prompt's message ahead of it. Without a run there is no wait. A request waits once, not once for
-  each try, and where the time ran out no request waits again until a fold has moved the window. Where the daemon has
+  with the turn as well. At the end of a run Pi waits for the capture, up to 15 seconds where the daemon is slow. From
+  the moment the run is stopped it waits three seconds at most, and the capture goes on by itself. As it quits it waits
+  three seconds at most, for all that the daemon still has to answer together, and a start of the daemon goes on by
+  itself. A quit in the middle of an answer stops the run first, and both waits together take the three seconds.
+  OpenCode's report of the end of a turn names the session alone, so it counts for a
+  prompt only where OpenCode has reported that prompt's message ahead of it. Without a run there is no wait. A request
+  waits once, not once for each try, and where the time ran out no request waits again until a fold has moved the
+  window. Where the daemon has
   named a fold of the session and the two requests cannot be compared, the text of the whole request counts, by the
   measure of D84. That is so behind a return to another branch, where the summaries that an edit took away are gone and
   the messages stand in the request themselves, all of them where no summary is left, and behind a start.
@@ -2210,6 +2214,9 @@ repository.
   directories that README lets a user delete once the daemon is stopped.
 - A launcher that hangs keeps the lock for ten minutes in place of one. It ends itself then, also where the harness has
   ended, and the plugin kills one that a signal has stopped.
+- A start has a session of its own. In that of the harness, a closed terminal ended the copy, and Ctrl+Z held the
+  launcher with its lock. So Ctrl+C ends the command that waits and not the start. A `stop` and a `restart` end with
+  their caller as before.
 - Rejected: to keep the files of a copy that was cut off. The model's weights are most of it in one file, so whole files
   would move the bound from 14 to 10 MB each second, and a part of a file has to be read and hashed again before
   anything can be added to it. To start the daemon behind the answer: whoever was told that none started could meet one
@@ -2219,8 +2226,10 @@ repository.
 - Known limits: a `restart` is cut off at its minute as before, since it can have stopped a daemon. After a late copy
   the daemon comes with the next message, or at once where another start waits for the lock. A
   launcher that is still in that write when its ten minutes end leaves the daemon standing, and so does one that is held
-  for longer than a quarter of a second between its last question and its answer.
-- Evidence: `a child that may run late is answered for at the deadline, goes on, and is killed at its own time` in
+  for longer than a quarter of a second between its last question and its answer. A service manager or a container that
+  ends every process of a login ends a start as well.
+- Evidence: `a child that may run late is answered for at the deadline, goes on, and is killed at its own time` and
+  `a late start goes on when the terminal of its harness is closed` in
   `packages/opencode-plugin/src/shared/host-lifecycle/native-launcher.test.ts`, and
   `a_look_reads_starting_while_a_start_copies_the_files` and `a_start_that_hangs_ends_itself` in
   `crates/daemon/tests/lifecycle_cli.rs`, `a_start_that_was_answered_for_leaves_the_files_and_no_daemon` in
@@ -2381,8 +2390,9 @@ exception and no precedent.
 - The 30 days are those for which the store keeps the identity of a message that was read or dropped. A text that nobody
   asks for lies in the user's own store for longer by it. README says both numbers and names the command that drops it.
 - Known limits: the asks are kept in the memory of the daemon, so behind each start the hour begins anew. The daemon
-  tells each loss once, to the harness that asks next. Where that is a run that a timer started, no screen shows it. No
-  notice comes ahead of the 30 days.
+  gives the number of losses out to a terminal and, by a count of its own, to the output or the log of a run that nobody
+  watches, each once in 24 hours at most. Both counts are in its memory as well: where it is started anew before a
+  terminal asks, that output or log alone has the number. No notice comes ahead of the 30 days.
 - Evidence: `work_in_one_project_leaves_what_waits_in_another_for_thirty_days` and the two tests behind it in
   `crates/memory-store/src/memory_capture.rs`.
 
@@ -2398,14 +2408,17 @@ exception and no precedent.
   more of a session's history than an earlier notice says that still waits, the later one alone is told. One that says
   where text goes, or that nothing is kept, goes ahead of the others that wait. There is one queue for the process,
   since a notice without a session reaches every terminal of it, whichever directory it is about. A plugin's instance
-  that ends takes its own notices out of it, untold.
+  that ends takes its own notices out of it, untold. A run draws no toast, and a server none while no terminal is
+  connected to it: that of `opencode serve` or `web`, an editor's or the desktop's. So there the word that capture came on
+  again, and the one on a settings file that cannot be read, stay untold, with one line in the log, and what the daemon
+  answers a call of capture goes to the log alone.
 - What does not wait: the answer to a command, the word on a request that waits for a summary, the word on a request
   that the provider refused as too long, and a daemon that did not start, also at the hello of the first terminal. Each
   is about what the user does at that moment, or replaces an earlier word of its kind. Nor does the count of messages
-  that capture gave up on: the daemon gives it out once, and one in 24 hours at most, and an instance that ends would
-  take it along. It takes the place of the notice that stands, as before this entry. The next notice in the queue leaves
-  each of them its time, and so does the short word on a rule stated again, which goes to all terminals where that of
-  the session does not answer.
+  that capture gave up on: the daemon gives it to a terminal once, one in 24 hours at most, and an instance that ends
+  would take it along. It takes the place of the notice that stands, as before this entry. The next notice in the queue
+  leaves each of them its time, and so does the short word on a rule stated again, which goes to all terminals where
+  that of the session does not answer.
 - Reason: OpenCode's terminal shows one notice at a time, and a newer one takes the place of the one before it with no
   word to the sender. Several of Eidnara's can come within the first seconds of a session, and it noted each as told. In
   a model with two notices within ten seconds and OpenCode open for ten minutes on the mean, 49 percent of them stood
@@ -2419,9 +2432,9 @@ exception and no precedent.
   place of one that stands, and so do OpenCode's own errors and the notices of another process, which nobody tells
   Eidnara of. A warning about the configuration that the terminal's own plugin shows at its start, and the warnings that
   go into a session where no terminal takes them, know nothing of the queue. The fifth of five notices comes after 80
-  seconds. The daemon says once as well that a rule was stated again that the user had taken out of memory. That notice
-  waits, and where its instance ends meanwhile, the log alone has it. Pi writes each warning below the one before it, so
-  it has no queue.
+  seconds. The daemon says once as well, to a call with a user and to one without, that a rule was stated again that the
+  user had taken out of memory. That notice waits, and where its instance ends meanwhile, the log alone has it. Pi
+  writes each warning below the one before it, so it has no queue.
 - Evidence: `packages/opencode-plugin/src/shared/notice-turn.test.ts`, and the tests of the turns in
   `packages/opencode-plugin/src/hooks/context/hook.test.ts` and
   `packages/opencode-plugin/src/index-startup-notices.test.ts`.
