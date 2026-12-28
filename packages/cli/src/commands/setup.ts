@@ -55,7 +55,7 @@ export async function runSetup(argv: string[]): Promise<number> {
         try {
             code = await dispatchSetup(adapter, dryRun);
         } catch (error) {
-            // The dispatcher maps a cancellation to exit 0; the outro still tells the user what happened.
+            // The dispatcher maps a cancellation to exit 1; the outro tells the user what happened.
             if (isPromptCancelledError(error)) {
                 outro("Setup cancelled — nothing further was changed.");
                 throw error;

@@ -465,7 +465,16 @@ async fn a_drained_capture_queue_runs_the_judging_on_the_hosts_model_execution()
     use daemon::kernel_route_fixtures::{commit_request, read_request};
 
     let root = tempfile::tempdir().expect("fixture state root");
-    let fixture = FixtureProcess::start_folding_at(root.path().to_path_buf());
+    // The smallest block that a configuration can name, which the memories below do not fit.
+    let config_home = support::direct_host::write_summarizer_user_tier(root.path());
+    fs::write(
+        config_home.join("eidnara/eidnara.jsonc"),
+        r#"{ "history_summarizer": { "model": "test/model" }, "memory": { "injection_budget_tokens": 500 } }"#,
+    )
+    .expect("user tier");
+    let fixture = support::direct_host::Launch::at(root.path().to_path_buf())
+        .config_home(&config_home)
+        .start();
     let client = fixture.client().await;
     let session = "block-order-judging";
     let route = fixture
@@ -505,20 +514,23 @@ async fn a_drained_capture_queue_runs_the_judging_on_the_hosts_model_execution()
     assert_eq!(committed["state"]["kind"], "available", "{committed}");
     assert!(committed["receipt"]["commit_seq"].is_i64(), "{committed}");
     let memory = format!("mem_{}", "0a".repeat(16));
-    let seeded = fixture.control_raw(
-        format!(
-            "{}\n",
-            json!({"id": 1, "command": {
-                "name": "memory-seed",
-                "anchor": "anchor-object",
-                "object_id": memory,
-                "category": "PROJECT_RULES",
-                "text": "Tag a release from the main branch only.",
-            }})
-        )
-        .as_bytes(),
-    );
-    assert_eq!(seeded["ok"], true, "{seeded}");
+    let more = (1..16).map(|n| format!("mem_{n:032x}"));
+    for (n, memory) in std::iter::once(memory.clone()).chain(more).enumerate() {
+        let seeded = fixture.control_raw(
+            format!(
+                "{}\n",
+                json!({"id": 100 + n, "command": {
+                    "name": "memory-seed",
+                    "anchor": "anchor-object",
+                    "object_id": memory,
+                    "category": "PROJECT_RULES",
+                    "text": format!("Tag release {n} from the main branch only, and name in its notes each service that has to be started again."),
+                }})
+            )
+            .as_bytes(),
+        );
+        assert_eq!(seeded["ok"], true, "{seeded}");
+    }
 
     assert!(!live(2, "block-order-judging-live"));
     assert_eq!(fixture.control(3, "block-next-call")["ok"], true);

@@ -313,7 +313,7 @@ describe.each([true, false])("setup with its outputs to a terminal: %p", (output
             [0, 0, done(kind, argv)],
             [1, 1, [failed]],
             [new Error("the part's own words"), 1, [["error", "the part's own words"], failed]],
-            [cancelled, 0, [["outro", "Setup cancelled — nothing further was changed."]]],
+            [cancelled, 1, [["outro", "Setup cancelled — nothing further was changed."]]],
         ];
         // A harness that is named goes ahead of what is installed, also where the other one alone is.
         const named = argv.includes("--harness");
@@ -376,7 +376,7 @@ describe.each([true, false])("setup with its outputs to a terminal: %p", (output
         pick = cancelled;
         const status = await setup(argv, true);
         expect(screen).toEqual([titled(argv), amongSeveral]);
-        expect(status).toBe(0);
+        expect(status).toBe(1);
     });
 
     const refused = (line: string, ...said: unknown[][]): [string, unknown[][]] => [

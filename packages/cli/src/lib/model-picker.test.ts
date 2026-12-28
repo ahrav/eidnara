@@ -22,10 +22,11 @@ describe("pickModel", () => {
         const prompts = {
             note() {},
             async selectAutocomplete(
-                _message: string,
+                message: string,
                 options: SelectOption[],
                 opts?: { initialValue?: string },
             ) {
+                expect(message).toContain("by name, not by price");
                 seen.push(
                     options.map((option) => option.value),
                     opts?.initialValue,

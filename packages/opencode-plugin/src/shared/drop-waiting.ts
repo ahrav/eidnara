@@ -104,6 +104,10 @@ function messages(count: number): string {
     return `${count} ${count === 1 ? "message" : "messages"}`;
 }
 
+/** What a receipt is no promise of: it names the messages that were in the queue, and shuts no way into it or out of it. */
+const NO_FENCE =
+    "A message that was already on its way to a model is not stopped. The drop changes no setting: what Eidnara takes in from now on, also a message that you typed a moment ago, goes the way it went before.";
+
 /** How far a drop reaches, for the question and for the receipt. */
 function promise({ count, reviewOf }: Waiting): string {
     const [kept, them] =
@@ -256,6 +260,7 @@ export async function dropWaitingMessages(
             `${messages(dropped.count)} of ${ofWhich} dropped.${countsParts(dropped.count)} ${promise(dropped)}`,
             ...later(dropped),
             ...others(dropped),
+            NO_FENCE,
             `${input.harness} still has its sessions: one that you open again sends its history to the model that you then use.`,
         ].join("\n\n"),
     };

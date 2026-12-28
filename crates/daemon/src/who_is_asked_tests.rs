@@ -450,6 +450,13 @@ impl Desk {
         rig.drain().await;
         let mut asked = self.sent(&[Caller::FirstLook, Caller::MemoryReview]);
 
+        // The sorting is asked for where the memories do not fit a session's block, and these are few.
+        {
+            let mut bindings = rig.handler.bindings.lock().unwrap();
+            for route in bindings.by_route.values_mut() {
+                route.binding.config.memory_budget_tokens = 1.0;
+            }
+        }
         self.say("late", "Write the changelog in the past tense.")
             .await;
         asked.extend(self.handed_out().await);

@@ -576,9 +576,8 @@ describe("runSetup", () => {
         const prompts = new MockPrompts({ confirms: [true, false] });
         prompts.summarizer = "model";
 
-        const code = await runSetup({ prompts, env });
-
-        expect(code).toBe(0);
+        const run = (prompts: MockPrompts) => runSetup({ prompts, env });
+        expect(await run(prompts)).toBe(0);
         const written = readFileSync(configPath, "utf-8");
         expect(written).toContain("// top-level note");
         expect(written).toContain("// inside history_summarizer");
@@ -589,6 +588,17 @@ describe("runSetup", () => {
         };
         expect(config.history_summarizer?.model).toBe("anthropic/claude-haiku-4-5");
         expect(config.compaction?.enabled).toBe(false);
+
+        const unlisted = ({ messages }: MockPrompts) =>
+            messages.filter((line) => line.includes(" lists no model "));
+        expect(unlisted(prompts)).toEqual([]);
+        env.getAvailableModels = () => ["openai-codex/gpt-6"];
+        const again = new MockPrompts({ confirms: [true, false] });
+        again.summarizer = "keep";
+        expect(await run(again)).toBe(0);
+        expect(unlisted(again)).toEqual([
+            expect.stringMatching(/^warn:Pi lists no model anthropic\/claude-haiku-4-5\. /),
+        ]);
     });
 
     it.if(canRefuseWrites)(

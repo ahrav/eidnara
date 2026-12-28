@@ -202,8 +202,6 @@ mod sqlite_backend {
     pub struct SqliteStore {
         conn: Mutex<Connection>,
         holder: Mutex<Option<ThreadId>>,
-        #[cfg(any(test, feature = "test-support"))]
-        fenced_write_wait_polls: std::sync::atomic::AtomicUsize,
         epoch: u64,
         /// The connection's only authorizer reads this gate; a callback switches its mode
         /// rather than installing a policy.
@@ -368,8 +366,6 @@ mod sqlite_backend {
             SqliteStore {
                 conn: Mutex::new(claimed.conn),
                 holder: Mutex::new(None),
-                #[cfg(any(test, feature = "test-support"))]
-                fenced_write_wait_polls: Default::default(),
                 epoch,
                 gate: claimed.gate,
                 _lease: lease,
@@ -388,7 +384,7 @@ mod sqlite_backend {
 
         /// Acquires the connection by polling until `deadline` rather than blocking past the caller's budget; a deadline that has already passed is refused before the first attempt.
         fn lock_conn_within(&self, deadline: Instant) -> Result<ConnGuard<'_>, StoreError> {
-            self.lock_conn_until(deadline, &mut || false, || {})
+            self.lock_conn_until(deadline, &mut || false)
         }
 
         /// `stop` ends connection acquisition at the next polling iteration, rather than waiting until `deadline`.
@@ -396,7 +392,6 @@ mod sqlite_backend {
             &self,
             deadline: Instant,
             stop: &mut impl FnMut() -> bool,
-            on_wait: impl Fn(),
         ) -> Result<ConnGuard<'_>, StoreError> {
             self.refuse_reentry()?;
             loop {
@@ -408,7 +403,7 @@ mod sqlite_backend {
                     Err(std::sync::TryLockError::Poisoned(poisoned)) => {
                         return Ok(self.guard(poisoned.into_inner()));
                     }
-                    Err(std::sync::TryLockError::WouldBlock) => on_wait(),
+                    Err(std::sync::TryLockError::WouldBlock) => {}
                 }
                 thread::sleep(CONN_ACQUIRE_POLL);
             }
@@ -492,7 +487,7 @@ mod sqlite_backend {
             mut stop: impl FnMut() -> bool + Send + 'static,
             f: impl FnOnce(&GuardedConn<'_>) -> rusqlite::Result<T>,
         ) -> Result<T, StoreError> {
-            let guard = self.lock_conn_until(deadline, &mut stop, || {})?;
+            let guard = self.lock_conn_until(deadline, &mut stop)?;
             self.read_on(guard, Some(stop), f)
         }
 
@@ -623,63 +618,6 @@ mod sqlite_backend {
             self.fenced_write(&guard, Some(deadline), f)
         }
 
-        /// Failed connection or SQLite BEGIN attempts by cancellable fenced writers, before retrying.
-        #[cfg(any(test, feature = "test-support"))]
-        pub fn fenced_write_wait_polls_for_test(&self) -> usize {
-            self.fenced_write_wait_polls
-                .load(std::sync::atomic::Ordering::SeqCst)
-        }
-
-        fn note_fenced_write_wait(&self) {
-            #[cfg(any(test, feature = "test-support"))]
-            self.fenced_write_wait_polls
-                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-        }
-
-        /// A fenced write whose connection and SQLite write-lock waits also observe `stop`.
-        /// Only admission is stoppable; an admitted transaction runs through commit or rollback.
-        ///
-        /// # Errors
-        ///
-        /// Returns [`StoreError::Deadline`] if admission stops, before applying `f`. Other
-        /// errors are as for [`Self::with_conn_fenced_within`].
-        pub fn with_conn_fenced_until<T>(
-            &self,
-            deadline: Instant,
-            mut stop: impl FnMut() -> bool,
-            f: impl FnOnce(&GuardedConn<'_>) -> rusqlite::Result<T>,
-        ) -> Result<T, StoreError> {
-            // The stock SQLite busy sleep does not poll the signal. Only retry setup and
-            // BEGIN: retrying the write itself would lose track of whether it committed.
-            const BUSY_SLICE: Duration = Duration::from_millis(10);
-            let guard =
-                self.lock_conn_until(deadline, &mut stop, || self.note_fenced_write_wait())?;
-            let busy_until = deadline.min(Instant::now() + BUSY_TIMEOUT);
-            let tx = loop {
-                let now = Instant::now();
-                if stop() || now >= busy_until {
-                    return Err(StoreError::Deadline);
-                }
-                let slice = busy_until.min(now + BUSY_SLICE);
-                let attempt = prepare_fenced_within(&guard, &self.gate, self.epoch, slice)
-                    .and_then(|()| {
-                        if stop() {
-                            return Err(StoreError::Deadline);
-                        }
-                        begin_immediate_within(&guard, slice, || self.note_fenced_write_wait())
-                    });
-                match attempt {
-                    Ok(tx) => break tx,
-                    Err(StoreError::Deadline) => thread::sleep(CONN_ACQUIRE_POLL),
-                    Err(error) => return Err(error),
-                }
-            };
-            if stop() || Instant::now() >= deadline {
-                return Err(StoreError::Deadline);
-            }
-            self.apply_fenced_write(&guard, tx, f)
-        }
-
         /// [`Self::with_conn_fenced`] followed by one synchronous handoff. `f` runs under the
         /// fenced transaction; after it commits, and while this store still holds its
         /// connection, `handoff` runs at most once with a read-only view of the connection and
@@ -747,18 +685,10 @@ mod sqlite_backend {
                 }
                 Some(deadline) => {
                     prepare_fenced_within(conn, &self.gate, self.epoch, deadline)?;
-                    begin_immediate_within(conn, deadline, || {})?
+                    begin_immediate_within(conn, deadline)?
                 }
             };
-            self.apply_fenced_write(conn, tx, f)
-        }
 
-        fn apply_fenced_write<T>(
-            &self,
-            _conn: &Connection,
-            tx: rusqlite::Transaction<'_>,
-            f: impl FnOnce(&GuardedConn<'_>) -> rusqlite::Result<T>,
-        ) -> Result<T, StoreError> {
             claim_fence(&tx, self.epoch)?;
 
             let scope = CallbackScope::install(&tx, &self.gate)?;
@@ -773,7 +703,7 @@ mod sqlite_backend {
             #[cfg(feature = "test-support")]
             AFTER_COMMIT.with(|hook| {
                 if let Some(hook) = hook.borrow_mut().take() {
-                    hook(&MaintenanceConn::new(_conn));
+                    hook(&MaintenanceConn::new(conn));
                 }
             });
             Ok(out)
@@ -813,17 +743,10 @@ mod sqlite_backend {
     fn begin_immediate_within(
         conn: &Connection,
         deadline: Instant,
-        on_busy: impl FnOnce(),
     ) -> Result<rusqlite::Transaction<'_>, StoreError> {
         with_busy_timeout_until(conn, deadline, |conn| {
             rusqlite::Transaction::new_unchecked(conn, rusqlite::TransactionBehavior::Immediate)
-                .map_err(|error| {
-                    let error = deadline_on_lock_wait(error);
-                    if matches!(&error, StoreError::Deadline) {
-                        on_busy();
-                    }
-                    error
-                })
+                .map_err(deadline_on_lock_wait)
         })
     }
 
@@ -6966,64 +6889,6 @@ mod tests {
         release_tx.send(()).expect("release");
         thread.join().expect("holder thread");
         drop(held);
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
-    #[test]
-    fn a_cancelled_fenced_writer_does_not_run_its_callback_behind_sqlite_contention() {
-        use std::sync::atomic::{AtomicBool, Ordering};
-
-        let (root, descriptor) = tmp();
-        let store = open_sqlite(&descriptor, KV_BASELINE).unwrap();
-        // Warm the durability setup so only BEGIN contends once the other writer enters.
-        store.with_conn_fenced(|_| Ok(())).unwrap();
-        let blocker = rusqlite::Connection::open(sqlite_path(&descriptor)).unwrap();
-        blocker.execute_batch("BEGIN IMMEDIATE").unwrap();
-        let stopped = AtomicBool::new(false);
-        let attempts = store.fenced_write_wait_polls_for_test();
-        let (finished, result) = std::sync::mpsc::channel();
-        std::thread::scope(|scope| {
-            scope.spawn(|| {
-                // Without a stop the write ends here with the same error. SQLite's busy timeout allows no later end.
-                let ends = Instant::now() + Duration::from_secs(5);
-                let write = store.with_conn_fenced_until(
-                    ends,
-                    || stopped.load(Ordering::Acquire),
-                    |tx| tx.execute("INSERT INTO kv (k, v) VALUES ('stopped', '1')", []),
-                );
-                let is_ahead_of_its_end = Instant::now() < ends;
-                finished.send((write, is_ahead_of_its_end)).unwrap();
-            });
-            let wait_by = Instant::now() + Duration::from_secs(4);
-            while store.fenced_write_wait_polls_for_test() == attempts && Instant::now() < wait_by {
-                std::thread::sleep(Duration::from_millis(1));
-            }
-            let began_waiting = store.fenced_write_wait_polls_for_test() > attempts;
-            stopped.store(true, Ordering::Release);
-            // The lock is still held. What the write says of its end tells the stop from it, and not the time that this takes.
-            let outcome = result.recv_timeout(Duration::from_secs(10));
-            blocker.execute_batch("ROLLBACK").unwrap();
-            assert!(
-                began_waiting,
-                "SQLite must refuse BEGIN before the test sends stop"
-            );
-            assert!(
-                matches!(outcome, Ok((Err(StoreError::Deadline), true))),
-                "{outcome:?}"
-            );
-        });
-        let rows: i64 = store
-            .with_conn(|tx| tx.query_row("SELECT COUNT(*) FROM kv", [], |row| row.get(0)))
-            .unwrap();
-        assert_eq!(rows, 0);
-        store
-            .with_conn_fenced_until(
-                Instant::now() + Duration::from_secs(5),
-                || false,
-                |tx| tx.execute("INSERT INTO kv (k, v) VALUES ('admitted', '1')", []),
-            )
-            .expect("the same connection can still write");
-        drop(store);
         let _ = std::fs::remove_dir_all(&root);
     }
 
