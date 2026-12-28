@@ -1712,6 +1712,22 @@ describe("eidnara_search through the fused route", () => {
             }
         });
 
+        it.each([3, 4, 5])("tells a caller that cancels at reply %i so", async (endsAt) => {
+            const { transport, run } = revised(1);
+            const controller = new AbortController();
+            const reply = transport.call.bind(transport);
+            transport.call = async (args) => {
+                const answer = await reply(args);
+                if (transport.calls.length === endsAt) controller.abort();
+                return answer;
+            };
+            const cancelled = await run({ query: id(1) }, controller.signal);
+            expect(cancelled.status).toBe("invalid");
+            expect(cancelled.text).toContain("The memory request was cancelled");
+            const asked = ["retrieval.query", "kernel.read", "kernel.chain"];
+            expect(methods(transport)).toEqual([...asked, ...asked].slice(0, endsAt));
+        });
+
         it("tells nothing of a newest version that is hidden, beside one that is served", async () => {
             for (const ranked of [true, false]) {
                 const { kernel, run, transport, lookups } = revised(1, 2);

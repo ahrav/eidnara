@@ -52,9 +52,11 @@ function run(
     action: EidnaraMemoryAction,
     args: EidnaraMemoryArgs,
     toolCallId: string,
+    signal?: AbortSignal,
 ): Promise<string> {
     return executeEidnaraMemory({
         client,
+        ...(signal ? { signal } : {}),
         args: { ...args, action },
         action,
         identity: identityFor(toolCallId),
@@ -640,6 +642,35 @@ describe("executeEidnaraMemory get of an earlier version", () => {
         } finally {
             setSystemTime();
         }
+    });
+
+    test("a lookup on another connection says nothing of a head that the first read served", async () => {
+        const { kernel, transport, client } = harness();
+        kernel.seedDecision(seed("1"));
+        kernel.seedCorrection(id("1"), seed("2"));
+        const connectionIdentity = () => String(transport.calls.length > 0);
+        Object.assign(transport, { connectionIdentity });
+        const reply = await get(client, "1", "2");
+        expect(idsOf(reply)).toEqual([id("2")]);
+        expect(reply.notes).toBeUndefined();
+        expect(reply.missingObjectIds).toEqual([id("1")]);
+    });
+
+    test.each([2, 3])("a caller that cancels at reply %i is told so", async (endsAt) => {
+        const { kernel, transport, client } = harness();
+        kernel.seedDecision(seed("1"));
+        kernel.seedCorrection(id("1"), seed("2"));
+        const controller = new AbortController();
+        const reply = transport.call.bind(transport);
+        transport.call = async (args) => {
+            const answer = await reply(args);
+            if (transport.calls.length === endsAt) controller.abort();
+            return answer;
+        };
+        const args = { objectIds: [id("1")] };
+        const text = await run(client, "get", args, "call-get-cancel", controller.signal);
+        expect(text).toBe("Error: The memory request was cancelled before it completed.");
+        expect(transport.calls).toHaveLength(endsAt);
     });
 
     test("one lookup and one read answer for every id, and what stays unserved is missing", async () => {

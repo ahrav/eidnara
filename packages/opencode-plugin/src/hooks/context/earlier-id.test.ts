@@ -6,6 +6,7 @@ import type { FakeKernelTransport } from "../../shared/kernel-client-testing/fak
 import { answerOf, expectSentinel } from "../../testing/command-answer";
 import {
     answersFor,
+    awayDaemon,
     commitsSent,
     type Doors,
     EARLIER,
@@ -66,13 +67,10 @@ describe("an_earlier_id_at_each_door", () => {
         expect(await answersFor(doorsOf(open()), EARLIER)).toEqual(answers);
     });
 
-    test("OpenCode: a daemon that is away", async () => {
-        const transport = revisedOnce();
-        transport.failWith = new Error("the daemon went");
-        const never = `mem_${"f".repeat(32)}`;
-        const asked = JSON.stringify(await answersFor(doorsOf(transport), EARLIER));
-        const missed = JSON.stringify(await answersFor(doorsOf(transport), never));
-        expect(asked).toBe(missed.replaceAll(never, EARLIER));
+    test("a daemon that is away is asked for no other version", async () => {
+        const transport = awayDaemon();
+        await answersFor(doorsOf(transport), EARLIER);
+        expect(transport.calls.length).toBeGreaterThan(0);
         expect(lookups(transport)).toBe(0);
     });
 

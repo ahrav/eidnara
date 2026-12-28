@@ -657,6 +657,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
                 `get accepts at most ${GET_MAX_CLAIMS} objectIds; ${wanted.length} were given. Split the request.`,
             );
         }
+        const connection = client.connectionIdentity();
         const read = await readMemoryRows(client, signal, wanted);
         if (!read.ok) return renderEidnaraMemoryStateText(read.state, []);
         // An expired anti-memory reads as missing, the same served-row rule list, search, and status apply, so `get` cannot resurface a rejected strategy past its horizon.
@@ -667,13 +668,11 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         );
         const foundIds = new Set(found.map((row) => row.object.object_id));
         const unread = wanted.filter((id) => !returnedIds.has(id));
-        const newest = await readNewestVersions(
-            client,
-            unread,
-            returnedIds,
-            read.knownAsOf,
-            signal,
-        );
+        let newest = await readNewestVersions(client, unread, returnedIds, read.knownAsOf, signal);
+        if (unread.length > 0 && signal?.aborted)
+            return renderEidnaraMemoryStateText({ kind: "cancelled" }, []);
+        if (client.connectionIdentity() !== connection)
+            newest = { heads: [], rows: [], truncated: false };
         read.truncated ||= newest.truncated;
         const served = newest.rows.filter((row) => isServedMemoryDecisionRow(row, Date.now()));
         for (const row of newest.rows) returnedIds.add(row.object.object_id);

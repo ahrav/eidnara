@@ -65,6 +65,20 @@ function headReadFails(): FakeKernelTransport {
     return transport;
 }
 
+/** Each `kernel.chain` call changes `connectionIdentity()` to simulate daemon replacement during lookup. */
+function replacedBehindLookup(): FakeKernelTransport {
+    const transport = revisedOnce();
+    const connectionIdentity = () =>
+        String(transport.methods().filter((method) => method === "kernel.chain").length);
+    return Object.assign(transport, { connectionIdentity });
+}
+
+export function awayDaemon(): FakeKernelTransport {
+    const transport = revisedOnce();
+    transport.failWith = new HostCallError("not_sent", "the daemon went");
+    return transport;
+}
+
 /** The daemon serves the row, and each door leaves it out by its date. */
 const EXPIRED: Head = {
     decision_kind: "REJECTED_APPROACH",
@@ -95,12 +109,25 @@ const MISS_ANSWERS: Answers = {
     get: `{"action":"get","knownAsOf":3,"memories":[],"missingObjectIds":["${EARLIER}"]}`,
 };
 
+const AWAY = "Memory is unavailable because the daemon is not running.";
+const AWAY_ANSWERS: Answers = {
+    list: `Eidnara Memory: Unavailable\n\n${AWAY} (unavailable:daemon_absent)`,
+    mark: `Eidnara Memory: Preview Refused\n\n${AWAY} (unavailable:daemon_absent)`,
+    search: `Error: ${AWAY}`,
+    get: `Error: ${AWAY}`,
+};
+
 export const EARLIER_ID_ROWS: [string, () => FakeKernelTransport, Answers][] = [
     ["a served head", revisedOnce, NEWEST_ANSWERS],
     [
         "a served head whose id has another form",
         () => revisedOnce({ object_id: ACCEPTED }),
-        JSON.parse(JSON.stringify(NEWEST_ANSWERS).replaceAll(NEWEST, ACCEPTED)),
+        Object.fromEntries(
+            Object.entries(NEWEST_ANSWERS).map(([door, text]) => [
+                door,
+                text.replaceAll(NEWEST, ACCEPTED),
+            ]),
+        ) as Answers,
     ],
     ["a rejected head", () => revisedOnce({ disposition: "rejected" }), MISS_ANSWERS],
     [
@@ -112,6 +139,8 @@ export const EARLIER_ID_ROWS: [string, () => FakeKernelTransport, Answers][] = [
     ["a head of another project", () => revisedOnce({ projectRoot: "/repo/b" }), MISS_ANSWERS],
     ["a head that has expired", () => revisedOnce(EXPIRED), MISS_ANSWERS],
     ["a head whose read fails", headReadFails, MISS_ANSWERS],
+    ["a daemon replaced behind the lookup", replacedBehindLookup, MISS_ANSWERS],
+    ["a daemon that is away", awayDaemon, AWAY_ANSWERS],
     [
         "a chain that is unresolved",
         () =>

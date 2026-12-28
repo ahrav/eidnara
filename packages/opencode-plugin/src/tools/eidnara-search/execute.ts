@@ -480,9 +480,10 @@ async function withNewestVersions(
     const unfound = ids.filter((id) => !found.has(id));
     const deadlineMs = pass.routeDeadline.remainingMs();
     const signal = pass.toolContext.abort;
+    const connection = client.connectionIdentity();
     let asked = [...(await newestVersions(client, unfound, { signal, deadlineMs }))];
     let best = answer;
-    while (asked.length > 0) {
+    while (asked.length > 0 && client.connectionIdentity() === connection) {
         const heads = new Map(asked);
         const newestIds = [...new Set(ids.map((id) => heads.get(id) ?? id))];
         const query = newestIds.map((id) => `id:${JSON.stringify(id)}`).join(" ");
@@ -511,6 +512,8 @@ async function withNewestVersions(
         if (kept.length === asked.length) break;
         asked = kept;
     }
+    if (unfound.length > 0 && signal?.aborted)
+        return { status: "invalid", text: `Error: ${renderToolStateText({ kind: "cancelled" })}` };
     return best;
 }
 
