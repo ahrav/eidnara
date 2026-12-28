@@ -419,6 +419,79 @@ fn traversal_and_symlink_sources_are_rejected() {
     );
 }
 
+/// The manifest names each package of Pi under Pi, where `npm install -g` lays it. Pi's own installer lays it beside Pi.
+/// Its files are copied from there to the place under Pi in the copy. The one under Pi counts where there is one, a link
+/// is refused in either place, and so are other bytes.
+#[test]
+fn a_package_that_lies_beside_its_parent_is_copied_from_there() {
+    let (temp, source, mut candidate) = setup();
+    let provider = b"export const provider = 'a'".as_slice();
+    let nested = "node_modules/pi/node_modules/provider/a.js";
+    let nodes = &mut candidate.manifest.nodes;
+    let pinned = nodes
+        .iter_mut()
+        .find(|node| node.path == "node_modules/provider/a.js")
+        .expect("the provider's node");
+    pinned.path = nested.to_owned();
+    pinned.source_path = nested.to_owned();
+    candidate.manifest.extensions[0] = nested.to_owned();
+    let store = HarnessClosureStore::open(&temp.path().join("closures")).expect("store");
+    let refusal = || {
+        let refused = store.materialize(&candidate, &BTreeSet::new());
+        refused.expect_err("refused").detail().to_owned()
+    };
+
+    let beside = source.join("node_modules/provider/a.js");
+    std::fs::remove_file(&beside).expect("in neither place");
+    assert_eq!(refusal(), "source node is missing or insecure");
+    std::fs::write(&beside, b"export const provider = 'z'").expect("another provider");
+    assert_eq!(refusal(), "source node bytes diverge from manifest");
+    std::fs::write(&beside, provider).expect("the provider");
+
+    let under = source.join("node_modules/pi/node_modules");
+    let elsewhere = source.join("elsewhere");
+    std::fs::create_dir_all(elsewhere.join("provider")).expect("elsewhere");
+    std::fs::write(elsewhere.join("provider/a.js"), provider).expect("the provider elsewhere");
+    std::os::unix::fs::symlink(&elsewhere, &under).expect("link");
+    assert_eq!(refusal(), "source node is missing or insecure");
+    std::fs::remove_file(&under).expect("remove the link");
+    std::fs::rename(&elsewhere, &under).expect("a directory under Pi");
+    std::fs::write(source.join(nested), b"export const provider = 'z'").expect("another one");
+    assert_eq!(refusal(), "source node bytes diverge from manifest");
+
+    std::fs::remove_dir_all(&under).expect("nothing under Pi");
+    let right_bytes = source.join("right-bytes");
+    std::fs::rename(&beside, &right_bytes).expect("the provider elsewhere");
+    std::os::unix::fs::symlink(&right_bytes, &beside).expect("a link beside Pi");
+    assert_eq!(refusal(), "source node is missing or insecure");
+    std::fs::rename(&right_bytes, &beside).expect("the provider beside Pi");
+    let closure = store
+        .materialize(&candidate, &BTreeSet::new())
+        .expect("materialize from beside Pi");
+    let files = closure.path().join("files");
+    assert_eq!(
+        std::fs::read(files.join(nested)).expect("the copy"),
+        provider
+    );
+    assert!(!files.join("node_modules/provider/a.js").exists());
+
+    // `my-node_modules` is no `node_modules`, so nothing lies beside a package below it.
+    let mut lookalike = candidate.clone();
+    let nodes = &mut lookalike.manifest.nodes;
+    let pinned = nodes
+        .iter_mut()
+        .find(|node| node.path == nested)
+        .expect("the provider's node");
+    pinned.source_path = "my-node_modules/pi/node_modules/provider/a.js".to_owned();
+    std::fs::create_dir_all(source.join("my-node_modules/provider")).expect("a lookalike");
+    std::fs::write(source.join("my-node_modules/provider/a.js"), provider).expect("its file");
+    let refused = store.materialize(&lookalike, &BTreeSet::new());
+    assert_eq!(
+        refused.expect_err("refused").detail(),
+        "source node is missing or insecure"
+    );
+}
+
 /// A closure of one program is copied from the program's own path, whatever its install calls it, also by a name that
 /// no manifest may hold. The bytes decide, a link is refused, and a closure that takes more files from the root still
 /// wants a directory.

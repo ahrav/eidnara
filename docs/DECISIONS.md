@@ -2191,9 +2191,9 @@ repository.
   for any such start, and never where a start was refused because another one is at work (`lifecycle_busy`, `starting`).
   So a single slow first start shows no notice. The texts go by a copy that lies there, and one that was cut off does
   too, so they do not say that a start is at work.
-- A look at the daemon says that, by `starting`. The writer of a copy holds a lock on its directory, and the look asks
-  that lock. It read `stopped` before, with a start at work in the directories that README lets a user delete once the
-  daemon is stopped.
+- A look at the daemon says that, by `starting`. The writer of a copy holds a lock on the directory of the copies until
+  its files are the current ones, and the look asks that lock. It read `stopped` before, with a start at work in the
+  directories that README lets a user delete once the daemon is stopped.
 - A launcher that hangs keeps the lock for ten minutes in place of one. It ends itself then, also where the harness has
   ended, and the plugin kills one that a signal has stopped.
 - Rejected: to keep the files of a copy that was cut off. The model's weights are most of it in one file, so whole files
