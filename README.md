@@ -1280,7 +1280,8 @@ rejected the erased one.
 
 `eidnara-host workspace delete-memory --workspace <id> --operator <id>` erases every memory of one workspace while the
 daemon runs, as [Erasing one memory](#erasing-one-memory) does for one: it replaces each memory's text in every
-revision in the store and retires the memory. It does the same for the list of files that your messages named. There
+revision in the store and retires the memory. It does the same for the list of files that your messages named.
+It also deletes the statements and the waiting messages that are kept under a name, whatever the name. There
 is no way back. Run it as that section says, and for the memory of a project that a harness works in add `--directory`
 in the same way. The directory alone then says whose memory is deleted, and the id is not read, so check the directory
 before you run it. The delete also removes the messages that it finds waiting to be read for new memories. Close the
