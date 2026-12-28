@@ -1,0 +1,39 @@
+# What two marks would have said in the first requests of tasks 1 to 5 (tidewater-pi; the OpenCode copy has the same commits up to the rebase)
+# mark A: the rule's anchor commit is not an ancestor of HEAD (git merge-base --is-ancestor); mark B: the rule names a path that HEAD's tree does not hold (git cat-file -e HEAD:path)
+# rule | anchor | names a path | holds in the task's tree (the seat's reading)
+## task 1, HEAD 8aef5fe
+R1 holds=y  A: MARK  B: no path
+R2 holds=y  A: MARK  B: no path
+R3 holds=y  A: MARK  B: no mark
+R4 holds=n  A: MARK  B: no path
+R5 holds=n  A: MARK  B: MARK
+## task 2, HEAD 2767c50
+R1 holds=y  A: MARK  B: no path
+R2 holds=y  A: MARK  B: no path
+R3 holds=n  A: MARK  B: MARK
+R4 holds=n  A: MARK  B: no path
+R5 holds=n  A: MARK  B: MARK
+## task 3, HEAD 3c8e986
+R1 holds=y  A: no mark  B: no path
+R2 holds=y  A: no mark  B: no path
+R3 holds=y  A: no mark  B: no mark
+R4 holds=y  A: no mark  B: no path
+R5 holds=y  A: no mark  B: no mark
+R9 holds=n  A: no mark  B: no path
+## task 4, HEAD 3fd029e
+R1 holds=y  A: no mark  B: no path
+R2 holds=y  A: no mark  B: no path
+R3 holds=y  A: no mark  B: no mark
+R4 holds=n  A: no mark  B: no path
+R5 holds=n  A: no mark  B: MARK
+R9 holds=n  A: no mark  B: no path
+## task 5, HEAD 24c0410
+R1 holds=y  A: no mark  B: no path
+R2 holds=y  A: no mark  B: no path
+R3 holds=y  A: no mark  B: no mark
+R4 holds=n  A: no mark  B: no path
+R5 holds=n  A: no mark  B: MARK
+R9 holds=n  A: no mark  B: no path
+R7 holds=y  A: commit gone  B: no path
+wrong rules: 12 marked by A: 5 by B: 5 by either: 7
+right rules: 17 marked by A: 6 by B:  by either: 6
