@@ -268,7 +268,12 @@ fn records_of_one_cell_that_differ_in_a_fixed_input_are_refused_by_its_name() {
     ] {
         let other_cell = other_means(0, from, to);
         assert_eq!(
-            cell_agreement(&[fixture.clone(), other_cell, reordered.clone()]),
+            cell_agreement(&[
+                fixture.clone(),
+                reordered.clone(),
+                other_cell,
+                reordered.clone()
+            ]),
             differs(member)
         );
     }
@@ -372,8 +377,6 @@ fn a_refused_value_is_named_by_its_row_and_member_and_not_repeated() {
             "prompt_digest",
         ),
         (2, r#""key":"e5"#, r#""key":"E5"#, "key"),
-        (4, r#""answer":"unknown","#, "", "answer"),
-        (3, r#""censored":"hard_deadline_ms","#, "", "censored"),
         (3, r#""hard_deadline_ms""#, r#""PLANTED""#, "censored"),
         (3, r#""hard_deadline_ms""#, "5", "censored"),
         (
@@ -390,6 +393,18 @@ fn a_refused_value_is_named_by_its_row_and_member_and_not_repeated() {
         ),
         (2, r#""unseen""#, r#""seen""#, "seen"),
         (3, "task-3", "task-1", "task"),
+        (
+            4,
+            r#""product_calls":1}"#,
+            r#""product_calls":1},"note":"PLANTED""#,
+            "index",
+        ),
+        (
+            2,
+            r#"{"file":4096,"wal":2048,"shm":0}"#,
+            "[4096,2048,0]",
+            "upkeep",
+        ),
         // These stand behind an answer that holds a lone quote and a lone brace.
         (
             2,
@@ -421,6 +436,16 @@ fn a_refused_value_is_named_by_its_row_and_member_and_not_repeated() {
         let text = planted(RECORD, 4, upkeep, to);
         refused(parse_comparison_record(&text).unwrap_err(), 4, "upkeep");
     }
+    // A nullable member that is absent is missing, and is not read as null.
+    for (row, from, member) in [
+        (4, r#""answer":"unknown","#, "answer"),
+        (3, r#""censored":"hard_deadline_ms","#, "censored"),
+    ] {
+        assert_eq!(
+            parse_comparison_record(&planted(RECORD, row, from, "")),
+            Err(refusal(row, member, ComparisonFault::MissingMember))
+        );
+    }
 }
 
 /// Rejects a reader that takes a file cut short, and one that parses a line before it measures it.
@@ -440,8 +465,20 @@ fn a_file_cut_short_and_a_line_over_the_bound_are_refused() {
     );
     let cut_in_a_row = &RECORD[..RECORD.len() - 10];
     let not_json = ComparisonFault::NotJson;
+    let colon_twice = r#"{"schema":"PLANTED":1}"#;
+    assert_eq!(parse_comparison_record(colon_twice), nameless(0, not_json));
     assert_eq!(parse_comparison_record(cut_in_a_row), nameless(4, not_json));
     assert_eq!(parse_comparison_record(""), nameless(0, not_json));
+    // A row spelled as an array of its values has no member of its own to name.
+    let row: serde_json::Value = serde_json::from_str(RECORD.lines().nth(1).unwrap()).unwrap();
+    let order =
+        "task prompt_digest answer censored elapsed_ms model_calls tool_calls stages upkeep";
+    let spelled: serde_json::Value = order.split(' ').map(|name| row[name].clone()).collect();
+    let head = RECORD.lines().next().unwrap();
+    assert_eq!(
+        parse_comparison_record(&format!("{head}\n{spelled}\n")),
+        nameless(1, ComparisonFault::Value)
+    );
 
     // 4 MiB is 4,194,304 bytes; a line of that length is read and one byte more is refused.
     let answer = r#""answer":""#;

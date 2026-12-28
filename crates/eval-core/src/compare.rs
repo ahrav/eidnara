@@ -232,8 +232,8 @@ pub enum StageText {
 
 /// What a means costs to keep, read after a task. `bytes` and `store` are the size at that
 /// moment and `processor_ms` is a running total; `product_calls` counts the task's own, and in a
-/// score those of every row. A record holds one kind, so `none` is the harness alone and never a
-/// reading that failed.
+/// score those of every row. A record holds one kind. A writer states `none` for the harness alone
+/// and never for a reading that failed; no reader holds the kind against the head's means.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum Upkeep {
@@ -295,7 +295,7 @@ pub enum ComparisonFault {
     UnknownMember,
     MissingMember,
     /// The member is not as the form writes it: a value of another type or outside its set, a
-    /// name that stands twice or that no variant has, or a null that is left out.
+    /// name that stands twice or that no variant has, or a null where the form leaves it out.
     Value,
 }
 
@@ -379,16 +379,19 @@ fn parse_row<T: DeserializeOwned + Serialize>(
     if given != written {
         let members = [&given, &written].into_iter().filter_map(Value::as_object);
         let mut names = members.flat_map(|members| members.keys());
-        let differs = names.find(|name| given.get(name) != written.get(name));
-        let member = differs.map(String::as_str);
-        return Err(refused(row, member, ComparisonFault::Value));
+        let differs = names.find(|name| given.is_object() && given.get(name) != written.get(name));
+        let fault = match differs {
+            Some(name) if given.get(name).is_none() => ComparisonFault::MissingMember,
+            _ => ComparisonFault::Value,
+        };
+        return Err(refused(row, differs.map(String::as_str), fault));
     }
     Ok(parsed)
 }
 
 /// The innermost member of the JSON `text` whose value the parser was in, or had just read, when
-/// it stopped with `error`. An error raised after a value was read has the position behind the
-/// bracket that closed its object, so the last bracket closes nothing here.
+/// it stopped with `error`. A data error about a value already read has the position behind the
+/// bracket that closed the value's object, so for one the last bracket closes nothing here.
 fn member_at<'a>(text: &'a str, error: &serde_json::Error) -> Option<&'a str> {
     let lines = text.split_inclusive('\n').take(error.line() - 1);
     let end = lines.map(str::len).sum::<usize>() + error.column();
@@ -410,7 +413,7 @@ fn member_at<'a>(text: &'a str, error: &serde_json::Error) -> Option<&'a str> {
                 }
             }
             (b'{' | b'[', None) => names.push(None),
-            (b'}' | b']', None) if at + 1 < end => {
+            (b'}' | b']', None) if at + 1 < end || !error.is_data() => {
                 names.pop();
             }
             _ => {}
