@@ -364,8 +364,8 @@ struct ExpiredSource {
 /// One native completed text message, scoped by the host's route.
 pub struct CaptureSource<'a> {
     /// The key of a project and its principal, as the host makes it, which the pending bound and the status count by
-    /// across harnesses; it names a queue together with `harness`. What stands behind a `:` is the principal, and the drop of
-    /// what waits in every project keeps to it; the store reads nothing else out of the key.
+    /// across harnesses; it names a queue together with `harness`. What stands behind a `:` is the principal: the drop of
+    /// what waits in every project keeps to it, and a project's delete takes each. The store reads nothing else out of it.
     pub project: &'a str,
     pub harness: &'a str,
     pub session_id: &'a str,
