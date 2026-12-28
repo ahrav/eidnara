@@ -342,7 +342,7 @@ impl Desk {
             std::fs::create_dir(dir.path().join(".eidnara")).unwrap();
         }
 
-        let named = home.to_str().unwrap().to_owned();
+        let named = home.clone().into_os_string();
         let base = move || (Some(named.clone()), None);
         let core = Arc::get_mut(&mut handler.core).expect("the handler is not shared yet");
         core.fixed_config = None;

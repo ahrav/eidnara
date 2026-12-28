@@ -4029,10 +4029,10 @@ impl Handler {
 }
 
 /// The base directories of the user's configuration, as the environment names them now.
-fn config_home() -> (Option<String>, Option<String>) {
+fn config_home() -> (Option<std::ffi::OsString>, Option<std::ffi::OsString>) {
     (
-        std::env::var("XDG_CONFIG_HOME").ok(),
-        std::env::var("HOME").ok(),
+        std::env::var_os("XDG_CONFIG_HOME"),
+        std::env::var_os("HOME"),
     )
 }
 
@@ -4040,7 +4040,11 @@ fn config_home() -> (Option<String>, Option<String>) {
 fn reviewed_projects(
     store: Arc<MemoryStore>,
     bindings: Arc<Mutex<RouteBindings>>,
-    look: impl Fn(&mut ConfigCache, Option<&str>, Option<&str>) -> Arc<DaemonConfig>
+    look: impl Fn(
+        &mut ConfigCache,
+        Option<&std::ffi::OsStr>,
+        Option<&std::ffi::OsStr>,
+    ) -> Arc<DaemonConfig>
     + Send
     + Sync
     + 'static,
@@ -20777,6 +20781,9 @@ mod tests {
     mod compression_fidelity_replay_tests;
     #[path = "compression_fidelity_tests.rs"]
     mod compression_fidelity_tests;
+    #[cfg(target_os = "linux")]
+    #[path = "configuration_home_tests.rs"]
+    mod configuration_home_tests;
     #[path = "fold_authority_handler_tests.rs"]
     mod fold_authority_handler_tests;
     #[path = "memory_auto_delivery_tests.rs"]
