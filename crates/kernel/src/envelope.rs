@@ -649,6 +649,20 @@ impl Envelope<'_> {
         operator_id: &str,
         remediated_at: i64,
     ) -> Result<usize, KernelError> {
+        self.guarded(|envelope| {
+            envelope.remediate_project_inner(project, operator_id, remediated_at)
+        })
+    }
+
+    fn remediate_project_inner(
+        &mut self,
+        project: &ProjectScope,
+        operator_id: &str,
+        remediated_at: i64,
+    ) -> Result<usize, KernelError> {
+        if operator_id.trim().is_empty() || remediated_at < 0 {
+            return Err(KernelError::InvalidInput);
+        }
         let rows = self.project_decisions(project, false)?;
         for row in &rows {
             let target = RemediationTarget::DecisionPayload {

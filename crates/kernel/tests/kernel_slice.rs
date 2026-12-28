@@ -278,6 +278,22 @@ fn a_project_batch_refuses_a_scope_that_names_another_project_too() {
     assert_eq!(inspect_i64(directory.path(), kept), 1);
 }
 
+/// A project with no row left judges the call as one with rows does: a blank operator is refused, and a commit whose
+/// caller drops that error is refused with it.
+#[test]
+fn a_project_batch_with_no_row_judges_its_arguments_and_the_envelope() {
+    let directory = tempfile::tempdir().unwrap();
+    let (store, project) = project_store(directory.path(), &[]);
+    let commit = store.commit(intent("dropped", 'c'), |envelope| {
+        for operator in [" ", "operator-1"] {
+            let refused = envelope.remediate_project(&project, operator, 42);
+            assert_eq!(refused, Err(KernelError::InvalidInput), "{operator:?}");
+        }
+        Ok(String::new())
+    });
+    assert_eq!(commit.unwrap_err(), KernelError::InvalidInput);
+}
+
 #[test]
 fn inserts_slice_rows_atomically_and_replay_is_effect_free() {
     let directory = tempfile::tempdir().unwrap();
