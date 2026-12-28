@@ -740,6 +740,8 @@ impl<D: Daemon> Gateway<D> {
         }
         let (first, opening) = (&binding.route, &mut binding.opening);
         let (daemon, config, met) = (&self.daemon, &self.config, &self.met);
+        // Those of an `end` whose caller has not closed them go ahead of the first open, as a dropped `reach`'s do.
+        route::close_all_beside(daemon, met, &mut self.ended).await;
         route::open_all_beside(daemon, config, met, first, &entries, opening).await?;
         let aliases = request.sources.iter().map(|entry| entry.source.clone());
         binding.reached = Some(aliases.zip(binding.opening.drain(..)).collect());

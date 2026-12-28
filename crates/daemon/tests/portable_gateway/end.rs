@@ -511,7 +511,8 @@ async fn bind_s_own_route_is_closed_behind_those_of_an_earlier_end() {
     assert_eq!(double.store().closed, roots(&["w-b", "w-a", "ws-own"]));
 }
 
-/// Of the routes that a dropped `reach` left open, an `end` of a name the binding does not list closes none.
+/// Of the routes that a dropped `reach` left open, an `end` of a name the binding does not list closes none. One of a
+/// listed name takes them, and where its caller does not close them the next `reach` does, ahead of its first open.
 #[tokio::test]
 async fn an_end_of_a_name_the_binding_does_not_list_closes_no_route() {
     let double = Workspaces::default();
@@ -523,4 +524,10 @@ async fn an_end_of_a_name_the_binding_does_not_list_closes_no_route() {
     let ending = [end(&bound.handle, Some("nobodys"))];
     assert_eq!(bound.serve(&ending).await.1, [answered("ended")]);
     assert_eq!(open(&double), roots(&["ws-own", "w-b"]));
+    let answer = bound.gateway.end(&end_request(&bound.handle, Some("a")));
+    assert_eq!(json!(answer), answered("ended"));
+    double.store().at_open = Some((0, AtOpen::Pend));
+    let dropped = tokio::time::timeout(Duration::ZERO, bound.reach(&entries));
+    assert!(dropped.await.is_err());
+    assert_eq!(open(&double), roots(&["ws-own"]));
 }
