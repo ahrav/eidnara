@@ -224,7 +224,9 @@ No build of `main` was read by an evaluator between the two runs, so no check co
 2. The count over the 37 messages, with the labels of both readers, goes into the repository, and a change to capture, approval or the memory block states
    it before and after.
 3. A change that admits more is checked with a store that fills the block, at 4,000 and at 1,350 tokens, for the rows that
-   it pushes out.
+   it pushes out. Which rows those are is a rule of the daemon's: work in progress first, then the last statement of the
+   order (`a_statement_that_comes_into_a_full_block_costs_work_and_then_the_last_statement` in
+   `crates/daemon/src/m0_compose.rs`).
 
 ### First: findings of the outside run of 2026-12-12
 

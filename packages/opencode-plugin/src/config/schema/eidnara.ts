@@ -6,6 +6,7 @@ import { parseConfigJsonc } from "../../shared/jsonc-parser";
 import { PROMPT_SURFACE_MODEL_KEY_PATTERN } from "../../shared/prompt-surface";
 import { isRecord } from "../../shared/record-type-guard";
 import { DISPLAY_UNSAFE } from "../../shared/shell-quote";
+import { modelName } from "../model-name";
 import type { SubstituteFailure } from "../variable";
 import { AgentOverrideConfigSchema } from "./agent-overrides";
 
@@ -28,6 +29,15 @@ const LANGUAGE_CODE_MESSAGE = 'language must be a 2-letter ISO 639-1 code (e.g. 
 // `minLength: 1`, and a `.refine` on `trim().length` publishes nothing, so both let editors
 // accept whitespace-only values the loader rejects.
 const NON_BLANK_PATTERN = /\S/;
+/**
+ * What the daemon's `parse_cache_ttl` reads, but for a number alone below ten seconds: that is milliseconds there, and
+ * whoever writes 5 or 300 has minutes or seconds in mind. A 0 is the same in each unit.
+ */
+const CACHE_TTL_PATTERN = /^\s*(?:\d+[smh]|0+|\d{5,}|[Nn][Ee][Vv][Ee][Rr])\s*$/;
+/** The schema generator matches it by identity, since a file can hold a reference in the place of the time. */
+export const CacheTtlSchema = z.string().regex(CACHE_TTL_PATTERN);
+/** A toast that stands for less is one that nobody reads, and it counts as shown. */
+const MIN_TOAST_DURATION_MS = 500;
 
 // `model_reference` in `crates/daemon/src/config.rs` reads the same user-tier keys.
 // `__fixtures__/memory-reviewer-model-parity.json` contains the parity cases.
@@ -40,10 +50,10 @@ const MemoryReviewerModelSchema = z.string().regex(MEMORY_REVIEWER_MODEL_PATTERN
 
 /** A reading work item names this model, so it meets the bounds the daemon applies to every
  * model a capture work item names: at most 512 UTF-8 bytes and no control character, read
- * without the whitespace around it. */
+ * without the whitespace around it and around its provider. */
 export const StatementReadingModelSchema = MemoryReviewerModelSchema.refine(
     (value) => {
-        const model = value.trim();
+        const model = modelName(value);
         return Buffer.byteLength(model, "utf8") <= 512 && !/\p{Cc}/u.test(model);
     },
     { message: "Use a provider/model reference of at most 512 bytes without control characters." },
@@ -145,9 +155,11 @@ export type PromptSurfaceConfig = z.infer<typeof PromptSurfaceConfigSchema>;
 
 export const ContextResearcherConfigSchema = AgentOverrideConfigSchema.extend({
     timeout_ms: z
-        .number()
+        .union([z.literal(0), z.number().min(1_000)])
         .default(30000)
-        .describe("Timeout for context_researcher calls in milliseconds"),
+        .describe(
+            "Timeout for context_researcher calls in milliseconds (0 for no limit, or 1000 and more, default: 30000)",
+        ),
     system_prompt: z.string().optional().describe("Custom system prompt for context_researcher"),
     thinking_level: PiThinkingLevelSchema.describe(
         "Pi only: explicit thinking level passed as --thinking <level> to Pi context_researcher subagent invocations. A reasoning model can need one (e.g. github-copilot/gpt-5.4), because Pi's default thinking-level resolution can pick a value the provider rejects. Valid: off | minimal | low | medium | high | xhigh | max",
@@ -457,12 +469,12 @@ export const EidnaraConfigSchema = z
         ),
         cache_ttl: z
             .union([
-                z.string(),
-                z.strictObject({ default: z.string().default("5m") }).catchall(z.string()),
+                CacheTtlSchema,
+                z.strictObject({ default: CacheTtlSchema.default("5m") }).catchall(CacheTtlSchema),
             ])
             .default("5m")
             .describe(
-                'Cache TTL: string (e.g. "5m", "1h", "30s") or per-model object ({ default: "5m", "model-id": "10m" }). Only user configuration can set either shape; project values are ignored with a warning. Set to "never" for lanes kept warm by an external keepwarm proxy; this disables the idle-TTL heuristic so the plugin never initiates a rebuild based on elapsed time.',
+                'Cache TTL: string (a whole number with s, m or h, e.g. "5m", "1h", "30s"; a number alone is milliseconds, from 10000 on; with 0 the cache counts as expired as soon as any time has passed) or per-model object ({ default: "5m", "model-id": "10m" }). {env:NAME} or {file:path} can stand for a time, which is checked when Eidnara loads the file. Only user configuration can set either shape; project values are ignored with a warning. Set to "never" for lanes kept warm by an external keepwarm proxy; this disables the idle-TTL heuristic so the plugin never initiates a rebuild based on elapsed time.',
             ),
         prompt_surface: PromptSurfaceConfigSchema.default({ default: "full" }).describe(
             "Prompt-surface presets: default is full; models use bare model IDs, provider/model, or provider/* routing keys. Guidance and tool-description overrides are user-level only. On OpenCode and Pi, per-model routing applies to the guidance block only: tool descriptions are registered once per process, so they follow the default preset (a v1 plugin-surface limitation; per-model tool descriptions are planned for the OpenCode v2 plugin API once the SDK stabilizes).",
@@ -485,12 +497,10 @@ export const EidnaraConfigSchema = z
                 "User-only Fusiform window-overlay settings. The path defaults to <dataDir>/fusiform/window-overlay.json.",
             ),
         toast_duration_ms: z
-            .number()
-            .min(0)
-            .max(60_000)
+            .union([z.literal(0), z.number().min(MIN_TOAST_DURATION_MS).max(60_000)])
             .default(5_000)
             .describe(
-                "TUI toast lifetime in milliseconds for Eidnara notifications. Set to 0 to disable the toasts that use this lifetime; a notification that carries its own duration and the startup configuration diagnostic still appear (min: 0, max: 60000, default: 5000)",
+                "TUI toast lifetime in milliseconds for Eidnara notifications. Set to 0 to disable the toasts that use this lifetime; a notification that carries its own duration and the startup configuration diagnostic still appear (0, or 500 to 60000, default: 5000)",
             ),
         execute_threshold_percentage: z
             .union([
@@ -867,7 +877,7 @@ export const EidnaraConfigSchema = z
                                 "User-only: before a user message that reaches capture whole is extracted, send its redacted text to the reading model in a request of its own that asks one question: which words of the message hold beyond the task at hand (default: false). A statement the reading names is stored word for word and delivered in the <project-memory> block as the user's statement when its speaker is the user and its words stand in text the user wrote, outside code fences and tag blocks; that covers a list item, a line of a long structured message, and a clause inside a request, which the sentence rule of memory.auto_capture leaves on explicit search. Adds up to one model request per such message, and none for a message whose reading prompt passes the prompt ceiling or that finds no slot among the held readings; a request that is cancelled, whose provider is unavailable, or whose lease lapses is issued once more, and a message still queued without a frozen plan when the daemon restarts is read again. Needs memory.auto_capture. Project values are ignored with a warning.",
                             ),
                         model: StatementReadingModelSchema.optional().describe(
-                            "User-only: the provider/model a statement reading and a change reading name, as a literal of at most 512 bytes without control characters; {env:} and {file:} references are not supported. Absent, the model that an extraction issued in place of the reading would name.",
+                            "User-only: the provider/model a statement reading and a change reading name, as a literal; {env:} and {file:} references are not supported. White space around it and beside its first slash is no part of the name, which has at most 512 bytes and no control characters. Absent, the model that an extraction issued in place of the reading would name.",
                         ),
                         changes: z
                             .boolean()

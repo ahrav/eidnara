@@ -273,6 +273,8 @@ const StatRow = props => {
     _$setProp(_el$1, "width", "100%");
     _$setProp(_el$1, "flexDirection", "row");
     _$setProp(_el$1, "justifyContent", "space-between");
+    _$setProp(_el$1, "gap", 1);
+    _$setProp(_el$10, "flexShrink", 0);
     _$insert(_el$10, () => props.label);
     _$insertNode(_el$11, _el$12);
     _$insert(_el$12, () => props.value);
@@ -600,7 +602,9 @@ const SidebarContent = props => {
             _$setProp(_el$51, "width", "100%");
             _$setProp(_el$51, "flexDirection", "row");
             _$setProp(_el$51, "justifyContent", "space-between");
+            _$setProp(_el$51, "gap", 1);
             _$insertNode(_el$52, _$createTextNode(`Memories`));
+            _$setProp(_el$52, "flexShrink", 0);
             _$insert(_el$54, () => values().memories);
             _$effect(_p$ => {
               var _v$11 = props.theme.textMuted,

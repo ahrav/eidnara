@@ -21,7 +21,7 @@ today.
   [operation]` with the same `intent` object (`:429-438`, `:444`, `:527`).
 - Intent: `actor: input.actor`; `operationId: input.operationId`, which
   the callers derive with `memoryMarkOperationId(sessionId, args)` (PR A
-  moved the derivation to the callers, in the current tree `command-handler.ts:550`,
+  moved the derivation to the callers, in the current tree `command-handler.ts:554`,
   `pi-plugin/src/commands/eidnara-memory-mark.ts:194`); `cause =
   commandLine(args)`, which appends the evidence flags
   (`packages/opencode-plugin/src/shared/memory-mark-command.ts#commandLine`);
@@ -48,10 +48,10 @@ today.
 - Actors in the current tree: `user:opencode` (`packages/opencode-plugin/src/hooks/context/command-handler.ts#MEMORY_MARK_ACTOR`),
   `user:pi` (`packages/pi-plugin/src/commands/eidnara-memory-mark.ts#PI_MEMORY_MARK_ACTOR`).
 - Client: `targetIds` collects tokens for `supersede_decision` and
-  `retire_decision` only (`client.ts:744-751`), so a disposition commit
+  `retire_decision` only (`client.ts:763-770`), so a disposition commit
   sends no tokens; `previewDispositions` sends `commitBody(.., true)`,
-  which adds `preview: true` (`:696-741`, `:879`, `:909`).
-- Tests: `memory-mark-command.test.ts:487-1502`, including the mismatched-
+  which adds `preview: true` (`:715-760`, `:898`, `:928`).
+- Tests: the suite at `memory-mark-command.test.ts:487`, with the mismatched-
   verdict matrix at `:1430`; PR A adds `:329` (both bodies carry the same
   operation with its evidence and `source_kind: "user"`), `:356`, and
   `:469`.
