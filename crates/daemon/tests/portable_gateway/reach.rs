@@ -17,8 +17,10 @@ use portable_gateway::{
 };
 use serde_json::{Value, json};
 
-use super::config_faults::{Beside, UNMAPPED, state_of};
-use super::memory_off::{KEPT, OFF, ON, checkout, end, project_tier, switch_memory, user_tier};
+use super::config_faults::{Beside, state_of};
+use super::memory_off::{
+    KEPT, OFF, ON, UNMAPPED, checkout, end, project_tier, switch_memory, user_tier,
+};
 use super::scripted::{
     Fixture, find_request, json_lines, memory, page, read_request, resolved_entry,
 };
@@ -1455,7 +1457,7 @@ async fn an_alias_keeps_the_memory_switch_that_its_reach_read() {
 
 /// What a new binding that reaches the project of `beside` as `team` and the unmapped workspace as `other` answers to a
 /// Find over both and to a Read of each one's memory.
-async fn answers_over_aliases(daemon: &Daemon, beside: &Beside) -> [Value; 3] {
+async fn answers_over_aliases(daemon: &Daemon, beside: &Beside) -> Vec<Value> {
     let mut gateway = daemon.gateway().with_clock(start);
     let handle = handle_of(&gateway.bind(&bind_of("ws-own", &["team", "other"])).await);
     let mut reach = reach_of(&handle, &[("team", "ws-team"), ("other", "ws-alpha")]);
@@ -1465,17 +1467,16 @@ async fn answers_over_aliases(daemon: &Daemon, beside: &Beside) -> [Value; 3] {
     assert_eq!(answer["outcome"], "reached", "{answer}");
     let mut find = find_over(&handle, &["team", "other"], "plugin", 4);
     find.deadline_ms = 5000;
-    let found = without_id(decoded(&super::find(&gateway, &find).await), "f-1");
-    let mut reads = Vec::new();
+    let found = decoded(&super::find(&gateway, &find).await);
+    let mut answers = vec![without_id(found, "f-1")];
     for (source, key) in [("team", KEPT), ("other", UNMAPPED)] {
         let mut read = read_request(&handle, key, 1, 5000);
         read.source = source.to_owned();
         let answer = serde_json::to_value(gateway.read(&read, start()).await).unwrap();
-        reads.push(answer["outcome"].clone());
+        answers.push(answer["outcome"].clone());
     }
     end(daemon, gateway).await;
-    let [team, other] = reads.try_into().unwrap();
-    [found, team, other]
+    answers
 }
 
 /// A `reach` succeeds where the path of the user's configuration directory comes to go up from a directory that is not

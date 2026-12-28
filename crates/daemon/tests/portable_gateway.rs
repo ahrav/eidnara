@@ -150,7 +150,6 @@ impl Daemon {
 
     async fn start_with(state: tempfile::TempDir, user_file: Option<&str>) -> Self {
         let scratch = tempfile::tempdir().expect("scratch directory");
-        std::fs::create_dir(scratch.path().join("home")).expect("home directory");
         std::fs::create_dir(scratch.path().join("config-home")).expect("user tier");
         if let Some(content) = user_file {
             let tier = scratch.path().join("config-home/eidnara");
@@ -165,7 +164,6 @@ impl Daemon {
     /// stands there.
     async fn start_under(state: tempfile::TempDir, config_home: &Path) -> Self {
         let scratch = tempfile::tempdir().expect("scratch directory");
-        std::fs::create_dir(scratch.path().join("home")).expect("home directory");
         Self::start_in(state, scratch, config_home).await
     }
 
@@ -174,6 +172,7 @@ impl Daemon {
         scratch: tempfile::TempDir,
         config_home: &Path,
     ) -> Self {
+        std::fs::create_dir(scratch.path().join("home")).expect("home directory");
         let (fixture, client) = open_stores(state.path(), config_home).await;
         Self {
             fixture,
