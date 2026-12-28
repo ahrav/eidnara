@@ -121,7 +121,9 @@ async fn behind_an_end_of_an_alias_the_gateway_answers_as_one_that_never_reached
     assert_eq!(calls[5..], expected, "{calls:?}");
     assert_eq!(open(&double), roots(&["ws-own", "w-b"]));
     assert_eq!(log[1]["outcome"], "ended");
-    assert!(!json!(log).to_string().contains("alias"), "{log:?}");
+    for held in ["alias", "nobodys", handle.as_str()] {
+        assert!(!json!(log).to_string().contains(held), "{log:?}");
+    }
 }
 
 /// What stood when a line went out: the routes that were open, for each write of an answer's line.
@@ -296,8 +298,12 @@ async fn an_end_that_the_binding_does_not_allow_ends_nothing() {
             end(&handle, Some("a")),
             read(&handle, "memory", "k"),
         ];
-        let (_, answers, _) = bound.serve(&requests).await;
+        let (_, answers, log) = bound.serve(&requests).await;
         assert_eq!(answers[..2], [answered("denied"), answered("denied")]);
+        for line in &log[..2] {
+            assert_eq!(line["outcome"], "denied");
+            assert!(!line.to_string().contains(&handle), "{line}");
+        }
         assert_eq!(
             answers[2]["outcome"], "missing",
             "version 1: {is_version_1}"
