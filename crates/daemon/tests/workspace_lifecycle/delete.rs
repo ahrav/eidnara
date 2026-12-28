@@ -1164,7 +1164,8 @@ fn a_wrong_argument_of_the_delete_is_a_usage_error() {
 }
 
 /// Each kind of end without a line on standard output has its one line on standard error and the status 1, and no
-/// stream holds a value of the arguments. The run sends one request, the one that the ticket states.
+/// stream holds a value of the arguments. The run sends one request, the one that the ticket states but for its
+/// `deadline_ms`, which the ruling on it set to 25,000 so that the answer comes within the client's 30 seconds.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn each_end_of_a_delete_without_a_line_says_whether_anything_was_written() {
     let state = tempfile::tempdir().expect("a state root");
