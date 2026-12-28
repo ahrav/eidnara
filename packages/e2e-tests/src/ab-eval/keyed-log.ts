@@ -2,7 +2,7 @@
  * The plain log of a keyed arm: one row for each turn the arm lived, oldest first. A lookup gives the row of one id,
  * and a search the rows that hold every word it asks for. It ranks nothing, retires nothing and stems nothing.
  */
-import { accessSync, appendFileSync } from "node:fs";
+import { accessSync, appendFileSync, closeSync, constants, openSync, readFileSync } from "node:fs";
 import type { ToolExchange } from "./gateway";
 import { readJsonl } from "./results";
 import { standalone } from "./world";
@@ -37,10 +37,25 @@ function cut(text: string): string {
     return new TextDecoder("utf-8", { ignoreBOM: true }).decode(head, { stream: true });
 }
 
-/** Appends `line` to a file that stands: a lost one fails the write in place of starting anew. */
+/** Runs `use` on a descriptor of a file that stands and is no symbolic link; `flags` say what for. */
+function opened<T>(path: string, flags: number, use: (file: number) => T): T {
+    const file = openSync(path, flags | constants.O_NOFOLLOW);
+    try {
+        return use(file);
+    } finally {
+        closeSync(file);
+    }
+}
+
+/** The bytes of a file, where no symbolic link stands in its place. */
+export function readUnlinked(path: string): Buffer {
+    return opened(path, constants.O_RDONLY, (file) => readFileSync(file));
+}
+
+/** Appends `line` to a file that stands: a lost one fails the write in place of starting anew, and so does a link. */
 export function appendLine(path: string, line: unknown): void {
-    accessSync(path);
-    appendFileSync(path, `${JSON.stringify(line)}\n`);
+    const flags = constants.O_WRONLY | constants.O_APPEND;
+    opened(path, flags, (file) => appendFileSync(file, `${JSON.stringify(line)}\n`));
 }
 
 /** Appends `row` with each tool output cut at `OUTPUT_BYTES`. */

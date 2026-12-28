@@ -6,6 +6,8 @@ import {
     mkdirSync,
     mkdtempSync,
     readFileSync,
+    readlinkSync,
+    renameSync,
     rmSync,
     statSync,
     symlinkSync,
@@ -15,7 +17,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { probeCapabilities } from "@eidnara/shm-native";
 import { Arm, armSpec, type PromptResult } from "../src/ab-eval/arms";
-import { search } from "../src/ab-eval/keyed-log";
+import { appendRow, search } from "../src/ab-eval/keyed-log";
 import { readJsonl } from "../src/ab-eval/results";
 import { sandboxAvailable } from "../src/ab-eval/sandbox";
 import type { Turn, World } from "../src/ab-eval/world";
@@ -63,8 +65,12 @@ class PlantedArm extends Arm {
     offers = ["bash", "mcp__keyed__lookup", "mcp__keyed__search"];
     /** What the results hold of the call log as each session closes. */
     readonly copies: (string | null)[] = [];
+    /** What the harness does in its arm's root while a prompt runs, and as a session closes. */
+    atPrompt = () => {};
+    atClose = () => {};
     async openSession(): Promise<void> {}
     async prompt(user: string): Promise<PromptResult> {
+        this.atPrompt();
         if (user === "refused") return { answer: "", ms: 1, error: "the harness took no prompt" };
         if (user === "broken") throw new Error("the harness broke");
         if (user === "lost") rmSync(join(this.keyedDir, "turns.jsonl"));
@@ -99,6 +105,7 @@ class PlantedArm extends Arm {
         return { answer: `answer to ${user}`, ms: 1, ...late };
     }
     async closeSession(): Promise<void> {
+        this.atClose();
         const copy = join(this.ctx.resultsDir, "keyed-calls.jsonl");
         this.copies.push(existsSync(copy) ? readFileSync(copy, "utf8") : null);
         // The first session calls no tool, and each later one calls one.
@@ -254,6 +261,73 @@ describe("the driver of an arm", () => {
         } finally {
             await arm.stop();
             rmSync(root, { recursive: true, force: true });
+        }
+    });
+
+    it.each([
+        ["its log", "turns.jsonl", "atPrompt"],
+        ["the directory of its log", "", "atPrompt"],
+        ["its call log", "calls.jsonl", "atClose"],
+        ["the directory of its call log", "", "atClose"],
+        // Behind the copy of the call log the driver reads the log's size.
+        ["its log as a session closes", "turns.jsonl", "atClose"],
+    ] as const)("ends a keyed arm whose harness put a link in the place of %s, and leaves the link's target as it was", async (_place, file, when) => {
+        const { root, outDir, world, arm } = planted("pi-keyed", ["alpha", "beta"]);
+        // Files outside the arm's root, which a harness in its sandbox cannot write or read by itself.
+        const outside = mkdtempSync(join(tmpdir(), "ab-eval-outside-"));
+        const kept = ["turns.jsonl", "calls.jsonl"].map((name) => join(outside, name));
+        for (const path of kept) writeFileSync(path, "kept outside the arm\n");
+        const place = join(root, "keyed", file);
+        arm[when] = () => {
+            rmSync(place, { recursive: true });
+            symlinkSync(join(outside, file), place);
+        };
+        try {
+            // The driver's write, or its copy, names the place it refused.
+            await expect(runArm(arm, world, opts, outDir)).rejects.toThrow(place);
+            // The link stood when the driver came to it.
+            expect(readlinkSync(place)).toBe(join(outside, file));
+            expect(kept.map((path) => readFileSync(path, "utf8"))).toEqual([
+                "kept outside the arm\n",
+                "kept outside the arm\n",
+            ]);
+            // The results hold nothing of a file outside: no copy, or the copy of the arm's own empty call log.
+            const copy = join(outDir, "keyed-calls.jsonl");
+            expect(existsSync(copy) ? readFileSync(copy, "utf8") : "").toBe("");
+            expect(existsSync(join(outDir, "sessions.jsonl"))).toBe(false);
+        } finally {
+            // The gateways alone: a second close would have the test's own harness write through its link.
+            await arm.main.stop();
+            await arm.closure.stop();
+            rmSync(root, { recursive: true, force: true });
+            rmSync(outside, { recursive: true, force: true });
+        }
+    });
+
+    it("writes in the directory it opened, also where a link takes that directory's place behind the open", async () => {
+        const { root, arm } = planted("pi-keyed", []);
+        const outside = mkdtempSync(join(tmpdir(), "ab-eval-outside-"));
+        writeFileSync(join(outside, "turns.jsonl"), "kept outside the arm\n");
+        const row = { id: "0:0", session: 0, turn: 0, user: "alpha", tools: [], answer: "Noted." };
+        type Opened = { keyedFile: (name: string, use: (path: string) => void) => void };
+        try {
+            await arm.start();
+            // The harness moves the directory and puts a link to one outside in its place, between the driver's
+            // open of the directory and its open of the file.
+            (arm as unknown as Opened).keyedFile("turns.jsonl", (path) => {
+                renameSync(join(root, "keyed"), join(root, "moved"));
+                symlinkSync(outside, join(root, "keyed"));
+                appendRow(path, row);
+            });
+            expect(readFileSync(join(outside, "turns.jsonl"), "utf8")).toBe(
+                "kept outside the arm\n",
+            );
+            expect(readJsonl<unknown>(join(root, "moved/turns.jsonl"))).toEqual([row]);
+        } finally {
+            await arm.main.stop();
+            await arm.closure.stop();
+            rmSync(root, { recursive: true, force: true });
+            rmSync(outside, { recursive: true, force: true });
         }
     });
 

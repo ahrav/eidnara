@@ -1,8 +1,10 @@
 import { spawn } from "node:child_process";
 import {
-    copyFileSync,
+    closeSync,
+    constants,
     existsSync,
     mkdirSync,
+    openSync,
     readdirSync,
     readFileSync,
     readlinkSync,
@@ -27,7 +29,7 @@ import { HermeticHostStack, processStartTimeMs } from "../rust-runner/hermetic-h
 import { isSensitiveEnvKey } from "../secret-env-keys";
 import { StillRunningError, settleWithin } from "./deadline";
 import { BedrockGateway, type CallRecord, type TurnScope, type Upstream } from "./gateway";
-import { appendRow, CALLS_FILE, type KeyedRow, TURNS_FILE } from "./keyed-log";
+import { appendRow, CALLS_FILE, type KeyedRow, readUnlinked, TURNS_FILE } from "./keyed-log";
 import { running, stopOwnedTree } from "./procs";
 import { PRICE } from "./results";
 import {
@@ -232,6 +234,23 @@ export abstract class Arm {
     }
 
     /**
+     * Runs `use` on the path of one of a keyed arm's two files, named through a descriptor of the directory
+     * itself. The harness can write in its arm's root and the driver runs outside the sandbox, so a symbolic
+     * link in the directory's place, or in the file's, ends the arm with the place's name: the driver's write
+     * or read would else go where the link says.
+     */
+    private keyedFile<T>(name: string, use: (path: string) => T): T {
+        const dir = openSync(this.keyedDir, constants.O_DIRECTORY | constants.O_NOFOLLOW);
+        try {
+            return use(`/proc/self/fd/${dir}/${name}`);
+        } catch (error) {
+            throw new Error(`${join(this.keyedDir, name)}: ${error}`);
+        } finally {
+            closeSync(dir);
+        }
+    }
+
+    /**
      * Appends the turn that `prompt` last ran to the log of a keyed arm; no other arm has one, and a
      * turn whose prompt reached no request was not lived. What the keyed tools returned stays out: it
      * copies rows of the log, and a search would find the copy ahead of the turn.
@@ -240,14 +259,14 @@ export abstract class Arm {
         const lived = this.main.mainTurn(turn.id);
         if (this.spec.memory !== "keyed" || lived === undefined) return;
         const tools = lived.exchanges.filter(({ name }) => !this.keyedTools().includes(name));
-        appendRow(join(this.keyedDir, TURNS_FILE), { ...turn, tools });
+        this.keyedFile(TURNS_FILE, (path) => appendRow(path, { ...turn, tools }));
     }
 
     /** Copies a keyed arm's call log to its results, whose own `calls.jsonl` holds the model calls. */
     saveCallLog(): void {
         if (this.spec.memory !== "keyed") return;
         const saved = join(this.ctx.resultsDir, "keyed-calls.jsonl");
-        copyFileSync(join(this.keyedDir, CALLS_FILE), saved);
+        writeFileSync(saved, this.keyedFile(CALLS_FILE, readUnlinked));
     }
 
     get connectionFile(): string {
@@ -322,10 +341,11 @@ export abstract class Arm {
     diskBytes(): { harness: number; eidnara: number; closures: number; keyedLog: number } {
         return {
             harness: this.harnessDataDirs().reduce((sum, dir) => sum + treeBytes(dir), 0),
-            // An arm without a daemon or without a keyed log has none of these files, which count 0.
+            // An arm without a daemon has none of these files, which count 0.
             eidnara: treeBytes(join(this.hostDataDir, "eidnara")),
             closures: treeBytes(join(this.hostDataDir, "harness-closures")),
-            keyedLog: Bun.file(join(this.keyedDir, TURNS_FILE)).size,
+            keyedLog:
+                this.spec.memory === "keyed" ? this.keyedFile(TURNS_FILE, readUnlinked).length : 0,
         };
     }
 
