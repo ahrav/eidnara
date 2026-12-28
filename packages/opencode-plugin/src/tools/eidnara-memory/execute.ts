@@ -668,13 +668,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         if (!read.ok) return renderEidnaraMemoryStateText(read.state, []);
         // Behind the read, which is sent again by itself where the connection changed under it.
         const connection = client.connectionIdentity();
-        // An expired anti-memory reads as missing, the same served-row rule list, search, and status apply, so `get` cannot resurface a rejected strategy past its horizon.
-        const nowMs = Date.now();
         const returnedIds = new Set(read.rows.map((row) => row.object.object_id));
-        const found = read.rows.filter(
-            (row) => wanted.includes(row.object.object_id) && isServedMemoryDecisionRow(row, nowMs),
-        );
-        const foundIds = new Set(found.map((row) => row.object.object_id));
         const unread = wanted.filter((id) => !returnedIds.has(id));
         let newest = await readNewestVersions(client, unread, returnedIds, read.knownAsOf, signal);
         if (unread.length > 0 && signal?.aborted)
@@ -682,10 +676,14 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         if (client.connectionIdentity() !== connection)
             newest = { heads: [], rows: [], truncated: false };
         read.truncated ||= newest.truncated;
-        const served = newest.rows.filter((row) => isServedMemoryDecisionRow(row, Date.now()));
         for (const row of newest.rows) returnedIds.add(row.object.object_id);
-        for (const row of served) foundIds.add(row.object.object_id);
-        found.push(...served);
+        // An expired anti-memory reads as missing, the same served-row rule list, search, and status apply, so `get` cannot resurface a rejected strategy past its horizon. The rule is applied behind the last read, to the rows of both reads at one instant.
+        const nowMs = Date.now();
+        const found = [
+            ...read.rows.filter((row) => wanted.includes(row.object.object_id)),
+            ...newest.rows,
+        ].filter((row) => isServedMemoryDecisionRow(row, nowMs));
+        const foundIds = new Set(found.map((row) => row.object.object_id));
         const heads = newest.heads.filter(([, head]) => foundIds.has(head));
         const answered = new Set([...foundIds, ...heads.map(([id]) => id)]);
         const notes = heads.map(([id, head]) => earlierVersionText(id, head));

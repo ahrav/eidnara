@@ -644,6 +644,26 @@ describe("executeEidnaraMemory get of an earlier version", () => {
         }
     });
 
+    test("a memory of the first read that expires behind it is missing", async () => {
+        const { kernel, client } = harness();
+        try {
+            setSystemTime(new Date("2026-03-01T12:00:00Z"));
+            const expiresAt = Date.now() + 1_000;
+            kernel.seedDecision({
+                object_id: id("3"),
+                decision_kind: "REJECTED_APPROACH",
+                summary: renderAntiMemoryContent({ ...ANTI_MEMORY, expiresAt }),
+            });
+            expect(idsOf(await get(client, "3", "9"))).toEqual([id("3")]);
+            beforeEachLookup(kernel, () => setSystemTime(expiresAt));
+            const reply = await get(client, "3", "9");
+            expect(reply.memories).toEqual([]);
+            expect(reply.missingObjectIds).toEqual([id("3"), id("9")]);
+        } finally {
+            setSystemTime();
+        }
+    });
+
     test.each([
         [1, [note("1", "2")], []],
         // The lookup went to another daemon than the one that served the head.
