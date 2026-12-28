@@ -12,7 +12,7 @@ mod targets;
 use std::path::Path;
 
 use daemon::kernel_route_fixtures::{commit_verified_memory, route_identity};
-use daemon::kernel_routes::read::MAX_READ_ROWS;
+use daemon::kernel_routes::read::{MAX_READ_ROW_BYTES, MAX_READ_ROWS};
 use host_runtime::{BindOutcome, CompositeComponent as _, RouteHandle};
 use kernel::DecisionAttribution;
 use serde_json::{Value, json};
@@ -80,7 +80,8 @@ impl<'a> Reader<'a> {
         self.call("kernel.read", merged(base, body)).await
     }
 
-    /// The messages that a pass of the session serves, as text, and what the pass says of the memory it read.
+    /// The messages that a pass of the session serves, as text, and its answer less what no two passes share: its
+    /// timings and the name of its output.
     async fn pass(&self) -> (String, Value) {
         let request = json!({
             "kind": "transform", "boundary": null, "base_revision": "principal-base",
@@ -89,10 +90,13 @@ impl<'a> Reader<'a> {
                 "role": "user", "content": [{"kind": {"type": "text", "text": "live prompt"}}],
                 "meta": {"harness_id": "m1"}}}],
         });
-        let answer = self.call("transform", request.clone()).await;
+        let mut answer = self.call("transform", request.clone()).await;
         assert_eq!(answer["status"], "ok", "{answer}");
         let text = serde_json::to_string(&applied_messages(&request, &answer)).unwrap();
-        (text, answer["project_memory"].clone())
+        for own in ["timings", "output_revision"] {
+            answer.as_object_mut().unwrap().remove(own).unwrap();
+        }
+        (text, answer)
     }
 }
 
@@ -143,7 +147,8 @@ fn lay_facts(daemon: &KernelDaemon, facts: &[(&str, &str)]) {
 /// Alice's notes: one more than a page of `kernel.read` holds.
 const NOTES: usize = MAX_READ_ROWS + 1;
 
-/// Lays the shared rows of `daemon`'s project down among alice's, which `alice` commits for herself alone.
+/// Lays the shared rows of `daemon`'s project down among alice's, which `alice` commits for herself alone. Her facts
+/// hold more bytes than one page or one pass reads.
 async fn lay_down(daemon: &KernelDaemon, alice: &Reader<'_>) {
     let shared = Reader::open(daemon, 20, daemon.project(), "writer", None).await;
     let one = insert(row("shared-1", 1, "harbor one"));
@@ -161,6 +166,10 @@ async fn lay_down(daemon: &KernelDaemon, alice: &Reader<'_>) {
     let corrected = alone(row("note-0b", 2, "harbor lantern corrected"));
     let correction = supersede("note-0", corrected);
     alice.committed("correct", vec![correction]).await;
+    let wide = "wide ".repeat(MAX_READ_ROW_BYTES / 16 / 5);
+    let ids: Vec<_> = (2..20).map(|index| format!("note-{index}")).collect();
+    let wide: Vec<_> = ids.iter().map(|id| (&**id, &*wide)).collect();
+    lay_facts(daemon, &wide);
     let facts = [
         ("shared-1", "harbor fact"),
         ("note-1", "harbor lantern fact"),
@@ -207,8 +216,9 @@ fn of_project(daemon: &KernelDaemon, answer: &Value) -> String {
 }
 
 /// RM1. Alice's notes are more than a page holds and match every query better than the shared rows. Bob, `Alice` in
-/// two other spellings and a route that names no principal are answered by each reader byte for byte as on a store that
-/// holds the notes in another project, ahead of alice's asking and behind it. Alice is served them in both sessions.
+/// two other spellings and a route that names no principal are answered by each reader, and by a pass, byte for byte as
+/// on a store that holds the notes in another project, ahead of alice's asking and behind it. Alice is served them in
+/// both sessions.
 #[tokio::test]
 async fn each_reader_answers_others_as_on_a_store_without_the_records() {
     let (with, without) = (KernelDaemon::start().await, KernelDaemon::start().await);
@@ -254,7 +264,10 @@ async fn each_reader_answers_others_as_on_a_store_without_the_records() {
         assert!(mine == later, "her two sessions differ");
         let of = |what: &str| &mine.iter().find(|(name, _)| *name == what).unwrap().1;
         assert_eq!(of("plain page")["truncated"], true);
-        assert_eq!(object_ids(of("automatic page")).len(), 2);
+        let automatic = object_ids(of("automatic page"));
+        assert!(automatic.contains(&"fact-note-1".to_owned()));
+        assert!(automatic.contains(&"fact-shared-1".to_owned()));
+        assert_eq!(of("automatic page")["truncated"], true);
         assert_eq!(
             object_ids(of("page by id")),
             ["note-0b", "note-1", "shared-1"]
@@ -271,9 +284,9 @@ async fn each_reader_answers_others_as_on_a_store_without_the_records() {
     // Delivery: the block that a pass composes.
     let hers = "harbor lantern fact";
     for (here, there) in &others {
-        let ((told, read), (expected, expected_read)) = (here.pass().await, there.pass().await);
-        assert_eq!(told, expected, "{}", here.session);
-        assert_eq!(read["truncated"], expected_read["truncated"]);
+        let ((told, answer), (_, expected)) = (here.pass().await, there.pass().await);
+        let (answer, expected) = (of_project(&with, &answer), of_project(&without, &expected));
+        assert_eq!(answer, expected, "{}", here.session);
         assert!(
             told.contains("harbor fact") && !told.contains(hers),
             "{told}"

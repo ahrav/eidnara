@@ -5,6 +5,7 @@
  */
 
 import { createHash } from "node:crypto";
+import type { MemoryOffSource } from "../../config/project-security";
 import { clip } from "../error-message";
 import { Deadline, isConnectTransient, isHostCallError, type MonotonicClock } from "../host-client";
 import { unconfirmedDaemonOf } from "../host-lifecycle/unconfirmed-daemon";
@@ -28,6 +29,7 @@ import {
     parsePreviewResponse,
     parseQueryResponse,
     parseReadResponse,
+    parseStaleMarks,
     type QueryPayload,
     type ReadPayload,
     type ReadRow,
@@ -168,6 +170,8 @@ export interface CommitArgs extends CallOptions, IntentArgs {
     sourceKind?: SourceKind;
     assertedSourceClass?: string;
     assertedTaintClass?: string;
+    /** `false` leaves the tokens of the receipt out of the token cache. */
+    cacheTokens?: boolean;
 }
 
 export type MutationArgs = Omit<CommitArgs, "operations" | "tokens">;
@@ -245,6 +249,7 @@ export type PreviewResult = KernelResult<PreviewPayload>;
 export interface KernelClientOptions {
     transport: KernelTransport;
     enabled: boolean;
+    memoryOffSources?: readonly MemoryOffSource[];
     sessionId: string;
     projectRoot: string;
     /** `intent.producer` on every write; part of the `(producer, operation_key)` identity. */
@@ -371,6 +376,7 @@ function isSnapshotDiverged(state: MemoryState): boolean {
 export class KernelClient {
     private readonly transport: KernelTransport;
     private readonly enabled: boolean;
+    private readonly memoryOffSources?: readonly MemoryOffSource[];
     private readonly sessionId: string;
     readonly projectRoot: string;
     private readonly producer: string;
@@ -394,6 +400,7 @@ export class KernelClient {
     constructor(options: KernelClientOptions) {
         this.transport = options.transport;
         this.enabled = options.enabled;
+        this.memoryOffSources = options.memoryOffSources;
         this.sessionId = options.sessionId;
         this.projectRoot = options.projectRoot;
         this.producer = options.producer ?? DEFAULT_PRODUCER;
@@ -422,7 +429,7 @@ export class KernelClient {
 
     /** Preconditions every call shares, checked before any transport work. */
     private gate(signal: AbortSignal | undefined): NonAvailableState | null {
-        if (!this.enabled) return nonAvailable(disabled());
+        if (!this.enabled) return nonAvailable(disabled(this.memoryOffSources));
         if (signal?.aborted) return nonAvailable(cancelled());
         if (!this.transport.connectionFileExists()) {
             return nonAvailable(unavailable("daemon_absent"));
@@ -633,6 +640,21 @@ export class KernelClient {
         return this.transport.connectionIdentity?.();
     }
 
+    /** Which of `objectIds`, 1 to 64, the daemon holds as marked stale. A read's row says that it is labeled and not why. The answer is the tip's, also for rows read at an older snapshot: a mark made since is the person's later word, and it counts for each id asked about. */
+    async staleMarks(
+        args: CallOptions & { objectIds: readonly string[] },
+    ): Promise<KernelResult<{ stale: string[] }>> {
+        const deadline = this.deadline(args);
+        if (!(deadline instanceof Deadline)) return { state: deadline };
+        const { result } = await this.call(
+            "kernel.chain",
+            () => this.wireBody("kernel.chain", { ids: args.objectIds }),
+            { signal: args.signal, deadline, reissuable: true },
+            (raw) => parseStaleMarks(raw, args.objectIds),
+        );
+        return result;
+    }
+
     /** One `retrieval.query` ranking within the call's deadline. Each attempt floors the remaining monotonic budget to whole milliseconds for `remaining_ms`, which the daemon decodes as a `u64`. A ranking has no side effects, so an ambiguous transport outcome reissues once. */
     async query(args: QueryArgs): Promise<QueryResult> {
         const deadline = this.deadline(args);
@@ -782,7 +804,8 @@ export class KernelClient {
                 if (!isAvailable(single)) return single.state;
                 // A one-object filter cannot exceed the byte budget, so a truncated empty reply is a daemon contract violation, not proof of retraction.
                 if (single.truncated && single.rows.length === 0) {
-                    return nonAvailable(invalid("internal"));
+                    const error = new Error("one object alone did not fit an answer");
+                    return nonAvailable(this.internal("kernel.read", error));
                 }
             }
         }
@@ -811,7 +834,7 @@ export class KernelClient {
             { signal: args.signal, deadline, reissuable: true, mutating: true },
             parseCommitResponse,
         );
-        if (isAvailable(result)) {
+        if (isAvailable(result) && args.cacheTokens !== false) {
             this.tokens.rememberTokens(
                 this.projectRoot,
                 result.tokens,

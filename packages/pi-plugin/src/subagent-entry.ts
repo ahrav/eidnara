@@ -5,7 +5,8 @@
  * The subagent entry registers only Eidnara tools intended for subagents.
  *
  * `EIDNARA_PI_SUBAGENT=1` makes `./index.ts` return before registering its handlers.
- * Child Pi processes keep extension discovery enabled for provider models and AFT tools.
+ * Child Pi processes keep extension discovery enabled for provider models and AFT tools, but for one with a configured
+ * allowlist and for the isolated retry, which run with `--no-extensions` and state no provider's address.
  * `EIDNARA_PI_SUBAGENT=1` prevents recursion by making the full entry return before registration.
  * The subagent entry is unguarded because child Pi processes must load its scoped tools.
  *
@@ -34,7 +35,7 @@ import {
 import { setHarness } from "@eidnara/opencode/shared/harness";
 import { log } from "@eidnara/opencode/shared/logger";
 import { piAddresses, watchAddresses } from "@eidnara/opencode/shared/provider-address";
-import { calledModels } from "./called-models";
+import { calledModels, listedForSession } from "./called-models";
 import { loadPiConfig } from "./config";
 import { createPiKernelClientResolver } from "./kernel-client-pi";
 import { subagentNetworkEnvironment } from "./network-environment";
@@ -57,6 +58,7 @@ export default function eidnaraSubagentExtension(pi: ExtensionAPI): void {
         // The child is a process of its own, and its route counts for the project as any other.
         watchAddresses(resolveProjectRootDirectory(process.cwd()), {
             current: () => piAddresses(calledModels(ctx), started),
+            listed: () => listedForSession(ctx),
             environment: started,
         });
         try {

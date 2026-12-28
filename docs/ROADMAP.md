@@ -22,7 +22,7 @@ these hold on `main`:
 - 2026-12-04: the incident wrappers' npm cache is on `main`; the `native addon package` job passed on its first
   attempt in both CI runs of #1259 (D4).
 - 2026-12-04: the install path was run from release tarballs on a clean HOME with Pi 0.80.2, and a second session
-  applied a rule the first had stated (`w2/mvp/STATUS.md`).
+  applied a rule the first had stated.
 - The project records and their gate rule (D6).
 - The capture readings are measured on the combined build and stay off (D11).
 - 2026-12-04: a refused judging request is asked again in halves (D3).
@@ -145,6 +145,24 @@ these hold on `main`:
   `/eidnara-memory-mark drop-waiting` drops it (#1945).
 - 2026-12-27: a session that calls its provider through a gateway has nothing sent past it (#1949), and a session that
   you delete in OpenCode while the daemon is off is deleted once it runs again (#1950).
+- 2026-12-27: release `eidnara-2026.12.27.2` is cut from 56769b1cb. A session that calls its provider through a gateway
+  has nothing sent past it (#1949, #1959).
+- 2026-12-27: `history_summarizer.disable` ends each model call of the daemon (#1974, #1978), the prompt behind
+  `/eidnara-aug` stands on no command line (#1975), setup names no summarizer by Enter alone (#1976), and a no at the root
+  of a checkout holds below it (#1982).
+- 2026-12-27: each review rests while memory is off (#1984). A session without a daemon or without summaries says why and
+  what helps (#1972, #1983), and a start reads its large files once (#1979).
+- 2026-12-27: what a user types as an answer or as a comment on a line is read for memory, and what a plugin or a program
+  wrote is not (#1995). An undone plan leaves with its turn, and a rejected rule stays away behind a reset (#1996, #1998).
+- 2026-12-27: the first start on a slow disk goes on behind its minute (#1997), an old daemon that still runs is named
+  (#1999), a daemon at rest no longer reads 575 MB every thirty seconds (#2001), and a project's file can only tighten how
+  older text is shortened (#2002). One test holds every switch that keeps text back against each caller of a model (#2003).
+- 2026-12-27: a Pi from its own installer has summaries (#2007).
+- 2026-12-28: a message that a harness hands in as it ends is stored also where the store is busy (#2015). Release
+  `eidnara-2026.12.28` is cut from 6b9105fe6. In the replay of the captured conventions it brings some 5 of 100 fewer
+  rules into a later session than the release before, and the cause is not found. Its page has the readings.
+- 2026-12-28: what a user typed last is kept in a kill of Pi and a quit of OpenCode, a notice that comes once waits for its
+  turn, memories are sorted only where they can outgrow a block, and setup and the statuses say what is so (#2038).
 
 ## Next, in order
 
@@ -240,13 +258,13 @@ and GPT-6.2 Sol. Its findings come first, in the order the maintainer would take
 ### Then: the long-project evaluator's failing probes
 
 In the order the maintainer would take them. Counts are failing probes on the held-out side of the long-project
-evaluator, of 1,268 failing among 3,709 at the default budget with the build of D1 as measured before its review
-(`w2/lp/REPORT.md`, parts d and h; `docs/DECISIONS.md` says where the `w2/` reports are); items without a count are
+evaluator, of 1,268 failing among 3,709 at the default budget with the build of D1 as measured before its review (the
+long-project evaluation of 2026-12-04; `docs/DECISIONS.md` says where the reports are); items without a count are
 unsized.
 
 1. Capture of a pasted log with its lead-in sentence: 536 probes have no stored row. Taken by #1266 (D16).
-2. Tokens per block row: the `mem_<32 hex>` handle costs 23 tokens a row, a third of the block (`w2/lp/REPORT.md`,
-   part l); 99 probes fail with their row out at the budget.
+2. Tokens per block row: the `mem_<32 hex>` handle costs 23 tokens a row, a third of the block (the long-project
+   evaluation of 2026-12-04); 99 probes fail with their row out at the budget.
 3. Changed statements: 104 failing probes of that type, of which 33 are applied wrongly (30 before the element and
    the marks). A mark that follows a replacement and the session review (#1251) both act here.
 4. Statements stored in a search-only kind: 173 failing probes across the probe types, 78 of them natural standing
@@ -303,10 +321,10 @@ under a heading that says that no model has sorted them yet and that they can ho
   plugin rewrote earlier message content. A rewrite ahead of a signed thinking block fails the turn on both harnesses.
   The first fix grew to 62 files over seven rounds and stopped; the next starts from a written design of one guard
   at each host's publication point, read by a reader of another model family before code (revision 3, in code).
-- Three owner-queue rows wait on design notes after declined changes: row 162 (a host identity fixed at install and a
-  session visit token, so Pi's terminal asks and OMP dispatches), row 170 (a capture pause the daemon keeps per
-  session and firing, ordered by append sequence), and row 196 (the daemon decides a checkout root's memory opt-out
-  once per route and reports it, and the plugin reads that verdict).
+- Three changes wait on design notes after a first form was declined: a host identity fixed at install and a session
+  visit token, so Pi's terminal asks and OMP dispatches; a capture pause the daemon keeps per session and firing,
+  ordered by append sequence; and the daemon decides a checkout root's memory opt-out once per route and reports it,
+  and the plugin reads that verdict.
 - The native addon job's `OpenCode source capture reconciles against the SQL reader > accounts every expected unit of
   the R1 mix` failed once on #1400 with two units unclassified and passed on a rerun.
 - Test files hold 54 literals in the shapes secret scanners match (AWS key IDs, an age key, Slack tokens) as
@@ -336,7 +354,9 @@ under a heading that says that no model has sorted them yet and that they can ho
   installs whatever the registry serves that day.
 - The packages are not on the npm registry (D10).
 - The scheduled CI job that builds with the latest dependency versions has failed on its weekly runs since
-  2026-09-28. On 2026-11-30 the cause was `napi-derive`, which did not compile against the latest `syn`.
+  2026-09-28. On 2026-11-30 the cause was `napi-derive`, which did not compile against the latest `syn`:
+  `napi-derive-backend` had moved to `syn` 3 within 6.1. `packages/shm-native/Cargo.toml` now holds that crate at
+  6.1.3. The entry goes when the job has passed.
 - The payload package ships no third-party notices for the Rust crates linked into `eidnara-host` and the addon.
   Generating them is a blocker for publishing the packages (D10).
 - The daemon bounds its log at a start alone: what one daemon writes until its end has no bound.

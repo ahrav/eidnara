@@ -4,8 +4,8 @@ What the project has provisioned and what it costs. Amounts are model calls at l
 otherwise. The maintaining session adds a ledger row when paid work starts, corrects it when the work ends, and
 brings the recorded total up to date in the same edit.
 
-The recorded total is a lower bound. The lines below name what each figure leaves out. `docs/DECISIONS.md` says
-where the `w2/` reports are.
+The recorded total is a lower bound. The lines below name what each figure leaves out. `docs/DECISIONS.md` says where
+the reports of the evaluations are.
 
 ## Standing resources
 
@@ -23,8 +23,8 @@ project.
 
 | Run | Dates | USD | Source of the figure, and what it leaves out |
 |---|---|---|---|
-| Capture loop (statement reading, change reading) | 2026-11-29 to 2026-12-03 | about 4,040 | `w2/cap/REPORT.md`, section 11: 3,400 through the measurement server and 640 for agent runs; review-panel calls and two agent evaluators are unpriced |
-| Long-project evaluator and delivery loop | 2026-11-30 to 2026-12-04 | about 12,000 | `w2/lp/REPORT.md`, part g; the first loop leg, design, harness work, and review-panel calls are unpriced |
+| Capture loop (statement reading, change reading) | 2026-11-29 to 2026-12-03 | about 4,040 | the report of the capture evaluation of 2026-12-03: 3,400 through the measurement server and 640 for agent runs; review-panel calls and two agent evaluators are unpriced |
+| Long-project evaluator and delivery loop | 2026-11-30 to 2026-12-04 | about 12,000 | the report of the long-project evaluation of 2026-12-04; the first loop leg, design, harness work, and review-panel calls are unpriced |
 | MVP run | 2026-12-04 onward | ledger below | this file |
 
 Runs before 2026-11-29 have no total in the sources read for this file.
@@ -62,10 +62,11 @@ Review-panel rounds of the MVP run, priced from the `usage.cost` field of each r
 | 2026-12-24 | All rounds of the day | 20 | 773 |
 | 2026-12-25 | All rounds of the day. Three more ended without a report and have no price | 45 | 1,383 |
 | 2026-12-26 | All rounds of the day. One more ended without a price | 52 | 1,756 |
+| 2026-12-27 | All rounds of the day. One more ended without a price | 40 | 1,192 |
 
 The review-panel rounds of the two earlier runs stay unpriced in this file.
 
-**Recorded total of the recorded runs: about 23,700 USD** (4,040 + 12,000 + 2,838 of evaluator runs and feeds + 4,788
+**Recorded total of the recorded runs: about 24,900 USD** (4,040 + 12,000 + 2,838 of evaluator runs and feeds + 5,980
 of review rounds).
 
 ## Campaign rsw-mem1 (running)

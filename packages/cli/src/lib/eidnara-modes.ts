@@ -1,7 +1,8 @@
 import { type ConfigAdmission, loadUserTierConfigDetailed } from "@eidnara/opencode/config";
 import { isCompactionEnabled } from "@eidnara/opencode/config/agent-disable";
 import { MAX_CONFIG_TIER_BYTES } from "@eidnara/opencode/config/config-paths";
-import { isMissingTier } from "@eidnara/opencode/config/fold-authority";
+import { checkNesting, isMissingTier } from "@eidnara/opencode/config/fold-authority";
+import { memorySwitchIn } from "@eidnara/opencode/config/project-security";
 import { parseConfigJsonc } from "@eidnara/opencode/shared/jsonc-parser";
 import { isRecord } from "@eidnara/opencode/shared/record-type-guard";
 import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
@@ -52,15 +53,17 @@ export function projectModeOverrides(
 ): ProjectModeReport {
     let project: unknown;
     try {
-        project = parseConfigJsonc(readRegularFileSync(projectConfigPath, MAX_CONFIG_TIER_BYTES));
+        const text = readRegularFileSync(projectConfigPath, MAX_CONFIG_TIER_BYTES);
+        checkNesting(text);
+        project = parseConfigJsonc(text);
     } catch (error) {
         return isMissingTier(error, projectConfigPath) ? { kind: "none" } : { kind: "unreadable" };
     }
     if (!isRecord(project)) return { kind: "unreadable" };
     // `project-security.ts` discards a project-tier `enabled` and the `enabled` leaf of its `compaction` block, each with a warning.
-    // `constrainProjectMemorySwitches` in `project-security.ts` drops a project `memory.enabled: true` over a user `false`, so only a project `false` over a shared `true` changes the memory mode.
-    const memory = isRecord(project.memory) ? project.memory.enabled : undefined;
-    return memory === false && shared.memoryEnabled ? { kind: "memory-opt-out" } : { kind: "none" };
+    // `constrainProjectMemorySwitches` in `project-security.ts` drops a project `memory.enabled: true` over a user `false`, so only a project's no over a shared `true` changes the memory mode.
+    const memory = memorySwitchIn(project, "enabled") ?? true;
+    return memory !== true && shared.memoryEnabled ? { kind: "memory-opt-out" } : { kind: "none" };
 }
 
 const PROJECT_PATH_MAX_LENGTH = 300;

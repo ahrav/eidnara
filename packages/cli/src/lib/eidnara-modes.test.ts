@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MAX_CONFIG_TIER_BYTES } from "@eidnara/opencode/config/config-paths";
+import { readConfigurationTier } from "./configuration-tier";
 import { projectModeOverrides, projectModeWarning, readEidnaraModes } from "./eidnara-modes";
 
 const roots: string[] = [];
@@ -78,6 +79,21 @@ describe("readEidnaraModes", () => {
                 "unresolved",
                 false,
             ]);
+        }
+    });
+
+    // Rejects a load of the user's file alone that leaves the rule to the load of both files.
+    it("reads memory as off for a user's switch that is no boolean and for a file that gives no object", () => {
+        for (const [body, memoryEnabled] of [
+            [`{"memory":{"enabled":"false"}}`, false],
+            [`{"memory":false}`, false],
+            ["[]", false],
+            [`{${model}`, false],
+            [`{"memory":{"enabled":true}}`, true],
+            ["{}", true],
+        ] as const) {
+            const modes = readEidnaraModes(write("switch.jsonc", body));
+            expect([body, modes.memoryEnabled]).toEqual([body, memoryEnabled]);
         }
     });
 
@@ -226,10 +242,17 @@ describe("projectModeOverrides", () => {
         expect(projectModeOverrides(project, shared)).toEqual(none);
     });
 
-    it("stays silent for a non-boolean project memory.enabled, which the loaders never apply as false", () => {
-        for (const value of [`"no"`, "0", "null"]) {
-            const project = write("n.jsonc", `{"memory":{"enabled":${value}}}`);
-            expect([value, projectModeOverrides(project, shared)]).toEqual([value, none]);
+    // Rejects a look for the literal `false` alone, which every loader no longer takes.
+    it("reports a project memory.enabled that is no boolean, and a memory that is no object, as the opt-out that the loaders take it for", () => {
+        for (const memory of [
+            `{"enabled":false}`,
+            `{"enabled":"false"}`,
+            `{"enabled":0}`,
+            `{"enabled":null}`,
+            "false",
+        ]) {
+            const project = write("n.jsonc", `{"memory":${memory}}`);
+            expect([memory, projectModeOverrides(project, shared)]).toEqual([memory, optOut]);
         }
     });
 
@@ -253,6 +276,23 @@ describe("projectModeOverrides", () => {
         }
         const largest = write("largest.jsonc", optOutOf(MAX_CONFIG_TIER_BYTES));
         expect(projectModeOverrides(largest, shared)).toEqual(optOut);
+    });
+
+    // Rejects a reader of the tool that shows what a file holds whose whole the plugins and the daemon refuse.
+    it("refuses a file nested past the bound of the loaders, and reads one at the bound", () => {
+        const nested = (levels: number) =>
+            `{"memory":{"enabled":false},"protected_tags":${"[".repeat(levels - 1)}${"]".repeat(levels - 1)}}`;
+        const [read, refused] = [write("at.jsonc", nested(127)), write("past.jsonc", nested(128))];
+        expect(projectModeOverrides(read, shared)).toEqual(optOut);
+        expect(projectModeOverrides(refused, shared)).toEqual(unreadable);
+        const { memory } = readConfigurationTier(read, "project").written;
+        expect(memory).toEqual({ enabled: false });
+        expect(readConfigurationTier(refused, "project")).toEqual({
+            written: {},
+            shown: { settings: [], unknown: 0 },
+            refusal: "syntax",
+            parseError: `${refused}: nested deeper than 127 levels`,
+        });
     });
 
     it("renders an unreadable project file with a fixed reason and a bounded printable path", () => {

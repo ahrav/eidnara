@@ -25,7 +25,6 @@ import {
     formatThresholdPercent,
 } from "@eidnara/opencode/shared/format-threshold";
 import {
-    isServedMemoryDecisionRow,
     type KernelClientResolver,
     type KernelMemorySnapshot,
     readSearchMemorySnapshot,
@@ -33,6 +32,7 @@ import {
     stateKey,
 } from "@eidnara/opencode/shared/kernel-client";
 import { captureStatusText, memoryStatusText } from "@eidnara/opencode/shared/memory-capture";
+import { blockMemoryCount, countMemories } from "@eidnara/opencode/shared/memory-list";
 import { ownProjectLines, shownRootEnd } from "@eidnara/opencode/shared/memory-project";
 import type { UnservedAddresses } from "@eidnara/opencode/shared/moved-address";
 import { formatMemoryStatus, type TailHygieneStatus } from "@eidnara/opencode/shared/rpc-types";
@@ -86,9 +86,17 @@ export interface StatusDialogDeps {
         default?: number;
         [modelKey: string]: number | undefined;
     };
+    /** Says that the plugin's own load reads memory as off, so it stands whatever the daemon answers. */
+    memoryOff?: string;
+    /** `memoryOff` for the text answer, which the session's entries and the log keep, so it holds no directory. */
+    storedMemoryOff?: string;
+    /** The settings of the project of now, whose root can change under an open dialog. Each refresh asks for them. */
+    projectSettings?: () => Partial<StatusDialogDeps>;
     memoryNotice?: string;
     /** Names a project settings file in the session's directory that Pi does not read. */
     unreadFileNotice?: string | undefined;
+    /** Whether a new session begins with memories, by the user's settings. */
+    beginsWithMemories: boolean;
     /** Whether this process hands in what is said in the session. */
     offersCapture?: boolean;
     /** See `DaemonSessionDeps`. */
@@ -106,6 +114,8 @@ interface StatusDialogDetail {
     memoryCount: number;
     /** True when the read behind `memoryCount` was truncated by the daemon's per-read bounds, making the count a lower bound. */
     memoryTruncated?: boolean;
+    /** How many of `memoryCount` cannot enter a block: the agent finds them by a search. The room of a block can leave out more. */
+    memoryBySearchAlone?: number;
     /** The kernel's state for that read, such as `available` or `unavailable:daemon_absent`. */
     memoryState: StateKey;
     /** The root that the read behind `memoryCount` goes by, and what is said of it; absent for a session without a project. */
@@ -144,6 +154,7 @@ interface StatusDialogDetail {
     memoryNotice?: string;
     unreadFileNotice?: string | undefined;
     captureStatus?: string;
+    memoryOff?: string;
     newWorkTokens: number;
     totalInputTokens: number;
 }
@@ -215,6 +226,24 @@ export async function readStatusMemory(
     return { ...(await readSearchMemorySnapshot(client, signal)), projectRoot: client.projectRoot };
 }
 
+/** What the statuses count of one read of the memories. */
+function memoryCounts(
+    memory: KernelMemorySnapshot,
+    { beginsWithMemories }: Pick<StatusDialogDeps, "beginsWithMemories">,
+    now = Date.now(),
+) {
+    return {
+        ...countMemories(memory.rows, now, beginsWithMemories),
+        ...(memory.truncated === true ? { memoryTruncated: true } : {}),
+        memoryState: stateKey(memory.state),
+    };
+}
+
+/** The count of the dialog for an answer in text. */
+export function memoryCountText(...read: Parameters<typeof memoryCounts>): string {
+    return formatMemoryStatus(memoryCounts(...read));
+}
+
 /**
  * `handleInput` closes the dialog on Escape, Enter, and Ctrl+C.
  */
@@ -247,6 +276,8 @@ class StatusDialogComponent implements Component {
         if (this.closed || this.refreshing) return;
         this.refreshing = true;
         try {
+            // Ahead of the two reads, which resolve the root as they begin: all three tell of one project.
+            const deps = { ...this.props.deps, ...this.props.deps.projectSettings?.() };
             const [memory, answer] = await Promise.all([
                 readStatusMemory(
                     this.props.deps,
@@ -261,7 +292,7 @@ class StatusDialogComponent implements Component {
             this.detail = buildPiStatusDetail(
                 this.props.pi,
                 this.props.ctx,
-                this.props.deps,
+                deps,
                 this.props.sessionId,
                 memory,
                 this.daemonStatus,
@@ -384,7 +415,10 @@ function renderInner(s: StatusDialogDetail, theme: Theme, innerWidth: number): s
     lines.push("");
 
     lines.push(
-        `Counts: ${s.history_segmentCount} history_segments · memories ${formatMemoryStatus(s)}`,
+        ...wrapTextWithAnsi(
+            `Counts: ${s.history_segmentCount} history_segments · memories ${formatMemoryStatus(s)}`,
+            innerWidth,
+        ),
     );
     if (s.memoryProject) {
         lines.push(memoryRootRow(s.memoryProject.root, innerWidth));
@@ -415,6 +449,7 @@ function renderInner(s: StatusDialogDetail, theme: Theme, innerWidth: number): s
             lines.push(theme.fg("warning", line));
         }
     }
+    if (s.memoryOff) lines.push(...wrapTextWithAnsi(s.memoryOff, innerWidth));
     if (s.captureStatus) lines.push(...wrapTextWithAnsi(s.captureStatus, innerWidth));
     if (s.memoryNotice) {
         for (const line of wrapTextWithAnsi(s.memoryNotice, innerWidth))
@@ -582,6 +617,8 @@ export function buildPiStatusDetail(
     const memoryText = memoryStatusText(daemonStatus, deps.memoryNotice);
     const captureText = captureStatusText(daemonStatus, deps.offersCapture === true);
     const root = memory.projectRoot ?? resolveProjectRootDirectory(ctx.cwd);
+    const now = Date.now();
+    const blockMemories = blockMemoryCount(memory.rows);
 
     return {
         sessionId,
@@ -589,11 +626,10 @@ export function buildPiStatusDetail(
         inputTokens,
         systemPromptTokens: systemPromptTokens === null ? null : calibrated.systemTokens,
         history_segmentCount,
-        // Expired anti-memories stay out of the count, matching the surface filter list and search apply.
-        memoryCount: memory.rows.filter((row) => isServedMemoryDecisionRow(row, Date.now())).length,
-        ...(memory.truncated === true ? { memoryTruncated: true } : {}),
-        memoryState: stateKey(memory.state),
-        ...(deps.projectIdentity ? { memoryProject: { root, notes: ownProjectLines(root) } } : {}),
+        ...memoryCounts(memory, deps, now),
+        ...(deps.projectIdentity
+            ? { memoryProject: { root, notes: ownProjectLines(root, blockMemories) } }
+            : {}),
         pendingOpsCount,
         history_summarizerRunning,
         ...(notice === undefined ? {} : { summarizerNotice: notice }),
@@ -627,6 +663,7 @@ export function buildPiStatusDetail(
         ...(memoryText === undefined ? {} : { memoryNotice: memoryText }),
         unreadFileNotice: deps.unreadFileNotice,
         ...(captureText === undefined ? {} : { captureStatus: captureText }),
+        memoryOff: deps.memoryOff,
         newWorkTokens: 0,
         totalInputTokens: 0,
     };

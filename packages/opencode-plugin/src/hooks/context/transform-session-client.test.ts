@@ -1680,11 +1680,13 @@ describe("a request that would pass the model's limit", () => {
             "ses",
             admission,
         );
+        let other: unknown;
         settled.last = () => {
             settled.last = () => {};
-            expect(admission.admit("ses")).toEqual({ declined: "session_busy" });
+            other = admission.admit("ses");
         };
         expect(await send()).toEqual({ kind: "declined", servedLastApplied: false });
+        expect(other).toEqual({ declined: "session_busy" });
         expect(asked()).toEqual(["pass"]);
         expect(host.published).toEqual([]);
         expect(told).toEqual([]);
@@ -2394,13 +2396,14 @@ describe("a request that would pass the model's limit", () => {
 
     it("counts nothing against a request whose content it does not know", async () => {
         const admission = new TransformCaptureAdmission();
+        const others: unknown[] = [];
         for (const [reply, changes] of [
             // The harness sends its own array in the place of what this pass has.
             [folded, { publicationRejection: () => "no room" }],
             // Another call takes its place. Its own turn is not over, so its request goes out as it is.
             [
                 (body) => {
-                    expect(admission.admit("ses")).toEqual({ declined: "session_busy" });
+                    others.push(admission.admit("ses"));
                     return folded(body);
                 },
                 {},
@@ -2429,6 +2432,7 @@ describe("a request that would pass the model's limit", () => {
             expect(asked()).toEqual(["pass", "pass", "pass"]);
             expect(told).toEqual([]);
         }
+        expect(others).toEqual([{ declined: "session_busy" }]);
     });
 
     it("compares with the request that it sent last, less what the daemon takes out", async () => {
@@ -3826,6 +3830,7 @@ const CLIENT_MODULES = [
     "shared/host-client/index.ts",
     "shared/host-client/owner.ts",
     "shared/host-client/protocol.ts",
+    "shared/host-client/provider-address-form.ts",
     "shared/host-client/route-answer.ts",
     "shared/host-client/route-handle.ts",
     "shared/host-client/serialized-json-body.ts",
