@@ -373,7 +373,7 @@ describe("executeEidnaraMemory", () => {
             };
             setSystemTime(new Date("2026-01-03T12:00:00Z"));
             expect(await run(client, "create", args, "call-anti-masked")).toStartWith(
-                `Error: The operation key was used before, for another request or for a write whose memory was erased. A call with this tool-call id has already written ${first.objectId}.`,
+                `Error: The operation key was already used. A call with this tool-call id has already written ${first.objectId}.`,
             );
             expect(kernel.liveRows()).toHaveLength(1);
         } finally {
@@ -464,7 +464,7 @@ describe("executeEidnaraMemory", () => {
             "call-shared-identity",
         );
         expect(text).toStartWith(
-            `Error: The operation key was used before, for another request or for a write whose memory was erased. A call with this tool-call id has already written ${revised.objectId}.`,
+            `Error: The operation key was already used. A call with this tool-call id has already written ${revised.objectId}.`,
         );
         expect(kernel.liveRows()).toHaveLength(1);
     });

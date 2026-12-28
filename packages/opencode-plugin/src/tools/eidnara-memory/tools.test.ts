@@ -293,7 +293,7 @@ describe("eidnara_memory create and revise through the cached token", () => {
         // and change the request digest, so the daemon rejects the redelivery
         // instead of committing a second operation.
         expect(await tool.execute(createArgs("Changed args."), "call-replay")).toBe(
-            "Error: The operation key was used before, for another request or for a write whose memory was erased.",
+            "Error: The operation key was already used.",
         );
         expect(tool.kernel.liveRows()).toHaveLength(1);
     });
@@ -340,8 +340,7 @@ describe("eidnara_memory create and revise through the cached token", () => {
     });
 
     test("a retry that drops the original's explicit expiry keeps its digest conflict", async () => {
-        const digestError =
-            "Error: The operation key was used before, for another request or for a write whose memory was erased.";
+        const digestError = "Error: The operation key was already used.";
         const antiMemory = {
             trigger: "session caching",
             rejectedStrategy: "Redis",
@@ -705,9 +704,7 @@ describe("eidnara_memory lifecycle and merge", () => {
                 { action: "archive", objectId: "mem_b", reason: "second delivery" },
                 "call-archive-reason-swap",
             ),
-        ).toBe(
-            "Error: The operation key was used before, for another request or for a write whose memory was erased.",
-        );
+        ).toBe("Error: The operation key was already used.");
         expect(kernel.objects.get("mem_b")?.invalidated_commit_seq).toBeNull();
     });
 
