@@ -43,6 +43,7 @@ const CERTIFICATE: &str = "bootstrap.json";
 
 pub mod disable;
 pub mod recovery;
+pub(crate) mod residue;
 pub mod retirement;
 
 #[derive(Serialize, Deserialize)]
@@ -1111,11 +1112,15 @@ pub struct SweepReport {
 }
 
 fn certificate_bytes(home: &Path) -> Result<Vec<u8>, BuildError> {
+    owner_only_bytes(&home.join(CERTIFICATE))
+}
+
+fn owner_only_bytes(record: &Path) -> Result<Vec<u8>, BuildError> {
     let mut bytes = Vec::new();
     let manifest = OpenOptions::new()
         .read(true)
         .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-        .open(home.join(CERTIFICATE))?;
+        .open(record)?;
     let metadata = manifest.metadata()?;
     if !metadata.is_file()
         || metadata.nlink() != 1
@@ -1503,5 +1508,15 @@ mod tests {
         ] {
             assert!(!damages_family(&refused), "{refused:?}");
         }
+    }
+
+    /// The README's list of what to delete names the two directories beside the managed one that hold search files.
+    #[test]
+    fn the_readme_lists_the_directories_of_the_search_files() {
+        use crate::projection_lifecycle::CONTROL_DIR;
+        let listed = format!(
+            "\n- `~/.local/share/{FAMILIES}` and `~/.local/share/{CONTROL_DIR}`, where they stand: "
+        );
+        assert!(include_str!("../../../../README.md").contains(&listed));
     }
 }

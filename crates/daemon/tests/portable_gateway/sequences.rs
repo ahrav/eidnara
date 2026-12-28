@@ -408,8 +408,8 @@ pub fn generate(seed: u64) -> Sequence {
                 };
                 let workspace = rng.pick(&bindable);
                 let versions = match rng.below(20) {
-                    0 => vec![2],
-                    1 => vec![3, 2],
+                    0 => vec![3],
+                    1 => vec![4, 3],
                     2 | 3 => vec![2, 1],
                     _ => vec![1],
                 };
@@ -747,6 +747,7 @@ impl Side<'_> {
                 })
             }
             Step::Hide(_) => unreachable!("the mask holds every hide"),
+            Step::Reach(_) => unreachable!("no sequence draws a `reach`"),
         }
     }
 

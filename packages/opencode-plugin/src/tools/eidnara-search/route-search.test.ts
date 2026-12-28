@@ -1,9 +1,13 @@
 import { describe, expect, it } from "bun:test";
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
 import { resolveProjectRootDirectory } from "../../features/context/project-identity";
 import { KernelClient } from "../../shared/kernel-client";
 import { renderAntiMemoryContent } from "../../shared/kernel-client/anti-memory";
 import { FakeKernel, FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
+import { checkoutTree } from "../../testing/checkout-tree";
 import type { KernelClientResolver } from "../eidnara-memory/types";
+import { LABELED_ROW_NOTE } from "./constants";
 import { executeEidnaraSearch } from "./execute";
 import { ROUTE_MAX_SELECTORS, ROUTE_SEARCH_DEADLINE_MS, searchThroughRoute } from "./route-search";
 
@@ -56,8 +60,8 @@ function harness(transport = new FakeKernelTransport(new FakeKernel())) {
     const kernelClient: KernelClientResolver = ({ sessionId, projectRoot }) =>
         new KernelClient({ transport, enabled: true, sessionId, projectRoot });
     const deps = { kernelClient, resolveProjectPath: () => "git:route-project" };
-    const run = (args: Record<string, unknown>, abort?: AbortSignal) =>
-        executeEidnaraSearch(deps, args, abort ? { ...ctx, abort } : ctx);
+    const run = (args: Record<string, unknown>, abort?: AbortSignal, directory = ctx.directory) =>
+        executeEidnaraSearch(deps, args, { ...ctx, directory, ...(abort && { abort }) });
     return { kernel: transport.kernel, transport, run };
 }
 
@@ -106,6 +110,81 @@ describe("eidnara_search through the fused route", () => {
         expect(bodies[0]).toMatchObject({ query: "semantic phrasing", destination: "local" });
         expect(bodies[0]?.remaining_ms as number).toBeLessThanOrEqual(ROUTE_SEARCH_DEADLINE_MS);
         expect(Number.isSafeInteger(bodies[0]?.remaining_ms)).toBe(true);
+    });
+
+    it("puts the agent's own warning that holds every word ahead of ten rules of the user that hold one, wherever the scan answers", async () => {
+        const words = "redis session caching";
+        for (const [terminal, query] of [
+            ["disabled", words],
+            ["lane_unavailable", words],
+            ["disabled", `${words} `.repeat(6).trim()],
+        ] as const) {
+            const { kernel, run } = harness();
+            kernel.routeReply = () => ({ kind: "terminal", terminal });
+            const warning = id(11);
+            kernel.seedDecision({
+                object_id: warning,
+                decision_kind: "REJECTED_APPROACH",
+                summary: renderAntiMemoryContent({
+                    trigger: "session caching",
+                    rejectedStrategy: "Redis",
+                    rejectionReason: "it creates split ownership",
+                }),
+            });
+            // A capture's rationale names the session it read, so each rule holds that word.
+            for (let index = 1; index <= 10; index += 1) {
+                kernel.seedDecision({
+                    object_id: id(index),
+                    decision_kind: "PROJECT_RULES",
+                    summary: `User stated: Rule ${index}.`,
+                    rationale: JSON.stringify({ source: "memory_capture", session: "s1" }),
+                    source_id: "memory_capture",
+                    labeled: false,
+                });
+            }
+            const found = await run({ query });
+            if (found.status !== "complete") throw new Error(found.text);
+            expect(found.prePack).toHaveLength(10);
+            expect(found.prePack[0]).toMatchObject({ objectId: warning, score: 1 });
+            expect(found.prePack[1]?.score).toBeCloseTo(1 / 3);
+            expect(found.text).not.toContain("marked stale");
+        }
+    });
+
+    it("ranks by the score and says so where the daemon does not tell the stale marks", async () => {
+        const answers: (() => unknown)[] = [
+            () => ({ state: { kind: "unavailable", reason: "store_unavailable" } }),
+            () => ({ state: { kind: "available" }, chains: [] }),
+            () => {
+                throw new Error("no such method");
+            },
+        ];
+        for (const answer of answers) {
+            class TellsNoMarks extends FakeKernelTransport {
+                override async call(args: Parameters<FakeKernelTransport["call"]>[0]) {
+                    return args.method === "kernel.chain" ? answer() : super.call(args);
+                }
+            }
+            const { kernel, run } = harness(new TellsNoMarks(new FakeKernel()));
+            for (const [object, summary, disposition] of [
+                [id(1), "Cut releases on Thursdays.", "stale"],
+                [id(2), "Releases go out on Fridays.", "active"],
+            ] as const) {
+                kernel.seedDecision({
+                    object_id: object,
+                    decision_kind: "PROJECT_RULES",
+                    summary,
+                    labeled: false,
+                    disposition,
+                });
+            }
+            const found = await run({ query: "cut releases" });
+            if (found.status !== "complete") throw new Error(found.text);
+            expect(found.prePack.map(({ objectId }) => objectId)).toEqual([id(1), id(2)]);
+            expect(found.text).toContain(
+                "Memory: the daemon did not say which memories are marked stale, so one that is can stand ahead of the others.",
+            );
+        }
     });
 
     it("can show a stale rule in a long word search while short queries still rank", async () => {
@@ -161,7 +240,7 @@ describe("eidnara_search through the fused route", () => {
         expect(staleLine).toContain("match=lexical");
         expect(long.text).not.toContain("legacy snapshot");
         expect(long.text).not.toContain("ask again with fewer words");
-        expect(methods(transport).slice(beforeLong)).toEqual(["kernel.read"]);
+        expect(methods(transport).slice(beforeLong)).toEqual(["kernel.read", "kernel.chain"]);
     });
 
     it("renders the survivors of a ranking whose filtered entries left position gaps", async () => {
@@ -316,7 +395,9 @@ describe("eidnara_search through the fused route", () => {
         kernel.seedDecision({ object_id: id(1), decision_kind: "NAMING", summary: "memory text" });
         kernel.routeReply = () => fused([]);
         const execution = await run({ query: "memory text" });
-        expect(execution.text).toContain("No results found");
+        expect(execution.text).toBe(
+            `No results found for "memory text" in the memories of ${ctx.directory}.`,
+        );
         expect(methods(transport)).toEqual(["retrieval.query"]);
 
         transport.calls.length = 0;
@@ -326,6 +407,43 @@ describe("eidnara_search through the fused route", () => {
             "Memory: the fused ranking matched no current memory decisions.",
         );
         expect(methods(transport)).toEqual(["retrieval.query"]);
+    });
+
+    it("names both roots of a session below a checkout's root ahead of a ranked hit and a ranked miss", async () => {
+        const { kernel, transport, run } = harness();
+        const { first, below, remove } = checkoutTree();
+        kernel.seedDecision({
+            object_id: id(1),
+            projectRoot: first,
+            decision_kind: "NAMING",
+            summary: "Handlers end in Handler.",
+        });
+        const lead = `Memory search and the memory tool go by the memories of ${first}; this session's block, capture and list go by ${below}.\nAn id that the agent's memory search or memory tool gives cannot be marked by /eidnara-memory-mark in this session. Start OpenCode at ${first} to list and change its memories.\n\n`;
+        try {
+            kernel.routeReply = () => fused([{ object: id(1) }]);
+            const hit = await run({ query: "handler names" }, undefined, below);
+            expect(hit.text).toStartWith(`${lead}Found 1 result for "handler names":\n\n`);
+            expect(hit.text).toContain("Handlers end in Handler.");
+            kernel.routeReply = () => fused([]);
+            const miss = await run({ query: "handler names" }, undefined, below);
+            expect(miss.text).toBe(
+                `${lead}No results found for "handler names" in the memories of ${first}.`,
+            );
+            expect(methods(transport)).toEqual([
+                "retrieval.query",
+                "kernel.read",
+                "retrieval.query",
+            ]);
+            expect(transport.calls.map((call) => call.projectRoot)).toEqual(Array(3).fill(first));
+            kernel.routeReply = () => {
+                mkdirSync(join(below, ".git"));
+                return fused([]);
+            };
+            const during = await run({ query: "handler names" }, undefined, below);
+            expect(during.text).toBe(miss.text);
+        } finally {
+            remove();
+        }
     });
 
     it("falls back to the labeled snapshot scan only for a disabled or unavailable route", async () => {
@@ -342,7 +460,7 @@ describe("eidnara_search through the fused route", () => {
                 "Memory: the fused search route is unavailable (no_family); results come from the legacy snapshot scan.",
             );
             expect(execution.text).toContain(`id=${id(1)}`);
-            expect(methods(transport)).toEqual(["retrieval.query", "kernel.read"]);
+            expect(methods(transport)).toEqual(["retrieval.query", "kernel.read", "kernel.chain"]);
         }
         const refusals: unknown[] = [
             { kind: "terminal", terminal: "unauthorized" },
@@ -1157,18 +1275,20 @@ describe("eidnara_search through the fused route", () => {
             const route = fallback ? "lexical" : "fused";
             const header = (object: number) =>
                 execution.text.split("\n").find((line) => line.includes(` id=${id(object)} `));
+            const tag = fallback ? ` trust=[labeled] ${LABELED_ROW_NOTE}` : " trust=[labeled]";
             for (const object of objects) expect(header(object)).toContain(` match=${route}`);
             expect(header(1)).toMatch(/ lifetime=current_work state=live$/);
-            expect(header(1)).not.toContain("trust=[labeled]");
-            expect(header(2)).toMatch(/ trust=\[labeled\] lifetime=current_work state=ended$/);
-            expect(header(3)).toMatch(/ trust=\[labeled\] lifetime=current_work$/);
-            expect(header(4)).toMatch(/ trust=\[labeled\]$/);
-            expect(header(5)).toMatch(/ trust=\[labeled\] lifetime=current_work state=ended$/);
-            expect(header(6)).toMatch(/ trust=\[labeled\]$/);
-            expect(header(7)).toMatch(/ trust=\[labeled\] lifetime=current_work$/);
+            expect(header(1)).not.toContain("labeled");
+            expect(header(2)).toEndWith(`${tag} lifetime=current_work state=ended`);
+            expect(header(3)).toEndWith(`${tag} lifetime=current_work`);
+            expect(header(4)).toEndWith(tag);
+            expect(header(5)).toEndWith(`${tag} lifetime=current_work state=ended`);
+            expect(header(6)).toEndWith(tag);
+            expect(header(7)).toEndWith(`${tag} lifetime=current_work`);
             expect(header(8)).toMatch(/ lifetime=current_work state=live$/);
-            expect(header(9)).toMatch(/ trust=\[labeled\] lifetime=current_work$/);
-            expect(header(10)).toMatch(/ trust=\[labeled\] lifetime=current_work$/);
+            expect(header(8)).not.toContain("labeled");
+            expect(header(9)).toEndWith(`${tag} lifetime=current_work`);
+            expect(header(10)).toEndWith(`${tag} lifetime=current_work`);
             // The ending lines between a result's header and the next header.
             const lines = execution.text.split("\n");
             const endingOf = (object: number) => {
@@ -1269,7 +1389,9 @@ describe("eidnara_search through the fused route", () => {
             const header = lines.findIndex((line) => line.includes(` id=${id(1)} `));
             expect(lines[header]).toContain(" category=TOOL_FAILURE ");
             expect(lines[header]).toContain(` match=${fallback ? "lexical" : "fused"}`);
-            expect(lines[header]).toMatch(/ trust=\[labeled\]$/);
+            expect(lines[header]).toEndWith(
+                ` trust=[labeled]${fallback ? ` ${LABELED_ROW_NOTE}` : ""}`,
+            );
             // The first line states the outcome and the resolution, and the last kept line is whole.
             expect(lines[header + 1]).toBe(`${outcome}${resolved}`);
             expect(lines[header + 2]).toBe("Command: cargo test [arguments left out]");

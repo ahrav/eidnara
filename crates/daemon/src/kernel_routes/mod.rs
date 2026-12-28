@@ -11,6 +11,7 @@ pub mod commit;
 pub mod dispute;
 pub mod egress;
 pub mod eligibility;
+mod erase;
 pub mod health;
 pub mod ingest;
 mod payload_terms;
@@ -24,13 +25,14 @@ use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
-use host_runtime::RouteHandle;
+use host_runtime::{CancelSignal, RouteHandle};
 use kernel::{KernelError, KernelStore, ScopeListSlot};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
 
 use crate::dispatch::PreparedOutcome;
+use crate::transform_unit::{UnitOutcome, UnitRunner};
 use crate::{HandlerCore, SessionBinding, StoreOpenPolicy, jittered_store_open_delay};
 pub(crate) use project::ProjectBinding;
 pub use state::{ConflictReason, InvalidReason, KernelOutcome, UnavailableReason};
@@ -141,6 +143,8 @@ pub(crate) struct KernelOpenCoordinator {
     /// Staged artifact uploads never outlive the store they were begun
     /// against, so they are dropped whenever the slot changes hands.
     uploads: Mutex<ingest::UploadCoordinator>,
+    #[cfg(test)]
+    pub(crate) page_stage_observer: Mutex<Option<ingest::PageStageObserver>>,
     background_sampler: AtomicBool,
     /// Whether the deployment provisions a kernel at all. A backend that
     /// cannot host one reports `unavailable` on the routes without pulling
@@ -161,6 +165,8 @@ impl KernelOpenCoordinator {
             eligibility_cache: Mutex::new(eligibility::VerdictCache::default()),
             chain_memo: chain_memo::ChainMemo::new(chain_memo::MEMO_ENTRIES),
             uploads: Mutex::new(ingest::UploadCoordinator::default()),
+            #[cfg(test)]
+            page_stage_observer: Mutex::new(None),
             background_sampler: AtomicBool::new(true),
             expected: AtomicBool::new(true),
             memory_read_report: crate::canonical_memory::ReadReport::default(),
@@ -204,6 +210,14 @@ impl KernelOpenCoordinator {
 
     pub(crate) fn uploads(&self) -> std::sync::MutexGuard<'_, ingest::UploadCoordinator> {
         self.uploads.lock().expect("upload coordinator mutex")
+    }
+
+    fn try_uploads(&self) -> Option<std::sync::MutexGuard<'_, ingest::UploadCoordinator>> {
+        match self.uploads.try_lock() {
+            Ok(uploads) => Some(uploads),
+            Err(std::sync::TryLockError::WouldBlock) => None,
+            Err(std::sync::TryLockError::Poisoned(_)) => panic!("upload coordinator mutex"),
+        }
     }
 
     pub(crate) fn eligibility_cache(&self) -> std::sync::MutexGuard<'_, eligibility::VerdictCache> {
@@ -679,6 +693,46 @@ pub(crate) async fn blocking<T: Send + 'static>(
         .map_err(|_| KernelOutcome::unavailable(UnavailableReason::StoreUnavailable))
 }
 
+/// Starts one write through the request's tracker, not the detached store-job tracker.
+pub(crate) async fn write_unit(
+    runner: &dyn UnitRunner,
+    work: impl FnOnce() -> PreparedOutcome + Send + 'static,
+) -> Result<PreparedOutcome, KernelOutcome> {
+    match runner
+        .run_unit(Box::new(move || UnitOutcome::Terminal(work())))
+        .await
+    {
+        Ok(UnitOutcome::Terminal(outcome)) => Ok(outcome),
+        Ok(UnitOutcome::Continue(_)) | Err(_) => Err(KernelOutcome::unavailable(
+            UnavailableReason::StoreUnavailable,
+        )),
+    }
+}
+
+const WRITE_GATE_POLL: Duration = Duration::from_millis(5);
+
+/// Keeps the existing mutex and its poison policy. A stop leaves no waiter or guard behind.
+pub(crate) fn wait_write_gate<T>(
+    cancel: &CancelSignal,
+    mut try_lock: impl FnMut() -> Option<T>,
+) -> Option<T> {
+    while !cancel.is_cancelled() {
+        if let Some(held) = try_lock() {
+            return (!cancel.is_cancelled()).then_some(held);
+        }
+        std::thread::sleep(WRITE_GATE_POLL);
+    }
+    None
+}
+
+/// The host publishes its own `cancelled` terminal after draining; this is the local outcome.
+pub(crate) fn stopped_write() -> PreparedOutcome {
+    PreparedOutcome::Error {
+        code: "cancelled".to_owned(),
+        message: "request cancelled".to_owned(),
+    }
+}
+
 /// `kernel.read` and `kernel.chain` use `READ_BUDGET_HORIZON` for both the remaining time and the ceiling of their request budgets.
 /// A read of a live request ends when its work ends or its cancel signal is raised; behind this one-hour deadline it stops at its next
 /// check of the budget (a wait for a reader, a limited statement's progress handler, the check behind a limited read). The budget
@@ -698,7 +752,6 @@ pub(crate) async fn read_unit(
     runner: &dyn crate::transform_unit::UnitRunner,
     work: impl FnOnce(&kernel::applicability::EvalBudget) -> PreparedOutcome + Send + 'static,
 ) -> PreparedOutcome {
-    use crate::transform_unit::UnitOutcome;
     let Ok(budget) = crate::request_budget::RequestBudget::derive(
         runner.cancel_signal(),
         Some(READ_BUDGET_HORIZON.as_secs() * 1_000),
@@ -1382,8 +1435,9 @@ mod tests {
 /// under one of the verifier's prefixes
 /// ([`crate::attestation_verifier::attest::ID_PREFIXES`]), which the verifier
 /// derives from `(model decision, oid)`, an id of the named-file recorder
-/// ([`crate::named_files::is_reserved_id`]), or an id of the block-order
-/// marks ([`crate::block_order::is_reserved_id`]). `kernel.commit` and
+/// ([`crate::named_files::is_reserved_id`]), an id of the block-order
+/// marks ([`crate::block_order::is_reserved_id`]), or an id of a source
+/// publication's evidence. `kernel.commit` and
 /// artifact ingest refuse a caller's row under one: it would occupy the
 /// writer's id for good.
 #[allow(clippy::items_after_test_module)]
@@ -1393,6 +1447,7 @@ pub(crate) fn is_writer_reserved_id(id: &str) -> bool {
         .any(|prefix| id.starts_with(prefix))
         || crate::named_files::is_reserved_id(id)
         || crate::block_order::is_reserved_id(id)
+        || id.starts_with(crate::harness_sources::EVIDENCE_ID_PREFIX)
 }
 
 /// Whether `domain_id` is a domain whose records the daemon alone writes

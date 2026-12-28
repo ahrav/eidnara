@@ -40,6 +40,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::Value;
 use support::gateway_process::{GatewayProcess, bind, find as find_line, gateway_command, put};
+use support::log_time::text_of;
 
 const BIN: &str = env!("CARGO_BIN_EXE_eidnara-host");
 const WORKSPACE: &str = "ws-start-read-fault";
@@ -158,12 +159,15 @@ impl Host {
         format!("{outcome}, {results} results")
     }
 
-    /// The lines of the daemon's log that name a store or a lease on one. The host makes the log ahead of the daemon.
+    /// The lines of the daemon's log that name a store or a lease on one, each without its time. The host makes the log
+    /// ahead of the daemon.
     fn log_of_stores(&self) -> Vec<String> {
         let log = std::fs::read(self.data.join(".eidnara-coordination/eidnara.log"));
         let log = String::from_utf8_lossy(&log.expect("the daemon's log")).into_owned();
         let named = |line: &&str| line.contains("store") || line.contains("lease held");
-        log.lines().filter(named).map(str::to_owned).collect()
+        (log.lines().filter(named))
+            .map(|line| text_of(line).unwrap_or(line).to_owned())
+            .collect()
     }
 
     /// The lines of the daemon's log on a store's open, with those that tell of a held lease.
@@ -209,8 +213,8 @@ impl Host {
         lease
     }
 
-    /// The whole lines of the daemon's log on a store's open or on a lease, once it has `count` of them or ten seconds
-    /// have passed.
+    /// The whole lines of the daemon's log on a store's open or on a lease, each without its time, once it has `count`
+    /// of them or ten seconds have passed.
     fn told(&self, count: usize) -> Vec<String> {
         let deadline = Instant::now() + Duration::from_secs(10);
         loop {
@@ -218,7 +222,9 @@ impl Host {
             let log = String::from_utf8_lossy(&log.expect("the daemon's log")).into_owned();
             let whole = log.rsplit_once('\n').map_or("", |(whole, _)| whole);
             let told = |line: &&str| line.contains("store open") || line.contains("lease");
-            let lines: Vec<String> = whole.lines().filter(told).map(str::to_owned).collect();
+            let lines: Vec<String> = (whole.lines().filter(told))
+                .map(|line| text_of(line).unwrap_or(line).to_owned())
+                .collect();
             if lines.len() >= count || Instant::now() >= deadline {
                 return lines;
             }

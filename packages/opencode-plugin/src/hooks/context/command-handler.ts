@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { COMPACTION_ENABLED_PATH } from "../../config/agent-disable";
+import type { MemoryOffSource } from "../../config/project-security";
 import type { ContextResearcherConfig } from "../../config/schema/eidnara";
 import { runContextResearcher } from "../../features/context/context-researcher/agent";
 import type { PluginContext } from "../../plugin/types";
@@ -10,6 +10,7 @@ import {
     formatCompactionTimingLines,
     summarizeCompactionTiming,
 } from "../../shared/compaction-timing";
+import { dropWaitingMessages, parseDropWaitingArgs } from "../../shared/drop-waiting";
 import { FLUSH_STATUS_TIMEOUT_MS, flushAnswer } from "../../shared/flush-answer";
 import {
     foldAuthorityStatus,
@@ -18,8 +19,15 @@ import {
     withDiskAuthority,
 } from "../../shared/fold-authority-status";
 import { type KernelClientResolver, renderToolStateText } from "../../shared/kernel-client";
-import { markOpenCodeCommandParts } from "../../shared/memory-capture";
 import {
+    captureStatusText,
+    editorPromptMark,
+    markOpenCodeCommandParts,
+    memoryStatusText,
+    TYPED_AT,
+} from "../../shared/memory-capture";
+import {
+    listedMemory,
     MEMORY_LIST_UNAVAILABLE_TITLE,
     type MemoryList,
     type MemoryListRequest,
@@ -28,14 +36,20 @@ import {
 } from "../../shared/memory-list";
 import {
     formatMemoryMarkOutcome,
+    formatMemoryMarkUsage,
     MEMORY_MARK_COMMAND,
+    MEMORY_MARK_CONFIRM_FLAG,
+    MEMORY_MARK_USAGE,
     memoryMarkOperationId,
     parseMemoryMarkArgs,
     runMemoryMarkCommand,
 } from "../../shared/memory-mark-command";
+import { statusProjectLines } from "../../shared/memory-project";
 import type { ModelLimits } from "../../shared/models-dev-cache";
+import type { UnservedAddresses } from "../../shared/moved-address";
 import { RECOMP_OFF } from "../../shared/recomp-command";
 import { answerSession, dropGivenBackPrompt, notifySession } from "../../shared/rpc-notifications";
+import { shellQuote } from "../../shared/shell-quote";
 import { awsCredentialsHealth, formatAwsCredentialsHealth } from "../../shared/source-health";
 import { summarizerNotice } from "../../shared/summarizer-failure";
 import {
@@ -290,7 +304,11 @@ function plural(count: number, noun: string): string {
 
 const MAX_STATUS_REJECT_ERROR_CHARS = 160;
 
-function formatRustStatusText(value: Record<string, unknown>): string {
+function formatRustStatusText(
+    value: Record<string, unknown>,
+    unserved: UnservedAddresses | undefined,
+    isNamedDaemon: boolean | undefined,
+): string {
     const usage = statusUsage(value);
     const tokens = statusInputTokens(value);
     const limit = typeof usage.context_limit_tokens === "number" ? usage.context_limit_tokens : 0;
@@ -313,7 +331,13 @@ function formatRustStatusText(value: Record<string, unknown>): string {
         history_summarizer.publish_health_degraded === true
             ? `degraded (${publishFailures} consecutive publish failures)`
             : `ok (${plural(publishFailures, "consecutive publish failure")})`;
-    const notice = summarizerNotice(history_summarizer, "OpenCode");
+    const notice = summarizerNotice(
+        history_summarizer,
+        "OpenCode",
+        undefined,
+        unserved,
+        isNamedDaemon,
+    );
     const passTrace = statusObject(value, "pass_trace");
     const rejectError =
         typeof passTrace.last_reject_error === "string" && passTrace.last_reject_error !== ""
@@ -352,6 +376,7 @@ function formatRustStatusText(value: Record<string, unknown>): string {
  */
 async function executeAugmentation(
     deps: ReplyDeps & {
+        researcherOffText: string;
         context_researcher?: {
             config: ContextResearcherConfig;
             projectPath: string;
@@ -360,6 +385,8 @@ async function executeAugmentation(
             client: PluginContext["client"];
             language?: string;
         };
+        /** Whether the host serves an editor by now, which puts an attachment into the arguments. */
+        servesEditor?: () => boolean;
     },
     sessionId: string,
     userPrompt: string,
@@ -368,11 +395,7 @@ async function executeAugmentation(
     const typedAt = Date.now();
     const target = { command: "eidnara-aug", sessionId };
     if (!deps.context_researcher?.config) {
-        reply(
-            deps,
-            target,
-            "## /eidnara-aug: Not Configured\n\nContextResearcher is not configured. Add context_researcher settings to `eidnara.jsonc` to use /eidnara-aug.",
-        );
+        reply(deps, target, `## /eidnara-aug: Off\n\n${deps.researcherOffText}`);
     }
 
     const prompt = userPrompt.trim();
@@ -425,7 +448,7 @@ async function executeAugmentation(
             prompt,
             promptContext,
             augmentation,
-            typedAt,
+            { [TYPED_AT]: typedAt, ...(deps.servesEditor?.() ? editorPromptMark(prompt) : {}) },
         );
     } catch (error) {
         const reason = error instanceof Error ? error.message : String(error);
@@ -451,11 +474,32 @@ async function executeAugmentation(
 /** OpenCode's command path has no dialog, so the confirmation is the reply itself: the user re-issues the command with the confirm flag. */
 export const MEMORY_MARK_ACTOR = "user:opencode";
 
+/** Behind a bare `--`, `opencode run` takes no word for an option of its own. */
+const RUN_FORM = `opencode run --command ${MEMORY_MARK_COMMAND} --`;
+/** Words that a POSIX shell and zsh pass through unquoted. zsh replaces a word that begins with `=`. */
+const SHELL_WORD = /^(?!=)[\w@%+=:,./-]+$/;
+
+/** The `opencode run` command must parse to the same mark as the flagged command. */
+function withRunForm(answer: string): string {
+    return answer.replace(/^\/\S+ (?:.* )?--.*$/gm, (line) => {
+        const [, ...words] = line.split(" ");
+        const quoted = words.map((word) => (SHELL_WORD.test(word) ? word : shellQuote(word)));
+        return `${line}\nOr, from a shell in this project's directory:\n${RUN_FORM} ${quoted.join(" ")}`;
+    });
+}
+
+/** A failed session lookup pins the launch directory as the root, which can be another project. */
+const NO_PROJECT: MemoryList = {
+    title: MEMORY_LIST_UNAVAILABLE_TITLE,
+    text: "OpenCode did not say for certain which project this session belongs to. Nothing was read or written. Start OpenCode again, open this session and run the command again.",
+};
+
 async function executeMemoryMark(
     deps: {
         kernelClient?: KernelClientResolver;
+        memoryOffSources?: readonly MemoryOffSource[];
         isSessionDeleted?: (sessionId: string) => boolean;
-        resolveProjectRoot?: (sessionId: string) => Promise<string> | string;
+        namedProjectRoot?: (sessionId: string) => Promise<string | undefined>;
     },
     sessionId: string,
     rawArguments: string,
@@ -463,28 +507,36 @@ async function executeMemoryMark(
     signal: AbortSignal,
 ): Promise<string> {
     const parsed = parseMemoryMarkArgs(rawArguments);
-    if (!parsed.ok) return `## Eidnara Memory: Invalid Arguments\n\n${parsed.message}`;
-    if (!deps.kernelClient) {
-        return formatMemoryMarkOutcome(
-            { kind: "refused", step: "preview", state: { kind: "disabled" } },
-            parsed.args,
-        );
+    if (!parsed.ok) {
+        const answer = formatMemoryMarkUsage(parsed);
+        // The answer to a named file's id has no usage: no form of a mark takes such an id.
+        if (!parsed.message.includes(MEMORY_MARK_USAGE)) return answer;
+        return `${answer}\nFrom a shell in the project's directory: ${RUN_FORM} <mark> <object_id> ${MEMORY_MARK_CONFIRM_FLAG}`;
     }
-    const projectRoot = (await deps.resolveProjectRoot?.(sessionId)) ?? process.cwd();
+    if (!deps.kernelClient) {
+        const state = { kind: "disabled", sources: deps.memoryOffSources } as const;
+        return formatMemoryMarkOutcome({ kind: "refused", step: "preview", state }, parsed.args);
+    }
+    const projectRoot = await deps.namedProjectRoot?.(sessionId);
     const isSessionDeleted = () => signal.aborted || deps.isSessionDeleted?.(sessionId) === true;
     if (isSessionDeleted()) throwSentinel(MEMORY_MARK_COMMAND);
+    if (projectRoot === undefined) return memoryListReply(NO_PROJECT);
+    const client = deps.kernelClient({ sessionId, projectRoot });
     const outcome = await runMemoryMarkCommand({
-        client: deps.kernelClient({ sessionId, projectRoot }),
+        client,
         operationId: memoryMarkOperationId(sessionId, parsed.args),
         repeats: true,
         actor: MEMORY_MARK_ACTOR,
         args: parsed.args,
+        readListed: () => listedMemory(client, parsed.args.objectId, signal),
         isCancelled: isSessionDeleted,
         signal,
     });
     // A session deleted mid-command gets no notification, which would recreate daemon state for it.
     if (isSessionDeleted()) throwSentinel(MEMORY_MARK_COMMAND);
-    return formatMemoryMarkOutcome(outcome, parsed.args);
+    const answer = formatMemoryMarkOutcome(outcome, parsed.args);
+    // `opencode run` begins a session of its own, where the line would be a new mark and not settle the one that is open.
+    return "open" in outcome ? answer : withRunForm(answer);
 }
 
 function memoryListReply({ title, text }: MemoryList): string {
@@ -492,38 +544,58 @@ function memoryListReply({ title, text }: MemoryList): string {
 }
 
 async function executeMemoryList(
-    deps: Parameters<typeof executeMemoryMark>[0] & { memoryNotice?: string },
+    deps: Parameters<typeof executeMemoryMark>[0] &
+        Pick<CommandHandlerDeps, "memoryNotice" | "autoInject" | "rejectedRepeats">,
     sessionId: string,
     request: MemoryListRequest,
     signal: AbortSignal,
 ): Promise<MemoryList> {
     if (!deps.kernelClient) {
-        const text = renderToolStateText({ kind: "disabled" });
+        const text = renderToolStateText({ kind: "disabled", sources: deps.memoryOffSources });
         return { title: MEMORY_LIST_UNAVAILABLE_TITLE, text };
     }
-    const projectRoot = (await deps.resolveProjectRoot?.(sessionId)) ?? process.cwd();
+    const projectRoot = await deps.namedProjectRoot?.(sessionId);
     const isSessionDeleted = () => signal.aborted || deps.isSessionDeleted?.(sessionId) === true;
     if (isSessionDeleted()) throwSentinel(MEMORY_MARK_COMMAND);
+    if (projectRoot === undefined) return NO_PROJECT;
     const list = await renderMemoryList({
         client: deps.kernelClient({ sessionId, projectRoot }),
         projectRoot,
         request,
         memoryNotice: deps.memoryNotice,
+        autoInject: deps.autoInject,
         pageRows: DIALOG_PAGE_ROWS,
         signal,
     });
     if (list === undefined || isSessionDeleted()) throwSentinel(MEMORY_MARK_COMMAND);
-    return list;
+    const repeats = deps.rejectedRepeats?.(sessionId);
+    if (repeats === undefined) return list;
+    // It leads the page, since the list itself shows no rejected memory and a dialog can cut the end.
+    const stated = [
+        "You stated again in this session what you had taken out of memory, and that repeat was kept out:",
+        ...repeats.map((id) => `- ${id}`),
+        "To bring one back, if you have not yet, mark it stale and state the rule once more:",
+        `/${MEMORY_MARK_COMMAND} mark_stale ID`,
+    ];
+    return { ...list, text: `${stated.join("\n")}\n\n${list.text}` };
 }
 
 interface CommandHandlerDeps extends ReplyDeps {
-    /** Command paths use boot-resolved mode and must not reread configuration. */
-    compactionOff?: boolean;
+    /** Why compaction is off, or `undefined` while it is on. It is fixed at the start, and no command looks for it anew. */
+    compactionOff?: string;
+    /** Whether the host serves an editor by now, which puts an attachment into a command's arguments. */
+    servesEditor?: () => boolean;
     foldAuthority?: PluginFoldAuthority;
     getLiveModelKey?: (sessionId: string) => string | undefined;
     /** This instance's model limits; without them the status names no window. */
     modelLimits?: ModelLimits;
     memoryNotice?: string;
+    /** The `memory.auto_inject.enabled` that this instance loaded. */
+    autoInject?: boolean;
+    /** Whether this instance hands in what is said in its sessions, its subagents aside. */
+    offersCapture?: () => boolean;
+    /** The rejected memories whose rules the session's user stated again. */
+    rejectedRepeats?: (sessionId: string) => readonly string[] | undefined;
     /** The `session.wrapup` request carries no subagent flag, so the handler gates `/eidnara-wrapup` on this predicate. */
     isSubagentSession: (sessionId: string) => boolean | Promise<boolean>;
     /** Prevents a command whose route lookup lost to session deletion from recreating daemon state. */
@@ -533,13 +605,24 @@ interface CommandHandlerDeps extends ReplyDeps {
     onFlush?: (sessionId: string) => void;
     /** Whether the provider refused a request of the session as too long and has answered none since. */
     refusedForLength?: (sessionId: string) => boolean;
+    /** What the daemon does not call for this instance's sessions, by its answer to their latest route. */
+    unservedAddresses?: () => UnservedAddresses | undefined;
+    /** Whether `host.connection_file` names the daemon, which `eidnara daemon stop` does not end then. */
+    isNamedDaemon?: () => boolean;
+    /** Whether the daemon can make no summary for this instance's sessions. */
+    foldsNothing?: (sessionId: string) => boolean;
     /** Takes the typed line of a command that runs in a subagent, whose message cannot carry it. */
     offerCommandLine?: (sessionId: string, line: string) => void;
     moduleClient: RustModeModuleClient;
     /** Resolves the kernel client `/eidnara-memory-mark` previews and commits through; the command answers `disabled` when absent. */
     kernelClient?: KernelClientResolver;
+    memoryOffSources?: readonly MemoryOffSource[];
     /** The daemon keys session state by `(session, project_root)`; commands route by the same directory the transform resolved for the session. */
     resolveProjectRoot?: (sessionId: string) => Promise<string> | string;
+    /** The same directory, where OpenCode itself named it for the session and it is no fallback. */
+    namedProjectRoot?: (sessionId: string) => Promise<string | undefined>;
+    /** What `/eidnara-aug` says where `context_researcher` is absent. */
+    researcherOffText: string;
     context_researcher?: {
         config: ContextResearcherConfig;
         projectPath: string;
@@ -599,6 +682,7 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                     input.command,
                     input.arguments,
                     output.parts ?? [],
+                    deps.servesEditor?.(),
                 );
                 if (line !== undefined) deps.offerCommandLine?.(input.sessionID, line);
                 return;
@@ -616,7 +700,7 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                 reply(
                     deps,
                     target,
-                    `## ${command}: Unavailable\n\nEidnara compaction is disabled (${COMPACTION_ENABLED_PATH}: false). ${command} manages compacted history and has no effect in this mode.`,
+                    `## ${command}: Unavailable\n\nEidnara compaction is disabled (${deps.compactionOff}). ${command} manages compacted history and has no effect in this mode.`,
                 );
             }
 
@@ -627,11 +711,33 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
 
             if (isMemoryMark) {
                 const listed = parseMemoryListArgs(input.arguments);
-                const answer = await lifetimes.run(sessionId, async (signal) =>
-                    listed
-                        ? memoryListReply(await executeMemoryList(deps, sessionId, listed, signal))
-                        : executeMemoryMark(deps, sessionId, input.arguments, signal),
-                );
+                const drops = parseDropWaitingArgs(input.arguments);
+                const answer = await lifetimes.run(sessionId, async (signal) => {
+                    if (listed) {
+                        return memoryListReply(
+                            await executeMemoryList(deps, sessionId, listed, signal),
+                        );
+                    }
+                    if (!drops) return executeMemoryMark(deps, sessionId, input.arguments, signal);
+                    if (!drops.ok) return formatMemoryMarkUsage(drops);
+                    const method = "memory.capture.drop";
+                    const project = await deps.namedProjectRoot?.(sessionId);
+                    const dropped = await dropWaitingMessages({
+                        args: drops.args,
+                        project,
+                        harness: "OpenCode",
+                        call: (body) =>
+                            callRust(
+                                method,
+                                { method, session_id: sessionId, ...body },
+                                undefined,
+                                project,
+                            ),
+                        isCancelled: () =>
+                            signal.aborted || deps.isSessionDeleted?.(sessionId) === true,
+                    });
+                    return dropped?.text ?? throwSentinel(input.command);
+                });
                 reply(deps, target, answer, "text");
             }
 
@@ -655,8 +761,9 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                     const { waited, text } = flushAnswer(value, status);
                     result = `## Eidnara Flush: ${waited ? "Done" : "Nothing Pending"}\n\n${text}`;
                     if (deps.refusedForLength?.(sessionId))
-                        result +=
-                            '\n\nThe model refused a recent request as too long. Your message is still in the session, so send a short one, such as "go on": Eidnara tries to make room ahead of it. If that is refused as well, send another.';
+                        result += deps.foldsNothing?.(sessionId)
+                            ? '\n\nThe model refused a recent request as too long, and Eidnara can make no summary in this session. Type /compact, and OpenCode makes one. Your message is still in the session: send a short one behind that, such as "go on".'
+                            : '\n\nThe model refused a recent request as too long. Your message is still in the session, so send a short one, such as "go on": Eidnara tries to make room ahead of it. If that is refused as well, send another.';
                 } catch (error) {
                     rethrowDeletedCommand(error, input.command);
                     result = `## Eidnara Flush: Failed\n\nError: Failed to flush context operations. ${error instanceof Error ? error.message : String(error)}`;
@@ -674,6 +781,7 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                         {
                             method: "session.status",
                             session_id: sessionId,
+                            looks: true,
                         },
                         undefined,
                         projectRoot,
@@ -704,11 +812,15 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                 if (deps.compactionOff) {
                     lines.push(
                         "",
-                        `**Compaction:** disabled (${COMPACTION_ENABLED_PATH}: false) at plugin startup — the Fold Authority section shows the authority the daemon applies.`,
+                        `**Compaction:** disabled at plugin startup (${deps.compactionOff}) — the Fold Authority section shows the authority the daemon applies.`,
                     );
                 }
                 if (rustStatus) {
-                    lines.push("", formatRustStatusText(rustStatus));
+                    const unserved = deps.unservedAddresses?.();
+                    lines.push(
+                        "",
+                        formatRustStatusText(rustStatus, unserved, deps.isNamedDaemon?.()),
+                    );
                     if (deps.foldAuthority) {
                         lines.push(
                             "",
@@ -744,7 +856,14 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                         "- Reasoning is excluded from both terms.",
                     );
                 }
-                if (deps.memoryNotice) lines.push("", `**Memory:** ${deps.memoryNotice}`);
+                lines.push("", ...statusProjectLines(projectRoot));
+                const offers =
+                    deps.offersCapture?.() === true && !(await deps.isSubagentSession(sessionId));
+                const memory = [
+                    captureStatusText(rustStatus, offers),
+                    memoryStatusText(rustStatus, deps.memoryNotice),
+                ].filter((text) => text !== undefined);
+                if (memory.length > 0) lines.push("", `**Memory:** ${memory.join(" ")}`);
                 const combinedStatus = lines.join("\n");
                 result += result ? `\n\n${combinedStatus}` : combinedStatus;
             }

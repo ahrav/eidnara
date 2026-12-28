@@ -1421,6 +1421,13 @@ impl LlmExecutionBackend for JoinedBackend {
         }
     }
 
+    fn standing_reason(&self, harness: Harness) -> Option<&'static str> {
+        match self.0.taken_in.get() {
+            Some(backend) => backend.standing_reason(harness),
+            None => self.0.backend().err(),
+        }
+    }
+
     /// No edit class before the harness is taken in.
     fn context_capabilities(&self, harness: Harness) -> ContextCapabilities {
         self.0
@@ -1540,7 +1547,7 @@ fn harness_backend(
             Ok(backend) => Ok(backend),
             // A snapshot the launcher marked `Ready` that no longer validates here is a startup failure: publishing would advertise a harness the daemon cannot execute while the committed selection records it as ready. Only an explicitly `Unavailable` or absent snapshot leaves the harness to a later join.
             Err(reason) if matches!(snapshot, Some(HarnessSnapshot::Ready { .. })) => {
-                log_cause(&format_args!(
+                log_line(&format_args!(
                     "ready {} harness closure refused: {reason}",
                     harness.as_str()
                 ));
@@ -1655,10 +1662,9 @@ fn open_snapshot(
             let ClosureManifest {
                 package, version, ..
             } = closure.manifest();
-            let _ = writeln!(
-                std::io::stderr(),
-                "eidnara-host serve: {harness} model calls run on {package} {version}, closure {manifest_sha256}"
-            );
+            log_line(&format_args!(
+                "{harness} model calls run on {package} {version}, closure {manifest_sha256}"
+            ));
             Ok(Arc::new(closure))
         }
     }
@@ -1809,17 +1815,41 @@ fn storage_init(root: &Path) -> Result<HostInit, &'static str> {
     })
 }
 
-fn local_embeddings_component(generation: &ValidatedGeneration) -> LocalEmbeddingsComponent {
+fn local_embeddings_component(
+    generation: &ValidatedGeneration,
+    store: GenerationStore,
+    deferred: bool,
+) -> LocalEmbeddingsComponent {
     #[cfg(target_os = "macos")]
     {
-        let _ = generation;
+        let _ = (generation, store, deferred);
         LocalEmbeddingsComponent::unsupported("local_embeddings_unsupported")
     }
     #[cfg(not(target_os = "macos"))]
     {
+        let deferred_model = if deferred {
+            let Some(model) = generation
+                .manifest
+                .files
+                .iter()
+                .find(|file| file.path == host_runtime::generation::DEFERRED_MODEL)
+            else {
+                return LocalEmbeddingsComponent::new(None);
+            };
+            Some(model.clone())
+        } else {
+            None
+        };
+        // A full check can leave a stamp too: the launcher just wrote it, or restart ignored it.
+        let generation_check = host_runtime::local_embeddings::GenerationLoadCheck {
+            generation: generation.digest.clone(),
+            deferred_model,
+            store,
+        };
         local_embeddings_from_manifest(
             &generation.manifest.files,
             &generation.descriptor_root_path(),
+            Some(generation_check),
         )
     }
 }
@@ -1837,18 +1867,47 @@ mod payload_local_embeddings;
 fn local_embeddings_from_manifest(
     files: &[host_runtime::generation::ManifestFile],
     descriptor_root: &Path,
+    generation_check: Option<host_runtime::local_embeddings::GenerationLoadCheck>,
 ) -> LocalEmbeddingsComponent {
-    payload_local_embeddings::component(descriptor_root, |path| {
-        files
-            .iter()
-            .find(|entry| entry.path == path)
-            .map(|entry| entry.sha256.as_str())
-    })
+    payload_local_embeddings::component(
+        descriptor_root,
+        |path| {
+            files
+                .iter()
+                .find(|entry| entry.path == path)
+                .map(|entry| entry.sha256.as_str())
+        },
+        generation_check,
+    )
 }
 
-/// Writes the cause of a stable error on standard error, the daemon's log.
-fn log_cause(error: &impl std::fmt::Display) {
-    let _ = writeln!(std::io::stderr(), "eidnara-host serve: {error}");
+/// Writes one line of `serve` on standard error, the daemon's log, behind its time.
+pub fn log_line(text: &impl std::fmt::Display) {
+    let line = format!("eidnara-host serve: {text}");
+    errln!("{}", host_runtime::dated_line(&line));
+}
+
+fn prepare_running_generation(
+    store: GenerationStore,
+    digest: &str,
+    reuse_check: bool,
+) -> Result<(ValidatedGeneration, LocalEmbeddingsComponent), &'static str> {
+    // The child rechecks the stamp and generation itself. Only a hit defers the two embedding hashes to first use.
+    let (generation, deferred) = match reuse_check
+        .then(|| store.validate_checked_start(digest))
+        .flatten()
+    {
+        Some(generation) => (generation, true),
+        None => (
+            store
+                .validate_full_start(digest)
+                .inspect_err(log_line)
+                .map_err(|_| "staged generation failed revalidation")?,
+            false,
+        ),
+    };
+    let embeddings = local_embeddings_component(&generation, store, deferred);
+    Ok((generation, embeddings))
 }
 
 /// Revalidates startup state and runs the fixed host profile until shutdown.
@@ -1858,27 +1917,27 @@ fn log_cause(error: &impl std::fmt::Display) {
 pub fn run() -> Result<(), &'static str> {
     daemon::process_memory::limit_c_heap_arenas();
     daemon::descriptor_table::reserve();
-    let envelope = read_envelope()?;
+    let envelope = read_envelope()
+        .inspect_err(log_line)
+        .map_err(|_| "start hands it that envelope; run: eidnara-host start")?;
     let root = envelope.data_dir.clone();
 
-    // The daemon serves only the generation selected by the envelope. This is the one full validation of the
-    // running generation: a warm demand reads only its manifest (`generation_staged_from` in `eidnara-host.rs`).
-    // The embedding lane loads its staged files at most once, when something first needs it, and holds them to
-    // their recorded digests then; the AWS credential helper runs the running image (`aws_refresh`).
     let store = GenerationStore::open_probe(Some(&root))
-        .inspect_err(log_cause)
+        .inspect_err(log_line)
         .map_err(|_| "generation store probe failed")?
         .ok_or("generation store is missing")?;
-    let generation = store
-        .validate(&envelope.payload_manifest_digest)
-        .map_err(|_| "staged generation failed revalidation")?;
+    let reuse_check =
+        std::env::var_os(super::spawn::CHECKED_START_ENV).is_some_and(|value| value == "1");
+    // Keep the descriptor behind the embedding lane's paths open through shutdown.
+    let (_generation, local_embeddings) =
+        prepare_running_generation(store, &envelope.payload_manifest_digest, reuse_check)?;
 
     let publication = host_runtime::runtime_dir_path(Some(&root))
         .map_err(|_| "runtime directory resolution failed")?
         .join(host_runtime::CONNECTION_FILE_NAME);
     let init = storage_init(&root)?;
     daemon::name_sqlite_temporary_directory(&root)
-        .inspect_err(log_cause)
+        .inspect_err(log_line)
         .map_err(|_| "SQLite temporary directory is unavailable")?;
 
     let mut network = envelope.network.clone();
@@ -1892,7 +1951,6 @@ pub fn run() -> Result<(), &'static str> {
     )
     .map_err(|_| "credential snapshot exceeds bounds")?
     .with_network(Arc::clone(&network));
-    let local_embeddings = local_embeddings_component(&generation);
     let model_execution_state =
         StateRoot::resolve(Some(&root)).map_err(|_| "model_execution state root is unavailable")?;
     let aws = envelope
@@ -1987,7 +2045,7 @@ pub fn run() -> Result<(), &'static str> {
     // table here as well, with the runtime's threads still to start; one that stands finds the table grown.
     daemon::descriptor_table::reserve();
     if open_files.falls_short() {
-        log_cause(&open_files);
+        log_line(&open_files);
     }
 
     let runtime = tokio::runtime::Builder::new_multi_thread()
@@ -2017,7 +2075,7 @@ pub fn run() -> Result<(), &'static str> {
         let result = host_runtime::run(composite, config, shutdown.clone()).await;
         signal_task.abort();
         let _ = signal_task.await;
-        let result = result.inspect_err(log_cause);
+        let result = result.inspect_err(log_line);
         result.map_err(|_| "host runtime exited with an error")
     })
 }
@@ -2210,7 +2268,7 @@ mod tests {
                 "degraded",
             ),
         ] {
-            let component = local_embeddings_from_manifest(&files, root);
+            let component = local_embeddings_from_manifest(&files, root, None);
             SecondaryComponent::initialize(&component)
                 .await
                 .expect("disabled lane initializes");
@@ -2230,6 +2288,7 @@ mod tests {
                 file("payload/model/gte-modernbert-base-f32/manifest.json"),
             ],
             root,
+            None,
         );
         SecondaryComponent::initialize(&complete)
             .await
@@ -2241,6 +2300,129 @@ mod tests {
             health.metrics.expect("metrics")["local_embeddings_state"],
             "idle"
         );
+    }
+
+    /// A first start leaves a new stamp; restart can leave an older one. Neither child skips
+    /// its full check, but a later first-use refusal must still retire the stamp.
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn a_full_child_forgets_its_stamp_when_first_use_refuses_an_asset() {
+        use host_runtime::SecondaryComponent;
+        use host_runtime::generation::{
+            DEFERRED_MODEL, DEFERRED_ORT, EMBEDDING_BUNDLE, SourceSpec, StageMeta,
+        };
+        use host_runtime::lifecycle::LifecycleTransactionLock;
+        use host_runtime::local_embeddings::LocalEmbeddingsStatus;
+
+        let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .unwrap()
+            .join("host-runtime/tests/fixtures/local_embeddings-tiny");
+        let bundle = Path::new(DEFERRED_MODEL).parent().unwrap();
+        // Only the batch recommendation differs from the shared tiny fixture. The shipped lane
+        // admits one item; the recommendation is not part of the embedding fingerprint.
+        let mut manifest: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(fixture.join("manifest.json")).unwrap()).unwrap();
+        let max_tokens = manifest["max_tokens"].as_u64().unwrap();
+        manifest["recommended_batch"] =
+            serde_json::json!({ "rows": 1, "token_budget": max_tokens });
+        let single_row_manifest = serde_json::to_vec(&manifest).unwrap();
+        for (restart, asset, mismatch) in [
+            (false, DEFERRED_MODEL, "artifact hash mismatch: model.onnx"),
+            (true, DEFERRED_ORT, "ONNX Runtime library hash mismatch"),
+        ] {
+            let root = tempfile::tempdir().unwrap();
+            let tx = LifecycleTransactionLock::acquire_exclusive(Some(root.path())).unwrap();
+            let store = GenerationStore::open(Some(root.path())).unwrap();
+            let source = |rel_path, source, executable| SourceSpec {
+                rel_path,
+                source,
+                executable,
+                expected_size: None,
+                expected_sha256: None,
+            };
+            let mut files: Vec<_> = std::fs::read_dir(&fixture)
+                .unwrap()
+                .map(|entry| {
+                    let entry = entry.unwrap();
+                    source(
+                        bundle.join(entry.file_name()).to_str().unwrap().to_owned(),
+                        entry.path(),
+                        false,
+                    )
+                })
+                .collect();
+            let manifest_path = root.path().join("single-row-manifest.json");
+            std::fs::write(&manifest_path, &single_row_manifest).unwrap();
+            files
+                .iter_mut()
+                .find(|file| file.rel_path == EMBEDDING_BUNDLE)
+                .unwrap()
+                .source = manifest_path;
+            let stub = root.path().join("stub");
+            std::fs::write(&stub, b"verified as fixture bytes, never executed").unwrap();
+            files.push(source(DEFERRED_ORT.to_owned(), stub.clone(), false));
+            files.push(source("payload/bin/eidnara-host".to_owned(), stub, true));
+            let digest = store
+                .stage_and_promote(
+                    &files,
+                    &StageMeta {
+                        target: "linux-x64-gnu".into(),
+                        release_contract_sha256: "a".repeat(64),
+                        inputs_lock_sha256: "b".repeat(64),
+                        source_payload_manifest_sha256: "c".repeat(64),
+                    },
+                    &BTreeSet::new(),
+                )
+                .unwrap();
+            let stamp = store
+                .root()
+                .join("generation-checks")
+                .join(format!("{digest}.v1"));
+            assert!(!stamp.exists());
+            let first =
+                crate::resolved_launcher(&store, store.validate(&digest).unwrap(), &tx, true)
+                    .unwrap();
+            let recorded = std::fs::read(&stamp).expect("first start records a check");
+            let launch = if restart {
+                crate::resolved_launcher(&store, store.validate(&digest).unwrap(), &tx, false)
+                    .unwrap()
+            } else {
+                first
+            };
+            let child_store = GenerationStore::open_probe(Some(root.path()))
+                .unwrap()
+                .unwrap();
+            let (generation, lane) =
+                prepare_running_generation(child_store, &digest, launch.reused_check).unwrap();
+            assert!(
+                !launch.reused_check && generation.has_full_start_check(),
+                "restart={restart}"
+            );
+            assert_eq!(std::fs::read(&stamp).unwrap(), recorded);
+            SecondaryComponent::initialize(&lane).await.unwrap();
+            assert!(matches!(lane.status(), LocalEmbeddingsStatus::Idle));
+
+            let path = generation.descriptor_root_path().join(asset);
+            let mut changed = std::fs::read(&path).unwrap();
+            changed[0] ^= 1;
+            std::fs::write(&path, &changed).unwrap();
+            lane.load_for_test().await;
+            let status = lane.status();
+            assert!(
+                matches!(&status, LocalEmbeddingsStatus::Disabled { reason } if reason.contains(mismatch)),
+                "{status:?}"
+            );
+            assert!(
+                !stamp.exists(),
+                "first-use failure must forget the stamp (restart={restart})"
+            );
+            assert_eq!(std::fs::read(path).unwrap(), changed);
+            assert!(
+                tx.is_exclusive(),
+                "the load does not need the lifecycle lock"
+            );
+        }
     }
 
     #[test]
@@ -3218,6 +3400,11 @@ mod tests {
             self.damaged
         }
 
+        /// No call has found the damage yet.
+        fn standing_reason(&self, _harness: Harness) -> Option<&'static str> {
+            None
+        }
+
         fn context_capabilities(&self, _harness: Harness) -> ContextCapabilities {
             OPENCODE_CONTEXT_CAPABILITIES
         }
@@ -3400,6 +3587,11 @@ mod tests {
             ask(),
             Some("argument_variant_invalid"),
             "the kept backend answers"
+        );
+        assert_eq!(
+            dispatch.standing_reason(Harness::OpenCode),
+            None,
+            "the health asks the kept backend for less"
         );
         assert_eq!(builds.lock().expect("builds").len(), 2);
     }
@@ -3731,7 +3923,8 @@ mod tests {
         assert!(opened.try_recv().is_ok(), "a new question opens it");
     }
 
-    /// A daemon that was started without a credential can hold a runner, and still serves no model call.
+    /// A daemon that was started without a credential can hold a runner, and still serves no model call. Neither it nor one
+    /// with a key takes the claim of a session whose harness calls the provider elsewhere for a key like its own.
     #[tokio::test]
     async fn a_daemon_without_a_credential_reports_no_harness_as_ready() {
         use host_runtime::CompositeComponent;
@@ -3760,6 +3953,26 @@ mod tests {
             );
             let metrics = component.health().await.metrics.expect("metrics");
             assert_eq!(metrics["model_execution_state"], state, "{key:?}");
+            component.install_connection_key([7; 32], [0; 16]);
+            let moved = host_runtime::RouteIdentity {
+                project_root: root.path().to_path_buf(),
+                harness: "pi".to_owned(),
+                session: "moved".to_owned(),
+                principal: None,
+                consumer_module_id: None,
+                consumer_launch_nonce: None,
+                consumer_capabilities: Vec::new(),
+                admission_facts: None,
+                credential_fingerprints: [("openai".to_owned(), "0".repeat(64))].into(),
+                provider_addresses: Default::default(),
+            };
+            let found = component.route_differences(&moved).expect("compared");
+            let words = (found.credentials["openai"], found.addresses["openai"]);
+            let expected = (
+                host_runtime::CredentialDifference::Differs,
+                host_runtime::AddressDifference::AbsentOnRoute,
+            );
+            assert_eq!(words, expected, "{key:?}");
         }
     }
 
@@ -4885,7 +5098,8 @@ mod tests {
         }
     }
 
-    /// Two releases of Pi are pinned. A session of a third names one of them alone, and the store can have the other.
+    /// Several releases of Pi are pinned. A session of another one names one of them alone, and the store can have a
+    /// different one.
     /// Files that do not fit their digest are no such question: they get no other copy.
     #[test]
     fn a_start_takes_any_pinned_copy_of_the_harness_for_a_digest_alone() {

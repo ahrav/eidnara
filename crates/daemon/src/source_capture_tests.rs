@@ -6,6 +6,7 @@ use std::sync::mpsc;
 use kernel::source_identity::OccurrenceClass;
 use kernel::{ArtifactHandle, KernelStore, LiveDescriptor, SourceClass, Surface, TaintClass};
 
+use super::use_outcome_writer_tests::seed_memories;
 use super::*;
 use crate::harness_sources::MAX_SOURCE_BATCH_UNITS;
 use crate::source_capture::{Count, Settlement};
@@ -1094,39 +1095,36 @@ async fn capture_latency_measurement() {
     }
 }
 
-/// C5: a delete that lands after the handoff invalidates the job under the commit gate; it publishes nothing, and the next pass captures the window again.
+/// C5: a delete that lands after the handoff invalidates the job under the commit gate; it publishes nothing, and the next pass captures the window again. The delete of another session, as of a subagent that has ended, leaves the job as it is.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_delete_after_the_handoff_publishes_nothing_for_the_queued_window() {
-    let (handler, _dir, _) = capture_handler(capture_config(true), true).await;
-    let (entered_tx, entered_rx) = mpsc::channel::<()>();
-    let (go_tx, go_rx) = mpsc::channel::<()>();
-    let go_rx = Arc::new(Mutex::new(go_rx));
-    let entered_tx = Arc::new(Mutex::new(entered_tx));
-    *handler.source_capture.before_publish.lock().unwrap() = Some(Arc::new(move || {
-        entered_tx.lock().unwrap().send(()).unwrap();
-        go_rx.lock().unwrap().recv().unwrap();
-    }));
+    let (handler, _dir, project) = capture_handler(capture_config(true), true).await;
+    let other = binding_with_harness(project.to_str().unwrap(), "opencode", "ses_other");
+    handler.bind_route(test_route(8), other);
+    let (entered, go) = park_source_publish(&handler);
     let window = [opencode_user(
         "msg_u1",
         1_700_000_000_000,
         "deleted before publication",
     )];
     pass(&handler, transform_with(&window, "base-1")).await;
-    tokio::task::spawn_blocking(move || entered_rx.recv().unwrap())
-        .await
-        .unwrap();
-    {
-        let _gate = handler.capture_commit_gate.lock().unwrap();
-        handler.source_capture.invalidate_sessions();
-    }
-    go_tx.send(()).unwrap();
+    wait_parked(entered).await;
+    assert_eq!(delete_session(&handler, SESSION).await["ok"], true);
+    go.send(()).unwrap();
     settle(&handler).await;
     assert_eq!(report(&handler)["session_invalidated"], 1);
     let store = kernel_store(&handler);
     assert!(live(&store, OccurrenceClass::Messages).is_empty());
-    *handler.source_capture.before_publish.lock().unwrap() = None;
+
+    let (entered, go) = park_source_publish(&handler);
     pass(&handler, transform_with(&window, "base-2")).await;
+    wait_parked(entered).await;
+    let request = json!({ "method": "session.delete", "session_id": "ses_other" });
+    let deleted = (handler.core).handle_session_delete_value(test_route(8), &request);
+    assert_eq!(tool_body(deleted.await)["ok"], json!(true));
+    go.send(()).unwrap();
     settle(&handler).await;
+    assert_eq!(report(&handler)["session_invalidated"], 1);
     assert_eq!(live(&store, OccurrenceClass::Messages).len(), 1);
 }
 
@@ -1904,6 +1902,107 @@ async fn session_delete_retires_captured_sources_and_a_retry_recovers_a_stop_bet
             row.detail.artifact_digest == kernel::source_identity::payload_id(b"")
         );
     }
+}
+
+/// `session.delete` through a link, once the project's directory is removed, runs its Kernel step for the root that the session's lineage names: the sources captured there retire and the use-outcome record there is marked deleted. A session that went on under the link's spelling has sources under that as well, and they retire too.
+#[cfg(unix)]
+#[tokio::test]
+async fn session_delete_through_a_link_to_a_removed_root_retires_what_the_session_captured_there() {
+    for goes_on in [false, true] {
+        let (handler, dir, project) = capture_handler(capture_config(true), true).await;
+        let store = kernel_store(&handler);
+        seed_memories(&store, &project, &[("mem-a", "Rule a.")]);
+        let mut window = vec![
+            opencode_user("msg_u1", 1_700_000_000_000, "please run the tests"),
+            opencode_assistant_with_tools("msg_a1", 1_700_000_001_000),
+        ];
+        pass(&handler, transform_with(&window, "base-1")).await;
+        settle(&handler).await;
+        handler.use_outcome_writes.settled().await;
+        let digest_of = |root: &Path| kernel_routes::ProjectBinding::new(root).digest().to_owned();
+        let owned = |digest: &str| {
+            let rows = live_for_session(&store, SESSION);
+            let of_root = |row: &&LiveDescriptor| identity_of(row)[0] == ("project_id", digest);
+            rows.iter().filter(of_root).count()
+        };
+        let named = digest_of(&project);
+        assert!(owned(&named) >= 4);
+        let deleted_at = || {
+            let records = store.served_set(&named, "opencode", SESSION).unwrap();
+            let records = records.unwrap_or_default();
+            assert_eq!(records.len(), 1);
+            records[0].serve.deleted_at
+        };
+        assert_eq!(deleted_at(), None);
+
+        std::os::unix::fs::symlink(dir.path(), dir.path().join("home")).unwrap();
+        std::fs::remove_dir_all(&project).unwrap();
+        let spelled = dir.path().join("home").join(project.file_name().unwrap());
+        rebind(&handler, &spelled, capture_config(true));
+        let through_link = digest_of(&spelled);
+        assert_ne!(through_link, named);
+        if goes_on {
+            window.push(opencode_user("msg_u2", 1_700_000_002_000, "and once more"));
+            pass(&handler, transform_with(&window, "base-2")).await;
+            settle(&handler).await;
+        }
+        assert_eq!(owned(&through_link) > 0, goes_on);
+
+        let deleted = delete_session(&handler, SESSION).await;
+        assert_eq!(deleted["ok"], true, "{deleted}");
+        assert_eq!([owned(&named), owned(&through_link)], [0, 0]);
+        assert!(deleted_at().is_some(), "the record is marked deleted");
+    }
+}
+
+/// A project's directory is moved aside and a link to another project stands in its place, and that other project is removed. A route bound at the link behind that, as a restart or the plugin's delete binds one, reaches nothing of the other project's session: the delete, the status and a facade tool are refused, and the session keeps its rows, its captured sources and its use-outcome record. It rejects a bind that notes the name behind a link at the root's own entry as it does behind a link above the root.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_route_bound_at_a_link_in_its_roots_place_reaches_nothing_of_the_removed_project() {
+    let (handler, dir, theirs) = capture_handler(capture_config(true), true).await;
+    let store = kernel_store(&handler);
+    seed_memories(&store, &theirs, &[("mem-a", "Rule a.")]);
+    let window = [
+        opencode_user("msg_u1", 1_700_000_000_000, "please run the tests"),
+        opencode_assistant_with_tools("msg_a1", 1_700_000_001_000),
+    ];
+    pass(&handler, transform_with(&window, "base-1")).await;
+    settle(&handler).await;
+    handler.use_outcome_writes.settled().await;
+    let digest = kernel_routes::ProjectBinding::new(&theirs)
+        .digest()
+        .to_owned();
+    let memory = handler.store().unwrap();
+    let held = || {
+        let records = store.served_set(&digest, "opencode", SESSION).unwrap();
+        let deleted_at: Vec<_> = records
+            .unwrap_or_default()
+            .iter()
+            .map(|record| record.serve.deleted_at)
+            .collect();
+        let sources = live_for_session(&store, SESSION).len();
+        (rows_of(&memory, SESSION), sources, deleted_at)
+    };
+    let before = held();
+    assert_eq!(before.0.2, [canonical_root(&theirs).to_str().unwrap()]);
+    assert!(before.1 >= 4, "{before:?}");
+    assert_eq!(before.2, [None]);
+
+    handler.unbind_route(test_route(7));
+    let project = dir.path().join("replaced-project");
+    std::fs::create_dir(&project).unwrap();
+    replace_by_link(&project, &theirs);
+    std::fs::remove_dir_all(&theirs).unwrap();
+    rebind(&handler, &project, capture_config(true));
+    for request in [status_with_segments(), delete_ses()] {
+        let answer = answer_on(&handler, 7, request).await;
+        assert_eq!(answer, ANOTHER_ROOTS_SESSION);
+        assert_eq!(held(), before);
+    }
+    let note = call_facade_on_channel(&handler, 7, "eidnara_note", note_write()).await;
+    let (code, message) = error_frame(note);
+    assert_eq!(format!("{code}: {message}"), ANOTHER_ROOTS_SESSION);
+    assert_eq!(held(), before);
 }
 
 /// OQ12 (fail closed): a Kernel still starting answers a retryable `kernel_unavailable`, and the memory store keeps the session; once the Kernel is ready, the retry completes.
@@ -3829,6 +3928,128 @@ async fn publish_cited_sources(handler: &Handler, project: &Path) -> String {
     settle(handler).await;
     bind_pi(handler, project, citing_config(true));
     head
+}
+
+/// Puts a `question` call that the user answered at `at` by typing `answer` behind the parts of `message`.
+fn push_answer(message: &mut Value, part: &str, answer: &str, at: u64) {
+    let id = message["info"]["id"].clone();
+    message["parts"].as_array_mut().unwrap().push(json!({
+        "id": part, "sessionID": SESSION, "messageID": id,
+        "type": "tool", "callID": format!("call_{part}"), "tool": "question",
+        "state": {
+            "status": "completed",
+            "input": { "questions": [{ "question": "Which port?", "options": [{ "label": "80" }] }] },
+            "output": format!("User has answered your questions: \"Which port?\"=\"{answer}\". You can now continue with the user's answers in mind."),
+            "metadata": { "answers": [[answer]] },
+            "time": { "start": at - 1, "end": at },
+        },
+    }));
+}
+
+/// Puts the user's `comment` on a line, as OpenCode's app sends it, behind the parts of `message`.
+fn push_comment(message: &mut Value, part: &str, comment: &str) {
+    message["parts"].as_array_mut().unwrap().push(json!({
+        "id": part, "type": "text", "synthetic": true,
+        "text": format!("The user made the following comment regarding line 12 of deploy.sh: {comment}"),
+        "metadata": { "opencodeComment": { "path": "deploy.sh", "comment": comment } },
+    }));
+}
+
+/// `hours` before now, as a harness stamps it.
+fn hours_ago(hours: u64) -> u64 {
+    u64::try_from(crate::now_ms()).unwrap() - hours * 60 * 60 * 1_000
+}
+
+/// The window of a session that goes on holds what the user answered and commented days ago, which the plugin does not offer any more: the store takes neither, and takes the messages' own text of any age, and an answer and a comment of the last 48 hours.
+#[tokio::test]
+async fn an_answer_and_a_line_comment_of_more_than_48_hours_ago_are_not_retained() {
+    let (handler, _dir, _project) = capture_handler(capture_config(true), true).await;
+    let (old, young) = (hours_ago(49), hours_ago(47));
+    let mut first = opencode_user("msg_u1", old, "see below");
+    push_comment(&mut first, "prt_c1", "An old comment.");
+    let mut asked = opencode_assistant_with_tools("msg_a1", young + 1_000);
+    push_answer(&mut asked, "prt_q1", "An old answer.", old + 1_000);
+    push_answer(&mut asked, "prt_q2", "A young answer.", young);
+    let mut second = opencode_user("msg_u2", young + 2_000, "and here");
+    push_comment(&mut second, "prt_c2", "A young comment.");
+    pass(&handler, transform_with(&[first, asked, second], "base-1")).await;
+    settle(&handler).await;
+
+    let rows = live(&kernel_store(&handler), OccurrenceClass::Messages);
+    let mut ids: Vec<&str> = rows.iter().map(|row| identity_of(row)[3].1).collect();
+    ids.sort_unstable();
+    assert_eq!(
+        ids,
+        [
+            "msg_a1",
+            "msg_u1",
+            "msg_u2",
+            "opencode-line-comment#prt_c2",
+            "opencode-question-answer#prt_q2#0#0",
+        ]
+    );
+}
+
+/// What the user typed in answer to OpenCode's question tool, and their comment on a line in the app, are published under the ids the plugin offers them by: a memory of either cites its own text. The answer's text is the user's and is dated by the reply.
+#[tokio::test]
+async fn an_answer_and_a_line_comment_are_cited_by_the_ids_the_plugin_offers() {
+    let (handler, dir, project) = capture_handler(capture_config(true), true).await;
+    let answer = "Use port 4321 for staging.";
+    let comment = "Retry the deploy after 90 seconds.";
+    let began = hours_ago(1);
+    let (answered, sent) = (began + 999, began + 2_000);
+    let mut asked = opencode_assistant_with_tools("msg_a1", began + 1_000);
+    push_answer(&mut asked, "prt_q", answer, answered);
+    let mut commented = opencode_user("msg_u2", sent, "see below");
+    push_comment(&mut commented, "prt_c", comment);
+    let window = [
+        opencode_user("msg_u1", began, "please run the tests"),
+        asked,
+        commented,
+    ];
+    pass(&handler, transform_with(&window, "base-1")).await;
+    settle(&handler).await;
+
+    let store = kernel_store(&handler);
+    let sources = [
+        ("opencode-question-answer#prt_q#0#0", answer),
+        ("opencode-line-comment#prt_c", comment),
+    ];
+    let kernel = kernel_db(dir.path());
+    let messages = live(&store, OccurrenceClass::Messages);
+    for ((id, text), revision) in sources.iter().zip([answered, sent]) {
+        let row = messages
+            .iter()
+            .find(|row| identity_of(row)[3] == ("message_id", *id))
+            .unwrap_or_else(|| panic!("{id} is published"));
+        assert_eq!(bytes_of(&store, row), *text);
+        assert_eq!(row.detail.revision, revision.to_string(), "{id}");
+        let class: String = kernel
+            .query_row(
+                "SELECT source_class FROM admission_decisions WHERE subject_object_id=?1",
+                [&row.object_id],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(class, SourceClass::ExplicitUser.as_str(), "{id}");
+    }
+
+    let evidence = message_evidence(&store);
+    rebind(&handler, &project, citing_config(true));
+    assert_eq!(
+        capture_quotes(&handler, &sources, &[answer, comment]).await,
+        "processed"
+    );
+    let decisions = captured_decisions(dir.path());
+    for (id, _) in sources {
+        let rationale = &decisions[id].rationale;
+        assert_eq!(rationale["citation"], "cited", "{id}");
+        assert_eq!(
+            rationale["citation_evidence"],
+            json!([evidence[&(id.to_owned(), 0)]]),
+            "{id}"
+        );
+    }
 }
 
 /// AC3 (anchor), AC4, AC11, and the counters: four published messages cite

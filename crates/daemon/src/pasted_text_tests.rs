@@ -597,7 +597,7 @@ fn the_key_is_read_from_the_users_configuration_file_at_each_call() {
             .set_modified(std::time::SystemTime::now() - Duration::from_secs(age_seconds))
             .unwrap();
     };
-    let base = home.path().to_str().unwrap().to_owned();
+    let base = home.path().as_os_str().to_owned();
     let key = crate::memory_capture::UserConsent::of_user_tier(
         move || (Some(base.clone()), None),
         ConfigCache::pasted_text_enabled,
@@ -809,7 +809,7 @@ fn capture_waits(handler: &HandlerCore, plan_commit_budget: Duration) {
         crate::memory_capture::CaptureWaits {
             plan_commit_budget,
             commit_wait: Duration::from_secs(2),
-            ..Default::default()
+            ..crate::memory_capture::CaptureWaits::for_test()
         },
     );
 }

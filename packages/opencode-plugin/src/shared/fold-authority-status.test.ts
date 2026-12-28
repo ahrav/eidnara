@@ -1,5 +1,13 @@
 import { afterEach, describe, expect, it } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+    mkdirSync,
+    mkdtempSync,
+    readFileSync,
+    realpathSync,
+    rmSync,
+    symlinkSync,
+    writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadPluginConfigDetailed } from "../config";
@@ -108,6 +116,28 @@ describe("parseDaemonFoldAuthority", () => {
         expect(
             parseDaemonFoldAuthority(summary("eidnara", USER_CONFIG, noModelsTail)).stalled,
         ).toBe(true);
+    });
+
+    it("says what the user's file has to do with a stall", () => {
+        for (const [why, words] of [
+            ["no models", "its last pass found no summarizer model"],
+            ["Eidnara off", "enabled is off in the user's file, so it makes no new summary"],
+            [
+                "compaction off",
+                "compaction.enabled is off in the user's file, so it makes no new summary",
+            ],
+            [
+                "configuration unread",
+                "the user's file cannot be read or holds an unknown key, so no new summary is made until it is right",
+            ],
+        ]) {
+            const said = summary(`eidnara, summarizer stalled (${why} at the last pass)`);
+            const status = foldAuthorityStatus(plugin({}), said);
+            expect(status.stalled).toBe(true);
+            expect(formatFoldAuthorityLines(status)).toContain(
+                `- Summarizer stalled: the session folds with Eidnara, and ${words}`,
+            );
+        }
     });
 
     it("keeps the prefix when the daemon truncates the summary inside the tail", () => {
@@ -233,6 +263,26 @@ describe("foldAuthorityStatus", () => {
                 summary("eidnara"),
             ).warnings,
         ).toEqual([]);
+    });
+
+    // The daemon names the file by the home as it is spelled. Rejects a comparison that folds `link/..` to the link's directory.
+    // The directory is made under the resolved temporary directory, so a link on the way to it adds no second spelling.
+    it("takes a home with `..` behind a link for the directory it leads to", () => {
+        const dir = mkdtempSync(join(realpathSync(tmpdir()), "eidnara-fold-root-"));
+        try {
+            mkdirSync(join(dir, "real", "deep"), { recursive: true });
+            symlinkSync(join("real", "deep"), join(dir, "link"));
+            const daemon = summary("eidnara", `${dir}/link/../cfg/eidnara/eidnara.jsonc`);
+            const warnings = (home: string) =>
+                foldAuthorityStatus(
+                    plugin({ userConfigPath: join(dir, home, "cfg/eidnara/eidnara.jsonc") }),
+                    daemon,
+                ).warnings;
+            expect(warnings("real")).toEqual([]);
+            expect(warnings(".")[0]).toStartWith(ROOT_MISMATCH_WARNING);
+        } finally {
+            rmSync(dir, { recursive: true, force: true });
+        }
     });
 
     it("reads the configuration on disk only for the surfaces that show it", () => {

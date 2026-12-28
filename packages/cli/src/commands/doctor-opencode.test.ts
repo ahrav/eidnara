@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { afterEach, describe, expect, it, spyOn } from "bun:test";
+import { afterEach, describe, expect, it, mock, spyOn } from "bun:test";
 import { execFileSync } from "node:child_process";
 import {
     chmodSync,
@@ -8,17 +8,26 @@ import {
     mkdtempSync,
     readdirSync,
     readFileSync,
+    realpathSync,
     rmSync,
+    statSync,
     writeFileSync,
 } from "node:fs";
 import os, { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
+    __resetProjectIdentityForTests,
+    __setProjectIdentityTestHooks,
+} from "@eidnara/opencode/features/context/project-identity";
+import {
     DAEMON_RESTART_STEP,
     RESTART_OTHER_INSTANCES_STEP,
 } from "@eidnara/opencode/shared/fold-authority-status";
 import * as hostLifecycle from "@eidnara/opencode/shared/host-lifecycle";
+import { managedSubtreePath } from "@eidnara/opencode/shared/host-lifecycle/paths";
+import { MEMORY_EXTRACTION_WAITS_NOTICE } from "@eidnara/opencode/shared/memory-capture";
+import { checkoutTree, OWN_PROJECT_SENTENCE } from "@eidnara/opencode/testing/checkout-tree";
 import { plain } from "@eidnara/opencode/testing/plain";
 import { parse as parseJsonc } from "comment-json";
 import productionInputs from "../../../../release/production-inputs.lock.json";
@@ -49,7 +58,7 @@ const originalEnv = new Map<string, string | undefined>();
 const originalFetch = globalThis.fetch;
 
 function makeTempDir(prefix = "eidnara-doctor-"): string {
-    const dir = mkdtempSync(join(tmpdir(), prefix));
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), prefix)));
     tempDirs.push(dir);
     return dir;
 }
@@ -360,6 +369,30 @@ describe("doctor OpenCode conflict repair", () => {
         },
     );
 
+    // Rejects a doctor that calls a file valid JSONC which the plugin and the daemon both refuse.
+    it("fails on a user config nested past the bound of the loaders", async () => {
+        const { configDir, opencodeConfigPath } = installIsolatedHome();
+        writeJsonc(opencodeConfigPath, REGISTERED_TUI);
+        writeJsonc(join(configDir, "tui.jsonc"), REGISTERED_TUI);
+        const nested = `${"[".repeat(127)}${"]".repeat(127)}`;
+        const eidnara = join(configDir, "..", "eidnara");
+        writeFileSync(join(eidnara, "nested"), nested);
+        const { errors, successes, restore } = captureDoctorLog();
+        try {
+            for (const written of [nested, "{file:./nested}"]) {
+                errors.length = 0;
+                writeFileSync(join(eidnara, "eidnara.jsonc"), `{"protected_tags":${written}}`);
+                expect(await runDoctor({})).toBe(1);
+                expect(errors).toContain(
+                    "Eidnara user eidnara.jsonc parse failed: nested deeper than 127 levels",
+                );
+            }
+            expect(successes).not.toContain("Eidnara user eidnara.jsonc parses as valid JSONC");
+        } finally {
+            restore();
+        }
+    });
+
     it("fails when EIDNARA_LOG_PATH names a directory instead of a log file", async () => {
         const { configDir, opencodeConfigPath } = installIsolatedHome();
         writeJsonc(opencodeConfigPath, REGISTERED_TUI);
@@ -430,6 +463,28 @@ describe("doctor OpenCode conflict repair", () => {
             }
         },
     );
+
+    it("names history_summarizer.disable as the cause that nothing folds", async () => {
+        const { configDir, opencodeConfigPath } = installIsolatedHome();
+        writeJsonc(join(configDir, "..", "eidnara", "eidnara.jsonc"), {
+            history_summarizer: { model: "openai/gpt-6", disable: true },
+        });
+        writeJsonc(opencodeConfigPath, { plugin: [], compaction: { auto: false } });
+        const { restore } = captureDoctorLog();
+        const infos: string[] = [];
+        const infoSpy = spyOn(log, "info").mockImplementation((m: string) => {
+            infos.push(m);
+        });
+        try {
+            await runDoctor({ cwd: makeTempDir("eidnara-doctor-project-") });
+            expect(infos).toContain(
+                "Fold authority: Eidnara does not fold (history_summarizer.disable is true: no memory is taken from new messages or reviewed either, and OpenCode's own compaction may be off as well)",
+            );
+        } finally {
+            infoSpy.mockRestore();
+            restore();
+        }
+    });
 
     it("reports the fold authority and repairs a native-folds auto=false without a registered plugin", async () => {
         const { configDir, opencodeConfigPath } = installIsolatedHome();
@@ -583,6 +638,53 @@ describe("doctor OpenCode conflict repair", () => {
         }
     });
 
+    it("names the project of a session in its working directory, and below a checkout's root the other root too", async () => {
+        installIsolatedHome();
+        const tree = checkoutTree();
+        tempDirs.push(tree.base);
+        const infos: string[] = [];
+        const { restore } = captureDoctorLog();
+        const infoSpy = spyOn(log, "info").mockImplementation((message: string) => {
+            infos.push(message);
+        });
+        const named = async (cwd: string) => {
+            infos.length = 0;
+            await runDoctor({ cwd });
+            expect(infos.some((message) => message.startsWith("Fold authority: "))).toBe(true);
+            const at = infos.findIndex((message) => message.startsWith("Project: "));
+            return at < 0 ? [] : infos.slice(at, at + 2);
+        };
+        const line = (project: string) =>
+            `Project: ${project}. Memory is kept under this path; another worktree or clone has its own.`;
+        const git = mock((): never => {
+            throw new Error("the doctor asked git for a project's identity");
+        });
+        const hooks = { execFileSync: git as unknown as typeof execFileSync };
+        __setProjectIdentityTestHooks(hooks);
+        try {
+            const [project, next] = await named(tree.first);
+            expect(project).toBe(line(tree.first));
+            expect(next).not.toMatch(/of its own|A session's memory/);
+            expect(await named(tree.below)).toEqual([
+                line(tree.below),
+                `A session's memory search, memory tool and count go by ${tree.first}.`,
+            ]);
+            expect(await named(tree.linked)).toEqual([line(tree.linked), OWN_PROJECT_SENTENCE]);
+            // A session in the home directory has no project until the user's file allows one.
+            const home = String(process.env.HOME);
+            __setProjectIdentityTestHooks({ ...hooks, homeDirectory: () => home });
+            expect(await named(home)).toEqual([]);
+            const file = join(home, ".config", "eidnara", "eidnara.jsonc");
+            writeJsonc(file, { allow_home_project: true });
+            expect((await named(home))[0]).toBe(line(realpathSync(home)));
+            expect(git).not.toHaveBeenCalled();
+        } finally {
+            __resetProjectIdentityForTests();
+            infoSpy.mockRestore();
+            restore();
+        }
+    });
+
     it("does not say that Eidnara folds beside a project tier that it cannot look at", async () => {
         const { configDir, opencodeConfigPath } = installIsolatedHome();
         writeJsonc(opencodeConfigPath, REGISTERED_PLUGIN);
@@ -708,6 +810,77 @@ describe("doctor OpenCode read-only checks", () => {
             }
         } finally {
             warnSpy.mockRestore();
+            restore();
+        }
+    });
+
+    it("warns that messages wait for a summarizer and can expire, until a model is named", async () => {
+        const { configDir, opencodeConfigPath } = installIsolatedHome();
+        writeJsonc(opencodeConfigPath, REGISTERED_PLUGIN);
+        writeJsonc(join(configDir, "tui.jsonc"), REGISTERED_TUI);
+        const cwd = makeTempDir("eidnara-doctor-project-");
+        const userConfig = join(configDir, "..", "eidnara", "eidnara.jsonc");
+        const { restore } = captureDoctorLog();
+        const warns: string[] = [];
+        const warnSpy = spyOn(log, "warn").mockImplementation((message: string) => {
+            warns.push(message);
+        });
+        try {
+            for (const [config, warned] of [
+                [{}, true],
+                [{ history_summarizer: { model: "anthropic/claude-haiku-4-5" } }, false],
+            ] as const) {
+                warns.length = 0;
+                writeJsonc(userConfig, config);
+                await runDoctor({ cwd });
+                const warning = `By the files that doctor reads: ${MEMORY_EXTRACTION_WAITS_NOTICE}`;
+                expect(warns.includes(warning)).toBe(warned);
+            }
+        } finally {
+            warnSpy.mockRestore();
+            restore();
+        }
+    });
+
+    it("names each file that turns a memory switch off as it is written, and the switch", async () => {
+        const { configDir, opencodeConfigPath } = installIsolatedHome();
+        writeJsonc(opencodeConfigPath, REGISTERED_PLUGIN);
+        writeJsonc(join(configDir, "tui.jsonc"), REGISTERED_TUI);
+        const cwd = makeTempDir("eidnara-doctor-project-");
+        mkdirSync(join(cwd, ".eidnara"));
+        const user = join(configDir, "..", "eidnara", "eidnara.jsonc");
+        const project = join(cwd, ".eidnara", "eidnara.jsonc");
+        const { successes, restore } = captureDoctorLog();
+        const infos: string[] = [];
+        const infoSpy = spyOn(log, "info").mockImplementation((message: string) => {
+            infos.push(message);
+        });
+        const lines = async (ofUser: string, ofProject: string) => {
+            infos.length = 0;
+            successes.length = 0;
+            writeFileSync(user, ofUser);
+            writeFileSync(project, ofProject);
+            await runDoctor({ cwd });
+            return infos.filter((line) => line.includes("Memory switches"));
+        };
+        const off = '{ "memory": { "enabled": false } } // mine';
+        const inject = '{ "memory": { "auto_inject": { "enabled": false } } }';
+        try {
+            expect(await lines("{}", off)).toEqual([
+                `Memory switches: ${project} holds memory.enabled: false.`,
+            ]);
+            expect(await lines(inject, "{}")).toEqual([
+                `Memory switches: ${user} holds memory.auto_inject.enabled: false.`,
+            ]);
+            const text = '{ "memory": { "enabled": "false" } }';
+            expect(await lines(text, text)).toEqual([]);
+            // The variable makes a literal `false` of this file, which is valid behind it alone.
+            process.env.EIDNARA_LOG_PATH = "false";
+            const variable = '{ "memory": { "enabled": {env:EIDNARA_LOG_PATH} } }';
+            expect(await lines(variable, "{}")).toEqual([]);
+            expect(successes).toContain("Eidnara user eidnara.jsonc parses as valid JSONC");
+        } finally {
+            infoSpy.mockRestore();
             restore();
         }
     });
@@ -1061,6 +1234,68 @@ describe("doctor OpenCode read-only checks", () => {
         }
     });
 
+    it("goes by the project's file at the checkout's root from a subdirectory, as the plugin does", async () => {
+        const { configDir, opencodeConfigPath } = installIsolatedHome();
+        writeJsonc(opencodeConfigPath, REGISTERED_PLUGIN);
+        writeJsonc(join(configDir, "tui.jsonc"), REGISTERED_TUI);
+        const checkout = makeTempDir("eidnara-doctor-project-");
+        const sub = join(checkout, "sub");
+        for (const dir of [".git", ".eidnara", "sub"]) mkdirSync(join(checkout, dir));
+        const atRoot = join(checkout, ".eidnara", "eidnara.jsonc");
+        writeJsonc(atRoot, { no_such_key: 1 });
+        const told: string[] = [];
+        const infoSpy = spyOn(log, "info").mockImplementation((message: string) => {
+            told.push(message);
+        });
+        const warnSpy = spyOn(log, "warn").mockImplementation((message: string) => {
+            told.push(message);
+        });
+        const { errors, successes, restore } = captureDoctorLog();
+
+        try {
+            expect(await runDoctor({ cwd: sub })).toBe(1);
+
+            const unknown = `Unknown Eidnara configuration key "no_such_key" in ${atRoot}.`;
+            expect(successes).toContain(`Eidnara project config: ${atRoot}`);
+            expect(errors.join("\n")).toContain(`Could not load Eidnara config: ${unknown}`);
+            expect(told.join("\n")).toContain(`Fold authority: unresolved (${unknown}`);
+
+            // The daemon still goes by a file in the subdirectory for the session's folds.
+            writeJsonc(atRoot, {});
+            mkdirSync(join(sub, ".eidnara"));
+            const left = join(sub, ".eidnara", "eidnara.jsonc");
+            writeJsonc(left, { no_such_key: 1 });
+            await runDoctor({ cwd: sub });
+            expect(told.join("\n")).toContain(`${left} is not the project's file`);
+
+            // While the daemon refuses it nobody folds there, so no repair turns OpenCode's own compaction off.
+            writeJsonc(opencodeConfigPath, CONFLICTING_PLUGIN);
+            const before = readFileSync(opencodeConfigPath, "utf-8");
+            await runDoctor({ cwd: sub, force: true });
+            expect(readFileSync(opencodeConfigPath, "utf-8")).toBe(before);
+            writeJsonc(left, {});
+            await runDoctor({ cwd: sub, force: true });
+            expect(readFileSync(opencodeConfigPath, "utf-8")).not.toBe(before);
+
+            // Under another user's root the plugin keeps the session's own directory, and so does the listing.
+            const user = spyOn(process, "getuid").mockReturnValue(statSync(checkout).uid + 1);
+            try {
+                successes.length = 0;
+                await runDoctor({ cwd: sub });
+                const listed = successes.filter((line) =>
+                    line.startsWith("Eidnara project config:"),
+                );
+                expect(listed).toEqual([`Eidnara project config: ${left}`]);
+            } finally {
+                user.mockRestore();
+            }
+        } finally {
+            infoSpy.mockRestore();
+            warnSpy.mockRestore();
+            restore();
+        }
+    });
+
     it("keeps native compaction on when Eidnara is disabled with enabled: false", async () => {
         const { configDir, opencodeConfigPath } = installIsolatedHome();
         writeJsonc(opencodeConfigPath, CONFLICTING_PLUGIN);
@@ -1186,6 +1421,38 @@ describe("doctor OpenCode read-only checks", () => {
         } finally {
             restore();
         }
+    });
+
+    it("passes an OpenCode of another release where the daemon has its copy of the pinned one from before", async () => {
+        const { configDir, opencodeConfigPath } = installIsolatedHome();
+        writeFileSync(join(configDir, "..", "..", "bin", "opencode"), "#!/bin/sh\necho 99.0.0\n");
+        writeJsonc(opencodeConfigPath, REGISTERED_PLUGIN);
+        writeJsonc(join(configDir, "tui.jsonc"), REGISTERED_TUI);
+        const copy = join(
+            managedSubtreePath(process.env.XDG_DATA_HOME ?? ""),
+            "harness-closures",
+            productionInputs.harnesses.opencode.closure.sha256,
+        );
+        // A directory alone is what a copy that broke off leaves.
+        mkdirSync(copy, { recursive: true });
+        const unlike = `OpenCode 99.0.0 is not OpenCode ${OPENCODE_VERSION}`;
+        const run = async () => {
+            const { errors, successes, restore } = captureDoctorLog();
+            try {
+                await runDoctor({});
+                return { errors: errors.join("\n"), successes };
+            } finally {
+                restore();
+            }
+        };
+
+        expect((await run()).errors).toContain(unlike);
+        writeFileSync(join(copy, "manifest.json"), "{}");
+        const copied = await run();
+        expect(copied.errors).not.toContain(unlike);
+        expect(copied.successes).toContain(
+            `This is OpenCode 99.0.0. The daemon makes its own OpenCode model calls with its copy of OpenCode ${OPENCODE_VERSION} from before.`,
+        );
     });
 
     it.each([
@@ -1332,6 +1599,12 @@ describe("doctor OpenCode without any home directory", () => {
             });
         });
         const { errors, successes, restore } = captureDoctorLog();
+        const infos: string[] = [];
+        const infoSpy = spyOn(log, "info").mockImplementation((message: string) => {
+            infos.push(message);
+        });
+        // The lookup of a session's project binds `homedir` by its name, past the spy.
+        __setProjectIdentityTestHooks({ homeDirectory: () => os.homedir() });
 
         try {
             const code = await runDoctor({ cwd });
@@ -1350,8 +1623,12 @@ describe("doctor OpenCode without any home directory", () => {
                     message.startsWith("Eidnara project eidnara.jsonc parse failed"),
                 ),
             ).toBe(true);
+            expect(infos.some((message) => message.startsWith("Fold authority: "))).toBe(true);
+            expect(infos.filter((message) => message.startsWith("Project: "))).toEqual([]);
         } finally {
+            infoSpy.mockRestore();
             restore();
+            __resetProjectIdentityForTests();
             homedirSpy.mockRestore();
         }
     });
@@ -1561,6 +1838,258 @@ describe("doctor OpenCode --issue", () => {
             }
         } finally {
             for (const spy of spies) spy.mockRestore();
+        }
+    });
+});
+
+/** What the doctor tells of a run in `cwd`. */
+async function toldBy(
+    cwd: string,
+    force = false,
+): Promise<{ code: number; errors: string[]; told: string[] }> {
+    const { errors, successes, restore } = captureDoctorLog();
+    const infos: string[] = [];
+    const infoSpy = spyOn(log, "info").mockImplementation((message: string) => {
+        infos.push(message);
+    });
+    try {
+        const code = await runDoctor({ cwd, force });
+        return { code, errors, told: [...successes, ...infos] };
+    } finally {
+        infoSpy.mockRestore();
+        restore();
+    }
+}
+
+describe("doctor OpenCode with OPENCODE_CONFIG_DIR", () => {
+    // Rejects a look into the variable's directory alone, and a line that does not say which file holds the entry.
+    it("the_doctor_names_the_file_that_holds_the_entry", async () => {
+        const { configDir: own, opencodeConfigPath } = installIsolatedHome();
+        const cwd = makeTempDir("eidnara-doctor-project-");
+        const named = makeTempDir("eidnara-doctor-named-");
+        const address = { provider: { local: { options: { baseURL: "http://127.0.0.1:9" } } } };
+        process.env.OPENCODE_CONFIG_DIR = named;
+        const persons = [opencodeConfigPath, join(own, "tui.json")] as const;
+        const variables = [join(named, "opencode.json"), join(named, "tui.jsonc")] as const;
+        const entries = (told: string[]) => told.filter((line) => line.includes(" registered in "));
+
+        // The person's directory holds both entries, and the variable's a provider's address alone.
+        writeJsonc(persons[0], REGISTERED_PLUGIN);
+        writeJsonc(persons[1], REGISTERED_TUI);
+        writeJsonc(variables[0], address);
+        const tester = await toldBy(cwd);
+        expect(tester.errors).toEqual([]);
+        expect(tester.code).toBe(0);
+        expect(entries(tester.told)).toEqual([
+            `Plugin registered in ${persons[0]} (${PLUGIN_ENTRY})`,
+            `TUI sidebar plugin registered in ${persons[1]} (${PLUGIN_ENTRY})`,
+        ]);
+        expect(tester.told).toContain(`OpenCode config: ${persons[0]}`);
+        expect(tester.told).toContain(`OpenCode config: ${variables[0]}`);
+
+        // The other way round.
+        writeJsonc(persons[0], address);
+        rmSync(persons[1]);
+        writeJsonc(variables[0], REGISTERED_PLUGIN);
+        writeJsonc(variables[1], REGISTERED_TUI);
+        const other = await toldBy(cwd);
+        expect(other.errors).toEqual([]);
+        expect(entries(other.told)).toEqual([
+            `Plugin registered in ${variables[0]} (${PLUGIN_ENTRY})`,
+            `TUI sidebar plugin registered in ${variables[1]} (${PLUGIN_ENTRY})`,
+        ]);
+
+        // Both hold both, as setup left them before it knew of the person's: each file is named, and nothing is wrong.
+        writeJsonc(persons[0], REGISTERED_PLUGIN);
+        writeJsonc(persons[1], REGISTERED_TUI);
+        const twice = await toldBy(cwd);
+        expect(twice.errors).toEqual([]);
+        expect(entries(twice.told)).toEqual([
+            ...[persons[0], variables[0]].map(
+                (path) => `Plugin registered in ${path} (${PLUGIN_ENTRY})`,
+            ),
+            ...[persons[1], variables[1]].map(
+                (path) => `TUI sidebar plugin registered in ${path} (${PLUGIN_ENTRY})`,
+            ),
+        ]);
+
+        // OpenCode reads both siblings of a directory, so an entry counts beside a `.jsonc` without one.
+        writeJsonc(variables[1], {});
+        writeJsonc(join(own, "tui.jsonc"), {});
+        writeJsonc(join(own, "opencode.json"), REGISTERED_PLUGIN);
+        writeJsonc(persons[0], {});
+        writeJsonc(variables[0], address);
+        const sibling = await toldBy(cwd);
+        expect(sibling.errors.filter((line) => !line.startsWith("Conflict"))).toEqual([]);
+        expect(entries(sibling.told)).toEqual([
+            `Plugin registered in ${join(own, "opencode.json")} (${PLUGIN_ENTRY})`,
+            `TUI sidebar plugin registered in ${persons[1]} (${PLUGIN_ENTRY})`,
+        ]);
+        for (const path of [persons[1], join(own, "tui.jsonc"), join(own, "opencode.json")])
+            rmSync(path);
+
+        // Neither holds one. The directory without a file is named by the file that would be made there.
+        writeJsonc(persons[0], { compaction: { auto: false } });
+        writeJsonc(variables[0], address);
+        writeJsonc(variables[1], {});
+        const neither = await toldBy(cwd);
+        expect(neither.code).toBe(1);
+        expect(neither.errors).toEqual([
+            `Plugin @eidnara/opencode is not registered in ${persons[0]} or ${variables[0]}`,
+            `TUI sidebar plugin @eidnara/opencode is not registered in ${join(own, "tui.jsonc")} or ${variables[1]}`,
+        ]);
+
+        rmSync(persons[0]);
+        rmSync(variables[0]);
+        rmSync(variables[1]);
+        const files = (name: string) =>
+            `${join(own, `${name}.jsonc`)} or ${join(named, `${name}.jsonc`)}`;
+        const none = await toldBy(cwd);
+        expect(none.errors).toContain(`No opencode.json found at ${files("opencode")}`);
+        expect(none.errors).toContain(
+            `TUI sidebar plugin @eidnara/opencode is not registered (no tui.json at ${files("tui")})`,
+        );
+    });
+
+    // Rejects a pass on the strength of one file that hides what is wrong with the other.
+    it("tells what is wrong in one directory beside an entry in the other, and names both where a third layer holds it", async () => {
+        const { configDir: own, opencodeConfigPath } = installIsolatedHome();
+        const cwd = makeTempDir("eidnara-doctor-project-");
+        const named = makeTempDir("eidnara-doctor-named-");
+        process.env.OPENCODE_CONFIG_DIR = named;
+        const variables = join(named, "opencode.json");
+        writeJsonc(opencodeConfigPath, REGISTERED_PLUGIN);
+        writeJsonc(join(own, "tui.json"), REGISTERED_TUI);
+
+        writeJsonc(variables, { plugin: ["@eidnara/opencode"] });
+        expect((await toldBy(cwd)).errors).toEqual([
+            `Plugin is registered in ${variables} by the package name @eidnara/opencode, which OpenCode installs from the npm registry; @eidnara/opencode is not published there, so OpenCode does not load it`,
+        ]);
+        writeFileSync(variables, '{ "plugin": [');
+        expect((await toldBy(cwd)).errors).toEqual([
+            expect.stringContaining(`Could not parse ${variables} to verify the Plugin entry`),
+        ]);
+
+        // The good entry is told, but no repair goes by the files that are left: the bad one can hold what counts.
+        const conflicting = '{ "compaction": { "auto": true } }';
+        writeFileSync(join(cwd, "opencode.json"), conflicting);
+        const withheld = await toldBy(cwd, true);
+        expect(readFileSync(join(cwd, "opencode.json"), "utf-8")).toBe(conflicting);
+        expect(withheld.told).toContain(
+            `Plugin registered in ${opencodeConfigPath} (${PLUGIN_ENTRY})`,
+        );
+        expect(withheld.errors.at(-1)).toBe(
+            `Leaving conflicts in place: ${variables} could not be parsed, so Eidnara may not run to replace native compaction.`,
+        );
+        writeJsonc(variables, {});
+        await toldBy(cwd, true);
+        expect(parseJsonc(readFileSync(join(cwd, "opencode.json"), "utf-8"))).toEqual({
+            compaction: { auto: false },
+        });
+        writeFileSync(variables, '{ "plugin": [');
+
+        writeJsonc(join(cwd, "opencode.json"), REGISTERED_PLUGIN);
+        writeJsonc(opencodeConfigPath, { compaction: { auto: false } });
+        // One bad file is one failure: the other lacks the entry, and the project's holds it.
+        expect((await toldBy(cwd)).errors).toEqual([
+            expect.stringContaining(`Could not parse ${variables} to verify the Plugin entry`),
+        ]);
+        writeJsonc(variables, {});
+        const third = await toldBy(cwd);
+        expect(third.errors).toEqual([]);
+        expect(third.told).toContain(
+            `Plugin registered in another loaded OpenCode config layer (not in ${opencodeConfigPath} or ${variables})`,
+        );
+
+        rmSync(join(cwd, "opencode.json"));
+        writeFileSync(variables, '{ "plugin": [');
+        expect((await toldBy(cwd)).errors.filter((line) => line.includes("Plugin"))).toEqual([
+            expect.stringContaining(`Could not parse ${variables} to verify the Plugin entry`),
+        ]);
+
+        const advice = "  Run 'setup' to register the installed @eidnara/opencode package";
+        const projects = join(cwd, "opencode.json");
+        writeJsonc(projects, {});
+        // Setup writes to the variable's directory alone, so in the person's file the package name goes by hand.
+        for (const [file, other, byHand] of [
+            [variables, opencodeConfigPath, []],
+            [opencodeConfigPath, variables, [opencodeConfigPath]],
+        ] as const) {
+            writeJsonc(file, { plugin: ["@eidnara/opencode"], compaction: { auto: false } });
+            writeJsonc(other, { compaction: { auto: false } });
+            const bare = await toldBy(cwd);
+            expect(bare.errors).toEqual([
+                expect.stringContaining(`Plugin is registered in ${file} by the package name`),
+            ]);
+            expect(bare.told.filter((line) => line.startsWith("  "))).toEqual([
+                advice,
+                ...byHand.map((path) => `  Take the package name out of ${path} by hand`),
+            ]);
+        }
+        const sidebars = join(named, "tui.jsonc");
+        writeJsonc(opencodeConfigPath, REGISTERED_PLUGIN);
+        writeJsonc(sidebars, { plugin: ["@eidnara/opencode"] });
+        expect((await toldBy(cwd)).told.filter((line) => line.startsWith("  "))).toEqual([advice]);
+    });
+
+    // Rejects a changed line for whoever sets no variable, and a second look where it names the person's own directory.
+    it("goes by one directory where the variable is unset or names the person's own", async () => {
+        const { configDir, opencodeConfigPath } = installIsolatedHome();
+        const cwd = makeTempDir("eidnara-doctor-project-");
+        writeJsonc(opencodeConfigPath, REGISTERED_PLUGIN);
+        writeJsonc(join(configDir, "tui.json"), REGISTERED_TUI);
+        for (const variable of [undefined, configDir]) {
+            if (variable !== undefined) process.env.OPENCODE_CONFIG_DIR = variable;
+            const { code, told } = await toldBy(cwd);
+            expect(code).toBe(0);
+            expect(told.filter((line) => /registered|OpenCode config:/.test(line))).toEqual([
+                `OpenCode config: ${opencodeConfigPath}`,
+                `Plugin registered in opencode.jsonc (${PLUGIN_ENTRY})`,
+                `TUI sidebar plugin registered in tui.json (${PLUGIN_ENTRY})`,
+            ]);
+        }
+    });
+});
+
+describe("doctor OpenCode below a checkout's root", () => {
+    // Rejects a line for the user's file and the root's alone.
+    it("the_doctor_says_the_switches_of_a_sessions_own_file", async () => {
+        const { configDir, opencodeConfigPath } = installIsolatedHome();
+        writeJsonc(opencodeConfigPath, REGISTERED_PLUGIN);
+        writeJsonc(join(configDir, "tui.jsonc"), REGISTERED_TUI);
+        const repo = join(makeTempDir("eidnara-doctor-checkout-"), "repo");
+        const sub = join(repo, "sub");
+        mkdirSync(join(repo, ".git"), { recursive: true });
+        mkdirSync(join(sub, ".eidnara"), { recursive: true });
+        const file = join(sub, ".eidnara", "eidnara.jsonc");
+        writeFileSync(file, '{"memory":{"enabled":false}}');
+        const warnings: string[] = [];
+        const warnSpy = spyOn(log, "warn").mockImplementation((message: string) => {
+            warnings.push(message);
+        });
+        const switches = async (cwd: string) =>
+            (await toldBy(cwd)).told.filter((line) => line.startsWith("Memory switches"));
+        const line = `Memory switches: ${file} holds memory.enabled: false.`;
+        try {
+            expect(await switches(sub)).toEqual([line]);
+            expect(warnings[0]).toStartWith(
+                `[config] ${file} is not the project's file: the plugin goes by the checkout's root, ${repo}. Eidnara's daemon still goes by this one, and by what the root's turns off,`,
+            );
+            // At the root the file is no session's own, and with no user file beside it the line stands as well.
+            expect(await switches(repo)).toEqual([]);
+            rmSync(join(configDir, "..", "eidnara"), { recursive: true });
+            warnings.length = 0;
+            expect(await switches(sub)).toEqual([line]);
+            expect(warnings[0]).toStartWith(`[config] ${file} is not the project's file`);
+            expect(warnings).not.toContain("No eidnara.jsonc found — using defaults");
+            // A file at the root has a line of its own beside it.
+            mkdirSync(join(repo, ".eidnara"));
+            const roots = join(repo, ".eidnara", "eidnara.jsonc");
+            writeFileSync(roots, '{"memory":{"enabled":false}}');
+            expect(await switches(sub)).toEqual([line.replace(file, roots), line]);
+            expect(await switches(repo)).toEqual([line.replace(file, roots)]);
+        } finally {
+            warnSpy.mockRestore();
         }
     });
 });

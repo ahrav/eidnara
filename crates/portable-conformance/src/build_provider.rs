@@ -1,23 +1,4 @@
-//! The real-build provider: [`BuildProvider`] runs the suite against a build started as child processes, and links
-//! neither the internal client nor the daemon.
-//!
-//! Every child of the launcher gets the caller's environment alone and the data root's real path, so which links the
-//! product follows plays no part. Before startup, the provider takes a lock on the data root for its life and
-//! rejects a data root that contains a managed directory or has a directory at or above it that a user other than
-//! the running one and root owns or that its group or others can write with the sticky bit clear. The write bit of the
-//! running user's own private group passes, by the rule of the product. One provider
-//! serves one run with one daemon, which the first `open` starts with standard input closed. The daemon is ready
-//! when `search status` leaves `store_starting` with its status record and status 0, or the terminal record
-//! `unavailable` and status 1. Each case gets its own directory and fresh
-//! workspace IDs. If a case stops the daemon, the next `open` restarts it. A daemon that `start` reports
-//! `already_running` at the provider's first start stays running. [`BuildProvider::stop`] and the provider's `Drop`
-//! implementation both run `stop`, the latter also while a panic unwinds; a process that ends without unwinding
-//! leaves the daemon running, which `eidnara-host stop` under the data root ends.
-//!
-//! The provider makes its scratch directory private to the running user and addresses it, a launcher and a build
-//! file by path. A process of the same user that replaces an entry between two of the provider's steps is outside
-//! its model, as it is outside the suite's, which runs a build that user chose. The provider reads the running user
-//! from `/proc/self`, so it needs the process file system, and a child's standard error past 1 MiB comes back empty.
+//! The provider for a real build, [`BuildProvider`].
 
 use std::collections::{HashMap, HashSet};
 use std::ffi::{OsStr, OsString};
@@ -25,27 +6,30 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
 use std::path::{Component, Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Output, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender};
 use std::thread;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 use portable_contract::{
     Answer, BindAnswer, BindBody, BindRequest, CLIENT_GRACE_MS, Coverage, DEADLINE_MS, FindAnswer,
-    FindBody, FindRequest, MAX_LINE_BYTES, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal,
-    Request, SourceReport, decode_answer, query_terms,
+    FindBody, FindRequest, HOST_RECORDS_SOURCE, MAX_LINE_BYTES, ReachAnswer, ReachBody,
+    ReachOutcome, ReachRequest, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Request,
+    SourceReport, query_terms,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::ancestry::{is_held_strictly, others_cannot_rename};
-use crate::case::MEMORY_SOURCE;
+use crate::case::of_contract;
+use crate::decoded::{StandIn, decoded};
 use crate::provider::{
     Memory, Opened, Provider, ProviderError, Sent, Statement, StoreState, Stored,
 };
 
 const DATA_ROOT_VARIABLE: &str = "XDG_DATA_HOME";
 const MANAGED_DIR: &str = "eidnara";
+/// The provider's own directory in the data root.
+const SCRATCH_DIR: &str = "portable-conformance";
 const SEEDING_MARKER: &str = "portable-seeding.marker";
 const MAX_ARGUMENT_BYTES: usize = 131_071;
 const MAX_MANIFEST_BYTES: u64 = 1 << 20;
@@ -72,6 +56,24 @@ const MAX_UNKNOWN_RESENDS: usize = 8;
 
 /// How a build is started: the launcher's path, the arguments `start` takes after its name, and the environment
 /// every child runs with beside the data root variable.
+///
+/// The provider runs the launcher for each of these calls and for no other, so a launcher that puts a client's program
+/// in the gateway's place starts it at a `gateway` call without `--seed` and hands every other call on to the build's
+/// own launcher:
+///
+/// - `start` with `start_args` behind it. It prints a JSON object with `ok` true and `state` `running` and ends with 0.
+/// - `search status`, again and again behind a `start` that did so, until the store is ready.
+/// - `gateway`, or `gateway --scan-bound <rows>` in a case that sets a scan bound, at the first call of each gateway a
+///   case names, at the first behind that gateway's close, and at a Bind that is resent or finds its gateway ended. It
+///   serves the contract's lines on its standard input and output, and its standard error is the null device.
+/// - `gateway --seed <part>`, with a further `--seed <part>` for each further part of a long statement: one write of
+///   the build's seeding mode.
+/// - `stop`, at [`BuildProvider::stop`] or else the provider's drop, behind a `start` that failed or whose store did not
+///   get ready, and in a case whose store goes down or restarts. It prints a JSON object with `ok` true and `state`
+///   `stopped`, at a restart with `reason` `stopped` too, and ends with 0.
+///
+/// Every call but that of a gateway which serves has the null device as its standard input. A call's environment is
+/// `env` and `XDG_DATA_HOME`, the data root's real path, and holds nothing else, so no `PATH` unless `env` names one.
 #[derive(Debug, Clone, Default)]
 pub struct Launch {
     /// The launcher, which every command runs by this path, so it must stay unchanged for the provider's life.
@@ -80,21 +82,45 @@ pub struct Launch {
     pub env: Vec<(OsString, OsString)>,
 }
 
-/// The provider over a build started as child processes, on Linux.
+/// The provider over a build started as child processes, on Linux. It links neither the internal client nor the
+/// daemon.
 ///
-/// The data root a constructor takes is an existing directory with no `eidnara` directory in it, so one made new for
-/// each run. The running user or root owns it and every directory above it, and none of them is writable by its group
-/// or others unless sticky. With its links resolved its path holds at most 84 bytes: the build's setup socket stands
-/// below it. The temporary directory follows the same rule of owner and mode. The provider needs the process file
-/// system at `/proc` and, on `PATH`, `sha256sum`, and for a build file `sh`, `base32` and `tar` with `xz`.
+/// The data root a constructor takes is an existing directory with neither an `eidnara` nor a `portable-conformance`
+/// directory in it, so one made new for each run. The running user or root owns it and every directory above it, and
+/// none of them is writable by its group or others unless sticky. The write bit of the running user's own private group
+/// passes here by the rule of this source's product, and the pinned build of release 1 refuses it. With its links
+/// resolved the root's path is UTF-8 and holds at most 84 bytes: the build's setup socket stands below it. The provider
+/// needs the process file system at `/proc`, from which it reads the running user, and, on `PATH`, `sha256sum`, and
+/// for a build file `sh`, `base32` and `tar` with `xz`.
 ///
-/// One provider serves one run. [`BuildProvider::stop`] ends the daemon it started, and so does its drop; the data
-/// root stays, for its caller to remove.
+/// Each constructor takes a lock on the data root for the provider's life, so a second provider on it is refused. The
+/// first `open` starts the one daemon of the run, which is ready when `search status` leaves `store_starting` with its
+/// status record and status 0, or the terminal record `unavailable` and status 1. Each case gets a directory of its
+/// own and fresh workspace ids. If a case stops the daemon, the next `open` starts it again; a case's restart of the
+/// store closes each gateway that stands open, stops the daemon, which fails where it had ended by itself, and starts it
+/// again. A daemon that `start`
+/// reports `already_running` at the provider's first start fails that start and stays running. [`Launch`] lists the
+/// calls that a launcher gets.
+///
+/// One provider serves one run. [`BuildProvider::stop`] ends the daemon it started, and so does its drop, also while
+/// a panic unwinds; the data root stays, for its caller to remove, best behind the drop. A provider whose data root is
+/// removed and made anew ahead of its drop leaves what stands there then alone.
+///
+/// The provider for a real build makes no directory outside the data root that its caller names, but for a project
+/// directory that a caller of its `seed` places elsewhere, and unpacks the build there under `portable-conformance/`,
+/// which goes with the provider's drop unless the daemon may still run. A run that a signal ends can leave its daemon
+/// running. For the release's build,
+/// `XDG_DATA_HOME=<data root> <data root>/portable-conformance/build/build/payload/bin/eidnara-host stop`, with the
+/// data root as the absolute path that `realpath` gives for it ahead of the run, ends it. Send that again where it
+/// answers `lifecycle_busy`, which stops nothing; then run the same with `status` until it reads `stopped`, and only
+/// then remove the data root.
+///
+/// The provider addresses its directory, a launcher and a build file by path. A process of the same user that
+/// replaces an entry between two of the provider's steps is outside its model, as it is outside the suite's, which
+/// runs a build that user chose. A child's standard error past 1 MiB comes back empty.
 pub struct BuildProvider {
     launch: Launch,
     data_root: PathBuf,
-    /// The lock on the data root, held for the provider's life.
-    _lease: std::fs::File,
     identity: String,
     /// Whether `identity` is the launcher's own digest, which each start checks again.
     direct: bool,
@@ -157,15 +183,15 @@ fn failed(what: &str, cause: impl std::fmt::Display) -> ProviderError {
 impl BuildProvider {
     /// A provider that starts `launch` under `data_root`; a bare launcher name resolves against the working
     /// directory, and the build identity is the SHA-256 of the launcher's bytes hashed here, which each start checks
-    /// again. Every constructor fails where the data root, the temporary directory or a directory above either breaks
-    /// the product's ownership and mode rule, and where the data root holds a managed directory.
+    /// again. Every constructor fails where the data root or a directory above it breaks the product's ownership and
+    /// mode rule, and where the data root holds a managed directory or a `portable-conformance` that another run left.
     pub fn new(mut launch: Launch, data_root: &Path) -> Result<Self, ProviderError> {
         let launcher = std::path::absolute(&launch.launcher);
         launch.launcher = launcher.map_err(|cause| failed("the launcher's path", cause))?;
         regular(&launch.launcher, "the launcher")?;
-        let scratch = Scratch::new()?;
+        let (data_root, scratch) = Scratch::new(data_root)?;
         let identity = sha256(&launch.launcher)?;
-        let mut provider = Self::with(launch, data_root, identity, scratch)?;
+        let mut provider = Self::with(launch, data_root, identity, scratch);
         provider.direct = true;
         Ok(provider)
     }
@@ -176,11 +202,18 @@ impl BuildProvider {
     /// manifest names. The build's children get the data root as their whole environment.
     ///
     /// A crate that takes this one from a git dependency finds the checkout cargo made three directories above
-    /// [`fixtures_dir`](crate::fixtures_dir).
+    /// [`fixtures_dir`](crate::fixtures_dir). A vendored copy of this crate stands in no checkout. If
+    /// `BuildProvider::from_release` cannot find `release/contract-release.json`, its error tells you to pass the root
+    /// of a checkout of the release's tag as `repository`.
     pub fn from_release(repository: &Path, data_root: &Path) -> Result<Self, ProviderError> {
         let manifest = repository.join("release/contract-release.json");
         let what = format!("the release manifest {}", manifest.display());
-        let text = std::fs::read(&manifest).map_err(|cause| failed(&what, cause))?;
+        let text = bounded(&manifest).map_err(|cause| match cause.kind() {
+            std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory => error(format!(
+                "{what}: {cause}: pass the root of a checkout of the release's tag as `repository`"
+            )),
+            _ => failed(&what, cause),
+        })?;
         let Release { build } =
             serde_json::from_slice(&text).map_err(|cause| failed(&what, cause))?;
         let root =
@@ -202,8 +235,8 @@ impl BuildProvider {
     }
 
     /// A provider over a release's build file, the base32 text of a `tar.xz`. It decodes the file with `base32 -d`,
-    /// unpacks the archive into a temporary directory and starts the launcher at `launcher` there with the payload
-    /// directory at `payload_dir` there and the payload manifest's digest, the SHA-256 of its
+    /// unpacks the archive into its directory under the data root and starts the launcher at `launcher` there with the
+    /// payload directory at `payload_dir` there and the payload manifest's digest, the SHA-256 of its
     /// `payload-manifest.json` without one trailing newline. Both paths are relative with normal components alone,
     /// and with their links resolved name a regular file, a directory and, in it, a manifest of at most 1 MiB inside
     /// the archive. The build identity is the SHA-256 of the build file, read from the copy the provider unpacks.
@@ -230,7 +263,7 @@ impl BuildProvider {
         if !normal(launcher) || !normal(payload_dir) {
             return Err(error("a path in the build file leaves the archive"));
         }
-        let scratch = Scratch::new()?;
+        let (data_root, scratch) = Scratch::new(data_root)?;
         let copy = scratch.path.join("build.base32");
         regular(build_file, "the build file")?;
         // The opened file is checked again, since the path may have changed since.
@@ -295,13 +328,7 @@ impl BuildProvider {
             std::fs::Metadata::is_file,
         )?;
         let payload = unpacked.join(payload_dir);
-        let mut bytes = Vec::new();
-        let read = std::fs::File::open(manifest).map(|file| file.take(MAX_MANIFEST_BYTES + 1));
-        (read.and_then(|mut file| file.read_to_end(&mut bytes)))
-            .map_err(|cause| failed("the payload manifest", cause))?;
-        if bytes.len() as u64 > MAX_MANIFEST_BYTES {
-            return Err(error("the payload manifest is over 1 MiB"));
-        }
+        let bytes = bounded(&manifest).map_err(|cause| failed("the payload manifest", cause))?;
         let canonical = scratch.path.join("payload-manifest");
         let canonical_bytes = bytes.strip_suffix(b"\n").unwrap_or(&bytes);
         let written = std::fs::write(&canonical, canonical_bytes);
@@ -319,17 +346,17 @@ impl BuildProvider {
             start_args,
             env,
         };
-        Self::with(launch, data_root, identity, scratch)
+        Ok(Self::with(launch, data_root, identity, scratch))
     }
 
-    fn with(
-        launch: Launch,
-        data_root: &Path,
-        identity: String,
-        scratch: Scratch,
-    ) -> Result<Self, ProviderError> {
-        let data_root = usable_root(data_root, scratch.ids, "the data root")?;
-        // The lock keeps a second provider off the root, so a failed start stops no daemon of another's.
+    /// The real path of `data_root` where the product takes it and no run has used it, and the lock that keeps a second
+    /// provider off it, so that a failed start stops no daemon of another's.
+    fn leased(data_root: &Path) -> Result<(PathBuf, Lease), ProviderError> {
+        let data_root = usable_root(data_root, running_ids()?, "the data root")?;
+        if data_root.to_str().is_none() {
+            let root = data_root.display();
+            return Err(error(format!("the data root {root} is not UTF-8")));
+        }
         let lease =
             std::fs::File::open(&data_root).map_err(|cause| failed("the data root", cause))?;
         match lease.try_lock() {
@@ -341,6 +368,7 @@ impl BuildProvider {
                 return Err(failed("the data root cannot be locked", cause));
             }
         }
+        let lease = Lease(lease);
         let managed = std::fs::symlink_metadata(data_root.join(MANAGED_DIR));
         if managed.map(drop).map_err(|cause| cause.kind()) != Err(std::io::ErrorKind::NotFound) {
             let root = data_root.display();
@@ -348,10 +376,13 @@ impl BuildProvider {
                 "the data root {root} holds a managed directory"
             )));
         }
-        Ok(Self {
+        Ok((data_root, lease))
+    }
+
+    fn with(launch: Launch, data_root: PathBuf, identity: String, scratch: Scratch) -> Self {
+        Self {
             launch,
             data_root,
-            _lease: lease,
             identity,
             direct: false,
             scratch,
@@ -362,13 +393,19 @@ impl BuildProvider {
             puts: 0,
             stated: HashSet::new(),
             store: Store::default(),
-        })
+        }
     }
 
     /// Ends every gateway and stops the daemon the provider started, and fails where a gateway did not close cleanly
     /// or the daemon did not stop, naming both where both failed; the provider's drop does the same, and says so on
     /// standard error.
     pub fn stop(&mut self) -> Result<(), ProviderError> {
+        self.stopped().map(drop)
+    }
+
+    /// Does what [`BuildProvider::stop`] does, and returns the record that the host command's `stop` printed, or null where
+    /// no stop was owed.
+    fn stopped(&mut self) -> Result<Value, ProviderError> {
         match (self.end_case(), self.stop_daemon()) {
             (Err(ProviderError(closed)), Err(ProviderError(stopped))) => {
                 Err(error(format!("{closed}; and {stopped}")))
@@ -377,14 +414,17 @@ impl BuildProvider {
         }
     }
 
-    fn stop_daemon(&mut self) -> Result<(), ProviderError> {
+    fn stop_daemon(&mut self) -> Result<Value, ProviderError> {
         if !self.running {
-            return Ok(());
+            return Ok(Value::Null);
         }
         self.ready = false;
-        self.lifecycle(&["stop"], "stopped")?;
+        if !self.scratch.root_stands() {
+            return Err(error("the data root is no longer the one of this run"));
+        }
+        let stopped = self.lifecycle(&["stop"], "stopped")?;
         self.running = false;
-        Ok(())
+        Ok(stopped)
     }
 }
 
@@ -533,8 +573,10 @@ impl BuildProvider {
                 return head.map_err(|cause| failed("the seeding mode's head", cause));
             }
             let said = String::from_utf8_lossy(&ran.stderr).trim().to_owned();
+            // The outcome is the first line; a line behind it can name a path that holds any words.
+            let line = said.lines().next().unwrap_or_default();
             let refused =
-                (said.split_once(SEED_REFUSED)).and_then(|(_, rest)| rest.split_once(';'));
+                (line.split_once(SEED_REFUSED)).and_then(|(_, rest)| rest.split_once(';'));
             if refused.is_some_and(|(word, _)| retryable(word))
                 && self.ready
                 && Instant::now() < deadline
@@ -543,7 +585,7 @@ impl BuildProvider {
                 thread::sleep(RESEND_PAUSE);
                 continue;
             }
-            let word = (said.split_once(SEED_UNKNOWN)).and_then(|(_, rest)| rest.split_once(')'));
+            let word = (line.split_once(SEED_UNKNOWN)).and_then(|(_, rest)| rest.split_once(')'));
             match word {
                 Some((word, _))
                     if unknown.as_deref() != Some(word) && unknown_sends < MAX_UNKNOWN_RESENDS =>
@@ -562,7 +604,7 @@ impl BuildProvider {
     /// waits at most [`EXIT_PROBE`] and `wait`, as [`Gateway::answer`] says, and decodes the answer. A failure is the
     /// call's, an answer that does not decode among them, so the gateway leaves the case's set and its end is judged
     /// no second time.
-    fn call<T: Answer + Serialize>(
+    fn call<T: Answer + Serialize + StandIn>(
         &mut self,
         name: &str,
         restart_ended: bool,
@@ -589,8 +631,10 @@ impl BuildProvider {
             self.store.gateways.insert(name.to_owned(), gateway);
         }
         let gateway = self.store.gateways.get_mut(name).expect("started");
-        let answer = (gateway.answer(line, wait))
-            .and_then(|answer| answer.as_deref().map(decoded).transpose());
+        let answer = (gateway.answer(line, wait)).and_then(|answer| {
+            let read = |line| decoded(line, "the gateway's").map_err(ProviderError);
+            answer.as_deref().map(read).transpose()
+        });
         if answer.is_err() {
             self.store.gateways.remove(name);
         }
@@ -736,7 +780,13 @@ impl Provider for BuildProvider {
 
     fn set_store(&mut self, state: &StoreState) -> Result<(), ProviderError> {
         match state {
-            StoreState::Unavailable => self.stop_daemon(),
+            StoreState::Unavailable => self.stop_daemon().map(drop),
+            StoreState::Restarted => {
+                if self.stopped()?["reason"] != "stopped" {
+                    return Err(error("the restart's `stop` ended no running daemon"));
+                }
+                self.start()
+            }
             StoreState::Behind { .. } => Err(error("the build serves no derived state")),
         }
     }
@@ -777,6 +827,35 @@ impl Provider for BuildProvider {
         }
     }
 
+    fn reach(
+        &mut self,
+        gateway: &str,
+        request: &Sent<ReachRequest>,
+    ) -> Result<ReachAnswer, ProviderError> {
+        let answer = self.call::<ReachAnswer>(gateway, false, &request.line(), READY_WAIT)?;
+        let is_ready = self.ready;
+        let answering = self.store.gateways.get_mut(gateway).expect("called");
+        let refusal = Refusal::DaemonUnreachable;
+        let unreachable = ReachBody::Refused { refusal };
+        let request_id = Some(request.request.request_id.clone());
+        if let Some(answer) = answer {
+            let echoed = answer.request_id == request_id;
+            answering.may_end = !is_ready && echoed && answer.body == unreachable;
+            let outcome = ReachOutcome::Reached;
+            if echoed && answer.body == (ReachBody::Answered { outcome }) {
+                let aliases = request.request.sources.iter().map(|entry| &entry.source);
+                answering.reached = aliases.cloned().collect();
+            }
+            return Ok(answer);
+        }
+        // The gateway ended with its daemon: a binding that a `reach` has mapped takes no second one, and any other finds
+        // no daemon.
+        let outcome = (!answering.reached.is_empty()).then_some(ReachOutcome::Denied);
+        let denied = outcome.map(|outcome| ReachBody::Answered { outcome });
+        let body = denied.unwrap_or(unreachable);
+        Ok(ReachAnswer { request_id, body })
+    }
+
     fn find(
         &mut self,
         gateway: &str,
@@ -787,8 +866,8 @@ impl Provider for BuildProvider {
             // A gateway finds its daemon lost only while the provider holds the daemon down, in an answer to this line,
             // and only at a read of the daemon. An answer to a query with no term under the build's tokenizer holds
             // none; one to a query with a term may hold one, or none where its budget was spent before its first page. The
-            // memory's report alone tells of a read, since a source of the host's own records reads no daemon, and a loss
-            // leaves no searched source another word.
+            // report of `memory` or of an alias alone tells of a read, since a source of the host's own records reads no
+            // daemon, and a loss leaves no searched source another word.
             let lost = !self.ready
                 && !query_terms(&request.request.query).is_empty()
                 && answer.request_id.as_deref() == Some(request.request.request_id.as_str())
@@ -796,7 +875,7 @@ impl Provider for BuildProvider {
                 if sources.iter().all(|report| {
                     matches!(report.coverage, Coverage::Unavailable | Coverage::Denied)
                 }) && sources.iter().any(|report| {
-                    report.source == MEMORY_SOURCE && report.coverage == Coverage::Unavailable
+                    report.source != HOST_RECORDS_SOURCE && report.coverage == Coverage::Unavailable
                 }));
             self.store
                 .gateways
@@ -805,11 +884,14 @@ impl Provider for BuildProvider {
                 .may_end = lost;
             return Ok(answer);
         }
-        let unavailable = |source: &String| SourceReport {
-            source: source.clone(),
-            coverage: Coverage::Unavailable,
+        // A source that the binding of the ended gateway did not reach is `denied` as it was.
+        let ended = &self.store.gateways[gateway];
+        let report = |source: &String| {
+            let reached = ended.reaches(source).then_some(Coverage::Unavailable);
+            let (source, coverage) = (source.clone(), reached.unwrap_or(Coverage::Denied));
+            SourceReport { source, coverage }
         };
-        let sources = request.request.sources.iter().map(unavailable).collect();
+        let sources = request.request.sources.iter().map(report).collect();
         Ok(FindAnswer {
             request_id: Some(request.request.request_id.clone()),
             body: FindBody::Found {
@@ -836,9 +918,11 @@ impl Provider for BuildProvider {
                 .may_end = lost;
             return Ok(answer);
         }
+        let reached = self.store.gateways[gateway].reaches(&request.request.source);
+        let outcome = reached.then_some(ReadOutcome::Unavailable);
         Ok(ReadAnswer {
             request_id: Some(request.request.request_id.clone()),
-            body: ReadBody::Answered(ReadOutcome::Unavailable),
+            body: ReadBody::Answered(outcome.unwrap_or(ReadOutcome::Denied)),
         })
     }
 
@@ -848,15 +932,6 @@ impl Provider for BuildProvider {
             None => Ok(()),
         }
     }
-}
-
-fn decoded<T: Answer + Serialize>(line: &[u8]) -> Result<T, ProviderError> {
-    let answer: T =
-        decode_answer(line).ok_or_else(|| error("the gateway's answer does not decode"))?;
-    let kept = (serde_json::to_value(&answer))
-        .is_ok_and(|value| serde_json::from_slice::<Value>(line).is_ok_and(|read| read == value));
-    kept.then_some(answer)
-        .ok_or_else(|| error("the gateway's answer holds what its decoding does not keep"))
 }
 
 struct Gateway {
@@ -869,16 +944,22 @@ struct Gateway {
     reports: Receiver<usize>,
     unreported: usize,
     /// `may_end` that the last answer, to the line sent while the provider holds its daemon down, may have found the
-    /// daemon lost: `memory` unavailable in a Find whose query has a term, with each other source unavailable or denied,
-    /// or a Read answered unavailable. Behind it the gateway may end with status 1. `unavailable` is needed for a detected loss and does not prove one: a Find
+    /// daemon lost: `memory` or an alias unavailable in a Find whose query has a term, with each other source unavailable or
+    /// denied, a Read answered unavailable, or a `reach` refused with `daemon_unreachable`. Behind it the gateway may end with status 1. `unavailable` is needed for a detected loss and does not prove one: a Find
     /// with no term answers it with no read of the daemon, and so do a Find with a term whose budget is spent before
     /// its first page and a Read whose budget is spent before its lookup, neither of which can be told apart on the
-    /// wire from one that found the daemon lost. `bound` that its Bind was accepted.
+    /// wire from one that found the daemon lost. `bound` that its Bind was accepted. `reached` the aliases its `reach` mapped.
     may_end: bool,
     bound: bool,
+    reached: Vec<String>,
 }
 
 impl Gateway {
+    /// Whether the binding reaches `source`, where its Bind listed it.
+    fn reaches(&self, source: &str) -> bool {
+        of_contract(source) || self.reached.iter().any(|alias| alias == source)
+    }
+
     fn start(command: &mut Command) -> Result<Self, ProviderError> {
         let child = (command
             .stdin(Stdio::piped())
@@ -899,6 +980,7 @@ impl Gateway {
             unreported: 0,
             may_end: false,
             bound: false,
+            reached: Vec::new(),
         };
         spawn(move || {
             // A first write that takes no byte reports 0: the line never reached the gateway.
@@ -1140,6 +1222,21 @@ fn regular(path: &Path, what: &str) -> Result<(), ProviderError> {
     (meta.is_file().then_some(())).ok_or_else(|| error(format!("{what} is not a regular file")))
 }
 
+/// The bytes of a manifest, a regular file of at most 1 MiB, so that neither a FIFO nor an endless file holds the
+/// caller.
+fn bounded(path: &Path) -> std::io::Result<Vec<u8>> {
+    if !std::fs::metadata(path)?.is_file() {
+        return Err(std::io::Error::other("it is not a regular file"));
+    }
+    let mut bytes = Vec::new();
+    let file = std::fs::File::open(path)?;
+    file.take(MAX_MANIFEST_BYTES + 1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > MAX_MANIFEST_BYTES {
+        return Err(std::io::Error::other("it is over 1 MiB"));
+    }
+    Ok(bytes)
+}
+
 fn sha256(path: &Path) -> Result<String, ProviderError> {
     let file =
         std::fs::File::open(path).map_err(|cause| failed(&path.display().to_string(), cause))?;
@@ -1187,40 +1284,86 @@ pub(crate) fn usable_root(
     Ok(resolved)
 }
 
-/// The provider's own directory, made under the temporary directory once that passes `usable_root` for the running
-/// user, who must then own it.
+/// The open data root with the lock taken on it. The lock ends with this value, also where a child that another thread
+/// forked still holds a copy of the open file.
+struct Lease(std::fs::File);
+
+impl Drop for Lease {
+    fn drop(&mut self) {
+        let _ = self.0.unlock();
+    }
+}
+
+/// The provider's own directory, made in its data root behind the lock; the running user must then own it.
 struct Scratch {
     path: PathBuf,
-    ids: (u32, u32),
+    /// The lock on the data root, which goes behind the directory. While it stands, the root's inode is no other's.
+    lease: Lease,
 }
 
 impl Scratch {
-    fn new() -> Result<Self, ProviderError> {
-        static MADE: AtomicU64 = AtomicU64::new(0);
-        let nanos =
-            (SystemTime::now().duration_since(UNIX_EPOCH)).map_or(0, |since| since.subsec_nanos());
-        let count = MADE.fetch_add(1, Ordering::Relaxed);
-        let name = format!(
-            "portable-conformance-{}-{nanos}-{count}",
-            std::process::id()
-        );
-        let ids = running_ids()?;
-        let path = usable_root(&std::env::temp_dir(), ids, "the temporary directory")?.join(name);
+    fn new(data_root: &Path) -> Result<(PathBuf, Self), ProviderError> {
+        let (data_root, lease) = BuildProvider::leased(data_root)?;
+        let path = data_root.join(SCRATCH_DIR);
+        let what = format!("the provider's directory {}", path.display());
         let mut directory = std::fs::DirBuilder::new();
-        (directory.mode(0o700).create(&path))
-            .map_err(|cause| failed("the scratch directory", cause))?;
-        let made = std::fs::symlink_metadata(&path)
-            .map_err(|cause| failed("the scratch directory", cause))?;
-        if !(made.is_dir() && made.uid() == ids.0) {
-            let _ = std::fs::remove_dir(&path);
-            return Err(error("the scratch directory is not the running user's own"));
+        (directory.mode(0o700).create(&path)).map_err(|cause| failed(&what, cause))?;
+        let scratch = Self { path, lease };
+        let made = std::fs::symlink_metadata(&scratch.path);
+        let made = made.map_err(|cause| failed(&what, cause))?;
+        if !(made.is_dir() && made.uid() == running_ids()?.0) {
+            return Err(error(format!("{what} is not the running user's own")));
         }
-        Ok(Self { path, ids })
+        Ok((data_root, scratch))
+    }
+
+    /// Whether the root's path still names the root that the lock holds. A caller can have removed the root behind a stop
+    /// and made it anew: what stands there then, and the daemon that runs there, are the next run's.
+    fn root_stands(&self) -> bool {
+        let named = |meta: std::fs::Metadata| (meta.dev(), meta.ino());
+        let locked = self.lease.0.metadata().map(named).ok();
+        let root = self.path.parent().map(std::fs::metadata);
+        locked.is_some() && root.and_then(Result::ok).map(named) == locked
     }
 }
 
 impl Drop for Scratch {
     fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.path);
+        if self.root_stands() {
+            let _ = std::fs::remove_dir_all(&self.path);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A child that another thread of the process forks holds a copy of the lease's open file until it replaces its
+    /// image, so a copy can outlive the provider. Rejects a drop that closes the provider's own descriptor alone.
+    #[test]
+    fn a_dropped_provider_frees_its_data_root_while_a_copy_of_its_lease_stands() {
+        let data = std::env::temp_dir().join(format!("lease-copy-{}", std::process::id()));
+        std::fs::create_dir(&data).expect("the data root");
+        let provider = || {
+            let launcher = concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml").into();
+            let launch = Launch {
+                launcher,
+                ..Launch::default()
+            };
+            BuildProvider::new(launch, &data)
+        };
+        let first = provider().expect("the first provider");
+        let copy = first
+            .scratch
+            .lease
+            .0
+            .try_clone()
+            .expect("a copy of the lease");
+        drop(first);
+        let next = provider().err();
+        drop(copy);
+        std::fs::remove_dir_all(&data).expect("the data root goes");
+        assert!(next.is_none(), "{next:?}");
     }
 }

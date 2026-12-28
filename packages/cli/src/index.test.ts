@@ -1,8 +1,17 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
+import {
+    mkdirSync,
+    mkdtempSync,
+    readdirSync,
+    readFileSync,
+    rmSync,
+    symlinkSync,
+    writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { shownFilePath } from "@eidnara/opencode/config/schema/eidnara";
 import { type CliDispatchDependencies, dispatchCli, usageText } from "./dispatch";
 import { PromptCancelledError } from "./lib/prompts";
 
@@ -262,6 +271,61 @@ describe("import-safe CLI dispatch", () => {
         expect(exit).toBe(0);
         expect(stdout).toContain("daemon start");
         expect(stderr).toBe("");
+    });
+
+    /** Runs `eidnara setup --harness pi` in a process of its own, whose files, data and log lie below `home`. */
+    async function setupWithoutTerminal(home: string, stdin: "ignore" | "pipe") {
+        const child = Bun.spawn({
+            cmd: [process.execPath, "src/index.ts", "setup", "--harness", "pi"],
+            cwd: join(import.meta.dir, ".."),
+            env: {
+                ...process.env,
+                HOME: home,
+                XDG_CONFIG_HOME: join(home, ".config"),
+                XDG_DATA_HOME: join(home, ".local", "share"),
+                EIDNARA_LOG_PATH: join(home, "eidnara.log"),
+                PI_CODING_AGENT_DIR: join(home, ".pi", "agent"),
+                OPENCODE_CONFIG_DIR: join(home, ".config", "opencode"),
+                // `0` disables Bun's runtime transpiler cache, which it keeps below `HOME`.
+                BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0",
+            },
+            stdin,
+            stdout: "pipe",
+            stderr: "pipe",
+        });
+
+        const [exit, stdout, stderr] = await Promise.all([
+            child.exited,
+            new Response(child.stdout).text(),
+            new Response(child.stderr).text(),
+        ]);
+        expect(exit).toBe(1);
+        expect(stdout.split("Setup did not run:")).toHaveLength(2);
+        expect(stderr).toBe("");
+        return stdout;
+    }
+
+    // `ignore` is /dev/null; `pipe` stays open and sends nothing.
+    test.each([
+        "ignore",
+        "pipe",
+    ] as const)("setup with standard input %s ends the process with status 1 and writes nothing", async (stdin) => {
+        const home = mkdtempSync(join(entrypointHome, "setup-"));
+        await setupWithoutTerminal(home, stdin);
+        expect(readdirSync(home)).toEqual([]);
+    });
+
+    test("setup without a terminal prints no model of the user's file", async () => {
+        const home = mkdtempSync(join(entrypointHome, "setup-"));
+        const file = join(home, ".config", "eidnara", "eidnara.jsonc");
+        const text = '{ "history_summarizer": { "model": "zz-provider/zz-model" } }';
+        mkdirSync(dirname(file), { recursive: true });
+        writeFileSync(file, text);
+
+        const stdout = await setupWithoutTerminal(home, "ignore");
+        expect(stdout).toContain(shownFilePath(file));
+        expect(stdout).not.toMatch(/zz-provider|zz-model/);
+        expect(readFileSync(file, "utf8")).toBe(text);
     });
 
     test("subprocess entrypoint dispatches a daemon action as one JSON result", async () => {

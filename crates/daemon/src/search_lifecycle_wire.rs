@@ -9,7 +9,7 @@ use crate::HandlerCore;
 use crate::dispatch::{PreparedOutcome, PreparedOutput};
 use crate::kernel_routes::blocking;
 use crate::projection_lifecycle::{ControlState, LifecycleIntent};
-use crate::search_lifecycle_owner::SearchLifecycleOwner;
+use crate::search_lifecycle_owner::{Abandoned, SearchLifecycleOwner};
 use host_runtime::RouteHandle;
 use kernel::applicability::EvalBudget;
 
@@ -261,14 +261,23 @@ impl HandlerCore {
         })
         .await;
         match abandoned {
-            Ok(Ok(Some(consumer))) => match owner.disable(&budget, &mut |_| {}).await {
-                Ok(()) => response(json!({
+            Ok(Ok(Some(Abandoned {
+                consumer_id,
+                settled,
+            }))) => {
+                let record = match settled {
+                    Some(record) => ControlState::Disabled(record),
+                    None => match owner.disable(&budget, &mut |_| {}).await {
+                        Ok(()) => owner.lifecycle_record(),
+                        Err(error) => return refused(error),
+                    },
+                };
+                response(json!({
                     "kind": "abandoned",
-                    "consumer_id": consumer,
-                    "record": record_json(&owner.lifecycle_record()),
-                })),
-                Err(error) => refused(error),
-            },
+                    "consumer_id": consumer_id,
+                    "record": record_json(&record),
+                }))
+            }
             Ok(Ok(None)) => terminal("nothing_to_abandon"),
             Ok(Err(error)) => refused(error),
             Err(_) => terminal("unavailable"),

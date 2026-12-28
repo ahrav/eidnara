@@ -108,6 +108,15 @@ export const REFUSED_ELSEWHERE_NOTICE =
     'there, such as "go on": Eidnara tries to make room ahead of it, and a long session can need a second ' +
     "try. If that does not help, start a new session.";
 
+/** Both again where the daemon can make no summary for the session. OpenCode's own makes room at once. */
+export const REFUSED_UNFOLDED_NOTICE =
+    "The model refused this request as too long, and Eidnara can make no summary in this session. Type /compact, " +
+    'and OpenCode makes one. Your message is still in the session: send a short one behind that, such as "go on".';
+export const REFUSED_UNFOLDED_ELSEWHERE_NOTICE =
+    "The model refused a request as too long, and Eidnara can make no summary in that session. Type /compact " +
+    "there, and OpenCode makes one. Your message is still in that session: send a short one behind that, such " +
+    'as "go on".';
+
 /**
  * An error of OpenCode's own is `{ name, data }`, and one with another name can quote the words of a
  * refusal. Those in `detection` serve an error that OpenCode gave no name.
@@ -286,6 +295,8 @@ export function createEventHandler(deps: EventHandlerDeps) {
             const now = Date.now();
             // An update to a row the work-metrics carry has already folded invalidates the carry.
             if (info.messageID) clearWorkMetricsCarryIfFolded(info.sessionID, info.messageID);
+            // A summary measures OpenCode's own call. Its compaction can still fail, and the conversation then goes on from the response ahead of it.
+            if (info.summary) return;
             const usageTokens = [
                 info.tokens?.input,
                 info.tokens?.cache?.read,

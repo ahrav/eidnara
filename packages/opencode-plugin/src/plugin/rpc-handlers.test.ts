@@ -1,6 +1,6 @@
 /// <reference types="bun-types" />
 
-import { afterAll, afterEach, describe, expect, spyOn, test } from "bun:test";
+import { afterAll, afterEach, describe, expect, setSystemTime, spyOn, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -15,7 +15,8 @@ import type { RustModeModuleClient } from "../hooks/context/transform-session-cl
 import { BoundedSessionMap } from "../shared/bounded-session-map";
 import type { ConflictWarning } from "../shared/conflict-detector";
 import type { PluginFoldAuthority } from "../shared/fold-authority-status";
-import { unavailable } from "../shared/kernel-client";
+import { UNCONFIRMED_DAEMON } from "../shared/host-lifecycle/unconfirmed-daemon";
+import { type KernelMemorySnapshot, unavailable } from "../shared/kernel-client";
 import { ANTI_MEMORY_CATEGORY, renderAntiMemoryContent } from "../shared/kernel-client/anti-memory";
 import { FakeKernel } from "../shared/kernel-client-testing/fake-kernel";
 import { MEMORY_EXTRACTION_WAITS_NOTICE } from "../shared/memory-capture";
@@ -23,6 +24,8 @@ import type { EidnaraRpcServer } from "../shared/rpc-server";
 import { formatMemoryCount, type SidebarSnapshot, type StatusDetail } from "../shared/rpc-types";
 import { Database } from "../shared/sqlite";
 import { closeQuietly } from "../shared/sqlite-helpers";
+import { checkoutTree, youngCheckoutSentence } from "../testing/checkout-tree";
+import { gitEntryReads } from "../testing/git-entry-reads";
 import {
     BoundedTtlCache,
     buildSidebarSnapshot,
@@ -70,10 +73,11 @@ function register(
     directory = process.cwd(),
     /** The directory that OpenCode names for a session, by default this instance's; `null` where it names none. */
     named: (sessionId: string) => string | null = () => directory,
-): { handlers: Map<string, Handler>; calls: string[]; roots: string[] } {
+): { handlers: Map<string, Handler>; calls: string[]; roots: string[]; looks: unknown[] } {
     const handlers = new Map<string, Handler>();
     const calls: string[] = [];
     const roots: string[] = [];
+    const looks: unknown[] = [];
     const server = {
         handle(method: string, handler: Handler) {
             handlers.set(method, handler);
@@ -83,6 +87,7 @@ function register(
         async call(args) {
             calls.push(args.method);
             roots.push(args.projectRoot);
+            looks.push((args.body as { looks?: unknown }).looks);
             if (status instanceof Error) throw status;
             return { ok: true, result: status };
         },
@@ -99,7 +104,7 @@ function register(
         foldAuthority,
         lifetime,
     });
-    return { handlers, calls, roots };
+    return { handlers, calls, roots, looks };
 }
 
 /** OpenCode's client as the polls use it: it answers with the session's record, or fails where `named` gives `null`. */
@@ -165,8 +170,8 @@ describe("registerRpcHandlers", () => {
         expect(await handlers.get("toast-duration")?.({})).toEqual({ toastDurationMs: 1234 });
     });
 
-    test("sidebar-snapshot maps the daemon status and status-detail reuses the cached daemon answer", async () => {
-        const { handlers, calls } = register({}, DAEMON_STATUS);
+    test("sidebar-snapshot maps the daemon status, and status-detail alone has the daemon look at the user's file", async () => {
+        const { handlers, calls, looks } = register({}, DAEMON_STATUS);
         const sessionId = "ses-handler-sidebar";
         const snapshot = (await handlers.get("sidebar-snapshot")?.({
             sessionId,
@@ -184,7 +189,8 @@ describe("registerRpcHandlers", () => {
         const detail = (await handlers.get("status-detail")?.({
             sessionId,
         })) as unknown as StatusDetail;
-        expect(calls).toEqual(["session.status"]);
+        expect(calls).toEqual(["session.status", "session.status"]);
+        expect(looks).toEqual([undefined, true]);
         expect(detail.history_segmentCount).toBe(4);
     });
 
@@ -256,6 +262,33 @@ describe("registerRpcHandlers", () => {
             })) as unknown as StatusDetail;
             expect(detail.memoryNotice).toBe(notice);
             expect(detail.awsCredentials).toBeDefined();
+        }
+    });
+
+    test("status-detail says how many messages wait for a model, and since when", async () => {
+        const waiting_messages = { count: 2, oldest_at_ms: Date.now() - 60_000 };
+        const chain = { history_summarizer: { model: "provider/summarizer" } };
+        const { handlers } = register(chain, { ...DAEMON_STATUS, waiting_messages });
+        const detail = (await handlers.get("status-detail")?.({
+            sessionId: "ses-handler-waiting-messages",
+        })) as unknown as StatusDetail;
+        expect(detail.memoryNotice).toStartWith(
+            "2 messages wait to be read for memory, the oldest",
+        );
+    });
+
+    test("status-detail says that capture is on, and not where this instance was started with it off", async () => {
+        for (const auto_capture of [true, false]) {
+            const config = {
+                history_summarizer: { model: "provider/summarizer" },
+                memory: { auto_capture },
+            };
+            const { handlers } = register(config, { ...DAEMON_STATUS, capture: "on" });
+            const detail = (await handlers.get("status-detail")?.({
+                sessionId: `ses-handler-capture-${auto_capture}`,
+            })) as unknown as StatusDetail;
+            expect(detail.captureStatus?.startsWith("Capture is on: ") === true).toBe(auto_capture);
+            expect(detail.memoryNotice).toBeUndefined();
         }
     });
 
@@ -352,6 +385,9 @@ describe("registerRpcHandlers", () => {
             sessionId,
         })) as unknown as StatusDetail;
         expect(diskReads).toBe(1);
+        expect(detail.foldAuthorityLines).toContain(
+            "- Compaction is disabled: no summarizer model is configured; run `eidnara setup`, answer `Choose a summarizer model`, and restart",
+        );
         expect(detail.foldAuthorityLines).toContain(
             "- On disk: OpenCode's native compaction folds (no summarizer model is configured)",
         );
@@ -501,7 +537,8 @@ describe("registerRpcHandlers", () => {
                 try {
                     const sessionId = `ses-owned-${at.length}`;
                     expect(await poll(sessionId)).toEqual(OF_OTHER);
-                    expect([terminal.calls, other.calls]).toEqual([[], ["session.status"]]);
+                    const both = ["session.status", "session.status"];
+                    expect([terminal.calls, other.calls]).toEqual([[], both]);
                     expect(terminal.published).toEqual([]);
                     expect(other.published).toEqual([[undefined, sessionId]]);
                 } finally {
@@ -513,7 +550,7 @@ describe("registerRpcHandlers", () => {
         test("is shown with none of the terminal's settings where no instance runs its directory, or none is named", async () => {
             const elsewhere = two(() => join(work, "elsewhere"));
             expect(await elsewhere.poll("ses-elsewhere")).toEqual(OF_NOBODY);
-            expect(elsewhere.terminal.calls).toEqual(["session.status"]);
+            expect(elsewhere.terminal.calls).toEqual(["session.status", "session.status"]);
             expect(elsewhere.terminal.published).toEqual([]);
             elsewhere.end();
 
@@ -559,7 +596,7 @@ describe("registerRpcHandlers", () => {
         await handlers.get("sidebar-snapshot")?.({ sessionId, directory: "" });
         await handlers.get("status-detail")?.({ sessionId, directory: 7 });
 
-        expect(roots).toEqual([process.cwd()]);
+        expect(roots).toEqual([process.cwd(), process.cwd()]);
     });
 
     test("a session keeps its first route root when a later poll supplies another directory", async () => {
@@ -572,9 +609,9 @@ describe("registerRpcHandlers", () => {
         await handlers.get("sidebar-snapshot")?.({ sessionId, directory: rootB });
         await handlers.get("status-detail")?.({ sessionId, directory: rootB });
 
-        // Every call routes to the pinned root, so the cached status answers the later polls.
-        expect(calls).toEqual(["session.status"]);
-        expect(roots).toEqual([rootA]);
+        // Every call routes to the pinned root, so the cached status answers the later poll. The detail asks for itself.
+        expect(calls).toEqual(["session.status", "session.status"]);
+        expect(roots).toEqual([rootA, rootA]);
     });
 
     test("the host-reported session directory routes the poll, not the caller's directory", async () => {
@@ -644,6 +681,18 @@ describe("registerRpcHandlers", () => {
         });
         // A failure is not cached, so the next poll asks the daemon again.
         expect(calls).toEqual(["session.status", "session.status"]);
+
+        const refused = Object.assign(new Error("a text"), {
+            code: "incompatible_daemon",
+            state: "running",
+        });
+        const behindAnUpdate = register({}, refused).handlers;
+        expect(await behindAnUpdate.get("status-detail")?.({ sessionId })).toEqual({
+            error: UNCONFIRMED_DAEMON,
+        });
+        expect(await behindAnUpdate.get("sidebar-snapshot")?.({ sessionId })).toEqual({
+            error: "sidebar snapshot unavailable",
+        });
     });
 
     test("status-detail classifies a restored child from host metadata before reporting isSubagent", async () => {
@@ -757,15 +806,11 @@ describe("registerRpcHandlers", () => {
         });
 
         const first = handlers.get("sidebar-snapshot")?.({ sessionId });
-        const second = handlers.get("status-detail")?.({ sessionId });
+        const second = handlers.get("sidebar-snapshot")?.({ sessionId });
         release?.();
-        const [snapshot, detail] = (await Promise.all([first, second])) as unknown as [
-            SidebarSnapshot,
-            StatusDetail,
-        ];
+        const shown = (await Promise.all([first, second])) as unknown as SidebarSnapshot[];
         expect(calls).toBe(1);
-        expect(snapshot.history_segmentCount).toBe(4);
-        expect(detail.history_segmentCount).toBe(4);
+        expect(shown.map((snapshot) => snapshot.history_segmentCount)).toEqual([4, 4]);
     });
 
     test("an assistant message.updated drops the cached status so the refresh it triggers reads the daemon", async () => {
@@ -1093,11 +1138,12 @@ describe("buildSidebarSnapshot — daemon status", () => {
     });
 
     test("carries why the summarizer gave nothing, and nothing where it works", () => {
+        const live = createLiveSessionState();
         const snapshot = (history_summarizer: Record<string, unknown>) =>
             buildSidebarSnapshot(
                 "ses-sidebar-summarizer",
                 process.cwd(),
-                createLiveSessionState(),
+                live,
                 undefined,
                 undefined,
                 { ...DAEMON_STATUS, history_summarizer },
@@ -1109,6 +1155,12 @@ describe("buildSidebarSnapshot — daemon status", () => {
             first: expect.stringContaining("Check the model's name in eidnara.jsonc"),
         });
         expect(Object.hasOwn(snapshot({}), "summarizerNotice")).toBe(false);
+        live.unservedAddresses = () => ({ openai: "https://gateway.example" });
+        expect(snapshot({ model_failures: [failure] }).summarizerNotice?.short).toBe(
+            "Last summary failed: the daemon does not call openai/gpt-6 at your address",
+        );
+        live.unservedAddresses = () => "unknown";
+        expect(snapshot({}).summarizerNotice?.short).toStartWith("No summaries: OpenCode has");
     });
 
     test("an absent daemon yields a successful zero snapshot with idle progress flags", () => {
@@ -1363,6 +1415,236 @@ describe("buildSidebarSnapshot — kernel memory", () => {
         });
         expect(absent.memoryCount).toBe(0);
         expect(absent.memoryState).toBe("unavailable:daemon_absent");
+    });
+
+    function kernelsOf(tree: ReturnType<typeof checkoutTree>) {
+        const kernels = new Map([
+            [tree.first, new FakeKernel()],
+            [tree.below, new FakeKernel()],
+        ]);
+        for (const [root, kernel] of kernels) {
+            const ids = root === tree.first ? ["a", "b"] : ["c"];
+            for (const id of ids) {
+                kernel.seedDecision({
+                    object_id: `mem_${id.repeat(32)}`,
+                    decision_kind: "PROJECT_RULES",
+                    summary: `Rule ${id}.`,
+                    labeled: false,
+                });
+            }
+        }
+        return kernels;
+    }
+    const CONFIG = { host: { connection_file: import.meta.path } };
+    const isEndOf = (shown: string | undefined, root: string) => {
+        expect(shown?.length).toBe(25);
+        expect(shown).toStartWith("…");
+        expect(root).toEndWith(shown?.slice(1) ?? "");
+    };
+
+    test("names the root of the count, and the block's below the root of a checkout, whose memories are not counted", async () => {
+        const tree = checkoutTree();
+        const kernels = kernelsOf(tree);
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+            async (request) => kernels.get(request.projectRoot)?.reply(request),
+        );
+        const read = async (method: string, directory: string, memory = {}) => {
+            const config = { ...CONFIG, memory };
+            const live = createLiveSessionState();
+            const at = [undefined, undefined, directory] as const;
+            const { handlers } = register(config, DAEMON_STATUS, live, ...at);
+            const sessionId = `ses-memory-root-${method}-${directory}`;
+            const answer = await handlers.get(method)?.({ sessionId });
+            const { memoryCount, memoryRoot, blockRoot } = answer as unknown as SidebarSnapshot;
+            clearSessionPollCaches(sessionId);
+            return { memoryCount, memoryRoot, blockRoot };
+        };
+        try {
+            for (const method of ["sidebar-snapshot", "status-detail"]) {
+                const below = await read(method, tree.below);
+                expect(below.memoryCount).toBe(2);
+                isEndOf(below.memoryRoot, tree.first);
+                isEndOf(below.blockRoot, tree.below);
+                const atRoot = await read(method, tree.first);
+                expect(atRoot).toEqual({ ...below, blockRoot: undefined });
+                expect(await read(method, tree.below, { enabled: false })).toEqual({
+                    memoryCount: 0,
+                    memoryRoot: undefined,
+                    blockRoot: undefined,
+                });
+            }
+        } finally {
+            call.mockRestore();
+            tree.remove();
+        }
+    });
+
+    test("the status says when a young checkout with a memory for the block was made, for a session of one root, and the sidebar never does", async () => {
+        const tree = checkoutTree();
+        const kernel = kernelsOf(tree).get(tree.first);
+        if (!kernel) throw new Error("no kernel of the first checkout");
+        const counted = kernel.snapshot("explicit_search");
+        const detailOf = (directory: string, memory: KernelMemorySnapshot) =>
+            buildStatusDetail("ses-young", directory, undefined, undefined, undefined, memory);
+        const noticeOf = (directory: string, memory: KernelMemorySnapshot, root = tree.first) =>
+            detailOf(directory, { ...memory, projectRoot: root }).checkoutNotice;
+        try {
+            const today = youngCheckoutSentence("today");
+            expect(noticeOf(tree.first, counted)).toBe(today);
+            expect(noticeOf(tree.linked, counted, tree.linked)).toBe(today);
+            setSystemTime(Date.now() + 2 * 86_400_000);
+            expect(noticeOf(tree.first, counted)).toBe(youngCheckoutSentence("2d ago"));
+            setSystemTime();
+            // A read also returns rows that are no memory, such as the files a session named.
+            const files = counted.rows.map((row) => ({
+                ...row,
+                object: { ...row.object, domain_id: "named-files" },
+            }));
+            expect(noticeOf(tree.first, { ...counted, rows: files })).toBeUndefined();
+            for (const directory of [tree.below, tree.linked]) {
+                expect(noticeOf(directory, counted)).toBeUndefined();
+            }
+            // OpenCode has not named the directory of this session, so its block can have a root of its own.
+            expect(noticeOf(tree.first, { ...counted, blockRootUnknown: true })).toBeUndefined();
+            // A snapshot that does not say which root its rows were read under dates no checkout.
+            expect(detailOf(tree.first, counted).checkoutNotice).toBeUndefined();
+
+            const read = { ...counted, projectRoot: tree.first };
+            const reads = (run: () => unknown) => gitEntryReads(spyOn, tree.first, run);
+            expect(await reads(() => detailOf(tree.first, read))).toBe(1);
+            expect(await reads(() => detailOf(tree.first, { ...read, rows: files }))).toBe(0);
+            const sidebar = () => buildSidebarSnapshot("ses-young", tree.first, undefined, read);
+            expect(await reads(sidebar)).toBe(0);
+            expect(sidebar()).not.toHaveProperty("checkoutNotice");
+
+            for (const [id, left] of [
+                ["a", today],
+                ["b", undefined],
+            ] as const) {
+                kernel.seedDecision({
+                    object_id: `mem_${id.repeat(32)}`,
+                    decision_kind: "PROJECT_RULES",
+                    summary: `Rule ${id}.`,
+                    labeled: false,
+                    disposition: "stale",
+                });
+                const marked = { ...kernel.snapshot("explicit_search"), projectRoot: tree.first };
+                expect(detailOf(tree.first, marked)).toMatchObject({ memoryCount: 2 });
+                expect(detailOf(tree.first, marked).checkoutNotice).toBe(left);
+            }
+        } finally {
+            setSystemTime();
+            tree.remove();
+        }
+    });
+
+    test("names the root that the counted rows were read under when the session's directory becomes a checkout", async () => {
+        const tree = checkoutTree();
+        const kernels = kernelsOf(tree);
+        let atRead = () => {};
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+            async (request) => {
+                atRead();
+                return kernels.get(request.projectRoot)?.reply(request);
+            },
+        );
+        const live = createLiveSessionState();
+        const { handlers } = register(
+            CONFIG,
+            DAEMON_STATUS,
+            live,
+            undefined,
+            undefined,
+            tree.below,
+        );
+        const poll = async (sessionId: string) =>
+            (await handlers.get("sidebar-snapshot")?.({ sessionId })) as unknown as SidebarSnapshot;
+        try {
+            const before = await poll("ses-root-moves");
+            atRead = () => mkdirSync(join(tree.below, ".git"), { recursive: true });
+            const during = await poll("ses-root-moves-at-read");
+            for (const shown of [before, during]) {
+                expect(shown.memoryCount).toBe(2);
+                isEndOf(shown.memoryRoot, tree.first);
+                isEndOf(shown.blockRoot, tree.below);
+            }
+            const after = await poll("ses-root-moves");
+            expect(after.memoryCount).toBe(1);
+            isEndOf(after.memoryRoot, tree.below);
+            expect(after.blockRoot).toBeUndefined();
+        } finally {
+            call.mockRestore();
+            tree.remove();
+        }
+    });
+
+    test("names no root of the block for a session whose directory OpenCode has not named", async () => {
+        const tree = checkoutTree();
+        const kernels = kernelsOf(tree);
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+            async (request) => kernels.get(request.projectRoot)?.reply(request),
+        );
+        const elsewhere = createLiveSessionState();
+        const unnamed = registerUnnamed(CONFIG).handlers;
+        const named = register(
+            CONFIG,
+            DAEMON_STATUS,
+            elsewhere,
+            undefined,
+            undefined,
+            undefined,
+            (sessionId) => (sessionId === "ses-named-below" ? tree.below : null),
+        ).handlers;
+        const roots = async (handlers: typeof named, sessionId: string) => {
+            const at = { sessionId, directory: tree.below };
+            const shown = [];
+            for (const method of ["sidebar-snapshot", "status-detail"]) {
+                const answer = await handlers.get(method)?.(at);
+                shown.push(answer as unknown as SidebarSnapshot);
+            }
+            return shown;
+        };
+        try {
+            elsewhere.namedDirectoryBySession.set("ses-named-late", tree.linked);
+            for (const [handlers, sessionId] of [
+                [unnamed, "ses-unnamed-below"],
+                [named, "ses-named-late"],
+            ] as const) {
+                for (const shown of await roots(handlers, sessionId)) {
+                    expect(shown.memoryCount).toBe(2);
+                    isEndOf(shown.memoryRoot, tree.first);
+                    expect(shown.blockRoot).toBeUndefined();
+                }
+            }
+            for (const shown of await roots(named, "ses-named-below")) {
+                expect(shown.memoryCount).toBe(2);
+                isEndOf(shown.blockRoot, tree.below);
+            }
+        } finally {
+            call.mockRestore();
+            tree.remove();
+        }
+    });
+
+    test("cuts a root of wide letters to the columns of a row", () => {
+        const { memoryRoot } = buildSidebarSnapshot(
+            "ses-memory-wide",
+            `/srv/${"長い名前のディレクトリ".repeat(3)}`,
+            undefined,
+            new FakeKernel().snapshot("explicit_search"),
+        );
+        // The ellipsis takes 1 of the 25 columns, and each of the 12 letters takes 2.
+        expect(memoryRoot).toBe("…リ長い名前のディレクトリ");
+    });
+
+    test("escapes what a root would draw on the terminal", () => {
+        const { memoryRoot } = buildSidebarSnapshot(
+            "ses-memory-escaped",
+            "/repo/a\u001b[2Jb",
+            undefined,
+            new FakeKernel().snapshot("explicit_search"),
+        );
+        expect(memoryRoot).toBe("/repo/a\\u001b[2Jb");
     });
 
     test("an expired anti-memory stays out of the memory count", () => {

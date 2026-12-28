@@ -298,10 +298,11 @@ pub enum HistorySummarizerProducerError {
 
 impl HistorySummarizerProducerError {
     /// `host_runtime::Client` prefixes every host-supplied terminal code with `host.`;
-    /// these are the two the daemon branches on.
+    /// these are the three the daemon branches on.
     pub(crate) const HOST_CODE_PREFIX: &'static str = "host.";
     pub(crate) const UNKNOWN_MODULE_CODE: &'static str = "host.unknown_module";
     pub(crate) const IDEMPOTENCY_CONFLICT_CODE: &'static str = "host.idempotency_conflict";
+    pub(crate) const CREDENTIAL_UNAVAILABLE_CODE: &'static str = "host.credential_unavailable";
 
     pub fn context_overflow(message: impl Into<String>) -> Self {
         Self::Call(HistorySummarizerCallFailure::untagged(
@@ -408,6 +409,12 @@ impl HistorySummarizerProducerError {
     fn is_own_deadline(&self) -> bool {
         self.code() == Some("deadline_expired")
             && self.send_outcome() != Some(HistorySummarizerSendOutcome::Terminal)
+    }
+
+    /// The host refused the send for the credential of the provider it names. No model ran, and a chain ends here: the text
+    /// goes to no other provider for it, since the user has not asked for that.
+    pub(crate) fn is_credential_refusal(&self) -> bool {
+        self.is_host_terminal() && self.code() == Some(Self::CREDENTIAL_UNAVAILABLE_CODE)
     }
 
     pub fn is_idempotency_conflict(&self) -> bool {
@@ -873,6 +880,14 @@ fn map_call_error(error: CallError) -> HistorySummarizerProducerError {
     HistorySummarizerProducerError::Call(error.into())
 }
 
+/// The failure a connection reports for the host's terminal error `code`, by the conversion a real
+/// connection's failures take.
+#[cfg(test)]
+pub(crate) fn host_terminal_for_test(code: &str) -> HistorySummarizerProducerError {
+    let body = json!({ "code": code, "message": "for the host's own log" }).to_string();
+    map_call_error(CallError::host_terminal_for_test(body.as_bytes()).expect("a host error body"))
+}
+
 fn map_client_error(error: ClientError) -> HistorySummarizerProducerError {
     HistorySummarizerProducerError::Client(error.into())
 }
@@ -1303,6 +1318,7 @@ impl HistorySummarizerProducer {
                 consumer_capabilities: Vec::new(),
                 admission_facts: None,
                 credential_fingerprints: self.config.credential_fingerprints.clone(),
+                provider_addresses: Default::default(),
             },
         );
         let handle = match self.config.cancellation.clone() {
@@ -2874,6 +2890,33 @@ mod tests {
                 timed_out,
                 "{outcome:?} {code}: {error:?}"
             );
+        }
+    }
+
+    /// Only the host's own terminal answer says that no model ran. The same code on a send whose end nobody knows does not.
+    #[test]
+    fn a_send_is_refused_for_its_credential_by_the_hosts_answer_alone() {
+        use HistorySummarizerSendOutcome::{NotSent, OutcomeUnknown, Terminal};
+        let code = host_runtime::model_execution::protocol::CREDENTIAL_UNAVAILABLE_CODE;
+        let refused = host_terminal_for_test(code);
+        assert!(refused.is_credential_refusal());
+        let wrapped = attach_cleanup(refused, Err(terminal("closed")), "close");
+        assert!(wrapped.is_credential_refusal(), "{wrapped:?}");
+        let of_call = |outcome, code: &str| {
+            HistorySummarizerProducerError::Call(HistorySummarizerCallFailure::untagged(
+                outcome,
+                code,
+                "no host answer",
+            ))
+        };
+        let code_here = HistorySummarizerProducerError::CREDENTIAL_UNAVAILABLE_CODE;
+        for other in [
+            host_terminal_for_test("harness_unavailable"),
+            of_call(Terminal, code),
+            of_call(OutcomeUnknown, code_here),
+            of_call(NotSent, code_here),
+        ] {
+            assert!(!other.is_credential_refusal(), "{other:?}");
         }
     }
 

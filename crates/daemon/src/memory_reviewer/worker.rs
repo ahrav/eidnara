@@ -38,7 +38,7 @@ use super::settlement::TaskClaim;
 use super::stage_one::{Decider, StageOneBook};
 use crate::HistorySummarizerProducerFactory;
 use crate::claim_sources::ClaimProgress;
-use crate::config::{ReviewApply, Stage1Model};
+use crate::config::{ReviewApply, ReviewReads, Stage1Model};
 use crate::memory_capture::UserConsent;
 use crate::memory_capture::switch::CaptureWord;
 
@@ -114,7 +114,7 @@ pub struct ReviewSwitch {
     pub memory_budget_bits: u64,
     /// `DaemonConfig::memory_numbered_block`: when true, a session review of a Pi or OpenCode session reads the rows of the numbered block that session receives under the budget.
     pub numbered_block: bool,
-    /// Whether capture's consent holds for the root (`memory_enabled` and `auto_promote` in the user tier and in the root's own load, and the user tier's `memory_auto_capture`): a session review records a user's sentence as a row of its own only then.
+    /// Whether capture's consent holds for the root (`memory_enabled`, `auto_promote` and `memory_auto_capture`, each in the user tier and in the root's own load): a session review sends the user's messages, and records a sentence of them as a row of its own, only then.
     pub record_sentences: bool,
     pub harness: String,
     pub credential_fingerprints: BTreeMap<String, String>,
@@ -134,6 +134,10 @@ pub struct SwitchedReview {
     pub classifiers: Arc<ClassifierExchange>,
     /// The user's consent to capture, which a session review asks for as capture does.
     capture_consent: UserConsent<CaptureWord>,
+    /// The review that the user's own file has on as it stands. A pass can last for minutes, and its projects and their settings are those of its start.
+    pub(crate) review_reads: UserConsent<ReviewReads>,
+    /// Whether the files that decide for a root have memory on as they stand. While memory is off no stored one is reviewed.
+    pub(crate) memory_by_root: Option<MemoryByRoot>,
     /// Each review's stage-1 record until its proposal is applied, and each project's last stage-1 failure.
     stage_one: Arc<StageOneBook>,
     derived_defaults: Mutex<DerivedDefaults>,
@@ -153,21 +157,59 @@ impl SwitchedReview {
             .walk_within(walk);
     }
 
-    /// Reviews switched projects through `producers`, and sessions while `capture_consent` holds. `claims_published` reports whether another owner runs the claim consumer, and `classifiers` is the exchange the host's `memory.review.classify` handlers answer.
+    /// Reviews switched projects through `producers` while `review_reads` names their review, and sessions while `capture_consent` holds too. `claims_published` reports whether another owner runs the claim consumer, and `classifiers` is the exchange the host's `memory.review.classify` handlers answer.
     pub(crate) fn through(
         producers: Arc<dyn HistorySummarizerProducerFactory>,
         capture_consent: UserConsent<CaptureWord>,
+        review_reads: UserConsent<ReviewReads>,
+        memory_by_root: MemoryByRoot,
         claims_published: Option<Arc<dyn Fn() -> bool + Send + Sync>>,
         classifiers: Arc<ClassifierExchange>,
     ) -> Self {
         Self {
             producers: Some(producers),
             capture_consent,
+            review_reads,
+            memory_by_root: Some(memory_by_root),
             claims_published,
             classifiers,
             ..Self::default()
         }
     }
+
+    /// Whether the stored memories of `root` may be reviewed now. It can wait for the user's file and for the root's.
+    fn reviews_memories_of(&self, root: &Path) -> bool {
+        self.review_reads.word() == ReviewReads::Memories
+            && (self.memory_by_root.as_ref()).is_some_and(|is_on| is_on(root))
+    }
+}
+
+/// Whether memory is on for a root.
+pub(crate) type MemoryByRoot = Arc<dyn Fn(&Path) -> bool + Send + Sync>;
+
+/// Asks `load`, a root's configuration by the user's file, the project's and the one at the root of its checkout. A
+/// directory that is away can hold a no that nobody reads, as on a disk that is not mounted, so it is no yes. A file
+/// system can hold a load for good, so each root has one at a time as the user's file has one look
+/// ([`UserConsent::of_user_tier`]), and one that does not answer is no yes.
+pub(crate) fn memory_by_root(
+    load: impl Fn(&Path) -> Arc<crate::config::DaemonConfig> + Send + Sync + 'static,
+) -> MemoryByRoot {
+    let load = Arc::new(load);
+    let roots = Mutex::new(BTreeMap::<PathBuf, UserConsent>::new());
+    Arc::new(move |root: &Path| {
+        let is_on = {
+            let mut roots = (roots.lock()).unwrap_or_else(std::sync::PoisonError::into_inner);
+            let of_root = roots.entry(root.to_path_buf()).or_insert_with(|| {
+                let (load, root) = (Arc::clone(&load), root.to_path_buf());
+                let asks = move |_: &mut (), _: Option<&_>, _: Option<&_>| {
+                    load(&root).memory_enabled && root.is_dir()
+                };
+                UserConsent::of_user_tier(|| (None, None), asks)
+            });
+            of_root.clone()
+        };
+        is_on.enabled()
+    })
 }
 
 /// How each derived stage-1 default has fared in this process. A default derived from the review model's name is a guess at the host's catalog: an answer proves it, and a failure before any answer is read as the host refusing it, after which the project's stage 1 goes to the review model.
@@ -295,12 +337,13 @@ pub(crate) fn module_projects(
                 review: config.memory_reviewer.review,
                 memory_budget_bits: config.memory_budget_tokens.to_bits(),
                 numbered_block: config.memory_numbered_block,
-                // Capture's consent as capture reads it for the root: the user tier's own switches, and the root's merged load, whose project tier may turn memory or promotion off.
+                // Capture's consent as capture reads it for the root: the user tier's own switches, and the root's merged load, whose project tier may turn each of the three off.
                 record_sentences: config.memory_enabled
                     && config.auto_promote
                     && config.memory_auto_capture
                     && binding.config.memory_enabled
-                    && binding.config.auto_promote,
+                    && binding.config.auto_promote
+                    && binding.config.memory_auto_capture,
                 harness: binding.harness.clone(),
                 credential_fingerprints: binding.credential_fingerprints.clone(),
             });
@@ -514,7 +557,7 @@ impl Worker {
         recorded + self.switched_pass(routes, cancel, moment).await
     }
 
-    /// Runs passes until one settles nothing and returns the runs settled. A pass also settles nothing while a project's reviews wait: for 60 seconds after a failed stage-1 request, and while its review holds are at their bound.
+    /// Runs passes until one settles nothing and returns the runs settled. A pass also settles nothing while a project's reviews wait: for 60 seconds after a failed stage-1 request, while its review holds are at their bound, and where the user's file does not load in time.
     pub async fn drain(self: &Arc<Self>, cancel: &CancellationToken) -> usize {
         let mut settled = 0;
         loop {
@@ -725,6 +768,7 @@ impl Worker {
                     super::change_detection::PassSettings {
                         moment,
                         consent: &self.switched.capture_consent,
+                        review_reads: &self.switched.review_reads,
                         memory_budget_tokens: f64::from_bits(switch.memory_budget_bits),
                         numbered_block: switch.numbered_block,
                         writes: super::change_detection::Writes {
@@ -740,6 +784,12 @@ impl Worker {
                     return settled;
                 }
                 settled += usize::from(detected.covered);
+                continue;
+            }
+            // Asked ahead of each review and not of each of its requests, so the one under way goes on behind a no. What is
+            // stored stays as it is, and its reviews wait.
+            let is_on = || self.switched.reviews_memories_of(&root.project_root);
+            if !tokio::task::block_in_place(is_on) {
                 continue;
             }
             // A decider that failed a moment ago is given time: the project's jobs stay Ready for a later pass.
@@ -867,6 +917,7 @@ impl Worker {
                 if cancel.is_cancelled()
                     || runs == JOBS_PER_PASS.min(holds_left)
                     || stage_one_failing()
+                    || !tokio::task::block_in_place(is_on)
                 {
                     break;
                 }

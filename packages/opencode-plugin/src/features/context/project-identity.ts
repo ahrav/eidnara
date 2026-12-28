@@ -127,7 +127,7 @@ function getErrorStderr(error: unknown): string {
     return "";
 }
 
-function physicalIdentityPath(directory: string): string | undefined {
+export function physicalIdentityPath(directory: string): string | undefined {
     const resolved = path.resolve(directory);
     try {
         return realpathSync.native(resolved);
@@ -575,10 +575,28 @@ export function resolveProjectRootDirectory(directory: string): string {
     return nearestGitAncestor(canonical) ?? canonical;
 }
 
+/** What `root` holds as `.git`. A linked worktree has a file, and so has a submodule that git cloned into its place. A first checkout and a clone have a directory, unless git was told to keep it elsewhere. `git worktree add` and `git clone` write the entry anew, so `createdAtMs`, its creation time in whole epoch milliseconds as `Date.now()` counts them, is normally that of the checkout. It is the target's where `.git` is a symbolic link, and a change time where the file system or the runtime gives that in its place. It is absent where the time given is not above zero. `undefined` where there is no entry, or none that can be read. */
+export function readGitEntry(root: string): { isFile: boolean; createdAtMs?: number } | undefined {
+    try {
+        const entry = statSync(path.join(root, ".git"));
+        const createdAtMs = Math.floor(entry.birthtimeMs);
+        return { isFile: entry.isFile(), ...(createdAtMs > 0 && { createdAtMs }) };
+    } catch {
+        return undefined;
+    }
+}
+
 export function resolveProjectIdentityForSession(
     directory: string,
     allowHomeProject = false,
 ): string | undefined {
+    if (!goesByHome(directory)) return resolveProjectIdentityOrFallback(directory);
+    // Sessions whose effective Git root is `$HOME` use the home identity.
+    // Treating a session whose effective Git root is `$HOME` as the home identity prevents child directories from bypassing the home opt-in through `$HOME/.git`.
+    return allowHomeProject ? directoryFallback(canonicalUserHomeDirectory()) : undefined;
+}
+
+export function goesByHome(directory: string): boolean {
     const canonicalHome = canonicalUserHomeDirectory();
     const physicalDirectory = physicalIdentityPath(directory);
     const canonicalDirectory = physicalDirectory ?? path.resolve(directory);
@@ -587,13 +605,7 @@ export function resolveProjectIdentityForSession(
             ? gitRootDirectory(canonicalDirectory)
             : nearestGitAncestor(physicalDirectory);
     const inheritsHomeRepository = gitRoot === canonicalHome;
-    if (canonicalDirectory === canonicalHome || inheritsHomeRepository) {
-        if (!allowHomeProject) return undefined;
-        // Sessions whose effective Git root is `$HOME` use the home identity.
-        // Treating a session whose effective Git root is `$HOME` as the home identity prevents child directories from bypassing the home opt-in through `$HOME/.git`.
-        return directoryFallback(canonicalHome);
-    }
-    return resolveProjectIdentityOrFallback(directory);
+    return canonicalDirectory === canonicalHome || inheritsHomeRepository;
 }
 
 export function __setProjectIdentityTestHooks(hooks: {

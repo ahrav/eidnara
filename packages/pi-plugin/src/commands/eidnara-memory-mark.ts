@@ -1,14 +1,24 @@
 import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
 import type { CommandLifetimes } from "@eidnara/opencode/shared/command-lifetimes";
 import {
+    type DropWaitingAnswer,
+    dropWaitingMessages,
+    parseDropWaitingArgs,
+} from "@eidnara/opencode/shared/drop-waiting";
+import {
     type DispositionPreview,
     type KernelClientResolver,
     stateKey,
 } from "@eidnara/opencode/shared/kernel-client";
-import { parseMemoryListArgs, renderMemoryList } from "@eidnara/opencode/shared/memory-list";
+import {
+    listedMemory,
+    parseMemoryListArgs,
+    renderMemoryList,
+} from "@eidnara/opencode/shared/memory-list";
 import {
     formatMemoryMarkConfirmation,
     formatMemoryMarkOutcome,
+    formatMemoryMarkUsage,
     MEMORY_MARK_COMMAND,
     MEMORY_MARK_DESCRIPTION,
     type MemoryMarkArgs,
@@ -18,6 +28,7 @@ import {
     parseMemoryMarkArgs,
     runMemoryMarkCommand,
 } from "@eidnara/opencode/shared/memory-mark-command";
+import { callDaemonSession, type DaemonSessionDeps } from "./daemon-session-routes";
 import { answerCommand, type CtxStatusLevel, resolveSessionId } from "./pi-command-utils";
 
 export const PI_MEMORY_MARK_ACTOR = "user:pi";
@@ -28,7 +39,19 @@ const NO_PROJECT =
 /** What the session keeps of a list: its rows quote what the user said in other sessions of the project. */
 const LIST_NOT_STORED = `## Eidnara Memory\n\nThe answer was shown when the command ran. It is not kept in the session, whose exports and shares would carry the memories in it. To see them again, run /${MEMORY_MARK_COMMAND} list.`;
 
+const DROP_LEVEL: Record<DropWaitingAnswer["kind"], CtxStatusLevel> = {
+    dropped: "success",
+    nothing_waits: "info",
+    needs_confirmation: "warning",
+    declined: "warning",
+    outdated: "warning",
+    no_project: "warning",
+    failed: "error",
+};
+
 export interface RegisterEidnaraMemoryMarkDeps {
+    /** For `drop-waiting`, which the daemon answers on the session's own route. */
+    daemon: DaemonSessionDeps;
     kernelClient: KernelClientResolver;
     /** Ended where the session's routes are released, which Pi does before it invalidates a command's `ctx`. */
     lifetimes: CommandLifetimes;
@@ -36,6 +59,8 @@ export interface RegisterEidnaraMemoryMarkDeps {
     projectRoot: (ctx: ExtensionCommandContext) => string | undefined;
     /** Says why no message is being read for memories, when none is; an empty list shows it. */
     memoryNotice?: (ctx: ExtensionCommandContext) => string | undefined;
+    /** The `memory.auto_inject.enabled` that this plugin loaded. */
+    autoInject?: boolean;
     /** Whether Pi draws the entries that this plugin stores: what the registration of their renderer answered. */
     drawsEntries: boolean;
 }
@@ -84,6 +109,42 @@ export function registerEidnaraMemoryMarkCommand(
                 }
             };
             const projectRoot = deps.projectRoot(ctx);
+            const drops = parseDropWaitingArgs(args ?? "");
+            // What waits in every project of Pi needs none here, as from a session in the home directory.
+            if (drops?.ok && (drops.args.all || projectRoot !== undefined)) {
+                const method = "memory.capture.drop";
+                const answer = await deps.lifetimes.run(sessionId, async (signal) =>
+                    dropWaitingMessages({
+                        args: drops.args,
+                        project: projectRoot,
+                        harness: "Pi",
+                        call: (body) =>
+                            callDaemonSession(deps.daemon, ctx, method, {
+                                method,
+                                session_id: sessionId,
+                                ...body,
+                            }),
+                        isCancelled: () => signal.aborted || isCancelled(),
+                        ...(ctx.hasUI
+                            ? {
+                                  confirm: (heading: string, question: string) =>
+                                      ctx.ui.confirm(heading, question),
+                              }
+                            : {}),
+                    }),
+                );
+                if (answer === undefined || isCancelled()) return;
+                const { kind, text } = answer;
+                const shown = { title, text, level: DROP_LEVEL[kind] };
+                answerCommand(host, ctx, shown, `drop-waiting: ${kind}`, { sessionId });
+                return;
+            }
+            const asked = parseMemoryMarkArgs(args ?? "");
+            if (!asked.ok && asked.help) {
+                const text = formatMemoryMarkUsage(asked);
+                answerCommand(host, ctx, { title, text, level: "info" }, "help");
+                return;
+            }
             if (projectRoot === undefined) {
                 answerCommand(
                     host,
@@ -101,6 +162,7 @@ export function registerEidnaraMemoryMarkCommand(
                         projectRoot,
                         request: listed,
                         memoryNotice: deps.memoryNotice?.(ctx),
+                        autoInject: deps.autoInject,
                         signal,
                     }),
                 );
@@ -119,28 +181,32 @@ export function registerEidnaraMemoryMarkCommand(
                 );
                 return;
             }
-            const parsed = parseMemoryMarkArgs(args ?? "");
+            const parsed = drops?.ok === false ? drops : asked;
             if (!parsed.ok) {
-                const text = `## Eidnara Memory: Invalid Arguments\n\n${parsed.message}`;
+                const text = formatMemoryMarkUsage(parsed);
                 answerCommand(host, ctx, { title, text, level: "error" }, "invalid arguments");
                 return;
             }
             const outcome = await deps.lifetimes.run(sessionId, async (signal) => {
+                const client = deps.kernelClient({ sessionId, projectRoot });
+                const readListed = () => listedMemory(client, parsed.args.objectId, signal);
                 const marked = await runMemoryMarkCommand({
-                    client: deps.kernelClient({ sessionId, projectRoot }),
+                    client,
                     operationId: memoryMarkOperationId(sessionId, parsed.args),
                     repeats: true,
                     actor: PI_MEMORY_MARK_ACTOR,
                     args: parsed.args,
                     isCancelled: () => signal.aborted || isCancelled(),
                     signal,
+                    // Session-entry prompts use the object ID alone because the session retains the prompt text.
+                    readListed: ctx.hasUI || ctx.mode === "print" ? readListed : undefined,
                     // Without a dialog the runner asks for the confirm flag instead.
                     ...(ctx.hasUI
                         ? {
-                              confirm: (preview: DispositionPreview) =>
+                              confirm: (preview: DispositionPreview, memory?: string) =>
                                   ctx.ui.confirm(
                                       `Apply ${preview.event} to ${markableId(preview.object_id)}`,
-                                      formatMemoryMarkConfirmation(preview),
+                                      formatMemoryMarkConfirmation(preview, memory),
                                   ),
                           }
                         : {}),

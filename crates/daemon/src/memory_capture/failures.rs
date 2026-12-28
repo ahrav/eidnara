@@ -358,10 +358,10 @@ impl<'a> DeleteFence<'a> {
         }
     }
 
-    /// Leaves the session's id with the gate, once the store has deleted its rows.
-    pub(crate) fn session_deleted(&mut self) {
+    /// Leaves the session's id with the gate, once the store has deleted its rows, as the deletion with `number`.
+    pub(crate) fn session_deleted(&mut self, number: u64) {
         if let Some(deleted) = &mut self.gate {
-            deleted.insert(self.session);
+            deleted.insert(self.session, number);
         }
     }
 }
@@ -1573,7 +1573,9 @@ impl HandlerCore {
             });
         }
         Some(FailureCheckpoint {
-            consent: self.capture_consent.clone(),
+            consent: self
+                .capture_consent
+                .for_session(&binding.config.session_keys),
             kernel: Arc::clone(&self.kernel),
             commit_gate: Arc::clone(&self.capture_commit_gate),
             project: binding.kernel_project.clone(),

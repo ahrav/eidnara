@@ -1795,8 +1795,6 @@ pub struct HistorySummarizerFireRequest<'a> {
     pub project_slug: &'a str,
     /// The awaiting state records `harness` so recovery reattaches to the run's ModelExecution identity.
     pub harness: &'a str,
-    /// The credential fingerprints the session presented, by canonical provider; `None` where the caller does not know them.
-    pub credentials: Option<&'a BTreeMap<String, String>>,
     /// Told how the firing ended as soon as the session's row holds it, ahead of any cleanup that a cancellation can cut off. It is told nothing of the daemon's own placeholder, which is no run of a model.
     pub(crate) summarizer_run: Option<&'a AdmittedRun>,
     /// The producer sends `HISTORY_SUMMARIZER_SYSTEM_PROMPT` through `system`, never concatenates it into `prompt`, and omits `system` when the value is empty.
@@ -2054,19 +2052,11 @@ fn decide_producer_failure<'m>(
     }
 }
 
-/// What can be said of a send of `model` that the host refused as `harness_unavailable`. The host's client drops the reason, so this tells what is known beside it: a provider that no run can call, or a session that presented no credential for it in `credentials`. Neither proves which of the host's checks refused the run.
-fn refused_send_cause(
-    harness: &str,
-    model: &str,
-    credentials: Option<&BTreeMap<String, String>>,
-) -> ModelFailureCause {
-    let Ok(provider) = canonical_provider(harness, provider_prefix(model)) else {
-        return ModelFailureCause::ProviderUnsupported;
-    };
-    if credentials.is_some_and(|presented| !presented.contains_key(provider)) {
-        ModelFailureCause::CredentialMissing
-    } else {
-        ModelFailureCause::HarnessUnavailable
+/// What can be said of a send of `model` that the host refused for its credential. The host's client drops the reason, so this tells what is known beside it: a provider that no run can call. For every other one the daemon has no credential, or another than the session.
+fn refused_send_cause(harness: &str, model: &str) -> ModelFailureCause {
+    match canonical_provider(harness, provider_prefix(model)) {
+        Ok(_) => ModelFailureCause::CredentialMissing,
+        Err(_) => ModelFailureCause::ProviderUnsupported,
     }
 }
 
@@ -2085,7 +2075,6 @@ fn model_failure_cause(
     err: &HistorySummarizerProducerError,
     harness: &str,
     model: &str,
-    credentials: Option<&BTreeMap<String, String>>,
 ) -> ModelFailureCause {
     let mut run = err;
     while let HistorySummarizerProducerError::CleanupFailed {
@@ -2098,9 +2087,14 @@ fn model_failure_cause(
     match run {
         HistorySummarizerProducerError::TimedOut => return ModelFailureCause::Unavailable,
         HistorySummarizerProducerError::Call(failure)
+            if failure.code == HistorySummarizerProducerError::CREDENTIAL_UNAVAILABLE_CODE =>
+        {
+            return refused_send_cause(harness, model);
+        }
+        HistorySummarizerProducerError::Call(failure)
             if failure.code == HARNESS_UNAVAILABLE_CODE =>
         {
-            return refused_send_cause(harness, model, credentials);
+            return ModelFailureCause::HarnessUnavailable;
         }
         HistorySummarizerProducerError::Call(failure) if failure.code == INVALID_MODEL_CODE => {
             return ModelFailureCause::Refused;
@@ -2610,7 +2604,7 @@ where
                 model_failures.note(
                     index,
                     model,
-                    model_failure_cause(&err, request.harness, model, request.credentials),
+                    model_failure_cause(&err, request.harness, model),
                 );
                 let behind = PassesBehindAttempt::read(request.store, request.session_id);
                 let falls_back =
@@ -2707,12 +2701,8 @@ where
                             ),
                         );
                         // The first wait did time out, so that is what is known where the second look does not tell the run's end.
-                        let cause = match model_failure_cause(
-                            &recovery_err,
-                            request.harness,
-                            model,
-                            request.credentials,
-                        ) {
+                        let cause = match model_failure_cause(&recovery_err, request.harness, model)
+                        {
                             ModelFailureCause::Unknown if !tells_the_runs_end(&recovery_err) => {
                                 ModelFailureCause::Unavailable
                             }
@@ -2775,7 +2765,7 @@ where
                 model_failures.note(
                     index,
                     model,
-                    model_failure_cause(&err, request.harness, model, request.credentials),
+                    model_failure_cause(&err, request.harness, model),
                 );
                 let behind = PassesBehindAttempt::read(request.store, request.session_id);
                 let falls_back = decision.try_next_model
@@ -4422,7 +4412,6 @@ mod tests {
             retired: None,
             memory_reviewer_handoff: None,
             producer_started: None,
-            credentials: None,
             summarizer_run: None,
             trigger: Default::default(),
         }
@@ -4909,6 +4898,9 @@ mod tests {
             ("pending_rewrite", NoFireReason::PendingRewrite),
             ("trigger_false{eligible~3k}", NoFireReason::TriggerFalse),
             ("no_models", NoFireReason::NoModels),
+            ("eidnara_off", NoFireReason::Other),
+            ("compaction_off", NoFireReason::Other),
+            ("config_unread", NoFireReason::Other),
             ("missing_boundary", NoFireReason::MissingBoundary),
             ("backoff", NoFireReason::Backoff),
             ("assemble:EmptyChunk", NoFireReason::AssembleNoFire),
@@ -7483,19 +7475,9 @@ mod tests {
                 "opencode provider reported an error",
             )
         };
-        let unavailable = || {
-            use crate::history_summarizer_producer::{
-                HistorySummarizerCallFailure, HistorySummarizerSendOutcome,
-            };
-            HistorySummarizerProducerError::Call(HistorySummarizerCallFailure::untagged(
-                HistorySummarizerSendOutcome::Terminal,
-                "host.harness_unavailable",
-                "host returned a terminal error (message redacted)",
-            ))
-        };
-        let openai = BTreeMap::from([("openai".to_owned(), "fingerprint".to_owned())]);
+        use crate::history_summarizer_producer::host_terminal_for_test;
         let cause = |err: &HistorySummarizerProducerError, model: &str| {
-            model_failure_cause(err, "opencode", model, Some(&openai))
+            model_failure_cause(err, "opencode", model)
         };
         for (class, expected) in [
             (
@@ -7599,21 +7581,21 @@ mod tests {
             assert_eq!(cause(&refused, "gpt-6"), ModelFailureCause::Refused);
         }
 
-        // One answer of the host for a missing copy, other credentials and a missing key: it is told as what is known
-        // of the session beside it.
+        // One answer of the host for another key, a missing one and a provider it cannot call.
+        let unadmitted = host_terminal_for_test("credential_unavailable");
         for (model, expected) in [
-            ("openai/a", ModelFailureCause::HarnessUnavailable),
-            ("anthropic/a", ModelFailureCause::CredentialMissing),
+            ("openai/a", ModelFailureCause::CredentialMissing),
             ("openrouter/a", ModelFailureCause::ProviderUnsupported),
         ] {
-            assert_eq!(cause(&unavailable(), model), expected, "{model}");
+            assert_eq!(cause(&unadmitted, model), expected, "{model}");
+            // A harness that cannot run refuses whatever the credential is.
+            assert_eq!(
+                cause(&host_terminal_for_test("harness_unavailable"), model),
+                ModelFailureCause::HarnessUnavailable,
+                "{model}"
+            );
         }
-        assert_eq!(
-            model_failure_cause(&unavailable(), "opencode", "anthropic/a", None),
-            ModelFailureCause::HarnessUnavailable,
-            "credentials that nobody knows are not called missing"
-        );
-        // A run that ends names its reason, whatever the session presented.
+        // A run that ends names its reason.
         for (reason, expected) in [
             ("closure_incomplete", ModelFailureCause::HarnessUnavailable),
             ("credential_missing", ModelFailureCause::CredentialMissing),
@@ -8005,6 +7987,52 @@ mod tests {
         assert_eq!(store.load_history_segments("ses").unwrap().len(), 2);
         let state = store.load("ses").unwrap().meta.history_summarizer;
         assert_eq!(state.model_failures, failures);
+    }
+
+    /// The host refuses a send before a model runs, for its provider's credential or for the harness. The firing ends
+    /// there: the text goes to no other provider that the chain names, since the user has not asked for that. The
+    /// refusals take the conversion that a real connection's failures take.
+    #[tokio::test]
+    async fn a_refused_send_ends_the_firing_at_the_first_model() {
+        use crate::history_summarizer_producer::host_terminal_for_test;
+        for (code, cause) in [
+            (
+                "credential_unavailable",
+                ModelFailureCause::CredentialMissing,
+            ),
+            ("harness_unavailable", ModelFailureCause::HarnessUnavailable),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = store(dir.path());
+            seed_prior_history_segment(&store);
+            let chunk = history_summarizer_chunk();
+            let prior = prior_ranges();
+            let models = ["openai/model-a", "openai/model-b", "anthropic/model-c"]
+                .map(str::to_owned)
+                .to_vec();
+            let mut producer = ScriptedProducer::default()
+                .with_start(Err(host_terminal_for_test(code)))
+                .with_start(Ok(run_handle("run-answered")))
+                .with_output(Ok(producer_output(history_summarizer_xml(
+                    "the other provider's summary",
+                ))));
+            run_history_summarizer_firing(
+                &mut producer,
+                fire_request(&store, "placeholder prompt", &models, &chunk, &prior),
+            )
+            .await
+            .unwrap_err();
+            let started: Vec<&str> = producer
+                .observed_starts
+                .iter()
+                .map(|(_, model)| model.as_str())
+                .collect();
+            assert_eq!(started, ["openai/model-a"], "{code}");
+            let state = store.load("ses").unwrap().meta.history_summarizer;
+            let failures = state.model_failures.expect("the send was refused");
+            assert_eq!(failures.models.len(), 1, "{code}");
+            assert_eq!(failures.models[0].cause, cause, "{code}");
+        }
     }
 
     #[tokio::test]

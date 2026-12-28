@@ -1,8 +1,8 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { FLUSH_STATUS_TIMEOUT_MS, flushAnswer } from "@eidnara/opencode/shared/flush-answer";
 import {
-    COMPACTION_OFF_COMMAND_UNAVAILABLE,
     callDaemonSession,
+    compactionOffCommandText,
     type DaemonSessionDeps,
 } from "./daemon-session-routes";
 import { resolveSessionId, sendCtxStatusMessage } from "./pi-command-utils";
@@ -25,7 +25,7 @@ export function registerCtxFlushCommand(pi: ExtensionAPI, deps: RegisterCtxFlush
             if (deps.compactionOff) {
                 sendCtxStatusMessage(pi, {
                     title: "/eidnara-flush",
-                    text: COMPACTION_OFF_COMMAND_UNAVAILABLE,
+                    text: compactionOffCommandText(deps.compactionOff),
                     level: "warning",
                 });
                 return;

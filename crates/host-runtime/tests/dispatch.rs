@@ -1806,7 +1806,7 @@ async fn a_client_that_reads_inside_the_bound_keeps_every_answer_through_the_dra
     let published = Arc::new(AtomicUsize::new(0));
     let hook: host_runtime::ring_transport::PublishHook = {
         let published = Arc::clone(&published);
-        Arc::new(move |ty, channel| {
+        Arc::new(move |ty, channel, _, _| {
             if ty as u8 == TY_RESPONSE && channel != 0 {
                 published.fetch_add(1, Ordering::SeqCst);
             }
@@ -1955,7 +1955,7 @@ async fn a_33rd_unsettled_stop_or_rejection_closes_its_connection() {
     let hook: host_runtime::ring_transport::PublishHook = {
         let attempt = Arc::clone(&attempt);
         // Holds the first stop's answer between its publication and its commit.
-        Arc::new(move |ty, channel| {
+        Arc::new(move |ty, channel, _, _| {
             if ty as u8 == TY_RESPONSE && channel == 0 {
                 attempt.notify_one();
                 let _ = released.lock().unwrap().recv();
@@ -2114,7 +2114,7 @@ async fn a_stop_and_31_unpublished_rejections_fill_their_connections_bound() {
             Arc::clone(&held),
         );
         // Counts the refusals, and holds one control answer, once `held` is set, between its publication and its commit.
-        Arc::new(move |ty, channel| {
+        Arc::new(move |ty, channel, _, _| {
             if ty as u8 == TY_ERROR {
                 refused.fetch_add(1, Ordering::SeqCst);
             } else if channel == 0 && held.swap(false, Ordering::SeqCst) {
@@ -2231,6 +2231,7 @@ fn a_stall_retirement_writes_one_line_and_another_corrupt_close_writes_none() {
     let mut lines = Vec::new();
     for line in std::io::BufReader::new(child.stderr.take().unwrap()).lines() {
         let line = line.expect("the child's standard error reads to its last report");
+        let line = (line.split_once("Z ")).map_or(line.clone(), |(_, text)| text.to_owned());
         lines.push(line);
         if lines.last().is_some_and(|line| line == STALL_CHILD_END) {
             break;

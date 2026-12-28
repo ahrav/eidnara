@@ -1,10 +1,11 @@
 import { lstatSync } from "node:fs";
 
-import { visit } from "jsonc-parser";
+import { type JSONVisitor, visit } from "jsonc-parser";
 
 import { parseConfigJsonc, parseJsoncTree, repeatedKeyPaths } from "../shared/jsonc-parser";
 import { isRecord } from "../shared/record-type-guard";
 import { readRegularFileBytesSync } from "../shared/regular-file";
+import { CHOOSE_MODEL_ANSWER } from "../shared/setup-answers";
 import { MAX_CONFIG_TIER_BYTES } from "./config-paths";
 import { redactConfigIssuePath } from "./schema/issue-path";
 
@@ -21,14 +22,19 @@ function hasVariableReference(text: string): boolean {
 }
 
 /** The daemon's `model_name` in `crates/daemon/src/config.rs` takes the same white space away. */
-function literalChainModel(value: unknown): string | undefined {
+export function literalChainModel(value: unknown): string | undefined {
     if (typeof value !== "string") return undefined;
     const model = value.trim().replace(/^([^/]*?)\s*\/\s*/, "$1/");
     return model === "" || hasVariableReference(model) ? undefined : model;
 }
 
+/** The user's own word against the summarizer, as every notice of it names the key. */
+export const SUMMARIZER_DISABLED = "history_summarizer.disable is true";
+export const SUMMARIZER_DISABLED_NOTICE = `${SUMMARIZER_DISABLED}: no history is folded, no memory is taken from new messages, and none is reviewed. The harness's own compaction may be off as well.`;
+
+/** The models that a loaded `history_summarizer` names; none where its `disable` is true. */
 export function normalizeSummarizerChain(block: unknown): string[] {
-    if (!isRecord(block)) return [];
+    if (!isRecord(block) || block.disable === true) return [];
     const moduleSelected = literalChainModel(block.module_model) !== undefined;
     const primary = moduleSelected ? block.module_model : block.model;
     const fallbacks = moduleSelected ? block.module_fallback_models : block.fallback_models;
@@ -37,6 +43,14 @@ export function normalizeSummarizerChain(block: unknown): string[] {
         .map(literalChainModel)
         .filter((model): model is string => model !== undefined);
     return [...new Set(chain)];
+}
+
+/** Why `block` leaves the chain empty; `undefined` where it names a model. */
+export function emptyChainCause(block: unknown): string | undefined {
+    if (normalizeSummarizerChain(block).length > 0) return undefined;
+    return isRecord(block) && block.disable === true
+        ? SUMMARIZER_DISABLED
+        : "no summarizer model is configured";
 }
 
 function writtenTierRejections(written: unknown): string[] {
@@ -64,6 +78,9 @@ function writtenTierRejections(written: unknown): string[] {
     }
     const summarizer = written.history_summarizer;
     if (!isRecord(summarizer)) return rejections;
+    if ("disable" in summarizer && typeof summarizer.disable !== "boolean") {
+        rejections.push("history_summarizer.disable is not a literal boolean");
+    }
     for (const key of CHAIN_MODEL_KEYS) {
         if (key in summarizer && typeof summarizer[key] !== "string") {
             rejections.push(`history_summarizer.${key} is not a string`);
@@ -190,6 +207,26 @@ export function readTierFile(
     return { rawText: bytes.toString("utf8"), rejections };
 }
 
+/** What the daemon's JSON reader takes. Its own test and the loaders' go by `__fixtures__/tier-nesting.json`. */
+const MAX_TIER_NESTING = 127;
+
+/**
+ * Throws for a tier with more open containers than the daemon reads. A parse recurses in each of them, so this stands
+ * ahead of the first one and ends at the first container past the bound. OpenCode's own files have no such bound.
+ *
+ * A user's tier is counted a second time behind the replacement of its tokens, since a token outside a string can bring
+ * containers with it. The parser takes such a token's first brace for a container ahead of that: `tokenBraces`, 1 where a
+ * token can stand, lets it pass there, and the second count has the exact bound.
+ */
+export function checkNesting(tierText: string, tokenBraces = 0): void {
+    const opens: JSONVisitor["onObjectBegin"] = (_offset, _length, _line, _column, path) => {
+        // The path of a container has one part for each container around it.
+        if (path().length >= MAX_TIER_NESTING + tokenBraces)
+            throw new Error(`nested deeper than ${MAX_TIER_NESTING} levels`);
+    };
+    visit(tierText, { onObjectBegin: opens, onArrayBegin: opens });
+}
+
 export function screenUserTier(rawText: string): {
     text: string;
     rejections: string[];
@@ -238,8 +275,8 @@ export function withoutAuthorityBlocks(written: Record<string, unknown>): Record
  */
 export function unresolvedConfigurationWarning(reason: string): string {
     return (
-        "configuration unresolved. While it is refused, Eidnara folds no new session, and one that it already folds can " +
-        "go on; its daemon can go by older settings or by the defaults. If the file gives no JSON object and the daemon " +
+        "configuration unresolved. While it is refused, Eidnara folds no new session, and a folded one may get no new " +
+        "summary; its daemon can go by older settings or the defaults. If the file gives no JSON object and the daemon " +
         `holds no earlier version of it, memory is off for new sessions. (${reason})`
     );
 }
@@ -269,14 +306,34 @@ export function foldAuthorityOf(load: {
     if (load.config.enabled === false) {
         return { kind: "native", reason: "Eidnara is disabled (`enabled: false`)", disabled: true };
     }
-    const chain = normalizeSummarizerChain(load.config.history_summarizer);
-    if (chain.length === 0) {
-        return { kind: "native", reason: "no summarizer model is configured" };
+    const cause = emptyChainCause(load.config.history_summarizer);
+    if (cause === SUMMARIZER_DISABLED) {
+        return {
+            kind: "native",
+            reason: `${cause}: no memory is taken from new messages or reviewed either, and OpenCode's own compaction may be off as well`,
+            disabled: true,
+        };
     }
+    if (cause !== undefined) return { kind: "native", reason: cause };
     if (isRecord(load.config.compaction) && load.config.compaction.enabled === false) {
-        return { kind: "native", reason: "Eidnara compaction is turned off" };
+        return { kind: "native", reason: "compaction.enabled is false" };
     }
+    const chain = normalizeSummarizerChain(load.config.history_summarizer);
     return { kind: "eidnara", reason: `summarizer chain: ${chain.join(", ")}` };
+}
+
+/**
+ * Why Eidnara compacts nothing, as both harnesses say it, and `undefined` where it does. A refusal's reason holds the
+ * file's path, and these texts reach the log and Pi's session, so the path stays with the doctor, the notice at the
+ * start and the status' section "Fold Authority". The reason of a summarizer that is turned off names OpenCode, so here
+ * its key stands alone.
+ */
+export function compactionOffText({ kind, reason }: FoldAuthority): string | undefined {
+    if (kind === "eidnara") return undefined;
+    if (kind === "unresolved") return "the configuration is refused; see `eidnara doctor`";
+    if (reason.startsWith(SUMMARIZER_DISABLED)) return SUMMARIZER_DISABLED;
+    if (reason !== emptyChainCause({})) return reason;
+    return `${reason}; run \`eidnara setup\`, answer \`${CHOOSE_MODEL_ANSWER}\`, and restart`;
 }
 
 export function describeFoldAuthority(authority: FoldAuthority): string {

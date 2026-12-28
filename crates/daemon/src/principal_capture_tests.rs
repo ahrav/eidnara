@@ -3,7 +3,7 @@
 
 use super::*;
 use kernel::DecisionAttribution;
-use memory_store::memory_capture::{CAPTURE_UNPREPARED_MAX_AGE_MS, CaptureEnqueue, CaptureSource};
+use memory_store::memory_capture::{CAPTURE_UNASKED_MAX_AGE_MS, CaptureEnqueue, CaptureSource};
 
 const RULE: &str = "Write my hand-off notes in French and address them to Alice.";
 
@@ -991,6 +991,26 @@ async fn the_answers_a_persons_pass_leaves_stand_in_her_queue() {
     assert_eq!(rig.next(ALICE_LATER).await["state"], "work");
 }
 
+/// The queue has lost a source of hers that the Kernel took in, and the message is offered again. The Kernel is asked
+/// for the receipt under her key, so the source ends behind one extraction more.
+#[tokio::test]
+async fn a_persons_source_that_the_kernel_took_in_before_is_extracted_once_more_and_not_again() {
+    let rig = Rig::new().await;
+    let (channel, session, _) = ALICE;
+    rig.state(ALICE, ("a1", "user", RULE), |_| fact(RULE)).await;
+    let rows = "DELETE FROM memory_capture_jobs";
+    rig.store.execute_tag_sql_for_test(rows).unwrap();
+    rig.handler.purge_session_state(session, "session_delete");
+    rig.offer(ALICE, "a1", RULE).await;
+    let work = rig.next(ALICE).await;
+    let prompt: Value = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();
+    let decision = json!({"message_id": prompt["messages"][0]["id"], "memories": []});
+    let output = json!({"version": 1, "decisions": [decision]}).to_string();
+    submit_capture(&rig.handler, channel, session, &work, output).await;
+    assert_eq!(rig.next(ALICE).await["state"], "ready");
+    assert_eq!(rig.status(ALICE)["completed"], 1);
+}
+
 /// A session belongs to the queue that first took a source of it: under another name, or under none, it is told
 /// `project_mismatch`, and nothing of what it offers is stored.
 #[tokio::test]
@@ -1092,7 +1112,7 @@ async fn leave_a_frozen_plan(comes_back: bool) {
     assert!(kept.unwrap().is_some());
 
     let bobs = rig.reader(BOB).reader_key();
-    let late = now_ms() + CAPTURE_UNPREPARED_MAX_AGE_MS;
+    let late = now_ms() + CAPTURE_UNASKED_MAX_AGE_MS;
     // The first of the two only sets the reading that the second one's prune counts from.
     for (id, hours) in [("m1", 1), ("m2", 2)] {
         let source = CaptureSource {

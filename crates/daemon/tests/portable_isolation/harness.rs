@@ -20,9 +20,10 @@ use portable_gateway::{GatewayConfig, SeedError, SeedMemory, SeedStatement, Writ
 use serde_json::{Value, json};
 
 use super::cited::ruling;
+use super::support::data_files::{self, files_holding, listing};
 use super::support::direct_host::{Launch, request_json, wait_for_store};
 use super::support::gateway_process::{
-    GatewayProcess as Process, find, handle_of, private_dir, read,
+    GatewayProcess as Process, ended as run, erase_command, find, handle_of, private_dir, read,
 };
 
 /// The variable that chooses the daemon of a run: with the value `build` each data root gets a daemon of this
@@ -161,7 +162,7 @@ impl Site {
     /// The connections that count against the daemon's bound, by `host.status`: those it activated less those that
     /// ended, or the charges it holds where they are more. A connection's worker charge refunds behind its peer's
     /// release or the grace's end, and one whose peer held on past the grace keeps its instance in quarantine.
-    async fn live(&self) -> u64 {
+    pub async fn live(&self) -> u64 {
         let status = self.client.host_status().await.expect("host.status");
         let count = |member: &str| {
             status.shared_memory[member]["completed"]
@@ -323,9 +324,40 @@ impl Site {
         }
     }
 
-    /// For each of `needles`, the regular files under the data root that hold its bytes, by their paths below the root.
+    /// [`data_files::holding`] of the data root.
     pub fn holding(&self, needles: &[&str]) -> Vec<Vec<String>> {
-        files_holding(&self.root, needles, |file| std::fs::read(file))
+        data_files::holding(&self.root, needles)
+    }
+
+    /// Has the operator's command erase the memory `key` of `workspace`, each run while no gateway holds a connection.
+    /// The fixture daemon answers `done` at once. A real build's publishes copies of a memory for its search, so there
+    /// the operator does what the README says of a `pending` until the same command says `done`.
+    pub async fn erase(&self, workspace: &str, key: &str) {
+        let deadline = Instant::now() + Duration::from_secs(60);
+        let args = [
+            "--workspace",
+            workspace,
+            "--key",
+            key,
+            "--operator",
+            "operator",
+        ];
+        loop {
+            self.settled(1).await;
+            let (status, stdout, stderr) = run(erase_command(&self.root, &args));
+            let erase: Value = serde_json::from_str(&stdout).unwrap_or_else(|_| panic!("{stderr}"));
+            if erase == json!({"state": "done", "joined": []}) {
+                assert_eq!(status, 0, "{stderr}");
+                return;
+            }
+            assert_eq!((status, &erase["state"]), (1, &json!("pending")), "{erase}");
+            assert!(real_build() && Instant::now() < deadline, "{erase}");
+            assert_ne!(
+                erase["cause"], "search_projection",
+                "no records admit a projection here"
+            );
+            tokio::time::sleep(Duration::from_millis(250)).await;
+        }
     }
 
     /// A gateway process under the site's data root, started once the daemon holds at most `held` connections.
@@ -362,38 +394,9 @@ impl Site {
         assert_eq!(found(process, handle, query), [].into(), "probe {probe}");
     }
 
-    /// The tables of the store `file`, [`KERNEL_STORE`] or [`MEMORY_STORE`], with the count of their rows that hold
-    /// `needle` in a column, for each table that has one, all as of one commit of the store. A store with no table
-    /// fails, since a search of it shows nothing.
+    /// [`data_files::rows_holding`] of the store `file`, [`KERNEL_STORE`] or [`MEMORY_STORE`].
     pub fn rows_holding(&self, file: &str, needle: &str) -> Vec<(String, i64)> {
-        let store = self.store(file);
-        store.execute_batch("BEGIN").expect("one read of the store");
-        let names = |sql: &str| -> Vec<String> {
-            let mut statement = store.prepare(sql).expect("a query of the schema");
-            let rows = statement.query_map([], |row| row.get::<_, String>(0));
-            (rows.expect("the schema's rows"))
-                .map(|name| name.expect("a name"))
-                .collect()
-        };
-        let tables = names("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name");
-        assert!(!tables.is_empty(), "the store {file} holds no table");
-        let mut holding = Vec::new();
-        for table in tables {
-            let columns = names(&format!("SELECT name FROM pragma_table_info('{table}')"));
-            let tests: Vec<String> = (columns.iter())
-                .map(|column| format!("instr(CAST(\"{column}\" AS TEXT), ?1) > 0"))
-                .collect();
-            let sql = format!(
-                "SELECT count(*) FROM \"{table}\" WHERE {}",
-                tests.join(" OR ")
-            );
-            let count = store.query_row(&sql, [needle], |row| row.get(0));
-            let count: i64 = count.expect("a count of the table's rows");
-            if count > 0 {
-                holding.push((table, count));
-            }
-        }
-        holding
+        data_files::rows_holding(&self.store(file), needle)
     }
 
     /// The store at `file` below the data root, opened to be read.
@@ -447,83 +450,14 @@ fn bound_handle(answer: &Value, bind: &BindRequest) -> String {
     handle
 }
 
-/// For each of `needles`, the regular files below `root` that hold its bytes, by their paths below it, as `read` reads
-/// them. A daemon may exchange or write a file meanwhile, so a pass is made again in which a file or a directory was
-/// gone, or behind which the files are not as it listed them, and the third such pass fails; any other failure to read
-/// fails. A change that leaves a file its length and the time of its last write is not seen.
-fn files_holding(
-    root: &Path,
-    needles: &[&str],
-    read: impl Fn(&Path) -> std::io::Result<Vec<u8>>,
-) -> Vec<Vec<String>> {
-    // What one pass found, or where the files changed under it.
-    let pass = || {
-        let files = listing(root)?;
-        let mut holding = vec![Vec::new(); needles.len()];
-        for file in files.keys() {
-            let bytes = match read(file) {
-                Ok(bytes) => bytes,
-                Err(error) if error.kind() == ErrorKind::NotFound => return Err(file.clone()),
-                Err(error) => panic!("{} was not read: {error}", file.display()),
-            };
-            let below = file.strip_prefix(root).expect("below the root");
-            for (holding, needle) in holding.iter_mut().zip(needles) {
-                if (bytes.windows(needle.len())).any(|window| window == needle.as_bytes()) {
-                    holding.push(below.to_string_lossy().into_owned());
-                }
-            }
-        }
-        if listing(root)? == files {
-            Ok(holding)
-        } else {
-            Err(root.to_path_buf())
-        }
-    };
-    let mut changed = Vec::new();
-    while changed.len() < 3 {
-        match pass() {
-            Ok(holding) => return holding,
-            Err(place) => changed.push(place),
-        }
-    }
-    panic!("the files changed under each of three passes, at {changed:?}")
-}
-
-/// The regular files below `directory`, each with its length and the time of its last write, or the entry that was gone
-/// by its listing. A link fails.
-fn listing(directory: &Path) -> Result<BTreeMap<PathBuf, (u64, SystemTime)>, PathBuf> {
-    let entries = match std::fs::read_dir(directory) {
-        Ok(entries) => entries,
-        Err(error) if error.kind() == ErrorKind::NotFound => return Err(directory.to_path_buf()),
-        Err(error) => panic!("{} was not listed: {error}", directory.display()),
-    };
-    let mut files = BTreeMap::new();
-    for entry in entries {
-        let entry = entry.expect("a directory entry");
-        let kind = entry.file_type().expect("the entry's kind");
-        if kind.is_dir() {
-            files.append(&mut listing(&entry.path())?);
-        } else if kind.is_file() {
-            let metadata = match entry.metadata() {
-                Ok(metadata) => metadata,
-                Err(error) if error.kind() == ErrorKind::NotFound => return Err(entry.path()),
-                Err(error) => panic!("{:?} was not looked at: {error}", entry.path()),
-            };
-            let written = metadata.modified().expect("the time of a write");
-            files.insert(entry.path(), (metadata.len(), written));
-        } else {
-            assert!(!kind.is_symlink(), "{:?} is a link", entry.path());
-        }
-    }
-    Ok(files)
-}
-
 #[derive(Clone)]
 pub struct Who {
     pub workspace: String,
     pub principal: String,
     pub host_session: String,
     pub directory: Option<PathBuf>,
+    /// The further source names that the Bind lists for a `reach`.
+    pub aliases: Vec<String>,
 }
 
 impl Who {
@@ -534,6 +468,15 @@ impl Who {
             principal: principal.to_owned(),
             host_session: "s-1".to_owned(),
             directory: None,
+            aliases: Vec::new(),
+        }
+    }
+
+    /// The same Bind at version 2, which also allows a `reach` of `aliases`.
+    pub fn reaching(&self, aliases: &[&str]) -> Self {
+        Self {
+            aliases: aliases.iter().map(|alias| (*alias).to_owned()).collect(),
+            ..self.clone()
         }
     }
 
@@ -546,14 +489,20 @@ impl Who {
     }
 
     pub fn request(&self, request_id: &str) -> BindRequest {
+        let list = |word: &str| vec![word.to_owned()];
+        let (versions, reach) = if self.aliases.is_empty() {
+            (vec![1], Vec::new())
+        } else {
+            (vec![1, 2], list("reach"))
+        };
         BindRequest {
             request_id: request_id.to_owned(),
-            versions: vec![1],
+            versions,
             workspace: self.workspace.clone(),
             principal: self.principal.clone(),
             host_session: self.host_session.clone(),
-            sources: vec!["memory".to_owned()],
-            operations: vec!["find".to_owned(), "read".to_owned()],
+            sources: [list("memory"), self.aliases.clone()].concat(),
+            operations: [list("find"), list("read"), reach].concat(),
             directory: (self.directory.as_deref())
                 .map(|directory| directory.to_str().expect("a UTF-8 path").to_owned()),
             existing_project: self.directory.is_some(),
@@ -1002,10 +951,7 @@ async fn a_site_refuses_a_taken_name_and_an_empty_store_and_is_closed_to_others(
     let empty = failure(AssertUnwindSafe(|| {
         site.rows_holding("empty.sqlite", "a text");
     }));
-    assert!(
-        empty.contains("the store empty.sqlite holds no table"),
-        "{empty}"
-    );
+    assert!(empty.contains("empty.sqlite holds no table"), "{empty}");
     // A real build's data root stands in a scratch directory of its own.
     let scene = real_build().then(|| site.root.parent().expect("the scene's directory"));
     for directory in scene.into_iter().chain([site.scratch.path()]) {
@@ -1200,23 +1146,35 @@ fn daemon_kind() -> &'static str {
 /// The keys of a Find's results, each of which names a memory's revision and stands once. An answer that carries a
 /// refusal fails, whatever else it holds.
 pub fn keys(found: &Value) -> BTreeSet<String> {
+    let keys = results(found).into_iter().map(|(source, key)| {
+        assert_eq!(source, "memory", "a result of another source: {found}");
+        key
+    });
+    keys.collect()
+}
+
+/// The source and the key of each of a Find's results, held as [`keys`] holds them.
+fn results(found: &Value) -> BTreeSet<(String, String)> {
     assert!(found.get("refusal").is_none(), "refused: {found}");
     let results = found["results"]
         .as_array()
         .unwrap_or_else(|| panic!("{found}"));
-    let keys: BTreeSet<String> = (results.iter())
+    let pairs: BTreeSet<(String, String)> = (results.iter())
         .map(|result| {
-            let whole = result["source"] == "memory" && result["revision"].is_u64();
-            assert!(whole, "a result of no memory's revision: {found}");
-            result["key"].as_str().expect("a key").to_owned()
+            assert!(
+                result["revision"].is_u64(),
+                "a result of no revision: {found}"
+            );
+            let text = |member: &str| result[member].as_str().expect(member).to_owned();
+            (text("source"), text("key"))
         })
         .collect();
     assert_eq!(
-        keys.len(),
+        pairs.len(),
         results.len(),
         "a key is answered twice: {found}"
     );
-    keys
+    pairs
 }
 
 pub fn set(keys: &[&Written]) -> BTreeSet<String> {
@@ -1227,15 +1185,45 @@ pub fn set(keys: &[&Written]) -> BTreeSet<String> {
 
 /// A Find of `query` on `process` and the keys it answers, with the memory source's report `complete` and `current`.
 pub fn found(process: &mut Process, handle: &str, query: &str) -> BTreeSet<String> {
+    keys(&searched(process, handle, &["memory"], query))
+}
+
+/// One Find of `query` over `sources` on `process`, and the source and the key of each result, with the report of each
+/// source `complete` and `current`.
+pub fn found_over(
+    process: &mut Process,
+    handle: &str,
+    sources: &[&str],
+    query: &str,
+) -> BTreeSet<(String, String)> {
+    results(&searched(process, handle, sources, query))
+}
+
+fn searched(process: &mut Process, handle: &str, sources: &[&str], query: &str) -> Value {
     let id = fresh_id();
-    let answer = process.exchange(&find(&id, handle, query));
-    let report = json!([{"source": "memory", "outcome": "complete", "freshness": "current"}]);
+    let mut request = find(&id, handle, query);
+    request["find"]["sources"] = json!(sources);
+    let answer = process.exchange(&request);
+    let reports = (sources.iter())
+        .map(|source| json!({"source": source, "outcome": "complete", "freshness": "current"}));
+    let reports: Vec<Value> = reports.collect();
     assert_eq!(
         (&answer["request_id"], &answer["sources"]),
-        (&json!(id), &report),
+        (&json!(id), &json!(reports)),
         "{answer}"
     );
-    keys(&answer)
+    answer
+}
+
+/// Maps each alias of the binding `handle` to the workspace beside it, by one `reach` that `process` answers `reached`.
+pub fn reached(process: &mut Process, handle: &str, entries: &[(&str, &str)]) {
+    let id = fresh_id();
+    let entries =
+        (entries.iter()).map(|(alias, workspace)| json!({"source": alias, "workspace": workspace}));
+    let sources: Vec<Value> = entries.collect();
+    let reach = json!({"request_id": id, "handle": handle, "sources": sources});
+    let answer = process.exchange(&json!({"reach": reach}));
+    assert_eq!(answer, json!({"request_id": id, "outcome": "reached"}));
 }
 
 /// A request id that no other line of this test process has; the lines a test writes itself use other forms.

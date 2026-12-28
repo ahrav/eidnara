@@ -1,7 +1,16 @@
 import { Database } from "bun:sqlite";
 import { afterEach, describe, expect, it, setDefaultTimeout, spyOn } from "bun:test";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import {
+    mkdirSync,
+    mkdtempSync,
+    realpathSync,
+    rmSync,
+    statSync,
+    symlinkSync,
+    utimesSync,
+    writeFileSync,
+} from "node:fs";
 import os, { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -44,7 +53,7 @@ afterEach(() => {
 });
 
 function isolatedRoot(): { root: string; configHome: string; cwd: string } {
-    const root = mkdtempSync(join(tmpdir(), "eidnara-opencode-diagnostics-"));
+    const root = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-opencode-diagnostics-")));
     tempRoots.push(root);
     const configHome = join(root, "config");
     const cwd = join(root, "workspace");
@@ -82,6 +91,32 @@ describe("collectDiagnostics plugin registration", () => {
 
         expect(report.opencodeConfigHasPlugin).toBe(true);
         expect(report.tuiConfigHasPlugin).toBe(true);
+    });
+
+    // Rejects a report that calls the entries missing which stand in the person's directory beside the variable's.
+    it("counts the entries of both directories where OPENCODE_CONFIG_DIR names a second one", async () => {
+        const { root, configHome, cwd } = isolatedRoot();
+        const named = join(root, "named");
+        mkdirSync(named);
+        process.env.OPENCODE_CONFIG_DIR = named;
+        const entry = JSON.stringify({ plugin: [PLUGIN_ENTRY] });
+        for (const [holder, other] of [
+            [join(configHome, "opencode"), named],
+            [named, join(configHome, "opencode")],
+        ] as const) {
+            for (const name of ["opencode.json", "tui.json"]) {
+                writeFileSync(join(holder, name), entry);
+                writeFileSync(join(other, name), "{}");
+            }
+            for (const beside of ["{}", undefined]) {
+                // OpenCode reads both siblings, so an empty `.jsonc` hides no entry.
+                if (beside === undefined) rmSync(join(holder, "tui.jsonc"));
+                else writeFileSync(join(holder, "tui.jsonc"), beside);
+                const report = await collectDiagnostics(cwd);
+                expect(report.opencodeConfigHasPlugin).toBe(true);
+                expect(report.tuiConfigHasPlugin).toBe(true);
+            }
+        }
     });
 
     it("does not treat a tuple or a local checkout naming another package as our plugin", async () => {
@@ -364,6 +399,37 @@ describe("collectDiagnostics Eidnara config tiers", () => {
         expect(markdown).toContain(
             "- User config: `/home/<USER>/.config/eidnara/eidnara.jsonc` (missing)",
         );
+    });
+
+    it("goes by the project's file at the checkout's root from a subdirectory, as the plugin does", async () => {
+        const { cwd } = isolatedRoot();
+        const atRoot = join(cwd, ".eidnara", "eidnara.jsonc");
+        writeFileSync(atRoot, JSON.stringify({ no_such_key: 1 }));
+        for (const dir of [".git", "sub"]) mkdirSync(join(cwd, dir));
+
+        const report = await collectDiagnostics(join(cwd, "sub"));
+
+        expect(report.projectConfig).toMatchObject({ path: atRoot, exists: true });
+        expect(report.conflicts.foldAuthority.reason).toContain(`"no_such_key" in ${atRoot}.`);
+
+        // The daemon refuses a file of the session's own directory, whatever stands at the root.
+        writeFileSync(atRoot, "{}");
+        mkdirSync(join(cwd, "sub", ".eidnara"));
+        writeFileSync(join(cwd, "sub", ".eidnara", "eidnara.jsonc"), "{");
+        const { foldAuthority } = (await collectDiagnostics(join(cwd, "sub"))).conflicts;
+        expect(foldAuthority.kind).toBe("unresolved");
+
+        // Under another user's root the plugin keeps the session's own directory, and so does the report.
+        const user = spyOn(process, "getuid").mockReturnValue(statSync(cwd).uid + 1);
+        try {
+            const ofTheSession = await collectDiagnostics(join(cwd, "sub"));
+            expect(ofTheSession.projectConfig).toMatchObject({
+                path: join(cwd, "sub", ".eidnara", "eidnara.jsonc"),
+                exists: true,
+            });
+        } finally {
+            user.mockRestore();
+        }
     });
 
     it("renders an unknown project key with Markdown punctuation as literal text", async () => {

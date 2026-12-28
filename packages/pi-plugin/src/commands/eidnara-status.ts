@@ -1,9 +1,11 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { COMPACTION_ENABLED_PATH } from "@eidnara/opencode/config/agent-disable";
+import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
 import type { RustSessionStatus } from "@eidnara/opencode/plugin/rpc-handlers";
 import { clip, describeError, getErrorMessage } from "@eidnara/opencode/shared/error-message";
 import { errorFields } from "@eidnara/opencode/shared/log-facts";
 import { logFact, sessionLog } from "@eidnara/opencode/shared/logger";
+import { captureStatusText, memoryStatusText } from "@eidnara/opencode/shared/memory-capture";
+import { statusProjectLines } from "@eidnara/opencode/shared/memory-project";
 import {
     formatTailHygiene,
     resolveTailHygieneStatus,
@@ -20,12 +22,18 @@ import {
 } from "./daemon-session-routes";
 import { resolveSessionId, sendCtxStatusMessage } from "./pi-command-utils";
 
-export type StatusProjectSettings = Omit<StatusDialogDeps, "kernelClient">;
+export type StatusProjectSettings = Omit<
+    StatusDialogDeps,
+    "kernelClient" | "unservedAddresses" | "isNamedDaemon"
+>;
 
 export type RegisterCtxStatusDeps = DaemonSessionDeps &
     Pick<StatusDialogDeps, "kernelClient"> & {
-        /** Resolves the invoking context's project settings; the daemon request and the dialog then describe the same project. */
-        resolveProjectSettings: (ctx: { cwd: string }) => StatusProjectSettings;
+        /**
+         * Resolves the invoking context's project settings; the daemon request and the dialog then describe the same project.
+         * A text is why Eidnara is off in that project, and the whole answer.
+         */
+        resolveProjectSettings: (ctx: { cwd: string }) => StatusProjectSettings | string;
     };
 
 export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStatusDeps): void {
@@ -41,21 +49,40 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                 });
                 return;
             }
+            const settings = deps.resolveProjectSettings(ctx);
+            if (typeof settings === "string") {
+                sendCtxStatusMessage(pi, {
+                    title: "/eidnara-status",
+                    text: `## Eidnara Status\n\n${settings}`,
+                    level: "error",
+                });
+                return;
+            }
             const dialogDeps: StatusDialogDeps = {
                 kernelClient: deps.kernelClient,
-                ...deps.resolveProjectSettings(ctx),
+                unservedAddresses: deps.unservedAddresses,
+                isNamedDaemon: deps.isNamedDaemon,
+                ...settings,
+                // A root that is refused by the time of a refresh leaves the dialog as it stands: a refresh that fails keeps its detail.
+                projectSettings: () => {
+                    const now = deps.resolveProjectSettings(ctx);
+                    if (typeof now === "string") throw new Error(now);
+                    return now;
+                },
             };
+            const root = resolveProjectRootDirectory(ctx.cwd);
 
-            const readDaemonStatus = async () =>
+            const readDaemonStatus = async (looks: boolean) =>
                 (await callDaemonSession(deps, ctx, "session.status", {
                     method: "session.status",
                     session_id: sessionId,
+                    ...(looks ? { looks } : {}),
                 })) as RustSessionStatus;
 
             let daemonStatus: RustSessionStatus | null = null;
             let statusError: string | undefined;
             try {
-                daemonStatus = await readDaemonStatus();
+                daemonStatus = await readDaemonStatus(true);
             } catch (error) {
                 statusError = clip(getErrorMessage(error), 500);
                 sessionLog(sessionId, `rust session.status failed: ${statusError}`);
@@ -66,9 +93,21 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                 // The dialog renders a missing daemon answer as zero counts and cannot render
                 // compaction-off status, so both cases use the text path.
                 if (ctx.hasUI && daemonStatus && !deps.compactionOff) {
+                    // The daemon looks at the user's file as the dialog opens, and not each second that it is open. What that
+                    // look found stands until a later answer says another word, or until another connection takes the place of
+                    // that one, whose daemon has not looked. An "off" is not kept: a later answer without one means that
+                    // another look has found a yes.
+                    const { capture } = daemonStatus;
+                    const connection = deps.moduleClient.generation?.();
+                    let found = capture === "off" ? {} : { capture };
                     await showStatusDialog(pi, ctx, dialogDeps, {
                         initial: daemonStatus,
-                        read: readDaemonStatus,
+                        read: async () => {
+                            const answer = await readDaemonStatus(false);
+                            const isAnother = deps.moduleClient.generation?.() !== connection;
+                            if (isAnother || answer.capture !== undefined) found = {};
+                            return { ...found, ...answer };
+                        },
                     });
                     return;
                 }
@@ -83,12 +122,13 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                 if (deps.compactionOff) {
                     lines.push(
                         "",
-                        `**Compaction:** disabled (${COMPACTION_ENABLED_PATH}: false) — native compaction owns the context window.`,
+                        `**Compaction:** disabled (${deps.compactionOff}). Pi's own compaction, if it is on, owns the context window.`,
                     );
                 }
                 if (daemonStatus) {
                     const value = daemonStatus as Record<string, unknown>;
-                    lines.push("", formatRustStatusText(value));
+                    const unserved = deps.unservedAddresses?.();
+                    lines.push("", formatRustStatusText(value, unserved, deps.isNamedDaemon));
                     // A daemon limit that differs from `usableSoft` would put two denominators on one status, so the derivation renders only when the daemon limit is absent or agrees.
                     const daemonLimit = statusContextLimitTokens(value);
                     if (
@@ -113,9 +153,15 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                         "- Reasoning is excluded from both terms.",
                     );
                 }
-                if (dialogDeps.memoryNotice) {
-                    lines.push("", `**Memory:** ${dialogDeps.memoryNotice}`);
-                }
+                // The root of before the daemon was asked, given twice: a lookup of its own could find another by now.
+                if (dialogDeps.projectIdentity) lines.push("", ...statusProjectLines(root, root));
+                const memory = [
+                    dialogDeps.storedMemoryOff,
+                    captureStatusText(daemonStatus, dialogDeps.offersCapture === true),
+                    memoryStatusText(daemonStatus, dialogDeps.memoryNotice),
+                ].filter((text) => text !== undefined);
+                if (memory.length > 0) lines.push("", `**Memory:** ${memory.join(" ")}`);
+                if (dialogDeps.unreadFileNotice) lines.push("", dialogDeps.unreadFileNotice);
                 sendCtxStatusMessage(
                     pi,
                     { title: "/eidnara-status", text: lines.join("\n"), level: "info" },

@@ -1,0 +1,262 @@
+/**
+ * `/eidnara-memory-mark drop-waiting [all] [up-to-…] [--yes]`, which OpenCode and Pi share: it drops what the user typed and no
+ * model has read for memory yet, for a user who is about to change a key or a sign-in. The daemon drops it by the write
+ * that its seven days make, so the message is not queued anew where its own session offers it again within 30 days. A fork
+ * has another id, and what it offers is new to the daemon. The deletion of the session takes that memory of a drop away as
+ * well. The yes to a question covers what
+ * the question counted: the daemon says up to where it counted, and the dialog or the line that is a yes names that.
+ */
+
+import { countsParts } from "./memory-capture";
+import { MEMORY_MARK_COMMAND, MEMORY_MARK_CONFIRM_FLAG } from "./memory-mark-command";
+
+const DROP_WORD = "drop-waiting";
+const ALL_WORD = "all";
+const THROUGH_WORD = /^up-to-([1-9][0-9]{0,18}-[0-9a-f]{16})$/;
+
+const USAGE = `Usage: /${MEMORY_MARK_COMMAND} ${DROP_WORD} [${ALL_WORD}] [${MEMORY_MARK_CONFIRM_FLAG}]. Without ${ALL_WORD} it drops the messages of this project alone.`;
+
+export interface DropWaitingArgs {
+    /** Every project of this harness, and not the session's alone. */
+    all: boolean;
+    /** Whether `--yes` stands on the line. */
+    confirmed: boolean;
+    /** Up to where the question counted that the line answers. Without it a `--yes` drops all that waits. */
+    through?: string;
+}
+
+export type ParsedDropWaitingArgs =
+    | { ok: true; args: DropWaitingArgs }
+    | { ok: false; message: string };
+
+/** `undefined` for the command's other forms. */
+export function parseDropWaitingArgs(raw: string): ParsedDropWaitingArgs | undefined {
+    const [first, ...rest] = raw.trim().toLowerCase().split(/\s+/);
+    if (first?.replaceAll("_", "-") !== DROP_WORD) return undefined;
+    const all = rest.includes(ALL_WORD);
+    const confirmed = rest.includes(MEMORY_MARK_CONFIRM_FLAG);
+    const [through] = rest.flatMap((word) => THROUGH_WORD.exec(word)?.[1] ?? []);
+    // Each word once and no other: what is dropped does not come back.
+    const known = Number(all) + Number(confirmed) + Number(through !== undefined);
+    if (rest.length !== known || (through !== undefined && !confirmed)) {
+        return { ok: false, message: USAGE };
+    }
+    return { ok: true, args: { all, confirmed, ...(through === undefined ? {} : { through }) } };
+}
+
+export interface DropWaitingBody {
+    all: boolean;
+    preview: boolean;
+    /** What the answer to a preview named so. */
+    through?: string;
+}
+
+export interface DropWaitingInput {
+    args: DropWaitingArgs;
+    /** The directory whose project `call` reaches. Absent where the harness did not name it for the session: then
+     * nothing of one project is counted or dropped. */
+    project: string | undefined;
+    harness: "OpenCode" | "Pi";
+    /** Sends one `memory.capture.drop` on the session's route. */
+    call: (body: DropWaitingBody) => Promise<Record<string, unknown>>;
+    /** Asks the user where `args.confirmed` is false. Without it the answer names the line that confirms. */
+    confirm?: (title: string, question: string) => Promise<boolean>;
+    /** Whether the session that asked is gone; nothing is dropped then. */
+    isCancelled: () => boolean;
+}
+
+export interface DropWaitingAnswer {
+    kind:
+        | "dropped"
+        | "nothing_waits"
+        | "needs_confirmation"
+        | "declined"
+        | "outdated"
+        | "no_project"
+        | "failed";
+    text: string;
+}
+
+/** `unanswered`: the user's file gave the daemon no answer in time, or holds a key that Eidnara does not know. */
+const REVIEWS_OF = ["sessions", "memories", "unanswered"] as const;
+type ReviewOf = (typeof REVIEWS_OF)[number];
+
+interface Waiting {
+    /** Under the request. */
+    count: number;
+    /** In the other projects of the harness, where the request is for one. */
+    elsewhere: number;
+    /** Up to where a preview counted. */
+    through?: string;
+    /** Behind a drop: queued since the question, so not dropped. */
+    since: number;
+    /** Of what the user has a review on, which reads what they said from another store. */
+    reviewOf?: ReviewOf;
+}
+
+const NOT_COUNTED = "The messages that wait could not be counted. Nothing was dropped.";
+const NOT_KNOWN =
+    "No answer says what was dropped, so some of the messages may be. /eidnara-status says how many wait in this project.";
+const OUTDATED =
+    'This yes answers no question that Eidnara\'s daemon asked about these messages. The question was about another project or harness or had another "all", or the daemon was started anew since then. Nothing was dropped.';
+
+function messages(count: number): string {
+    return `${count} ${count === 1 ? "message" : "messages"}`;
+}
+
+/** How far a drop reaches, for the question and for the receipt. */
+function promise({ count, reviewOf }: Waiting): string {
+    const [kept, them] =
+        count === 1
+            ? [
+                  "Capture makes no memory of it, also when its session is opened again within 30 days. A fork that you made of that session can offer it again, and so can the session itself where you delete it and bring it back.",
+                  "it",
+              ]
+            : [
+                  "Capture makes no memory of them, also when a session of theirs is opened again within 30 days. A fork that you made of it can offer them again, and so can the session itself where you delete it and bring it back.",
+                  "them",
+              ];
+    // A drop leaves the store of sources as it is, which the reviews read.
+    const reads = `can still send ${them} to its model and change a memory by ${them}`;
+    switch (reviewOf) {
+        case undefined:
+            return kept;
+        case "unanswered":
+            return `${kept} Eidnara could not tell whether a review is on. One that is on ${reads}.`;
+        default:
+            return `${kept} The review of ${reviewOf} ${reads}.`;
+    }
+}
+
+/** `undefined` where the session that asked is gone. */
+export async function dropWaitingMessages(
+    input: DropWaitingInput,
+): Promise<DropWaitingAnswer | undefined> {
+    const { all, confirmed } = input.args;
+    const line = `/${MEMORY_MARK_COMMAND} ${DROP_WORD}`;
+    const ofWhich = all
+        ? `all your projects in ${input.harness}`
+        : `this project in ${input.harness} (${JSON.stringify(input.project)})`;
+    const again = [line, ...(all ? [ALL_WORD] : [])].join(" ");
+    const countWaiting = async (): Promise<Waiting | DropWaitingAnswer> => {
+        const waiting = await send({ all, preview: true });
+        // Without its bound a yes would cover what no question has named.
+        const isBound = "kind" in waiting || waiting.count === 0 || waiting.through !== undefined;
+        return isBound ? waiting : failed(NOT_COUNTED);
+    };
+    const failed = (what: string): DropWaitingAnswer => ({
+        kind: "failed",
+        text: `## Eidnara Memory: Failed\n\n${what}`,
+    });
+    const send = async (body: DropWaitingBody): Promise<Waiting | DropWaitingAnswer> => {
+        const { preview } = body;
+        let why = "";
+        try {
+            const answer = await input.call(body);
+            const { state, count, elsewhere, through, since = 0, review_of } = answer;
+            if (state === "outdated" && !preview) {
+                return {
+                    kind: "outdated",
+                    text: `## Eidnara Memory: Not Dropped\n\n${OUTDATED} To be asked again, run:\n${again}`,
+                };
+            }
+            const reviewOf = REVIEWS_OF.find((known) => known === review_of);
+            const isAnswered = state === (preview ? "waiting" : "dropped");
+            if (
+                isAnswered &&
+                typeof count === "number" &&
+                typeof elsewhere === "number" &&
+                typeof since === "number"
+            ) {
+                return {
+                    count,
+                    elsewhere,
+                    since,
+                    ...(reviewOf === undefined ? {} : { reviewOf }),
+                    ...(typeof through === "string" ? { through } : {}),
+                };
+            }
+        } catch (error) {
+            why = error instanceof Error ? `\n\n${error.message}` : "";
+        }
+        return failed(`${preview ? NOT_COUNTED : NOT_KNOWN}${why}`);
+    };
+    // A sign-in serves every project of the harness, and the status counts one.
+    const others = ({ elsewhere }: Waiting): string[] => {
+        if (elsewhere === 0) return [];
+        const [wait, them] = elsewhere === 1 ? ["waits", "it"] : ["wait", "these"];
+        return [
+            `${elsewhere} more ${wait} in other projects. To drop ${them} too, run:\n${line} ${ALL_WORD}`,
+        ];
+    };
+    // Who is about to change a key must not take the queue for empty.
+    const later = ({ since }: Waiting): string[] => {
+        if (since === 0) return [];
+        const [came, it] =
+            since === 1
+                ? ["came since the question and waits", "it"]
+                : ["came since the question and wait", "them"];
+        return [`${messages(since)} ${came}. To be asked about ${it}, run:\n${again}`];
+    };
+    const nothingWaits = (waiting: Waiting): DropWaitingAnswer => ({
+        kind: "nothing_waits",
+        text: [
+            "## Eidnara Memory: Nothing Waits",
+            waiting.since === 0
+                ? `No message of ${ofWhich} waits to be read for memory.`
+                : "None of the messages that the question counted waits any more.",
+            ...later(waiting),
+            ...others(waiting),
+        ].join("\n\n"),
+    });
+
+    if (input.isCancelled()) return undefined;
+    if (!all && input.project === undefined) {
+        return {
+            kind: "no_project",
+            text: `## Eidnara Memory: Not Dropped\n\n${input.harness} did not say for certain which project this session belongs to. Nothing was dropped. Start ${input.harness} again, open this session and run:\n${line}`,
+        };
+    }
+    let { through } = input.args;
+    if (!confirmed) {
+        const waiting = await countWaiting();
+        if ("kind" in waiting) return waiting;
+        if (waiting.count === 0) return nothingWaits(waiting);
+        const [wait, them] = waiting.count === 1 ? ["waits", "it"] : ["wait", "them"];
+        const title = `Drop ${messages(waiting.count)}`;
+        const question = `${title} of ${ofWhich} that ${wait} to be read for memory?${countsParts(waiting.count)} One that a model gives back before you answer is dropped as well. ${promise(waiting)}`;
+        if (input.confirm === undefined) {
+            const words = [again, `up-to-${waiting.through}`, MEMORY_MARK_CONFIRM_FLAG];
+            return {
+                kind: "needs_confirmation",
+                text: [
+                    "## Eidnara Memory: Confirmation Needed",
+                    question,
+                    `Nothing was dropped. To drop ${them}, run:\n${words.join(" ")}`,
+                ].join("\n\n"),
+            };
+        }
+        if (!(await input.confirm(title, question))) {
+            return {
+                kind: "declined",
+                text: "## Eidnara Memory: Not Dropped\n\nNothing was dropped.",
+            };
+        }
+        if (input.isCancelled()) return undefined;
+        through = waiting.through;
+    }
+    const bound = through === undefined ? {} : { through };
+    const dropped = await send({ all, preview: false, ...bound });
+    if ("kind" in dropped) return dropped;
+    if (dropped.count === 0) return nothingWaits(dropped);
+    return {
+        kind: "dropped",
+        text: [
+            "## Eidnara Memory: Dropped",
+            `${messages(dropped.count)} of ${ofWhich} dropped.${countsParts(dropped.count)} ${promise(dropped)}`,
+            ...later(dropped),
+            ...others(dropped),
+            `${input.harness} still has its sessions: one that you open again sends its history to the model that you then use.`,
+        ].join("\n\n"),
+    };
+}

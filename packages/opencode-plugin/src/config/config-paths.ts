@@ -1,13 +1,15 @@
 import { existsSync, lstatSync } from "node:fs";
 import { dirname, isAbsolute, join } from "node:path";
 
+import { followParents } from "./variable";
+
 const CONFIG_FILE_BASENAME = "eidnara";
 
 export const MAX_CONFIG_TIER_BYTES = 1 << 20;
 
 // Only an absolute home prevents user-tier paths from resolving relative to the process CWD.
 function absoluteOrUndefined(value: string | undefined): string | undefined {
-    return value && isAbsolute(value) ? value : undefined;
+    return value && isAbsolute(value) ? followParents(value) : undefined;
 }
 
 /** Only an absolute home from the environment yields a user tier; an unset or empty home does not fall back to the passwd entry. */
@@ -35,6 +37,20 @@ export function eidnaraUserConfigBasePath(): string | undefined {
     return home === undefined ? undefined : join(home, "eidnara", CONFIG_FILE_BASENAME);
 }
 
+/**
+ * What a loader that found no user's file says where the name of the home can be the cause. A name that is no UTF-8
+ * reaches a process with U+FFFD in the place of its bytes, which spells another directory. That one can be there:
+ * OpenCode makes its own configuration directory under the name it is handed, ahead of the plugins. A name in UTF-8 is
+ * no cause, also where nothing stands there yet; one that itself spells U+FFFD cannot be told from the others.
+ */
+export function homeFault(verb: "read" | "load"): string | undefined {
+    const xdg = absoluteOrUndefined(process.env.XDG_CONFIG_HOME);
+    const home = xdg ?? homeDir();
+    if (!home?.includes("\uFFFD")) return undefined;
+    const [variable, directory] = xdg ? ["XDG_CONFIG_HOME", ""] : ["HOME", "/.config"];
+    return `$${variable}${directory}/eidnara/eidnara.jsonc: failed to ${verb} config: ${variable} cannot be followed here: its name is not UTF-8`;
+}
+
 export function eidnaraProjectConfigBasePath(directory: string): string {
     return join(directory, ".eidnara", CONFIG_FILE_BASENAME);
 }
@@ -46,16 +62,15 @@ export function eidnaraProjectConfigBasePath(directory: string): string {
  * file: the read of it fails and names the cause.
  */
 export function findTierFile(basePath: string): string | undefined {
-    const unseen: string[] = [];
     for (const path of [`${basePath}.jsonc`, `${basePath}.json`]) {
         try {
             lstatSync(path);
             return path;
         } catch (error) {
-            if (!isMissingTier(error, path)) unseen.push(path);
+            if (!isMissingTier(error, path)) return path;
         }
     }
-    return unseen[0];
+    return undefined;
 }
 
 /** Whether `error`, by which a look at the tier file `path` or a read of it ended, says that there is no such file. */

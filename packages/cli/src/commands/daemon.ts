@@ -5,6 +5,7 @@ import {
     createManagedLifecyclePolicy,
     type DaemonReason,
     type DaemonResultV1,
+    installedLauncherDigest,
     type LifecycleCommand,
     payloadRefusal,
     resolveLifecycleDataRoot,
@@ -14,6 +15,7 @@ import { remediationForReason } from "@eidnara/opencode/shared/host-lifecycle/co
 import { EXTRA_CA_VARIABLE } from "@eidnara/opencode/shared/host-lifecycle/network-settings";
 import {
     adviceBeside,
+    harnessHint,
     unconfirmedDaemon,
 } from "@eidnara/opencode/shared/host-lifecycle/start-notice";
 import {
@@ -33,6 +35,11 @@ const ACTIONS = new Set<LifecycleCommand>(["start", "stop", "restart", "status",
 
 /** Parent package this command reports to the managed lifecycle policy; the host release contract lists it under `packages.parents`. */
 export const PARENT_PACKAGE_NAME = "@eidnara/cli";
+
+export function buildSuffix(): string {
+    const digest = installedLauncherDigest(import.meta.url, PARENT_PACKAGE_NAME);
+    return digest === undefined ? "" : ` (eidnara-host SHA-256 ${digest})`;
+}
 
 /** Bounds redacted version text so a peer cannot flood the terminal or the JSON result. */
 const MAX_VERSION_TEXT_LEN = 128;
@@ -217,10 +224,13 @@ function unreportedDaemon(result: DoctorReport): DaemonStorageCheck {
         return {
             status: "warn",
             reason,
-            message: `The daemon's state could not be read (${reason}), as behind an upgrade. If Eidnara is off, close every harness, run \`eidnara daemon stop\`, and open the harness again.`,
+            message:
+                obstacle ??
+                `The daemon's state could not be read (${reason}), as behind an upgrade. If Eidnara is off, close every harness. After an update of Eidnara alone with the daemon left running, run \`eidnara daemon restart\` with the HOME, XDG variables, API keys, AWS and proxy variables that the harness has; it keeps the harness release the daemon was started with. In every other case, or where the restart answers \`harness_unavailable\`, run \`eidnara daemon stop\`. Then open the harness again.`,
         };
     const advice = remediation === null ? "" : `Remediation: ${remediation}.`;
-    if (obstacle === undefined && /^(native_payload_|unsupported_install_layout)/.test(reason))
+    const known = obstacle ?? unconfirmedDaemon(state, reason);
+    if (known === undefined && /^(native_payload_|unsupported_install_layout)/.test(reason))
         return {
             status: "warn",
             reason,
@@ -228,7 +238,6 @@ function unreportedDaemon(result: DoctorReport): DaemonStorageCheck {
             ofPackage: true,
         };
     const refused = `No daemon can start (${reason}).`;
-    const known = obstacle ?? unconfirmedDaemon(state, reason);
     const message = [refused, known, advice].filter(Boolean).join(" ");
     return { status: "fail", reason, message };
 }
@@ -251,6 +260,9 @@ export async function daemonStorageCheck(
     const check =
         result.checks.find((entry) => entry.id === "readiness.storage") ??
         result.checks.find(isMissingReport);
+    // What another build's daemon says of its store is no answer for a harness of this install, which that daemon keeps out.
+    const isAnother = !result.ok && unconfirmedDaemon(result.state, result.reason) !== undefined;
+    if (isAnother) return unreportedDaemon(result);
     if (check === undefined) return result.ok ? undefined : unreportedDaemon(result);
     const lead = isMissingReport(check) ? "The daemon runs but gave no report. " : "";
     const certificates = result.network?.left_out[EXTRA_CA_VARIABLE];
@@ -327,10 +339,12 @@ export function renderDaemonHuman(result: DaemonResultV1, obstacle?: string): st
         result.reason === "healthy" && result.checks.some(isMissingReport)
             ? "no report"
             : result.reason;
-    const lines = [`Daemon ${result.command}: ${result.state} (${reason})`];
+    // The state of a daemon at which nobody could look is a guess from the directories that exist.
+    const isGuess = result.reason === "native_probe_unavailable" && obstacle !== undefined;
+    const lines = [`Daemon ${result.command}: ${isGuess ? "unknown" : result.state} (${reason})`];
     // A restart with a damaged package gives the same state and reason, and leaves the running daemon in service.
     const unconfirmed =
-        result.command === "start" && !result.ok
+        result.command !== "restart" && !result.ok
             ? unconfirmedDaemon(result.state, result.reason)
             : undefined;
     const known = unconfirmed ?? obstacle;
@@ -402,7 +416,15 @@ export async function runDaemonCommand(
             kept = lostBedrock(replaced, dependencies.env);
         }
         result = kept ?? (await invoke(policy, parsed.action));
-        if (!parsed.json) obstacle = obstacleOf(policy, result);
+        if (!parsed.json) {
+            // Only the policy's own refusal has this state. The launcher gives the reason for other causes too and does not
+            // say which, and a restart that is not made was refused by none of them.
+            const policyRefusedAwsSource =
+                result.reason === "harness_unavailable" && result.state === "unavailable";
+            const cause = policyRefusedAwsSource ? harnessHint(dependencies.env) : "";
+            obstacle =
+                shownPlainText(cause, Number.POSITIVE_INFINITY) || obstacleOf(policy, result);
+        }
     } catch {
         dependencies.stderr(
             `Daemon ${parsed.action} failed before a lifecycle result could be formed.`,

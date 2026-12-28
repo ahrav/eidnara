@@ -253,8 +253,17 @@ enum LaneState {
     ShutDown,
 }
 
+/// Ties load failures to their generation's stamp, including after a full startup check.
+pub struct GenerationLoadCheck {
+    pub generation: String,
+    /// Outer file pin needed at load time only when startup deferred the model's hash.
+    pub deferred_model: Option<crate::generation::ManifestFile>,
+    pub store: crate::generation::GenerationStore,
+}
+
 struct LocalEmbeddingsInner {
     config: Option<LocalEmbeddingsConfig>,
+    generation_check: Option<GenerationLoadCheck>,
     limits: LocalEmbeddingsLimits,
     state: Mutex<LaneState>,
     jobs: JobTable,
@@ -311,6 +320,13 @@ pub struct LocalEmbeddingsComponent {
 
 impl LocalEmbeddingsComponent {
     pub fn new(config: Option<LocalEmbeddingsConfig>) -> Self {
+        Self::with_generation_check(config, None)
+    }
+
+    pub fn with_generation_check(
+        config: Option<LocalEmbeddingsConfig>,
+        generation_check: Option<GenerationLoadCheck>,
+    ) -> Self {
         let limits = config
             .as_ref()
             .map(|config| config.limits.clone())
@@ -322,6 +338,7 @@ impl LocalEmbeddingsComponent {
         Self {
             inner: Arc::new(LocalEmbeddingsInner {
                 config,
+                generation_check,
                 jobs: JobTable::new(limits.clone()),
                 local_inputs: crate::wire::ByteBudget::new(constructor_local_input_capacity(
                     &limits,
@@ -343,6 +360,7 @@ impl LocalEmbeddingsComponent {
         Self {
             inner: Arc::new(LocalEmbeddingsInner {
                 config: None,
+                generation_check: None,
                 jobs: JobTable::new(limits.clone()),
                 local_inputs: crate::wire::ByteBudget::new(constructor_local_input_capacity(
                     &limits,
@@ -385,6 +403,7 @@ impl LocalEmbeddingsComponent {
         Ok(Self {
             inner: Arc::new(LocalEmbeddingsInner {
                 config: None,
+                generation_check: None,
                 jobs: JobTable::new(limits.clone()),
                 local_inputs: crate::wire::ByteBudget::new(local_input_bytes),
                 limits,
@@ -446,7 +465,8 @@ impl LocalEmbeddingsComponent {
     /// Begins the load of an idle lane and returns at once; a lane in any other state stays as it is. The load runs on the Tokio runtime of the calling thread. It is tracked, so shutdown joins it. An idle lane exists only behind `initialize`.
     pub fn require(&self) {
         if let Some(config) = self.inner.config.clone() {
-            self.begin_load(move || load_lane(&config));
+            let inner = Arc::clone(&self.inner);
+            self.begin_load(move || load_lane(&config, inner.generation_check.as_ref()));
         }
     }
 
@@ -1806,13 +1826,77 @@ impl SecondaryComponent for LocalEmbeddingsComponent {
 }
 
 /// Verifies the bundle, loads ONNX Runtime, and certifies the model; it blocks its thread throughout.
-fn load_lane(config: &LocalEmbeddingsConfig) -> Result<ReadyLane, InferenceError> {
+fn load_lane(
+    config: &LocalEmbeddingsConfig,
+    generation_check: Option<&GenerationLoadCheck>,
+) -> Result<ReadyLane, InferenceError> {
+    let deferred_model = generation_check.and_then(|check| check.deferred_model.as_ref());
+    let loaded = verify_and_load(config, deferred_model);
+    if let Err(InferenceError::Artifact(reason)) = &loaded
+        && let Some(check) = generation_check
+    {
+        use std::io::Write as _;
+        let forgotten = check.store.forget_start_check(&check.generation);
+        let mut log = std::io::stderr().lock();
+        if let Err(error) = forgotten {
+            let _ = writeln!(
+                log,
+                "eidnara-host: could not forget the generation check: {error}"
+            );
+        }
+        let _ = write_artifact_failure(&mut log, reason);
+    }
+    loaded
+}
+
+fn write_artifact_failure(log: &mut impl std::io::Write, reason: &str) -> std::io::Result<()> {
+    let is_checksum = reason.starts_with(bundle::ARTIFACT_HASH_MISMATCH)
+        || reason == bundle::MANIFEST_HASH_MISMATCH
+        || reason == inference::ORT_HASH_MISMATCH;
+    // Artifact names and diagnostic fields never get to add a terminal control or another log record.
+    let cause: String = reason
+        .bytes()
+        .take(192)
+        .map(|byte| match byte {
+            b' '..=b'~' => char::from(byte),
+            _ => '?',
+        })
+        .collect();
+    let asset = if reason == inference::ORT_HASH_MISMATCH {
+        " (libonnxruntime.so)"
+    } else {
+        ""
+    };
+    let advice = if is_checksum {
+        " Close the harnesses and stop the daemon before starting with an intact payload."
+    } else {
+        ""
+    };
+    writeln!(
+        log,
+        "eidnara-host: the search model could not be loaded: {cause}{asset}; search continues by words.{advice}"
+    )
+}
+
+fn verify_and_load(
+    config: &LocalEmbeddingsConfig,
+    deferred_model: Option<&crate::generation::ManifestFile>,
+) -> Result<ReadyLane, InferenceError> {
     let bundle = bundle::load_bundle(
         &config.bundle_dir,
         &config.limits,
         config.bundle_manifest_sha256.as_deref(),
     )
     .map_err(|error| InferenceError::Artifact(error.0))?;
+    if deferred_model.is_some_and(|pin| {
+        config.bundle_manifest_sha256.is_none()
+            || bundle.manifest.model_file.sha256 != pin.sha256
+            || bundle.onnx.len() as u64 != pin.size
+    }) {
+        return Err(InferenceError::Artifact(
+            "model.onnx does not match its generation manifest".into(),
+        ));
+    }
     let ort = OrtIdentity {
         library: config.ort_library.clone(),
         sha256: config.ort_library_sha256.clone(),
@@ -2602,6 +2686,7 @@ mod tests {
             consumer_capabilities: Vec::new(),
             admission_facts: None,
             credential_fingerprints: Default::default(),
+            provider_addresses: Default::default(),
         };
         (route, identity)
     }

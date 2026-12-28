@@ -28,14 +28,17 @@ pub const DECISION_CORRECT_KIND: &str = "decision_correct";
 pub const DECISION_RETIRE_KIND: &str = "decision_retire";
 /// Emitted on an `adr_accepted` decision's registry row when its approval is revoked, which invalidates the decision.
 pub const APPROVAL_REVOKE_KIND: &str = "approval_revoke";
+/// A remediation of the row's stored text with [`crate::OPERATOR_REDACTION_PLACEHOLDER`]; the row keeps its identity and its liveness. A domain's name adds one also where it held the placeholder already, a decision's payload only where it changed.
+pub const OPERATOR_REMEDIATION_KIND: &str = "operator_remediation";
 
-/// The change kinds the slice and admission writers emit on decision registry rows.
-pub const DECISION_CHANGE_KINDS: [&str; 5] = [
+/// The change kinds the slice and admission writers and a text remediation emit on decision registry rows.
+pub const DECISION_CHANGE_KINDS: [&str; 6] = [
     DECISION_INSERT_KIND,
     DECISION_EVENT_APPEND_KIND,
     DECISION_CORRECT_KIND,
     DECISION_RETIRE_KIND,
     APPROVAL_REVOKE_KIND,
+    OPERATOR_REMEDIATION_KIND,
 ];
 
 /// SQL predicate over an `evidence_meta` row aliased `e`: a live observation, decision, decision event, or asserted edge cites it. `retire_evidence` refuses while this holds, so every sweep that decides whether a retirement will be accepted evaluates this same text instead of its own copy.
@@ -640,6 +643,45 @@ impl Envelope<'_> {
         self.guarded(|envelope| envelope.retire_evidence_inner(object_id))
     }
 
+    /// How the evidence object `object_id` stands in this envelope's view, live or retired; `None` where no evidence row has the id.
+    pub fn evidence_standing(
+        &self,
+        object_id: &str,
+    ) -> Result<Option<EvidenceStanding>, KernelError> {
+        let standing = self
+            .tx
+            .query_row_cached(
+                &format!(
+                    "SELECT e.artifact_digest,e.invalidated_commit_seq IS NULL AND NOT {EVIDENCE_CITED_SQL}
+                     FROM evidence_meta e WHERE e.object_id=?1"
+                ),
+                [object_id],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .optional()
+            .map_err(map_sqlite)?;
+        let Some((artifact_digest, retirable)) = standing else {
+            return Ok(None);
+        };
+        let live_evidence = self
+            .tx
+            .prepare_cached(
+                "SELECT object_id FROM evidence_meta
+                 WHERE artifact_digest=?1 AND invalidated_commit_seq IS NULL",
+            )
+            .and_then(|mut statement| {
+                statement
+                    .query_map([&artifact_digest], |row| row.get(0))?
+                    .collect()
+            })
+            .map_err(map_sqlite)?;
+        Ok(Some(EvidenceStanding {
+            artifact_digest,
+            retirable,
+            live_evidence,
+        }))
+    }
+
     fn retire_evidence_inner(&mut self, object_id: &str) -> Result<RetirementOutcome, KernelError> {
         let object_id = identity_field(object_id)?;
         let mut object = load_live_typed_object(self.tx, &object_id.text, "evidence")?;
@@ -718,6 +760,17 @@ impl Envelope<'_> {
             deferred,
         })
     }
+}
+
+/// An evidence object as [`Envelope::evidence_standing`] reads it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EvidenceStanding {
+    pub artifact_digest: String,
+    /// Whether [`Envelope::retire_evidence`] would retire it: it is live, and no live observation, decision, decision
+    /// event or asserted edge cites it.
+    pub retirable: bool,
+    /// Every live evidence object that names the same artifact, this one among them where it is live.
+    pub live_evidence: Vec<String>,
 }
 
 /// One retirement and the authority cascade it ran.

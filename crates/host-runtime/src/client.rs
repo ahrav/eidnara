@@ -192,6 +192,12 @@ impl CallError {
         })
     }
 
+    /// The error that the client's reader makes of `body`, a routed terminal one, for the tests of those who get it.
+    #[cfg(feature = "test-support")]
+    pub fn host_terminal_for_test(body: &[u8]) -> Option<Self> {
+        Self::host_terminal(body, None)
+    }
+
     /// Send classification.
     pub const fn outcome(&self) -> SendOutcome {
         self.outcome
@@ -3387,6 +3393,9 @@ fn check_route_identity(target: &RouteTarget, identity: &RouteIdentity) -> Resul
     }
     if identity.consumer_capabilities.len() > MAX_CAPABILITIES
         || identity.credential_fingerprints.len() > MAX_CREDENTIAL_FINGERPRINTS
+        || identity.provider_addresses.iter().any(|(provider, entry)| {
+            !crate::model_execution::provider_address::is_entry(provider, entry)
+        })
     {
         return Err(invalid(String::new()));
     }
@@ -3533,6 +3542,9 @@ fn route_open_body(target: &RouteTarget, identity: &RouteIdentity) -> Result<Vec
     if !identity.credential_fingerprints.is_empty() {
         request["identity"]["credential_fingerprints"] =
             serde_json::json!(identity.credential_fingerprints);
+    }
+    if !identity.provider_addresses.is_empty() {
+        request["identity"]["provider_addresses"] = serde_json::json!(identity.provider_addresses);
     }
     // `bind` requires both members when `consumer_identity` is present, so a
     // half-specified consumer identity is rejected before sending.
@@ -6331,6 +6343,41 @@ mod tests {
     }
 
     #[test]
+    fn provider_addresses_ride_inside_identity_only_when_present() {
+        let target = RouteTarget {
+            kind: TargetKind::ToolProvider,
+            module_id: "context".to_owned(),
+        };
+        let mut identity = identity_fixture();
+        let sent = |identity: &RouteIdentity| -> serde_json::Value {
+            let body = route_open_body(&target, identity).expect("body encodes");
+            serde_json::from_slice(&body).expect("valid JSON")
+        };
+        assert!(
+            sent(&identity)["identity"]
+                .get("provider_addresses")
+                .is_none()
+        );
+
+        for (provider, entry) in [
+            ("amazon-bedrock", "not_moved"),
+            ("openai", "https://gw.corp/v1"),
+        ] {
+            identity
+                .provider_addresses
+                .insert(provider.to_owned(), entry.to_owned());
+        }
+        assert_eq!(
+            sent(&identity)["identity"]["provider_addresses"],
+            serde_json::json!({"amazon-bedrock": "not_moved", "openai": "https://gw.corp/v1"})
+        );
+        // A caller that prints the identity prints no address.
+        let printed = format!("{identity:?}");
+        assert!(printed.contains("provider_addresses: 2"), "{printed}");
+        assert!(!printed.contains("gw.corp"), "{printed}");
+    }
+
+    #[test]
     fn an_identity_outside_the_protocol_bounds_is_rejected_before_encoding() {
         let target = RouteTarget {
             kind: TargetKind::ToolProvider,
@@ -6446,6 +6493,20 @@ mod tests {
                 .insert(provider.to_owned(), "a".repeat(64));
         }
         route_open_body(&target, &identity).expect("one fingerprint per admitted provider");
+
+        for (provider, entry) in [
+            ("other", "not_moved"),
+            ("anthropic", "https://GW.corp"),
+            ("amazon-bedrock", "https://gw.corp"),
+        ] {
+            let mut identity = identity_fixture();
+            identity
+                .provider_addresses
+                .insert(provider.to_owned(), entry.to_owned());
+            let error = route_open_body(&target, &identity).expect_err("outside the form");
+            assert_eq!(error.code(), "invalid_identity", "{provider}: {entry}");
+            assert_eq!(error.outcome(), SendOutcome::NotSent);
+        }
     }
 
     #[test]
@@ -6689,6 +6750,7 @@ mod tests {
             consumer_capabilities: Vec::new(),
             admission_facts: None,
             credential_fingerprints: std::collections::BTreeMap::new(),
+            provider_addresses: Default::default(),
         }
     }
 

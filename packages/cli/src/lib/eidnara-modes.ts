@@ -1,6 +1,7 @@
 import { type ConfigAdmission, loadUserTierConfigDetailed } from "@eidnara/opencode/config";
 import { isCompactionEnabled } from "@eidnara/opencode/config/agent-disable";
-import { isMissingTier } from "@eidnara/opencode/config/fold-authority";
+import { MAX_CONFIG_TIER_BYTES } from "@eidnara/opencode/config/config-paths";
+import { checkNesting, isMissingTier } from "@eidnara/opencode/config/fold-authority";
 import { parseConfigJsonc } from "@eidnara/opencode/shared/jsonc-parser";
 import { isRecord } from "@eidnara/opencode/shared/record-type-guard";
 import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
@@ -15,7 +16,7 @@ export interface EidnaraModes {
 
 /**
  * Reads the shared user config only: setup edits global host settings, so a project-tier opt-out must not switch a native manager back on for every other project.
- * `planned.summarizerModel` supplies the `history_summarizer.model` setup writes, so the compaction mode reflects the post-setup config.
+ * `planned.summarizerModel` supplies the `history_summarizer.model` setup writes, and setup deletes `disable` with it, so the compaction mode reflects the post-setup config.
  */
 export function readEidnaraModes(
     configPath: string | undefined,
@@ -26,7 +27,11 @@ export function readEidnaraModes(
     const history_summarizer =
         planned.summarizerModel === undefined
             ? config.history_summarizer
-            : { ...config.history_summarizer, model: planned.summarizerModel };
+            : {
+                  ...config.history_summarizer,
+                  model: planned.summarizerModel,
+                  disable: undefined,
+              };
     return {
         enabled,
         compactionEnabled: compactionEnabledFor({ ...config, history_summarizer }),
@@ -47,7 +52,9 @@ export function projectModeOverrides(
 ): ProjectModeReport {
     let project: unknown;
     try {
-        project = parseConfigJsonc(readRegularFileSync(projectConfigPath));
+        const text = readRegularFileSync(projectConfigPath, MAX_CONFIG_TIER_BYTES);
+        checkNesting(text);
+        project = parseConfigJsonc(text);
     } catch (error) {
         return isMissingTier(error, projectConfigPath) ? { kind: "none" } : { kind: "unreadable" };
     }

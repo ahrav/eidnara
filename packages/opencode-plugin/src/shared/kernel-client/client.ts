@@ -5,8 +5,10 @@
  */
 
 import { createHash } from "node:crypto";
+import type { MemoryOffSource } from "../../config/project-security";
 import { clip } from "../error-message";
 import { Deadline, isConnectTransient, isHostCallError, type MonotonicClock } from "../host-client";
+import { unconfirmedDaemonOf } from "../host-lifecycle/unconfirmed-daemon";
 import { sessionLog } from "../logger";
 import { isRecord } from "../record-type-guard";
 import { stableStringify } from "../stable-json";
@@ -27,6 +29,7 @@ import {
     parsePreviewResponse,
     parseQueryResponse,
     parseReadResponse,
+    parseStaleMarks,
     type QueryPayload,
     type ReadPayload,
     type ReadRow,
@@ -165,6 +168,8 @@ export interface CommitArgs extends CallOptions, IntentArgs {
     sourceKind?: SourceKind;
     assertedSourceClass?: string;
     assertedTaintClass?: string;
+    /** `false` leaves the tokens of the receipt out of the token cache. */
+    cacheTokens?: boolean;
 }
 
 export type MutationArgs = Omit<CommitArgs, "operations" | "tokens">;
@@ -214,6 +219,10 @@ export interface KernelMemorySnapshot {
     knownAsOf: number | null;
     /** Mirrors the read's `truncated` flag: the daemon dropped rows to fit its per-read bounds, so `rows` is a capped prefix and counts derived from it are lower bounds. */
     truncated?: boolean;
+    /** The root that `rows` were read under. */
+    projectRoot?: string;
+    /** Set by the sidebar's poll where OpenCode has not named the session's directory, so that the root of its block is not known. */
+    blockRootUnknown?: boolean;
 }
 
 /** Resolves the client bound to one session and filesystem project root. */
@@ -238,6 +247,7 @@ export type PreviewResult = KernelResult<PreviewPayload>;
 export interface KernelClientOptions {
     transport: KernelTransport;
     enabled: boolean;
+    memoryOffSources?: readonly MemoryOffSource[];
     sessionId: string;
     projectRoot: string;
     /** `intent.producer` on every write; part of the `(producer, operation_key)` identity. */
@@ -334,6 +344,9 @@ function isDaemonAbsent(error: unknown): boolean {
     return isConnectTransient(error) || errorCodeOf(error) === "EIDNARA_HOST_CONNECTION_BACKOFF";
 }
 
+/** The host ends a cancelled request with this code. A commit that was under way can have gone through behind it (host wire protocol §9.2). */
+const CANCELLED_CODE = "cancelled";
+
 /** The kernel routes refuse an over-limit or malformed envelope with this transport code; it is the caller's input, not a daemon fault. */
 const INVALID_PARAMS_CODE = "invalid_params";
 
@@ -361,6 +374,7 @@ function isSnapshotDiverged(state: MemoryState): boolean {
 export class KernelClient {
     private readonly transport: KernelTransport;
     private readonly enabled: boolean;
+    private readonly memoryOffSources?: readonly MemoryOffSource[];
     private readonly sessionId: string;
     readonly projectRoot: string;
     private readonly producer: string;
@@ -384,6 +398,7 @@ export class KernelClient {
     constructor(options: KernelClientOptions) {
         this.transport = options.transport;
         this.enabled = options.enabled;
+        this.memoryOffSources = options.memoryOffSources;
         this.sessionId = options.sessionId;
         this.projectRoot = options.projectRoot;
         this.producer = options.producer ?? DEFAULT_PRODUCER;
@@ -412,7 +427,7 @@ export class KernelClient {
 
     /** Preconditions every call shares, checked before any transport work. */
     private gate(signal: AbortSignal | undefined): NonAvailableState | null {
-        if (!this.enabled) return nonAvailable(disabled());
+        if (!this.enabled) return nonAvailable(disabled(this.memoryOffSources));
         if (signal?.aborted) return nonAvailable(cancelled());
         if (!this.transport.connectionFileExists()) {
             return nonAvailable(unavailable("daemon_absent"));
@@ -473,12 +488,21 @@ export class KernelClient {
                 // A refused identity means the tokens this body carried belong to a daemon that is gone; they are dropped before any exit, including a cancellation, so the caller's next body is not built from them.
                 const identityChanged = error instanceof ConnectionIdentityChangedError;
                 if (identityChanged) this.tokens.dropProject(this.projectRoot);
-                // An `outcome_unknown` thrown from a write while cancellation or the deadline fires must keep its classification: the daemon may have committed, and reporting an ordinary cancellation would claim a definitively unapplied request.
-                const unknownOutcome = isHostCallError(error) && error.kind === "outcome_unknown";
+                // An `outcome_unknown` thrown from a write while cancellation or the deadline fires must keep its classification: the daemon may have committed, and reporting an ordinary cancellation would claim a definitively unapplied request. The host's own `cancelled` says no more of a write.
+                const isWriteEndedByHost =
+                    options.mutating === true &&
+                    isHostCallError(error) &&
+                    error.kind === "terminal" &&
+                    error.code === CANCELLED_CODE;
+                const unknownOutcome =
+                    isWriteEndedByHost ||
+                    (isHostCallError(error) && error.kind === "outcome_unknown");
                 if (options.signal?.aborted || options.deadline.isExpired()) {
                     return interrupted(unknownOutcome);
                 }
                 if (identityChanged) return failed(unavailable("snapshot_diverged"));
+                // Whoever cancelled it wants no second send.
+                if (isWriteEndedByHost) return interrupted(true);
                 if (isHostCallError(error)) {
                     if (error.kind === "not_sent") return absent();
                     if (error.kind === "outcome_unknown") {
@@ -516,6 +540,7 @@ export class KernelClient {
                     }
                     return failed(this.internal(method, error));
                 }
+                if (unconfirmedDaemonOf(error)) return failed(unavailable("daemon_unconfirmed"));
                 if (isDaemonAbsent(error)) return absent();
                 if (error instanceof StoreLifecycleError) return failed(unavailable(error.reason));
                 return failed(this.internal(method, error));
@@ -613,6 +638,21 @@ export class KernelClient {
         return this.transport.connectionIdentity?.();
     }
 
+    /** Which of `objectIds`, 1 to 64, the daemon holds as marked stale. A read's row says that it is labeled and not why. The answer is the tip's, also for rows read at an older snapshot: a mark made since is the person's later word, and it counts for each id asked about. */
+    async staleMarks(
+        args: CallOptions & { objectIds: readonly string[] },
+    ): Promise<KernelResult<{ stale: string[] }>> {
+        const deadline = this.deadline(args);
+        if (!(deadline instanceof Deadline)) return { state: deadline };
+        const { result } = await this.call(
+            "kernel.chain",
+            () => this.wireBody("kernel.chain", { ids: args.objectIds }),
+            { signal: args.signal, deadline, reissuable: true },
+            (raw) => parseStaleMarks(raw, args.objectIds),
+        );
+        return result;
+    }
+
     /** One `retrieval.query` ranking within the call's deadline. Each attempt floors the remaining monotonic budget to whole milliseconds for `remaining_ms`, which the daemon decodes as a `u64`. A ranking has no side effects, so an ambiguous transport outcome reissues once. */
     async query(args: QueryArgs): Promise<QueryResult> {
         const deadline = this.deadline(args);
@@ -697,7 +737,8 @@ export class KernelClient {
             ...(args.assertedTaintClass === undefined
                 ? {}
                 : { asserted_taint_class: args.assertedTaintClass }),
-            // The daemon spends `deadline_ms` waiting for its writer, so each attempt sends what is left of the caller's budget after the refresh read, an earlier attempt, or a reissue consumed part of it; the original total would let a late attempt park a daemon thread past the client's own deadline.
+            // `deadline_ms` covers the daemon's blocking queue and pre-write lock waits, not an admitted write.
+            // Send the caller's remaining time after any refresh, earlier attempt, or reissue.
             ...(args.deadlineMs === undefined
                 ? {}
                 : { deadline_ms: Math.max(1, Math.floor(deadline.remainingMs())) }),
@@ -790,7 +831,7 @@ export class KernelClient {
             { signal: args.signal, deadline, reissuable: true, mutating: true },
             parseCommitResponse,
         );
-        if (isAvailable(result)) {
+        if (isAvailable(result) && args.cacheTokens !== false) {
             this.tokens.rememberTokens(
                 this.projectRoot,
                 result.tokens,

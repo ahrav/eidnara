@@ -1,7 +1,5 @@
-import { normalizeSummarizerChain } from "./fold-authority";
+import { emptyChainCause } from "./fold-authority";
 
-/**
- */
 export const COMPACTION_ENABLED_PATH = `compaction${"."}enabled`;
 
 export function isContextResearcherRunnable(config: {
@@ -10,20 +8,32 @@ export function isContextResearcherRunnable(config: {
     return !!config.context_researcher && config.context_researcher.disable !== true;
 }
 
-export function isHistorySummarizerRunnable(config: {
-    history_summarizer?: { disable?: boolean } | null;
-}): boolean {
-    return config.history_summarizer?.disable !== true;
+/**
+ * What `/eidnara-aug` says in both harnesses where no researcher runs. `disable` comes first: while it stands, no model
+ * helps. It names no file as the source, since the loader can leave out a block that it finds invalid.
+ */
+export function contextResearcherOffText(config: {
+    context_researcher?: { disable?: boolean } | null;
+}): string {
+    const cause = config.context_researcher?.disable
+        ? "`context_researcher.disable` is true"
+        : "no `context_researcher.model` is set";
+    return `ContextResearcher is off, since ${cause} in the settings it was started with. To use /eidnara-aug, change that in eidnara.jsonc and restart your harness.`;
 }
 
-/**
- */
-export function isCompactionEnabled(config: {
+interface FoldingConfig {
     compaction?: { enabled?: boolean } | null;
     history_summarizer?: unknown;
-}): boolean {
+}
+
+/** Why Eidnara folds nothing by `config`; `undefined` where it folds. */
+export function compactionOffCause(config: FoldingConfig): string | undefined {
     return (
-        config.compaction?.enabled !== false &&
-        normalizeSummarizerChain(config.history_summarizer).length > 0
+        emptyChainCause(config.history_summarizer) ??
+        (config.compaction?.enabled === false ? `${COMPACTION_ENABLED_PATH} is false` : undefined)
     );
+}
+
+export function isCompactionEnabled(config: FoldingConfig): boolean {
+    return compactionOffCause(config) === undefined;
 }

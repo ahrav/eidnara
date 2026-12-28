@@ -2661,6 +2661,108 @@ async fn fridays_served(
     )
 }
 
+/// The state that answers a drain of `session` with no work left for it, and the
+/// rejected memories the answer names.
+async fn drained(handler: &Handler, channel: u16, session: &str) -> (String, Value) {
+    let next = json!({"method": "memory.capture.next", "session_id": session, "model": "custom-native/model"});
+    let answer = body(
+        handler
+            .handle_native_capture_next(test_route(channel), &next)
+            .await,
+    );
+    (
+        answer["state"].as_str().unwrap().to_owned(),
+        answer["rejected_repeats"].clone(),
+    )
+}
+
+/// States [`FRIDAYS`] in one session, rejects it, and queues it again from the
+/// session `says` on channel 32, beside the session `works` on channel 33.
+/// Returns the rejected memory and the job of the repeat.
+async fn fridays_repeated(handler: &Handler, project: &Path) -> (String, String) {
+    let first = state_fridays(handler, project, 31, "states").await;
+    mark(handler, project, &first, "explicit_reject").await;
+    bind(handler, 32, project, "says", capture_config());
+    bind(handler, 33, project, "works", capture_config());
+    let repeat = [("again", "user", FRIDAYS)];
+    let job = enqueue(handler, 32, "says", &repeat).await.remove(0);
+    (first, job)
+}
+
+/// The session where a rejected rule is stated again is told of it once, with the
+/// memory rejected first, when its own drain ends. The session whose drain
+/// extracted and committed the repeat is told nothing, and neither is a session with
+/// the same id in another project or in the other harness.
+#[tokio::test]
+async fn a_rejected_rule_stated_again_is_told_once_where_it_was_said() {
+    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    let (first, _) = fridays_repeated(&handler, &project).await;
+    let repeat = [("again", "user", FRIDAYS)];
+    drain(&handler, 33, "works", &repeat, |_, _| vec![fact(FRIDAYS)]).await;
+
+    let ready = |told: Value| ("ready".to_owned(), told);
+    assert_eq!(
+        drained(&handler, 33, "works").await,
+        ready(Value::Null),
+        "the session that did the work"
+    );
+    let elsewhere = tempfile::tempdir().unwrap();
+    bind(&handler, 34, elsewhere.path(), "says", capture_config());
+    let other_harness = binding_with_harness(project.to_str().unwrap(), "opencode", "says");
+    let config = capture_config();
+    handler.bind_route(
+        test_route(35),
+        SessionBinding {
+            config,
+            ..other_harness
+        },
+    );
+    for channel in [34, 35] {
+        assert_eq!(drained(&handler, channel, "says").await, ready(Value::Null));
+    }
+    assert_eq!(drained(&handler, 32, "says").await, ready(json!([first])));
+    assert_eq!(drained(&handler, 32, "says").await, ready(Value::Null));
+}
+
+/// The commit of a repeat can come after the submission that froze its plan, in a
+/// later drain of another session. The session where the rule was said is told
+/// then, and not before. What waits for a session goes with its deletion.
+#[tokio::test]
+async fn a_repeat_committed_by_a_later_drain_is_told_where_it_was_said() {
+    for deleted in [false, true] {
+        let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+        let (first, job) = fridays_repeated(&handler, &project).await;
+        let repeat = [("again", "user", FRIDAYS)];
+        waits(&handler, Duration::ZERO, Duration::ZERO);
+        drain(&handler, 33, "works", &repeat, |_, _| vec![fact(FRIDAYS)]).await;
+        let held = || {
+            handler
+                .native_capture
+                .lock()
+                .unwrap()
+                .held_repeats_for_test()
+        };
+        assert!(held().is_empty(), "the plan is not committed yet");
+
+        production_waits(&handler);
+        set_retry_at(&store, &[&job], 0);
+        let ready = |told: Value| ("ready".to_owned(), told);
+        assert_eq!(drained(&handler, 33, "works").await, ready(Value::Null));
+        assert_eq!(held(), std::slice::from_ref(&first));
+        if deleted {
+            let request = json!({"method": "session.delete", "session_id": "says"});
+            let answer = handler
+                .core
+                .handle_session_delete_value(test_route(32), &request)
+                .await;
+            assert_eq!(body(answer)["ok"], true);
+            assert!(held().is_empty());
+        } else {
+            assert_eq!(drained(&handler, 32, "says").await, ready(json!([first])));
+        }
+    }
+}
+
 /// The way back from a rejection. A rule the user rejected keeps the
 /// approval of its own statement record, so the user's `mark_stale` on its
 /// id moves it from `rejected` to `stale`. The same words stated after that
@@ -3739,6 +3841,41 @@ async fn an_answer_that_can_be_read_ends_a_rest_and_no_pause_of_a_recorded_failu
     }
 }
 
+/// A rest that an outage can have brought ends where another message is answered. The store fails at that moment, so the
+/// message rests on, and the next answer ends its rest.
+#[tokio::test]
+async fn a_rest_that_the_store_has_not_ended_ends_with_the_next_answer() {
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    enqueue(&handler, FIRST, "s1", &[("bad", "user", THURSDAY)]).await;
+    enqueue(&handler, FIRST, "s1", &[("m1", "user", PNPM)]).await;
+    for held in [&[THURSDAY, PNPM][..], &[THURSDAY], &[THURSDAY]] {
+        end_backoffs(&store);
+        let (work, prompt) = issue(&handler, FIRST, "s1").await;
+        assert_eq!(prompt_texts(&prompt), held);
+        end_without_answer(&handler, FIRST, "s1", &work, "provider_unavailable").await;
+    }
+    let fails = "CREATE TRIGGER rests_on BEFORE UPDATE OF paused_until_ms ON memory_capture_jobs
+                 WHEN OLD.paused_until_ms>0 AND NEW.paused_until_ms=0
+                 BEGIN SELECT RAISE(ABORT,'rests on'); END";
+    for (trigger, answered, text, waiting) in [
+        (fails, "m1", PNPM, vec![]),
+        (
+            "DROP TRIGGER rests_on",
+            "m2",
+            ASSISTANT_NOTE,
+            vec![("bad".to_owned(), 3, 0)],
+        ),
+    ] {
+        store.execute_tag_sql_for_test(trigger).unwrap();
+        enqueue(&handler, FIRST, "s1", &[(answered, "user", text)]).await;
+        end_backoffs(&store);
+        let (work, prompt) = issue(&handler, FIRST, "s1").await;
+        assert_eq!(prompt_texts(&prompt), [text]);
+        answer_with_nothing(&handler, &work, &prompt).await;
+        assert_eq!(ripe_now(&store, &project), waiting, "behind {answered}");
+    }
+}
+
 /// One answer is for two messages and says nothing of the first. That is the third recorded failure of the first one, so
 /// it is paused for six hours. An answer for another message ends a rest that an outage can have brought, and by the
 /// daemon's memory the first one still has such a rest, as where the clock was set back since. The six hours go on.
@@ -3811,13 +3948,13 @@ async fn a_good_message_goes_ahead_of_a_dozen_that_have_rested_three_times() {
     answer_with_nothing(&handler, &work, &prompt).await;
 }
 
-/// Seventy messages that no model answers have used up their place, and a claim reads thirty-two. They are the oldest, so
-/// the good one that was typed since stands in no window of its first two. It is asked for ahead of them all the same, and
-/// they have their turn once it is read.
+/// A hundred and thirty messages that no model answers have used up their place, and a claim reads thirty-two. They are the
+/// oldest, so the good one that was typed since stands far behind them. It is asked for ahead of them all the same, and
+/// they have their turn once it is read. A claim lists the queue for its two windows and once more, however many wait.
 #[tokio::test]
 async fn a_good_message_is_read_ahead_of_more_refused_ones_than_a_claim_reads() {
     let (handler, store, _dir, _project) = delivery_handler(capture_config()).await;
-    let texts: Vec<_> = (0..70)
+    let texts: Vec<_> = (0..130)
         .map(|at| format!("The service number {at} listens on port 80{at:02}."))
         .collect();
     for (at, text) in texts.iter().enumerate() {
@@ -3830,7 +3967,14 @@ async fn a_good_message_is_read_ahead_of_more_refused_ones_than_a_claim_reads() 
         )
         .unwrap();
     enqueue(&handler, FIRST, "s1", &[("good", "user", PNPM)]).await;
+    store.start_statement_work_ledger();
     let (work, prompt) = issue(&handler, FIRST, "s1").await;
+    let lists_the_queue = |run: &storage::StatementWork| {
+        run.sql
+            .contains("rowid IN (SELECT rowid FROM memory_capture_jobs INDEXED BY")
+    };
+    let ran = store.take_statement_work();
+    assert_eq!(ran.iter().filter(|run| lists_the_queue(run)).count(), 3);
     assert_eq!(prompt_texts(&prompt), [PNPM]);
     answer_with_nothing(&handler, &work, &prompt).await;
     let (_, prompt) = issue(&handler, FIRST, "s1").await;
@@ -4564,7 +4708,7 @@ fn waits(handler: &Handler, plan_commit_budget: Duration, commit_wait: Duration)
         crate::memory_capture::CaptureWaits {
             plan_commit_budget,
             commit_wait,
-            ..Default::default()
+            ..crate::memory_capture::CaptureWaits::for_test()
         },
     );
 }
@@ -4574,7 +4718,7 @@ fn production_waits(handler: &Handler) {
         .native_capture
         .lock()
         .unwrap()
-        .set_waits_for_test(crate::memory_capture::CaptureWaits::default());
+        .set_waits_for_test(crate::memory_capture::CaptureWaits::for_test());
 }
 
 /// Makes the one plan the queue holds what an earlier build froze for the
@@ -4761,7 +4905,7 @@ async fn a_plan_whose_record_scan_is_cut_completes_and_the_next_plan_runs() {
     handler.native_capture.lock().unwrap().set_waits_for_test(
         crate::memory_capture::CaptureWaits {
             statement_scan: Duration::ZERO,
-            ..Default::default()
+            ..crate::memory_capture::CaptureWaits::for_test()
         },
     );
     let digest = kernel_routes::ProjectBinding::new(&project)
@@ -4825,7 +4969,7 @@ async fn a_statement_whose_record_scan_is_cut_reaches_no_block_through_its_conte
     handler.native_capture.lock().unwrap().set_waits_for_test(
         crate::memory_capture::CaptureWaits {
             statement_scan: Duration::ZERO,
-            ..Default::default()
+            ..crate::memory_capture::CaptureWaits::for_test()
         },
     );
     capture(
@@ -9009,7 +9153,7 @@ async fn a_failed_command_of_a_pi_request_is_recorded_and_a_deleted_session_writ
 
 /// The recorder's task limit and its delete fence follow the session id, as
 /// the transform lane does: one session id routed under two project roots
-/// has one task at a time, and a `session.delete` on a route of either root
+/// has one task at a time, and a `session.delete` served on a route of either root
 /// retires the handed-off task of the other. A later pass of that root
 /// judges the result, and its fact stands in that root's project.
 #[tokio::test]
@@ -9061,6 +9205,38 @@ async fn a_session_id_under_two_project_roots_shares_one_task_and_one_delete_fen
     assert!(recorded(
         explicit_search(&handler, (OTHER_PROJECT, "s-other"), &other).await
     ));
+}
+
+/// A `session.delete` that is refused retires no task: with the session's
+/// lineage on the first root alone, a delete on a route of the other root is
+/// refused, and the first root's handed-off task records its result behind
+/// it. The control is the served delete of
+/// `a_session_id_under_two_project_roots_shares_one_task_and_one_delete_fence`.
+#[tokio::test]
+async fn a_session_delete_refused_on_a_route_of_the_other_root_retires_no_task() {
+    let (handler, _store, dir, project) = delivery_handler(failure_config()).await;
+    let other = dir.path().join("other-project");
+    std::fs::create_dir_all(&other).unwrap();
+    bind(&handler, OTHER_PROJECT, &other, "s1", failure_config());
+    // A live transform route of the session on the first root is its lineage there.
+    let lineage = ("s1".to_string(), canonical_root(&project));
+    let routes = &handler.transform_route_channels;
+    routes.lock().unwrap().insert(test_route(FIRST), lineage);
+    let window = command_window("s1", &[failed_run("call-1", "cargo test -p api", 1_000)]);
+    let handed_off = handler
+        .failure_checkpoint(&failure_binding(&project, "pi", "s1"), &window)
+        .expect("the first root's pass hands off");
+    let request = json!({ "method": "session.delete", "session_id": "s1" });
+    let refused = handler
+        .core
+        .handle_session_delete_value(test_route(OTHER_PROJECT), &request)
+        .await;
+    assert_eq!(error_frame(refused).0, "session_unresolved");
+    assert_eq!(
+        handed_off.run().await,
+        1,
+        "a refused delete retires no task"
+    );
 }
 
 /// A session writes 64 failure records in a project, resolved copies
@@ -9353,6 +9529,33 @@ async fn a_retired_record_gives_way_to_the_next_later_failure_of_its_command() {
             .await
             .is_empty()
     );
+}
+
+/// An erased record states no run, so the recorder reads it as none of its own: a later failure of the command and the
+/// erased one under another session's id write nothing, and no text of the erased run comes back. Another command of
+/// the project is recorded as before.
+#[tokio::test]
+async fn an_erased_record_ends_the_recording_of_its_command() {
+    let (handler, _store, _dir, project) = delivery_handler(failure_config()).await;
+    let first = || failed_run("call-1", "cargo test -p api", 1_000);
+    assert_eq!(
+        record_failures(&handler, &project, "s1", &[first()]).await,
+        1
+    );
+    let row = served_memory_rows(&handler, (SECOND, "s2"), &project)
+        .await
+        .remove(0);
+    let erase = json!({
+        "op": "erase_decision", "object_id": row["object"]["object_id"], "operator_id": "operator"
+    });
+    let erased = commit_operation(&handler, &project, "erase", erase).await;
+    assert_eq!(erased["state"]["kind"], "available", "{erased}");
+    let later = [first(), failed_run("call-2", "cargo test -p api", 2_000)];
+    assert_eq!(record_failures(&handler, &project, "s3", &later).await, 0);
+    let served = served_memory_rows(&handler, (SECOND, "s2"), &project).await;
+    assert!(served.is_empty(), "{served:?}");
+    let other = [failed_run("call-3", "cargo build", 3_000)];
+    assert_eq!(record_failures(&handler, &project, "s3", &other).await, 1);
 }
 
 /// A disposition that rejects a command's record hides it from explicit
@@ -13492,13 +13695,13 @@ async fn a_row_pi_derived_is_extracted_as_an_assistant_source() {
     assert!(live_statement_records(&handler, &project).is_empty());
 }
 
-/// A source commits, its queue row is pruned, and the same message is
-/// captured again with another extraction. The Kernel holds the first
-/// receipt for the source, so every new plan conflicts. Each conflict
-/// releases the plan and waits out the dispatch backoff, the ninth dispatch
-/// abandons the source, and a later source is extracted.
+/// A source commits, and its queue row is gone, as behind a store that was
+/// begun anew. The same message is captured again with another extraction. The
+/// Kernel holds the first receipt for the source, so no plan of it can commit:
+/// the source is complete behind this one extraction, what the first one wrote
+/// stays, and a later source is extracted.
 #[tokio::test]
-async fn a_conflict_that_planning_again_cannot_clear_ends_at_the_dispatch_cap() {
+async fn a_source_that_the_kernel_took_in_before_is_extracted_once_more_and_not_again() {
     let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
     let digest = kernel_routes::ProjectBinding::new(&project)
         .digest()
@@ -13547,42 +13750,19 @@ async fn a_conflict_that_planning_again_cannot_clear_ends_at_the_dispatch_cap() 
             .to_string()
     };
 
-    let before = now_ms();
     assert_eq!(dispatch().await, "processed");
-    let (attempts, retry_at, error, abandoned, text, frozen) = queue_row(&store, job);
-    assert_eq!(
-        (attempts, error.as_deref(), abandoned, frozen),
-        (1, Some("reconciliation_conflict"), None, None),
-        "the conflicting plan is released"
-    );
-    assert_eq!(text, THURSDAY);
-    assert!(
-        retry_at >= before + 2_000,
-        "the source waits out the dispatch backoff: {retry_at} from {before}"
-    );
-    assert_eq!(
-        dispatch().await,
-        "pending",
-        "the waiting source is not issued"
-    );
-
-    for expected in 2..=9 {
-        store
-            .execute_tag_sql_for_test("UPDATE memory_capture_jobs SET retry_at_ms=0")
-            .unwrap();
-        assert_eq!(dispatch().await, "processed", "dispatch {expected}");
-        assert_eq!(queue_row(&store, job).0, expected);
-    }
-    let (_, _, error, abandoned, text, _) = queue_row(&store, job);
-    assert!(
-        abandoned.is_some(),
-        "the ninth dispatch abandons the source"
-    );
-    assert_eq!(error.as_deref(), Some("reconciliation_conflict"));
-    assert_eq!(text, "", "the abandoned source releases its text");
-    assert_eq!(dispatch().await, "ready", "no tenth dispatch is issued");
+    let (attempts, _, error, abandoned, text, frozen) = queue_row(&store, job);
+    assert_eq!((attempts, error, abandoned, frozen), (1, None, None, None));
+    assert_eq!(text, "", "a completed source releases its text");
+    assert_eq!(dispatch().await, "ready", "no second dispatch is issued");
     let status = store.memory_capture_status(&digest).unwrap();
-    assert_eq!((status.pending, status.failed), (0, 1));
+    assert_eq!((status.pending, status.failed), (0, 0));
+    let rows = explicit_search(&handler, (SECOND, "s2"), &project).await;
+    assert_eq!(
+        rows.len(),
+        1,
+        "what the first extraction wrote stays: {rows:?}"
+    );
 
     capture(
         &handler,
@@ -20851,7 +21031,7 @@ const FIRST_QUESTION: &str = "Did we move the release cut from Thursday to Tuesd
 const SECOND_QUESTION: &str = "Is the release cut still on Thursday?";
 
 /// Leases two questions of the sessions `s2` and `s3` to `s3` in one batch, the
-/// first queued eight days ago. Both contest a stored statement, and a contest
+/// first queued 31 days ago. Both contest a stored statement, and a contest
 /// goes to the first source that names it.
 async fn leased_contest() -> (Handler, Arc<MemoryStore>, tempfile::TempDir, PathBuf, Value) {
     let (handler, store, dir, project) = delivery_handler(capture_config()).await;
@@ -20864,7 +21044,7 @@ async fn leased_contest() -> (Handler, Arc<MemoryStore>, tempfile::TempDir, Path
     )
     .await;
     let first = ("pi", "s2", "m2");
-    enqueue_ago(&store, &project, first, FIRST_QUESTION, 8 * DAY_MS);
+    enqueue_ago(&store, &project, first, FIRST_QUESTION, 31 * DAY_MS);
     enqueue(&handler, THIRD, "s3", &[("m3", "user", SECOND_QUESTION)]).await;
     let (work, prompt) = issue(&handler, THIRD, "s3").await;
     assert_eq!(prompt_texts(&prompt), [FIRST_QUESTION, SECOND_QUESTION]);
@@ -21051,7 +21231,7 @@ async fn a_failed_publication_leaves_the_sources_behind_it_frozen() {
 
 /// A limit shared with the default branch, kept as the order to repair. Two
 /// corrections of one stored statement are leased in one batch, and the
-/// first, queued eight days ago, expires while the extraction is out. The
+/// first, queued 31 days ago, expires while the extraction is out. The
 /// wire document has the answer store nothing for an expired source and
 /// settle the rest of its batch, so the live correction replaces the
 /// statement. Here the extraction's parse still counts the expired
@@ -21064,7 +21244,7 @@ async fn a_live_correction_is_settled_beside_an_expired_one_of_its_batch() {
     let stored = [("m1", "user", THURSDAY)];
     capture(&handler, FIRST, "s1", &stored, |text, _| vec![fact(text)]).await;
     let wednesday = "We moved the release cut from Thursday to Wednesday.";
-    enqueue_ago(&store, &project, ("pi", "s2", "m2"), TUESDAY, 8 * DAY_MS);
+    enqueue_ago(&store, &project, ("pi", "s2", "m2"), TUESDAY, 31 * DAY_MS);
     let live = enqueue(&handler, THIRD, "s3", &[("m3", "user", wednesday)]).await;
     let (work, prompt) = issue(&handler, THIRD, "s3").await;
     assert_eq!(prompt_texts(&prompt), [TUESDAY, wednesday]);
@@ -21303,8 +21483,10 @@ async fn what_waited_at_the_start_of_a_daemon_without_a_key_goes_to_its_own_sess
                 .handle_native_capture_next(test_route(channel), &next)
                 .await,
         );
-        let state = if gets.is_some() { "work" } else { "pending" };
+        // Nothing waits for this session where the one source goes to another, and the count still names it.
+        let state = if gets.is_some() { "work" } else { "ready" };
         assert_eq!(taken["state"], state, "{case}: {taken}");
+        assert!(gets.is_some() || taken["pending"] == 1, "{case}: {taken}");
         let prompt = taken["prompt"].as_str().unwrap_or_default();
         if let Some(text) = gets {
             assert!(prompt.contains(text), "{case}: {prompt}");
@@ -21312,12 +21494,110 @@ async fn what_waited_at_the_start_of_a_daemon_without_a_key_goes_to_its_own_sess
         if difference == lacks && session != "s1" {
             assert!(!prompt.contains(PNPM), "{case}: {prompt}");
         }
+        let binding = handler.bindings.lock().unwrap().by_route[&test_route(channel)]
+            .binding
+            .clone();
+        let waiting = handler
+            .waiting_messages(&store, &binding)
+            .expect("both wait still");
+        let others = (difference == lacks && session != "s1").then_some(1);
+        assert_eq!(
+            waiting.get("in_other_sessions"),
+            others.map(Value::from).as_ref(),
+            "{case}"
+        );
         assert_eq!(
             queue_counts(&store, &project).0,
             1 + i64::from(later),
             "{case}"
         );
     }
+}
+
+/// Binds `session` of Pi on `channel` with a key that the daemon was started without, so of what waited at the start it
+/// gets its own messages alone.
+fn bind_with_a_key_of_its_own(handler: &Handler, project: &Path, channel: u16, session: &str) {
+    const ASKED: &str = "anthropic";
+    let config = DaemonConfig {
+        model_chain: vec![format!("{ASKED}/claude-sonnet-5")],
+        ..capture_config()
+    };
+    let lacks = (ASKED, host_runtime::CredentialDifference::AbsentOnHost);
+    handler.bind_session(
+        test_route(channel),
+        kernel_route_fixtures::route_identity(project, "pi", session),
+        Some(&[lacks].into_iter().collect()),
+        (
+            Arc::new(config),
+            kernel_routes::ProjectBinding::new(project),
+        ),
+    );
+}
+
+/// The answer of a session to its request for work.
+async fn next_work(handler: &Handler, channel: u16, session: &str) -> Value {
+    let next = json!({"method": "memory.capture.next", "session_id": session, "model": "custom-native/model"});
+    body(
+        handler
+            .handle_native_capture_next(test_route(channel), &next)
+            .await,
+    )
+}
+
+/// A session that gets its own messages alone has nothing to come back for where one of another session of Pi and one of
+/// OpenCode wait. One of its own that is not due is such a thing. The count beside the state is the project's.
+#[tokio::test]
+async fn a_session_is_ready_where_other_sessions_and_the_other_harness_have_what_waits() {
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    for source in [("pi", "s1", "m1"), ("opencode", "o1", "m2")] {
+        enqueue_ago(&store, &project, source, PNPM, 1_000);
+    }
+    store.restart_memory_capture_for_test();
+    bind_with_a_key_of_its_own(&handler, &project, SECOND, "s2");
+    let state = async || {
+        let answer = next_work(&handler, SECOND, "s2").await;
+        (answer["state"].clone(), answer["pending"].clone())
+    };
+    assert_eq!(state().await, (json!("ready"), json!(2)));
+    enqueue_ago(&store, &project, ("pi", "s2", "m3"), THURSDAY, 1_000);
+    let not_due = format!(
+        "UPDATE memory_capture_jobs SET retry_at_ms={}",
+        now_ms() + 60_000
+    );
+    store.execute_tag_sql_for_test(&not_due).unwrap();
+    assert_eq!(state().await, (json!("pending"), json!(3)));
+}
+
+/// A message waits for its own session, which is not opened again, and one in another project, and both expire. One
+/// answer names them by three numbers, and the next has none.
+#[tokio::test]
+async fn one_answer_says_how_many_were_given_up_and_what_they_waited_for() {
+    const HOUR_MS: i64 = 3_600_000;
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    let other = tempfile::tempdir().unwrap();
+    let elsewhere = ("pi", "o1", "m0");
+    enqueue_ago(&store, other.path(), elsewhere, PNPM, 31 * DAY_MS);
+    enqueue_ago(&store, &project, ("pi", "s1", "m1"), PNPM, 8 * DAY_MS);
+    store.restart_memory_capture_for_test();
+    bind_with_a_key_of_its_own(&handler, &project, SECOND, "s2");
+    let asked = next_work(&handler, SECOND, "s2").await;
+    assert_eq!(asked["state"], "ready", "{asked}");
+    assert_eq!(asked.get("given_up"), None, "{asked}");
+
+    // Both by a clock that is ahead: the first of these keeps the time, and the second, an hour later and two behind
+    // the request, drops what is too old.
+    for (message, ahead_ms) in [("m2", HOUR_MS), ("m3", 2 * HOUR_MS)] {
+        enqueue_ago(&store, &project, ("pi", "s3", message), THURSDAY, -ahead_ms);
+    }
+    let names = ["given_up", "given_up_unopened", "given_up_elsewhere"];
+    let told = next_work(&handler, SECOND, "s2").await;
+    assert_eq!(
+        names.map(|name| told[name].as_i64()),
+        [Some(2), Some(1), Some(1)],
+        "{told}"
+    );
+    let later = next_work(&handler, SECOND, "s2").await;
+    assert_eq!(names.map(|name| later.get(name)), [None; 3], "{later}");
 }
 
 /// Before the user has named a model, messages wait for whichever it will be. A session with another key than the
@@ -21455,7 +21735,13 @@ async fn a_session_with_other_keys_gives_no_text_to_a_model_and_takes_none() {
             1,
             &metered_decode::unbounded_reserve(),
         );
-        assert_eq!(checkpoint.is_none(), apart, "{case}");
+        // The look at the user's file says no to the one of a session that is held, and stores nothing of it.
+        let stored = match checkpoint {
+            Some(checkpoint) => checkpoint.run().await,
+            None => 0,
+        };
+        assert_eq!(stored == 0, apart, "{case}");
+        assert_eq!(queue_counts(&store, &project).0 > queued, !apart, "{case}");
         let failed = command_window("s2", &[failed_run("call-1", "cargo test -p api", 1_000)]);
         let failure = handler.failure_checkpoint(&binding, &failed);
         assert_eq!(failure.is_none(), apart, "{case}");
@@ -21484,6 +21770,91 @@ async fn a_session_with_other_keys_gives_no_text_to_a_model_and_takes_none() {
             let (_, binding) = bindings.review_roots()[project.as_path()];
             assert_eq!(binding.session, reviewed, "{case}, {closed:?} closed");
         }
+    }
+}
+
+/// The user names another summarizer model while a session is open that calls one provider elsewhere. The models of the
+/// file decide then and not those of the bind: nothing of the session waits for a model of that provider that is named
+/// later, and a session that was held for one is taken again once the file names none. Capture that the user had off as
+/// the session was opened stays off for it.
+#[tokio::test]
+async fn a_session_is_held_by_the_models_that_the_users_file_names_now() {
+    use host_runtime::CredentialDifference::Differs;
+    const MOVED: &str = "openai";
+    const OWN: &str = "anthropic";
+    for (at_bind, now, on, taken) in [
+        (OWN, MOVED, true, false),
+        (OWN, OWN, true, true),
+        (MOVED, OWN, true, true),
+        (MOVED, MOVED, true, false),
+        (MOVED, OWN, false, false),
+    ] {
+        let case = format!("{at_bind} at the bind, {now} now, capture on: {on}");
+        let config = DaemonConfig {
+            model_chain: vec![format!("{at_bind}/test")],
+            memory_auto_capture: on,
+            ..capture_config()
+        };
+        let (handler, store, _dir, project) = delivery_handler(config.clone()).await;
+        handler.bind_session(
+            test_route(SECOND),
+            kernel_route_fixtures::route_identity(&project, "pi", "s2"),
+            Some(&std::collections::BTreeMap::from([(MOVED, Differs)])),
+            (
+                Arc::new(config),
+                kernel_routes::ProjectBinding::new(&project),
+            ),
+        );
+        let named = crate::config::CaptureModels::Named {
+            chain: [format!("{now}/test")].into(),
+            reading: Default::default(),
+            reviewers: Vec::new(),
+        };
+        *handler.named_models.lock().unwrap() = [named].into();
+
+        let offer = json!({
+            "method": "memory.capture",
+            "session_id": "s2",
+            "messages": [{"id": "m2", "role": "user", "text": THURSDAY}],
+        });
+        let offered = body(
+            handler
+                .handle_memory_capture(test_route(SECOND), &offer)
+                .await,
+        );
+        let state = if taken { "accepted" } else { "disabled" };
+        assert_eq!(offered["state"], state, "{case}");
+        let queued = queue_counts(&store, &project).0;
+        assert_eq!(queued > 0, taken, "{case}");
+
+        let binding = handler.bindings.lock().unwrap().by_route[&test_route(SECOND)]
+            .binding
+            .clone();
+        let said = [capture_ingress("m3", "assistant", ASSISTANT_NOTE, 1)];
+        let checkpoint = handler.capture_checkpoint(
+            Arc::clone(&store),
+            &binding,
+            &capture_transform_request(&said),
+            1,
+            &metered_decode::unbounded_reserve(),
+        );
+        if let Some(checkpoint) = checkpoint {
+            assert_eq!(checkpoint.run().await > 0, taken, "{case}");
+        }
+        assert_eq!(queue_counts(&store, &project).0 > queued, taken, "{case}");
+
+        let next = json!({"method": "memory.capture.next", "session_id": "s2", "model": "custom-native/model"});
+        let lease = body(
+            handler
+                .handle_native_capture_next(test_route(SECOND), &next)
+                .await,
+        );
+        assert_eq!(lease["state"] != "disabled", taken, "{case}: {lease}");
+
+        let looked = Some(handler.capture_consent.word());
+        let says = HandlerCore::capture_says(looked, &store, &binding);
+        let off = (!on).then_some("off");
+        assert_eq!(says, off.or(taken.then_some("on")), "{case}");
     }
 }
 

@@ -1680,11 +1680,13 @@ describe("a request that would pass the model's limit", () => {
             "ses",
             admission,
         );
+        let other: unknown;
         settled.last = () => {
             settled.last = () => {};
-            expect(admission.admit("ses")).toEqual({ declined: "session_busy" });
+            other = admission.admit("ses");
         };
         expect(await send()).toEqual({ kind: "declined", servedLastApplied: false });
+        expect(other).toEqual({ declined: "session_busy" });
         expect(asked()).toEqual(["pass"]);
         expect(host.published).toEqual([]);
         expect(told).toEqual([]);
@@ -2394,13 +2396,14 @@ describe("a request that would pass the model's limit", () => {
 
     it("counts nothing against a request whose content it does not know", async () => {
         const admission = new TransformCaptureAdmission();
+        const others: unknown[] = [];
         for (const [reply, changes] of [
             // The harness sends its own array in the place of what this pass has.
             [folded, { publicationRejection: () => "no room" }],
             // Another call takes its place. Its own turn is not over, so its request goes out as it is.
             [
                 (body) => {
-                    expect(admission.admit("ses")).toEqual({ declined: "session_busy" });
+                    others.push(admission.admit("ses"));
                     return folded(body);
                 },
                 {},
@@ -2429,6 +2432,7 @@ describe("a request that would pass the model's limit", () => {
             expect(asked()).toEqual(["pass", "pass", "pass"]);
             expect(told).toEqual([]);
         }
+        expect(others).toEqual([{ declined: "session_busy" }]);
     });
 
     it("compares with the request that it sent last, less what the daemon takes out", async () => {
@@ -3804,11 +3808,13 @@ const CLIENT_MODULES = [
     "hooks/context/window-cap.ts",
     "shared/atomic-file.ts",
     "shared/bedrock.ts",
+    "shared/bounded-session-map.ts",
     "shared/context-limit-provenance.ts",
     "shared/data-path.ts",
     "shared/error-message.ts",
     "shared/guarded-read.ts",
     "shared/harness-closure-fit.ts",
+    "shared/harness-provider-map.ts",
     "shared/harness.ts",
     "shared/host-client/aws-source.ts",
     "shared/host-client/bytes.ts",
@@ -3824,6 +3830,7 @@ const CLIENT_MODULES = [
     "shared/host-client/index.ts",
     "shared/host-client/owner.ts",
     "shared/host-client/protocol.ts",
+    "shared/host-client/provider-address-form.ts",
     "shared/host-client/route-answer.ts",
     "shared/host-client/route-handle.ts",
     "shared/host-client/serialized-json-body.ts",
@@ -3843,16 +3850,20 @@ const CLIENT_MODULES = [
     "shared/host-lifecycle/paths.ts",
     "shared/host-lifecycle/policy.ts",
     "shared/host-lifecycle/starting-environment.ts",
+    "shared/host-lifecycle/unconfirmed-daemon.ts",
     "shared/host-release-layout.ts",
     "shared/log-facts.ts",
     "shared/logger.ts",
+    "shared/moved-address.ts",
     "shared/network-report.ts",
     "shared/open-files.ts",
     "shared/path-spelling.ts",
+    "shared/provider-address.ts",
     "shared/record-type-guard.ts",
     "shared/redaction.ts",
     "shared/regular-file.ts",
     "shared/safe-ancestor.ts",
+    "shared/setup-answers.ts",
     "shared/shell-quote.ts",
     "shared/source-health.ts",
     "shared/stable-json.ts",

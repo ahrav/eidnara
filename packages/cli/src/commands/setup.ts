@@ -1,8 +1,12 @@
 /**
  *
  */
+import { SUMMARIZER_DISABLED } from "@eidnara/opencode/config/fold-authority";
+import { shownFilePath } from "@eidnara/opencode/config/schema/eidnara";
+import { SETUP_FOR_OPENCODE } from "@eidnara/opencode/shared/setup-answers";
 import type { HarnessAdapter } from "../adapters/types";
 import { resolveAdaptersForCommand } from "../lib/harness-select";
+import { getSharedUserConfigPath } from "../lib/paths";
 import { intro, isPromptCancelledError, log, note, outro, promptIO } from "../lib/prompts";
 import { runSetup as runOpenCodeSetup } from "./setup-opencode";
 import { runSetup as runPiSetup } from "./setup-pi";
@@ -20,12 +24,8 @@ export async function runSetup(argv: string[]): Promise<number> {
         return 1;
     }
 
-    // Ahead of every question: without a terminal the first one can end the run.
-    if (promptIO.interactive === false) {
-        log.message(
-            "Pasted blocks: without a terminal setup does not ask about them, and memory.pasted_text.enabled stays as it is.",
-        );
-    }
+    // Without the flag the selection can ask for a harness. With it, it asks nothing and refuses a bad value first.
+    if (!promptIO.interactive && !argv.includes("--harness")) return stopWithoutTerminal();
 
     let adapters: HarnessAdapter[];
     try {
@@ -39,6 +39,8 @@ export async function runSetup(argv: string[]): Promise<number> {
         outro("Setup stopped — correct the command arguments and try again.");
         return 1;
     }
+
+    if (!promptIO.interactive) return stopWithoutTerminal();
 
     if (adapters.length === 0) {
         outro("No harness selected. Nothing to do.");
@@ -75,6 +77,24 @@ export async function runSetup(argv: string[]): Promise<number> {
     }
     outro(dryRun ? "Dry run done — no changes were made." : "Done.");
     return 0;
+}
+
+/**
+ * Without a terminal the first question can end the process with status 0, so setup stops ahead of it. OpenCode reads
+ * the file that the message names, whatever harness the run is for, so the message says what OpenCode needs. The stop
+ * reads no file, so the message says on conditions what else in that file decides on the summarizer.
+ */
+function stopWithoutTerminal(): number {
+    const path = getSharedUserConfigPath();
+    const next =
+        path === undefined
+            ? "No user configuration directory: set HOME (or XDG_CONFIG_HOME) to an absolute path so eidnara.jsonc has a location."
+            : `Run it in a terminal. To set the summarizer model without one, write history_summarizer.model into ${shownFilePath(path)}. Where history_summarizer.module_model names a model there, that one goes ahead, with its own fallbacks: take it out. Where ${SUMMARIZER_DISABLED} in that file, no summarizer model in it is used until you take that key out or set it to false. With memory capture on, messages that waited for a model can go to it as well. Restart OpenCode or Pi after the change. OpenCode reads the same Eidnara config, and where its own compaction is on, Eidnara stays off in OpenCode with a summarizer in that config: for OpenCode, run ${SETUP_FOR_OPENCODE} in a terminal.`;
+    log.message(
+        `Setup did not run: it asks its questions in a terminal, and standard input is none. Nothing was asked, written or registered. ${next}`,
+    );
+    outro("Setup stopped.");
+    return 1;
 }
 
 /**

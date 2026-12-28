@@ -364,8 +364,9 @@ fn active_scan_audit_expires_with_its_capture_source_text() {
         "an abandoned refused plan releases the audits of its text and its frozen output"
     );
 
-    // The same message is offered each time, so the enqueue that drops the source stores
-    // nothing beside it. The last one prunes an hour after the one before.
+    // No harness has asked this queue for work, so the source is kept for the 30 days. The same message is offered each
+    // time, so the enqueue that drops the source stores nothing beside it. The last one prunes an hour after the one
+    // before.
     let offer = |now_ms: i64| {
         store
             .enqueue_memory_capture(capture_source("native-waiting"), now_ms)
@@ -373,9 +374,9 @@ fn active_scan_audit_expires_with_its_capture_source_text() {
         scan_audit_counts(temp.path())
     };
     assert_ne!(offer(3), ScanAuditCounts::EMPTY);
-    assert_ne!(offer(604_800_003), ScanAuditCounts::EMPTY);
+    assert_ne!(offer(2_592_000_003), ScanAuditCounts::EMPTY);
     assert_eq!(
-        offer(608_400_003),
+        offer(2_595_600_003),
         ScanAuditCounts::EMPTY,
         "an expired source releases its text and the scan audit of that text"
     );
@@ -630,6 +631,7 @@ fn lineage_copy_links_source_scans_without_rescanning_and_survives_source_deleti
             compaction_observed: true,
             anchor: Some(&anchor),
             now_ms: 2,
+            knows_shape: &|_| true,
         })
         .unwrap();
     assert_eq!(outcome.disposition, LineageDescentDisposition::Descended);

@@ -124,10 +124,11 @@ export function sendCtxStatusMessage(
 
 /**
  * Answers a command in the session it was given in. Where Pi did not register our renderer, the text
- * goes into a notification, and no entry is stored that nobody would see.
+ * goes into a notification, and no entry is stored that nobody would see. Print mode draws no entry and has no
+ * notification, so it reads each answer on stderr.
  *
  * `stored` is what the terminal session keeps in place of a text that is not for its exports. RPC sees a
- * notification, print mode reads stderr, and neither appends an entry. JSON keeps the text in its event.
+ * notification then and appends no entry. JSON keeps the text in its event.
  */
 export function answerCommand(
     host: { pi: PiMessageSender; drawsEntries: boolean },
@@ -137,7 +138,7 @@ export function answerCommand(
     logged: string,
     details?: unknown,
 ): void {
-    if (stored !== undefined && ctx.mode === "print") {
+    if (ctx.mode === "print") {
         process.stderr.write(`${content.text}\n`);
         sessionLog("pi-status", `${content.title}: ${logged}`);
         return;

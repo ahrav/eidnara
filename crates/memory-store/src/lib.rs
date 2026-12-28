@@ -82,6 +82,32 @@ pub fn canonical_root(path: impl AsRef<Path>) -> PathBuf {
     std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
 }
 
+/// What a bound root names: [`canonical_root`], and for a root whose directory is gone the name that the directory had,
+/// so that a spelling through a link above it still names it. That root's own identity stays its spelling, as
+/// `canonical_root` gives it. A root whose own entry is a link to what is gone keeps its spelling here as well: the link
+/// can have taken the place of a directory of its own, and then it names another project. The daemon notes the name at the
+/// bind, and a root that has come to name another proves no session's lineage.
+pub fn lineage_root(root: impl AsRef<Path>) -> PathBuf {
+    let root = canonical_root(root);
+    beneath_what_stands(&root, 40).unwrap_or(root)
+}
+
+/// The deepest ancestor of `root` that stands, resolved, with the names beneath it kept. A link there whose target is
+/// gone is followed to the name it gives, `links` times at the most. `None` for a root that stands, that is such a link
+/// itself or that has no answer.
+fn beneath_what_stands(root: &Path, links: u32) -> Option<PathBuf> {
+    let stands = |above: &Path| Some((above.to_owned(), std::fs::canonicalize(above).ok()?));
+    let (above, real) = root.ancestors().find_map(stands)?;
+    let mut names = root.strip_prefix(above).ok()?.components();
+    let first = real.join(names.next()?);
+    match std::fs::read_link(&first) {
+        Ok(_) if names.clone().next().is_none() => None,
+        Ok(target) => beneath_what_stands(&real.join(target).join(names), links.checked_sub(1)?),
+        // Collected by its components: a digest of the name tells a trailing slash apart.
+        Err(_) => Some(first.join(names).components().collect()),
+    }
+}
+
 #[cfg(test)]
 type RootResolutionObserver = Box<dyn FnMut(&Path)>;
 
@@ -1907,6 +1933,13 @@ pub struct LineageDescentRequest<'a> {
     pub compaction_observed: bool,
     pub anchor: Option<&'a LineageAnchor>,
     pub now_ms: i64,
+    /// Whether the caller's build knows the shape of a conversation's stored frozen set. Where it
+    /// answers `false` for the conversation that the descent would copy, or for the one that it
+    /// would fence, or where such a row does not decode, neither happens: the descent ends as
+    /// [`LineageDescentDisposition::PendingBuildSkew`] and a build that knows the shape can still
+    /// take it. It is called inside the write transaction and holds the store's connection, so it
+    /// decides from its argument alone and calls no store.
+    pub knows_shape: &'a dyn Fn(&FrozenSetOutline) -> bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -2080,6 +2113,27 @@ impl BlockIdentityBasis {
     fn replay() -> Self {
         Self::Replay
     }
+}
+
+/// Where the message that wrote a to-do list stood in the array, and what stood around its turn. The array of a later pass
+/// tells by these whether that turn was taken back. Each message stands here by a digest of its id: the ids are only
+/// compared, and four of them at their longest would take 6 KiB of the row.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TodoPlace {
+    pub mid: String,
+    /// A fold that covers this number has taken the message out of the window, and no undo.
+    pub ordinal: u64,
+    /// The prompt of its turn.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prompt: Option<String>,
+    #[serde(default)]
+    pub prompt_ordinal: u64,
+    /// The message right ahead of that prompt.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ahead_of_prompt: Option<String>,
+    /// The prompt of the turn behind it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_prompt: Option<String>,
 }
 
 /// Frozen harness-native synthetic todowrite pair persisted in module metadata.
@@ -2316,6 +2370,9 @@ pub struct ModuleMeta {
     /// this to make retries of one tool result harmless without suppressing newer states.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_todo_state_owner_message_id: Option<String>,
+    /// Where the message that owns the state stood when a pass last saw it. Absent while no pass has.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_todo_state_place: Option<TodoPlace>,
     /// SHA-256 of the normalized todo state, used with the owner id for replay detection.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_todo_state_hash: Option<String>,
@@ -2487,6 +2544,11 @@ pub struct ModuleMeta {
     /// of the conversation that the note refers to.
     #[serde(default)]
     pub newest_live_block_id: Option<String>,
+    /// A digest of the id of the array's first message, as the last pass saw it that had the array from its beginning. A
+    /// compaction of the host takes that message away, and an undo leaves it. The id is only compared, as those of a
+    /// [`TodoPlace`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub first_message_digest: Option<String>,
     /// Last non-zero provider usage reported by the caller. Used when a retry or restart
     /// sends absent/zero usage, but overwritten by any later non-zero usage even when it
     /// decreases after reclaim.
@@ -2660,6 +2722,9 @@ pub struct CaptureMark {
     /// When it came on again behind the last time that it was off. What was said up to then is passed over.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub on_since_ms: Option<i64>,
+    /// It came on again at `on_since_ms`, and no harness has said yet that it told its user so.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_untold: bool,
 }
 
 /// The row of [`CaptureMark`]. The baseline has no table for it, and a build that knows nothing of it reads each
@@ -2964,6 +3029,128 @@ pub struct HistorySegmentEdge {
     pub end_message_id: String,
 }
 
+/// What tells the shape of a session's stored frozen set, without the bytes of its units. A
+/// session with no row has the default one. It does not show that the row decodes.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct FrozenSetOutline {
+    pub initialized: bool,
+    pub bootstrap_seed_fold_pending: bool,
+    /// The key of each frozen unit; empty for one that is no object or has no text for a key. Units
+    /// that are absent or stand in no array read as one such unit, and so does a flag above that is
+    /// no boolean or an absent `initialized`, which no build of this shape writes.
+    pub unit_keys: Vec<String>,
+    /// The same of the queued units, whose absence reads as none.
+    pub pending_keys: Vec<String>,
+}
+
+/// The keys of the units under a member of `core_state`, as a JSON array of texts.
+macro_rules! unit_keys_sql {
+    ($member:literal, $absent:literal) => {
+        concat!(
+            "CASE WHEN json_type(core_state, '$.",
+            $member,
+            "') = 'array' THEN
+               (SELECT json_group_array(
+                         CASE WHEN type = 'object' AND json_type(value, '$.key') = 'text'
+                              THEN value ->> '$.key' ELSE '' END)
+                  FROM jsonb_each(core_state, '$.",
+            $member,
+            "'))
+             WHEN json_type(core_state, '$.",
+            $member,
+            "') IS NULL THEN '",
+            $absent,
+            "'
+             ELSE '[\"\"]' END"
+        )
+    };
+}
+
+/// The columns that [`frozen_set_outline_from_row`] reads.
+macro_rules! frozen_set_outline_sql {
+    () => {
+        concat!(
+            "coalesce(json_type(meta, '$.initialized'), ''),
+             coalesce(json_type(meta, '$.bootstrap_seed_fold_pending'), 'false'), ",
+            unit_keys_sql!("frozen_units", "[\"\"]"),
+            ", ",
+            unit_keys_sql!("pending_changes", "[]")
+        )
+    };
+}
+
+fn frozen_set_outline_from_row(
+    row: &rusqlite::Row<'_>,
+    first: usize,
+) -> rusqlite::Result<FrozenSetOutline> {
+    let keys = |at: usize| {
+        serde_json::from_str(&row.get::<_, String>(at)?).map_err(|error| {
+            rusqlite::Error::FromSqlConversionFailure(
+                at,
+                rusqlite::types::Type::Text,
+                Box::new(error),
+            )
+        })
+    };
+    let mut unit_keys: Vec<String> = keys(first + 2)?;
+    let mut flag = |at: usize| {
+        let kind: String = row.get(at)?;
+        if !matches!(kind.as_str(), "true" | "false") {
+            unit_keys.push(String::new());
+        }
+        Ok::<_, rusqlite::Error>(kind == "true")
+    };
+    Ok(FrozenSetOutline {
+        initialized: flag(first)?,
+        bootstrap_seed_fold_pending: flag(first + 1)?,
+        unit_keys,
+        pending_keys: keys(first + 3)?,
+    })
+}
+
+type Conversation = (i64, CoreState, ModuleMeta);
+
+/// The stored row of a conversation that a descent copies or fences: `None` where it has none, and
+/// `Some(None)` where `knows_shape` refuses it or it does not decode.
+fn known_conversation_tx(
+    tx: &GuardedConn<'_>,
+    session_id: &str,
+    knows_shape: &dyn Fn(&FrozenSetOutline) -> bool,
+) -> rusqlite::Result<Option<Option<Conversation>>> {
+    let is_json = tx
+        .query_row(
+            "SELECT json_valid(core_state) AND json_valid(meta) FROM cache_state WHERE session_id = ?1",
+            params![session_id],
+            |row| row.get::<_, bool>(0),
+        )
+        .optional()?;
+    match is_json {
+        None => return Ok(None),
+        Some(false) => return Ok(Some(None)),
+        Some(true) => {}
+    }
+    tx.query_row(
+        concat!(
+            "SELECT row_version, core_state, meta, ",
+            frozen_set_outline_sql!(),
+            " FROM cache_state WHERE session_id = ?1"
+        ),
+        params![session_id],
+        |row| {
+            if !knows_shape(&frozen_set_outline_from_row(row, 3)?) {
+                return Ok(None);
+            }
+            let core = serde_json::from_slice(row.get_ref(1)?.as_bytes()?);
+            let meta = serde_json::from_slice(row.get_ref(2)?.as_bytes()?);
+            Ok(match (core, meta) {
+                (Ok(core), Ok(meta)) => Some((row.get(0)?, core, meta)),
+                _ => None,
+            })
+        },
+    )
+    .optional()
+}
+
 /// A proved older starting point while the actual rendered fold has not been removed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DeferredCoverageCut {
@@ -2985,6 +3172,8 @@ pub struct WindowMid<'a> {
 /// [`MemoryStore::coverage_snapshot`].
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CoverageSnapshot {
+    /// Read with [`Self::row_version`], for the refusal of a set that the caller's build does not know.
+    pub frozen_set: std::sync::Arc<FrozenSetOutline>,
     /// The session row's CAS version; `None` when the session has no row.
     pub row_version: Option<u64>,
     /// `meta.ordinal_continuation_base`.
@@ -3216,6 +3405,12 @@ fn refuse_new_detected_trace_session(
 struct ActiveWriteTransaction<'tx> {
     tx: &'tx GuardedConn<'tx>,
     prepared: std::cell::RefCell<PreparedWrite>,
+}
+
+enum WriteWait<'a> {
+    Unbounded,
+    Deadline(Instant),
+    Cancellable(Instant, &'a dyn Fn() -> bool),
 }
 
 impl PreparedWrite {
@@ -3550,7 +3745,7 @@ impl PreparedWrite {
         store: &SqliteStore,
         operation: impl FnOnce(&mut ActiveWriteTransaction<'_>) -> rusqlite::Result<WriteDisposition<T>>,
     ) -> Result<T, MemoryStoreError> {
-        self.execute_bounded(store, None, operation)
+        self.execute_with_wait(store, WriteWait::Unbounded, operation)
     }
 
     /// [`Self::execute`] whose connection and write-lock acquisition end at `deadline` when one
@@ -3560,6 +3755,19 @@ impl PreparedWrite {
         self,
         store: &SqliteStore,
         deadline: Option<Instant>,
+        operation: impl FnOnce(&mut ActiveWriteTransaction<'_>) -> rusqlite::Result<WriteDisposition<T>>,
+    ) -> Result<T, MemoryStoreError> {
+        self.execute_with_wait(
+            store,
+            deadline.map_or(WriteWait::Unbounded, WriteWait::Deadline),
+            operation,
+        )
+    }
+
+    fn execute_with_wait<T>(
+        self,
+        store: &SqliteStore,
+        wait: WriteWait<'_>,
         operation: impl FnOnce(&mut ActiveWriteTransaction<'_>) -> rusqlite::Result<WriteDisposition<T>>,
     ) -> Result<T, MemoryStoreError> {
         let redaction_failure = std::cell::Cell::new(None);
@@ -3580,9 +3788,12 @@ impl PreparedWrite {
                 WriteDisposition::Replay(value) => Ok(value),
             }
         };
-        let result = match deadline {
-            Some(deadline) => store.with_conn_fenced_within(deadline, write),
-            None => store.with_conn_fenced(write),
+        let result = match wait {
+            WriteWait::Unbounded => store.with_conn_fenced(write),
+            WriteWait::Deadline(deadline) => store.with_conn_fenced_within(deadline, write),
+            WriteWait::Cancellable(deadline, stopped) => {
+                store.with_conn_fenced_until(deadline, stopped, write)
+            }
         };
         match redaction_failure.get() {
             Some(kind) => Err(MemoryStoreError::Redaction(kind)),
@@ -6292,7 +6503,7 @@ pub struct AuthorityRow {
     pub checksum_ok: Option<bool>,
 }
 
-/// One append-only row returned by `mirror.pull`. The snapshot is the complete row
+/// One append-only row of the notes changefeed. The snapshot is the complete row
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ChangefeedRow {
     pub feed_seq: i64,
@@ -7488,6 +7699,7 @@ struct CoverageScalars {
     history_identity_runs: Vec<(i64, i64)>,
     deferred_coverage_cut: Option<DeferredCoverageCut>,
     reconcile_pending: bool,
+    frozen_set: std::sync::Arc<FrozenSetOutline>,
 }
 
 enum SessionCore {
@@ -7523,6 +7735,10 @@ impl RowMemo {
     fn retained_bytes(&self) -> usize {
         let core = self.core.as_ref().map_or(0, Self::core_bytes);
         let coverage = self.coverage.as_ref().map_or(0, |coverage| {
+            let keys_bytes = |keys: &Vec<String>| {
+                keys.capacity() * std::mem::size_of::<String>()
+                    + keys.iter().map(String::capacity).sum::<usize>()
+            };
             coverage.boundary_id.as_ref().map_or(0, String::capacity)
                 + coverage.anchor_mid.as_ref().map_or(0, String::capacity)
                 + coverage.history_identity_runs.capacity() * std::mem::size_of::<(i64, i64)>()
@@ -7533,6 +7749,9 @@ impl RowMemo {
                     .map_or(0, |edge| {
                         edge.start_message_id.capacity() + edge.end_message_id.capacity()
                     })
+                + std::mem::size_of::<FrozenSetOutline>()
+                + keys_bytes(&coverage.frozen_set.unit_keys)
+                + keys_bytes(&coverage.frozen_set.pending_keys)
         });
         let meta = self.meta.as_ref().map_or(0, String::capacity);
         let fold = self.fold.as_ref().map_or(0, |fold| {
@@ -8130,9 +8349,15 @@ pub struct MemoryStore {
     pub(crate) memory_capture_rowid_at_open: std::sync::atomic::AtomicI64,
     /// The caller's clock at the last capture prune; `None` until the first enqueue after open.
     pub(crate) memory_capture_last_prune_ms: Mutex<Option<i64>>,
+    /// Which capture queues a harness reads now, and since when.
+    pub(crate) memory_capture_asks: Mutex<memory_capture::CaptureAsks>,
     /// The highest rowid a capture job has had since the store opened. A deletion lowers the
     /// table's own highest and not this one, so no rowid names two rows.
     pub(crate) memory_capture_highest_rowid: std::sync::atomic::AtomicI64,
+    /// See [`MemoryStore::hold_unread_captures`].
+    pub(crate) memory_capture_unread: Mutex<()>,
+    /// The captured messages given up that no answer has named yet.
+    pub(crate) memory_capture_given_up: Mutex<memory_capture::GivenUpCaptures>,
     transform_root_prune: TransformRootPrune,
     #[cfg(any(test, feature = "test-support"))]
     abandon_history_summarizer_hook: AbandonHistorySummarizerHook,
@@ -8597,7 +8822,10 @@ impl MemoryStore {
             row_memo: Mutex::new(RowMemo::default()),
             memory_capture_rowid_at_open: std::sync::atomic::AtomicI64::new(0),
             memory_capture_last_prune_ms: Mutex::new(None),
+            memory_capture_asks: Mutex::default(),
             memory_capture_highest_rowid: std::sync::atomic::AtomicI64::new(0),
+            memory_capture_unread: Mutex::default(),
+            memory_capture_given_up: Mutex::default(),
             transform_root_prune: TransformRootPrune::Pruned(0),
             #[cfg(any(test, feature = "test-support"))]
             abandon_history_summarizer_hook: std::sync::Arc::new(std::sync::Mutex::new(None)),
@@ -9415,6 +9643,7 @@ impl MemoryStore {
         session_id: &str,
         project_path: &str,
     ) -> Result<usize, MemoryStoreError> {
+        let _unread = self.hold_unread_captures();
         self.with_note_conn_fenced(project_path, |tx| {
             // A recreated row restarts at version 1; clearing the memo keeps a deleted row's
             // state from answering for it.
@@ -11357,6 +11586,12 @@ impl MemoryStore {
         self.inner.with_conn(f)
     }
 
+    /// Failed connection or SQLite BEGIN attempts by cancellable fenced writers.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn fenced_write_wait_polls_for_test(&self) -> usize {
+        self.inner.fenced_write_wait_polls_for_test()
+    }
+
     /// Runs `f` inside one fenced write transaction; an `Err` rolls back every statement it ran.
     #[cfg(any(test, feature = "test-support"))]
     pub fn with_fenced_conn_for_test<T>(
@@ -11458,14 +11693,23 @@ impl MemoryStore {
         let mut last_conflict = None;
         for _ in 0..8 {
             let loaded = self.load(session_id)?;
-            if loaded.meta.last_todo_state_owner_message_id.as_deref() == Some(owner_message_id)
-                && loaded.meta.last_todo_state_hash.as_deref() == Some(state_hash)
+            // The same list again can come from a late or repeated hook of a call that a pass has placed already, under
+            // its message's id, or has found to be lost. That finding is worth more than the call's bare id.
+            let is_placed = loaded.meta.last_todo_state_place.is_some()
+                || loaded.meta.last_todo_state_owner_message_id.is_none();
+            if loaded.meta.last_todo_state_hash.as_deref() == Some(state_hash)
+                && (is_placed
+                    || loaded.meta.last_todo_state_owner_message_id.as_deref()
+                        == Some(owner_message_id))
             {
                 return Ok(TodoStateSetOutcome::Noop);
             }
             let mut meta = loaded.meta;
             meta.last_todo_state = Some(state_json.to_string());
-            meta.last_todo_state_owner_message_id = Some(owner_message_id.to_string());
+            // A plugin that was told neither a message nor a call gives the session's own id, which names no message.
+            meta.last_todo_state_owner_message_id =
+                (owner_message_id != session_id).then(|| owner_message_id.to_string());
+            meta.last_todo_state_place = None;
             meta.last_todo_state_hash = Some(state_hash.to_string());
             match self.commit(session_id, loaded.row_version, &loaded.core, &meta) {
                 Ok(row_version) => {
@@ -12854,6 +13098,12 @@ impl MemoryStore {
             }
 
             let in_session_watermark_changed = meta.shadow_acked_watermarks != request.acked_watermarks;
+            if last_todo_state.is_some() && meta.last_todo_state != last_todo_state {
+                // The request names no message for its list, and the one of the list before it did not write this one.
+                meta.last_todo_state_owner_message_id = None;
+                meta.last_todo_state_place = None;
+                meta.last_todo_state_hash = None;
+            }
             meta.last_todo_state = last_todo_state.clone();
             if in_session_watermark_changed && meta.m1_pending_since_ms.is_none() {
                 meta.m1_pending_since_ms = Some(current_time_ms());
@@ -13209,9 +13459,9 @@ impl MemoryStore {
     }
 
     /// Reads the rows anchor resolution needs in one read transaction: the session row's
-    /// version and coverage, the newest and rendered rows, the row at `declared_sequence`, and the
-    /// newest row at or below the rendered one that stands in the window. `window` holds the window's
-    /// messages that are not synthetic, in order.
+    /// version, coverage and outline of its frozen set, the newest and rendered rows, the row at
+    /// `declared_sequence`, and the newest row at or below the rendered one that stands in the window.
+    /// `window` holds the window's messages that are not synthetic, in order.
     ///
     /// A row stands where its end block belongs to a message of the window under the row's own number,
     /// and no message ahead of that one is unknown to the session. The k-th message (0-based) has the
@@ -13236,6 +13486,7 @@ impl MemoryStore {
                 anchor_mid,
                 history_identity_runs,
                 rendered,
+                frozen_set,
                 deferred_boundary,
                 ..
             } = rendered_coverage_tx(conn, session_id, &self.row_memo)?;
@@ -13335,6 +13586,7 @@ impl MemoryStore {
                 _ => None,
             };
             Ok(CoverageSnapshot {
+                frozen_set,
                 row_version,
                 continuation_base,
                 newest,
@@ -13894,23 +14146,20 @@ impl MemoryStore {
             let mut source_key = None;
             for hop in request.constituents.iter().rev() {
                 let candidate = hop.prior_key.as_str();
-                let candidate_meta = tx
+                let is_source = tx
                     .query_row(
                         "SELECT meta FROM cache_state WHERE session_id = ?1",
                         params![candidate],
-                        |row| row.get::<_, String>(0),
+                        |row| {
+                            let meta = row.get_ref(0)?.as_bytes()?;
+                            Ok(serde_json::from_slice::<ModuleMeta>(meta)
+                                .map_or(true, |meta| meta.descent_completed))
+                        },
                     )
                     .optional()?;
-                let Some(candidate_meta) = candidate_meta else {
-                    continue;
-                };
-                let candidate_meta: ModuleMeta = match serde_json::from_str(&candidate_meta) {
-                    Ok(meta) => meta,
-                    Err(error) => {
-                        return Ok(LineageDescentTxnOutcome::Serde(error.to_string()))
-                    }
-                };
-                if candidate_meta.descent_completed {
+                // A row that does not decode ends the search, and the descent stays pending on it: what
+                // stands behind it can be older than what it holds.
+                if is_source == Some(true) {
                     source_key = Some(candidate.to_string());
                     break;
                 }
@@ -13952,28 +14201,24 @@ impl MemoryStore {
                 );
             };
 
-            let source_row = tx
-                .query_row(
-                    "SELECT core_state, meta FROM cache_state WHERE session_id = ?1",
-                    params![source_key],
-                    |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)),
-                )
-                .optional()?;
-            let Some((source_core_json, source_meta_json)) = source_row else {
+            let Some(source) = known_conversation_tx(tx, &source_key, request.knows_shape)? else {
                 return Ok(LineageDescentTxnOutcome::Invalid(
                     "selected lineage source disappeared inside the fenced transaction".to_string(),
                 ));
             };
-            let source_core: CoreState = match serde_json::from_str(&source_core_json) {
-                Ok(core) => core,
-                Err(error) => return Ok(LineageDescentTxnOutcome::Serde(error.to_string())),
+            // A source with no newest ordinal is a row of an earlier build. Behind two edges the row
+            // that the descent fences is another than the source.
+            let source = source.filter(|(_, _, meta)| meta.newest_live_ordinal != 0);
+            let fenced = match &source {
+                Some((version, _, meta)) if source_key == request.prior_key => {
+                    Some(Some((*version, meta.clone())))
+                }
+                Some(_) => known_conversation_tx(tx, request.prior_key, request.knows_shape)?
+                    .map(|known| known.map(|(version, _, meta)| (version, meta))),
+                None => None,
             };
-            let source_meta: ModuleMeta = match serde_json::from_str(&source_meta_json) {
-                Ok(meta) => meta,
-                Err(error) => return Ok(LineageDescentTxnOutcome::Serde(error.to_string())),
-            };
-            let prior_last = source_meta.newest_live_ordinal;
-            if prior_last == 0 {
+            let (Some((_, source_core, source_meta)), None | Some(Some(_))) = (source, &fenced)
+            else {
                 target_meta.lineage_descent_target_key = request.target_key.to_string();
                 target_meta.lineage_descent_edge_id = request.edge_id;
                 target_meta.lineage_descent_counters.compaction_seen = target_meta
@@ -13997,7 +14242,8 @@ impl MemoryStore {
                     Some(source_key),
                     false,
                 );
-            }
+            };
+            let prior_last = source_meta.newest_live_ordinal;
 
             let mut statement = tx.prepare_cached(
                 "SELECT sequence, start_message, end_message
@@ -14070,21 +14316,10 @@ impl MemoryStore {
             // Prepare every fallible blob mutation before the first row copy. From this point
             // onward any SQL failure unwinds the fenced transaction instead of returning a
             // success-shaped validation outcome that could commit a partial adoption.
-            let prior_row = tx
-                .query_row(
-                    CACHE_STATE_META_SELECT,
-                    params![request.prior_key],
-                    |row| Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?)),
-                )
-                .optional()?;
-            let Some((prior_version, prior_meta_json)) = prior_row else {
+            let Some((prior_version, mut prior_meta)) = fenced.flatten() else {
                 return Ok(LineageDescentTxnOutcome::Invalid(
                     "root prior lineage has no cache state for the publish fence".to_string(),
                 ));
-            };
-            let mut prior_meta: ModuleMeta = match serde_json::from_str(&prior_meta_json) {
-                Ok(meta) => meta,
-                Err(error) => return Ok(LineageDescentTxnOutcome::Serde(error.to_string())),
             };
             prior_meta.revert_epoch = prior_meta.revert_epoch.saturating_add(1);
             prior_meta.last_recut = Some(redacted_prefix_within_serialized_bytes(
@@ -17280,6 +17515,35 @@ impl MemoryStore {
         })
     }
 
+    /// Whether the note deliveries of the session show the notes of its stored m1 to be of the project `project_path`. The
+    /// session has recorded deliveries, each of them, whatever its disposition, names that project, and one is of
+    /// `first_note`, the first note of m1. A delivery recorded with no project names none. The query seeks once for each
+    /// notes project of the store, once for the session in it and once for the note, however many deliveries there are.
+    pub fn note_deliveries_show_notes_of(
+        &self,
+        project_path: &str,
+        session_id: &str,
+        first_note: Option<i64>,
+    ) -> Result<bool, MemoryStoreError> {
+        let all = self.inner.with_conn(|conn| {
+            conn.prepare_cached(
+                "WITH RECURSIVE projects(path) AS (
+                   SELECT min(project_path) FROM note_deliveries
+                   UNION ALL
+                   SELECT (SELECT min(project_path) FROM note_deliveries WHERE project_path > path)
+                     FROM projects WHERE path IS NOT NULL)
+                 SELECT coalesce(min(path <> '' AND path = ?1), 0) AND EXISTS (
+                          SELECT 1 FROM note_deliveries
+                           WHERE note_id = ?3 AND session_id = ?2 AND +project_path = ?1)
+                   FROM projects
+                  WHERE EXISTS (SELECT 1 FROM note_deliveries
+                                 WHERE project_path = path AND session_id = ?2)",
+            )?
+            .query_row(params![project_path, session_id, first_note], |r| r.get(0))
+        })?;
+        Ok(all)
+    }
+
     /// The places of all notes of a session and of its whole project, in order. A caller that walks the notes reads this
     /// once and the texts with [`Self::notes_by_id`]: an update gives a note another place, so a walk that asked for the
     /// order again on its way could meet a note twice or never.
@@ -19192,6 +19456,7 @@ struct RenderedCoverage {
     anchor_mid: Option<String>,
     history_identity_runs: Vec<(i64, i64)>,
     rendered: Option<HistorySegmentEdge>,
+    frozen_set: std::sync::Arc<FrozenSetOutline>,
     deferred_boundary: Option<Option<HistorySegmentEdge>>,
 }
 
@@ -19225,7 +19490,7 @@ fn coverage_scalars_tx(
         }
     }
     let row = conn
-        .prepare_cached(
+        .prepare_cached(concat!(
             "SELECT row_version, json_extract(core_state, '$.boundary_id'),
                     json_extract(meta, '$.coverage_ordinal'),
                     json_extract(meta, '$.ordinal_continuation_base'),
@@ -19233,9 +19498,10 @@ fn coverage_scalars_tx(
                     json_extract(meta, '$.revert_epoch'),
                     json_extract(meta, '$.anchor_block_id'),
                     json_extract(meta, '$.history_identity_runs'),
-                    json_extract(meta, '$.deferred_coverage_cut')
-               FROM cache_state WHERE session_id = ?1",
-        )?
+                    json_extract(meta, '$.deferred_coverage_cut'), ",
+            frozen_set_outline_sql!(),
+            " FROM cache_state WHERE session_id = ?1"
+        ))?
         .query_row(params![session_id], |row| {
             let unsigned = |column: usize, value: i64| {
                 u64::try_from(value)
@@ -19251,6 +19517,7 @@ fn coverage_scalars_tx(
                         .map(|base| unsigned(3, base))
                         .transpose()?,
                     reconcile_pending: row.get::<_, Option<bool>>(4)?.unwrap_or(false),
+                    frozen_set: std::sync::Arc::new(frozen_set_outline_from_row(row, 9)?),
                     revert_epoch: unsigned(5, row.get::<_, Option<i64>>(5)?.unwrap_or(0))?,
                     anchor_mid: row.get::<_, Option<String>>(6)?.and_then(|block| {
                         let (mid, _) = block.rsplit_once('#')?;
@@ -19301,6 +19568,7 @@ fn rendered_coverage_tx(
         history_identity_runs,
         deferred_coverage_cut,
         reconcile_pending,
+        frozen_set,
     } = scalars;
     let rendered = match (boundary_id, coverage) {
         (Some(boundary_id), Some(coverage)) if !boundary_id.is_empty() => {
@@ -19341,6 +19609,7 @@ fn rendered_coverage_tx(
         anchor_mid,
         history_identity_runs,
         rendered,
+        frozen_set,
         deferred_boundary,
     })
 }
@@ -20963,7 +21232,34 @@ mod tests {
             history_identity_runs: Vec::new(),
             deferred_coverage_cut: None,
             reconcile_pending: false,
+            frozen_set: Default::default(),
         };
+        let retained = |coverage: Option<CoverageScalars>| {
+            let memo = RowMemo {
+                coverage,
+                ..Default::default()
+            };
+            memo.retained_bytes()
+        };
+        let bare = CoverageScalars {
+            boundary_id: None,
+            ..scalars.clone()
+        };
+        let keyed = CoverageScalars {
+            frozen_set: std::sync::Arc::new(FrozenSetOutline {
+                unit_keys: vec!["m0".to_string(), "red:a".to_string()],
+                pending_keys: vec!["cav:b".to_string()],
+                ..Default::default()
+            }),
+            ..bare.clone()
+        };
+        let outline = std::mem::size_of::<FrozenSetOutline>();
+        assert_eq!(retained(Some(bare)) - retained(None), outline);
+        assert_eq!(
+            retained(Some(keyed)) - retained(None),
+            outline + 3 * std::mem::size_of::<String>() + 12,
+            "the keys count against the bound"
+        );
         let mut memo = RowMemo::default();
         memo.record("ses", 3, |memo| memo.coverage = Some(scalars.clone()));
         memo.record("ses", 3, |memo| {
@@ -24058,6 +24354,43 @@ mod tests {
         assert_eq!(stored, 0, "a refused root must leave no row");
     }
 
+    /// A session's lineage names a root whose directory is gone as it did while the directory stood, through a link above it and through links that lead to one. A root that is itself a link to what is gone keeps its spelling, also through a link above it. A spelling with no such answer comes back as it is, and `canonical_root` keeps the spelling of each root that is gone, which is that project's own identity.
+    #[cfg(unix)]
+    #[test]
+    fn a_root_that_is_gone_is_compared_by_the_name_its_directory_had() {
+        use std::os::unix::fs::symlink;
+
+        let dir = tempfile::tempdir().unwrap();
+        let real = std::fs::canonicalize(dir.path()).unwrap();
+        let at = |end: &str| real.join(end);
+        std::fs::create_dir_all(at("local/home/u/wt")).unwrap();
+        symlink(at("local/home"), at("home")).unwrap();
+        symlink("../home/u", at("local/near")).unwrap();
+        symlink(at("local/near"), at("far")).unwrap();
+        symlink(at("loop-b"), at("loop-a")).unwrap();
+        symlink(at("loop-a"), at("loop-b")).unwrap();
+        let project = at("local/home/u/wt");
+        for removed in ["", "local/home/u/wt", "local/home/u"] {
+            if !removed.is_empty() {
+                std::fs::remove_dir(at(removed)).unwrap();
+            }
+            for spelled in ["local/home/u/wt", "home/u/wt", "local/near/wt", "far/wt"] {
+                let root = lineage_root(at(spelled));
+                assert_eq!(root, project, "{spelled}, {removed:?} gone");
+            }
+        }
+        symlink(&project, at("local/home/own")).unwrap();
+        for own in ["local/home/own", "home/own", "home/own/"] {
+            assert_eq!(lineage_root(at(own)), at(own));
+        }
+        assert_eq!(lineage_root(at("home/u/other")), at("local/home/u/other"));
+        for kept in ["loop-a", "loop-a/wt", "gone/.."] {
+            assert_eq!(lineage_root(at(kept)), at(kept));
+        }
+        assert_eq!(lineage_root("relative"), Path::new("relative"));
+        assert_eq!(canonical_root(at("home/u/wt")), at("home/u/wt"));
+    }
+
     #[cfg(unix)]
     #[test]
     fn transform_session_roots_canonicalize_writes_and_match_legacy_symlink_rows() {
@@ -25181,6 +25514,77 @@ mod tests {
             store.load_recomp_command("session", "recomp-1").unwrap(),
             Some(first_recomp)
         );
+    }
+
+    /// A pass that has found a list's message, or that it is lost, knows more than a hook that comes late or again with the
+    /// same list. A new list has its own owner, and an owner that is the session's id names no message.
+    #[test]
+    fn a_hook_of_a_list_that_a_pass_has_placed_changes_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
+        let owner = || {
+            let meta = store.load("session").unwrap().meta;
+            (
+                meta.last_todo_state_owner_message_id,
+                meta.last_todo_state_place,
+            )
+        };
+        let state = r#"[{"content":"one","status":"pending","priority":"medium"}]"#;
+        let place = TodoPlace {
+            mid: "m1".to_owned(),
+            ordinal: 4,
+            ..TodoPlace::default()
+        };
+        for placed in [(Some("m1".to_owned()), Some(place)), (None, None)] {
+            store
+                .set_todo_state("session", state, "call-1", "hash-1")
+                .unwrap();
+            assert_eq!(owner(), (Some("call-1".to_owned()), None));
+            let mut loaded = store.load("session").unwrap();
+            loaded.meta.last_todo_state_owner_message_id = placed.0.clone();
+            loaded.meta.last_todo_state_place = placed.1.clone();
+            store
+                .commit("session", loaded.row_version, &loaded.core, &loaded.meta)
+                .unwrap();
+            let again = store.set_todo_state("session", state, "call-1", "hash-1");
+            assert!(matches!(again, Ok(TodoStateSetOutcome::Noop)), "{placed:?}");
+            assert_eq!(owner(), placed);
+
+            store
+                .set_todo_state("session", "[]", "session", "hash-2")
+                .unwrap();
+            assert_eq!(owner(), (None, None));
+        }
+    }
+
+    /// A state sync that brings another list names no message for it, so the owner of the list before goes. The same list,
+    /// and a sync without one, leave the owner as it is.
+    #[test]
+    fn a_synced_list_has_no_owner_and_the_same_one_keeps_its_own() {
+        let list = |task: &str| format!(r#"[{{"content":"{task}","status":"pending"}}]"#);
+        for (synced, keeps_owner) in [
+            (Some(list("two")), false),
+            (Some(list("one")), true),
+            (None, true),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
+            store
+                .set_todo_state("ses", &list("one"), "call-1", "hash-1")
+                .unwrap();
+            let seq = store.load("ses").unwrap().meta.shadow_seq;
+            store
+                .apply_authority_state_sync(ModuleStateSyncRequest {
+                    last_todo_state: synced.clone(),
+                    ..history_segment_sync(seq, &[])
+                })
+                .unwrap();
+            let meta = store.load("ses").unwrap().meta;
+            assert_eq!(meta.last_todo_state, synced);
+            let owner = meta.last_todo_state_owner_message_id.is_some();
+            let hash = meta.last_todo_state_hash.is_some();
+            assert_eq!((owner, hash), (keeps_owner, keeps_owner), "{synced:?}");
+        }
     }
 
     #[test]
@@ -28462,6 +28866,7 @@ mod tests {
                         compaction_observed: true,
                         anchor: Some(&anchor),
                         now_ms: 10,
+                        knows_shape: &|_| true,
                     })
                     .unwrap();
                 assert_eq!(outcome.disposition, LineageDescentDisposition::Descended);
@@ -36466,6 +36871,7 @@ mod lineage_descent_tests {
                 compaction_observed: true,
                 anchor: Some(&anchor),
                 now_ms: 10,
+                knows_shape: &|_| true,
             })
             .unwrap();
         assert_eq!(outcome.disposition, LineageDescentDisposition::Descended);
@@ -36513,6 +36919,7 @@ mod lineage_descent_tests {
                 compaction_observed: true,
                 anchor: Some(&anchor),
                 now_ms: 10,
+                knows_shape: &|_| true,
             })
             .unwrap();
         let target = store.load("B").unwrap().meta.history_summarizer;
@@ -36826,6 +37233,7 @@ mod lineage_descent_tests {
                     compaction_observed: true,
                     anchor: Some(&anchor),
                     now_ms: 10,
+                    knows_shape: &|_| true,
                 })
                 .unwrap();
             report("lineage descent copy", started);
@@ -37033,6 +37441,7 @@ mod lineage_descent_tests {
                 compaction_observed: true,
                 anchor: Some(&anchor),
                 now_ms: 10,
+                knows_shape: &|_| true,
             })
             .unwrap();
         let owners = |session: &str| {
@@ -37192,6 +37601,7 @@ mod lineage_descent_tests {
                 compaction_observed: true,
                 anchor: Some(&anchor),
                 now_ms: 10,
+                knows_shape: &|_| true,
             })
             .unwrap();
         let expected = store.all_block_identities_for_test("A");
@@ -37532,6 +37942,7 @@ mod lineage_descent_tests {
                 compaction_observed: true,
                 anchor: Some(&anchor),
                 now_ms: 10,
+                knows_shape: &|_| true,
             })
             .unwrap();
         assert_eq!(outcome.disposition, LineageDescentDisposition::Descended);
@@ -37651,6 +38062,7 @@ mod lineage_descent_tests {
                 compaction_observed: true,
                 anchor: Some(&anchor),
                 now_ms: 10,
+                knows_shape: &|_| true,
             })
             .unwrap_err();
         assert!(
@@ -37689,6 +38101,7 @@ mod lineage_descent_tests {
                 compaction_observed: true,
                 anchor: Some(&anchor),
                 now_ms: 10,
+                knows_shape: &|_| true,
             })
             .unwrap_err();
         assert!(
@@ -37788,6 +38201,7 @@ mod lineage_descent_tests {
                 compaction_observed: true,
                 anchor: Some(&anchor),
                 now_ms: 10,
+                knows_shape: &|_| true,
             })
             .unwrap();
         assert_eq!(outcome.disposition, LineageDescentDisposition::Descended);
@@ -37902,6 +38316,7 @@ mod lineage_descent_tests {
                 compaction_observed: true,
                 anchor: Some(&anchor),
                 now_ms: 11,
+                knows_shape: &|_| true,
             })
             .unwrap();
         assert_eq!(replay.disposition, LineageDescentDisposition::Replay);
@@ -37938,6 +38353,7 @@ mod lineage_descent_tests {
                 compaction_observed: true,
                 anchor: Some(&anchor),
                 now_ms: 1,
+                knows_shape: &|_| true,
             })
             .unwrap();
         store
@@ -37970,6 +38386,7 @@ mod lineage_descent_tests {
                 compaction_observed: true,
                 anchor: Some(&anchor),
                 now_ms: 2,
+                knows_shape: &|_| true,
             })
             .unwrap();
         assert_eq!(c.source_key.as_deref(), Some("B"));
@@ -38020,6 +38437,7 @@ mod lineage_descent_tests {
                 compaction_observed: true,
                 anchor: Some(&anchor),
                 now_ms: 3,
+                knows_shape: &|_| true,
             })
             .unwrap();
         assert_eq!(e.source_key.as_deref(), Some("A"));
@@ -38051,6 +38469,7 @@ mod lineage_descent_tests {
                 compaction_observed: true,
                 anchor: Some(&anchor),
                 now_ms: 1,
+                knows_shape: &|_| true,
             })
             .unwrap();
         assert_eq!(
@@ -38088,6 +38507,7 @@ mod lineage_descent_tests {
                 compaction_observed: true,
                 anchor: Some(&anchor),
                 now_ms: 1,
+                knows_shape: &|_| true,
             })
             .unwrap();
         assert_eq!(
@@ -38119,6 +38539,7 @@ mod lineage_descent_tests {
                 compaction_observed: true,
                 anchor: None,
                 now_ms: 2,
+                knows_shape: &|_| true,
             })
             .unwrap();
         assert_eq!(
@@ -38140,6 +38561,7 @@ mod lineage_descent_tests {
                 compaction_observed: false,
                 anchor: Some(&anchor),
                 now_ms: 3,
+                knows_shape: &|_| true,
             })
             .unwrap();
         assert_eq!(
@@ -38167,6 +38589,7 @@ mod lineage_descent_tests {
                 compaction_observed: true,
                 anchor: Some(&anchor),
                 now_ms: 4,
+                knows_shape: &|_| true,
             })
             .unwrap();
         assert_eq!(
@@ -38199,6 +38622,7 @@ mod lineage_descent_tests {
                 compaction_observed: true,
                 anchor: Some(&anchor),
                 now_ms: 5,
+                knows_shape: &|_| true,
             })
             .unwrap();
         assert_eq!(
@@ -38232,6 +38656,7 @@ mod lineage_descent_tests {
                 compaction_observed: true,
                 anchor: Some(&anchor),
                 now_ms: 1,
+                knows_shape: &|_| true,
             })
             .unwrap_err();
         assert!(matches!(
@@ -38261,6 +38686,7 @@ mod lineage_descent_tests {
                 compaction_observed: true,
                 anchor: Some(&anchor),
                 now_ms: 2,
+                knows_shape: &|_| true,
             })
             .unwrap();
         assert_eq!(retry.disposition, LineageDescentDisposition::Descended);
@@ -38300,6 +38726,7 @@ mod lineage_descent_tests {
                 compaction_observed: true,
                 anchor: Some(&anchor),
                 now_ms: 1,
+                knows_shape: &|_| true,
             })
             .unwrap_err();
         assert!(

@@ -13,6 +13,7 @@ use host_runtime::model_execution::ModelExecutionComponent;
 use host_runtime::model_execution::backend::{BackendError, BackendTerminal, ErrorClass, Harness};
 use host_runtime::model_execution::config::{self, ModelExecutionLimits, TERMINAL_RETENTION};
 use host_runtime::model_execution::protocol::{self, SendRequest};
+use host_runtime::model_execution::provider_address;
 use host_runtime::model_execution::subprocess::group_registry::{
     self, GroupRecord, OwnResidue, StateRoot,
 };
@@ -123,7 +124,7 @@ fn default_limits_and_resource_declaration_match_the_fixed_caps() {
     let resources = component.resources();
     assert_eq!(resources.reserved_pending_requests, 96);
     assert_eq!(resources.reserved_handler_tasks, 96);
-    // `Supervisor` charges its 64 MiB retention budget only for retained run data; route metadata, backend capture, tombstones, environment snapshots, and adapter-owned spawn variables are outside that budget.
+    // `Supervisor` charges its 64 MiB retention budget only for retained run data; route metadata, backend capture, tombstones, environment snapshots, adapter-owned spawn variables, and the address kept for each of two harnesses and four providers are outside that budget.
     // Each term reads its owner (`SubprocessLimits::default`, the identity bounds, the key overhead) so a change to any owner changes the expected value here.
     let capture = host_runtime::model_execution::subprocess::SubprocessLimits::default();
     let identity_bytes =
@@ -144,6 +145,7 @@ fn default_limits_and_resource_declaration_match_the_fixed_caps() {
             + (1 + 3 * limits.max_backend_processes as u64) * config::MAX_ENV_SNAPSHOT_BYTES as u64
             + 3 * limits.max_backend_processes as u64
                 * (config::MAX_OPENCODE_CONFIG_BYTES as u64 + 8 * 1024)
+            + 2 * 4 * provider_address::MAX_ADDRESS_BYTES as u64
     );
     assert_eq!(capture.max_stdout_bytes, 4 * 1024 * 1024);
     assert_eq!(capture.max_stderr_bytes, 64 * 1024);
@@ -151,7 +153,7 @@ fn default_limits_and_resource_declaration_match_the_fixed_caps() {
     assert_eq!(config::MAX_ROUTE_SESSION_BYTES, 256);
     // One fingerprint row per supported provider: anthropic, amazon-bedrock, gemini, openai.
     assert_eq!(config::MAX_ROUTE_CREDENTIAL_FINGERPRINTS, 4);
-    assert_eq!(resources.retained_resident_bytes, 292_782_080);
+    assert_eq!(resources.retained_resident_bytes, 292_814_848);
     assert_eq!(resources.route_class, host_runtime::RouteClass::Reserved);
 }
 
@@ -1720,10 +1722,10 @@ fn a_published_symlink_and_a_record_past_the_read_cap_fail_the_registry_read() {
     };
     clear();
 
-    // A symlink to a directory resolves to no record and is passed over; one to a regular file is read and refused.
+    // A symlink is no record, whatever it leads to: one to a directory is refused as one to a regular file is.
     let linked = registry.join("linked");
     std::os::unix::fs::symlink(state.path(), &linked).expect("symlink to a directory");
-    clear();
+    assert!(group_registry::own_residue(&root).is_err());
     std::fs::remove_file(&linked).expect("symlink removed");
     let target = state.path().join("target");
     std::fs::write(&target, &record_text).expect("link target");

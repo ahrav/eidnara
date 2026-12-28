@@ -4,6 +4,7 @@ import { KernelClient, MAX_READ_OBJECT_IDS } from "../../shared/kernel-client";
 import { renderAntiMemoryContent } from "../../shared/kernel-client/anti-memory";
 import { FakeKernel, FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
 import { estimateTokens } from "../../shared/token-estimator";
+import { checkoutTree } from "../../testing/checkout-tree";
 import type { KernelClientResolver } from "../eidnara-memory/types";
 import {
     MAX_QUERY_BYTES,
@@ -66,6 +67,90 @@ function seedMany(kernel: FakeKernel, count: number, text: (index: number) => st
         });
     }
 }
+
+describe("the root that a search of the memories goes by", () => {
+    const UNAVAILABLE = `${LEGACY_NOTE}\n\n`;
+
+    it("a miss of the search names the root it searched, and with two roots both stand ahead of a hit and a miss", async () => {
+        const tree = checkoutTree();
+        const harness = kernelHarness();
+        const roots: string[] = [];
+        const deps: EidnaraSearchToolDeps = {
+            ...harness.deps,
+            kernelClient: (scope) => {
+                roots.push(scope.projectRoot);
+                return harness.kernelClient(scope);
+            },
+        };
+        seed(harness.kernel, OBJECT_A, "The staging import runs nightly.");
+        const search = async (directory: string, query: string) =>
+            (await executeEidnaraSearch(deps, { query }, { sessionID: "ses-search", directory }))
+                .text;
+        const two = [
+            `Memory search and the memory tool go by the memories of ${tree.first}; this session's block, capture and list go by ${tree.below}.`,
+            `An id that the agent's memory search or memory tool gives cannot be marked by /eidnara-memory-mark in this session. Start OpenCode at ${tree.first} to list and change its memories.`,
+            "",
+            "",
+        ].join("\n");
+        const miss = `${UNAVAILABLE}No results found for "unrelated" in the memories of ${tree.first}.`;
+        const hit = `${UNAVAILABLE}Found 1 result for "staging import":`;
+        try {
+            expect(await search(tree.first, "unrelated")).toBe(miss);
+            expect(await search(tree.first, "staging import")).toStartWith(hit);
+            expect(await search(tree.below, "unrelated")).toBe(`${two}${miss}`);
+            expect(await search(tree.below, "staging import")).toStartWith(`${two}${hit}`);
+            expect(roots).toEqual(Array(4).fill(tree.first));
+            // The directory is the one that the session is held to, and not that of the tool's call.
+            const pinned = { ...deps, resolveSessionDirectory: async () => tree.below };
+            const context = { sessionID: "ses-search", directory: tree.plain };
+            const held = await executeEidnaraSearch(pinned, { query: "unrelated" }, context);
+            expect(held.text).toBe(`${two}${miss}`);
+        } finally {
+            tree.remove();
+        }
+    });
+
+    it("a full answer below the root holds behind the two lines what the one at the root holds", async () => {
+        const tree = checkoutTree();
+        const summaries = [900, 500, 1].map((words, index) => ({
+            source: "history_segment_body",
+            title: `Part ${index}`,
+            snippet: "import ".repeat(words),
+        }));
+        const omitted: number[] = [];
+        try {
+            // Varying rule length tests that the two-line prefix preserves the root results even when the token budget forces omissions.
+            for (let words = 50; words < 70; words += 1) {
+                const { deps, kernel } = kernelHarness();
+                seedMany(kernel, 32, (n) => `Rule ${n} ${"staging import ".repeat(words)}`);
+                const searchAt = async (directory: string, found: object[]) => {
+                    const content = [{ type: "text", text: JSON.stringify(found) }];
+                    const execution = await executeEidnaraSearch(
+                        { ...deps, summaries: async () => ({ content }) },
+                        { query: "staging import", limit: 32 },
+                        { sessionID: "ses-search", directory },
+                    );
+                    if (execution.status !== "complete") throw new Error(execution.text);
+                    expect(execution.tokenCount).toBe(estimateTokens(execution.text));
+                    return execution;
+                };
+                for (const found of [[], summaries]) {
+                    const root = await searchAt(tree.first, found);
+                    const below = await searchAt(tree.below, found);
+                    const lead = below.text.length - root.text.length;
+                    expect(below.text.slice(lead)).toBe(root.text);
+                    expect(below.text.slice(0, lead)).toStartWith("Memory search and the memory");
+                    expect(below.delivered).toEqual(root.delivered);
+                    expect(below.omittedCount).toBe(root.omittedCount);
+                    omitted.push(root.omittedCount);
+                }
+            }
+            expect(Math.min(...omitted)).toBeGreaterThan(0);
+        } finally {
+            tree.remove();
+        }
+    });
+});
 
 describe("createEidnaraSearchTools", () => {
     it("routes a pinned session independently of the tool context directory", async () => {
@@ -157,7 +242,12 @@ describe("createEidnaraSearchTools", () => {
         );
         expect(result.text).not.toContain(omittedOnly);
         expect(result.text).not.toContain("older memories were not searched");
-        expect(harness.transport.methods()).toEqual(["kernel.read", "kernel.read", "kernel.read"]);
+        expect(harness.transport.methods()).toEqual([
+            "kernel.read",
+            "kernel.read",
+            "kernel.read",
+            "kernel.chain",
+        ]);
     });
 
     it("does not report omitted words when a long query repeats the same search term", async () => {
@@ -168,7 +258,7 @@ describe("createEidnaraSearchTools", () => {
         const text = await tools.eidnara_search.execute({ query }, toolContext());
         expect(text).toContain(`id=${OBJECT_A}`);
         expect(text).not.toContain("ask again with fewer words");
-        expect(harness.transport.methods()).toEqual(["kernel.read"]);
+        expect(harness.transport.methods()).toEqual(["kernel.read", "kernel.chain"]);
     });
 
     it("clamps an over-cap limit to the route's 32 results instead of rejecting", async () => {
@@ -343,6 +433,8 @@ describe("createEidnaraSearchTools", () => {
         };
         expect(read).toMatchObject({ surface: "explicit_search", gated: true });
         expect(read.object_ids).toEqual([OBJECT_A]);
+        // Rows asked for by id stand in the order of the ids, so no mark is asked for.
+        expect(harness.transport.methods()).not.toContain("kernel.chain");
     });
 
     it("resolves an object-id query whose filtered read is byte-truncated through chunked reads", async () => {
@@ -494,7 +586,9 @@ describe("createEidnaraSearchTools", () => {
         const harness = kernelHarness(new FakeKernel(), false);
         const tools = createEidnaraSearchTools(harness.deps);
         const result = await tools.eidnara_search.execute({ query: "anything" }, toolContext());
-        expect(result).toBe("Error: Memory is disabled by configuration (memory.enabled = false).");
+        expect(result).toBe(
+            "Error: Memory is disabled by configuration (memory.enabled = false). The plugin read this when it was loaded. After a change of the setting, memory is back in a new session in Pi, and in OpenCode once the server is started anew.",
+        );
         expect(harness.transport.calls).toHaveLength(0);
     });
 

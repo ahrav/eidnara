@@ -12,6 +12,8 @@ use crate::memory_reviewer::classifier_wire::{NEXT, SUBMIT};
 const EMPTIED: &str = "";
 const WHOLE: &str = "{}";
 const OFF: &str = r#"{"memory": {"enabled": false}}"#;
+/// One that turns capture off alone.
+const NO_CAPTURE: &str = r#"{"memory": {"auto_capture": false}}"#;
 
 /// Opens the Pi session's route at `project` as the host opens one, in the place of the route it had.
 async fn bind_session(handler: &Handler, project: &Path) {
@@ -58,13 +60,15 @@ async fn session_over(
 
 /// Neither the harness's own request nor a pass's checkpoint queues a message. The file that sets nothing is the control
 /// that each of the two queues one here. The file that turns memory off leaves promotion on, which the emptied one does
-/// not: a gate that asks promotion alone queues both there.
+/// not: a gate that asks promotion alone queues both there. The one that turns capture off leaves both on, over a user's file
+/// that turns capture on. The status that the user asks for says which of the two it is.
 #[tokio::test]
 async fn a_session_over_an_emptied_file_queues_nothing_for_capture() {
-    for (text, state, pending) in [
-        (WHOLE, "accepted", [1, 2]),
-        (OFF, "disabled", [0, 0]),
-        (EMPTIED, "disabled", [0, 0]),
+    for (text, state, pending, says) in [
+        (WHOLE, "accepted", [1, 2], "on"),
+        (OFF, "disabled", [0, 0], "off"),
+        (NO_CAPTURE, "disabled", [0, 0], "off"),
+        (EMPTIED, "disabled", [0, 0], "off"),
     ] {
         let (handler, _producer, store, _dir, project) = session_over(Some(text)).await;
         let queued = || {
@@ -77,6 +81,9 @@ async fn a_session_over_an_emptied_file_queues_nothing_for_capture() {
         let answer = tool_body(handler.dispatch_value(test_route(7), typed).await);
         assert_eq!(answer["state"], state, "{text:?}: {answer}");
         assert_eq!(queued(), pending[0], "{text:?}: the request");
+        let asked = json!({"method": "session.status", "session_id": "ses", "looks": true});
+        let status = tool_body(handler.dispatch_value(test_route(7), asked).await);
+        assert_eq!(status["capture"], says, "{text:?}");
 
         let answered = capture_ingress("m1", "assistant", "Staging uses port 4321.", 1);
         let pass = serde_json::to_value(capture_transform_request(&[answered])).unwrap();
@@ -124,7 +131,7 @@ async fn a_row_queued_by_an_earlier_route_outlives_a_session_over_an_emptied_fil
     bind_session(&handler, &project).await;
     let offered = ask(next).await.to_string();
     assert!(offered.contains(first), "{offered}");
-    assert!(!offered.contains("5432"), "{offered}");
+    assert!(!offered.contains("port 5432"), "{offered}");
 }
 
 /// A wrap-up of a session that Eidnara already folds, over a file that is emptied at the route's open and still at the

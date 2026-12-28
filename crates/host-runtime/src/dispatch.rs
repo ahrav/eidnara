@@ -1416,7 +1416,7 @@ pub async fn open_route<H: HostHandler>(
         {
             Ok(outcome) => {
                 let differences = if outcome == crate::handler::BindOutcome::Accept {
-                    crate::panic_boundary::redact_sync(|| handler.credential_differences(&shown))
+                    crate::panic_boundary::redact_sync(|| handler.route_differences(&shown))
                 } else {
                     None
                 };
@@ -1431,7 +1431,7 @@ pub async fn open_route<H: HostHandler>(
             }
         }
     });
-    let (outcome, credential_differences) = match shared.lifecycle_join("bind", bind_task).await {
+    let (outcome, differences) = match shared.lifecycle_join("bind", bind_task).await {
         Ok(Some(answer)) => answer,
         Ok(None) | Err(crate::runtime::LifecycleFailure { running: None }) => {
             close_unpublished_bind(&shared, handle).await;
@@ -1454,7 +1454,7 @@ pub async fn open_route<H: HostHandler>(
                 let body = crate::control::route_open_response_json(
                     handle.channel,
                     handle.epoch,
-                    credential_differences,
+                    differences,
                     harness_unavailable,
                 );
                 if emit_frame(
@@ -1756,10 +1756,11 @@ pub(crate) const MAX_DEFERRED_WORK: usize = 64;
 
 /// Stderr logging is best-effort: one long-lived writer thread drains a bounded queue, and a
 /// line that finds the queue full behind a stalled stderr is dropped. A line whose writer thread does
-/// not start is dropped too, and the next line starts one. The caller never waits for stderr.
+/// not start is dropped too, and the next line starts one. The caller never waits for stderr. What is written is a
+/// [`crate::dated_line`] of this call, whose text is cut past 64 KiB.
 pub fn stderr_line(line: String) {
     if let Ok(queue) = report_queue() {
-        let _ = queue.try_send(crate::cut_report(line));
+        let _ = queue.try_send(crate::dated_line(&crate::cut_report(line)));
     }
 }
 

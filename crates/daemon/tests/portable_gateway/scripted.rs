@@ -1,7 +1,7 @@
 //! Find and Read against a scripted double of the gateway's seam to the daemon, with a clock of the test's own: the
 //! gaps a fault or a slow call makes, `unavailable`, `denied` with no daemon call, and what the answer holds.
 //!
-//! The double implements the seam's three methods, a route's open, a read and a chain lookup, and nothing else;
+//! The double implements the seam's methods that a binding of version 1 calls, a route's open, a read and a chain lookup;
 //! Find and Read are generic over the seam, so they cannot reach the daemon by another method. Each call must be
 //! the next one the test scripted, but for the whole page behind a ranked one that failed, which [`Script::failed`]
 //! answers; so a serving
@@ -21,12 +21,12 @@ use portable_contract::{
     Request,
 };
 use portable_gateway::{
-    Arrival, CallFailed, Daemon, Gateway, GatewayConfig, Matching, Received, Rows, Served,
-    Unreachable, serve, serve_arrivals,
+    ANOTHER_BUILD, Arrival, CallFailed, Daemon, Gateway, GatewayConfig, Matching, Received, Rows,
+    Served, ToolLaunch, Unreachable, serve, serve_arrivals, serve_tools,
 };
 use serde_json::{Value, json};
 
-use super::{after_last, bind_request, handle_of};
+use super::{after_last, bind_request, handle_of, served};
 
 #[path = "host_records_scripted.rs"]
 mod host_records_scripted;
@@ -106,12 +106,13 @@ enum When {
 /// One scripted answer: the call it answers, the time it takes, and its body, or `None` for a call the daemon
 /// answers with an error while the connection stands. A call that takes its whole limit or more gets no answer
 /// when its limit ends, as the internal client's does, and a call of a step that `lost` holds gets none because its
-/// connection ended, after the step's time or at the limit. `asks` holds the ids the call must name.
+/// route or its connection ended, as `lost` says, after the step's time or at the limit. `asks` holds the ids the call
+/// must name.
 struct Step {
     kind: Kind,
     took: Duration,
     body: Option<Value>,
-    lost: bool,
+    lost: Option<CallFailed>,
     asks: Option<Vec<String>>,
     when: When,
 }
@@ -130,9 +131,17 @@ fn lost(kind: Kind) -> Step {
         kind,
         took: Duration::ZERO,
         body: None,
-        lost: true,
+        lost: Some(CallFailed::Unanswered),
         asks: None,
         when: When::InTime,
+    }
+}
+
+/// A call of `kind` on a route that ends while nothing tells of its connection's end.
+fn route_ended(kind: Kind) -> Step {
+    Step {
+        lost: Some(CallFailed::RouteEnded),
+        ..lost(kind)
     }
 }
 
@@ -141,7 +150,7 @@ fn read(took_ms: u64, body: Option<Value>) -> Step {
         kind: Kind::Read,
         took: Duration::from_millis(took_ms),
         body,
-        lost: false,
+        lost: None,
         asks: None,
         when: When::InTime,
     }
@@ -175,7 +184,7 @@ fn heads(took_ms: u64, ids: &[&str]) -> Step {
         kind: Kind::Heads,
         took: Duration::from_millis(took_ms),
         body: page(rows, false),
-        lost: false,
+        lost: None,
         asks: Some(head_ids(&asks)),
         when: When::InTime,
     }
@@ -223,7 +232,7 @@ fn chain(took_ms: u64, body: Option<Value>) -> Step {
         kind: Kind::Chain,
         took: Duration::from_millis(took_ms),
         body,
-        lost: false,
+        lost: None,
         asks: None,
         when: When::InTime,
     }
@@ -252,7 +261,7 @@ struct Script {
 }
 
 #[derive(Clone)]
-struct Scripted {
+pub(super) struct Scripted {
     script: Arc<Mutex<Script>>,
     clock: Clock,
     reserve_on_open: Arc<Mutex<Option<std::path::PathBuf>>>,
@@ -304,8 +313,8 @@ impl Scripted {
             When::InTime => {}
         }
         self.clock.pass(step.took.min(limit));
-        if step.lost {
-            return Err(CallFailed::Unanswered);
+        if let Some(lost) = step.lost {
+            return Err(lost);
         }
         if step.took >= limit {
             return Err(CallFailed::Answered);
@@ -386,14 +395,14 @@ impl Daemon for Scripted {
 
 /// A gateway on a scripted daemon, the double's handle and the clock both share, and the scratch directory the
 /// configuration's paths lie in.
-struct Fixture {
-    gateway: Gateway<Scripted>,
+pub(super) struct Fixture {
+    pub(super) gateway: Gateway<Scripted>,
     double: Scripted,
     _scratch: tempfile::TempDir,
 }
 
 impl Fixture {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         let scratch = tempfile::tempdir().unwrap();
         let config = GatewayConfig::new(scratch.path().join("connection.json"))
             .with_home(None)
@@ -418,7 +427,7 @@ impl Fixture {
     }
 
     /// Binds with `request` and answers the handle.
-    async fn bind(&mut self, request: &BindRequest) -> String {
+    pub(super) async fn bind(&mut self, request: &BindRequest) -> String {
         handle_of(&self.gateway.bind(request).await)
     }
 
@@ -476,7 +485,7 @@ impl Fixture {
     }
 }
 
-fn find_request(handle: &str, query: &str, limit: u32, deadline_ms: u32) -> FindRequest {
+pub(super) fn find_request(handle: &str, query: &str, limit: u32, deadline_ms: u32) -> FindRequest {
     FindRequest {
         request_id: "f-1".to_owned(),
         handle: handle.to_owned(),
@@ -489,7 +498,7 @@ fn find_request(handle: &str, query: &str, limit: u32, deadline_ms: u32) -> Find
 }
 
 /// A memory row as `kernel.read` serves it on the explicit-search surface.
-fn memory(seq: i64, id: &str, summary: &str) -> Value {
+pub(super) fn memory(seq: i64, id: &str, summary: &str) -> Value {
     row(seq, id, "memory", Some(("DECISION", summary)), 1)
 }
 
@@ -579,7 +588,7 @@ fn chains(ids: &[&str]) -> Option<Value> {
     Some(json!({"chains": chains, "state": {"kind": "available"}}))
 }
 
-fn resolved_entry(
+pub(super) fn resolved_entry(
     first_id: &str,
     head_id: &str,
     head_first_id: &str,
@@ -1106,6 +1115,8 @@ async fn a_ranked_page_whose_call_fails_is_asked_again_whole_once() {
     let past_top: fn(&mut Vec<Value>) =
         |rows| rows.extend([58, 57, 56].map(|seq| memory(seq, &format!("m-{seq}"), "alpha")));
     let both = counting(counted("ranked", 2), "ranked_at_most", 2);
+    let mut at_zero = page(vec![], false);
+    at_zero.as_mut().unwrap()["known_as_of"] = json!(0);
     let refused = [
         Some(state),
         counted("ranked", 1),
@@ -1124,6 +1135,8 @@ async fn a_ranked_page_whose_call_fails_is_asked_again_whole_once() {
             2,
         ),
         counting(page(rows(), true), "ranked", 2),
+        // A page at 0 of no row that counted one is no page of a store with no commit.
+        counting(at_zero, "ranked", 1),
     ];
     for page in refused {
         cases.push((vec![read(0, page.clone())], &[], unavailable()));
@@ -2280,6 +2293,21 @@ async fn an_unresolved_lookup_is_partial_with_read_interrupted() {
     assert_eq!(found, answer(results, partial("read_interrupted")));
     fixture.calls();
 
+    // Equal ranks take the order of the object ids, which the keys here run against: `max-key` stands first.
+    for (limit, kept) in [(2, &["max-key", "short-key"][..]), (1, &["max-key"])] {
+        let rows = ["max-key", "short-key"].map(|id| memory(9, id, "alpha"));
+        let page = page(rows.to_vec(), false);
+        fixture.script(vec![read(0, page), lookup(0, kept), heads(0, kept)]);
+        let found = fixture
+            .find(&find_request(&handle, "alpha", limit, 1000))
+            .await;
+        assert_eq!(
+            found,
+            answer(kept.iter().map(|id| result(id)).collect(), complete())
+        );
+        fixture.calls();
+    }
+
     // A first lookup that gives no entries, fewer or more entries than ids, or a state that is not available
     // leaves out every row, also where the entries it holds are right for the rows they stand beside.
     let pair = || vec![memory(3, "m-3", "alpha"), memory(1, "m-1", "alpha")];
@@ -2530,8 +2558,8 @@ async fn a_page_whose_matching_outlasts_the_budget_stops_with_deadline() {
         fixture.calls(),
         [Call::Read(None, asks("alpha", 512), limit_ms(2))]
     );
-    // The check behind the keys is the reading after that one, the sixth. At 5 ms the row is matched in time, matches
-    // no term, and the check behind the keys finds the budget spent: `partial` with `deadline`; at 6 ms the answer is
+    // The check behind the scan is the reading after that one, the sixth. At 5 ms the row is matched in time, matches
+    // no term, and the check behind the scan finds the budget spent: `partial` with `deadline`; at 6 ms the answer is
     // `complete` with no result.
     for (deadline_ms, report) in [(5, partial("deadline")), (6, complete())] {
         fixture.script(vec![read(0, page(vec![memory(1, "m-1", "gamma")], false))]);
@@ -2543,21 +2571,21 @@ async fn a_page_whose_matching_outlasts_the_budget_stops_with_deadline() {
     }
     // A matching row whose id is longer than a key is dropped ahead of the lookup, and the gap for it comes from
     // the budget, read behind the row's match: `deadline` where it is spent, else `read_interrupted`. The gap is
-    // the sixth reading and the check behind the keys the seventh, so at 7 ms time is left at both.
-    // With a 6 ms budget, the gap check has 1 ms remaining; the check after `keys` has 0 ms remaining.
+    // the eighth reading and the check behind the keys the ninth, so at 9 ms time is left at both.
+    // With an 8 ms budget, the gap check has 1 ms remaining; the check after `keys` has 0 ms remaining.
     // Where a named row stands below the unnamed one, each row's check is one more reading ahead of the gap's, the
-    // seventh: at 6 ms the budget is spent there and the gap is `deadline`, as for the row alone; at 7 ms 1 ms is
+    // ninth: at 8 ms the budget is spent there and the gap is `deadline`, as for the row alone; at 9 ms 1 ms is
     // left there, and the named row's lookup, which the spent budget then keeps unsent, does not replace that first
     // cause.
     let unnamed = "u".repeat(513);
     let alone = vec![memory(1, &unnamed, "alpha")];
     let above_a_named_row = vec![memory(2, &unnamed, "alpha"), memory(1, "m-1", "alpha")];
     for (rows, deadline_ms, gap) in [
-        (&alone, 5, "deadline"),
-        (&alone, 6, "read_interrupted"),
-        (&alone, 7, "read_interrupted"),
-        (&above_a_named_row, 6, "deadline"),
-        (&above_a_named_row, 7, "read_interrupted"),
+        (&alone, 7, "deadline"),
+        (&alone, 8, "read_interrupted"),
+        (&alone, 9, "read_interrupted"),
+        (&above_a_named_row, 8, "deadline"),
+        (&above_a_named_row, 9, "read_interrupted"),
     ] {
         fixture.script(vec![read(0, page(rows.clone(), false))]);
         let found = fixture
@@ -2887,7 +2915,8 @@ async fn a_daemon_lost_at_any_call_is_unavailable() {
     );
 }
 
-/// When a Find or Read call detects a closed daemon connection, including at budget expiry, `serve` answers that
+/// When a Find or Read call detects a closed daemon connection, including at budget expiry, or the end of the Bind's own
+/// route, `serve` answers that
 /// call `unavailable` before returning `Served::Lost`. The log's duration is the time the request's calls took on the gateway's
 /// clock, in microseconds: the clock stands still but for the scripted calls, so a call that outlasts its limit of
 /// one second, or that ends as it does, makes it 1,000,000.
@@ -2916,6 +2945,18 @@ async fn serve_ends_behind_the_answer_of_a_call_that_found_the_daemon_lost() {
             at_once_us,
         ),
         (&found, vec![late()], Served::Lost, limit_us),
+        (
+            &found,
+            vec![route_ended(Kind::Read)],
+            Served::Lost,
+            at_once_us,
+        ),
+        (
+            &read_line,
+            vec![route_ended(Kind::Chain)],
+            Served::Lost,
+            at_once_us,
+        ),
         (&found, vec![first(), late()], Served::Lost, limit_us),
         (
             &found,
@@ -3133,17 +3174,17 @@ async fn serve_judges_expiry_at_the_wall_time_each_line_was_read() {
     assert_eq!(fixture.calls().len(), 4);
 }
 
-/// A host that offers versions 1 and 2, with an alias and `reach`, is bound to version 1. Its `reach` is refused with
-/// the line's request id and no call, and the binding serves on: a Find of the alias and `memory` reports the alias
-/// `denied`, as before any `reach`, and searches `memory` alone. A gateway that bound version 2, took the line or
+/// A binding of version 1 whose Bind lists an alias and `reach` maps nothing: its `reach` is `denied` under the line's
+/// request id with no call, and the binding serves on: a Find of the alias and `memory` reports the alias
+/// `denied`, as before any `reach`, and searches `memory` alone. A gateway that took the line or
 /// ended at it fails here.
 #[tokio::test]
-async fn a_bound_gateway_refuses_a_reach_and_serves_on() {
+async fn a_version_1_binding_denies_a_reach_and_serves_on() {
     let mut fixture = Fixture::new();
     let bind = BindRequest {
         sources: vec!["memory".to_owned(), "team".to_owned()],
         operations: vec!["find".to_owned(), "read".to_owned(), "reach".to_owned()],
-        ..bind_request("b-1", &[1, 2], "ws-alpha", "p-1")
+        ..bind_request("b-1", &[1], "ws-alpha", "p-1")
     };
     let bound = serde_json::to_value(fixture.gateway.bind(&bind).await).unwrap();
     assert_eq!(bound["version"], json!(1));
@@ -3166,12 +3207,12 @@ async fn a_bound_gateway_refuses_a_reach_and_serves_on() {
     assert_eq!(
         json_lines(output),
         [
-            json!({"request_id": "h-1", "refusal": "malformed_request"}),
+            json!({"request_id": "h-1", "outcome": "denied"}),
             json!({"request_id": "f-1", "results": [],
                 "sources": [{"source": "team", "outcome": "denied"}, complete()]}),
         ]
     );
-    assert_eq!(json_lines(log)[0]["fault"], json!({"what": "not_served"}));
+    assert_eq!(json_lines(log)[0]["outcome"], "denied");
     assert_eq!(fixture.calls().len(), 1, "the Find's page alone");
 }
 
@@ -3640,7 +3681,12 @@ fn head(id: &str, revision: i64) -> Value {
     with_rationale(row, "the head's rationale")
 }
 
-fn read_request(handle: &str, key: &str, revision: u64, deadline_ms: u32) -> ReadRequest {
+pub(super) fn read_request(
+    handle: &str,
+    key: &str,
+    revision: u64,
+    deadline_ms: u32,
+) -> ReadRequest {
     ReadRequest {
         request_id: "r-1".to_owned(),
         handle: handle.to_owned(),
@@ -4178,6 +4224,9 @@ async fn a_read_that_cannot_answer_is_unavailable() {
     let unavailable = word("unavailable");
     let resolved = || chain(0, chain_to("h-1", "k", 1, true));
     let not_available = Some(json!({"state": {"kind": "unavailable", "reason": "store"}}));
+    let mut at_0 = head("h-1", 1);
+    at_0["object"]["created_commit_seq"] = json!(0);
+    let at_0 = edited(vec![at_0], |body| body["known_as_of"] = json!(0));
     let scripts = [
         vec![chain(0, chain_state("unresolved"))],
         vec![chain(0, chain_state("pending"))],
@@ -4187,6 +4236,13 @@ async fn a_read_that_cannot_answer_is_unavailable() {
         vec![chain(0, chains(&["a", "b"]))],
         vec![resolved(), heads_page(&[], true)],
         vec![resolved(), head_rows(vec![head("other", 1)])],
+        vec![
+            resolved(),
+            Step {
+                body: at_0,
+                ..head_rows(vec![])
+            },
+        ],
         vec![
             resolved(),
             head_rows(vec![head("h-1", 1), head("other", 1)]),
@@ -4743,7 +4799,8 @@ async fn answers_that_break_the_scans_rules_are_no_answers() {
 }
 
 /// PC4: every code the internal client retires or closes a connection with, and every code a call on an ended
-/// route or connection gets, reads as a connection that ended, for which a Find answers `unavailable`; a call's own
+/// connection gets, reads as a connection that ended, and the codes of a call whose route alone ended as a route that
+/// did; a Find on the Bind's own route answers `unavailable` for each. A call's own
 /// failure, and each refusal of one call by the client, `writer_queue_full` among them, reads as a standing
 /// connection. The retirement codes are read from the client's source, so one that the gateway's list lacks fails
 /// here.
@@ -4757,28 +4814,33 @@ fn every_code_the_client_ends_a_connection_with_reads_as_ended() {
         codes.extend(literals.map(|rest| rest.split('"').next().unwrap()));
     }
     assert!(codes.contains(&"eof") && codes.contains(&"owner_close"));
-    // The three codes the client refuses one call with are its source's words too.
+    // The three codes the client refuses one call with are its source's words too, and the two it gives a call on a route
+    // that ended.
     for code in [
+        "route_not_live",
+        "route_gone",
         "writer_queue_full",
         "pending_capacity",
         "queued_byte_capacity",
     ] {
         assert!(production.contains(&format!("\"{code}\"")), "{code}");
     }
-    // The codes a call gets on a route or a connection that ended before it was made, the client's and the host's,
-    // and a daemon handler's for a call it ends on its route's cancellation.
-    codes.extend([
-        "connection_retired",
-        "generation_retired",
-        "client_closed",
+    // The codes a call gets on a connection that ended before it was made.
+    codes.extend(["connection_retired", "generation_retired", "client_closed"]);
+    for code in codes {
+        assert_eq!(CallFailed::of_code(code), CallFailed::Unanswered, "{code}");
+    }
+    // The codes a call gets on a route that ended, the client's and the host's, and a daemon handler's for a call it
+    // ends on its route's cancellation.
+    let route_ended = [
         "route_not_live",
         "route_gone",
         "host.unknown_channel",
         "host.cancelled",
         "host.request_cancelled",
-    ]);
-    for code in codes {
-        assert_eq!(CallFailed::of_code(code), CallFailed::Unanswered, "{code}");
+    ];
+    for code in route_ended {
+        assert_eq!(CallFailed::of_code(code), CallFailed::RouteEnded, "{code}");
     }
     let standing = [
         "deadline_expired",
@@ -4792,4 +4854,272 @@ fn every_code_the_client_ends_a_connection_with_reads_as_ended() {
     for code in standing {
         assert_eq!(CallFailed::of_code(code), CallFailed::Answered, "{code}");
     }
+}
+
+/// A tool call that arrived at `at`.
+fn tool_call(id: u64, tool: &str, arguments: Value, at: Instant) -> std::io::Result<Arrival> {
+    let params = json!({"name": tool, "arguments": arguments});
+    let call = json!({"jsonrpc": "2.0", "id": id, "method": "tools/call", "params": params});
+    let line = Some(call.to_string().into_bytes());
+    Ok(Arrival { line, at })
+}
+
+fn find_call(id: u64, at: Instant) -> std::io::Result<Arrival> {
+    let arguments = json!({"query": "alpha", "sources": ["memory"], "limit": 2});
+    tool_call(id, "memory_find", arguments, at)
+}
+
+/// Serves `arrivals` on `fixture` in the tool mode, each call under a deadline of one second: how the serving ended,
+/// the replies, and the log.
+async fn tool_replies(
+    fixture: &mut Fixture,
+    arrivals: impl IntoIterator<Item = std::io::Result<Arrival>>,
+) -> (Option<Served>, Vec<Value>, Vec<Value>) {
+    let bind = Request::Bind(bind_request("b-1", &[1], "ws-alpha", "p-1"));
+    let bind = serde_json::to_value(bind).unwrap()["bind"].to_string();
+    let launch = ToolLaunch::new(bind, 1000).unwrap();
+    let (mut output, mut log) = (Vec::new(), Vec::new());
+    let served = serve_tools(
+        &mut fixture.gateway,
+        &launch,
+        arrivals,
+        &mut output,
+        &mut log,
+    )
+    .await;
+    (served.unwrap(), json_lines(output), json_lines(log))
+}
+
+/// [`tool_replies`], with each reply as its id and its contract answer.
+async fn tool_session(
+    fixture: &mut Fixture,
+    arrivals: impl IntoIterator<Item = std::io::Result<Arrival>>,
+) -> (Option<Served>, Vec<(Value, Value)>, Vec<Value>) {
+    let (served, replies, log) = tool_replies(fixture, arrivals).await;
+    let answers = replies.into_iter().map(|mut reply| {
+        let answer = reply["result"]["structuredContent"].take();
+        (reply["id"].take(), answer)
+    });
+    (served, answers.collect(), log)
+}
+
+/// The launch's line of the log: the Bind's `answered` line, and what the answer says of the build.
+fn launched() -> Value {
+    json!({"event": "answered", "request_id": "b-1", "outcome": "bound", "duration_us": 0, "wait_us": 0,
+        "version": 1, "capabilities": served()})
+}
+
+fn called(call: u64, outcome: &str, duration_us: u64, wait_us: u64) -> Value {
+    json!({"event": "answered", "request_id": format!("call-{call}"), "outcome": outcome,
+        "duration_us": duration_us, "wait_us": wait_us})
+}
+
+/// A tool call is shed as a plain line is: one that waited exactly its deadline and the client's grace of 250 ms is
+/// worked on its whole deadline, and one that waited a nanosecond longer answers `unavailable` with no call of the
+/// daemon. A refused call of either tool makes none, whether the contract's decoder refuses it or the mode itself. The
+/// log is held whole. A mode that probed the daemon ahead of its checks, or that worked a shed call and dropped what it
+/// found, makes a call that no step orders.
+#[tokio::test]
+async fn a_tool_call_reaches_the_daemon_only_within_its_wait_and_its_bounds() {
+    let mut fixture = Fixture::new();
+    fixture.script(vec![read(0, page(vec![], false))]);
+    let now = fixture.double.clock.now();
+    let waited = now - Duration::from_millis(1250);
+    let find = json!({"query": "alpha", "sources": ["memory"], "limit": 2});
+    let read = json!({"source": "memory", "key": "m-1", "revision": 1});
+    let call = |id: u64, tool: &str, member: &str, value: Value| {
+        let mut arguments = if tool == "memory_find" { &find } else { &read }.clone();
+        arguments[member] = value;
+        tool_call(id, tool, arguments, now)
+    };
+    let arrivals = [
+        find_call(1, waited),
+        find_call(2, waited - Duration::from_nanos(1)),
+        call(3, "memory_find", "project", json!("p")),
+        call(4, "memory_find", "limit", json!(33)),
+        call(5, "memory_find", "candidates", json!([])),
+        call(6, "memory_read", "project", json!("p")),
+        call(7, "memory_read", "revision", json!(-1)),
+    ];
+    let (served, answers, log) = tool_session(&mut fixture, arrivals).await;
+    assert_eq!(served, Some(Served::Ended));
+    let calls = fixture.calls();
+    assert_eq!(calls[0], Call::Open);
+    assert_eq!(limits(&calls[1..]), [limit_ms(1000)]);
+    let found = |call: u64, report: Value| {
+        let id = format!("call-{call}");
+        (
+            json!(call),
+            json!({"request_id": id, "results": [], "sources": [report]}),
+        )
+    };
+    let refused = |call: u64| {
+        let id = format!("call-{call}");
+        (
+            json!(call),
+            json!({"request_id": id, "refusal": "malformed_request"}),
+        )
+    };
+    assert_eq!(
+        answers[..2],
+        [found(1, complete()), found(2, outcome("unavailable"))]
+    );
+    assert_eq!(answers[2..], [3, 4, 5, 6, 7].map(refused));
+    let faulted = |call: u64, fault: Value| {
+        let mut note = called(call, "malformed_request", 0, 0);
+        note["fault"] = fault;
+        note
+    };
+    assert_eq!(
+        log,
+        [
+            launched(),
+            called(1, "complete", 0, 1_250_000),
+            called(2, "unavailable", 0, 1_250_000),
+            faulted(3, json!({"what": "unknown_member"})),
+            faulted(4, json!({"what": "out_of_range", "member": "limit"})),
+            faulted(5, json!({"what": "not_served", "member": "candidates"})),
+            faulted(6, json!({"what": "unknown_member"})),
+            faulted(7, json!({"what": "out_of_range", "member": "revision"})),
+            json!({"event": "input_ended"}),
+        ]
+    );
+}
+
+/// Tool calls are worked one at a time: of two Finds that arrive together the first takes 300 ms, and the second,
+/// which waited just that long, then has its whole deadline. A mode that worked the two together would give the second
+/// a wait of 0.
+#[tokio::test]
+async fn two_tool_calls_that_arrive_together_are_worked_one_behind_the_other() {
+    let mut fixture = Fixture::new();
+    fixture.script(vec![
+        read(300, page(vec![], false)),
+        read(0, page(vec![], false)),
+    ]);
+    let now = fixture.double.clock.now();
+    let arrivals = [find_call(7, now), find_call(3, now)];
+    let (served, answers, log) = tool_session(&mut fixture, arrivals).await;
+    assert_eq!(served, Some(Served::Ended));
+    assert_eq!(
+        limits(&fixture.calls()[1..]),
+        [limit_ms(1000), limit_ms(1000)]
+    );
+    assert_eq!((&answers[0].0, &answers[1].0), (&json!(7), &json!(3)));
+    assert_eq!(
+        log,
+        [
+            launched(),
+            called(1, "complete", 300_000, 0),
+            called(2, "complete", 0, 300_000),
+            json!({"event": "input_ended"}),
+        ]
+    );
+}
+
+/// A daemon lost while a tool call is worked, behind a page that held a result: the call gets one reply under its own
+/// id, `unavailable` with no result, the serving ends as lost, and the call behind it is not taken.
+#[tokio::test]
+async fn a_daemon_lost_while_a_tool_call_is_worked_is_answered_once() {
+    let mut fixture = Fixture::new();
+    let held = row(9, "m-1", "memory", Some(("DECISION", "alpha")), 1);
+    fixture.script(vec![read(0, page(vec![held], false)), lost(Kind::Chain)]);
+    let now = fixture.double.clock.now();
+    let mut arrivals = [find_call(7, now), find_call(8, now)].into_iter();
+    let (served, answers, log) = tool_session(&mut fixture, arrivals.by_ref()).await;
+    assert_eq!(served, Some(Served::Lost));
+    assert_eq!(fixture.calls().len(), 3);
+    let unavailable =
+        json!({"request_id": "call-1", "results": [], "sources": [outcome("unavailable")]});
+    assert_eq!(answers, [(json!(7), unavailable)]);
+    assert_eq!(
+        log,
+        [
+            launched(),
+            called(1, "unavailable", 0, 0),
+            json!({"event": "daemon_lost"}),
+        ]
+    );
+    assert_eq!(arrivals.count(), 1, "a lost server took a call");
+}
+
+/// A Read's content whose two texts each stand at the contract's bound is whole in both copies of a tool result:
+/// `structuredContent` and the JSON of the first text block are each the answer, with the texts as the daemon's row
+/// holds them. The summary is of characters that JSON escapes, of more than one byte and outside the basic plane, and
+/// the rationale of the character JSON writes longest, so the answer's line passes three million characters. A result
+/// whose text block is cut short of that, or holds another character for one outside ASCII, differs.
+#[tokio::test]
+async fn a_tool_result_holds_content_at_the_text_bound_whole_in_both_copies() {
+    // The first unit is of 16 bytes, so a text of whole units stands exactly at the bound.
+    let units = ["é\"\\\n\u{1}\u{2028}𝄞 <>", "\u{1}"];
+    let [summary, rationale] = units.map(|unit| {
+        let text = unit.repeat(MAX_TEXT_FIELD_BYTES / unit.len());
+        assert_eq!(text.len(), MAX_TEXT_FIELD_BYTES);
+        text
+    });
+    let mut held = with_rationale(head("h-1", 3), &rationale);
+    held["decision"]["payload"]["summary"] = json!(summary);
+    let mut fixture = Fixture::new();
+    fixture.script(vec![
+        chain(0, chain_to("h-1", "current", 3, true)),
+        head_rows(vec![held]),
+    ]);
+    let arguments = json!({"source": "memory", "key": "current", "revision": 3});
+    let read = tool_call(1, "memory_read", arguments, fixture.double.clock.now());
+    let (served, replies, _) = tool_replies(&mut fixture, [read]).await;
+    assert_eq!(served, Some(Served::Ended));
+    let answer = json!({
+        "request_id": "call-1",
+        "outcome": "content",
+        "revision": 3,
+        "content": {"category": "PATTERN", "summary": summary, "rationale": rationale},
+        "provenance": {"source_kind": "assistant", "lineage": "eidnara_memory", "label": "inferred", "scope": "workspace"},
+    });
+    assert_eq!(replies.len(), 1);
+    let result = &replies[0]["result"];
+    // A copy that differs is not printed: each holds more than a megabyte.
+    assert!(
+        result["structuredContent"] == answer,
+        "the structured copy differs"
+    );
+    let block = result["content"][0]["text"].as_str().expect("a text");
+    let block: Value = serde_json::from_str(block).expect("the first block is JSON");
+    assert!(block == answer, "the first block differs");
+}
+
+/// The tool mode's log names the daemon's other build as a plain gateway's does: once, behind the first call whose
+/// request for a page the daemon does not take. A mode that left the event to `serve` would never name it.
+#[tokio::test]
+async fn a_tool_call_the_daemon_does_not_take_names_another_build_once() {
+    let mut fixture = Fixture::new();
+    let refused = || Step {
+        when: When::Refused,
+        ..heads_failed()
+    };
+    fixture.script(vec![
+        lookup(0, &["m-1"]),
+        refused(),
+        lookup(0, &["m-1"]),
+        refused(),
+    ]);
+    let now = fixture.double.clock.now();
+    let call = |id: u64| {
+        let arguments = json!({"source": "memory", "key": "m-1", "revision": 1});
+        tool_call(id, "memory_read", arguments, now)
+    };
+    let (served, answers, log) = tool_session(&mut fixture, [call(1), call(2)]).await;
+    assert_eq!(served, Some(Served::Ended));
+    for (_, answer) in &answers {
+        assert_eq!(answer["outcome"], "unavailable", "{answer}");
+    }
+    assert_eq!(
+        log,
+        [
+            launched(),
+            called(1, "unavailable", 0, 0),
+            json!({"event": "another_build", "message": ANOTHER_BUILD}),
+            called(2, "unavailable", 0, 0),
+            json!({"event": "input_ended"}),
+        ]
+    );
+    fixture.calls();
 }

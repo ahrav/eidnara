@@ -3,8 +3,10 @@ import { describe, expect, it } from "bun:test";
 import {
     constrainProjectThresholdOverrides,
     keepMemorySwitchOptOuts,
+    memoryOffSources,
     stripUnsafeProjectConfigFields,
 } from "./project-security";
+import { EidnaraConfigSchema } from "./schema/eidnara";
 
 describe("stripUnsafeProjectConfigFields", () => {
     // Each row plants one user-tier-only field in a project config and proves
@@ -411,7 +413,9 @@ describe("stripUnsafeProjectConfigFields", () => {
 
             expect(raw).toEqual({ context_researcher: { model: "x" } });
             expect(warnings).toEqual([
-                expect.stringContaining("Ignoring enabled from project config"),
+                expect.stringMatching(
+                    /^Ignoring enabled from project config .*The daemon turns this project's memory off where the value is not true\.$/,
+                ),
                 expect.stringContaining("history_summarizer_timeout_ms"),
             ]);
         }
@@ -1131,31 +1135,66 @@ describe("constrainProjectThresholdOverrides", () => {
     });
 });
 
+describe("memoryOffSources", () => {
+    it.each([
+        ["the user's file alone", false, true, ["user"]],
+        ["the project's file alone", true, false, ["project"]],
+        ["both", false, false, ["user", "project"]],
+        ["neither", true, undefined, undefined],
+        ["a string in place of the literal", "false", "false", undefined],
+    ] as const)("names the tiers that hold a literal false: %s", (_name, user, project, tiers) => {
+        const path = { user: "/home/u/eidnara.jsonc", project: "/repo/.eidnara/eidnara.jsonc" };
+        expect(
+            memoryOffSources([
+                { tier: "user", raw: { memory: { enabled: user } }, path: path.user },
+                { tier: "project", raw: { memory: { enabled: project } }, path: path.project },
+            ]),
+        ).toEqual(tiers?.map((tier) => ({ tier, shownPath: path[tier] })));
+    });
+
+    it("gives a path in the form that a text shows", () => {
+        const raw = { memory: { enabled: false } };
+        const path = "/repo\nMemory is on./.eidnara/eidnara.jsonc";
+        expect(memoryOffSources([{ tier: "project", raw, path }])).toEqual([
+            { tier: "project", shownPath: "/repo\\nMemory is on./.eidnara/eidnara.jsonc" },
+        ]);
+    });
+});
+
 describe("keepMemorySwitchOptOuts", () => {
-    const config = (enabled: boolean, auto_promote: boolean) => ({
-        memory: { enabled, auto_promote },
+    const config = (enabled: boolean, auto_promote: boolean, auto_capture: boolean) => ({
+        enabled: true,
+        memory: { ...EidnaraConfigSchema.parse({}).memory, enabled, auto_promote, auto_capture },
     });
 
     it("names every tier that holds the restored false and only ever writes false", () => {
-        const both = config(true, true);
+        const both = config(true, true, true);
         expect(
             keepMemorySwitchOptOuts(both, [
                 { tier: "user", raw: { memory: { enabled: false } } },
-                { tier: "project", raw: { memory: { enabled: false, auto_promote: false } } },
+                {
+                    tier: "project",
+                    raw: { memory: { enabled: false, auto_promote: false, auto_capture: false } },
+                },
             ]),
         ).toEqual([
             "Config recovery kept memory.enabled false because the user and project configs set it to false.",
             "Config recovery kept memory.auto_promote false because the project config sets it to false.",
+            "Config recovery kept memory.auto_capture false because the project config sets it to false.",
         ]);
-        expect(both).toEqual(config(false, false));
+        expect(both).toEqual(config(false, false, false));
 
-        const untouched = config(true, false);
+        const untouched = config(true, false, true);
         expect(
             keepMemorySwitchOptOuts(untouched, [
-                { tier: "user", raw: { memory: { enabled: "false", auto_promote: true } } },
-                { tier: "project", raw: { memory: false } },
+                {
+                    tier: "user",
+                    raw: { enabled: "false", memory: { enabled: "false", auto_promote: true } },
+                },
+                { tier: "project", raw: { enabled: false, memory: false } },
+                { tier: "project", raw: { memory: { auto_capture: true } } },
             ]),
         ).toEqual([]);
-        expect(untouched).toEqual(config(true, false));
+        expect(untouched).toEqual(config(true, false, true));
     });
 });

@@ -1,4 +1,4 @@
-import { bedrockDifference, type ShownEndpoint } from "./bedrock";
+import { bedrockBeyond, type ShownEndpoint } from "./bedrock";
 import {
     EXTRA_CA_VARIABLE,
     isProxyBypass,
@@ -125,10 +125,12 @@ export function networkNotice(
     daemon: DaemonWay,
     session: Readonly<Record<string, string | undefined>>,
     harness: "opencode" | "pi" | null,
+    /** The environment as it is now, by which Pi calls Bedrock. */
+    live: Readonly<Record<string, string | undefined>> = session,
 ): string | undefined {
     const report = daemon.network;
     const address =
-        harness === "pi" ? bedrockDifference(daemon.bedrock_endpoint, session) : undefined;
+        harness === "pi" ? bedrockBeyond(daemon.bedrock_endpoint, [session, live]) : undefined;
     const held = new Set(report?.taken ?? []);
     const daemonProxy = PROXY_NAMES.some((name) => held.has(name));
     const terminalProxy = PROXY_NAMES.some((name) => session[name]);

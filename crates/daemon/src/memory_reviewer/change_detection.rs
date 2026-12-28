@@ -39,6 +39,7 @@ use super::model_request::{ResponseAccounting, SendError};
 use super::model_response::StopReason;
 use super::steps::unfenced;
 use crate::canonical_memory::{CanonicalMemory, delivered_rows, session_row_handle};
+use crate::config::ReviewReads;
 use crate::harness_sources::MAX_SOURCE_UNIT_BYTES;
 use crate::kernel_routes::ProjectBinding;
 use crate::memory_capture::switch::CaptureWord;
@@ -1460,7 +1461,7 @@ pub fn read_statements(
 /// What a pass may write beside a change: whether capture's consent lets it record the user's sentence as a row of its own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Writes {
-    /// Whether capture's consent holds for the root (`memory_enabled` and `auto_promote` in the user tier and in the root's own load, and the user tier's `memory_auto_capture`): the pass records a user's sentence as a row of its own only then.
+    /// Whether capture's consent holds for the root (`memory_enabled`, `auto_promote` and `memory_auto_capture`, each in the user tier and in the root's own load): the pass sends the user's messages, and records a sentence of them as a row of its own, only then.
     pub record_sentences: bool,
 }
 
@@ -1716,6 +1717,8 @@ pub struct PassSettings<'a> {
     pub moment: Moment,
     /// The user's consent to capture, asked ahead of each request and of what the pass writes.
     pub(crate) consent: &'a UserConsent<CaptureWord>,
+    /// The user's switch of the review, asked behind `consent` each time.
+    pub(crate) review_reads: &'a UserConsent<ReviewReads>,
     pub memory_budget_tokens: f64,
     /// `DaemonConfig::memory_numbered_block`: with it, a Pi or OpenCode session's statements are those its numbered block delivers under `memory_budget_tokens`.
     pub numbered_block: bool,
@@ -1834,11 +1837,17 @@ pub async fn pass(
         }
     };
     // The session's messages come from source capture, which has a switch of its own. What the user said while capture was off is sent to no model and changes no statement, and the pass covers it. Where nobody knows what may be sent, nothing is, and the session stays to be read.
-    let consents = || match settings.consent.word() {
-        CaptureWord::Yes { read_from, .. } => Ok(Some(read_from)),
-        CaptureWord::No { .. } => Ok(None),
-        CaptureWord::Unanswered => Err("the user's configuration did not answer"),
-        CaptureWord::Failed => Err("the store does not say since when"),
+    // A project's file can turn capture off for its own root beside the user's. It leaves no mark, and that the pass covers these messages is what keeps them from a later one.
+    let consents = || {
+        if !settings.writes.record_sentences {
+            return Ok(None);
+        }
+        match settings.consent.word() {
+            CaptureWord::Yes { read_from, .. } => Ok(Some(read_from)),
+            CaptureWord::No { .. } => Ok(None),
+            CaptureWord::Unanswered => Err("the user's configuration did not answer"),
+            CaptureWord::Failed => Err("the store does not say since when"),
+        }
     };
     let read_from = match tokio::task::block_in_place(consents) {
         Ok(read_from) => read_from,
@@ -1849,7 +1858,8 @@ pub async fn pass(
             return outcome;
         }
     };
-    let consent_holds = || consents() == Ok(read_from);
+    let consent_holds =
+        || consents() == Ok(read_from) && settings.review_reads.word() == ReviewReads::Sessions;
     read.messages.retain(|message| {
         read_from.is_some_and(|read_from| read_from.takes(Some(message.written_ms)))
     });
@@ -1929,7 +1939,7 @@ pub async fn pass(
             let gate = || {
                 let recheck = tokio::task::block_in_place(|| {
                     if !consent_holds() {
-                        return Recheck::Refused("the user's consent to capture");
+                        return Recheck::Refused("the user's consent to capture or to this review");
                     }
                     still_allowed(
                         store,
@@ -2027,7 +2037,7 @@ pub async fn pass(
     // The model can have taken its time, and nothing of its answer is kept behind a no.
     if complete && !findings.is_empty() && !tokio::task::block_in_place(consent_holds) {
         reportln!(
-            "daemon: memory_reviewer change detection dropped an answer: the user's consent to capture changed since the read"
+            "daemon: memory_reviewer change detection dropped an answer: the user's consent to capture or to this review changed since the read"
         );
         complete = false;
     }

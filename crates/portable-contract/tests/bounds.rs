@@ -7,7 +7,7 @@ fn each_bound_holds_the_documents_value() {
     use portable_contract as c;
     assert_eq!(c::CONTRACT_VERSION, 1);
     assert_eq!(c::CONTRACT_VERSION_2, 2);
-    assert_eq!(c::SERVED_VERSIONS, &[1]);
+    assert_eq!(c::SERVED_VERSIONS, &[1, 2]);
     assert_eq!(c::MAX_LINE_BYTES, 16_777_216);
     assert_eq!(c::REQUEST_ID_BYTES, (1, 128));
     assert_eq!(c::HANDLE_BYTES, (1, 128));

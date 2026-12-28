@@ -5,6 +5,7 @@
  * Packing retains a ranked prefix of complete result blocks under `MAX_RENDERED_RESULT_TOKENS`.
  */
 
+import { shownFilePath } from "../../config/schema/eidnara";
 import { estimateTokens } from "../../shared/token-estimator";
 import {
     binarySearchLargestFit,
@@ -13,6 +14,7 @@ import {
     MAX_RENDERED_RESULT_TOKENS,
     renderAntiMemoryWarningLine,
 } from "./bounds";
+import { LABELED_ROW_NOTE } from "./constants";
 import {
     type AntiMemorySearchResult,
     contestMemoryId,
@@ -38,6 +40,9 @@ function routeFieldsOf(result: KernelMemorySearchResult): string {
 }
 
 function formatResult(result: KernelMemorySearchResult, index: number): string {
+    // The ranked route's rows have the tag alone.
+    const labeled =
+        result.policyLabel && result.matchType !== "fused" ? ` ${LABELED_ROW_NOTE}` : "";
     if (result.source === "anti_memory") {
         const policy = result.policyLabel
             ? ` status=${boundDynamicField(result.policyLabel)}`
@@ -46,7 +51,7 @@ function formatResult(result: KernelMemorySearchResult, index: number): string {
         const rationale = result.rationale
             ? `\nRationale: ${boundDynamicField(result.rationale)}`
             : "";
-        return `[${index}] [anti-memory warning] score=${result.score.toFixed(2)} id=${result.objectId} match=${result.matchType}${routeFieldsOf(result)}${policy}\n${renderAntiMemoryWarning(result)}${rationale}`;
+        return `[${index}] [anti-memory warning] score=${result.score.toFixed(2)} id=${result.objectId} match=${result.matchType}${routeFieldsOf(result)}${policy}${labeled}\n${renderAntiMemoryWarning(result)}${rationale}`;
     }
     const source = result.sourceName ? ` source=${boundDynamicField(result.sourceName)}` : "";
     const policy = result.policyLabel ? ` trust=[${boundDynamicField(result.policyLabel)}]` : "";
@@ -65,7 +70,7 @@ function formatResult(result: KernelMemorySearchResult, index: number): string {
         result.changedBy === undefined
             ? ""
             : `\nChanged (${result.changedBy.effect})${result.changedBy.memory === undefined ? "" : ` by ${contestMemoryId(result.changedBy.memory)}`}`;
-    return `[${index}] [memory] score=${result.score.toFixed(2)} id=${result.objectId} category=${boundDynamicField(result.category)}${source} match=${result.matchType}${routeFieldsOf(result)}${policy}${work}\n${boundDynamicField(result.content)}${contest}${ended}${changed}`;
+    return `[${index}] [memory] score=${result.score.toFixed(2)} id=${result.objectId} category=${boundDynamicField(result.category)}${source} match=${result.matchType}${routeFieldsOf(result)}${policy}${labeled}${work}\n${boundDynamicField(result.content)}${contest}${ended}${changed}`;
 }
 
 const SECTION_SEPARATOR = "\n\n";
@@ -210,6 +215,7 @@ export interface PackedSearchResults {
 /**
  * The packer appends an omission notice when it excludes result blocks.
  * Empty results and failure to fit any block produce an empty delivery rather than an error.
+ * A miss names `projectRoot`, whose memories were searched.
  *
  * `preamble` renders ahead of the results and counts against `budget`, which is less than
  * `MAX_RENDERED_RESULT_TOKENS` where the caller puts something behind them. `tokenCount` includes
@@ -218,6 +224,7 @@ export interface PackedSearchResults {
 export function packSearchResults(
     query: string,
     results: KernelMemorySearchResult[],
+    projectRoot: string,
     preamble?: string,
     budget = MAX_RENDERED_RESULT_TOKENS,
 ): PackedSearchResults {
@@ -226,7 +233,7 @@ export function packSearchResults(
     if (results.length === 0) {
         const text = assemble([
             ...lead,
-            `No results found for "${boundedQuery}" in project memories.`,
+            `No results found for "${boundedQuery}" in the memories of ${shownFilePath(projectRoot)}.`,
         ]);
         return {
             text,

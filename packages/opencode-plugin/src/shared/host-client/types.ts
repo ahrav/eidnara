@@ -24,12 +24,26 @@ export type ModelExecutionProvider = "anthropic" | "google" | "openai" | "amazon
 /** Partial because `docs/host-wire-protocol.md` reads an absent provider as no claim, not a denied one. */
 export type CredentialFingerprints = Readonly<Partial<Record<ModelExecutionProvider, string>>>;
 
+/**
+ * Where the harness sends the calls of each provider that the route states one for: `not_moved`, or an address. An absent
+ * provider is one of which the route says nothing.
+ */
+export type ProviderAddresses = Readonly<Partial<Record<ModelExecutionProvider, string>>>;
+
 /** How the credential that a route claims for a provider differs from the host's credential. */
 export type CredentialDifference = "differs" | "absent_on_host" | "absent_on_route";
 
 /** The providers for which a route and the host do not hold the same credential. An empty object means that no provider differs. */
 export type CredentialDifferences = Readonly<
     Partial<Record<ModelExecutionProvider, CredentialDifference>>
+>;
+
+/** How a route's entry for a provider stands to the one that the host keeps for the route's harness. */
+export type AddressDifference = "absent_on_route" | "differs";
+
+/** The providers for which a route's entry is missing or is not the kept one. An empty object does not say that the host keeps one. */
+export type AddressDifferences = Readonly<
+    Partial<Record<ModelExecutionProvider, AddressDifference>>
 >;
 
 /** `RouteTarget` serializes with `kind` as its snake_case tag. */

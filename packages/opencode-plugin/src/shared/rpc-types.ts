@@ -50,6 +50,10 @@ export interface SidebarSnapshot {
     memoryTruncated?: boolean;
     /** The kernel's state key for that read, such as `available` or `unavailable:daemon_absent`. */
     memoryState: string | null;
+    /** The end of the root that the read behind `memoryCount` goes by, as a row shows it; absent where memory is off. */
+    memoryRoot?: string;
+    /** When `memoryRoots` returns a checkout and the block root is known, `blockRoot` shows the session path suffix and `memoryRoot` shows the checkout path suffix. */
+    blockRoot?: string;
     pendingOpsCount: number;
     /** Every answer of the server says it. It is absent where the terminal shows an earlier answer in place of a failed read. */
     history_summarizerRunning?: boolean;
@@ -187,6 +191,10 @@ export interface StatusDetail extends SidebarSnapshot {
     /** The daemon's search admission line; absent when the status carries no search admission block. */
     searchAdmission?: string;
     memoryNotice?: string;
+    /** That capture is on, or that nobody could tell; {@link memoryNotice} says where it is off. */
+    captureStatus?: string;
+    /** What `youngCheckoutNotice` says of the session's checkout. Absent where it says nothing, for a session of two roots, and where OpenCode has not named the session's directory. */
+    checkoutNotice?: string;
 }
 
 export interface RpcNotificationMessage {

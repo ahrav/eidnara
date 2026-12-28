@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import hostRelease from "../../../../../release/host-release.json";
 import { bedrockSettings, parseShownEndpoint, type ShownEndpoint } from "../bedrock";
+import { MAX_PACKAGE_JSON_BYTES } from "../harness-closure-fit";
 import {
     type AuthenticatedPeer,
     AwsSourceError,
@@ -17,9 +18,15 @@ import {
 } from "../host-client";
 import { parseNetworkReport } from "../network-report";
 import { type OpenFilesShortage, parseOpenFiles } from "../open-files";
+import { readRegularFileSync } from "../regular-file";
 import { type AwsCredentialsHealth, parseAwsCredentialsBlock } from "../source-health";
 import { type FailedRuns, parseFailedRuns } from "../summarizer-failure";
-import { BootstrapError, checkPlatform, type PlatformReaders } from "./bootstrap";
+import {
+    BootstrapError,
+    checkPlatform,
+    type PlatformReaders,
+    syncRetainedBootstrap,
+} from "./bootstrap";
 import {
     evaluateDaemonCompatibility,
     evaluateModuleCompatibility,
@@ -29,7 +36,7 @@ import {
 import type { DaemonReason } from "./contract";
 import { type NativeStartupEnvelope, withNetworkSettings } from "./native-launcher";
 import { networkSettings } from "./network-settings";
-import { prepareManagedLaunchTarget, resolveManagedPayloadDir } from "./owner";
+import { prepareManagedLaunchTarget, resolveVerifiedPayload } from "./owner";
 import {
     admitLifecycleFilesystem,
     connectionFilePath,
@@ -654,7 +661,7 @@ function findDeclaringParentRoot(moduleUrl: string, packageName: string): string
         const packagePath = join(current, "package.json");
         let text: string | null;
         try {
-            text = readFileSync(packagePath, "utf8");
+            text = readRegularFileSync(packagePath, MAX_PACKAGE_JSON_BYTES);
         } catch (error) {
             const code = (error as NodeJS.ErrnoException).code;
             // Only a genuine absence lets the walk climb. A descriptor that exists but cannot be read may name this package, and climbing past it would certify a farther install's payload as the declaring one.
@@ -697,13 +704,33 @@ export function payloadRefusal(pluginRoot: string): DaemonReason | undefined {
     try {
         const root = realpathSync(pluginRoot);
         version = parseJsonRecordOrNull(readFileSync(join(root, "package.json"), "utf8"))?.version;
-        resolveManagedPayloadDir({ target: platform.target, declaringParentRoot: root });
+        resolveVerifiedPayload({ target: platform.target, declaringParentRoot: root });
         return undefined;
     } catch (error) {
         if (!(error instanceof BootstrapError)) return undefined;
         const { reason } = error;
         const judged = version === hostRelease.release.version;
         return judged || reason === "native_payload_missing" ? reason : undefined;
+    }
+}
+
+/**
+ * The SHA-256 that the manifest of the installed payload states for its launcher. The launcher's bytes are not hashed
+ * here. `moduleUrl` is a module of the package `packageName`, beside which the payload lies. `undefined` where no payload
+ * can be used.
+ */
+export function installedLauncherDigest(
+    moduleUrl: string,
+    packageName: string,
+): string | undefined {
+    const platform = checkPlatform();
+    if (!platform.ok) return undefined;
+    try {
+        const declaringParentRoot = findDeclaringParentRoot(moduleUrl, packageName);
+        return resolveVerifiedPayload({ target: platform.target, declaringParentRoot })
+            .launcherDigest;
+    } catch {
+        return undefined;
     }
 }
 
@@ -765,6 +792,9 @@ export function createManagedLifecyclePolicy(
             storage: (budgetMs, expectedDaemonId, signal) =>
                 probeManagedStorage(root.root, budgetMs, expectedDaemonId, signal),
         });
+        // A launcher that was there is hashed ahead of its first run in each process, which finds one that a power cut tore.
+        // A sync of it would hold a short command at its exit each time.
+        if (prepared?.isNewCopy) syncRetainedBootstrap(prepared.retained);
         return new HostLifecyclePolicy({
             ...policyOptions,
             launchTarget: prepared,
@@ -779,10 +809,10 @@ export function createManagedLifecyclePolicy(
             ...(options.mode === "mutating" && prepared?.payloadDir === undefined
                 ? {
                       payloadDirFallback: () =>
-                          resolveManagedPayloadDir({
+                          resolveVerifiedPayload({
                               target: platform.target,
                               ...payloadLocator,
-                          }),
+                          }).payloadDir,
                   }
                 : {}),
         });

@@ -34,12 +34,17 @@ writes:
   URL of the `@eidnara/opencode` package installed beside the CLI. OpenCode
   loads the server and TUI plugins from that directory; a bare package name
   would send OpenCode to the npm registry, where the package is not published,
-  so setup replaces one it finds. When Eidnara compaction is on (the default),
-  setup also turns
-  off OpenCode's native `compaction.auto` and `compaction.prune`. When
-  Eidnara compaction is off (no summarizer model, or `compaction.enabled` is
-  `false` in `eidnara.jsonc`), setup sets `compaction.auto` to `true` and
-  leaves `compaction.prune` as it is. On an existing setup, declining a
+  so setup replaces one it finds. With `OPENCODE_CONFIG_DIR` set, setup writes
+  these entries to the directory it names; take a bare package name out of a
+  file in your own configuration directory by hand. A conflict fix that you
+  accept here, with `doctor --force` or in OpenCode's dialog can edit a file
+  in your own directory too, such as one that lists `@tarquinen/opencode-dcp`.
+  When Eidnara compaction is on (the default), setup also turns off OpenCode's
+  native `compaction.auto` and `compaction.prune`. When
+  Eidnara compaction is off (no summarizer model, `history_summarizer.disable`
+  is `true`, or `compaction.enabled` is `false` in `eidnara.jsonc`), setup sets
+  `compaction.auto` to `true` and leaves `compaction.prune` as it is. On an
+  existing setup, declining a
   conflict fix that includes a compaction conflict leaves both fields as they
   are. With `enabled: false`, setup leaves both fields as they are;
   [Turning Eidnara off](../../README.md#turning-eidnara-off) lists the
@@ -81,9 +86,9 @@ that is under way can still finish. Setup does not ask where the key is in that 
 already, and shows it; where `memory` or `memory.pasted_text` is there and is no
 object, which it names and leaves as it is; where the plugins refuse that file, as
 with a key that they do not know, or where it is above 1 MiB, and it says nothing
-of that at this point; where no block would be kept, as with memory or capture turned off; or
-without a terminal, which it says ahead of its first question. It leaves the key as
-it is then.
+of that at this point; or where no block would be kept, as with memory or capture turned
+off. It leaves the key as it is then. Without a terminal on its standard
+input setup does not run: it says so, asks nothing, writes nothing and ends with status 1.
 
 Setup takes the user configuration once, ahead of its first question, and stops
 there if it could not write the file back as it is, as with a property that stands
@@ -106,7 +111,8 @@ What else OpenCode fetches when it starts is its own.
 ## Doctor
 
 `doctor` reports the harness installation, the plugin entry, the user and
-project configuration, configuration conflicts, the log file, history_summarizer
+project configuration, the project that the working directory's memory is kept
+under, configuration conflicts, the log file, history_summarizer
 dumps, whether the messages of your sessions can give pasted blocks for search
 (`memory.pasted_text.enabled`) and what keeps them from it, both by the files
 that doctor reads and not by what a running daemon has read, and one line on
@@ -127,26 +133,30 @@ makes doctor exit 1, and a harness configured with `host.connection_file`
 reports the check as not run. A configuration that does not load is a failure
 of its own; doctor then sees no `host.connection_file` in it and checks the
 managed daemon. One `doctor` run observes the daemon once for every harness.
-It writes nothing.
+It writes nothing. For Pi the project is the root of the checkout, for OpenCode
+the directory itself. No project is named where a session has none.
 `doctor --force` repairs configuration only, and what it repairs depends on the harness:
 
 - OpenCode: applies the conflict fixes it reports (native compaction, DCP,
   OMO hooks). A missing plugin entry in `opencode.jsonc` or `tui.jsonc`, a
   plugin entry by package name, and a missing `eidnara.jsonc` are reported;
-  run `setup` to write them. A reported OpenCode version other than the
-  release the harness closure pins
+  run `setup` to write them (with `OPENCODE_CONFIG_DIR` set, see [Setup](#setup)
+  for a file in your own configuration directory). A reported OpenCode version
+  other than the release the harness closure pins
   ([Supported harnesses](../../README.md#supported-harnesses-and-platform))
-  fails. OpenCode Desktop, an unreadable version, a release below the plugin
-  minimum, an off-pin release, and a missing local server plugin entry each
-  make `--force` withhold the repairs that turn off native compaction, remove
-  DCP, or disable OMO hooks; turning `compaction.auto` back on under native
+  fails, unless the daemon has its copy of the pinned release from before.
+  OpenCode Desktop, an unreadable version, a release below the plugin
+  minimum, an off-pin release without that copy, a missing local server plugin
+  entry, and, with `OPENCODE_CONFIG_DIR` set, a user OpenCode file that cannot
+  be parsed each make `--force` withhold the repairs that turn off native
+  compaction, remove DCP, or disable OMO hooks; turning `compaction.auto` back on under native
   folds still runs. With `enabled: false`, doctor runs no conflict detection
   and `--force` changes none of these settings.
 - Pi: registers the installed `@eidnara/pi` package as setup does, where no
   entry loads it or an entry cannot be loaded, and writes a missing
   `eidnara.jsonc`, which names no setting. It does not set a summarizer. Run
-  `eidnara setup --harness pi` before the first session, or that session stores
-  no memory.
+  `eidnara setup --harness pi` before the first session and choose a summarizer
+  model there, or that session stores no memory.
 
 `doctor --issue` writes `eidnara-issue-*.md` or `eidnara-pi-issue-*.md` in the
 system's directory for temporary files and prints its path. It holds the title and
@@ -219,9 +229,26 @@ summaries, and a summary that was being written begins anew a minute later and
 is paid for again. Nothing that is stored is lost, and open sessions connect
 again by themselves.
 
-A `start` that meets a daemon which is not confirmed as this install's, as
-behind an upgrade, names `eidnara daemon stop` in its text output. Run it with
-the `HOME` and `XDG_DATA_HOME` that the harness has.
+A `start`, a `status` or a `doctor` that meets a daemon which is not confirmed as
+this install's, as behind an upgrade, fails and names two commands in its text
+output. Close every harness first. After an update of Eidnara alone run
+`eidnara daemon restart` with the `HOME`, `XDG_DATA_HOME`, `XDG_CONFIG_HOME`, API
+keys, AWS variables and proxy and certificate variables that the harness has; it
+keeps the harness release that the daemon was started with. After an update of Pi or
+OpenCode, or where the restart answers `harness_unavailable`, run
+`eidnara daemon stop` instead, with the same `HOME` and `XDG_DATA_HOME`. Then open
+the harness.
+
+A build that has not started or stopped a daemon there yet cannot look: its
+`status` and `doctor` say so and name the stop alone, which holds after each update.
+The JSON object has the state `wedged` and the reason `native_probe_unavailable`
+then.
+
+The first `start` of a release copies the daemon's files. It answers after a minute
+at the latest. Where the copy is not done by then, as on a slow disk, it answers
+`startup_timeout`, the text output says that the copy is not finished, and it goes
+on for up to ten minutes. A `start` behind it finds the files. Meanwhile `status`
+reads `starting`, and another `start` can answer `lifecycle_busy`.
 
 Where one of Eidnara's directories keeps the daemon from starting, the text
 output names the directory, how it is right and a command that shows how it is.

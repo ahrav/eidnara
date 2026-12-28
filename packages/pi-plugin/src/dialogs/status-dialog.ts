@@ -32,6 +32,10 @@ import {
     type StateKey,
     stateKey,
 } from "@eidnara/opencode/shared/kernel-client";
+import { captureStatusText, memoryStatusText } from "@eidnara/opencode/shared/memory-capture";
+import { blockMemoryCount } from "@eidnara/opencode/shared/memory-list";
+import { ownProjectLines, shownRootEnd } from "@eidnara/opencode/shared/memory-project";
+import type { UnservedAddresses } from "@eidnara/opencode/shared/moved-address";
 import { formatMemoryStatus, type TailHygieneStatus } from "@eidnara/opencode/shared/rpc-types";
 import {
     type AwsCredentialsView,
@@ -83,7 +87,20 @@ export interface StatusDialogDeps {
         default?: number;
         [modelKey: string]: number | undefined;
     };
+    /** Says that the plugin's own load reads memory as off, so it stands whatever the daemon answers. */
+    memoryOff?: string;
+    /** `memoryOff` for the text answer, which the session's entries and the log keep, so it holds no directory. */
+    storedMemoryOff?: string;
+    /** The settings of the project of now, whose root can change under an open dialog. Each refresh asks for them. */
+    projectSettings?: () => Partial<StatusDialogDeps>;
     memoryNotice?: string;
+    /** Names a project settings file in the session's directory that Pi does not read. */
+    unreadFileNotice?: string | undefined;
+    /** Whether this process hands in what is said in the session. */
+    offersCapture?: boolean;
+    /** See `DaemonSessionDeps`. */
+    unservedAddresses?: (() => UnservedAddresses | undefined) | undefined;
+    isNamedDaemon?: boolean | undefined;
 }
 
 interface StatusDialogDetail {
@@ -98,6 +115,8 @@ interface StatusDialogDetail {
     memoryTruncated?: boolean;
     /** The kernel's state for that read, such as `available` or `unavailable:daemon_absent`. */
     memoryState: StateKey;
+    /** The root that the read behind `memoryCount` goes by, and what is said of it; absent for a session without a project. */
+    memoryProject?: { root: string; notes: string[] };
     pendingOpsCount: number;
     /** Absent where the last read failed. The counts are then those of the read before it. */
     history_summarizerRunning?: boolean;
@@ -130,6 +149,9 @@ interface StatusDialogDetail {
     toolDefinitionTokens: number | null;
     tailHygiene?: TailHygieneStatus;
     memoryNotice?: string;
+    unreadFileNotice?: string | undefined;
+    captureStatus?: string;
+    memoryOff?: string;
     newWorkTokens: number;
     totalInputTokens: number;
 }
@@ -198,7 +220,7 @@ export async function readStatusMemory(
         sessionId,
         projectRoot: resolveProjectRootDirectory(directory),
     });
-    return readSearchMemorySnapshot(client, signal);
+    return { ...(await readSearchMemorySnapshot(client, signal)), projectRoot: client.projectRoot };
 }
 
 /**
@@ -233,6 +255,8 @@ class StatusDialogComponent implements Component {
         if (this.closed || this.refreshing) return;
         this.refreshing = true;
         try {
+            // Ahead of the two reads, which resolve the root as they begin: all three tell of one project.
+            const deps = { ...this.props.deps, ...this.props.deps.projectSettings?.() };
             const [memory, answer] = await Promise.all([
                 readStatusMemory(
                     this.props.deps,
@@ -247,13 +271,16 @@ class StatusDialogComponent implements Component {
             this.detail = buildPiStatusDetail(
                 this.props.pi,
                 this.props.ctx,
-                this.props.deps,
+                deps,
                 this.props.sessionId,
                 memory,
                 this.daemonStatus,
             );
-            // Whether a summary runs is known from an answer of now alone.
-            if (!answer) this.detail.history_summarizerRunning = undefined;
+            // Whether a summary runs, and whether capture is on, is known from an answer of now alone.
+            if (!answer) {
+                this.detail.history_summarizerRunning = undefined;
+                this.detail.captureStatus = undefined;
+            }
             this.props.tui.requestRender();
         } catch {
             // On refresh failure, retain the previous detail.
@@ -312,6 +339,11 @@ class StatusDialogComponent implements Component {
     }
 }
 
+function memoryRootRow(root: string, innerWidth: number): string {
+    const label = "Memory of ";
+    return `${label}${shownRootEnd(root, Math.max(1, innerWidth - label.length), visibleWidth)}`;
+}
+
 function renderInner(s: StatusDialogDetail, theme: Theme, innerWidth: number): string[] {
     const pctColor =
         s.usagePercentage >= 80 ? "error" : s.usagePercentage >= 65 ? "warning" : "accent";
@@ -364,15 +396,21 @@ function renderInner(s: StatusDialogDetail, theme: Theme, innerWidth: number): s
     lines.push(
         `Counts: ${s.history_segmentCount} history_segments · memories ${formatMemoryStatus(s)}`,
     );
+    if (s.memoryProject) {
+        lines.push(memoryRootRow(s.memoryProject.root, innerWidth));
+        for (const note of s.memoryProject.notes) lines.push(...wrapTextWithAnsi(note, innerWidth));
+    }
     lines.push(
         `HistorySummarizer: ${
             s.history_summarizerRunning === undefined
                 ? theme.fg("muted", "unknown")
                 : s.history_summarizerRunning
                   ? theme.fg("warning", "running")
-                  : s.summarizerNotice?.short || s.refusedModels?.summarizerStopped
-                    ? theme.fg("warning", "last try failed")
-                    : theme.fg("accent", "idle")
+                  : s.summarizerNotice?.unasked
+                    ? theme.fg("warning", "no summaries")
+                    : s.summarizerNotice?.short || s.refusedModels?.summarizerStopped
+                      ? theme.fg("warning", "last try failed")
+                      : theme.fg("accent", "idle")
         }`,
     );
     if (s.summarizerNotice) {
@@ -387,7 +425,14 @@ function renderInner(s: StatusDialogDetail, theme: Theme, innerWidth: number): s
             lines.push(theme.fg("warning", line));
         }
     }
-    if (s.memoryNotice) lines.push(theme.fg("warning", s.memoryNotice));
+    if (s.memoryOff) lines.push(...wrapTextWithAnsi(s.memoryOff, innerWidth));
+    if (s.captureStatus) lines.push(...wrapTextWithAnsi(s.captureStatus, innerWidth));
+    if (s.memoryNotice) {
+        for (const line of wrapTextWithAnsi(s.memoryNotice, innerWidth))
+            lines.push(theme.fg("warning", line));
+    }
+    for (const line of s.unreadFileNotice ? wrapTextWithAnsi(s.unreadFileNotice, innerWidth) : [])
+        lines.push(theme.fg("warning", line));
     lines.push("");
 
     lines.push(theme.fg("muted", "Context"));
@@ -479,7 +524,13 @@ export function buildPiStatusDetail(
     const pendingOpsCount = positiveNumber(daemonStatus?.pending_drop_count) ?? 0;
     const history_summarizerRunning = summarizerRunning(daemonStatus);
     const refusedModels = parseRefusedModels(daemonStatus?.refused_models);
-    const notice = summarizerNotice(daemonStatus?.history_summarizer, "Pi", refusedModels);
+    const notice = summarizerNotice(
+        daemonStatus?.history_summarizer,
+        "Pi",
+        refusedModels,
+        deps.unservedAddresses?.(),
+        deps.isNamedDaemon,
+    );
     const tailHygiene = resolveTailHygieneStatus(daemonStatus?.tail_hygiene);
 
     const storedSystemPromptTokens = piSystemPromptStateFor(sessionId)?.systemPromptTokens;
@@ -539,6 +590,11 @@ export function buildPiStatusDetail(
         contextLimit > 0
             ? Math.floor(contextLimit * (threshold.percentage / 100) * historyBudgetPercentage)
             : null;
+    const memoryText = memoryStatusText(daemonStatus, deps.memoryNotice);
+    const captureText = captureStatusText(daemonStatus, deps.offersCapture === true);
+    const root = memory.projectRoot ?? resolveProjectRootDirectory(ctx.cwd);
+    const now = Date.now();
+    const blockMemories = blockMemoryCount(memory.rows);
 
     return {
         sessionId,
@@ -547,9 +603,12 @@ export function buildPiStatusDetail(
         systemPromptTokens: systemPromptTokens === null ? null : calibrated.systemTokens,
         history_segmentCount,
         // Expired anti-memories stay out of the count, matching the surface filter list and search apply.
-        memoryCount: memory.rows.filter((row) => isServedMemoryDecisionRow(row, Date.now())).length,
+        memoryCount: memory.rows.filter((row) => isServedMemoryDecisionRow(row, now)).length,
         ...(memory.truncated === true ? { memoryTruncated: true } : {}),
         memoryState: stateKey(memory.state),
+        ...(deps.projectIdentity
+            ? { memoryProject: { root, notes: ownProjectLines(root, blockMemories) } }
+            : {}),
         pendingOpsCount,
         history_summarizerRunning,
         ...(notice === undefined ? {} : { summarizerNotice: notice }),
@@ -580,7 +639,10 @@ export function buildPiStatusDetail(
         toolDefinitionTokens:
             toolDefinitionTokens === null ? null : calibrated.toolDefinitionTokens,
         ...(tailHygiene === undefined ? {} : { tailHygiene }),
-        ...(deps.memoryNotice === undefined ? {} : { memoryNotice: deps.memoryNotice }),
+        ...(memoryText === undefined ? {} : { memoryNotice: memoryText }),
+        unreadFileNotice: deps.unreadFileNotice,
+        ...(captureText === undefined ? {} : { captureStatus: captureText }),
+        memoryOff: deps.memoryOff,
         newWorkTokens: 0,
         totalInputTokens: 0,
     };

@@ -419,6 +419,7 @@ async fn bind_second(daemon: &KernelDaemon) -> RouteHandle {
         consumer_capabilities: Vec::new(),
         admission_facts: None,
         credential_fingerprints: std::collections::BTreeMap::new(),
+        provider_addresses: Default::default(),
     };
     assert!(matches!(
         daemon.handler().bind(route, identity).await,

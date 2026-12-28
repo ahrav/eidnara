@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { HostCallError } from "./host-client/errors";
 import {
     type DispositionPreview,
@@ -11,6 +13,7 @@ import { memoryStateForKey } from "./kernel-client-testing/state-table";
 import {
     formatMemoryMarkConfirmation,
     formatMemoryMarkOutcome,
+    formatMemoryMarkUsage,
     formatVisibilityDelta,
     MEMORY_MARK_COMMAND,
     MEMORY_MARK_USAGE,
@@ -18,6 +21,7 @@ import {
     type MemoryMarkOutcome,
     markableId,
     memoryMarkOperationId,
+    namedFileAnswer,
     parseMemoryMarkArgs,
     runMemoryMarkCommand,
 } from "./memory-mark-command";
@@ -53,6 +57,15 @@ function harness() {
 }
 
 const OID = "0123456789abcdef0123456789abcdef01234567";
+
+/** The hex characters of a named file's id, which the daemon cuts from a digest. */
+const NAMED_FILE_HEX = "58543811d6f363858f368626007af796";
+/** The README's sentence on a named file. */
+const NAMED_FILE_STAYS =
+    "No mark and no tool takes a named file out: later sessions can be given its path while the file exists, and again when it is back.";
+/** What the replies that take a memory out say of its text. */
+const TEXT_STAYS =
+    "The memory's text stays in the store and is hidden from every read while the memory is";
 
 /** A dispute cites a repository file, the evidence `mark_disputed` and `contradict` must carry. */
 function args(event: MemoryMarkArgs["event"], objectId: string, confirmed = false): MemoryMarkArgs {
@@ -119,6 +132,101 @@ describe("parseMemoryMarkArgs", () => {
             message: MEMORY_MARK_USAGE,
         });
         expect(parseMemoryMarkArgs("mark_stale --force").ok).toBe(false);
+    });
+
+    test("answers help with the usage under a title of its own, and the usage says what each mark does", () => {
+        for (const line of ["help", " Help mark_stale"]) {
+            const parsed = parseMemoryMarkArgs(line);
+            if (parsed.ok) throw new Error("help is no mark");
+            expect(formatMemoryMarkUsage(parsed)).toBe(
+                `## Eidnara Memory: Help\n\n${MEMORY_MARK_USAGE}`,
+            );
+        }
+        const wrong = parseMemoryMarkArgs("stale mem_1");
+        if (wrong.ok) throw new Error("stale is no mark");
+        expect(formatMemoryMarkUsage(wrong)).toStartWith(
+            '## Eidnara Memory: Invalid Arguments\n\nUnknown event "stale".',
+        );
+        // A memory can have any word for its id.
+        expect(parseMemoryMarkArgs("mark_stale help")).toMatchObject({
+            args: { objectId: "help" },
+        });
+        // The daemon's ranked route returns no memory marked stale, and a disputed one it does.
+        const stale =
+            "mark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others.";
+        const disputed = "stays listed, and a search can still find it.";
+        const hidden = "No list and no search shows it";
+        for (const [mark, effect] of [
+            ["mark_stale", stale],
+            ["mark_disputed", disputed],
+            ["explicit_reject", hidden],
+            ["contradict", hidden],
+            ["quarantine", hidden],
+        ] as const) {
+            const lines = MEMORY_MARK_USAGE.split("\n").filter((line) =>
+                line.startsWith(`${mark}: `),
+            );
+            expect(lines).toEqual([expect.stringContaining(effect)]);
+        }
+        expect(MEMORY_MARK_USAGE).toContain(
+            "\nFor a memory that no list shows, mark_stale and mark_disputed need a valid approval. With one, they bring it back to the list without a question, but not into the block. After mark_disputed every search can find it again. After mark_stale the plugin's own scan can, and ranked search cannot.\n",
+        );
+    });
+
+    test("knows each prefix and the length of the ids that the daemon gives the record of a named file", () => {
+        const rust = readFileSync(
+            join(import.meta.dir, "../../../../crates/daemon/src/named_files.rs"),
+            "utf8",
+        );
+        const list = rust.match(/const ID_PREFIXES: \[&str; (\d+)\] = \[([^\]]*)\];/);
+        if (!list) throw new Error("ID_PREFIXES not found in named_files.rs");
+        const prefixes = [...(list[2] ?? "").matchAll(/"([^"]+)"/g)].map((match) => match[1]);
+        expect(prefixes).toHaveLength(Number(list[1]));
+        for (const n of prefixes.keys())
+            expect(rust).toContain(
+                `format!("{}{}", ID_PREFIXES[${n}], &identity[..${NAMED_FILE_HEX.length}])`,
+            );
+        for (const prefix of prefixes)
+            expect(namedFileAnswer([`${prefix}${NAMED_FILE_HEX}`])).toStartWith(
+                `An id of the form ${prefixes.join(" or ")} and 32 hex characters is a named file's. `,
+            );
+    });
+
+    test("answers a named file's id with the README's sentence, whole", () => {
+        const readme = readFileSync(join(import.meta.dir, "../../../../README.md"), "utf8");
+        expect(readme.replace(/\s+/g, " ")).toContain(` ${NAMED_FILE_STAYS} `);
+        expect(namedFileAnswer([`nfu_${NAMED_FILE_HEX}`])).toEndWith(` ${NAMED_FILE_STAYS}`);
+    });
+
+    test("answers a named file's id by its form, and takes an encoded one and a memory's as before", () => {
+        for (const line of [
+            `explicit_reject nfu_${NAMED_FILE_HEX}`,
+            `quarantine dnf_${NAMED_FILE_HEX} --yes`,
+            `contradict nfu_${NAMED_FILE_HEX}`,
+        ]) {
+            expect(parseMemoryMarkArgs(line)).toEqual({
+                ok: false,
+                message: `An id of the form nfu_ or dnf_ and 32 hex characters is a named file's. ${NAMED_FILE_STAYS}`,
+            });
+        }
+        for (const [word, objectId] of [
+            [`--id=nfu_${NAMED_FILE_HEX}`, `nfu_${NAMED_FILE_HEX}`],
+            [`--id=dnf_${NAMED_FILE_HEX}`, `dnf_${NAMED_FILE_HEX}`],
+            [`mem_nfu_${NAMED_FILE_HEX}`, `mem_nfu_${NAMED_FILE_HEX}`],
+            [`mem_${NAMED_FILE_HEX}`, `mem_${NAMED_FILE_HEX}`],
+            // A caller could give a memory such an id before the daemon kept the prefixes for itself.
+            ["nfu_1", "nfu_1"],
+            [`dnf_${NAMED_FILE_HEX}0`, `dnf_${NAMED_FILE_HEX}0`],
+            [`nfu_${NAMED_FILE_HEX.slice(1)}`, `nfu_${NAMED_FILE_HEX.slice(1)}`],
+            [`nfu_${NAMED_FILE_HEX.toUpperCase()}`, `nfu_${NAMED_FILE_HEX.toUpperCase()}`],
+            [`dnf_g${NAMED_FILE_HEX.slice(1)}`, `dnf_g${NAMED_FILE_HEX.slice(1)}`],
+            ["nfd_0", "nfd_0"],
+        ] as const) {
+            expect(parseMemoryMarkArgs(`explicit_reject ${word}`)).toEqual({
+                ok: true,
+                args: { event: "explicit_reject", objectId, confirmed: false },
+            });
+        }
     });
 });
 
@@ -425,6 +533,103 @@ describe("runMemoryMarkCommand", () => {
         );
     });
 
+    test("reads the named memory for the question alone, and asks with the id where nothing is read", async () => {
+        const row = "- mem_verified\n  block: verified";
+        const asked = args("mark_stale", "mem_verified");
+        const mark = async (
+            input: MemoryMarkArgs,
+            listed: () => Promise<string | undefined>,
+            more: Partial<Parameters<typeof runMemoryMarkCommand>[0]> = {},
+        ) => {
+            const h = harness();
+            const outcome = await runMemoryMarkCommand({
+                client: h.client,
+                operationId: memoryMarkOperationId(SESSION, input),
+                actor: "user:test",
+                args: input,
+                readListed: listed,
+                ...more,
+            });
+            return { outcome, reply: formatMemoryMarkOutcome(outcome, input), kernel: h.kernel };
+        };
+        const { reply } = await mark(asked, async () => row);
+        expect(reply).toContain(`\n\nThe memory, as the list shows it:\n${row}\n\nmark_stale on `);
+        const { reply: byId } = await mark(asked, async () => undefined);
+        expect(byId).toBe(reply.replace(`The memory, as the list shows it:\n${row}\n\n`, ""));
+        expect(byId).toContain("mark_stale on mem_verified changes what is served");
+
+        const fails = async () => {
+            throw new Error("the read broke");
+        };
+        expect((await mark(asked, fails)).reply).toBe(byId);
+        const questions: (string | undefined)[] = [];
+        const accepted = await mark(asked, fails, {
+            confirm: async (_preview, listed) => {
+                questions.push(listed);
+                return true;
+            },
+        });
+        expect(questions).toEqual([undefined]);
+        expect(accepted.outcome.kind).toBe("applied");
+        expect(accepted.kernel.receipts.size).toBe(1);
+
+        const shown: (string | undefined)[] = [];
+        const declined = await mark(asked, async () => row, {
+            confirm: async (_preview, listed) => {
+                shown.push(listed);
+                return false;
+            },
+        });
+        expect(shown).toEqual([row]);
+        // Pi keeps the outcome of a command in the session, which is no place for the memory's text.
+        expect(JSON.stringify(declined.outcome)).not.toContain("block: verified");
+
+        // A read that throws would pass for none, since a failed read fails no mark, so the reads are counted.
+        let reads = 0;
+        const counted = async () => {
+            reads += 1;
+            return row;
+        };
+        expect((await mark(asked, counted)).reply).toBe(reply);
+        expect(reads).toBe(1);
+        expect((await mark(args("mark_stale", "mem_verified", true), counted)).outcome.kind).toBe(
+            "applied",
+        );
+        expect((await mark(args("mark_stale", "mem_labeled"), counted)).outcome.kind).toBe(
+            "applied",
+        );
+        // Nothing is asked, so nothing is read.
+        expect(reads).toBe(1);
+
+        // The session went while the memory was read.
+        let gone = false;
+        const late = await mark(
+            asked,
+            async () => {
+                gone = true;
+                return row;
+            },
+            { confirm: UNEXPECTED_CONFIRMATION, isCancelled: () => gone },
+        );
+        expect(late.outcome).toEqual({
+            kind: "refused",
+            step: "preview",
+            state: { kind: "cancelled" },
+        });
+        expect(late.kernel.receipts.size).toBe(0);
+    });
+
+    test("the reply to an applied mark_stale does not read as a refusal", async () => {
+        const h = harness();
+        const applied = await run(h, args("mark_stale", "mem_verified"), async () => true);
+        expect(applied).toMatchObject({ kind: "applied", result: { disposition: "stale" } });
+        const reply = formatMemoryMarkOutcome(applied, args("mark_stale", "mem_verified"));
+        expect(reply.split("\n")[0]).toBe("## Eidnara Memory: Applied");
+        // The Kernel's admission word for a stale memory is `deny`; under "Applied" a user reads it as the verdict on the command just confirmed.
+        expect(reply).not.toMatch(/\bdeny\b/i);
+        expect(reply).toContain("active -> stale, by mark_stale on mem_verified\nReceipt #");
+    });
+
     test.each([
         ["explicit_reject", "reject", "rejected"],
         ["quarantine", "quarantine", "quarantined"],
@@ -452,7 +657,13 @@ describe("runMemoryMarkCommand", () => {
                     ok: true,
                     args: args("mark_stale", objectId),
                 });
-                expect(reply).toContain("To take it back, run:\n/");
+                // The admission word, here `outcome`, is no part of the answer.
+                expect(reply.split("\n")[2]).toBe(
+                    `Disposition active -> ${disposition}, by ${event} on ${markableId(objectId)}`,
+                );
+                expect(reply).toContain(
+                    `\n${TEXT_STAYS} ${disposition}.\nTo take it back, run:\n/`,
+                );
                 expect(reply).toContain("refused when this memory has no valid approval.");
                 expect(reply).toContain(
                     "Another copy of the same words that you took out can still",
@@ -463,6 +674,62 @@ describe("runMemoryMarkCommand", () => {
                 );
                 expect(reply.includes("the memory may have changed since")).toBe(replayed);
             }
+        }
+        const result = {
+            object_id: "mem_rule",
+            event,
+            outcome,
+            previous_disposition: disposition,
+            disposition,
+            denied: false,
+        };
+        const repeated = formatMemoryMarkOutcome(
+            { kind: "unchanged", result },
+            args(event, "mem_rule"),
+        );
+        expect(repeated).toContain(`\n${TEXT_STAYS} ${disposition}.\nTo take it back, run:\n/`);
+    });
+
+    test.each([
+        "mark_stale",
+        "mark_disputed",
+    ] as const)("the reply to %s says nothing of a kept text", async (event) => {
+        const h = harness();
+        const mark = args(event, "mem_labeled", true);
+        const applied = await run(h, mark);
+        if (applied.kind !== "applied") throw new Error(applied.kind);
+        const { result } = applied;
+        const repeated: MemoryMarkOutcome = {
+            kind: "unchanged",
+            result: { ...result, previous_disposition: result.disposition },
+        };
+        for (const outcome of [applied, repeated])
+            expect(formatMemoryMarkOutcome(outcome, mark)).not.toContain(TEXT_STAYS);
+    });
+
+    test("the reply to a contradiction or a dispute names no command", () => {
+        for (const [event, disposition] of [
+            ["contradict", "contradicted"],
+            ["mark_disputed", "disputed"],
+        ] as const) {
+            const reply = formatMemoryMarkOutcome(
+                {
+                    kind: "applied",
+                    result: {
+                        object_id: "mem_rule",
+                        event,
+                        outcome: "deny",
+                        previous_disposition: "active",
+                        disposition,
+                        denied: false,
+                    },
+                    commitSeq: 12,
+                    replayed: false,
+                },
+                args(event, "mem_rule"),
+            );
+            // `commandsIn` reads whole lines alone, and a sentence can name a command as well.
+            expect(reply).not.toContain(`/${MEMORY_MARK_COMMAND}`);
         }
     });
 
@@ -588,6 +855,33 @@ describe("runMemoryMarkCommand", () => {
         }
     });
 
+    test("a user's applied mark gives the agent's tool no token that passes over a change the agent has not read", async () => {
+        const h = harness();
+        const mutation = { actor: "agent:opencode", cause: "archive" };
+        // The agent reads the memory, another commit changes it, and then the user marks it.
+        await h.client.read({ surface: "explicit_search", objectIds: ["mem_verified"] });
+        h.kernel.touch("mem_verified");
+        expect(await run(h, args("mark_stale", "mem_verified", true))).toMatchObject({
+            kind: "applied",
+        });
+        expect(
+            await h.client.archive("mem_verified", { ...mutation, operationId: "archive-1" }),
+        ).toEqual({ state: { kind: "conflict", reason: "known_as_of_advanced" } });
+
+        // The agent's own dispute is its own commit, whose token it keeps: its next commit needs no read.
+        const outcome = await runMemoryMarkCommand({
+            client: h.client,
+            operationId: "dispute-1",
+            actor: "agent:opencode",
+            sourceKind: "assistant",
+            args: args("mark_disputed", "mem_labeled", true),
+        });
+        expect(outcome).toMatchObject({ kind: "applied" });
+        h.transport.calls.length = 0;
+        await h.client.archive("mem_labeled", { ...mutation, operationId: "archive-2" });
+        expect(h.transport.methods()).toEqual(["kernel.commit"]);
+    });
+
     test("a relaxation without an approval is denied before anything is written", async () => {
         const h = harness();
         // Hiding a labeled row from `explicit_search` is a visibility change, so the flag confirms it.
@@ -600,8 +894,24 @@ describe("runMemoryMarkCommand", () => {
         });
         expect(h.kernel.receipts.size).toBe(receipts);
         expect(h.kernel.objects.get("mem_labeled")?.disposition).toBe("quarantined");
-        expect(formatMemoryMarkOutcome(outcome, args("mark_stale", "mem_labeled"))).toContain(
-            "Denied",
+        const reply = formatMemoryMarkOutcome(outcome, args("mark_stale", "mem_labeled"));
+        expect(reply).toContain("Denied");
+        // The memory stays quarantined, and a `mark_stale`'s reply has no line on the kept text.
+        expect(reply).not.toContain(TEXT_STAYS);
+    });
+
+    test("a quarantine of a rejected memory changes no surface, and its reply still says that the text is kept", async () => {
+        const h = harness();
+        await run(h, args("explicit_reject", "mem_labeled", true));
+        const mark = args("quarantine", "mem_labeled");
+        const applied = await run(h, mark);
+        expect(applied).toMatchObject({
+            kind: "applied",
+            result: { previous_disposition: "rejected", disposition: "quarantined" },
+            visibilityChanged: false,
+        });
+        expect(formatMemoryMarkOutcome(applied, mark)).toContain(
+            `\n${TEXT_STAYS} quarantined.\nTo take it back, run:\n/`,
         );
     });
 
@@ -808,9 +1118,9 @@ describe("runMemoryMarkCommand", () => {
                 return false;
             },
         });
-        expect(formatMemoryMarkOutcome(refused, stale)).toStartWith(
-            "## Eidnara Memory: Commit Refused\n",
-        );
+        const reply = formatMemoryMarkOutcome(refused, stale);
+        expect(reply).toStartWith("## Eidnara Memory: Commit Refused\n");
+        expect(reply).not.toContain("needs memory on");
         const before = h.transport.calls.length;
         expect(await wish(h, stale)).toMatchObject({ kind: "applied", replayed: false });
         // The preview and the commit.
@@ -1288,6 +1598,223 @@ describe("runMemoryMarkCommand while an earlier send of the mark has no verdict"
         expect(h.kernel.receipts.size).toBe(1);
     });
 
+    for (const [waits, withDialog] of [
+        ["while the memory is read", false],
+        ["while the dialog is open", true],
+    ] as const) {
+        test(`an answer says that the same line was sent and lost ${waits}`, async () => {
+            const h = harness();
+            const line = args("mark_stale", "mem_verified");
+            const give = (input: MemoryMarkArgs, during: () => Promise<unknown>) =>
+                runMemoryMarkCommand({
+                    client: h.client,
+                    operationId: memoryMarkOperationId(`${SESSION}-${waits}`, input),
+                    repeats: true,
+                    actor: "user:test",
+                    args: input,
+                    ...(withDialog
+                        ? { confirm: async () => (await during()) === "accepted" }
+                        : { readListed: async () => void (await during()) }),
+                });
+            const answersCome = lose(h, "answer");
+            const other = async () => {
+                expect(
+                    await give({ ...line, confirmed: true }, UNEXPECTED_CONFIRMATION),
+                ).toMatchObject({ kind: "refused", open: "sent" });
+            };
+            const outcome = await give(line, other);
+            expect(outcome).toMatchObject({
+                kind: withDialog ? "declined" : "needs_confirmation",
+                open: "sent",
+            });
+            expect(formatMemoryMarkOutcome(outcome, line)).toContain(
+                "This line wrote nothing, but an earlier send of the mark had no answer",
+            );
+            answersCome();
+            const settled = await give({ ...line, confirmed: true }, UNEXPECTED_CONFIRMATION);
+            expect(settled).toMatchObject({ kind: "applied", replayed: true });
+            expect(settled).not.toHaveProperty("open");
+            expect(h.kernel.receipts.size).toBe(1);
+        });
+    }
+
+    test("an answer says that the same line is under way while its commit has no answer yet", async () => {
+        const h = harness();
+        const line = args("mark_stale", "mem_verified");
+        const give = (input: MemoryMarkArgs, readListed?: () => Promise<undefined>) =>
+            runMemoryMarkCommand({
+                client: h.client,
+                operationId: memoryMarkOperationId(`${SESSION}-under-way`, input),
+                repeats: true,
+                actor: "user:test",
+                args: input,
+                readListed,
+            });
+        const call = h.transport.call.bind(h.transport);
+        const sent = Promise.withResolvers<void>();
+        const answers = Promise.withResolvers<void>();
+        h.transport.call = async (request) => {
+            if ((request.body as { preview?: boolean }).preview) return call(request);
+            sent.resolve();
+            await answers.promise;
+            return call(request);
+        };
+        let other: ReturnType<typeof give> | undefined;
+        // The first line is judged, and then the same one is confirmed elsewhere in the session and sent.
+        const asked = await give(line, async () => {
+            other = give({ ...line, confirmed: true });
+            await sent.promise;
+            return undefined;
+        });
+        expect(asked).toMatchObject({ kind: "needs_confirmation", open: "sent" });
+        answers.resolve();
+        expect(await other).toMatchObject({ kind: "applied", replayed: false });
+        // With its verdict the send is under way no more.
+        h.transport.call = call;
+        expect(await give(line)).toMatchObject({ kind: "unchanged" });
+
+        // A commit that is refused for certain leaves nothing open either.
+        const reject = args("explicit_reject", "mem_verified", true);
+        h.transport.call = async (request) => {
+            if (!(request.body as { preview?: boolean }).preview)
+                h.kernel.nextCommitState = { kind: "invalid", reason: "admission_policy" };
+            return call(request);
+        };
+        const refused = await give(reject);
+        expect(refused).toMatchObject({ kind: "refused", step: "commit" });
+        expect(refused).not.toHaveProperty("open");
+        h.transport.call = call;
+        expect(await give({ ...reject, confirmed: false })).not.toHaveProperty("open");
+    });
+
+    function sends(session: string) {
+        const h = harness();
+        const give = (input: MemoryMarkArgs) =>
+            runMemoryMarkCommand({
+                client: h.client,
+                operationId: memoryMarkOperationId(`${SESSION}-${session}`, input),
+                repeats: true,
+                actor: "user:test",
+                args: input,
+            });
+        const call = h.transport.call.bind(h.transport);
+        /** Each commit that is sent waits for its own answer, which the daemon gives ahead of the wait once `recorded` is set. */
+        let waits = Promise.withResolvers<() => void>();
+        const daemon = { recorded: false };
+        h.transport.call = async (request) => {
+            if ((request.body as { preview?: boolean }).preview) return call(request);
+            const early = daemon.recorded ? await call(request) : undefined;
+            await new Promise<void>((answer) => waits.resolve(answer));
+            return early ?? call(request);
+        };
+        /** Sends the confirmed line, and comes back once its commit waits, with what lets its answer come. The outcome stands in an object, since one returned bare would be awaited here. */
+        const send = async (input: MemoryMarkArgs) => {
+            waits = Promise.withResolvers<() => void>();
+            const outcome = give({ ...input, confirmed: true });
+            const answer = await Promise.race([waits.promise, outcome.then(() => undefined)]);
+            if (answer === undefined) throw new Error("the line sent no commit");
+            return { outcome, answer };
+        };
+        return { h, give, send, daemon };
+    }
+
+    test("an answer ends the send that it answers, whichever of two lines was sent first", async () => {
+        const lines = [
+            args("mark_stale", "mem_verified"),
+            args("quarantine", "mem_labeled"),
+        ] as const;
+        // An answer that struck the newest entry would fail where the first line is answered, and one that struck the oldest where the second is.
+        for (const [answered, waiting] of [
+            [0, 1],
+            [1, 0],
+        ] as const) {
+            const { h, give, send } = sends(`own-answer-${answered}`);
+            const sent = [await send(lines[0]), await send(lines[1])] as const;
+            // A refusal leaves the memory as it was, so the line asks again, and says then whether a send of it is open.
+            h.kernel.nextCommitState = { kind: "invalid", reason: "admission_policy" };
+            sent[answered].answer();
+            expect(await sent[answered].outcome).toMatchObject({ kind: "refused" });
+            const again = await give(lines[answered]);
+            expect(again).toMatchObject({ kind: "needs_confirmation" });
+            expect(again).not.toHaveProperty("open");
+            expect(await give(lines[waiting])).toMatchObject({
+                kind: "needs_confirmation",
+                open: "sent",
+            });
+            sent[waiting].answer();
+            expect(await sent[waiting].outcome).toMatchObject({ kind: "applied" });
+        }
+    });
+
+    test("a send is under way until its own answer comes, and a mark that is done is open no more", async () => {
+        const { h, give, send, daemon } = sends("two-sends");
+        const line = args("mark_stale", "mem_verified");
+        const first = await send(line);
+        const second = await send(line);
+        const third = await send(line);
+        const other = await send(args("quarantine", "mem_labeled"));
+
+        // The answer to another mark of the session ends no send of this line.
+        other.answer();
+        expect(await other.outcome).toMatchObject({ kind: "applied", replayed: false });
+        expect(await give(line)).toMatchObject({ kind: "needs_confirmation", open: "sent" });
+
+        // A send of the line that is refused for certain ends itself alone: two more wait.
+        h.kernel.nextCommitState = { kind: "invalid", reason: "admission_policy" };
+        first.answer();
+        expect(await first.outcome).toMatchObject({ kind: "refused", step: "commit" });
+        expect(await give(line)).toMatchObject({ kind: "needs_confirmation", open: "sent" });
+
+        // The second send has its verdict while the third has none yet.
+        second.answer();
+        const applied = await second.outcome;
+        expect(applied).toMatchObject({ kind: "applied", replayed: false });
+        expect(applied).not.toHaveProperty("open");
+        third.answer();
+        const replayed = await third.outcome;
+        expect(replayed).toMatchObject({ kind: "applied", replayed: true });
+        expect(replayed).not.toHaveProperty("open");
+        expect(h.kernel.receipts.size).toBe(2);
+
+        // The daemon has recorded a mark whose answer is on its way, so the same line changes nothing and is not open.
+        daemon.recorded = true;
+        const reject = args("explicit_reject", "mem_verified");
+        const late = await send(reject);
+        const unchanged = await give(reject);
+        expect(unchanged).toMatchObject({ kind: "unchanged" });
+        expect(unchanged).not.toHaveProperty("open");
+        late.answer();
+        expect(await late.outcome).toMatchObject({ kind: "applied", replayed: false });
+    });
+
+    test("a refusal that is certain keeps the lost send of the same line open", async () => {
+        const h = harness();
+        const line = args("mark_stale", "mem_verified");
+        const give = (input: MemoryMarkArgs, confirm?: () => Promise<boolean>) =>
+            runMemoryMarkCommand({
+                client: h.client,
+                operationId: memoryMarkOperationId(`${SESSION}-lost-beside`, input),
+                repeats: true,
+                actor: "user:test",
+                args: input,
+                confirm,
+            });
+        // The first line is judged. While its dialog is open, the same one is sent and lost, and then its own commit is refused.
+        const refused = await give(line, async () => {
+            const answersCome = lose(h, "answer");
+            expect(await give({ ...line, confirmed: true })).toMatchObject({ open: "sent" });
+            answersCome();
+            h.kernel.nextCommitState = { kind: "invalid", reason: "admission_policy" };
+            return true;
+        });
+        expect(refused).toMatchObject({ kind: "refused", step: "commit", open: "sent" });
+        expect(await give({ ...line, confirmed: true })).toMatchObject({
+            kind: "applied",
+            replayed: true,
+        });
+        expect(h.kernel.receipts.size).toBe(1);
+    });
+
     test("the same line in another project of the session says nothing of the first", async () => {
         const h = harness();
         const { answersCome, land } = hold(h);
@@ -1414,6 +1941,13 @@ describe("runMemoryMarkCommand while an earlier send of the mark has no verdict"
         expect(await give(h)).toMatchObject({ kind: "applied", replayed: true });
     });
 
+    test("a line refused with memory off says that a mark needs memory on, also behind an earlier send", () => {
+        const refused = { kind: "refused", step: "preview", state: { kind: "disabled" } } as const;
+        expect(formatMemoryMarkOutcome({ ...refused, open: "sent" }, stale)).toMatch(
+            /Memory is disabled by configuration .+ A mark needs memory on\. To see how the memory stands/,
+        );
+    });
+
     test("the line is offered again only where another answer than this refusal can come", () => {
         const offered = (key: StateKey) =>
             commandsIn(
@@ -1438,6 +1972,7 @@ describe("runMemoryMarkCommand while an earlier send of the mark has no verdict"
             expect([key, offered(key)]).toEqual([key, ["mark_stale mem_labeled"]]);
         for (const key of [
             "unavailable:store_unsupported",
+            "unavailable:daemon_unconfirmed",
             "invalid:not_found",
             "invalid:admission_policy",
             "disabled",

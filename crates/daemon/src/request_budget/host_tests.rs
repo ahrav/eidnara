@@ -170,7 +170,7 @@ impl BudgetHost {
         let stop_on_drop = shutdown.clone().drop_guard();
         let (error_tx, error_published) = oneshot::channel();
         let error_tx = Mutex::new(Some(error_tx));
-        let publish_hook = Arc::new(move |kind, channel| {
+        let publish_hook = Arc::new(move |kind, channel, _, _| {
             if kind == host_runtime::wire::FrameType::Error
                 && channel != 0
                 && let Some(send) = error_tx.lock().unwrap().take()
@@ -207,6 +207,7 @@ impl BudgetHost {
                 consumer_capabilities: Vec::new(),
                 admission_facts: None,
                 credential_fingerprints: Default::default(),
+                provider_addresses: Default::default(),
             },
         ))
         .await

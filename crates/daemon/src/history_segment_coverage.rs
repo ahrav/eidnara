@@ -14,8 +14,8 @@
 /// Changes to composition and structure fields change `render_config` and trigger a HARD fold.
 /// Named fields preserve which M0ContentEpoch component changed in render_config diffs.
 ///
-/// Discrete memories, sequenced history_segments, and additive profile entries use m1 corrections instead of HARD folds.
-/// New memories append on m1, and in-session memory edits use <memory-updates>.
+/// Sequenced history_segments and additive profile entries use m1 corrections instead of HARD folds. The project memory uses
+/// none: a change of its block is a `project_memory_epoch`, which a session under Eidnara fold authority takes as a HARD.
 /// A SOFT fold leaves m0 frozen while m1 carries these corrections.
 /// A docs-only edit does not evict the cached m0 prefix.
 /// Project docs fold into m0 during the next HARD fold caused by another change.

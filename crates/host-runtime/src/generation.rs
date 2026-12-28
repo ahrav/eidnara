@@ -16,6 +16,7 @@
 //! This module validates persisted bytes but does not serialize mutations.
 
 use std::collections::BTreeSet;
+use std::io::Write as _;
 use std::os::fd::AsRawFd;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -26,9 +27,9 @@ use sha2::Digest;
 
 use crate::file_mode::raw_mode;
 use crate::instance::{
-    InstanceError, S_IFDIR, S_IFLNK, S_IFMT, S_IFREG, hex, io_err, is_safe_ancestor,
-    is_secure_regular, mode_bits, open_secure_dir_existing, owner_uid, read_all_fd,
-    repair_owner_access, secure_runtime_dir,
+    InstanceError, S_IFDIR, S_IFLNK, S_IFMT, S_IFREG, flock_exclusive_bounded, hex, io_err,
+    is_safe_ancestor, is_secure_regular, mode_bits, open_secure_dir_existing, owner_uid,
+    read_all_fd, repair_owner_access, secure_runtime_dir,
 };
 use crate::lifecycle::{LifecycleTransactionLock, is_canonical_payload_digest, lifecycle_dir_path};
 use crate::store_fs::{
@@ -123,6 +124,12 @@ fn observe(observer: &mut StageObserver<'_>, event: StageEvent) -> Result<(), Ge
 /// The `files` array excludes `manifest.json` because its bytes produce the generation digest.
 pub const GENERATION_MANIFEST_NAME: &str = "manifest.json";
 
+const CHECKS_DIR_NAME: &str = "generation-checks";
+const MAX_CHECK_BYTES: usize = 128;
+pub const DEFERRED_MODEL: &str = "payload/model/gte-modernbert-base-f32/model.onnx";
+pub const DEFERRED_ORT: &str = "payload/ort/libonnxruntime.so";
+pub const EMBEDDING_BUNDLE: &str = "payload/model/gte-modernbert-base-f32/manifest.json";
+
 /// Staging temps are `tmp-` followed by exactly 16 lowercase hex digits; `prune` removes only
 /// that exact shape, so a foreign name that merely starts with `tmp-` survives.
 pub const STAGING_TEMP_PREFIX: &str = "tmp-";
@@ -151,6 +158,17 @@ pub const MAX_MANIFEST_BYTES: usize = 1024 * 1024;
 /// Heap bytes [`GenerationStore::validate`] and [`ValidatedGeneration::open_verified_file`] hold while they hash one file; the buffer is released before they return.
 pub const FILE_HASH_BUFFER_BYTES: usize = crate::store_fs::HASH_BUFFER_BYTES;
 
+/// Holds the exclusive lock on a store's directory of generations, by which [`GenerationStore::holds_live_staging`] knows
+/// that somebody writes here. It is given back by the unlock and not by a close: a process that is forked meanwhile has
+/// the descriptor too until its `exec`.
+struct Writing<'a>(&'a OwnedFd);
+
+impl Drop for Writing<'_> {
+    fn drop(&mut self) {
+        let _ = rustix::fs::flock(self.0, rustix::fs::FlockOperation::Unlock);
+    }
+}
+
 /// Capacity preflight reserves 1 MiB for metadata that coexists until rename.
 const CAPACITY_FIXED_OVERHEAD_BYTES: u64 = 1024 * 1024;
 
@@ -163,12 +181,12 @@ const CAPACITY_RESERVE_FLOOR_BYTES: u64 = 256 * 1024 * 1024;
 pub enum GenerationError {
     /// `InsufficientStorage` leaves trusted selectors unchanged and removes the owned temp after preflight failure or post-preflight `ENOSPC`.
     ///
-    /// Exception: when the failure is the `fsync` after `replace_profile`'s rename, the selector
+    /// Exception: when the failure is the `fsync` after `replace_profile_at`'s rename, the selector
     /// has been renamed but its durability is unproven. Retrying re-promotes the same digest.
     InsufficientStorage,
     /// `NativePayloadInvalid` leaves `current` unchanged and selects no other generation after validation, staging-identity, exchange-repair, or checked-arithmetic failure.
     ///
-    /// Exception: a post-rename `fsync` failure in `replace_profile` or `promote_temp` reports
+    /// Exception: a post-rename `fsync` failure in `replace_profile_at` or `promote_temp` reports
     /// this variant after the namespace change; the renamed entry's durability is unproven.
     NativePayloadInvalid {
         detail: &'static str,
@@ -350,6 +368,7 @@ pub struct ValidatedGeneration {
     pub digest: String,
     pub manifest: GenerationManifest,
     dir: OwnedFd,
+    full_check: bool,
     /// The descriptors [`GenerationStore::validate_streaming`] opened, one slot per manifest file in manifest order; empty after [`GenerationStore::validate`].
     retained: Vec<Retained>,
 }
@@ -581,6 +600,11 @@ impl PinnedGeneration {
 }
 
 impl ValidatedGeneration {
+    /// Whether `validate` ran for this startup, rather than reusing a recorded check.
+    pub fn has_full_start_check(&self) -> bool {
+        self.full_check
+    }
+
     /// The digests this generation requires retained, read through the retained descriptor; empty when the manifest lists no members file.
     ///
     /// # Errors
@@ -779,24 +803,9 @@ impl GenerationStore {
             // The parent's fsync makes the new entry durable; later store fsyncs cover only its contents.
             fsync(&root_fd).map_err(|e| io_err("fsync_lifecycle_root", &root, e))?;
         }
-        let generations_fd = match open_child_dir(&root_fd, GENERATIONS_DIR_NAME) {
-            Some(fd) => fd,
-            // A crash between `mkdirat` and `chmodat` under a restrictive umask can leave an owner-owned directory inaccessible to its owner.
-            // `repair_owner_access` widens only an owner-only directory of the expected type, so a wider mode is still refused.
-            None => {
-                let repaired = repair_owner_access(
-                    &root_fd,
-                    std::ffi::OsStr::new(GENERATIONS_DIR_NAME),
-                    S_IFDIR,
-                    0o700,
-                )
-                .map_err(|e| io_err("repair_generations", &root, e))?;
-                repaired
-                    .then(|| open_child_dir(&root_fd, GENERATIONS_DIR_NAME))
-                    .flatten()
-                    .ok_or_else(|| invalid("generations directory failed security checks"))?
-            }
-        };
+        let generations_fd = open_or_repair_child_dir(&root_fd, GENERATIONS_DIR_NAME)
+            .map_err(|e| io_err("repair_generations", &root, e))?
+            .ok_or_else(|| invalid("generations directory failed security checks"))?;
         Ok(Self {
             root,
             root_fd,
@@ -815,7 +824,12 @@ impl GenerationStore {
             return Ok(None);
         };
         validate_lifecycle_root_fd(&root_fd, &root)?;
-        let Some(generations_fd) = open_child_dir_existing(&root_fd, GENERATIONS_DIR_NAME)? else {
+        let Some(generations_fd) = open_child_dir_existing(
+            &root_fd,
+            GENERATIONS_DIR_NAME,
+            "generations directory failed security checks",
+        )?
+        else {
             return Ok(None);
         };
         Ok(Some(Self {
@@ -927,7 +941,119 @@ impl GenerationStore {
 
     /// Failed validation never selects another generation.
     pub fn validate(&self, digest: &str) -> Result<ValidatedGeneration, GenerationError> {
-        self.validate_keeping(digest, false, &|_| false)
+        let mut generation = self.validate_keeping(digest, false, &|_| false)?;
+        generation.full_check = true;
+        Ok(generation)
+    }
+
+    /// Fully validates a startup generation. A rejection retires any earlier advisory check without changing the validation error.
+    pub fn validate_full_start(
+        &self,
+        digest: &str,
+    ) -> Result<ValidatedGeneration, GenerationError> {
+        self.validate(digest).inspect_err(|_| {
+            if cfg!(target_os = "linux")
+                && is_canonical_payload_digest(digest)
+                && let Err(error) = self.forget_start_check(digest)
+            {
+                let _ = writeln!(
+                    std::io::stderr(),
+                    "eidnara-host: could not forget the generation check: {error}"
+                );
+            }
+        })
+    }
+
+    /// An advisory check for managed startup only. The embedding loader must verify the two deferred files before use.
+    pub fn validate_checked_start(&self, digest: &str) -> Option<ValidatedGeneration> {
+        if !cfg!(target_os = "linux") || !is_canonical_payload_digest(digest) {
+            return None;
+        }
+        let dir = open_child_dir(&self.generations_fd, digest)?;
+        let checks = open_child_dir(&self.root_fd, CHECKS_DIR_NAME)?;
+        let file = open_rel_file(&checks, &format!("{digest}.v1"))?;
+        let stat = rustix::fs::fstat(&file).ok()?;
+        if !is_secure_regular(&stat)
+            || mode_bits(&stat) & 0o7777 != 0o600
+            || read_all_fd(&file, MAX_CHECK_BYTES).ok()? != checked_bytes(digest, &dir).ok()?
+        {
+            return None;
+        }
+        let generation = self
+            .validate_opened(digest, dir, false, &|path| {
+                matches!(path, DEFERRED_MODEL | DEFERRED_ORT)
+            })
+            .ok()?;
+        has_embedding_pins(&generation.manifest).then_some(generation)
+    }
+
+    /// Records only an ordinary start's completed full check, never a shape check or incomplete stream.
+    pub fn remember_start_check(
+        &self,
+        generation: &ValidatedGeneration,
+        transaction: &LifecycleTransactionLock,
+    ) -> Result<(), GenerationError> {
+        if !generation.full_check
+            || !cfg!(target_os = "linux")
+            || !has_embedding_pins(&generation.manifest)
+        {
+            return Ok(());
+        }
+        if !transaction.is_exclusive() || !is_canonical_payload_digest(&generation.digest) {
+            return Err(invalid(
+                "start check needs the exclusive transaction and generation identity",
+            ));
+        }
+        self.ensure_mutable()?;
+        let digest = &generation.digest;
+        let bytes = checked_bytes(digest, &generation.dir)?;
+        let named = open_child_dir(&self.generations_fd, digest)
+            .ok_or_else(|| invalid("checked generation moved"))?;
+        if checked_bytes(digest, &named)? != bytes {
+            return Err(invalid("checked generation moved"));
+        }
+        match mkdirat(&self.root_fd, CHECKS_DIR_NAME, Mode::from_raw_mode(0o700)) {
+            Ok(()) => {
+                open_created_dir(&self.root_fd, CHECKS_DIR_NAME)
+                    .map_err(|e| classify_errno(e, "generation-checks directory chmod failed"))?;
+            }
+            Err(rustix::io::Errno::EXIST) => {}
+            Err(e) => {
+                return Err(classify_errno(
+                    e,
+                    "generation-checks directory creation failed",
+                ));
+            }
+        }
+        let dir = open_or_repair_child_dir(&self.root_fd, CHECKS_DIR_NAME)
+            .map_err(|e| classify_errno(e, "generation-checks directory repair failed"))?
+            .ok_or_else(|| invalid("generation-checks directory failed security checks"))?;
+        // A previous mkdir may have stopped before syncing the entry in its parent.
+        fsync_preserving_storage(
+            &self.root_fd,
+            "generation-checks directory publication failed",
+        )?;
+        self.replace_record_at(&dir, &format!("{digest}.v1"), &bytes, &mut |_| Ok(()))
+    }
+
+    /// Forgets the advisory check, not the generation. A racing recheck can lose only its optimization.
+    pub fn forget_start_check(&self, digest: &str) -> Result<(), GenerationError> {
+        if !is_canonical_payload_digest(digest) {
+            return Err(invalid("generation digest is noncanonical"));
+        }
+        let Some(dir) = open_child_dir_existing(
+            &self.root_fd,
+            CHECKS_DIR_NAME,
+            "generation-checks directory failed security checks",
+        )?
+        else {
+            return Ok(());
+        };
+        match unlinkat(&dir, format!("{digest}.v1").as_str(), AtFlags::empty()) {
+            Ok(()) => fsync_preserving_storage(&dir, "start check unlink sync failed"),
+            Err(rustix::io::Errno::NOENT) => Ok(()),
+            Err(e) => Err(classify_errno(e, "start check unlink failed")),
+        }
     }
 
     /// [`Self::validate`] that keeps open the descriptor it opened for each manifest file, so [`ValidatedGeneration::take_verified_file`] reads a file without hashing it again. Each file in `streamed` has its shape checked and its hash left to the [`StreamedFile`] the caller reads it through, so each of its bytes is read once.
@@ -961,11 +1087,22 @@ impl GenerationStore {
         let Some(dir) = open_child_dir(&self.generations_fd, digest) else {
             return Err(invalid("generation directory is missing or insecure"));
         };
+        self.validate_opened(digest, dir, retain, is_streamed)
+    }
+
+    fn validate_opened(
+        &self,
+        digest: &str,
+        dir: OwnedFd,
+        retain: bool,
+        is_streamed: &dyn Fn(&str) -> bool,
+    ) -> Result<ValidatedGeneration, GenerationError> {
         let (manifest, retained) = self.validate_in_dir(&dir, digest, retain, is_streamed)?;
         Ok(ValidatedGeneration {
             digest: digest.to_owned(),
             manifest,
             dir,
+            full_check: false,
             retained,
         })
     }
@@ -1137,10 +1274,29 @@ impl GenerationStore {
         meta: &StageMeta,
         protected: &BTreeSet<String>,
     ) -> Result<String, GenerationError> {
-        let digest = self.stage(sources, meta, protected)?;
-        self.replace_profile(&digest)?;
+        self.stage_and_promote_observed(sources, meta, protected, &mut |_| Ok(()), &mut |_| Ok(()))
+    }
+
+    /// The store reads as written to until the generation is the current one.
+    fn stage_and_promote_observed(
+        &self,
+        sources: &[SourceSpec],
+        meta: &StageMeta,
+        protected: &BTreeSet<String>,
+        observer: &mut StageObserver<'_>,
+        profile_observer: &mut dyn FnMut(ProfileEvent) -> Result<(), GenerationError>,
+    ) -> Result<String, GenerationError> {
+        let _writing = self.writing();
+        let digest = self.stage_marked(sources, meta, protected, observer)?;
+        self.replace_profile_at(CURRENT_PROFILE_NAME, &digest, profile_observer)?;
         self.verify_named_identity()?;
         Ok(digest)
+    }
+
+    /// A writer that cannot take the lock goes on, and a look does not see it.
+    fn writing(&self) -> Option<Writing<'_>> {
+        let locked = flock_exclusive_bounded(&self.generations_fd, &self.root, "flock_staging");
+        locked.is_ok().then(|| Writing(&self.generations_fd))
     }
 
     /// Stages and publishes the generation directory under its digest without touching the current profile. Nothing selects the staged generation, so `prune` reclaims it unless a later `prune` call names the returned digest in its own protected set; `protected` here only keeps an existing corrupt occupant of the target digest from exchange repair, as in [`Self::stage_and_promote`]. A repeated staging of the same bytes finds the valid occupant and publishes nothing twice. The caller holds `transaction.lock`, as for every mutation of the store.
@@ -1157,6 +1313,18 @@ impl GenerationStore {
 
     /// Runs [`Self::stage`] and reports each [`StageEvent`] to `observer` before or after its step. An observer error stops staging at that step with the error class the store gives that errno at a syscall, carrying the detail `staging step failed`: the temp is removed when the cut precedes the rename, and the published digest directory stays for `prune` when it follows.
     pub fn stage_observed(
+        &self,
+        sources: &[SourceSpec],
+        meta: &StageMeta,
+        protected: &BTreeSet<String>,
+        observer: &mut StageObserver<'_>,
+    ) -> Result<String, GenerationError> {
+        let _writing = self.writing();
+        self.stage_marked(sources, meta, protected, observer)
+    }
+
+    /// [`Self::stage_observed`] for a caller that holds [`Self::writing`].
+    fn stage_marked(
         &self,
         sources: &[SourceSpec],
         meta: &StageMeta,
@@ -1217,14 +1385,32 @@ impl GenerationStore {
         transaction: &LifecycleTransactionLock,
         observer: &mut StageObserver<'_>,
     ) -> Result<Option<ValidatedGeneration>, GenerationError> {
+        self.confirm_for_start(digest, transaction, observer, false)
+    }
+
+    /// Preserves staging confirmation and syncs; only ordinary start may use the advisory check.
+    pub fn confirm_for_start(
+        &self,
+        digest: &str,
+        transaction: &LifecycleTransactionLock,
+        observer: &mut StageObserver<'_>,
+        checked_start: bool,
+    ) -> Result<Option<ValidatedGeneration>, GenerationError> {
         if !transaction.is_exclusive() {
             return Err(invalid(
                 "staging confirmation requires the exclusive lifecycle transaction",
             ));
         }
         self.ensure_mutable()?;
-        let Some(validated) = self.valid_occupant(digest)? else {
-            return Ok(None);
+        let validated = match checked_start
+            .then(|| self.validate_checked_start(digest))
+            .flatten()
+        {
+            Some(generation) => generation,
+            None => match self.valid_occupant(digest)? {
+                Some(generation) => generation,
+                None => return Ok(None),
+            },
         };
         self.sync_generations(observer)?;
         self.verify_named_identity()?;
@@ -1241,7 +1427,7 @@ impl GenerationStore {
 
     /// The generation that the store names `digest`, where it validates. An occupant of an unknown manifest schema is an error, because only its quarantine preserves it.
     fn valid_occupant(&self, digest: &str) -> Result<Option<ValidatedGeneration>, GenerationError> {
-        match self.validate(digest) {
+        match self.validate_full_start(digest) {
             Ok(validated) => Ok(Some(validated)),
             Err(GenerationError::UnsupportedStateSchema) => {
                 Err(GenerationError::UnsupportedStateSchema)
@@ -1384,7 +1570,7 @@ impl GenerationStore {
             observe(observer, StageEvent::AfterRename)?;
             self.sync_generations(observer)?;
             // A same-UID writer can alter a staged file between its copy and this rename.
-            self.validate(digest)?;
+            self.validate_full_start(digest)?;
             return Ok(());
         }
         // A valid target occupant wins; cleanup attempts to remove the temp. A prior run may
@@ -1423,16 +1609,9 @@ impl GenerationStore {
         exchange_dirs(&self.generations_fd, temp_name, digest)?;
         observe(observer, StageEvent::AfterExchange)?;
         self.sync_generations(observer)?;
-        self.validate(digest)?;
+        self.validate_full_start(digest)?;
         let _ = remove_tree(&self.generations_fd, temp_name);
         Ok(())
-    }
-
-    /// A failed write or rename unlinks this attempt's temp; a crash leaves it for
-    /// `sweep_stale_profile_temps`. A failed post-rename `fsync` returns after the selector
-    /// has already been renamed; its durability is unproven.
-    fn replace_profile(&self, digest: &str) -> Result<(), GenerationError> {
-        self.replace_profile_at(CURRENT_PROFILE_NAME, digest, &mut |_| Ok(()))
     }
 
     /// Points the search selector at a generation. A shared `transaction` is refused before any read, so only the exclusive transaction holder changes a selector.
@@ -1492,6 +1671,16 @@ impl GenerationStore {
         self.verify_named_identity()
     }
 
+    /// Whether a generation is written here at this moment, up to where it is the current one. Its writer holds the exclusive lock on the directory of generations, so a temp that was cut off does not count, whoever holds the store's other locks. `false` also where nobody can tell. Not for the store of the writer itself, whose lock this look would give back.
+    pub fn holds_live_staging(&self) -> bool {
+        use rustix::fs::{FlockOperation, flock};
+        let shared = flock(&self.generations_fd, FlockOperation::NonBlockingLockShared);
+        if shared.is_ok() {
+            let _ = flock(&self.generations_fd, FlockOperation::Unlock);
+        }
+        shared == Err(rustix::io::Errno::WOULDBLOCK)
+    }
+
     /// Every complete generation the store holds, by digest, in name order; temps and foreign names are omitted.
     pub fn digests(&self) -> Result<Vec<String>, GenerationError> {
         let (entries, _) = read_dir_names_partitioned(&self.generations_fd)
@@ -1537,6 +1726,9 @@ impl GenerationStore {
         Ok(current)
     }
 
+    /// A failed write or rename unlinks this attempt's temp; a crash leaves it for
+    /// `sweep_stale_profile_temps`. A failed post-rename `fsync` returns after the selector
+    /// has already been renamed; its durability is unproven.
     fn replace_profile_at(
         &self,
         name: &str,
@@ -1548,6 +1740,16 @@ impl GenerationStore {
             current: digest.to_owned(),
         };
         let bytes = serde_json::to_vec(&profile).expect("profile serialization cannot fail");
+        self.replace_record_at(&self.root_fd, name, &bytes, observer)
+    }
+
+    fn replace_record_at(
+        &self,
+        directory: &OwnedFd,
+        name: &str,
+        bytes: &[u8],
+        observer: &mut dyn FnMut(ProfileEvent) -> Result<(), GenerationError>,
+    ) -> Result<(), GenerationError> {
         let mut suffix = [0u8; 8];
         getrandom::getrandom(&mut suffix)
             .map_err(|_| GenerationError::Instance(InstanceError::Random))?;
@@ -1555,14 +1757,14 @@ impl GenerationStore {
         let mut write_and_rename = || {
             observer(ProfileEvent::BeforeTempWrite)?;
             let temp =
-                crate::store_fs::write_new_file_unsynced(&self.root_fd, &temp_name, &bytes, 0o600)
+                crate::store_fs::write_new_file_unsynced(&self.root_fd, &temp_name, bytes, 0o600)
                     .map_err(|e| storage_or(e, "file write failed"))?;
             observer(ProfileEvent::BeforeTempSync)?;
-            fsync_preserving_storage(&temp, "profile temp fsync failed")?;
+            fsync_preserving_storage(&temp, "record temp fsync failed")?;
             observer(ProfileEvent::AfterTempSync)?;
             observer(ProfileEvent::BeforeRename)?;
-            renameat(&self.root_fd, temp_name.as_str(), &self.root_fd, name)
-                .map_err(|e| classify_errno(e, "profile rename failed"))
+            renameat(&self.root_fd, temp_name.as_str(), directory, name)
+                .map_err(|e| classify_errno(e, "record rename failed"))
         };
         let result = write_and_rename();
         if result.is_err() {
@@ -1571,7 +1773,7 @@ impl GenerationStore {
         result?;
         observer(ProfileEvent::AfterRename)?;
         observer(ProfileEvent::BeforeDirectorySync)?;
-        fsync_preserving_storage(&self.root_fd, "lifecycle root fsync failed")?;
+        fsync_preserving_storage(directory, "record directory fsync failed")?;
         observer(ProfileEvent::AfterDirectorySync)?;
         Ok(())
     }
@@ -1767,7 +1969,10 @@ impl GenerationStore {
                 report.quarantined += 1;
             } else {
                 match remove_tree(&self.generations_fd, &name) {
-                    Ok(()) => report.removed_generations += 1,
+                    Ok(()) => {
+                        let _ = self.forget_start_check(&name);
+                        report.removed_generations += 1;
+                    }
                     Err(err) => {
                         first_error.get_or_insert(err);
                     }
@@ -1785,6 +1990,17 @@ impl GenerationStore {
             None => Ok(report),
         }
     }
+}
+
+fn has_embedding_pins(manifest: &GenerationManifest) -> bool {
+    [DEFERRED_MODEL, DEFERRED_ORT, EMBEDDING_BUNDLE]
+        .iter()
+        .all(|path| manifest.files.iter().any(|file| file.path == *path))
+}
+
+fn checked_bytes(digest: &str, dir: &OwnedFd) -> Result<Vec<u8>, GenerationError> {
+    let stat = rustix::fs::fstat(dir).map_err(|_| invalid("checked generation stat failed"))?;
+    Ok(format!("{digest} {} {}\n", stat.st_dev, stat.st_ino).into_bytes())
 }
 
 fn canonical_digests(entries: &[String]) -> Vec<String> {
@@ -1992,6 +2208,19 @@ fn open_child_dir(parent: &OwnedFd, name: &str) -> Option<OwnedFd> {
     Some(fd)
 }
 
+/// Recovers an owner-only directory left with masked owner permissions before its creator finished.
+fn open_or_repair_child_dir(parent: &OwnedFd, name: &str) -> rustix::io::Result<Option<OwnedFd>> {
+    if let Some(dir) = open_child_dir(parent, name) {
+        return Ok(Some(dir));
+    }
+    let stat = rustix::fs::statat(parent, name, AtFlags::SYMLINK_NOFOLLOW)?;
+    if mode_bits(&stat) & 0o7000 != 0 {
+        return Ok(None);
+    }
+    let repaired = repair_owner_access(parent, std::ffi::OsStr::new(name), S_IFDIR, 0o700)?;
+    Ok(repaired.then(|| open_child_dir(parent, name)).flatten())
+}
+
 /// Why an existing generation could not be locked for reclamation.
 enum Reclamation {
     /// A reader holds the shared pin; the entry is retained without error.
@@ -2025,15 +2254,16 @@ fn lock_for_reclamation(parent: &OwnedFd, name: &str) -> Result<Option<OwnedFd>,
 fn open_child_dir_existing(
     parent: &OwnedFd,
     name: &str,
+    refusal: &'static str,
 ) -> Result<Option<OwnedFd>, GenerationError> {
     match openat(parent, name, HARDENED_DIR_FLAGS, Mode::empty()) {
         Ok(_) => {}
         Err(rustix::io::Errno::NOENT) => return Ok(None),
-        Err(_) => return Err(invalid("generations directory failed security checks")),
+        Err(_) => return Err(invalid(refusal)),
     }
     open_child_dir(parent, name)
         .map(Some)
-        .ok_or_else(|| invalid("generations directory failed security checks"))
+        .ok_or_else(|| invalid(refusal))
 }
 
 /// Every directory must be an ancestor of at least one manifest-listed file. Without that rule an
@@ -2170,6 +2400,67 @@ mod tests {
         let path = dir.join(name);
         std::fs::write(&path, bytes).expect("write source");
         path
+    }
+
+    /// The writer's own lock tells it, up to where the generation is the current one, and it goes with the writer.
+    #[test]
+    fn a_staging_is_live_only_while_it_is_written() {
+        let root = tempfile::tempdir().expect("root");
+        let src = tempfile::tempdir().expect("src");
+        let store = store_at(root.path());
+        let is_live = || {
+            let probe = GenerationStore::open_probe(Some(root.path())).expect("probe");
+            probe.expect("store").holds_live_staging()
+        };
+        let cut_off = store.root().join("generations/tmp-0123456789abcdef");
+        std::fs::create_dir(&cut_off).expect("a copy that was cut off");
+        std::fs::set_permissions(&cut_off, std::fs::Permissions::from_mode(0o700)).expect("mode");
+        assert!(!is_live());
+        for is_cut in [true, false] {
+            let steps = std::cell::Cell::new(0);
+            let is_seen = |at: &dyn std::fmt::Debug| {
+                assert!(is_live(), "{at:?}");
+                steps.set(steps.get() + 1);
+            };
+            let staged = store.stage_and_promote_observed(
+                &sources_in(src.path()),
+                &meta(),
+                &BTreeSet::new(),
+                &mut |event| {
+                    is_seen(&event);
+                    if event == StageEvent::BeforeGenerationsSync {
+                        // It has its name now, and a reader can pin it.
+                        let named = store.digests().expect("digests").remove(0);
+                        assert!(store.pin(&named).is_ok());
+                    }
+                    if is_cut && event == StageEvent::BeforeRootSync {
+                        Err(rustix::io::Errno::IO)
+                    } else {
+                        Ok(())
+                    }
+                },
+                &mut |event| {
+                    is_seen(&event);
+                    Ok(())
+                },
+            );
+            assert_eq!(staged.is_err(), is_cut);
+            assert!(steps.get() > 0);
+            // The unlock gives it back at once, whoever has the descriptor still.
+            assert!(!is_live());
+        }
+        store
+            .stage_observed(
+                &sources_in(src.path()),
+                &meta(),
+                &BTreeSet::new(),
+                &mut |event| {
+                    assert!(is_live(), "{event:?}");
+                    Ok(())
+                },
+            )
+            .expect("a staging without a promotion");
+        assert!(!is_live());
     }
 
     fn sources_in(dir: &Path) -> Vec<SourceSpec> {

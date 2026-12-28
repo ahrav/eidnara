@@ -1,12 +1,13 @@
 import { describe, expect, it, spyOn } from "bun:test";
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { COMPACTION_ENABLED_PATH } from "@eidnara/opencode/config/agent-disable";
 import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
 import type { RustModeModuleClient } from "@eidnara/opencode/hooks/context/transform-session-client";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
+import { checkoutTree, OWN_PROJECT_SENTENCE } from "@eidnara/opencode/testing/checkout-tree";
 import { plain } from "@eidnara/opencode/testing/plain";
 import { createFakePi, fakeContext, fakeKernelResolver } from "../__tests__/test-utils";
-import { COMPACTION_OFF_COMMAND_UNAVAILABLE } from "./daemon-session-routes";
 import { registerCtxFlushCommand } from "./eidnara-flush";
 import { registerCtxRecompCommand } from "./eidnara-recomp";
 import { registerCtxStatusCommand } from "./eidnara-status";
@@ -117,17 +118,16 @@ describe("Pi /eidnara-flush", () => {
         const module = fakeModuleClient(() => ({}));
         registerCtxFlushCommand(pi, {
             moduleClient: module.client,
-            compactionOff: true,
+            compactionOff: "a cause",
         });
         const [entry] = await run("eidnara-flush");
-        expect(entry?.text).toBe(COMPACTION_OFF_COMMAND_UNAVAILABLE);
-        expect(entry?.text).toContain(`${COMPACTION_ENABLED_PATH}=false`);
+        expect(entry?.text).toBe("Unavailable: Eidnara compaction is disabled (a cause).");
         expect(module.calls).toHaveLength(0);
     });
 });
 
 describe("Pi /eidnara-status", () => {
-    const statusDeps = (moduleClient: RustModeModuleClient, compactionOff = false) => ({
+    const statusDeps = (moduleClient: RustModeModuleClient, compactionOff?: string) => ({
         moduleClient,
         compactionOff,
         kernelClient: fakeKernelResolver().kernelClient,
@@ -140,7 +140,12 @@ describe("Pi /eidnara-status", () => {
         history_segment_count: 4,
         tail_hygiene: { u: 6_510, t: 10_000, severity: 0.651, evaluable: true },
     };
-    function dialogUi() {
+    interface OpenDialog {
+        dispose?: () => void;
+        refresh: () => Promise<void>;
+        render: (width: number) => string[];
+    }
+    function dialogUi(use: (dialog: OpenDialog) => Promise<void> = async () => undefined) {
         let opened = 0;
         const ui = {
             notify: () => undefined,
@@ -152,13 +157,14 @@ describe("Pi /eidnara-status", () => {
                         theme: unknown,
                         keybindings: unknown,
                         done: () => void,
-                    ) => { dispose?: () => void }
+                    ) => OpenDialog
                 )(
                     { requestRender: () => undefined },
                     { fg: (_name: string, text: string) => text, bold: (text: string) => text },
                     undefined,
                     () => undefined,
                 );
+                await use(component);
                 // Disposing clears the dialog's refresh interval so the test process exits cleanly.
                 component.dispose?.();
                 return undefined;
@@ -178,6 +184,168 @@ describe("Pi /eidnara-status", () => {
         expect(entry?.text).toContain(
             "- ⚠ HistorySummarizer: The last try to summarize this session failed. The call to `openai/gpt-6` was refused",
         );
+        const { pi: other, run: runOther } = harness();
+        const unservedAddresses = () => ({ openai: "https://gateway.example" });
+        registerCtxStatusCommand(other, { ...statusDeps(module.client), unservedAddresses });
+        expect((await runOther("eidnara-status")).at(-1)?.text).toContain(
+            "Your configuration sends the calls to openai to gateway.example",
+        );
+        // A daemon that the user has named is started again where it was started.
+        const { pi: third, run: runThird } = harness();
+        const bedrock = fakeModuleClient(() => ({
+            result: {
+                ...DAEMON_STATUS,
+                history_summarizer: {
+                    model_failures: [{ model: "amazon-bedrock/m", cause: "harness_unavailable" }],
+                },
+            },
+        }));
+        registerCtxStatusCommand(third, {
+            ...statusDeps(bedrock.client),
+            unservedAddresses: () => ({ "amazon-bedrock": "https://gateway.example" }),
+            isNamedDaemon: true,
+        });
+        const named = (await runThird("eidnara-status")).at(-1)?.text;
+        expect(named).toContain("your host.connection_file names again where it was started");
+        expect(named).not.toContain("daemon stop");
+    });
+
+    it("says in the text whose memory the session has, and nothing for a session without a project", async () => {
+        const tree = checkoutTree();
+        const module = fakeModuleClient(() => ({ result: DAEMON_STATUS }));
+        const textAt = async (cwd: string, projectIdentity = "proj", more = {}) => {
+            const { pi, run } = harness();
+            const resolveProjectSettings = () => ({ projectIdentity, ...more });
+            registerCtxStatusCommand(pi, { ...statusDeps(module.client), resolveProjectSettings });
+            const [entry] = await run("eidnara-status", "", { cwd });
+            return entry?.text ?? "";
+        };
+        try {
+            // Of the two directories Pi reads the root of the checkout alone.
+            expect(await textAt(tree.below)).toEndWith(`\n\n### Memory Project\n- ${tree.first}`);
+            expect(await textAt(tree.belowLinked)).toEndWith(
+                `\n\n### Memory Project\n- ${tree.linked}\n${OWN_PROJECT_SENTENCE}`,
+            );
+            const section = `\n\n### Memory Project\n- ${tree.linked}\n${OWN_PROJECT_SENTENCE}`;
+            const withProject = await textAt(tree.linked);
+            expect(withProject).toEndWith(section);
+            const without = await textAt(tree.linked, "");
+            expect(without).toStartWith("## Eidnara Status\n");
+            expect(without).toBe(withProject.slice(0, -section.length));
+            const noticed = await textAt(tree.linked, "proj", { memoryNotice: "A notice." });
+            expect(noticed).toEndWith(`${section}\n\n**Memory:** A notice.`);
+            for (const [cwd, checkout, root] of [
+                [tree.below, tree.below, tree.first],
+                [tree.plain, tree.base, tree.plain],
+            ] as const) {
+                const moving = fakeModuleClient(() => {
+                    mkdirSync(join(checkout, ".git"));
+                    return { result: DAEMON_STATUS };
+                });
+                const { pi, run } = harness();
+                registerCtxStatusCommand(pi, statusDeps(moving.client));
+                const [during] = await run("eidnara-status", "", { cwd });
+                expect(moving.calls.map((call) => call.projectRoot)).toEqual([root]);
+                expect(during?.text).toEndWith(`\n\n### Memory Project\n- ${root}`);
+            }
+        } finally {
+            tree.remove();
+        }
+    });
+
+    it("says in the text how many messages wait for a model", async () => {
+        const { pi, run } = harness();
+        const waiting_messages = { count: 2, oldest_at_ms: Date.now() - 60_000 };
+        const module = fakeModuleClient(() => ({ result: { ...DAEMON_STATUS, waiting_messages } }));
+        registerCtxStatusCommand(pi, statusDeps(module.client));
+        const [entry] = await run("eidnara-status");
+        expect(entry?.text).toContain(
+            "**Memory:** 2 messages wait to be read for memory, the oldest",
+        );
+    });
+
+    it("says in the text that capture is on, ahead of what waits", async () => {
+        const { pi, run } = harness();
+        const waiting_messages = { count: 2, oldest_at_ms: Date.now() - 60_000 };
+        const module = fakeModuleClient(() => ({
+            result: { ...DAEMON_STATUS, waiting_messages, capture: "on" },
+        }));
+        registerCtxStatusCommand(pi, {
+            ...statusDeps(module.client),
+            resolveProjectSettings: () => ({ projectIdentity: "proj", offersCapture: true }),
+        });
+        const [entry] = await run("eidnara-status");
+        expect(entry?.text).toContain(
+            "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 2 messages wait",
+        );
+    });
+
+    it("asks for the project's settings again at each refresh of the dialog", async () => {
+        const off = "Memory is off, by a file.";
+        let memoryOff: string | undefined = off;
+        const { pi, run } = harness();
+        registerCtxStatusCommand(pi, {
+            ...statusDeps(fakeModuleClient(() => ({ result: DAEMON_STATUS })).client),
+            resolveProjectSettings: () => ({ projectIdentity: "proj", memoryOff }),
+        });
+        const said: boolean[] = [];
+        const { ui } = dialogUi(async (dialog) => {
+            said.push(dialog.render(100).join("\n").includes(off));
+            memoryOff = undefined;
+            await dialog.refresh();
+            said.push(dialog.render(100).join("\n").includes(off));
+        });
+        await run("eidnara-status", "", { hasUI: true, ui });
+        expect(said).toEqual([true, false]);
+    });
+
+    it("has the daemon look at the user's file as the dialog opens, and at no refresh of it", async () => {
+        const on = "Capture is on";
+        const off = "Automatic capture is off";
+        // What the look of the opening finds, what the answer to each refresh says, and what the dialog says behind each.
+        for (const [first, later, shown] of [
+            ["on", [undefined, undefined], [on, on, on]],
+            ["on", ["off", undefined], [on, off, undefined]],
+            ["off", ["off", undefined], [off, off, undefined]],
+            ["on", ["another connection", undefined], [on, undefined, undefined]],
+            ["on", ["no answer"], [on, undefined]],
+        ] as const) {
+            const { pi, run } = harness();
+            let generation = 1;
+            const answers = [...later];
+            const module = fakeModuleClient(({ body }) => {
+                const said = body.looks === true ? first : answers.shift();
+                if (said === "no answer") throw new Error("the daemon is gone");
+                if (said === "another connection") generation += 1;
+                const capture = said === "on" || said === "off" ? { capture: said } : {};
+                return { result: { ...DAEMON_STATUS, ...capture } };
+            });
+            registerCtxStatusCommand(pi, {
+                ...statusDeps({ ...module.client, generation: () => generation }),
+                resolveProjectSettings: () => ({ projectIdentity: "proj", offersCapture: true }),
+            });
+            const said: string[][] = [];
+            const { ui } = dialogUi(async (dialog) => {
+                const says = () => {
+                    const text = dialog.render(100).join("\n");
+                    return [on, off].filter((word) => text.includes(word));
+                };
+                said.push(says());
+                for (const _answer of later) {
+                    await dialog.refresh();
+                    said.push(says());
+                }
+            });
+            await run("eidnara-status", "", { hasUI: true, ui });
+            // Asked here, since the command answers a throw inside of the dialog with a text of its own.
+            expect([first, later, said]).toEqual([
+                first,
+                later,
+                shown.map((word) => (word === undefined ? [] : [word])),
+            ]);
+            const looks = module.calls.map(({ body }) => body.looks);
+            expect(looks).toEqual([true, ...later.map(() => undefined)]);
+        }
     });
 
     it("renders the daemon status fields as text when no TUI is available", async () => {
@@ -190,6 +358,7 @@ describe("Pi /eidnara-status", () => {
         expect(module.calls[0]?.body).toEqual({
             method: "session.status",
             session_id: "ses-1",
+            looks: true,
         });
         expect(entry?.text).toContain("### Module Cache");
         expect(entry?.text).toContain(
@@ -299,11 +468,11 @@ describe("Pi /eidnara-status", () => {
         const module = fakeModuleClient(() => {
             throw new Error("socket closed");
         });
-        registerCtxStatusCommand(pi, statusDeps(module.client, true));
+        registerCtxStatusCommand(pi, statusDeps(module.client, "a cause"));
         const [entry] = await run("eidnara-status");
         expect(entry?.text).toContain("Session status is unavailable: socket closed");
         expect(entry?.text).toContain(
-            `**Compaction:** disabled (${COMPACTION_ENABLED_PATH}: false)`,
+            "**Compaction:** disabled (a cause). Pi's own compaction, if it is on, owns the context window.",
         );
         expect(entry?.text).not.toContain("### Module Cache");
     });
@@ -385,22 +554,29 @@ describe("Pi /eidnara-status", () => {
         const module = fakeModuleClient(() => {
             throw new Error("socket closed");
         });
-        registerCtxStatusCommand(pi, statusDeps(module.client));
+        // The plugin knows from its own load that memory is off, so the text says it with no word of the daemon.
+        const storedMemoryOff = "Memory is off, by a file.";
+        const memoryOff = "Memory is off, by /home/u/a-file.";
+        registerCtxStatusCommand(pi, {
+            ...statusDeps(module.client),
+            resolveProjectSettings: () => ({ projectIdentity: "proj", memoryOff, storedMemoryOff }),
+        });
         const { ui, opened } = dialogUi();
         const [entry] = await run("eidnara-status", "", { hasUI: true, ui });
         expect(opened()).toBe(0);
         expect(entry?.text).toContain("Session status is unavailable: socket closed");
+        expect(entry?.text).toEndWith(`\n\n**Memory:** ${storedMemoryOff}`);
     });
 
     it("reports compaction-off as text instead of a dialog that cannot show the mode", async () => {
         const { pi, run } = harness();
         const module = fakeModuleClient(() => ({ result: DAEMON_STATUS }));
-        registerCtxStatusCommand(pi, statusDeps(module.client, true));
+        registerCtxStatusCommand(pi, statusDeps(module.client, "a cause"));
         const { ui, opened } = dialogUi();
         const [entry] = await run("eidnara-status", "", { hasUI: true, ui });
         expect(opened()).toBe(0);
         expect(entry?.text).toContain(
-            `**Compaction:** disabled (${COMPACTION_ENABLED_PATH}: false)`,
+            "**Compaction:** disabled (a cause). Pi's own compaction, if it is on, owns",
         );
         expect(entry?.text).toContain("### Module Cache");
     });

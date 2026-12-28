@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { KernelClient, renderToolStateText } from "@eidnara/opencode/shared/kernel-client";
+import { checkoutTree } from "@eidnara/opencode/testing/checkout-tree";
 import { EIDNARA_SEARCH_DESCRIPTION } from "@eidnara/opencode/tools/eidnara-search/constants";
 import { fakeContext, fakeKernelResolver } from "../__tests__/test-utils";
 import { createEidnaraSearchTool } from "./eidnara-search";
@@ -77,7 +78,7 @@ describe("createEidnaraSearchTool", () => {
         );
         expect(textOf(result)).toContain(`id=${OBJECT_A}`);
         expect(textOf(result)).not.toContain(`id=${OBJECT_B}`);
-        expect(tool.transport.methods()).toEqual(["kernel.read"]);
+        expect(tool.transport.methods()).toEqual(["kernel.read", "kernel.chain"]);
     });
 
     it("ranks text queries over memory rows served by the fake kernel", async () => {
@@ -99,7 +100,11 @@ describe("createEidnaraSearchTool", () => {
         expect(text).toContain(`id=${OBJECT_A}`);
         expect(text).toContain("category=CONSTRAINTS");
         expect(text).not.toContain(`id=${OBJECT_B}`);
-        expect(tool.transport.methods()).toEqual(["retrieval.query", "kernel.read"]);
+        expect(tool.transport.methods()).toEqual([
+            "retrieval.query",
+            "kernel.read",
+            "kernel.chain",
+        ]);
     });
 
     it("returns hydrated fused-route text by default, without the snapshot scan", async () => {
@@ -189,6 +194,62 @@ describe("createEidnaraSearchTool", () => {
         expect(result.isError).toBe(true);
         expect(textOf(result)).toBe(`Error: ${renderToolStateText({ kind: "disabled" })}`);
         expect(fake.transport.calls).toHaveLength(0);
+    });
+
+    it("a miss names the root of the checkout, and from below it no second root, since Pi has one", async () => {
+        const fake = fakeKernelResolver();
+        const tree = checkoutTree();
+        const tool = createEidnaraSearchTool({
+            kernelClient: fake.kernelClient,
+            resolveProjectPath: () => "git:test",
+        });
+        try {
+            for (const cwd of [tree.first, tree.below]) {
+                const result = await tool.execute(
+                    "call-miss",
+                    { query: "unrelated", sources: ["memory"] } as never,
+                    new AbortController().signal,
+                    undefined,
+                    fakeContext("ses-search", cwd) as never,
+                );
+                const [, miss] = textOf(result).split("\n\n");
+                expect(miss).toBe(
+                    `No results found for "unrelated" in the memories of ${tree.first}.`,
+                );
+                expect(textOf(result)).not.toContain("Start OpenCode");
+            }
+        } finally {
+            tree.remove();
+        }
+    });
+
+    it("asks whether the session's own directory has a project, and reads nothing where it has none", async () => {
+        const fake = fakeKernelResolver();
+        const tree = checkoutTree();
+        const asked: string[] = [];
+        const tool = createEidnaraSearchTool({
+            kernelClient: () => {
+                throw new Error("a refused session asked for a client");
+            },
+            resolveProjectPath: (directory) => {
+                asked.push(directory);
+                return directory === tree.below ? undefined : "git:test";
+            },
+        });
+        try {
+            const result = await tool.execute(
+                "call-refused",
+                { query: "unrelated" } as never,
+                new AbortController().signal,
+                undefined,
+                fakeContext("ses-search", tree.below) as never,
+            );
+            expect(textOf(result)).toBe("Error: Could not resolve project identity for search.");
+            expect(asked).toEqual([tree.below]);
+            expect(fake.transport.calls).toHaveLength(0);
+        } finally {
+            tree.remove();
+        }
     });
 
     it("renders the unavailable state when the daemon is absent", async () => {

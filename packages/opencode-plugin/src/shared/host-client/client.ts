@@ -42,6 +42,7 @@ import {
     SocketTimeoutError,
 } from "./errors";
 import { bytesFrameBody, type DirectFrameBody, ReceiveLease, utf8FrameBody } from "./frame-channel";
+import { isProviderAddress } from "./provider-address-form";
 import { readRouteAnswer } from "./route-answer";
 import {
     belongsToConnection,
@@ -62,6 +63,7 @@ import type {
     HostStatusSnapshot,
     ManagedCallOptions,
     ManagedRouteKind,
+    ProviderAddresses,
     PublicationDiagnostics,
     RequestOptions,
     RouteTarget,
@@ -167,6 +169,11 @@ interface WaitingGoodbye {
     /** Settles when the Goodbye is in the ring, when the ring refused it, or when the connection has ended. */
     readonly over: Promise<void>;
     readonly end: () => void;
+}
+
+/** What a `route.open` shows: the caller's identity, and what `routeOpen` was given of the harness's addresses. */
+interface ShownIdentity extends BindIdentity {
+    provider_addresses?: ProviderAddresses;
 }
 
 interface CachedManagedRoute {
@@ -537,6 +544,10 @@ export class HostClient {
         options: Pick<RequestOptions, "expectedDaemonId" | "sendBy"> & {
             credentialSource?: Record<string, string | undefined>;
             awsSource?: AwsSourceSelection;
+            /** The providers that the harness calls elsewhere, or may; see `MOVED_CLAIM`. */
+            moved?: readonly string[];
+            /** Where the harness calls each provider that the caller states one for. An entry outside the form of `provider-address-form.ts` is not sent. */
+            addresses?: ProviderAddresses;
             /** `null` omits the ambient `EIDNARA_MODULE_ID` / `EIDNARA_LAUNCH_NONCE` pair for this bind only; absent, the pair is read from the process environment. */
             consumerIdentity?: null;
         } = {},
@@ -545,15 +556,17 @@ export class HostClient {
         const sendBy = options.sendBy?.stage(this.routeOpenDeadlineMs);
         const deadline = Deadline.start(this.routeOpenDeadlineMs, this.clock);
         const active = await this.ensureConnection(sendBy ?? deadline, options.expectedDaemonId);
+        const shown = this.identityForConnection(
+            active,
+            identity,
+            options.credentialSource,
+            options.awsSource,
+            options.moved,
+        );
         return this.controlRouteOpen(
             active,
             target,
-            this.identityForConnection(
-                active,
-                identity,
-                options.credentialSource,
-                options.awsSource,
-            ),
+            { ...shown, provider_addresses: options.addresses ?? {} },
             options.consumerIdentity === null ? undefined : this.envConsumerIdentity(),
             deadline,
             sendBy,
@@ -1207,7 +1220,7 @@ export class HostClient {
     private controlRouteOpen(
         active: ActiveConnection,
         target: RouteTarget,
-        identity: BindIdentity,
+        identity: ShownIdentity,
         consumerIdentity: ConsumerIdentity | undefined,
         deadline: Deadline,
         sendBy?: Deadline,
@@ -1229,7 +1242,7 @@ export class HostClient {
     private async runRouteOpen(
         active: ActiveConnection,
         target: RouteTarget,
-        identity: BindIdentity,
+        identity: ShownIdentity,
         consumerIdentity: ConsumerIdentity | undefined,
         deadline: Deadline,
         sendBy: Deadline | undefined,
@@ -1255,7 +1268,8 @@ export class HostClient {
             if (typeof channel !== "number" || typeof epoch !== "number") {
                 throw new RangeError("route.open response carried no numeric route handle");
             }
-            handle = createRouteHandle(channel, epoch, active.token, readRouteAnswer(parsed));
+            const answer = readRouteAnswer(parsed, identity.credential_fingerprints);
+            handle = createRouteHandle(channel, epoch, active.token, answer);
         } catch (error) {
             // The host may have bound a route the client cannot name, so it cannot send route Goodbye for it. Retiring
             // the generation obliges the host to settle every route on it instead of stranding the binding.
@@ -1588,6 +1602,7 @@ export class HostClient {
         identity: BindIdentity,
         credentialSource: Record<string, string | undefined> | undefined = this.credentialSource,
         awsSource: AwsSourceSelection | undefined = this.awsSource,
+        moved: readonly string[] = [],
     ): BindIdentity {
         if (
             credentialSource === undefined ||
@@ -1600,6 +1615,7 @@ export class HostClient {
             identity.harness,
             credentialSource,
             awsSource ?? ENVIRONMENT_SOURCE,
+            moved,
         );
         const { credential_fingerprints: _supplied, ...base } = identity;
         return Object.keys(fingerprints).length === 0
@@ -1621,9 +1637,13 @@ function encodeBody(body: unknown): DirectFrameBody {
 /* */
 function routeOpenBody(
     target: RouteTarget,
-    identity: BindIdentity,
+    identity: ShownIdentity,
     consumerIdentity: ConsumerIdentity | undefined,
 ): string {
+    // A caller states nothing of an address outside the form, and the host would refuse the whole route for one.
+    const addresses = Object.entries(identity.provider_addresses ?? {}).filter((entry) =>
+        isProviderAddress(...entry),
+    );
     const canonicalTarget =
         target.kind === "internal_service"
             ? { kind: target.kind, module_id: target.module_id, service_id: target.service_id }
@@ -1636,6 +1656,7 @@ function routeOpenBody(
         ...(identity.credential_fingerprints === undefined
             ? {}
             : { credential_fingerprints: identity.credential_fingerprints }),
+        ...(addresses.length === 0 ? {} : { provider_addresses: Object.fromEntries(addresses) }),
     };
     return JSON.stringify(
         consumerIdentity

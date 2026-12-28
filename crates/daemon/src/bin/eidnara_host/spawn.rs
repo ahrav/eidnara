@@ -8,12 +8,14 @@
 #![allow(unsafe_code)]
 #![deny(clippy::undocumented_unsafe_blocks, unsafe_op_in_unsafe_fn)]
 
-use std::ffi::CString;
+use std::ffi::{CString, OsString};
 use std::fs::OpenOptions;
 use std::io::{Read, Write};
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// `message` never includes native error text. Pre-exec child failures report the child's `errno` in `child_error`.
 #[derive(Debug)]
@@ -37,6 +39,8 @@ pub const MAX_ENVELOPE_BYTES: usize = 64 * 1024;
 /// user-tier `eidnara.jsonc`, and `TZ` when it is set and not empty. An empty `TZ` is not handed
 /// on, because the date library reads that as UTC.
 pub const CONFIG_ENV_NAMES: [&str; 3] = ["XDG_CONFIG_HOME", "HOME", "TZ"];
+/// Private launch mode, set only when a stopped start reused a check. Older binaries ignore it.
+pub(super) const CHECKED_START_ENV: &str = "EIDNARA_CHECKED_GENERATION_START";
 
 /// The child places the executable at this descriptor and execs it through the descriptor path.
 const EXE_SLOT: libc::c_int = 3;
@@ -330,6 +334,7 @@ pub fn spawn_detached(
     log_path: &Path,
     envelope: &[u8],
     generation_launcher: Option<OwnedFd>,
+    checked_start: bool,
 ) -> Result<SpawnedChild, SpawnError> {
     if envelope.len() > MAX_ENVELOPE_BYTES {
         return Err(SpawnError::new("startup envelope exceeds size bound"));
@@ -381,7 +386,10 @@ pub fn spawn_detached(
     // the data root in the lifecycle record. The two variables that name the user configuration
     // file pass through, and `TZ` when it is set, because the guidance date is the machine's
     // zone unless the shell's zone is handed on.
-    let config_env = config_env(CONFIG_ENV_NAMES.map(|name| (name, std::env::var(name).ok())));
+    let mut config_env = config_env(CONFIG_ENV_NAMES.map(|name| (name, std::env::var_os(name))));
+    if checked_start {
+        config_env.push(CString::new(format!("{CHECKED_START_ENV}=1")).expect("static env"));
+    }
     let mut envp: Vec<*const libc::c_char> =
         config_env.iter().map(|entry| entry.as_ptr()).collect();
     envp.push(std::ptr::null());
@@ -527,6 +535,36 @@ pub fn ignore_sigpipe() {
     }
 }
 
+static ANSWERED_FOR: AtomicBool = AtomicBool::new(false);
+
+extern "C" fn note_the_answer(_signal: libc::c_int) {
+    ANSWERED_FOR.store(true, Ordering::Relaxed);
+}
+
+/// From here on `SIGUSR1` tells this process that its caller answers in a moment that there is no daemon: `TELL_AHEAD_MS` in `native-launcher.ts`. Ahead of this call the signal ends the process.
+pub fn hear_of_the_answer() {
+    // SAFETY: the handler stores to an atomic and does nothing else, which is async-signal-safe. `signal` has an interrupted call begin anew.
+    unsafe {
+        libc::signal(
+            libc::SIGUSR1,
+            note_the_answer as *const () as libc::sighandler_t,
+        );
+    }
+}
+
+/// Whether the caller has said that by now. This process ends its daemon then, as soon as it asks.
+pub fn was_answered_for() -> bool {
+    ANSWERED_FOR.load(Ordering::Relaxed)
+}
+
+/// Ends this process in `seconds` by `SIGALRM`, whatever it does then. A daemon that it forks does not inherit the timer.
+pub fn end_after(seconds: u32) {
+    // SAFETY: `alarm` takes a number of seconds and does not access Rust memory.
+    unsafe {
+        libc::alarm(seconds);
+    }
+}
+
 /// Every subcommand ignores `SIGXFSZ` so a write or a truncation that a file-size limit refuses returns `EFBIG` instead of ending the process.
 /// The launcher resets every disposition in the daemon it starts, so the daemon's own start makes this call.
 /// Any other program that the process starts inherits the ignored signal across `exec`.
@@ -557,7 +595,7 @@ pub fn glibc_version() -> Option<String> {
 
 /// The `NAME=value` entries the served daemon inherits. The path names pass only when the value
 /// is an absolute path. `TZ` passes when it is set and not empty, including a name that is not a path.
-fn config_env(vars: [(&str, Option<String>); CONFIG_ENV_NAMES.len()]) -> Vec<CString> {
+fn config_env(vars: [(&str, Option<OsString>); CONFIG_ENV_NAMES.len()]) -> Vec<CString> {
     vars.into_iter()
         .filter_map(|(name, value)| {
             let value = value?;
@@ -566,7 +604,7 @@ fn config_env(vars: [(&str, Option<String>); CONFIG_ENV_NAMES.len()]) -> Vec<CSt
             }
             let allowed = name == "TZ" || Path::new(&value).is_absolute();
             allowed
-                .then(|| CString::new(format!("{name}={value}")).ok())
+                .then(|| CString::new([name.as_bytes(), b"=", value.as_bytes()].concat()).ok())
                 .flatten()
         })
         .collect()
@@ -617,9 +655,9 @@ mod tests {
     #[test]
     fn config_env_forwards_only_absolute_values_in_declared_order() {
         let forwarded = config_env([
-            ("XDG_CONFIG_HOME", Some("/etc/xdg".to_owned())),
-            ("HOME", Some("/home/user".to_owned())),
-            ("TZ", Some("America/Los_Angeles".to_owned())),
+            ("XDG_CONFIG_HOME", Some("/etc/xdg".into())),
+            ("HOME", Some("/home/user".into())),
+            ("TZ", Some("America/Los_Angeles".into())),
         ]);
         assert_eq!(
             forwarded,
@@ -630,15 +668,31 @@ mod tests {
             ]
         );
         let dropped = config_env([
-            ("XDG_CONFIG_HOME", Some("relative/xdg".to_owned())),
-            ("HOME", Some(String::new())),
-            ("TZ", Some(String::new())),
+            ("XDG_CONFIG_HOME", Some("relative/xdg".into())),
+            ("HOME", Some(OsString::new())),
+            ("TZ", Some(OsString::new())),
         ]);
         assert!(dropped.is_empty());
+        let bytes = |name: &[u8]| std::ffi::OsStr::from_bytes(name).to_owned();
+        let no_utf8 = config_env([
+            ("XDG_CONFIG_HOME", Some(bytes(b"/etc/\xff"))),
+            ("HOME", Some(bytes(b"/home/\xff"))),
+            ("TZ", Some(bytes(b"zone-\xff"))),
+        ]);
+        assert_eq!(
+            no_utf8,
+            [
+                CString::new(b"XDG_CONFIG_HOME=/etc/\xff").unwrap(),
+                CString::new(b"HOME=/home/\xff").unwrap(),
+                CString::new(b"TZ=zone-\xff").unwrap()
+            ]
+        );
+        let relative = ("XDG_CONFIG_HOME", Some(bytes(b"relative-\xff")));
+        assert!(config_env([relative, ("HOME", None), ("TZ", None)]).is_empty());
         let zone_only = config_env([
             ("XDG_CONFIG_HOME", None),
-            ("HOME", Some("relative".to_owned())),
-            ("TZ", Some("America/Los_Angeles".to_owned())),
+            ("HOME", Some("relative".into())),
+            ("TZ", Some("America/Los_Angeles".into())),
         ]);
         assert_eq!(zone_only, [CString::new("TZ=America/Los_Angeles").unwrap()]);
         assert!(config_env([("XDG_CONFIG_HOME", None), ("HOME", None), ("TZ", None)]).is_empty());

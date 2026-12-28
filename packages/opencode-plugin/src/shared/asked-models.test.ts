@@ -1,0 +1,99 @@
+import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+    type AskedModelsConfig,
+    activeReviewer,
+    askedModels,
+    namedForDaemon as namedBehind,
+    userFileMark,
+} from "./asked-models";
+
+const CHAIN = { model: "anthropic/one", fallback_models: ["openai/two"] };
+const reviewer = (more: AskedModelsConfig["memory_reviewer"]) => ({
+    history_summarizer: CHAIN,
+    memory_reviewer: { enabled: true, model: "google/big", ...more },
+});
+
+const namedForDaemon = (config: AskedModelsConfig) => namedBehind(config, userFileMark());
+
+describe("the models that the daemon can be asked for", () => {
+    let home: string;
+    let file: string;
+    const before = process.env.XDG_CONFIG_HOME;
+
+    beforeEach(() => {
+        home = mkdtempSync(join(tmpdir(), "eidnara-asked-"));
+        mkdirSync(join(home, "eidnara"));
+        file = join(home, "eidnara", "eidnara.jsonc");
+        process.env.XDG_CONFIG_HOME = home;
+    });
+    afterEach(() => {
+        if (before === undefined) delete process.env.XDG_CONFIG_HOME;
+        else process.env.XDG_CONFIG_HOME = before;
+        rmSync(home, { recursive: true, force: true });
+    });
+
+    it("are the chain, and those of the reading and of the reviewer where these are on", () => {
+        const reading = (enabled: boolean) => ({
+            history_summarizer: CHAIN,
+            memory: { statement_reading: { enabled, model: " google/reader " } },
+        });
+        expect(askedModels({})).toEqual([]);
+        expect(askedModels(reading(false))).toEqual(["anthropic/one", "openai/two"]);
+        expect(askedModels(reading(true))).toEqual([
+            "anthropic/one",
+            "openai/two",
+            "google/reader",
+        ]);
+        const all = { stage1_model: "google/small", classifier: "typesafe/jev" };
+        expect(askedModels(reviewer(all)).slice(2)).toEqual([
+            "google/big",
+            "google/small",
+            "typesafe/jev",
+        ]);
+        expect(askedModels(reviewer({ ...all, enabled: false }))).toHaveLength(2);
+        // The key that turns the summarizer off ends the reading and the review as well.
+        const off = {
+            ...reviewer(all),
+            ...reading(true),
+            history_summarizer: { ...CHAIN, disable: true },
+        };
+        expect(askedModels(off)).toEqual([]);
+        expect(activeReviewer(off)).toBeUndefined();
+        expect(activeReviewer(reviewer(all))).toMatchObject(all);
+        // The daemon takes the white space around the slash away, wherever the name stands, and asks that model.
+        const spaced = { stage1_model: " google / small", classifier: "google/ big " };
+        expect(askedModels(reviewer(spaced)).slice(3)).toEqual(["google/small", "google/big"]);
+    });
+
+    it("are not known where the daemon can ask one that nobody wrote, or goes by another user's file", () => {
+        expect(namedForDaemon({ history_summarizer: CHAIN })()).toEqual([
+            "anthropic/one",
+            "openai/two",
+        ]);
+        expect(namedForDaemon({})()).toBeUndefined();
+        // The reviewer derives its small model from the name of the other one.
+        expect(namedForDaemon(reviewer({ enabled: true }))()).toBeUndefined();
+        expect(namedForDaemon(reviewer({ enabled: true, stage1_model: "google/small" }))()).toEqual(
+            ["anthropic/one", "openai/two", "google/big", "google/small"],
+        );
+        const host = { connection_file: "/run/eidnara.json" };
+        expect(namedForDaemon({ history_summarizer: CHAIN, host })()).toBeUndefined();
+    });
+
+    it("are not known any more once the user's file is another one, by which the daemon goes at once", () => {
+        const absent = namedForDaemon({ history_summarizer: CHAIN });
+        writeFileSync(file, '{ "history_summarizer": { "model": "anthropic/one" } }');
+        expect(absent()).toBeUndefined();
+        const read = namedForDaemon({ history_summarizer: CHAIN });
+        expect(read()).toHaveLength(2);
+        writeFileSync(file, '{ "history_summarizer": { "model": "anthropic/other" } }');
+        expect(read()).toBeUndefined();
+        // A save that falls between the read of the configuration and this counts as well.
+        const mark = userFileMark();
+        writeFileSync(file, '{ "history_summarizer": { "model": "anthropic/one-more" } }');
+        expect(namedBehind({ history_summarizer: CHAIN }, mark)()).toBeUndefined();
+    });
+});

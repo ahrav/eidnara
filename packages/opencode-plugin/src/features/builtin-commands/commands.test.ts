@@ -9,7 +9,7 @@ const EXPECTED_KEYS = [
     "eidnara-aug",
     "eidnara-memory-mark",
 ];
-const UNAVAILABLE = "Unavailable when compaction.enabled is false";
+const UNAVAILABLE = "Unavailable (a cause)";
 
 /** What OpenCode 1.19 makes of a template and the typed arguments before it calls the hook. */
 function expanded(template: string, typed: string): string {
@@ -26,7 +26,7 @@ function expanded(template: string, typed: string): string {
 describe("getEidnaraBuiltinCommands", () => {
     it("exposes exactly the six built-in commands", () => {
         expect(Object.keys(getEidnaraBuiltinCommands()).sort()).toEqual([...EXPECTED_KEYS].sort());
-        expect(Object.keys(getEidnaraBuiltinCommands(false)).sort()).toEqual(
+        expect(Object.keys(getEidnaraBuiltinCommands("a cause")).sort()).toEqual(
             [...EXPECTED_KEYS].sort(),
         );
     });
@@ -46,7 +46,7 @@ describe("getEidnaraBuiltinCommands", () => {
     });
 
     it("marks only the compacted-history commands unavailable when compaction is off", () => {
-        const commands = getEidnaraBuiltinCommands(false);
+        const commands = getEidnaraBuiltinCommands("a cause");
         for (const key of ["eidnara-recomp", "eidnara-wrapup", "eidnara-flush"]) {
             expect(commands[key]?.description).toContain(UNAVAILABLE);
             expect(commands[key]?.description).toContain(`/${key}`);
@@ -57,13 +57,13 @@ describe("getEidnaraBuiltinCommands", () => {
     });
 
     it("uses the regular descriptions when compaction is on", () => {
-        for (const command of Object.values(getEidnaraBuiltinCommands(true))) {
-            expect(command.description).not.toContain(UNAVAILABLE);
+        for (const command of Object.values(getEidnaraBuiltinCommands())) {
+            expect(command.description).not.toContain("Unavailable");
         }
     });
 
     it("says that /eidnara-recomp is off", () => {
-        const description = getEidnaraBuiltinCommands(true)["eidnara-recomp"]?.description;
+        const description = getEidnaraBuiltinCommands()["eidnara-recomp"]?.description;
         expect(description).toStartWith("Off for now: ");
     });
 });

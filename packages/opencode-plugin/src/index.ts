@@ -6,10 +6,10 @@ import {
     buildHiddenAgentRegistrations,
 } from "./agents/hidden-agent-registrations";
 import { denyTaskRoutingToCallerAgents } from "./agents/permissions";
-import { type LoadResultDetailed, loadPluginConfigDetailed } from "./config";
-import { isCompactionEnabled } from "./config/agent-disable";
+import { type LoadResultDetailed, loadSessionConfigDetailed } from "./config";
+import { compactionOffCause, isCompactionEnabled } from "./config/agent-disable";
 import { resolveEidnaraUserConfigPath } from "./config/config-paths";
-import { unresolvedConfigurationWarning } from "./config/fold-authority";
+import { compactionOffText, unresolvedConfigurationWarning } from "./config/fold-authority";
 import { logConfiguration } from "./config/log-configuration";
 import { RefusedConfigError, shownFilePath, shownPlainText } from "./config/schema/eidnara";
 import { getEidnaraBuiltinCommands } from "./features/builtin-commands/commands";
@@ -49,15 +49,16 @@ import { createSessionHooksAsync } from "./plugin/hooks/create-session-hooks";
 import { createMessagesTransformHandler } from "./plugin/messages-transform";
 import { registerRpcHandlers } from "./plugin/rpc-handlers";
 import { createToolRegistry } from "./plugin/tool-registry";
+import { namedForDaemon, userFileMark } from "./shared/asked-models";
 import { openCodeConfigRefusalNotice } from "./shared/config-refusal-notice";
 import { type ConflictResult, detectConflicts } from "./shared/conflict-detector";
-import { createRouteNotices } from "./shared/credential-notice";
+import { createRouteNotices, foldsNothing, unservedByAnswer } from "./shared/credential-notice";
 import { getEidnaraStorageDir } from "./shared/data-path";
 import { pluginFoldAuthority, publishOnChange } from "./shared/fold-authority-status";
 import { closeProcessHostClients } from "./shared/host-client/owner";
+import { isPersistentStartRefusal } from "./shared/host-lifecycle/contract";
 import {
     createStartRefusalAnnouncer,
-    NAMED_DAEMON_OF_ANOTHER_BUILD_NOTICE,
     OTHER_INSTALL_REMEDY,
     START_NOTICE_REMEDY,
 } from "./shared/host-lifecycle/start-notice";
@@ -66,18 +67,38 @@ import { flushLogger, log, sessionLog } from "./shared/logger";
 import { endModelLimits, refreshModelLimitsFromApi } from "./shared/models-dev-cache";
 import { networkNoticeTitle } from "./shared/network-report";
 import { createPromptSurfaceRuntime } from "./shared/prompt-surface-runtime";
+import { openCodeAddressSource, watchAddresses } from "./shared/provider-address";
 import { liveNotification } from "./shared/rpc-notifications";
 import { EidnaraRpcServer } from "./shared/rpc-server";
+import { summarizerOffNotice, tellSummarizerOff } from "./shared/summarizer-off-notice";
 
 const startRefusals = createStartRefusalAnnouncer(() => process.env);
+/**
+ * Whether the last word on the daemon was that this process gets none, so that nothing folds here whatever a route was
+ * answered before. The next answer to a route takes it back. A start that ran out of its time does not say so.
+ */
+let isWithoutDaemon = false;
 /** A successful managed start makes any held refusal stale. */
 let managedStartsOk = 0;
 const lazyDemandStart = createLazyManagedDemandStart({
     declaringModuleUrl: import.meta.url,
     parentPackageName: "@eidnara/opencode",
-    onRefusal: startRefusals.refused,
-    onStorageUnavailable: () => startRefusals.storageUnavailable(),
-    onForeignDaemon: () => startRefusals.foreignDaemon(),
+    onRefusal: (reason, ...refusal) => {
+        if (isPersistentStartRefusal(reason)) isWithoutDaemon = true;
+        startRefusals.refused(reason, ...refusal);
+    },
+    onStorageUnavailable: () => {
+        isWithoutDaemon = true;
+        startRefusals.storageUnavailable();
+    },
+    onForeignDaemon: () => {
+        isWithoutDaemon = true;
+        startRefusals.foreignDaemon();
+    },
+    onAbsentConnectionFile: (file) => {
+        isWithoutDaemon = true;
+        startRefusals.connectionFileAbsent(file);
+    },
     onNetworkNotice: (notice) => startRefusals.network(notice),
 });
 const managedDemandStart: ManagedDemandStart = async (request) => {
@@ -85,8 +106,7 @@ const managedDemandStart: ManagedDemandStart = async (request) => {
     if (result.ok && result.storage !== "unavailable") managedStartsOk += 1;
     return result;
 };
-managedDemandStart.reportRefusedRoot = (obstacle) => lazyDemandStart.reportRefusedRoot?.(obstacle);
-managedDemandStart.reportForeignDaemon = () => lazyDemandStart.reportForeignDaemon?.();
+Object.assign(managedDemandStart, lazyDemandStart);
 
 /**
  * How many instances OpenCode runs in this process, one a directory. They share the daemon
@@ -96,14 +116,22 @@ managedDemandStart.reportForeignDaemon = () => lazyDemandStart.reportForeignDaem
  */
 let liveInstances = 0;
 
-const routeNotices = createRouteNotices(withheldRunner, runnerLeftOut);
+/** The notices about a route that this process has shown, whichever of its instances did. */
+const shownRouteNotices = new Set<string>();
 
 const MAX_SHOWN_START_NOTICE_CHARS = 512;
 /** OpenCode shows a toast for five seconds by default, too short for a text of several sentences that comes once. */
 const LONG_NOTICE_DURATION_MS = 20_000;
 
-/** The remedy leads the message, so a clipped notice still shows it. */
-function startRefusalToast(notice: string): TuiToast {
+/** Whether the sessions of `config` go without folds that Eidnara was to make, where no daemon is there to make them. */
+const isUnfolded = (config: Parameters<typeof foldsNothing>[0]): boolean =>
+    foldsNothing(config, { harnessUnavailable: "no_daemon" });
+
+const CANNOT_MAKE_ROOM =
+    "Eidnara cannot make room meanwhile: type /compact when a session is too long for the model.";
+
+/** The remedy leads the message, so a clipped notice still shows it. Behind it comes what to do where nothing folds. */
+function startRefusalToast(notice: string, unfolded: boolean): TuiToast {
     const remedy = notice.includes(OTHER_INSTALL_REMEDY)
         ? OTHER_INSTALL_REMEDY
         : START_NOTICE_REMEDY;
@@ -112,10 +140,10 @@ function startRefusalToast(notice: string): TuiToast {
     const detail = at < 0 ? notice : notice.slice(0, at) + notice.slice(at + 1 + remedy.length);
     const shown = shownPlainText(detail, MAX_SHOWN_START_NOTICE_CHARS);
     // `eidnara doctor` checks no daemon that `host.connection_file` names.
-    const leads = notice !== NAMED_DAEMON_OF_ANOTHER_BUILD_NOTICE;
+    const leads = !notice.includes("host.connection_file");
     return {
         title: `⚠️ ${networkNoticeTitle(notice) ?? "Eidnara is off"}`,
-        message: leads ? `${remedy}\n${shown}` : shown,
+        message: [leads && remedy, unfolded && CANNOT_MAKE_ROOM, shown].filter(Boolean).join("\n"),
         variant: "warning",
         duration: LONG_NOTICE_DURATION_MS,
     };
@@ -172,9 +200,10 @@ const server: Plugin = async (ctx) => {
         );
         return {};
     }
+    const userFile = userFileMark();
     let loadedPluginConfig: LoadResultDetailed;
     try {
-        loadedPluginConfig = loadPluginConfigDetailed(ctx.directory);
+        loadedPluginConfig = loadSessionConfigDetailed(ctx.directory);
     } catch (error) {
         if (!(error instanceof RefusedConfigError)) throw error;
         log.error(`[eidnara] ${openCodeConfigRefusalNotice(error)}`);
@@ -183,9 +212,10 @@ const server: Plugin = async (ctx) => {
     // The daemon start wiring follows the config load, so a refused instance leaves the listener as it was.
     configureManagedDemandStart(managedDemandStart);
     let heldRefusal: { toast: TuiToast; managedStartsOk: number | undefined } | undefined;
-    startRefusals.listen((notice, logged) => {
+    startRefusals.listen((notice, logged, saysNoDaemon) => {
         log.error(`[eidnara] ${logged}`);
-        const toast = startRefusalToast(notice);
+        const unfolded = saysNoDaemon && isUnfolded(loadedPluginConfig.config);
+        const toast = startRefusalToast(notice, unfolded);
         // A start that tells of the network settings is a successful one, so its notice does not go stale by it.
         const refusedAt = networkNoticeTitle(notice) === undefined ? managedStartsOk : undefined;
         heldRefusal = showTuiToast(toast) ? undefined : { toast, managedStartsOk: refusedAt };
@@ -236,6 +266,7 @@ const server: Plugin = async (ctx) => {
     if (pluginConfig.enabled) {
         conflictResult = detectConflicts(ctx.directory, {
             compactionEnabled: isCompactionEnabled(pluginConfig),
+            offCause: compactionOffCause(pluginConfig),
             authorityUnknown: admission.status === "unresolved",
         });
         // A refused file is no conflict. Desktop shows no warning of a configuration, so one that leaves a new session
@@ -260,14 +291,40 @@ const server: Plugin = async (ctx) => {
     }
 
     const liveSessionState = createLiveSessionState(ctx.directory);
+    liveSessionState.isNamedDaemon = pluginConfig.host?.connection_file !== undefined;
+    const routeNotices = createRouteNotices(withheldRunner, runnerLeftOut, shownRouteNotices);
+    let isUnfoldedByRoute = false;
+    liveSessionState.foldsNothing = () =>
+        isWithoutDaemon ? isUnfolded(pluginConfig) : isUnfoldedByRoute;
+    const named = namedForDaemon(pluginConfig, userFile);
+    const addresses = openCodeAddressSource(
+        () =>
+            refreshModelLimitsFromApi(liveSessionState.modelLimits, ctx.client, {
+                retries: 3,
+                retryDelayMs: 1000,
+            }),
+        process.env,
+        named,
+    );
+    liveSessionState.modelLimits.onProviders = addresses.found;
     // Both transform modes route `eidnara_note`, `eidnara_reduce`, and the session commands through the daemon client; the instance owns the one client every consumer shares so disposal can tear down the connection it dialed.
     const moduleClient: HostModuleClient = createHostModuleClient(
         pluginConfig.host?.connection_file,
-        (answer, daemonId) => {
-            const notice = routeNotices.answered(pluginConfig, answer, daemonId);
+        (answer, daemonId, moved) => {
+            liveSessionState.unservedAddresses = unservedByAnswer(
+                pluginConfig,
+                answer,
+                moved,
+                named,
+            );
+            isWithoutDaemon = false;
+            // Without the addresses the route claims no credential that the daemon has.
+            isUnfoldedByRoute = moved === undefined || foldsNothing(pluginConfig, answer);
+            const notice = routeNotices.answered(pluginConfig, answer, daemonId, moved);
             if (notice !== undefined) log.warn(`[eidnara] ${notice}`);
             routeNotices.deliver((text) => showTuiToast(routeToast(text)));
         },
+        addresses,
     );
     // The memory tools, commands and sidebar reads share the kernel transports with other instances, so a signal ends them with this one.
     const lifetime = new AbortController();
@@ -337,10 +394,9 @@ const server: Plugin = async (ctx) => {
         // The refresh runs fire-and-forget so it never blocks plugin initialization.
         //
         // Do NOT refresh periodically. A later refresh can lower a limit during an active session.
-        void refreshModelLimitsFromApi(liveSessionState.modelLimits, ctx.client, {
-            retries: 3,
-            retryDelayMs: 1000,
-        });
+        const unwatch = watchAddresses(ctx.directory, addresses);
+        lifetime.signal.addEventListener("abort", unwatch, { once: true });
+        addresses.ask();
     }
 
     if (conflictResult && conflictResult.disposition !== "none") {
@@ -377,6 +433,20 @@ const server: Plugin = async (ctx) => {
             homeNoticeShown = isShown;
         });
     };
+
+    // As that one, and only a TUI counts as told: a run without one leaves the notice for the next start.
+    const offNotice =
+        pluginConfig.enabled && eidnara ? summarizerOffNotice(pluginConfig) : undefined;
+    if (offNotice !== undefined) log.warn(`[eidnara] ${offNotice}`);
+    const notifySummarizerOff = (): void =>
+        tellSummarizerOff(offNotice, (message) =>
+            showTuiToast({
+                title: "Eidnara: the summarizer is off",
+                message,
+                variant: "warning",
+                duration: LONG_NOTICE_DURATION_MS,
+            }),
+        );
 
     // Disposal matches `ownInstanceDirectory`, not a shared project identity.
     const ownInstanceDirectory = ctx.directory;
@@ -464,10 +534,7 @@ const server: Plugin = async (ctx) => {
             if (
                 pluginConfig.enabled === true &&
                 eidnara == null &&
-                Object.hasOwn(
-                    getEidnaraBuiltinCommands(isCompactionEnabled(pluginConfig)),
-                    input.command,
-                )
+                Object.hasOwn(getEidnaraBuiltinCommands(), input.command)
             ) {
                 const off = homeDirectoryToast();
                 const unsent =
@@ -483,6 +550,7 @@ const server: Plugin = async (ctx) => {
         },
         "chat.message": async (input, output) => {
             notifyHomeDirectory();
+            notifySummarizerOff();
             await eidnara?.["chat.message"]?.(input, output);
         },
         "tool.execute.after": async (input, _output) => {
@@ -499,7 +567,9 @@ const server: Plugin = async (ctx) => {
                 if (pluginConfig.enabled !== true) {
                     return;
                 }
-                const builtins = getEidnaraBuiltinCommands(isCompactionEnabled(pluginConfig));
+                const builtins = getEidnaraBuiltinCommands(
+                    compactionOffText(foldAuthority.startup),
+                );
                 const commandConfig: NonNullable<typeof config.command> = {
                     ...(config.command ?? {}),
                     ...builtins,

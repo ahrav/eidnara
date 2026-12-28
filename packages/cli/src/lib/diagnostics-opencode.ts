@@ -4,7 +4,7 @@
 import { existsSync, lstatSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
-import { loadPluginConfigDetailed } from "@eidnara/opencode/config";
+import { loadSessionConfigDetailed, sessionConfigRoot } from "@eidnara/opencode/config";
 import {
     eidnaraProjectConfigBasePath,
     eidnaraUserConfigBasePath,
@@ -48,6 +48,8 @@ import {
     detectConfigPaths,
     getEidnaraHistorySummarizerDir,
     getEidnaraLogPath,
+    userConfigFiles,
+    userConfigPaths,
 } from "./paths";
 
 export type {
@@ -96,9 +98,9 @@ export interface DiagnosticReport {
     configPathsError?: string;
     /** Project-tier fields were collected for this directory; bundles for another directory must be re-collected. */
     projectDirectory: string;
-    /** Registration in the user-level `opencode.json(c)` under the OpenCode config dir. */
+    /** Registration in a user-level `opencode.json(c)`: the person's own, or that of the directory `OPENCODE_CONFIG_DIR` names. */
     opencodeConfigHasPlugin: boolean;
-    /** A malformed or unreadable `opencode.json(c)` reports `false` for `opencodeConfigHasPlugin`; the error explains why. */
+    /** Why some of these files could not be read. Another of them can hold the registration all the same. */
     opencodeConfigParseError?: string;
     /**
      * Whether any layer the host loads registers the plugin: user siblings, `OPENCODE_CONFIG`,
@@ -110,7 +112,7 @@ export interface DiagnosticReport {
     projectOpencodeConfig: ProjectOpenCodeConfigReport;
     /** User tier under `$XDG_CONFIG_HOME/eidnara/`. */
     eidnaraConfig: EidnaraConfigTier;
-    /** Project tier under `<cwd>/.eidnara/`; its overrides win over the user tier. */
+    /** Project tier under `.eidnara/` at the root of the checkout that holds `cwd`; its overrides win over the user tier. */
     projectConfig: EidnaraConfigTier;
     conflicts: {
         disposition: ConflictDisposition;
@@ -239,8 +241,8 @@ export function describeProbeText(text: string): string {
 }
 
 /**
- * The local entries that register the plugin in a config layer the host loads (both user siblings, `OPENCODE_CONFIG`,
- * `OPENCODE_CONFIG_CONTENT`, and the project files), each with its package directory. Without a resolvable user config
+ * The local entries that register the plugin in a config layer the host loads (the files of `openCodeConfigLayerPaths`
+ * and `OPENCODE_CONFIG_CONTENT`), each with its package directory. Without a resolvable user config
  * directory (no home), only the layers that can be located count.
  */
 function registeredPlugins(cwd: string): { root: string; relative: boolean }[] {
@@ -271,14 +273,11 @@ export function pluginRegisteredInLoadedLayers(cwd: string): boolean {
     return registeredPlugins(cwd).length > 0;
 }
 
-function readUserOpenCodeConfigs(configDir: string): {
+function readConfigs(paths: string[]): {
     values: Array<Record<string, unknown> | null>;
     error?: string;
 } {
-    if (!configDir) return { values: [] };
-    const parsed = ["opencode.json", "opencode.jsonc"].map((name) =>
-        readConfig(join(configDir, name)),
-    );
+    const parsed = paths.map(readConfig);
     const errors = parsed.flatMap((entry) => (entry.error ? [entry.error] : []));
     return {
         values: parsed.map((entry) => entry.value),
@@ -524,12 +523,18 @@ export async function collectDiagnostics(cwd = process.cwd()): Promise<Diagnosti
     const pluginVersion = getSelfVersion();
     const userLevel = resolveUserLevelPaths();
     const configPaths = userLevel.configPaths;
-    // The host merges `opencode.json` and `opencode.jsonc` from the user config directory, so a
-    // registration in either counts; parse errors from both are reported.
-    const opencodeConfig = readUserOpenCodeConfigs(configPaths.configDir);
-    const tuiConfig = configPaths.tuiConfig ? readConfig(configPaths.tuiConfig) : { value: null };
+    // The host merges `opencode.json` and `opencode.jsonc` from each user config directory, so a
+    // registration in any counts; parse errors from all are reported.
+    const userPaths = userLevel.error === undefined ? userConfigPaths(configPaths) : [];
+    const opencodeConfig = readConfigs(
+        userPaths.flatMap(({ configDir }) =>
+            ["opencode.json", "opencode.jsonc"].map((name) => join(configDir, name)),
+        ),
+    );
+    const tuiConfig = readConfigs(userConfigFiles("tui", userPaths).map((file) => file.path));
     const eidnaraConfig = readUserEidnaraConfigTier();
-    const projectConfig = readEidnaraConfigTier(eidnaraProjectConfigBasePath(cwd), "project");
+    const root = sessionConfigRoot(cwd);
+    const projectConfig = readEidnaraConfigTier(eidnaraProjectConfigBasePath(root), "project");
 
     const logPath = getEidnaraLogPath("opencode");
     // A link is measured as itself: nothing reads the log through one, and what it points to is no log of ours.
@@ -544,7 +549,7 @@ export async function collectDiagnostics(cwd = process.cwd()): Promise<Diagnosti
     let eidnaraEnabled = true;
     let configurationLoads = false;
     try {
-        const { config, admission } = loadPluginConfigDetailed(cwd);
+        const { config, admission } = loadSessionConfigDetailed(cwd);
         configurationLoads = true;
         eidnaraEnabled = config.enabled !== false;
         foldAuthority = foldAuthorityOf({ config, admission });
@@ -611,7 +616,7 @@ export async function collectDiagnostics(cwd = process.cwd()): Promise<Diagnosti
         ),
         pluginRegisteredInLoadedLayers: pluginRegisteredInLoadedLayers(cwd),
         ...(opencodeConfig.error ? { opencodeConfigParseError: opencodeConfig.error } : {}),
-        tuiConfigHasPlugin: configHasPluginEntry(tuiConfig.value, cwd),
+        tuiConfigHasPlugin: tuiConfig.values.some((value) => configHasPluginEntry(value, cwd)),
         ...(tuiConfig.error ? { tuiConfigParseError: tuiConfig.error } : {}),
         projectOpencodeConfig: readProjectOpenCodeConfigs(cwd),
         eidnaraConfig,

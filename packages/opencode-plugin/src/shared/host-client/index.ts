@@ -23,6 +23,7 @@ export {
 export {
     MODEL_EXECUTION_CREDENTIAL_NAMES,
     MODEL_EXECUTION_CREDENTIAL_VALUE_CAP_BYTES,
+    MODEL_EXECUTION_PROVIDERS,
 } from "./credential-fingerprint";
 export {
     armExpiryTimer,
@@ -57,7 +58,7 @@ export {
 } from "./owner";
 export type { RouteAnswer } from "./route-answer";
 export { RouteHandle, StaleRouteHandleError } from "./route-handle";
-export { sourceClaims, sourceClaimVersion } from "./source-claim";
+export { MOVED_CLAIM, sourceClaims, sourceClaimVersion } from "./source-claim";
 export {
     AdmissionClass,
     type AuthenticatedPeer,
@@ -71,6 +72,7 @@ export {
     type ManagedCallOptions,
     type ManagedRouteKind,
     Priority,
+    type ProviderAddresses,
     type PublicationDiagnostics,
     type RequestOptions,
     type RouteTarget,

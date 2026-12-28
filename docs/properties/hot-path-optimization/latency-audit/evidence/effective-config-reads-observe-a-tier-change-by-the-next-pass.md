@@ -20,16 +20,17 @@ privilege rules that a project tier must never bypass.
 - [`effective_config`][eff-cfg] locks the handler's single `ConfigCache` and
   calls [`effective_for_project`][eff-proj], which resolves the user path
   from `XDG_CONFIG_HOME` and `HOME` per call and delegates to
-  [`effective_from_sources`][eff-warn].
+  [`load_for_project`][load-proj].
 - At the baseline, `effective_with_warnings` called
   [`read_tier_cached`][tier-cached] twice (one `fs::metadata` each; a
   same-path, same-mtime, no-warning hit clones the cached `Value`), ran
   [`merge_tiers_with_warnings`][merge], called
   [`resolve_user_guidance_override`][guidance] (a `metadata` and a full
   bounded read of the override file on every call, no mtime gate), and
-  returned a clone of the merged config on every call. At HEAD that work is
-  the memo miss path of [`effective_from_sources`][eff-warn], which returns
-  [a new `Arc`][eff-clone]. The [doc of `merge_load`][eff-warn-doc]
+  returned a clone of the merged config on every call. At HEAD
+  [`load_for_project`][load-proj] looks each tier up on every load, and the
+  merge and the override's read are the memo miss path of
+  [`merge_load`][eff-warn-doc], which returns [a new `Arc`][eff-clone]. The [doc of `merge_load`][eff-warn-doc]
   says tier read failures are reported on every load so a long-running
   daemon keeps surfacing them.
 - One [`ConfigCache`][cache-struct] holds one `user` and one `project`
@@ -117,7 +118,10 @@ call. Unit tests built with `fixed_config` (`lib.rs:4276`, returned at
   emits them each load. A tier with a read failure is never memoized, so it is
   re-read and re-warned on every load as the doc states. The memo is one
   entry keyed on the identities of the user tier, the project tier (whose
-  path names its root), and the guidance override; each identity is the path
+  path names its root), the project tier at the root of the checkout that
+  holds that root, where it is another directory
+  (`crates/daemon/src/config.rs#checkout_root_above`), and the guidance
+  override; each identity is the path
   plus device, inode, length, mtime, and ctime from `lstat`, matching the
   `NOFOLLOW` reads. Every write and attribute change
   moves the ctime, and a merge is memoized only when every source's ctime is
@@ -175,25 +179,26 @@ call. Unit tests built with `fixed_config` (`lib.rs:4276`, returned at
 - Missing evidence: None.
 - Conclusion: resolved with answer.
 
-[eff-cfg]: ../../../../../crates/daemon/src/lib.rs#L5336-L5338
+[eff-cfg]: ../../../../../crates/daemon/src/lib.rs#effective_config
 [binding-doc]: ../../../../../crates/daemon/src/lib.rs#L258-L263
-[call-reattach]: ../../../../../crates/daemon/src/lib.rs#L5683
-[fire-early]: ../../../../../crates/daemon/src/lib.rs#L6031-L6118
-[call-fire]: ../../../../../crates/daemon/src/lib.rs#L6119
-[call-wrapup]: ../../../../../crates/daemon/src/lib.rs#L6532
-[call-bind]: ../../../../../crates/daemon/src/lib.rs#L14089-L14090
+[call-reattach]: ../../../../../crates/daemon/src/lib.rs#maybe_spawn_reattach
+[fire-early]: ../../../../../crates/daemon/src/lib.rs#prepare_history_summarizer_fire
+[call-fire]: ../../../../../crates/daemon/src/lib.rs#prepare_history_summarizer_fire
+[call-wrapup]: ../../../../../crates/daemon/src/lib.rs#prepare_wrapup_fire
+[call-bind]: ../../../../../crates/daemon/src/lib.rs#bind
 [tier-struct]: https://github.com/ahrav/eidnara/blob/913234433ae3/crates/daemon/src/config.rs#L222-L228
 [cache-struct]: https://github.com/ahrav/eidnara/blob/913234433ae3/crates/daemon/src/config.rs#L230-L235
-[eff-proj]: ../../../../../crates/daemon/src/config.rs#L767-L782
-[eff-warn-doc]: ../../../../../crates/daemon/src/config.rs#L923-L927
-[eff-warn]: ../../../../../crates/daemon/src/config.rs#L887-L1054
-[eff-clone]: ../../../../../crates/daemon/src/config.rs#L1040
+[eff-proj]: ../../../../../crates/daemon/src/config.rs#effective_for_project
+[eff-warn-doc]: ../../../../../crates/daemon/src/config.rs#merge_load
+[load-proj]: ../../../../../crates/daemon/src/config.rs#load_for_project
+[eff-warn]: ../../../../../crates/daemon/src/config.rs#effective_from_sources
+[eff-clone]: ../../../../../crates/daemon/src/config.rs#merge_load
 [tier-cached]: https://github.com/ahrav/eidnara/blob/913234433ae3/crates/daemon/src/config.rs#L368-L398
 [guidance]: https://github.com/ahrav/eidnara/blob/913234433ae3/crates/daemon/src/config.rs#L414-L496
-[merge]: ../../../../../crates/daemon/src/config.rs#L1619
-[raise-only]: ../../../../../crates/daemon/src/config.rs#L1643-L1654
+[merge]: ../../../../../crates/daemon/src/config.rs#merge_tiers_with_warnings
+[raise-only]: ../../../../../crates/daemon/src/config.rs#merge_tiers_with_warnings
 [t-mtime]: https://github.com/ahrav/eidnara/blob/913234433ae3/crates/daemon/src/config.rs#L2165-L2202
-[memo-head]: ../../../../../crates/daemon/src/config.rs#L649-L762
-[identity-head]: ../../../../../crates/daemon/src/config.rs#L551-L641
-[eff-warn-head]: ../../../../../crates/daemon/src/config.rs#L887-L1054
-[t-memo-head]: ../../../../../crates/daemon/src/config.rs#L4064-L4539
+[memo-head]: ../../../../../crates/daemon/src/config.rs#MergedConfig
+[identity-head]: ../../../../../crates/daemon/src/config.rs#SourceIdentity
+[eff-warn-head]: ../../../../../crates/daemon/src/config.rs#effective_from_sources
+[t-memo-head]: ../../../../../crates/daemon/src/config.rs#the_merged_memo_observes_every_tier_and_override_change_by_the_next_load

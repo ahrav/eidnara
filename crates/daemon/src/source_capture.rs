@@ -56,6 +56,9 @@ const MEMO_ENTRY_OVERHEAD_BYTES: usize = 192;
 pub(crate) const RETAINED_BYTES_BOUND: u64 =
     MAX_RETAINED_WINDOW_BYTES as u64 + MEMO_BUDGET_BYTES as u64;
 
+/// How far back the user can have written an answer to OpenCode's `question` tool, or a comment on a line, that a pass still takes: as far as the plugin offers one. The window of a session that goes on can hold older ones, of a time when no release read them.
+const MAX_ANSWER_OR_COMMENT_AGE_MS: i64 = 48 * 60 * 60 * 1_000;
+
 /// The domain every captured descriptor belongs to; one lineage lives in one domain.
 const CAPTURE_DOMAIN_ID: &str = "harness-capture";
 const PRODUCER: &str = "eidnara-daemon/source-capture";
@@ -270,7 +273,7 @@ pub(crate) struct SourceCapture {
     /// Each project's repository identity, fixed for the incarnation once a derivation settles it, so a repository that changes mid-incarnation moves its documents at the next restart rather than between passes.
     repository_ids: Mutex<HashMap<String, RepositoryIdentity>>,
     swept_paths: Mutex<HashSet<String>>,
-    /// Bumped by every `session.delete` under the capture commit gate; a job taken at an older epoch publishes nothing, and the next pass offers its window again.
+    /// The number of the last `session.delete`, which advances it under the capture commit gate. A job whose session was deleted since it was taken publishes nothing ([`crate::memory_capture::DeletedSessions::deleted_since`]).
     delete_epoch: AtomicU64,
     counters: Counters,
     /// Each session's latest handoff outcome, which a memory-capture submit
@@ -659,8 +662,8 @@ impl SourceCapture {
         self.delete_epoch.load(Ordering::Acquire)
     }
 
-    /// Invalidates every handoff whose pass began before now and empties the memo, so the next pass of any session asks the kernel, as after a restart; the caller holds the capture commit gate, so a job that rechecks under it sees the change.
-    pub(crate) fn invalidate_sessions(&self) {
+    /// Numbers a deletion and empties the memo, so the next pass of any session asks the kernel, as after a restart. The caller holds the capture commit gate and has left the session's id there with this number.
+    pub(crate) fn count_deletion(&self) {
         self.delete_epoch.fetch_add(1, Ordering::AcqRel);
         *self.memo() = Memo::default();
     }
@@ -1003,6 +1006,9 @@ impl CaptureJob {
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
         let published = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            if gate.deleted_since(&self.slot.session.session_id, self.epoch) {
+                return Count::SessionInvalidated;
+            }
             self.publish_locked(
                 &store,
                 &publisher,
@@ -1021,7 +1027,7 @@ impl CaptureJob {
         }
     }
 
-    /// Publishes under the capture commit gate once the delete epoch still holds; `keys[i]` is the memo key of `candidates[i]`.
+    /// Publishes under the capture commit gate, which knows of no deletion of the session since the pass; `keys[i]` is the memo key of `candidates[i]`.
     fn publish_locked(
         &self,
         store: &KernelStore,
@@ -1031,9 +1037,6 @@ impl CaptureJob {
         keys: Vec<Option<(String, String)>>,
         documents: PendingDocuments,
     ) -> Count {
-        if self.capture.delete_epoch.load(Ordering::Acquire) != self.epoch {
-            return Count::SessionInvalidated;
-        }
         if let Err(error) = self.ensure_scope(store, incarnation) {
             return kernel_end(error);
         }
@@ -1384,7 +1387,7 @@ impl CaptureJob {
             .map_or(wait, |deadline| deadline.min(wait))
     }
 
-    /// Every unit of the window, in record order, with the charges for copies beyond the window share the offer charged; a record the adapter refuses contributes none and is counted. `None` once the budget refuses a unit's copy, which the adapter drops before building the next one.
+    /// Every unit of the window, in record order, but for answers and comments older than [`MAX_ANSWER_OR_COMMENT_AGE_MS`], with the charges for copies beyond the window share the offer charged; a record the adapter refuses contributes none and is counted. `None` once the budget refuses a unit's copy, which the adapter drops before building the next one.
     fn units(&self) -> Option<(Vec<SourceUnit>, CopyCharge<'_>)> {
         let mut units = Vec::new();
         let mut refused = 0;
@@ -1395,10 +1398,13 @@ impl CaptureJob {
             top_ups: Vec::new(),
         };
         let mut stopped = false;
+        let oldest = crate::now_ms().saturating_sub(MAX_ANSWER_OR_COMMENT_AGE_MS);
         for record in &self.window {
             let admit = &mut |bytes| copies.admit(bytes);
             let adapted = match self.slot.session.harness {
-                Harness::OpenCode => opencode_units_within(&self.slot.session, record, admit),
+                Harness::OpenCode => {
+                    opencode_units_within(&self.slot.session, record, oldest, admit)
+                }
                 Harness::Pi => pi_units_within(&self.slot.session, record, admit),
             };
             match adapted {

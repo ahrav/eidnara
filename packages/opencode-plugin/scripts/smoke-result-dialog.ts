@@ -6,6 +6,8 @@
 
 import "@opentui/solid/preload";
 import { join } from "node:path";
+import { MEMORY_EXTRACTION_WAITS_NOTICE as EXTRACTION } from "../src/shared/memory-capture";
+import { youngCheckoutSentence } from "../src/testing/checkout-tree";
 import { check, finish, installRuntimeRegistryStandIn, pluginRoot } from "./tui-smoke";
 
 const WIDTH = 80;
@@ -198,8 +200,6 @@ const NO_SUMMARY =
 const ROOTS =
     "⚠ configuration root mismatch: the daemon reads /home/a/.config/eidnara/eidnara.jsonc";
 const RESTART = "and this plugin reads /srv/a/eidnara/eidnara.jsonc; run `eidnara daemon restart`.";
-const EXTRACTION =
-    "Memory extraction waits for a summarizer model. To configure one, run: eidnara setup";
 /** A session of usual size with every warning, both sections and all rows of the logger. */
 const status = {
     usagePercentage: 14.6,
@@ -216,6 +216,9 @@ const status = {
     memoryTokens: 900,
     memoryCount: 12,
     memoryState: "available",
+    // As long as the server cuts them.
+    memoryRoot: "…worktrees/the-first-repo",
+    blockRoot: "…he-first-repo/services/a",
     conversationTokens: 5_200,
     toolCallTokens: 3_900,
     toolDefinitionTokens: 5_200,
@@ -244,8 +247,9 @@ const status = {
 };
 
 /** What each press of the down arrow shows of the status on a terminal of `columns`, past its end. */
-async function scrollStatus(columns: number): Promise<string[][]> {
-    const dialog = await draw(StatusDialog, "Eidnara Status", { s: status }, columns);
+async function scrollStatus(columns: number, own = {}): Promise<string[][]> {
+    const s = { ...status, ...own };
+    const dialog = await draw(StatusDialog, "Eidnara Status", { s }, columns);
     const screens: string[][] = [];
     for (let presses = 0; presses < 80; presses++) {
         screens.push((await dialog.text()).map((row) => row.trim()));
@@ -260,10 +264,18 @@ const printed = (screens: string[][]) => screens.map((rows) => rows.join("\n")).
 const squeezed = (text: string) => text.replace(/[^\x20-\x7e]|\s/g, "");
 const usual = await scrollStatus(WIDTH);
 const top = squeezed(usual[0]?.join("") ?? "");
-for (const part of [TRANSFORM_ERROR, NO_SUMMARY, `${ROOTS} ${RESTART}`, EXTRACTION]) {
+// At 80 by 24 with every warning on, the opening screen ends inside the last sentence of the last warning, at
+// "Restart": the screen holds the setup notice up to there, and the text the dialog scrolls through holds it whole.
+const LAST = "Restart for a new session.";
+const [command = ""] = EXTRACTION.split(" Restart ");
+for (const part of [TRANSFORM_ERROR, NO_SUMMARY, `${ROOTS} ${RESTART}`, command]) {
     const name = part.length > 40 ? `${part.slice(0, 40)}…` : part;
     check(`the status opens with "${name}"`, top.includes(squeezed(part)), top);
 }
+const isWhole =
+    EXTRACTION.endsWith(` ${LAST}`) &&
+    usual.some((rows) => squeezed(rows.join("")).includes(squeezed(EXTRACTION)));
+check(`the status scrolls to the whole setup notice, "${LAST}" with it`, isWhole, printed(usual));
 const end = usual.at(-1)?.at(-1) ?? "";
 check("the status scrolls to its last row", /^Last error time .*05\.000Z$/.test(end), end);
 check("the status says who folds", shows(usual, /^On disk: Eidnara folds$/), printed(usual));
@@ -287,6 +299,41 @@ for (const [label, row] of [
     ["HistorySegments", /^HistorySegments +4$/],
 ] as const) {
     check(`40 columns show "${label}" with its value`, shows(narrow, row), printed(narrow));
+}
+
+// Beside another section a long path goes on in a second row, so the rows are read as one text.
+const unfolded = await scrollStatus(WIDTH, { compaction_enabled: false });
+const roots =
+    /12Countofworktrees\/the-first-repoBlockofhe-first-repo\/services\/a(CompactionTiming|Reductions)/;
+for (const [name, screens] of [
+    ["80 columns", usual],
+    ["40 columns", narrow],
+    ["compaction off", unfolded],
+] as const) {
+    const drawn = screens.some((rows) => roots.test(squeezed(rows.join(""))));
+    check(
+        `${name}: both roots stand whole under the count, and no count of the block`,
+        drawn,
+        printed(screens),
+    );
+}
+for (const row of [/^Count of +worktrees\//, /^Block of +he-first-/]) {
+    check(`80 columns: a row begins as ${row}`, shows(usual, row), printed(usual));
+}
+
+const YOUNG_CHECKOUT = youngCheckoutSentence("2d ago");
+for (const [name, columns] of [
+    ["80 columns", WIDTH],
+    ["40 columns", 40],
+] as const) {
+    const screens = await scrollStatus(columns, {
+        // The server sends the notice for a session of one root alone.
+        blockRoot: undefined,
+        checkoutNotice: YOUNG_CHECKOUT,
+    });
+    const notice = squeezed(YOUNG_CHECKOUT);
+    const drawn = screens.some((rows) => squeezed(rows.join("")).includes(notice));
+    check(`${name}: the notice on a young checkout stands whole`, drawn, printed(screens));
 }
 
 finish("smoke-result-dialog");

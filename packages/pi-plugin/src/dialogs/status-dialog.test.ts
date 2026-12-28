@@ -1,4 +1,6 @@
-import { describe, expect, it } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
 import { visibleWidth } from "@earendil-works/pi-tui";
 import { resolveProjectIdentity } from "@eidnara/opencode/features/context/project-identity";
 import type { RustSessionStatus } from "@eidnara/opencode/plugin/rpc-handlers";
@@ -7,9 +9,16 @@ import {
     renderAntiMemoryContent,
 } from "@eidnara/opencode/shared/kernel-client/anti-memory";
 import { MEMORY_EXTRACTION_WAITS_NOTICE } from "@eidnara/opencode/shared/memory-capture";
+import { NO_KEY } from "@eidnara/opencode/shared/moved-address";
 import { refusedModelNotices } from "@eidnara/opencode/shared/summarizer-failure";
+import {
+    checkoutTree,
+    OWN_PROJECT_SENTENCE,
+    youngCheckoutSentence,
+} from "@eidnara/opencode/testing/checkout-tree";
+import { gitEntryReads } from "@eidnara/opencode/testing/git-entry-reads";
 import { fakeContext, fakeKernelResolver } from "../__tests__/test-utils";
-import { buildPiStatusDetail, showStatusDialog } from "./status-dialog";
+import { buildPiStatusDetail, type StatusDialogDeps, showStatusDialog } from "./status-dialog";
 
 const DAEMON_STATUS: RustSessionStatus = {
     usage: { current_total_input_tokens: 42_000, context_limit_tokens: 100_000 },
@@ -46,6 +55,7 @@ function reservedWindowContext(sessionId: string) {
 /** A Pi UI whose `custom` renders the dialog once at `width` and records the lines. */
 function renderingContext(sessionId: string, width: number, keepOpen = false) {
     const rendered: string[][] = [];
+    const warnings: string[] = [];
     let component: { render: (width: number) => string[]; dispose?: () => void } | undefined;
     const ctx = {
         ...fakeContext(sessionId),
@@ -62,7 +72,13 @@ function renderingContext(sessionId: string, width: number, keepOpen = false) {
                 ) => { render: (width: number) => string[]; dispose?: () => void };
                 component = makeComponent(
                     { requestRender: () => undefined },
-                    { fg: (_name, text) => text, bold: (text) => text },
+                    {
+                        fg: (name, text) => {
+                            if (name === "warning") warnings.push(text);
+                            return text;
+                        },
+                        bold: (text) => text,
+                    },
                     undefined,
                     () => undefined,
                 );
@@ -83,6 +99,7 @@ function renderingContext(sessionId: string, width: number, keepOpen = false) {
         ctx,
         text: () => rendered.flat().join("\n"),
         rows: () => rendered.flat(),
+        warnings: () => warnings.join(" "),
         reset: () => (rendered.length = 0),
         refresh,
         dispose: () => component?.dispose?.(),
@@ -180,7 +197,7 @@ describe("Pi status dialog", () => {
             "HistorySummarizer: last try failed The last try to summarize this session failed.",
         );
         expect(shown).toContain("in the environment that Pi starts from");
-        expect(shown).toContain("Or choose another model with `eidnara setup`.");
+        expect(shown).toContain("A later one does not step in.");
         // This window cannot scroll, so each other model has a phrase and no step.
         expect(shown).toContain("Also: anthropic/claude-haiku-4-5 does not answer.");
         expect(shown).not.toContain("doctor");
@@ -214,6 +231,53 @@ describe("Pi status dialog", () => {
             );
             expect(text()).toContain(line);
             expect(text()).not.toContain("canary");
+        }
+    });
+
+    it("says ahead of the first try that neither side has a key for the first model's provider", async () => {
+        const status = { ...DAEMON_STATUS, wrapup_active: false, history_summarizer: {} };
+        for (const [unserved, words] of [
+            [{ anthropic: NO_KEY }, "HistorySummarizer: no summaries Eidnara's daemon has no"],
+            [{}, "HistorySummarizer: idle Pending drops"],
+        ] as const) {
+            const { ctx, text } = renderingContext(`ses-status-untried-${words.length}`, 78);
+            const keyless = { ...deps(), unservedAddresses: () => unserved };
+            await showStatusDialog(fakePi, ctx as never, keyless, daemonSource(status));
+            expect(text().replace(/[\s│]+/g, " ")).toContain(words);
+        }
+    });
+
+    it("says that the daemon does not call a provider at the user's own address", async () => {
+        const { ctx, text } = renderingContext("ses-status-moved", 78);
+        const model_failures = [{ model: "openai-codex/gpt-6", cause: "harness_unavailable" }];
+        const status = {
+            ...DAEMON_STATUS,
+            wrapup_active: false,
+            history_summarizer: { model_failures },
+        };
+        const unservedAddresses = () => ({ openai: "https://gateway.example" });
+        const moved = { ...deps(), unservedAddresses };
+        await showStatusDialog(fakePi, ctx as never, moved, daemonSource(status));
+        const shown = text().replace(/[\s│]+/g, " ");
+        expect(shown).toContain("Your configuration sends the calls to openai to gateway.example");
+        expect(shown).not.toContain("verified copy");
+    });
+
+    it("names the daemon's own start for a gateway of Bedrock's where the user has named the daemon", async () => {
+        const model_failures = [{ model: "amazon-bedrock/m", cause: "harness_unavailable" }];
+        const status = {
+            ...DAEMON_STATUS,
+            wrapup_active: false,
+            history_summarizer: { model_failures },
+        };
+        const unservedAddresses = () => ({ "amazon-bedrock": "https://gateway.example" });
+        for (const isNamedDaemon of [false, true]) {
+            const { ctx, text } = renderingContext(`ses-status-named-${isNamedDaemon}`, 78);
+            const moved = { ...deps(), unservedAddresses, isNamedDaemon };
+            await showStatusDialog(fakePi, ctx as never, moved, daemonSource(status));
+            const shown = text().replace(/[\s│]+/g, " ");
+            expect(shown.includes("eidnara daemon stop")).toBe(!isNamedDaemon);
+            expect(shown.includes("where it was started")).toBe(isNamedDaemon);
         }
     });
 
@@ -324,18 +388,110 @@ describe("Pi status dialog", () => {
         }
     });
 
-    it("renders the memory notice its project settings carry, and none without one", async () => {
+    it("says that the plugin reads memory as off, also where the daemon says that capture is off", async () => {
+        const memoryOff = "Memory is off, by /repo/.eidnara/eidnara.jsonc.";
+        let settings: Partial<StatusDialogDeps> = { memoryOff };
+        const { ctx, text, reset, refresh, dispose } = renderingContext("ses-off", 120, true);
+        let isGone = true;
+        const daemon = daemonSource({ ...DAEMON_STATUS, capture: "off" }, async () => {
+            if (isGone) throw new Error("the daemon is gone");
+            // The root changes back while the daemon answers. The settings were asked for ahead of the reads, so
+            // this refresh tells of one project, and the next one of the other.
+            settings = { memoryOff };
+            return { ...DAEMON_STATUS, capture: "on" };
+        });
+        const projectSettings = () => settings;
+        const opened = { ...deps(), ...settings, projectSettings };
+        await showStatusDialog(fakePi, ctx as never, opened, daemon);
+        try {
+            expect(text()).toContain(memoryOff);
+            expect(text()).toContain("Automatic capture is off");
+            // The plugin knows it from its own load, so a read of the daemon that fails takes nothing away.
+            reset();
+            await refresh();
+            expect(text()).toContain("HistorySummarizer: unknown");
+            expect(text()).toContain(memoryOff);
+            // The project's root changed under the open dialog, to one whose memory is on.
+            settings = {
+                offersCapture: true,
+                memoryNotice: "No model reads yet.",
+                memoryOff: undefined,
+            };
+            isGone = false;
+            reset();
+            await refresh();
+            expect(text()).toContain("Capture is on");
+            expect(text()).toContain("No model reads yet.");
+            expect(text()).not.toContain("Memory is off");
+        } finally {
+            dispose();
+        }
+    });
+
+    it("renders the memory notice its project settings carry, whole at any width, and none without one", async () => {
         const notice = MEMORY_EXTRACTION_WAITS_NOTICE;
-        for (const memoryNotice of [notice, undefined]) {
-            const { ctx, text } = renderingContext("ses-status-memory-notice", 120);
+        for (const width of [60, 80, 120]) {
+            for (const memoryNotice of [notice, undefined]) {
+                const { ctx, rows } = renderingContext(`ses-status-memory-notice-${width}`, width);
+                await showStatusDialog(
+                    fakePi,
+                    ctx as never,
+                    { ...deps(), memoryNotice },
+                    daemonSource(DAEMON_STATUS),
+                );
+                const text = rows()
+                    .map((row) => row.replace(/^│ | *│$/g, ""))
+                    .join(" ");
+                expect(text.includes(notice)).toBe(memoryNotice !== undefined);
+                expect(text).toContain("AWS credentials:");
+            }
+        }
+    });
+
+    it("renders which settings file is not read as rows under the memory notice, and without one", async () => {
+        const file = "/r/api/.eidnara/eidnara.jsonc";
+        const unreadFileNotice = `${file} is not read: a Pi session takes a project's settings from /r/.eidnara/eidnara.jsonc. Put the setting there.`;
+        for (const memoryNotice of [MEMORY_EXTRACTION_WAITS_NOTICE, undefined]) {
+            const { ctx, rows, warnings } = renderingContext("ses-status-unread-file", 60);
             await showStatusDialog(
                 fakePi,
                 ctx as never,
-                { ...deps(), memoryNotice },
+                { ...deps(), memoryNotice, unreadFileNotice },
                 daemonSource(DAEMON_STATUS),
             );
-            expect(text().includes(notice)).toBe(memoryNotice !== undefined);
-            expect(text()).toContain("AWS credentials:");
+            const lines = rows().map((row) => row.replace(/^│ | *│$/g, ""));
+            expect(lines.some((line) => line.startsWith(`${file} is not read`))).toBe(true);
+            expect(lines.join(" ")).toContain(
+                memoryNotice ? `${memoryNotice} ${unreadFileNotice}` : unreadFileNotice,
+            );
+            expect(warnings()).toEndWith(unreadFileNotice);
+        }
+    });
+
+    it("renders how many messages wait for a model", async () => {
+        const { ctx, rows } = renderingContext("ses-status-waiting-messages", 120);
+        const waiting_messages = { count: 2, oldest_at_ms: Date.now() - 60_000 };
+        await showStatusDialog(
+            fakePi,
+            ctx as never,
+            deps(),
+            daemonSource({ ...DAEMON_STATUS, waiting_messages }),
+        );
+        expect(rows().join(" ")).toContain(
+            "2 messages wait to be read for memory, the oldest since",
+        );
+    });
+
+    it("says that capture is on, and not where this process hands in nothing", async () => {
+        for (const offersCapture of [true, false]) {
+            const { ctx, rows } = renderingContext(`ses-status-capture-${offersCapture}`, 120);
+            await showStatusDialog(
+                fakePi,
+                ctx as never,
+                { ...deps(), offersCapture },
+                daemonSource({ ...DAEMON_STATUS, capture: "on" }),
+            );
+            expect(rows().join(" ").includes("Capture is on: ")).toBe(offersCapture);
         }
     });
 
@@ -603,5 +759,176 @@ describe("Pi status dialog", () => {
             fake.kernel.snapshot("explicit_search"),
         );
         expect(detail.memoryCount).toBe(2);
+    });
+
+    it("counts by one present: two anti-memories of one expiry leave the count together", () => {
+        const fake = fakeKernelResolver();
+        const expiresAt = Date.now() + 60_000;
+        const words = { trigger: "asked", rejectedStrategy: "write", rejectionReason: "no" };
+        for (const idChar of ["b", "c"]) {
+            fake.kernel.seedDecision({
+                object_id: `mem_${idChar.repeat(32)}`,
+                decision_kind: ANTI_MEMORY_CATEGORY,
+                summary: renderAntiMemoryContent({ ...words, expiresAt }),
+            });
+        }
+        const memory = fake.kernel.snapshot("explicit_search");
+        const ctx = fakeContext("ses-status-one-present") as never;
+        const clock = spyOn(Date, "now");
+        const counts: number[] = [];
+        try {
+            for (let before = 0; before < 40; before++) {
+                let calls = 0;
+                clock.mockImplementation(() => (calls++ < before ? expiresAt - 1 : expiresAt));
+                const read = deps(fake.kernelClient);
+                counts.push(buildPiStatusDetail(fakePi, ctx, read, "ses", memory).memoryCount);
+            }
+        } finally {
+            clock.mockRestore();
+        }
+        expect([...new Set(counts)].sort()).toEqual([0, 2]);
+    });
+
+    describe("the project of the count", () => {
+        let tree: ReturnType<typeof checkoutTree>;
+        beforeEach(() => {
+            tree = checkoutTree();
+        });
+        afterEach(() => tree.remove());
+
+        /**
+         * The rows of a dialog of `width`, without its border, for a session in `cwd`; each fits the dialog. `reads` takes
+         * the root of each read of the memories.
+         */
+        async function rowsAt(
+            cwd: string,
+            width: number,
+            projectIdentity = "git:one",
+            reads: string[] = [],
+            fake = fakeKernelResolver(),
+        ) {
+            const { ctx, rows } = renderingContext("ses-status-project", width);
+            const { kernelClient } = fake;
+            const recording = deps((scope) => {
+                reads.push(scope.projectRoot);
+                return kernelClient(scope);
+            });
+            const read = { ...recording, projectIdentity };
+            await showStatusDialog(fakePi, { ...ctx, cwd } as never, read);
+            for (const row of rows()) expect(visibleWidth(row)).toBe(width);
+            return rows().map((row) => row.replace(/^│ |\s*│$/g, ""));
+        }
+
+        it("the status names the root the count is read under", async () => {
+            for (const cwd of [tree.first, tree.below]) {
+                const reads: string[] = [];
+                const rows = await rowsAt(cwd, 200, undefined, reads);
+                expect(reads).toEqual([tree.first]);
+                const count = rows.findIndex((row) => row.startsWith("Counts: "));
+                expect(rows[count + 1]).toBe(`Memory of ${tree.first}`);
+                expect(rows.join("\n")).not.toContain("a project of its own");
+            }
+            const linked = await rowsAt(tree.belowLinked, 200);
+            const root = linked.indexOf(`Memory of ${tree.linked}`);
+            expect(linked[root + 1]).toBe(OWN_PROJECT_SENTENCE);
+        });
+
+        it("says under the root when a young checkout was made, by its memories that can enter the block alone", async () => {
+            const fake = fakeKernelResolver();
+            const row = {
+                object_id: `mem_${"a".repeat(32)}`,
+                decision_kind: "PROJECT_RULES",
+                summary: "Always use Bun for builds",
+                labeled: false,
+            };
+            const files = { ...row, domain_id: "named-files" };
+            fake.kernel.seedDecision({ ...files, object_id: `mem_${"f".repeat(32)}` });
+            const uncounted = await rowsAt(tree.first, 78, undefined, undefined, fake);
+            expect(uncounted).toContain("Counts: 0 history_segments · memories 0");
+            expect(uncounted.join(" ")).not.toContain("This checkout was made");
+            for (const outside of [{ labeled: true }, { disposition: "stale" }] as const) {
+                fake.kernel.seedDecision({ ...row, ...outside });
+                const rows = await rowsAt(tree.first, 78, undefined, undefined, fake);
+                expect(rows).toContain("Counts: 0 history_segments · memories 1");
+                expect(rows.join(" ")).not.toContain("This checkout was made");
+            }
+            fake.kernel.seedDecision(row);
+            const today = youngCheckoutSentence("today");
+            for (const [root, said] of [
+                [tree.first, today],
+                [tree.linked, `${OWN_PROJECT_SENTENCE} ${today}`],
+                [tree.plain, ""],
+            ] as const) {
+                const rows = await rowsAt(root, 78, undefined, undefined, fake);
+                const at = rows.findIndex((row) => row.startsWith("Memory of "));
+                expect(rows[at - 1]).toBe("Counts: 0 history_segments · memories 1");
+                const next = rows.findIndex((row) => row.startsWith("HistorySummarizer: "));
+                expect(rows.slice(at + 1, next).join(" ")).toBe(said);
+                const open = () => rowsAt(root, 78, undefined, undefined, fake);
+                expect(await gitEntryReads(spyOn, root, open)).toBe(1);
+            }
+        });
+
+        it("wraps the sentence on a project of its own at the width of the overlay, and cuts none of it", async () => {
+            const rows = await rowsAt(tree.linked, 78);
+            const root = rows.findIndex((row) => row.startsWith("Memory of "));
+            const next = rows.findIndex((row) => row.startsWith("HistorySummarizer: "));
+            expect(next - root).toBeGreaterThan(2);
+            expect(rows.slice(root + 1, next).join(" ")).toBe(OWN_PROJECT_SENTENCE);
+        });
+
+        it("names the root of the read when the session's directory becomes a checkout during it", async () => {
+            const { ctx, rows, refresh, reset, dispose } = renderingContext("ses-moves", 200, true);
+            const { kernelClient } = fakeKernelResolver();
+            const reads: string[] = [];
+            const moving = deps((scope) => {
+                reads.push(scope.projectRoot);
+                mkdirSync(join(tree.below, ".git"), { recursive: true });
+                return kernelClient(scope);
+            });
+            const named = () =>
+                rows()
+                    .map((row) => row.replace(/^│ |\s*│$/g, ""))
+                    .filter((row) => row.startsWith("Memory of "));
+            const at = { ...ctx, cwd: tree.below } as never;
+            await showStatusDialog(fakePi, at, { ...moving, projectIdentity: "git:one" });
+            try {
+                expect(named()).toEqual([`Memory of ${tree.first}`]);
+                reset();
+                await refresh();
+                expect(named()).toEqual([`Memory of ${tree.below}`]);
+                expect(reads).toEqual([tree.first, tree.below]);
+            } finally {
+                dispose();
+            }
+        });
+
+        it("a long path keeps its end", async () => {
+            for (const name of ["a-long-name-of-a-directory", "長い名前のディレクトリ"]) {
+                const root = join(tree.base, name.repeat(3), "repo");
+                mkdirSync(join(root, ".git"), { recursive: true });
+                const row = (await rowsAt(root, 60)).find((line) => line.startsWith("Memory of "));
+                expect(row).toStartWith("Memory of …");
+                const shown = row?.slice("Memory of …".length) ?? "";
+                expect(shown).toEndWith(`${name}/repo`.slice(-16));
+                expect(root).toEndWith(shown);
+                // One column of a wide letter can stay free, and no more.
+                expect(visibleWidth(row ?? "")).toBeGreaterThanOrEqual(55);
+            }
+        });
+
+        it("a path cannot draw on the terminal", async () => {
+            const root = join(tree.base, "a\u001b[2Jb");
+            mkdirSync(join(root, ".git"), { recursive: true });
+            const text = (await rowsAt(root, 200)).join("\n");
+            expect(text).toContain(`Memory of ${tree.base}/a\\u001b[2Jb`);
+            expect(text).not.toContain("\u001b[2J");
+        });
+
+        it("a session without a project has no row", async () => {
+            const rows = await rowsAt(tree.linked, 200, "");
+            expect(rows.some((row) => row.startsWith("Counts: "))).toBe(true);
+            expect(rows.join("\n")).not.toMatch(/Memory of|a project of its own/);
+        });
     });
 });

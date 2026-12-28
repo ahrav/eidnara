@@ -4,7 +4,7 @@
  * Session state lives in the Rust daemon; this entry reaches it through `HostModuleTransport`.
  * The extension retains per-session state in process memory: UI state, the task-list snapshot, the system prompt hash, and until the runtime shuts down the typed-input state (the waiting events, and at most 1,024 paired texts and 1,024 unwritten records a session).
  *
- * `loadPiConfig()` reads project config from `$cwd/.eidnara/eidnara.jsonc` and user config from `~/.config/eidnara/eidnara.jsonc`.
+ * Here `loadPiConfig()` reads project config from `.eidnara/eidnara.jsonc` at the checkout's root, and user config from `~/.config/eidnara/eidnara.jsonc`.
  * `loadPiConfig()` uses schema defaults when neither config file exists.
  */
 
@@ -18,10 +18,16 @@ import type {
     SessionEntry,
     SessionMessageEntry,
 } from "@earendil-works/pi-coding-agent";
-import { isCompactionEnabled } from "@eidnara/opencode/config/agent-disable";
+import {
+    contextResearcherOffText,
+    isCompactionEnabled,
+} from "@eidnara/opencode/config/agent-disable";
 import { resolveEidnaraUserConfigPath } from "@eidnara/opencode/config/config-paths";
 import {
     type ConfigAdmission,
+    compactionOffText,
+    emptyChainCause,
+    foldAuthorityOf,
     unresolvedConfigurationWarning,
 } from "@eidnara/opencode/config/fold-authority";
 import { logConfiguration } from "@eidnara/opencode/config/log-configuration";
@@ -56,9 +62,14 @@ import {
     BARE_NOTICE,
     OVER_LIMIT_NOTICE,
 } from "@eidnara/opencode/hooks/context/transform-session-client";
+import {
+    activeReviewer,
+    namedForDaemon,
+    userFileMark,
+} from "@eidnara/opencode/shared/asked-models";
 import { BoundedSessionMap } from "@eidnara/opencode/shared/bounded-session-map";
 import { createCommandLifetimes } from "@eidnara/opencode/shared/command-lifetimes";
-import { createRouteNotices } from "@eidnara/opencode/shared/credential-notice";
+import { createRouteNotices, unservedByAnswer } from "@eidnara/opencode/shared/credential-notice";
 import { setHarness } from "@eidnara/opencode/shared/harness";
 import { piModelRefToCanonical } from "@eidnara/opencode/shared/harness-provider-map";
 import { closeProcessHostClients } from "@eidnara/opencode/shared/host-client/owner";
@@ -73,32 +84,53 @@ import {
     CAPTURE_MAX_AGE_MS,
     createMemoryCaptureCheckpoint,
     createMemoryCaptureDrain,
+    foreignSessionNotice,
+    givenUpNotice,
+    isSummarizerTurnedOff,
     type MemoryCaptureDrain,
     type MemoryCaptureFlushResult,
     type MemoryCaptureScope,
     memoryAutoCaptureEnabled,
     memoryExtractionNotice,
+    memoryExtractionStatus,
+    memoryOffNotice,
+    NativeCaptureError,
+    noticeUnreadText,
     type PiTyped,
     type PiTypedRecordData,
     piCaptureMessages,
     piMessageText,
     piTypedRecord,
     piTypedRecordData,
+    refusesForeignSession,
+    rejectedRepeatNotice,
+    storedMemoryOffNotice,
     TYPED_RECORD,
-    tellingOfUnreadConfiguration,
+    tellingOfTheSwitch,
 } from "@eidnara/opencode/shared/memory-capture";
 import {
     createReviewClassifierPump,
     type ReviewClassifierPump,
 } from "@eidnara/opencode/shared/memory-review-classifier";
+import type { UnservedAddresses } from "@eidnara/opencode/shared/moved-address";
 import {
     createPromptSurfaceRuntime,
     promptSurfaceWireFields,
 } from "@eidnara/opencode/shared/prompt-surface-runtime";
+import {
+    type AddressSource,
+    piAddresses,
+    watchAddresses,
+} from "@eidnara/opencode/shared/provider-address";
 import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
 import { resolveFallbackChain } from "@eidnara/opencode/shared/resolve-fallbacks";
 import { refusedModelNotices } from "@eidnara/opencode/shared/summarizer-failure";
-
+import {
+    summarizerOffNotice,
+    tellSummarizerOff,
+} from "@eidnara/opencode/shared/summarizer-off-notice";
+import { eidnaraMemoryActions } from "@eidnara/opencode/tools/eidnara-memory/types";
+import { calledModels, listedForSession } from "./called-models";
 import { handlePiCloneSessionStart } from "./clone-inheritance";
 import type { DaemonSessionDeps } from "./commands/daemon-session-routes";
 import { type PiContextResearcherConfig, registerCtxAugCommand } from "./commands/eidnara-aug";
@@ -108,7 +140,7 @@ import { registerCtxRecompCommand } from "./commands/eidnara-recomp";
 import { registerCtxStatusCommand } from "./commands/eidnara-status";
 import { registerCtxWrapupCommand } from "./commands/eidnara-wrapup";
 import { registerCtxStatusEntryRenderer } from "./commands/pi-command-utils";
-import { type LoadPiConfigResult, loadPiConfig } from "./config";
+import { type LoadPiConfigResult, loadPiConfig, unreadProjectFileNotice } from "./config";
 import { createPiKernelClientResolver, forgetPiSessionKernelTokens } from "./kernel-client-pi";
 import { isVirtualModel, piMemoryCaptureExecutor } from "./memory-capture-native";
 import { piHasReviewClassifier, piReviewClassifierExecutor } from "./memory-review-classifier";
@@ -120,7 +152,7 @@ import { stripStreamedTags } from "./stream-tag-strip";
 import { stripTagPrefixFromAssistantMessage } from "./strip-tag-prefix";
 import { configurePiSubagentExtensions, EIDNARA_PI_SUBAGENT_ENV } from "./subagent-runner";
 import { clearPiSystemPromptSession, observePiSystemPrompt } from "./system-prompt";
-import { hostKeepsTool, registerEidnaraTools } from "./tools";
+import { hostKeepsTool, isTodowriteTaken, keepsOwnTodowrite, registerEidnaraTools } from "./tools";
 import {
     parseTodos,
     registerTodoOverlay,
@@ -171,6 +203,10 @@ const managedDemandStart = createLazyManagedDemandStart({
         startRefusals.foreignDaemon();
         showCurrentStartNotices();
     },
+    onAbsentConnectionFile: (file) => {
+        startRefusals.connectionFileAbsent(file);
+        showCurrentStartNotices();
+    },
     onNetworkNotice: (notice) => {
         startRefusals.network(notice);
         showCurrentStartNotices();
@@ -212,7 +248,7 @@ function announceConfigRefusal(
     error: RefusedConfigError,
     firstFactoryRun: boolean,
 ): void {
-    const refusal = `Eidnara is off: ${error.message}`;
+    const refusal = configRefusal(error);
     log.error(`${PREFIX} ${refusal} ${PI_RELOAD_RETRY}`);
     let reported = false;
     pi.on("session_start", (_event, ctx) => {
@@ -231,6 +267,8 @@ function announceConfigRefusal(
         }
     });
 }
+
+const configRefusal = (error: RefusedConfigError) => `Eidnara is off: ${error.message}`;
 
 /** Module instances share the `globalThis` flag across `/reload`, so Pi shows the home-directory warning at most once per process. */
 const PI_HOME_NOTICE_SHOWN = Symbol.for("eidnara.pi.home-notice-shown");
@@ -258,6 +296,26 @@ function notifyHomeDirectorySession(
         "warning",
     );
     (globalThis as Record<symbol, unknown>)[PI_HOME_NOTICE_SHOWN] = true;
+}
+
+/** As the one above, for the notice that another extension has the task list's name. */
+const PI_TODOWRITE_NOTICE_SHOWN = Symbol.for("eidnara.pi.todowrite-notice-shown");
+
+/** Told once in a process, so that nobody looks for a list that is not there. The key ends it for good. */
+function notifyTodowriteTaken(ctx: ExtensionContext): void {
+    const shown = globalThis as Record<symbol, unknown>;
+    if (!ctx.hasUI || shown[PI_TODOWRITE_NOTICE_SHOWN] === true) return;
+    const configPath = resolveEidnaraUserConfigPath();
+    const file =
+        configPath === undefined
+            ? "$XDG_CONFIG_HOME/eidnara/eidnara.jsonc"
+            : shownFilePath(configPath);
+    ctx.ui.notify(
+        "Another extension has a tool named todowrite, so Eidnara adds no to-do list of its own. " +
+            `To end this notice, set "todowrite": { "enabled": false } in ${file}.`,
+        "warning",
+    );
+    shown[PI_TODOWRITE_NOTICE_SHOWN] = true;
 }
 
 const PI_FACTORY_SEEN = Symbol.for("eidnara.pi.factory-seen");
@@ -582,6 +640,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     // Invalid config fields use defaults per key.
     //
     // `warn()` surfaces invalid-config warnings to users.
+    const userFile = userFileMark();
     let loaded: LoadPiConfigResult;
     try {
         loaded = loadPiConfig({ cwd: projectDir });
@@ -617,26 +676,43 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         return false;
     }
 
+    // Ahead of every other handler, so that no route opens before Pi's models are known.
+    let session: ExtensionContext | undefined;
+    pi.on("session_start", (_event, ctx) => {
+        session = ctx;
+    });
+    const environment = piNetworkEnvironment();
+    const named = namedForDaemon(config, userFile);
+    const addresses: AddressSource = {
+        current: () => session && piAddresses(calledModels(session), environment, named()),
+        listed: () => listedForSession(session),
+        environment,
+    };
+    let unserved: (() => UnservedAddresses) | undefined;
     // The connection file is user-tier configuration, so one daemon client serves every project in this process.
     const moduleClient: HostModuleClient = createHostModuleClient(
         config.host?.connection_file,
-        (answer, daemonId) => {
-            const notice = routeNotices.answered(config, answer, daemonId);
+        (answer, daemonId, moved) => {
+            unserved = unservedByAnswer(config, answer, moved, named);
+            const notice = routeNotices.answered(config, answer, daemonId, moved);
             if (notice !== undefined) log(`[eidnara] ${notice}`);
             showCurrentStartNotices();
         },
+        addresses,
     );
     const rustToolBackends = createPiRustToolBackends(moduleClient);
     // Each command routes on its own `ctx.cwd`, so the deps carry no project root.
     const daemonSessionDeps: DaemonSessionDeps = {
         moduleClient,
-        compactionOff,
+        compactionOff: compactionOffText(foldAuthorityOf(loaded)),
+        unservedAddresses: () => unserved?.(),
+        isNamedDaemon: config.host?.connection_file !== undefined,
     };
 
     type ResolvedPiProjectDeps = {
         projectDir: string;
         projectIdentity: string;
-        config: EidnaraConfig;
+        config: LoadPiConfigResult["config"];
         admission: ConfigAdmission;
         context_researcherConfig: PiContextResearcherConfig | undefined;
     };
@@ -649,6 +725,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     // project root it is asked about, so a `/cd` into another project dials with
     // that project's settings.
     const lifetime = new AbortController();
+    const unwatch = watchAddresses(projectDir, addresses);
+    lifetime.signal.addEventListener("abort", unwatch, { once: true });
     const kernelClient = createPiKernelClientResolver(
         (projectRoot) => resolveProjectDepsForDir(projectRoot).config,
         lifetime.signal,
@@ -693,6 +771,16 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         return resolveProjectDepsForDir(ctx.cwd);
     }
 
+    /** The project of `ctx`, or what the start says of a root whose file it refuses, for a status that names the state. */
+    function resolveProjectDepsOrRefusal(ctx: { cwd: string }): ResolvedPiProjectDeps | string {
+        try {
+            return resolveCurrentProjectDeps(ctx);
+        } catch (error) {
+            if (error instanceof RefusedConfigError) return configRefusal(error);
+            throw error;
+        }
+    }
+
     const bootProjectDeps = buildProjectDeps(projectDir, projectIdentity, loaded);
     projectDepsByDir.set(projectDir, bootProjectDeps);
     const todowriteEnabled = bootProjectDeps.config.todowrite.enabled !== false;
@@ -707,6 +795,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         memoryToolEnabled: true,
         resolveProjectIdentity: (ctx) => resolveCurrentProjectDeps(ctx).projectIdentity,
         sessionScopedToolsDisabled: false,
+        isLoading: true,
         todowriteEnabled,
         todowriteCommandEnabled: true,
         compactionOff,
@@ -715,6 +804,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             isCompactionEnabled(resolveProjectDepsForDir(projectRoot).config),
         promptSurface: registrationPromptSurface,
         promptSurfaceRuntime,
+        memoryActions: eidnaraMemoryActions(bootProjectDeps.config),
     });
     info(
         compactionOff
@@ -732,6 +822,16 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
 
     if (todowriteEnabled) {
         registerTodoStateLifecycle(pi);
+        // Behind the handler of the tools, which has asked for the name by then.
+        pi.on("session_start", (_event, ctx) => {
+            if (!isTodowriteTaken(pi)) return;
+            info("todowrite is a tool of another extension, so Eidnara adds none");
+            try {
+                notifyTodowriteTaken(ctx);
+            } catch (error) {
+                warnFailed(readableSessionId(ctx), "todowrite notice not shown:", error);
+            }
+        });
     }
     const todoOverlay = todowriteOverlayEnabled ? registerTodoOverlay(pi) : undefined;
     info(
@@ -866,6 +966,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     registerCtxAugCommand(
         pi,
         (ctx) => resolveCurrentProjectDeps(ctx).context_researcherConfig,
+        (ctx) => contextResearcherOffText(resolveCurrentProjectDeps(ctx).config),
         (text, given, ctx) => {
             const sessionId = sessionIdFromContext(ctx);
             if (!sessionId) return;
@@ -891,25 +992,51 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         ...daemonSessionDeps,
         kernelClient,
         resolveProjectSettings: (ctx) => {
-            const { projectIdentity: identity, config: cfg } = resolveCurrentProjectDeps(ctx);
+            const deps = resolveProjectDepsOrRefusal(ctx);
+            if (typeof deps === "string") return deps;
+            const { projectIdentity: identity, config: cfg } = deps;
             return {
                 projectIdentity: identity,
                 protectedTags: cfg.protected_tags,
                 executeThresholdPercentage: cfg.execute_threshold_percentage,
                 historyBudgetPercentage: cfg.history_budget_percentage,
                 executeThresholdTokens: cfg.execute_threshold_tokens,
+                memoryOff: memoryOffNotice(cfg),
+                storedMemoryOff: storedMemoryOffNotice(cfg),
                 memoryNotice: memoryExtractionNotice(cfg),
+                unreadFileNotice: unreadProjectFileNotice(ctx.cwd),
+                offersCapture: Boolean(identity) && memoryAutoCaptureEnabled(cfg),
             };
         },
     });
     info("registered /eidnara-status");
-    registerStatusLine(pi, {
+    const paintMemoryNotice = registerStatusLine(pi, {
         projectIdentity,
-        memoryNotice: (ctx) => memoryExtractionNotice(resolveCurrentProjectDeps(ctx).config),
+        memoryNotice: (ctx) => {
+            const deps = resolveProjectDepsOrRefusal(ctx);
+            if (typeof deps === "string") return deps;
+            return (
+                memoryOffNotice(deps.config) ??
+                memoryExtractionStatus(deps.config) ??
+                (unreadProjectFileNotice(ctx.cwd) &&
+                    "A settings file in this directory is not read: see /eidnara-status.")
+            );
+        },
     });
+    const offNotice = summarizerOffNotice(config);
+    if (offNotice !== undefined) warn(offNotice);
     pi.on("session_start", (_event, ctx) => {
         startNoticeContext = ctx;
         showCurrentStartNotices();
+        try {
+            if (!ctx.hasUI) return;
+            tellSummarizerOff(offNotice, (notice) => {
+                ctx.ui.notify(notice, "warning");
+                return true;
+            });
+        } catch (error) {
+            warnFailed(readableSessionId(ctx), "summarizer notice not shown:", error);
+        }
     });
     info("registered eidnara status line");
     pi.on("session_start", (_event, ctx) => {
@@ -939,6 +1066,18 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             warnFailed(readableSessionId(ctx), "configuration notice not shown:", error);
         }
     });
+    const unreadShownIn = new Set<string>();
+    pi.on("session_start", (_event, ctx) => {
+        if (!ctx.hasUI) return;
+        try {
+            const notice = unreadProjectFileNotice(ctx.cwd);
+            if (notice === undefined || unreadShownIn.has(ctx.cwd)) return;
+            ctx.ui.notify(`Eidnara config warning: ${notice}`, "warning");
+            unreadShownIn.add(ctx.cwd);
+        } catch (error) {
+            warnFailed(readableSessionId(ctx), "unread settings file notice not shown:", error);
+        }
+    });
 
     registerCtxFlushCommand(pi, daemonSessionDeps);
     info("registered /eidnara-flush");
@@ -954,11 +1093,13 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         drawsEntries: statusEntryRendererAvailable,
         kernelClient,
         lifetimes: commandLifetimes,
+        daemon: daemonSessionDeps,
         projectRoot: (ctx) => {
             const { projectDir: root, projectIdentity: identity } = resolveCurrentProjectDeps(ctx);
             return identity ? root : undefined;
         },
         memoryNotice: (ctx) => memoryExtractionNotice(resolveCurrentProjectDeps(ctx).config),
+        autoInject: bootProjectDeps.config.memory.auto_inject.enabled,
     });
     info("registered /eidnara-memory-mark");
 
@@ -1082,7 +1223,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                         modelKey,
                         systemPromptHash,
                         reduceRegistered: !compactionOff && hostKeepsTool(pi, "eidnara_reduce"),
-                        todowriteRegistered: todowriteEnabled && hostKeepsTool(pi, "todowrite"),
+                        todowriteRegistered: keepsOwnTodowrite(pi),
                         messages,
                         completedAtMs,
                         now: Date.now(),
@@ -1146,8 +1287,11 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
 
     pi.on("before_agent_start", (event, ctx) => {
         dropOpeningDrains();
+        contextInUse = ctx;
         scheduleMemoryDrainFor(ctx);
         runPromptModes.set(ctx.sessionManager, new WeakRef(event.systemPromptOptions));
+        // Last, so that an interface that fails costs the prompt nothing.
+        paintMemoryNotice(ctx);
     });
     pi.on("agent_start", (_event, ctx) => {
         const reader = ctx.sessionManager;
@@ -1188,16 +1332,12 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
 
     /** The context of the latest call of capture, for what an answer of the daemon says to the user. */
     let captureContext: ExtensionContext | undefined;
-    const captureClient = tellingOfUnreadConfiguration(
-        moduleClient,
-        config.host?.connection_file,
-        (notice, isFirst) => {
-            if (isFirst) warn(notice);
-            if (!captureContext?.hasUI) return false;
-            captureContext.ui.notify(notice, "warning");
-            return true;
-        },
-    );
+    const captureClient = tellingOfTheSwitch(moduleClient, config, (notice, isFirst) => {
+        if (isFirst) warn(notice);
+        if (!captureContext?.hasUI) return false;
+        captureContext.ui.notify(notice, "warning");
+        return true;
+    });
     const captureCheckpoint = createMemoryCaptureCheckpoint(captureClient);
     function captureScope(ctx: ExtensionContext): MemoryCaptureScope | undefined {
         captureContext = ctx;
@@ -1221,6 +1361,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     // leaf: entries its last checkpoint could not store must stay available for retry, and
     // the daemon replays the rest as no-ops.
     pi.on("session_start", async (event, ctx) => {
+        contextInUse = ctx;
         // A session that is open answers classifier work from its start, before its first prompt.
         answerReviewClassifierFor(ctx);
         drainMemoryAfterOpening(ctx);
@@ -1653,6 +1794,12 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             // The status line is informational; a UI that cannot render it does not stop capture.
         }
     }
+    /**
+     * The context of the session the user is in, whatever its project: that of the latest start of a
+     * session or of a run. Only those set it, since the work of a session left behind can end, and
+     * schedule its drain, after the next one has begun.
+     */
+    let contextInUse: ExtensionContext | undefined;
     // The drain reports only a scope, while the model executor and the status line need the
     // harness context, so each project root keeps the context of its latest schedule.
     interface ProjectCapture {
@@ -1665,26 +1812,98 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     /** Project roots whose latest checkpoint the daemon refused; a drain finding no pending
      * work says nothing about those entries, so only an accepted checkpoint clears the status. */
     const unconfirmedCheckpoints = new Set<string>();
+    /** The sessions the daemon refuses because their memory belongs to another folder, each with
+     * the folder it was refused in and whether its user was told. Pi can take one session through
+     * several folders, and its own folder still accepts it. */
+    const foreignSessions = new Map<string, { projectRoot: string; told: boolean }>();
+    function tellForeignSession(ctx: ExtensionContext, scope: MemoryCaptureScope): void {
+        const told = foreignSessions.get(scope.sessionId)?.told ?? false;
+        const refused = { projectRoot: scope.projectRoot, told };
+        foreignSessions.set(scope.sessionId, refused);
+        if (!ctx.hasUI || told) return;
+        try {
+            ctx.ui.notify(foreignSessionNotice("fork this session"), "warning");
+            refused.told = true;
+        } catch {
+            // A UI that cannot show it now is asked again at the next checkpoint.
+        }
+    }
+    /** What the status line says of a session while no work is pending for its project. */
+    function restingCaptureStatus(
+        sessionId: string | undefined,
+        projectRoot: string | undefined,
+    ): string | undefined {
+        const refused = sessionId ? foreignSessions.get(sessionId) : undefined;
+        if (projectRoot && refused?.projectRoot === projectRoot)
+            return "Memory capture: refused, session of another folder";
+        return projectRoot && unconfirmedCheckpoints.has(projectRoot)
+            ? "Memory capture: unconfirmed"
+            : undefined;
+    }
     activeMemoryCaptureDrains = () =>
         [...captureByProject.values()].map((capture) => capture.drain);
     function createProjectCapture(first: ExtensionContext): ProjectCapture {
         const latest = { ctx: first };
+        /** What kept the latest attempt from its model. A drain that ends pending can have asked none, as while a message
+         * rests, and says nothing of it. */
+        let obstacle: string | undefined;
         const drain = createMemoryCaptureDrain(
             captureClient,
-            (work, signal) => piMemoryCaptureExecutor(latest.ctx)(work, signal),
+            async (work, signal) => {
+                const answer = await piMemoryCaptureExecutor(latest.ctx)(work, signal);
+                obstacle = undefined;
+                return answer;
+            },
             {
-                onSettled: (scope, result: MemoryCaptureFlushResult) =>
+                onSettled: (scope, result: MemoryCaptureFlushResult) => {
+                    if (result !== "pending") obstacle = undefined;
                     setCaptureStatus(
                         latest.ctx,
                         result === "pending"
-                            ? "Memory capture: pending"
-                            : unconfirmedCheckpoints.has(scope.projectRoot)
-                              ? "Memory capture: unconfirmed"
-                              : undefined,
-                    ),
+                            ? `Memory capture: ${obstacle ?? "pending"}`
+                            : restingCaptureStatus(
+                                  sessionIdFromContext(latest.ctx),
+                                  scope.projectRoot,
+                              ),
+                    );
+                },
+                onRepeats: (asked, memories) => {
+                    const text = rejectedRepeatNotice(memories);
+                    info(text);
+                    // A session can go on in another folder under its id, and the contexts of a
+                    // session left behind keep answering.
+                    const ctx = contextInUse;
+                    if (!ctx?.hasUI) return;
+                    const shown = captureScope(ctx);
+                    if (
+                        shown?.sessionId === asked.sessionId &&
+                        shown.projectRoot === asked.projectRoot
+                    )
+                        ctx.ui.notify(text, "warning");
+                },
                 onFailed: ({ sessionId }, error) => {
                     warnFailed(sessionId, "memory capture remains pending:", error);
-                    setCaptureStatus(latest.ctx, "Memory capture: unconfirmed");
+                    obstacle = error instanceof NativeCaptureError ? error.obstacle : undefined;
+                    setCaptureStatus(latest.ctx, `Memory capture: ${obstacle ?? "unconfirmed"}`);
+                },
+                onUnread: (_scope, unread) => {
+                    const { config } = resolveCurrentProjectDeps(latest.ctx);
+                    const isTurnedOff = isSummarizerTurnedOff(config);
+                    noticeUnreadText({ ...unread, isTurnedOff }, (notice) => {
+                        if (latest.ctx.hasUI) latest.ctx.ui.notify(notice, "warning");
+                        return latest.ctx.hasUI;
+                    });
+                },
+                onGivenUp: (_scope, count, unopened, elsewhere) => {
+                    const { config } = resolveCurrentProjectDeps(latest.ctx);
+                    const cause = emptyChainCause(config.history_summarizer);
+                    const notice = givenUpNotice(count, unopened, elsewhere, cause);
+                    warn(`memory capture: ${notice}`);
+                    const { hasUI, mode } = latest.ctx;
+                    if (hasUI) latest.ctx.ui.notify(notice, "warning");
+                    // The daemon gives each number once, so no terminal beside this run hears of it.
+                    else if (mode === "print" || mode === "json")
+                        console.error(`[eidnara] ${notice}`);
                 },
             },
         );
@@ -1752,9 +1971,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         try {
             const sessionId = ctx.sessionManager.getSessionId();
             const deps = resolveCurrentProjectDeps(ctx);
-            const reviewer = deps.config.memory_reviewer;
+            const reviewer = activeReviewer(deps.config);
             const perMemory = reviewer?.review === "memory" || reviewer?.apply === "propose";
-            const named = reviewer?.enabled && perMemory ? reviewer.classifier : undefined;
+            const named = perMemory ? reviewer?.classifier : undefined;
             const classifier = named?.trim();
             if (!sessionId) return;
             if (!deps.projectIdentity || !classifier || !piHasReviewClassifier(ctx, classifier)) {
@@ -1792,8 +2011,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 checkpointedLeafBySession.get(scope.sessionId),
                 notBefore,
             );
+            const offer = { handed: false, maybeStored: false };
             const accepted = await captureCheckpoint({
                 ...scope,
+                offer,
                 messages: piCaptureMessages(entries, {
                     notBefore,
                     typed: typedFor(scope.sessionId),
@@ -1804,12 +2025,21 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             if (accepted === "accepted") {
                 if (leaf) checkpointedLeafBySession.set(scope.sessionId, leaf);
                 unconfirmedCheckpoints.delete(scope.projectRoot);
+                // A checkpoint that had nothing to send asked no daemon whose session it is.
+                const refused = foreignSessions.get(scope.sessionId);
+                if (offer.maybeStored && refused?.projectRoot === scope.projectRoot)
+                    foreignSessions.delete(scope.sessionId);
             }
         } catch (error) {
             warnFailed(sessionId, "memory capture checkpoint pending:", error);
             logFact("capture", { event: "pending", ...errorFields(error) }, sessionId);
-            if (scope) unconfirmedCheckpoints.add(scope.projectRoot);
-            setCaptureStatus(ctx, "Memory capture: unconfirmed");
+            if (scope && refusesForeignSession(error)) {
+                tellForeignSession(ctx, scope);
+                setCaptureStatus(ctx, restingCaptureStatus(scope.sessionId, scope.projectRoot));
+            } else {
+                if (scope) unconfirmedCheckpoints.add(scope.projectRoot);
+                setCaptureStatus(ctx, "Memory capture: unconfirmed");
+            }
         }
         return scope;
     }
@@ -2118,6 +2348,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     function releaseSessionResources(sessionId: string): void {
         commandLifetimes.end(sessionId);
         checkpointedLeafBySession.delete(sessionId);
+        foreignSessions.delete(sessionId);
         branchIndexes.delete(sessionId);
         piTransform.clearSession(sessionId);
         taggedSessions.delete(sessionId);
@@ -2139,6 +2370,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         startNoticeContext = undefined;
         isEnding = true;
         dropOpeningDrains();
+        contextInUse = undefined;
         // Closing cancels the model work in flight and hands its lease back. It comes ahead of the
         // waits below, so that a claim which is answered during one of them starts no model call.
         const closed = Promise.all([

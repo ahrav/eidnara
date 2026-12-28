@@ -23,7 +23,7 @@ import {
     type CompactionTiming,
     summarizeCompactionTiming,
 } from "@eidnara/opencode/shared/compaction-timing";
-import { type BindIdentity, HostClient } from "@eidnara/opencode/shared/host-client";
+import type { BindIdentity, HostClient } from "@eidnara/opencode/shared/host-client";
 import {
     connectionFilePath,
     managedSubtreePath,
@@ -39,6 +39,7 @@ import {
     prebuiltOverride,
     workspaceExampleBinary,
 } from "./daemon-examples";
+import { dialDaemon } from "./dial";
 
 const REPO_ROOT = resolve(import.meta.dir, "../../../..");
 const CONTROL_FILE = "direct-host-control.sock";
@@ -1586,7 +1587,7 @@ export class HermeticHostStack {
     }
 
     private async probeCatalog(): Promise<void> {
-        const probe = await HostClient.connect({
+        const probe = await dialDaemon({
             connectionFile: this.connectionFile,
         });
         try {
@@ -1621,7 +1622,7 @@ export class HermeticHostStack {
         if (this.statusClient) return this.statusClient;
         if (this.statusClientPromise) return await this.statusClientPromise;
         const connecting = (async (): Promise<HostClient> => {
-            const client = await HostClient.connect({
+            const client = await dialDaemon({
                 connectionFile: this.connectionFile,
                 identity,
                 targetKind: "tool_provider",

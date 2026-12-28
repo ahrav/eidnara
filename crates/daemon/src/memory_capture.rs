@@ -29,7 +29,10 @@ pub(crate) use native::NativeCaptureState;
 pub use reading::{STATEMENT_CHANGE_SYSTEM_PROMPT, STATEMENT_READING_SYSTEM_PROMPT};
 use switch::CaptureWord;
 
+use std::collections::hash_map::RandomState;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
+use std::ffi::{OsStr, OsString};
+use std::hash::BuildHasher;
 use std::ops::Range;
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -44,6 +47,7 @@ use memory_store::memory_capture::{BesideFragment, CaptureEnqueue, CaptureJob, C
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
+use crate::config::ReviewReads;
 use crate::dispatch::PreparedOutcome;
 use crate::kernel_routes::{self, KernelOpenCoordinator, ProjectBinding};
 use crate::metered_decode::ResidentReserve;
@@ -84,6 +88,47 @@ pub(crate) const RETAINED_BYTES_BOUND: u64 = MAX_CAPTURE_WORKERS as u64 * WORKER
     + failures::RETAINED_BYTES_BOUND
     + reading::RETAINED_BYTES_BOUND
     + native::RETAINED_BYTES_BOUND;
+
+/// The `through` of a count of what waits: the highest row that it holds, and signs of that row and of the question that
+/// was counted for. Within one process a later message always stands above it.
+struct CountedThrough {
+    row: i64,
+    signs: u64,
+}
+
+impl CountedThrough {
+    /// The count of what waits from `harness` in `project`, or in every project without one. The signs differ from one
+    /// process to the next, which can give the number of a row out again, from one row to another, and from one question to
+    /// another: a yes covers what its own question counted, also where the user takes its line into another project or
+    /// changes it.
+    fn new(row: i64, harness: &str, project: Option<&str>) -> Self {
+        static KEYED: std::sync::LazyLock<RandomState> = std::sync::LazyLock::new(RandomState::new);
+        Self {
+            row,
+            signs: KEYED.hash_one((harness, project, row)),
+        }
+    }
+
+    /// Takes a text that this type writes, and no other spelling of the same numbers.
+    fn parse(text: &str) -> Option<Self> {
+        let (row, signs) = text.split_once('-')?;
+        let read = Self {
+            row: row.parse().ok()?,
+            signs: u64::from_str_radix(signs, 16).ok()?,
+        };
+        (read.row > 0 && read.to_string() == text).then_some(read)
+    }
+
+    fn answers(&self, harness: &str, project: Option<&str>) -> bool {
+        self.signs == Self::new(self.row, harness, project).signs
+    }
+}
+
+impl std::fmt::Display for CountedThrough {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "{}-{:016x}", self.row, self.signs)
+    }
+}
 
 /// Text roles admitted to extraction. Tool output and reasoning are not memory
 /// instructions and must not be relabeled as user messages by an adapter.
@@ -2181,11 +2226,18 @@ impl PendingFragment {
     }
 }
 
-/// The user-only consent gate shared by checkpointing and draining. Both sides
+/// The consent gate shared by checkpointing and draining. A project's file can
+/// close it and not open it. Both sides
 /// must agree, or sources accumulate with no drainer, or drain without consent.
 /// The failure recorder reads it beside the source capture consent.
+///
+/// A session that is held for its keys passes: the look at the user's file
+/// that follows says no to it for as long as the models named there are asked
+/// under other keys ([`UserConsent::for_session`]).
 pub(crate) fn capture_enabled(binding: &SessionBinding) -> bool {
-    binding.memory_on() && binding.config.auto_promote && binding.config.memory_auto_capture
+    let config = &binding.config;
+    let consents = config.memory_auto_capture || config.session_keys.held;
+    binding.memory_on() && config.auto_promote && consents
 }
 
 /// The source and memory consent a capture citation needs, on a route that
@@ -2267,11 +2319,14 @@ impl CaptureCheckpoint {
                 ..
             } = &pin;
             let (memo, session, epoch) = (Arc::clone(memo), session.clone(), *epoch);
-            let _gate = commit_gate.lock().unwrap_or_else(PoisonError::into_inner);
-            if !memo
-                .lock()
-                .expect("capture memo mutex")
-                .matches(&session, epoch)
+            let deleted = commit_gate.lock().unwrap_or_else(PoisonError::into_inner);
+            // The epoch ends what was handed off ahead of a deletion, and the id what a session that stayed open sends
+            // behind it. Its passes offer the same again, at the price of their copies.
+            if deleted.contains(&session)
+                || !memo
+                    .lock()
+                    .expect("capture memo mutex")
+                    .matches(&session, epoch)
             {
                 return 0;
             }
@@ -2436,7 +2491,9 @@ impl HandlerCore {
             memo.epoch(&binding.session)
         };
         Some(CaptureCheckpoint {
-            consent: self.capture_consent.clone(),
+            consent: self
+                .capture_consent
+                .for_session(&binding.config.session_keys),
             store,
             commit_gate: Arc::clone(&self.capture_commit_gate),
             project: project.clone(),
@@ -2495,13 +2552,23 @@ impl HandlerCore {
             channel,
             request,
             "memory.capture",
-            &["messages", "model"],
+            &["messages", "model", "told_ms"],
         ) {
             Ok(value) => value,
             Err(error) => return error,
         };
         if !capture_enabled(&binding) {
             return respond(json!({"state":"disabled"}));
+        }
+        if let Some(told) = request.get("told_ms") {
+            let (Some(since_ms), None) = (told.as_i64(), request.get("messages")) else {
+                return invalid_params_error(
+                    "memory.capture takes told_ms as an integer, with no messages beside it",
+                );
+            };
+            let switch = Arc::clone(&self.capture_switch);
+            let _ = kernel_routes::blocking(move || switch.told(since_ms)).await;
+            return respond(json!({"state":"accepted","jobs":[]}));
         }
         let received = request.get("messages").unwrap_or(&Value::Null);
         let Some(charge) = reserve.try_reserve(OfferedMessage::copied_bytes(received)) else {
@@ -2550,9 +2617,15 @@ impl HandlerCore {
         let project = capture_project(&binding);
         let harness = binding.harness.clone();
         let gate = Arc::clone(&self.capture_commit_gate);
+        let consent = self
+            .capture_consent
+            .for_session(&binding.config.session_keys);
         // Session deletion sweeps under the same gate and leaves the session's id there. So none
         // comes between two messages of a batch, and a batch behind one stores nothing.
-        let consent = self.capture_consent.clone();
+        //
+        // No cancellation ends this work. A harness that ends while the gate or the store is held
+        // cancels what it has just handed in, and nobody hands that in again unless its session is
+        // opened once more.
         kernel_routes::blocking(move || {
             // The first local is dropped last, behind the copies that the charge is for.
             let _charge = charge;
@@ -2605,7 +2678,11 @@ impl HandlerCore {
                     }
                 }
             }
-            respond(json!({"state":"accepted","jobs":accepted}))
+            let mut answer = json!({"state":"accepted","jobs":accepted});
+            if let Some(since_ms) = read_from.untold_since() {
+                answer["came_on_ms"] = json!(since_ms);
+            }
+            respond(answer)
         })
         .await
         .unwrap_or_else(|_| respond(json!({"state":"store_failed","accepted":[]})))
@@ -2635,6 +2712,150 @@ impl HandlerCore {
             ),
             Err(_) => respond(json!({"state":"store_failed"})),
         }
+    }
+
+    /// Drops what waits for a model, or counts it, as the user asked with `/eidnara-memory-mark drop-waiting`. A count
+    /// says through which row it goes, and the drop of a user who was asked takes none above it. No tool of a model
+    /// reaches this.
+    pub(crate) async fn handle_memory_capture_drop(
+        &self,
+        channel: RouteHandle,
+        request: &Value,
+    ) -> PreparedOutcome {
+        let (_, binding) = match self.memory_capture_binding(
+            channel,
+            request,
+            "memory.capture.drop",
+            &["all", "preview", "through"],
+        ) {
+            Ok(value) => value,
+            Err(error) => return error,
+        };
+        let flag = |name: &str| request.get(name).and_then(Value::as_bool);
+        let (Some(all), Some(preview)) = (flag("all"), flag("preview")) else {
+            return invalid_params_error(
+                "memory.capture.drop requires the booleans all and preview",
+            );
+        };
+        let through = match request.get("through") {
+            None => None,
+            Some(bound) => match bound.as_str().and_then(CountedThrough::parse) {
+                Some(bound) if !preview => Some(bound),
+                _ => {
+                    return invalid_params_error(
+                        "memory.capture.drop takes the through of a count, for a drop alone",
+                    );
+                }
+            },
+        };
+        let (project, harness) = (capture_project(&binding), binding.harness);
+        let scope = (!all).then_some(project.as_str());
+        if (through.as_ref()).is_some_and(|bound| !bound.answers(&harness, scope)) {
+            return respond(json!({"state":"outdated"}));
+        }
+        let Some(store) = self.store() else {
+            return store_unavailable_error();
+        };
+        let review_reads = self.review_reads.clone();
+        kernel_routes::blocking(move || {
+            // It takes what the user said from the store of sources, which a drop leaves as it is.
+            let reads = review_reads.word();
+            let answer = if preview {
+                let waiting = store.unprepared_by_project(&project, &harness, all);
+                waiting.map(|waiting| {
+                    let mut answer = json!({"state":"waiting","count":waiting.count,
+                        "elsewhere":waiting.elsewhere});
+                    if let Some(row) = waiting.through {
+                        let scope = (!all).then_some(project.as_str());
+                        let through = CountedThrough::new(row, &harness, scope);
+                        answer["through"] = json!(through.to_string());
+                    }
+                    answer
+                })
+            } else {
+                let through = through.map(|bound| bound.row);
+                let dropped =
+                    store.drop_unprepared_captures(&project, &harness, all, through, now_ms());
+                dropped.map(|dropped| {
+                    json!({"state":"dropped","count":dropped.count,"since":dropped.since,
+                        "elsewhere":dropped.elsewhere})
+                })
+            };
+            let Ok(mut answer) = answer else {
+                return respond(json!({"state":"store_failed"}));
+            };
+            match reads {
+                ReviewReads::Nothing => {}
+                ReviewReads::Unanswered => answer["review_of"] = json!("unanswered"),
+                ReviewReads::Sessions => answer["review_of"] = json!("sessions"),
+                ReviewReads::Memories => answer["review_of"] = json!("memories"),
+            }
+            respond(answer)
+        })
+        .await
+        .unwrap_or_else(|_| respond(json!({"state":"store_failed"})))
+    }
+
+    /// What the user's file says of capture now, for a status that they asked for. Capture takes nothing of a session that
+    /// was deleted, whatever the file says, so there is no word then. The look can wait for a disk, and the gate for a
+    /// writer, so both run off the workers.
+    pub(crate) async fn look_for_a_status(&self, request: &Value) -> Option<CaptureWord> {
+        let session = request.get("session_id").and_then(Value::as_str);
+        let session = session.unwrap_or_default().to_owned();
+        let consent = self.capture_consent.clone();
+        let gate = Arc::clone(&self.capture_commit_gate);
+        let look = move || {
+            let looked = consent.word();
+            let deleted = gate.lock().unwrap_or_else(PoisonError::into_inner);
+            (!deleted.contains(&session)).then_some(looked)
+        };
+        let looked = kernel_routes::blocking(look).await;
+        looked.unwrap_or(Some(CaptureWord::Unanswered))
+    }
+
+    /// `capture` of `session.status`. It is `"off"` where capture takes nothing of this session at the wish of the user: by
+    /// the last look at the user's own file, which each call of capture takes and each status that a user asks for, or by
+    /// what the bind turned off. A project's file that says no behind the bind stops none of these calls. It is `"on"` where
+    /// `looked`, the look of this status, has found a yes, and `"unanswered"` where the file gave none in time. A status that
+    /// took no look says neither, and neither does one of a deleted session. A session with other keys than the daemon's has
+    /// capture off by no wish of anybody, and the others read what waits, so nothing is said of it. Which one that is hangs
+    /// on the models that `looked` has found, as in each call of capture.
+    pub(crate) fn capture_says(
+        looked: Option<CaptureWord>,
+        store: &MemoryStore,
+        binding: &SessionBinding,
+    ) -> Option<&'static str> {
+        let config = &binding.config;
+        let is_off = matches!(looked, Some(CaptureWord::No { .. }))
+            || store.capture_mark().is_ok_and(|mark| mark.off_ms.is_some())
+            || !capture_enabled(binding);
+        if is_off {
+            return Some("off");
+        }
+        match looked? {
+            CaptureWord::Yes { models, .. } => {
+                (!models.hold_back(&config.session_keys)).then_some("on")
+            }
+            CaptureWord::Unanswered if config.memory_auto_capture => Some("unanswered"),
+            _ => None,
+        }
+    }
+
+    /// `waiting_messages` of `session.status`: what a session of this project and harness sends to a model once it asks
+    /// for work, under the key that it has then. `None` where nothing waits so.
+    pub(crate) fn waiting_messages(
+        &self,
+        store: &MemoryStore,
+        binding: &SessionBinding,
+    ) -> Option<Value> {
+        let keeps_to = (binding.config.capture_keeps_to_session).then_some(&*binding.session);
+        let queue = store.unprepared_for(&capture_project(binding), &binding.harness, keeps_to);
+        let (count, oldest, others) = queue.ok()?;
+        let mut waiting = json!({"count": count, "oldest_at_ms": oldest?});
+        if others > 0 {
+            waiting["in_other_sessions"] = json!(others);
+        }
+        Some(waiting)
     }
 
     fn memory_capture_binding(
@@ -2701,6 +2922,8 @@ struct CaptureWork {
     commit_wait: Duration,
     /// How long one publication scans the project's statement records.
     statement_scan: Duration,
+    /// How long the word of the user's file holds behind the look.
+    word_holds: Duration,
     judging: crate::block_order::Starter,
     pasted_text: UserConsent,
     capture_consent: UserConsent<CaptureWord>,
@@ -2758,8 +2981,8 @@ impl<Answer: Clone + Default + Send + 'static> UserConsent<Answer> {
     /// is no yes. A caller can wait that long, so it is no task of the async
     /// runtime.
     pub(crate) fn of_user_tier<Held: Default + Send + 'static>(
-        base: impl Fn() -> (Option<String>, Option<String>) + Send + Sync + 'static,
-        asks: impl Fn(&mut Held, Option<&str>, Option<&str>) -> Answer + Send + Sync + 'static,
+        base: impl Fn() -> (Option<OsString>, Option<OsString>) + Send + Sync + 'static,
+        asks: impl Fn(&mut Held, Option<&OsStr>, Option<&OsStr>) -> Answer + Send + Sync + 'static,
     ) -> Self {
         let asks = Arc::new(asks);
         let looks = Looks {
@@ -2992,7 +3215,11 @@ impl CaptureWork {
                 .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         }
         let mut reasons = Vec::new();
-        let receipt = match publish_captured_memories(
+        let time = PublicationTime {
+            deadline,
+            statement_scan: self.statement_scan,
+        };
+        let committed = publish_captured_memories(
             &kernel,
             &self.reader,
             job,
@@ -3000,17 +3227,33 @@ impl CaptureWork {
             prepared,
             settlement,
             self.pasted_text.enabled(),
-            PublicationTime {
-                deadline,
-                statement_scan: self.statement_scan,
-            },
+            time,
             &mut reasons,
-        ) {
-            Ok(receipt) => receipt,
+        );
+        if matches!(committed, Err(kernel::KernelError::Conflict))
+            && let Some(tip) = taken_in_before(&kernel, &self.reader, job, prepared, time)
+        {
+            if self.store.complete_memory_capture(job.row(), tip).is_err() {
+                return Err((Unpublished::Retained, Some(frozen)));
+            }
+            self.native
+                .lock()
+                .expect("native capture leases mutex")
+                .forget_reading(job.rowid);
+            return Ok(Published::Recovered);
+        }
+        let (receipt, repeated) = match committed {
+            Ok(published) => published,
             Err(error) => return Err((unpublished(error), Some(frozen))),
         };
         if !receipt.replayed {
             self.source_capture.record_capture_decisions(&reasons);
+        }
+        if !repeated.is_empty() {
+            self.native
+                .lock()
+                .expect("native capture leases mutex")
+                .hold_repeats(job, repeated);
         }
         if self
             .store
@@ -3031,10 +3274,10 @@ impl CaptureWork {
     /// A rejected kernel transaction wrote nothing (one the Kernel committed
     /// whose completion the queue refused is kept to replay), and each recovery acts
     /// on the freeze of the plan the commit read. A conflict means a target moved under the
-    /// frozen plan, the Kernel holds another receipt for the job, or a
-    /// correction's successor id already holds a row: the plan
+    /// frozen plan, or a correction's successor id already holds a row: the plan
     /// is released and the source is extracted again after the dispatch
-    /// backoff, or abandoned where it has nine dispatches or more. A refusal of
+    /// backoff, or abandoned where it has nine dispatches or more. Where the Kernel holds
+    /// another receipt for the job, the source is completed instead ([`taken_in_before`]). A refusal of
     /// the plan as frozen counts as a dispatch, so its backoff doubles and the
     /// source is abandoned where that count comes to nine or more. Any other
     /// failure keeps the plan and retries on the dispatch backoff. A failure
@@ -3098,6 +3341,23 @@ impl CaptureWork {
     }
 }
 
+/// The Kernel's tip, where the Kernel took `job` in by another plan than `frozen`; `None` where it did not, or cannot
+/// say in time. The queue has lost the source's row since, as behind a store that was begun anew, so the message was
+/// offered and extracted once more. No plan of it can commit, and each further extraction would be paid for nothing.
+fn taken_in_before(
+    kernel: &kernel::KernelStore,
+    project: &ProjectBinding,
+    job: &CaptureJob,
+    frozen: &str,
+    time: PublicationTime,
+) -> Option<i64> {
+    let intent = capture_intent(project, job, frozen).ok()?;
+    let (tip, receipt) = kernel
+        .preview_within_budget(&time.budget(), |preview| Ok(preview.stored_receipt(intent)))
+        .ok()?;
+    matches!(receipt, Err(kernel::KernelError::Conflict)).then_some(tip)
+}
+
 /// How one publication left its source.
 pub(super) enum Published {
     /// The Kernel committed the plan at its receipt's commit sequence, a replayed
@@ -3108,7 +3368,7 @@ pub(super) enum Published {
     /// publication was not tried.
     Held,
     /// Nothing committed: the plan was released, refused or kept on a
-    /// backoff, or the queue held none.
+    /// backoff, the queue held none, or the Kernel had the source already.
     Recovered,
 }
 
@@ -3138,8 +3398,8 @@ enum Unpublished {
 }
 
 /// The recovery for each Kernel error a capture commit can return. A conflict
-/// names a moved target, another receipt for the job, or a correction whose
-/// successor id already holds a row. A policy, input, or
+/// names a moved target, or a correction whose successor id already holds a
+/// row; another receipt for the job is told apart ahead of this. A policy, input, or
 /// missing-object error judges the plan as frozen. Every other error reports
 /// the store's availability or integrity and leaves the plan unjudged.
 fn unpublished(error: kernel::KernelError) -> Unpublished {
@@ -3833,17 +4093,25 @@ fn retire_statement(
     project: &ProjectBinding,
     memory_id: &str,
 ) -> Result<(), kernel::KernelError> {
-    let Some((_, Some(approval))) = envelope.subject_admission(memory_id)? else {
-        return Ok(());
-    };
-    if envelope.object_state(&approval)?.is_some_and(|state| {
-        state.object.invalidated_commit_seq.is_none()
-            && is_statement_record(&state.object)
-            && state.scope_id == Some(project.reader_id())
-    }) {
-        envelope.retire_decision(&approval)?;
+    if let Some(statement) = approving_statement(envelope, memory_id)?
+        && statement.object.invalidated_commit_seq.is_none()
+        && statement.scope_id == Some(project.reader_id())
+    {
+        envelope.retire_decision(&statement.object.object_id)?;
     }
     Ok(())
+}
+
+/// The statement record, live or retired, on whose approval the memory `memory_id` was admitted.
+pub(crate) fn approving_statement(
+    envelope: &kernel::Envelope<'_>,
+    memory_id: &str,
+) -> Result<Option<kernel::ObjectState>, kernel::KernelError> {
+    let Some((_, Some(approval))) = envelope.subject_admission(memory_id)? else {
+        return Ok(None);
+    };
+    let state = envelope.object_state(&approval)?;
+    Ok(state.filter(|state| is_statement_record(&state.object)))
 }
 
 /// Whether `quote` is one or more whole sentences of a plain-prose paragraph
@@ -7077,11 +7345,12 @@ enum Restated {
     /// delivery class.
     Approved(String),
     Rejected(String),
-    /// The scan of the project's statement records ended at its time limit, or
-    /// at its bound on matches, with neither found.
+    /// The lookup ended at a bound with neither found: the scan of the
+    /// project's statement records at its time limit or its bound on matches,
+    /// or the walk from a record to its live row at [`MAX_STATEMENT_REWRITES`].
     Unread,
-    /// The lookup could not finish: a record did not decode, a walk reached
-    /// its bound, or an admission was unreadable.
+    /// The lookup met a row it could not read: a record did not decode, a live
+    /// row was not served, or an admission was unreadable.
     Unknown,
 }
 
@@ -7097,13 +7366,15 @@ fn restated(
 ) -> Result<Option<Restated>, kernel::KernelError> {
     let recorded = records.by_key.get(statement_text(content));
     let mut incomplete = recorded.is_some_and(|recorded| recorded.unreadable);
+    let mut cut = records.cut;
     let mut rejected = None;
     for stored in recorded.iter().flat_map(|recorded| &recorded.memories) {
         let head = match live_successor(envelope, project, stored)? {
             Successor::Live(head) => head,
             Successor::Absent => continue,
+            // The row that stands behind the bound can be one the user took out.
             Successor::Exhausted => {
-                incomplete = true;
+                cut = true;
                 continue;
             }
         };
@@ -7169,7 +7440,7 @@ fn restated(
     }
     Ok(match rejected {
         Some(row) => Some(Restated::Rejected(row)),
-        None if records.cut => Some(Restated::Unread),
+        None if cut => Some(Restated::Unread),
         None if incomplete => Some(Restated::Unknown),
         None => None,
     })
@@ -7212,6 +7483,24 @@ fn live_successor(
     Ok(Successor::Exhausted)
 }
 
+/// The commit of `job` by the plan `frozen`: one source has one key, whatever the plan is, and the digest is the plan's.
+fn capture_intent(
+    project: &ProjectBinding,
+    job: &CaptureJob,
+    frozen: &str,
+) -> Result<kernel::CommitIntent, kernel::KernelError> {
+    use sha2::{Digest, Sha256};
+    Ok(kernel::CommitIntent {
+        producer: "memory_capture".into(),
+        operation_key: project
+            .operation_key("memory_capture", &job.job_id)
+            .ok_or(kernel::KernelError::InvalidInput)?,
+        request_digest: format!("{:x}", Sha256::digest(frozen.as_bytes())),
+        actor: "agent:memory_capture".into(),
+        cause: "automatic project memory capture".into(),
+    })
+}
+
 /// Commits one source's frozen plan. `reasons` receives one citation reason
 /// and one anchor reason per capture decision the commit writes; a statement
 /// record has its own lineage and no anchor and adds neither. A replayed
@@ -7229,6 +7518,9 @@ fn live_successor(
 /// user-attributed memory the labeled commit wrote, so the user's words stay
 /// on explicit search and the refusal is counted. Both commits wait for the
 /// Kernel writer until `time.deadline`, and each starts from an empty `reasons`.
+///
+/// Beside the receipt it returns the rejected memories that a statement of the
+/// user in this commit repeats, each once; a replayed receipt names none.
 #[allow(clippy::too_many_arguments)]
 fn publish_captured_memories(
     kernel: &kernel::KernelStore,
@@ -7240,26 +7532,15 @@ fn publish_captured_memories(
     pasted_text: bool,
     time: PublicationTime,
     reasons: &mut Vec<crate::source_capture::Count>,
-) -> Result<kernel::CommitReceipt, kernel::KernelError> {
-    use sha2::{Digest, Sha256};
-    let intent = || -> Result<kernel::CommitIntent, kernel::KernelError> {
-        Ok(kernel::CommitIntent {
-            producer: "memory_capture".into(),
-            operation_key: project
-                .operation_key("memory_capture", &job.job_id)
-                .ok_or(kernel::KernelError::InvalidInput)?,
-            request_digest: format!("{:x}", Sha256::digest(frozen.as_bytes())),
-            actor: "agent:memory_capture".into(),
-            cause: "automatic project memory capture".into(),
-        })
-    };
+) -> Result<(kernel::CommitReceipt, Vec<String>), kernel::KernelError> {
+    let intent = || capture_intent(project, job, frozen);
     // Ahead of the scan of the records, which a replay does not need. A plan that scans none is
     // left to the commit, which replays its receipt, so that it waits for no reader.
     if !checked_texts(&output).is_empty()
         && let (_, Some(receipt)) = kernel
             .preview_within_budget(&time.budget(), |preview| preview.stored_receipt(intent()?))?
     {
-        return Ok(receipt);
+        return Ok((receipt, Vec::new()));
     }
     // Read before any link is cleared: a plan that corrected something as it
     // was frozen keeps the rule for a plan that corrects.
@@ -7322,11 +7603,11 @@ fn publish_captured_memories(
     // The parse of the job's text serves both commits.
     let stated = statements(job, &prose, &output.memories);
     let approval_refused = std::cell::Cell::new(false);
-    let notes = std::cell::RefCell::new(Vec::new());
+    let notes = std::cell::RefCell::new(CommitNotes::default());
     let commit = |approval: Approval, reasons: &mut Vec<crate::source_capture::Count>| {
         reasons.clear();
         approval_refused.set(false);
-        notes.borrow_mut().clear();
+        *notes.borrow_mut() = CommitNotes::default();
         kernel.commit_before(time.deadline, intent()?, |envelope| {
             let reread = recorded.behind(envelope, kernel, project, &keys, time)?;
             let recorded = reread.as_ref().unwrap_or(&recorded);
@@ -7347,24 +7628,35 @@ fn publish_captured_memories(
             write_captured_memories(envelope, &plan, reasons)
         })
     };
-    let outcome = match commit(Approval::Record, reasons) {
+    let receipt = match commit(Approval::Record, reasons) {
         Err(kernel::KernelError::AdmissionPolicy) if approval_refused.get() => {
             let receipt = commit(Approval::Refused, reasons)?;
             reportln!(
                 "daemon: memory capture statement approval refused; its memories are stored for explicit search"
             );
-            Ok(receipt)
+            receipt
         }
-        outcome => outcome,
+        outcome => outcome?,
     };
-    if outcome.as_ref().is_ok_and(|receipt| !receipt.replayed) {
-        for note in notes.borrow().iter() {
-            reportln!("daemon: memory capture {note}");
-            #[cfg(test)]
-            LOGGED_NOTES.with(|logged| logged.borrow_mut().push(note.clone()));
-        }
+    if receipt.replayed {
+        return Ok((receipt, Vec::new()));
     }
-    outcome
+    let CommitNotes { lines, repeated } = notes.into_inner();
+    for note in lines {
+        reportln!("daemon: memory capture {note}");
+        #[cfg(test)]
+        LOGGED_NOTES.with(|logged| logged.borrow_mut().push(note));
+    }
+    Ok((receipt, repeated))
+}
+
+/// What a commit tells beside its receipt.
+#[derive(Default)]
+struct CommitNotes {
+    /// Lines for the daemon's log.
+    lines: Vec<String>,
+    /// The rejected memories a statement of the user repeats.
+    repeated: Vec<String>,
 }
 
 /// How a commit admits the plan's user-attributed memories.
@@ -7402,7 +7694,7 @@ struct Publication<'a> {
     earlier: &'a HashMap<String, kernel::DecisionRow>,
     /// See [`recorded_statements`].
     recorded: &'a StatementRecords,
-    notes: &'a std::cell::RefCell<Vec<String>>,
+    notes: &'a std::cell::RefCell<CommitNotes>,
 }
 
 /// Writes the plan's decisions inside one commit and returns how many it
@@ -7808,17 +8100,21 @@ fn write_captured_memories(
         }
         if let Some(row) = &rejected {
             kernel_routes::commit::reject_capture(envelope, id)?;
-            notes.borrow_mut().push(format!(
+            notes.borrow_mut().lines.push(format!(
                 "stored {id} rejected: it repeats {row}, a memory that was taken out"
             ));
+            let mut notes = notes.borrow_mut();
+            if attributed && !notes.repeated.contains(row) {
+                notes.repeated.push(row.clone());
+            }
         }
         if unread {
-            notes.borrow_mut().push(format!(
+            notes.borrow_mut().lines.push(format!(
                 "stored {id} for explicit search alone: the lookup of its text among the project's statement records was cut short"
             ));
         }
         if unchecked {
-            notes.borrow_mut().push(format!(
+            notes.borrow_mut().lines.push(format!(
                 "wrote {id} unchecked: the stored statements of its text were not read in full"
             ));
         }
@@ -7945,6 +8241,7 @@ mod tests {
             },
             reasons,
         )
+        .map(|(receipt, _)| receipt)
     }
 
     fn render_capture_prompt(messages: &[CaptureMessage]) -> Result<String, &'static str> {
@@ -16530,6 +16827,12 @@ mod tests {
         states.remove(0)
     }
 
+    fn cut_note(id: &str) -> String {
+        format!(
+            "stored {id} for explicit search alone: the lookup of its text among the project's statement records was cut short"
+        )
+    }
+
     fn unchecked_note(id: &str) -> String {
         format!("wrote {id} unchecked: the stored statements of its text were not read in full")
     }
@@ -17086,6 +17389,59 @@ mod tests {
         );
     }
 
+    /// A commit names the rejected memory that a statement of the user repeats. The
+    /// first statement repeats none, and a replayed receipt names none.
+    #[test]
+    fn a_commit_names_the_rejected_memory_it_repeats_and_its_replay_none() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = ProjectBinding::new(dir.path());
+        let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
+        let state = |key: &str| {
+            let (mut source, plan) = stated_job(key, &["Logs rotate every night.".to_string()]);
+            source.session_id = key.into();
+            let frozen = serde_json::to_string(&plan).unwrap();
+            let (receipt, repeated) = publish_captured_memories(
+                &kernel,
+                &project,
+                &source,
+                plan,
+                &frozen,
+                SettlementOutcome::Settled,
+                false,
+                PublicationTime {
+                    deadline: Instant::now() + COMMIT_WAIT,
+                    statement_scan: STATEMENT_SCAN,
+                },
+                &mut Vec::new(),
+            )
+            .unwrap();
+            (published_id(&source, 0), receipt.replayed, repeated)
+        };
+        let (first, replayed, repeated) = state("job-first");
+        assert!(!replayed && repeated.is_empty(), "{repeated:?}");
+        dispose(
+            &kernel,
+            &project,
+            &first,
+            "reject",
+            kernel::EventKind::ExplicitReject,
+        );
+        let (again, replayed, repeated) = state("job-again");
+        assert_eq!((replayed, repeated), (false, vec![first]));
+        assert_eq!(state("job-again"), (again, true, vec![]));
+    }
+
+    /// The repeats that wait for their sessions are bounded: past the bound the
+    /// oldest goes. One that waits already is held once.
+    #[test]
+    fn the_held_repeats_keep_the_newest() {
+        let mut state = native::NativeCaptureState::default();
+        let ids: Vec<String> = (0..65).map(|index| format!("mem_{index:032x}")).collect();
+        state.hold_repeats(&job("job-a"), ids.clone());
+        state.hold_repeats(&job("job-a"), vec![ids[64].clone()]);
+        assert_eq!(state.held_repeats_for_test(), ids[1..]);
+    }
+
     /// The records of one text are read in batches, so a rejected statement is
     /// found among more records of its own words than one read by ids takes.
     #[test]
@@ -17201,7 +17557,7 @@ mod tests {
         let state = |key: &str, statement_scan: Duration| {
             let (mut source, plan) = stated_job(key, &[rule.to_string()]);
             source.session_id = key.into();
-            let receipt = publish_captured_memories(
+            let (receipt, _) = publish_captured_memories(
                 &kernel,
                 &project,
                 &source,
@@ -17227,12 +17583,7 @@ mod tests {
         );
         assert!(delivered_rows(&kernel, &project).is_empty());
         assert!(object_state(&kernel, &format!("stm_{}", &cut[4..])).is_none());
-        assert_eq!(
-            LOGGED_NOTES.with(|logged| logged.take()),
-            [format!(
-                "stored {cut} for explicit search alone: the lookup of its text among the project's statement records was cut short"
-            )]
-        );
+        assert_eq!(LOGGED_NOTES.with(|logged| logged.take()), [cut_note(&cut)]);
 
         assert_eq!(state("job-again", STATEMENT_SCAN).1, "1");
         assert_eq!(
@@ -17324,10 +17675,11 @@ mod tests {
 
     /// A statement record names the row first written, and each contest
     /// rewrite supersedes the statement with a row of the same text. The
-    /// commit finds the live row 16 rewrites on; one rewrite more ends the
-    /// walk unfinished, so the repeat is written as before and logged.
+    /// commit finds the live row 16 rewrites on. One rewrite more ends the walk
+    /// ahead of that row, which the user can have rejected: the repeat is
+    /// stored for search alone, whether the row stands or was taken out.
     #[test]
-    fn a_statement_is_found_through_sixteen_rewrites_and_a_longer_chain_is_unchecked() {
+    fn a_statement_behind_more_than_sixteen_rewrites_is_stored_for_search_alone() {
         let dir = tempfile::tempdir().unwrap();
         let project = ProjectBinding::new(dir.path());
         let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
@@ -17386,16 +17738,32 @@ mod tests {
         let (_, receipt) = repeat("job-repeat-sixteen");
         assert_eq!(receipt.result, "0", "the live row 16 rewrites on is found");
 
-        rewrite(&head, 16);
-        let (unchecked, receipt) = repeat("job-repeat-seventeen");
+        let head = rewrite(&head, 16);
+        let served = delivered_rows(&kernel, &project);
+        assert_eq!(served.len(), 1, "the row behind the bound stands");
+        let (beside, receipt) = repeat("job-repeat-seventeen");
         assert_eq!(receipt.result, "1");
-        assert_eq!(
-            dispositions(&kernel, &[&unchecked]),
-            [Some(kernel::Disposition::Active)]
+        assert!(object_state(&kernel, &format!("stm_{}", &beside[4..])).is_none());
+        assert_eq!(delivered_rows(&kernel, &project), served);
+
+        dispose(
+            &kernel,
+            &project,
+            &head,
+            "reject",
+            kernel::EventKind::ExplicitReject,
+        );
+        assert!(delivered_rows(&kernel, &project).is_empty());
+        let (behind, receipt) = repeat("job-repeat-rejected");
+        assert_eq!(receipt.result, "1");
+        assert!(object_state(&kernel, &format!("stm_{}", &behind[4..])).is_none());
+        assert!(
+            delivered_rows(&kernel, &project).is_empty(),
+            "a repeat brings back no rule the user rejected"
         );
         assert_eq!(
             LOGGED_NOTES.with(|logged| logged.take()),
-            [unchecked_note(&unchecked)]
+            [cut_note(&beside), cut_note(&behind)]
         );
     }
 
@@ -21513,7 +21881,8 @@ mod tests {
         );
         let lines: Vec<&str> = logged
             .lines()
-            .filter(|line| line.starts_with("daemon:"))
+            .filter_map(|line| line.split_once("Z daemon:"))
+            .map(|(_, text)| text)
             .collect();
         assert_eq!(lines.len(), 1, "{logged}");
         let digits: String = lines[0].chars().filter(char::is_ascii_digit).collect();

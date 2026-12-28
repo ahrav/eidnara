@@ -4,6 +4,7 @@ import {
     flushMemoryCapture,
     type MemoryCaptureScope,
     NativeCaptureError,
+    rejectedRepeatNotice,
 } from "./memory-capture";
 
 const scope = { sessionId: "s", projectRoot: "/project", model: "custom/model" };
@@ -450,6 +451,26 @@ describe("native capture exchange", () => {
         expect(calls[1]).toMatchObject({ error: "output_limit" });
         expect(JSON.stringify(calls).length).toBeLessThan(1000);
     });
+
+    it("hands what the user can change to its caller, and the code alone to the daemon", async () => {
+        const calls: unknown[] = [];
+        const obstacle = "Pi has no model custom/model";
+        const flushed = flushMemoryCapture(
+            {
+                call: async ({ body }) => {
+                    calls.push(body);
+                    return work;
+                },
+            },
+            scope,
+            async () => {
+                throw new NativeCaptureError("provider_unavailable", obstacle);
+            },
+        );
+        await expect(flushed).rejects.toMatchObject({ code: "provider_unavailable", obstacle });
+        expect(calls[1]).toMatchObject({ error: "provider_unavailable" });
+        expect(JSON.stringify(calls)).not.toContain("no model");
+    });
 });
 
 interface Deferred {
@@ -478,16 +499,55 @@ const noExecutor = async () => {
     throw new Error("must not run");
 };
 
+/** For a drain whose daemon gives no message up. */
+const ignoreGivenUp = () => undefined;
+
 async function tick(): Promise<void> {
     await new Promise<void>((resolve) => setTimeout(resolve, 0));
 }
 
 describe("memory capture drain", () => {
+    it("hands the rejected memories a drain's end names to the hook, with the session that asked", async () => {
+        const [first, second] = ["a", "b"].map((digit) => `mem_${digit.repeat(32)}`);
+        const answers = [
+            { state: "ready", rejected_repeats: [first, "mem_short", 7, second, first] },
+            { state: "pending", rejected_repeats: [second] },
+            { state: "disabled", rejected_repeats: [first] },
+            { state: "ready", rejected_repeats: first },
+            { state: "ready", rejected_repeats: [] },
+            { state: "stale", rejected_repeats: [first] },
+        ];
+        const repeats: unknown[] = [];
+        const failed: unknown[] = [];
+        const drain = createMemoryCaptureDrain({ call: async () => answers.shift() }, noExecutor, {
+            onSettled: () => undefined,
+            onFailed: (_scope, error) => failed.push(error),
+            onGivenUp: () => undefined,
+            onRepeats: (asked, memories) => repeats.push([asked.sessionId, memories]),
+        });
+        for (const sessionId of ["first", "second", "third", "fourth", "fifth", "sixth"]) {
+            drain.schedule({ ...scope, sessionId });
+            await drain.settle();
+        }
+        expect(failed).toEqual([]);
+        expect(repeats).toEqual([
+            ["first", [first, second]],
+            ["second", [second]],
+        ]);
+        expect(rejectedRepeatNotice([first])).toBe(
+            `You took this rule out of memory before, so it stays out. To bring it back, try this and then state it again:\n/eidnara-memory-mark mark_stale ${first}`,
+        );
+        expect(rejectedRepeatNotice([first, second])).toBe(
+            `You took these rules out of memory before, so they stay out. To bring one back, try this with its id in place of ID and then state it again:\n/eidnara-memory-mark mark_stale ID\n${first}\n${second}`,
+        );
+    });
+
     it("coalesces schedules for one project into a single rerun", async () => {
         const daemon = controlledDaemon();
         const settled: Array<[MemoryCaptureScope, string]> = [];
         const failed: unknown[] = [];
         const drain = createMemoryCaptureDrain(daemon.client, noExecutor, {
+            onGivenUp: ignoreGivenUp,
             onSettled: (scope, result) => settled.push([scope, result]),
             onFailed: (_scope, error) => failed.push(error),
         });
@@ -530,6 +590,7 @@ describe("memory capture drain", () => {
         const daemon = controlledDaemon();
         const settled: string[] = [];
         const drain = createMemoryCaptureDrain(daemon.client, noExecutor, {
+            onGivenUp: ignoreGivenUp,
             onSettled: (passScope) => settled.push(passScope.projectRoot),
             onFailed: () => {
                 throw new Error("must not fail");
@@ -554,6 +615,7 @@ describe("memory capture drain", () => {
         const failed: Array<[string, unknown]> = [];
         const settled: string[] = [];
         const drain = createMemoryCaptureDrain(daemon.client, noExecutor, {
+            onGivenUp: ignoreGivenUp,
             onSettled: (passScope, result) => {
                 settled.push(`${passScope.projectRoot}:${result}`);
                 throw new Error("hook bug");
@@ -582,11 +644,46 @@ describe("memory capture drain", () => {
         expect(failed).toHaveLength(1);
     });
 
+    it("reports each count of given-up messages, from any answer, and nothing else in its place", async () => {
+        const replies = [
+            { ...work, given_up: 2 },
+            { state: "pending", given_up: 1 },
+            { state: "disabled", given_up: 7 },
+            ...[0, -1, 1.5, "3", null].map((given_up) => ({ state: "pending", given_up })),
+            { state: "store_failed", given_up: 4 },
+        ];
+        const passes = replies.length - 1;
+        const reported: Array<[string, number]> = [];
+        const outcomes: unknown[] = [];
+        const drain = createMemoryCaptureDrain({ call: async () => replies.shift() }, noExecutor, {
+            onGivenUp: (passScope, count) => {
+                reported.push([passScope.sessionId, count]);
+                throw new Error("hook bug");
+            },
+            onSettled: (_scope, result) => outcomes.push(result),
+            onFailed: (_scope, error) => outcomes.push((error as Error).name),
+        });
+        for (let pass = 0; pass < passes; pass++) {
+            drain.schedule({ ...scope, sessionId: `s${pass}` });
+            await drain.settle();
+        }
+        // The first pass takes work and submits its failure, so it reads two answers.
+        expect(reported).toEqual([
+            ["s0", 2],
+            ["s0", 1],
+            ["s1", 7],
+            ["s7", 4],
+        ]);
+        expect(outcomes).toEqual(["Error", "disabled", ...Array(5).fill("pending"), "Error"]);
+        expect(replies).toHaveLength(0);
+    });
+
     it("close cancels the running drain, waits for it, and refuses later schedules", async () => {
         const daemon = controlledDaemon();
         const settled: string[] = [];
         const failed: unknown[] = [];
         const drain = createMemoryCaptureDrain(daemon.client, noExecutor, {
+            onGivenUp: ignoreGivenUp,
             onSettled: (_scope, result) => settled.push(result),
             onFailed: (_scope, error) => failed.push(error),
         });
@@ -607,5 +704,114 @@ describe("memory capture drain", () => {
         expect(daemon.drained).toEqual(["/project"]);
         expect(settled).toEqual([]);
         expect(failed).toEqual([]);
+    });
+
+    it("hands on when the oldest text was queued that no model will read, and only a number", async () => {
+        const daemon = controlledDaemon();
+        const unread: number[] = [];
+        const settled: string[] = [];
+        const drain = createMemoryCaptureDrain(daemon.client, noExecutor, {
+            onSettled: (_scope, result) => settled.push(result),
+            onFailed: () => undefined,
+            onGivenUp: ignoreGivenUp,
+            onUnread: (_scope, { oldestAtMs, model }) => {
+                expect(model).toBeUndefined();
+                unread.push(oldestAtMs);
+                throw new Error("a notice that fails costs no drain");
+            },
+        });
+        for (const oldest of [1_798_000_000_000, null, undefined, "1798000000000"]) {
+            drain.schedule(scope);
+            await tick();
+            daemon.waiting.shift()?.resolve({ state: "pending", oldest_unread_at_ms: oldest });
+            await drain.settle();
+        }
+        expect(unread).toEqual([1_798_000_000_000]);
+        expect(settled).toEqual(["pending", "pending", "pending", "pending"]);
+    });
+
+    it("tells of the text that waits ahead of the failure of a call that reached no model", async () => {
+        const told: string[] = [];
+        const drain = createMemoryCaptureDrain(
+            {
+                call: async ({ method }) =>
+                    method === "memory.capture.next"
+                        ? work
+                        : { state: "pending", oldest_unread_at_ms: 1_798_000_000_000 },
+            },
+            async () => {
+                throw new NativeCaptureError("provider_unavailable");
+            },
+            {
+                onSettled: () => told.push("settled"),
+                onGivenUp: ignoreGivenUp,
+                onUnread: ({ projectRoot }, { oldestAtMs, model }) =>
+                    told.push(`${projectRoot} ${oldestAtMs} ${model}`),
+                onFailed: (_scope, error) => told.push((error as NativeCaptureError).code),
+            },
+        );
+        drain.schedule(scope);
+        await drain.settle();
+        expect(told).toEqual(["/project 1798000000000 custom/model", "provider_unavailable"]);
+    });
+
+    it("reports what was given up also where the answer comes behind a close, and nothing else then", async () => {
+        const told: string[] = [];
+        const next = Promise.withResolvers<unknown>();
+        const submitted: unknown[] = [];
+        const drain = createMemoryCaptureDrain(
+            {
+                call: async ({ method, body }) => {
+                    if (method === "memory.capture.next") return await next.promise;
+                    submitted.push((body as { error?: unknown }).error);
+                    return { state: "pending", given_up: 1 };
+                },
+            },
+            async () => {
+                told.push("a model was asked");
+                throw new NativeCaptureError("cancelled");
+            },
+            {
+                onSettled: (_scope, result) => told.push(result),
+                onFailed: () => told.push("failed"),
+                onUnread: () => told.push("waits"),
+                onGivenUp: (_scope, count, unopened, elsewhere) => {
+                    told.push(`${count} given up, ${unopened} unopened, ${elsewhere} elsewhere`);
+                    throw new Error("the context has ended");
+                },
+            },
+        );
+        drain.schedule(scope);
+        const closed = drain.close();
+        next.resolve({ ...work, given_up: 4, given_up_unopened: 1, given_up_elsewhere: 2 });
+        await closed;
+        expect(told).toEqual([
+            "4 given up, 1 unopened, 2 elsewhere",
+            "1 given up, 0 unopened, 0 elsewhere",
+        ]);
+        expect(submitted).toEqual(["cancelled"]);
+    });
+
+    it("tells what was given up alone, and what waits by a later pass", async () => {
+        const waiting = { state: "pending", oldest_unread_at_ms: 1_798_000_000_000 };
+        const replies = [{ ...waiting, given_up: 2, given_up_unopened: 1 }, waiting];
+        const told: string[] = [];
+        const drain = createMemoryCaptureDrain({ call: async () => replies.shift() }, noExecutor, {
+            onSettled: (_scope, result) => told.push(result),
+            onFailed: () => told.push("failed"),
+            onUnread: (_scope, { oldestAtMs }) => told.push(`waits since ${oldestAtMs}`),
+            onGivenUp: (_scope, count, unopened) =>
+                told.push(`${count} given up, ${unopened} unopened`),
+        });
+        for (const _pass of [1, 2]) {
+            drain.schedule(scope);
+            await drain.settle();
+        }
+        expect(told).toEqual([
+            "2 given up, 1 unopened",
+            "pending",
+            "waits since 1798000000000",
+            "pending",
+        ]);
     });
 });
