@@ -22,7 +22,8 @@ use serde_json::{Value, json};
 use super::{Bounds, Caution, ChainEntry, caution, lookup};
 use crate::dispatch::PreparedOutcome;
 use crate::kernel_route_fixtures::{
-    DOMAIN, decision_spec_in_domain, ensure_domain, ensure_route_scope, intent, project_scope_spec,
+    DOMAIN, decision_spec_in_domain, ensure_domain, ensure_route_scope, intent,
+    place_decision_under, project_scope_spec,
 };
 use crate::kernel_routes::ProjectBinding;
 use crate::kernel_routes::chain_memo::{
@@ -144,10 +145,38 @@ impl Fixture {
 
     /// Supersedes `replaced` with `object_id`, a fold when `object_id` is live.
     fn correct(&self, replaced: &str, object_id: &str, revision: i64, scope_id: &str) {
-        self.write(&format!("{replaced}->{object_id}"), |envelope| {
-            envelope.correct_decision(replaced, spec(object_id, revision, scope_id))?;
-            Ok(())
+        self.across(&[replaced], object_id, scope_id, || {
+            self.write(&format!("{replaced}->{object_id}"), |envelope| {
+                envelope.correct_decision(replaced, spec(object_id, revision, scope_id))?;
+                Ok(())
+            });
         });
+    }
+
+    /// Runs `work`, which corrects or folds `sources` into `successor`, with each source's row under the successor's
+    /// scope while the kernel writes, and moves each row back behind it; see [`place_decision_under`].
+    fn across<T>(
+        &self,
+        sources: &[&str],
+        successor: &str,
+        scope_id: &str,
+        work: impl FnOnce() -> T,
+    ) -> T {
+        let registry = self.registry();
+        let stands = |id: &str| -> Option<String> {
+            let scope = "SELECT scope_id FROM decisions WHERE object_id=?1";
+            registry.query_row(scope, [id], |row| row.get(0)).ok()
+        };
+        let place = |id: &str, scope: &str| place_decision_under(&self.store, id, scope);
+        let scope = stands(successor).unwrap_or_else(|| scope_id.to_string());
+        let stood = sources
+            .iter()
+            .filter_map(|id| Some((*id, stands(id).filter(|stood| *stood != scope)?)))
+            .collect::<Vec<_>>();
+        stood.iter().for_each(|(id, _)| place(id, &scope));
+        let done = work();
+        stood.iter().for_each(|(id, scope)| place(id, scope));
+        done
     }
 
     /// The entries project `a`'s route would answer under `max_hops` and `rows`.
@@ -322,12 +351,7 @@ fn the_heads_backward_walk_tests_each_member_it_steps_onto() {
             };
             fixture.insert(source, 1, scope);
         }
-        fixture.write(&format!("merge-{slot}"), |envelope| {
-            for source in &sources {
-                envelope.correct_decision(source, spec(&survivor, 2, &fixture.scope_a))?;
-            }
-            Ok(())
-        });
+        merge(&fixture, &sources, &survivor, 2);
         let local = &sources[(slot + 1) % 4];
         assert_eq!(
             fixture.lookup(&[&survivor, local], 4, PLENTY),
@@ -997,11 +1021,14 @@ fn corrected_chain(fixture: &Fixture, label: &str, merged: usize, links: usize) 
 
 /// Merges `sources` into the new `survivor`, at `revision`, in one commit.
 fn merge(fixture: &Fixture, sources: &[String], survivor: &str, revision: i64) {
-    fixture.write(&format!("{survivor}-merge"), |envelope| {
-        for source in sources {
-            envelope.correct_decision(source, spec(survivor, revision, &fixture.scope_a))?;
-        }
-        Ok(())
+    let ids: Vec<&str> = sources.iter().map(String::as_str).collect();
+    fixture.across(&ids, survivor, &fixture.scope_a, || {
+        fixture.write(&format!("{survivor}-merge"), |envelope| {
+            for source in sources {
+                envelope.correct_decision(source, spec(survivor, revision, &fixture.scope_a))?;
+            }
+            Ok(())
+        });
     });
 }
 
@@ -2006,25 +2033,30 @@ proptest::proptest! {
                 Step::Insert { foreign } => fixture
                     .try_write(|envelope| envelope.insert_decision(spec(&fresh, revision, scope(foreign))).map(drop)),
                 Step::Correct { of, foreign } => (of..of + 6).filter_map(|back| nth(&ids, back)).any(|of| {
-                    fixture.try_write(|envelope| {
-                        envelope.correct_decision(&of, spec(&fresh, revision, scope(foreign))).map(drop)
+                    let correction = spec(&fresh, revision, scope(foreign));
+                    fixture.across(&[&of], &fresh, scope(foreign), || {
+                        fixture.try_write(|envelope| envelope.correct_decision(&of, correction).map(drop))
                     })
                 }),
                 Step::Fold { of, into } => {
                     if let (Some(of), Some(into)) = (nth(&ids, of), nth(&ids, into)) {
-                        fixture.try_write(|envelope| {
-                            envelope.correct_decision(&of, spec(&into, revision, scope(false))).map(drop)
+                        let fold = spec(&into, revision, scope(false));
+                        fixture.across(&[&of], &into, scope(false), || {
+                            fixture.try_write(|envelope| envelope.correct_decision(&of, fold).map(drop))
                         });
                     }
                     false
                 }
                 Step::Merge { of, sources } => {
                     let sources: Vec<String> = (of..of + sources).filter_map(|back| nth(&ids, back)).collect();
-                    fixture.try_write(|envelope| {
-                        for source in &sources {
-                            envelope.correct_decision(source, spec(&fresh, revision, scope(false)))?;
-                        }
-                        Ok(())
+                    let from: Vec<&str> = sources.iter().map(String::as_str).collect();
+                    fixture.across(&from, &fresh, scope(false), || {
+                        fixture.try_write(|envelope| {
+                            for source in &sources {
+                                envelope.correct_decision(source, spec(&fresh, revision, scope(false)))?;
+                            }
+                            Ok(())
+                        })
                     }) && !sources.is_empty()
                 }
                 Step::Retire { of } => {
