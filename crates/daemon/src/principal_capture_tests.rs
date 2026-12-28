@@ -1532,17 +1532,18 @@ async fn a_run_that_reserved_its_review_is_settled_on_a_named_route() {
     assert_eq!(run.state, HistorySummarizerPhase::Idle, "{run:?}");
 }
 
-/// The facts that a pass of `route` writes of the failed command in its window, which is one window for each session.
-async fn failures_written(rig: &Rig, route: Route) -> usize {
-    let (channel, session, _) = route;
-    let binding = (rig.handler.bindings.lock().unwrap()).by_route[&test_route(channel)]
-        .binding
-        .clone();
+/// A pass on `route` of a window with one failed command, through the handler, which finds the binding of the route.
+async fn pass_with_a_failed_command(rig: &Rig, (channel, session, _): Route) {
+    use super::super::source_capture_tests::{pass_on, pi_request};
     let window = command_window(session, &[failed_run("call-1", "cargo test -p api", 1_000)]);
-    match rig.handler.failure_checkpoint(&binding, &window) {
-        Some(checkpoint) => checkpoint.run().await,
-        None => 0,
-    }
+    let rows: Vec<Value> = (window.native_messages.unwrap().iter())
+        .map(|row| Value::clone(row))
+        .collect();
+    let mut request = pi_request(&rows, "base-1");
+    request["session_id"] = json!(session);
+    pass_on(&rig.handler, test_route(channel), request).await;
+    rig.handler.tasks.close();
+    rig.handler.tasks.wait().await;
 }
 
 /// A failed command of a session whose route names its person is recorded for nobody: the record would stand under the
@@ -1553,7 +1554,7 @@ async fn a_named_sessions_failed_command_is_no_fact_of_the_project() {
     for (writes, found) in [(NOBODY, true), (ALICE, false)] {
         let rig = Rig::new().await;
         rig.open_with(writes, failure_config());
-        failures_written(&rig, writes).await;
+        pass_with_a_failed_command(&rig, writes).await;
         for reader in [BOB, writes] {
             let page = rig.page(reader).await;
             assert_eq!(!page.is_empty(), found, "{writes:?}, {reader:?}: {page:?}");
@@ -1561,17 +1562,19 @@ async fn a_named_sessions_failed_command_is_no_fact_of_the_project() {
     }
 }
 
-/// The route of the pass is asked, and not the session: a pass under a name writes nothing and settles nothing, so a
-/// later pass of the session under no name writes the one fact of the same window, which another person's page holds.
+/// The route of the pass is asked, and no other route of the session: a pass under a name writes nothing and settles
+/// nothing while a route that names nobody is open too, so a pass on that one then writes the one fact of the same
+/// window, which another person's page holds.
 #[tokio::test]
 async fn a_later_pass_under_no_name_writes_the_failed_command_of_a_named_one() {
-    // Fails where the gate keeps the session's first route, and where a named pass settles the calls that it saw.
+    // Fails where the gate asks the session's first or newest route, or any of them, and where a named pass settles calls.
     let rig = Rig::new().await;
     let unnamed = (45, ALICE.1, None);
-    for (route, written) in [(ALICE, 0), (unnamed, 1), (unnamed, 0)] {
+    for route in [ALICE, unnamed] {
         rig.open_with(route, failure_config());
-        assert_eq!(failures_written(&rig, route).await, written, "{route:?}");
-        let held = usize::from(route == unnamed);
+    }
+    for (route, held) in [(ALICE, 0), (unnamed, 1), (ALICE, 1)] {
+        pass_with_a_failed_command(&rig, route).await;
         assert_eq!(rig.page(BOB).await.len(), held, "{route:?}");
     }
 }
