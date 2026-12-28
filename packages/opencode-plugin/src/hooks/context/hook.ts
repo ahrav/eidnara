@@ -125,6 +125,7 @@ import {
     NOT_UP_NOTICE,
     OVER_LIMIT_NOTICE,
     type RustModeModuleClient,
+    refusedNotice,
     type TransformPassOutcome,
     UP_AGAIN_NOTICE,
 } from "./transform-session-client";
@@ -1364,6 +1365,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const declined = new BoundedSessionMap<Declined>(MAX_LIVE_USAGE_SESSIONS);
     const overLimitNoticed: Noticed = new BoundedSessionMap(MAX_LIVE_USAGE_SESSIONS);
     const bareNoticed: Noticed = new BoundedSessionMap(MAX_LIVE_USAGE_SESSIONS);
+    const refusedNoticed: Noticed = new BoundedSessionMap(MAX_TRACKED_SESSIONS);
     const stateNoticed: Noticed = new BoundedSessionMap(MAX_TRACKED_SESSIONS);
     const noHistoryNoticed: Noticed = new BoundedSessionMap(MAX_LIVE_USAGE_SESSIONS);
     const noHistoryNoticedElsewhere: Noticed = new BoundedSessionMap(MAX_LIVE_USAGE_SESSIONS);
@@ -1569,7 +1571,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         if (outcome === undefined) return;
         ended.delete(sessionId);
         // A daemon that refused the pass is no matter of a request that has its last answer once more.
-        if (outcome.kind === "applied" || outcome.servedLastApplied) {
+        if (outcome.kind === "applied" || (outcome.servedLastApplied && !outcome.refusedFor)) {
             declined.delete(sessionId);
             standingNotices.delete(sessionId);
             if (outcome.kind !== "applied") return;
@@ -1579,23 +1581,28 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             if (outcome.hasMemoryBlock) noticeOwn(sessionId, UP_AGAIN_NOTICE, NOT_UP_NOTICE);
             return;
         }
+        const refused = refusedNotice(outcome, "opencode");
+        const before = declined.peek(sessionId);
+        // The status names the present cause, and the one before it no longer.
+        if (!refused && before?.refusedFor) standingNotices.delete(sessionId);
         declined.set(sessionId, outcome);
         // With memory or its block off by the user's own setting, no request lacks it.
         const { enabled, auto_inject } = deps.config.memory ?? {};
         if (outcome.isNotUp && enabled !== false && auto_inject?.enabled !== false)
             return noticeOwn(sessionId, NOT_UP_NOTICE);
         const tell = (
-            reason: "overLimit" | "isBareAgain" | "sessionStateUnsupported",
+            reason: "overLimit" | "isBareAgain" | "sessionStateUnsupported" | "refusedFor",
             noticed: Noticed,
             message: string,
         ) => {
             if (!outcome[reason]) return;
             standingNotices.set(sessionId, message);
-            const holds = () => declined.peek(sessionId)?.[reason] === true;
+            const holds = () => Boolean(declined.peek(sessionId)?.[reason]);
             noticeOnce(noticed, sessionId, message, false, holds);
         };
         tell("overLimit", overLimitNoticed, OVER_LIMIT_NOTICE);
-        tell("isBareAgain", bareNoticed, BARE_NOTICE);
+        if (refused) tell("refusedFor", refusedNoticed, refused);
+        else tell("isBareAgain", bareNoticed, BARE_NOTICE);
         tell("sessionStateUnsupported", stateNoticed, SESSION_STATE_UNSUPPORTED_NOTICE);
     };
 
@@ -1634,6 +1641,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             foreignWarnedElsewhere.delete(sessionId);
             overLimitNoticed.delete(sessionId);
             bareNoticed.delete(sessionId);
+            refusedNoticed.delete(sessionId);
             memoryNoticed.delete(sessionId);
             ended.delete(sessionId);
             stateNoticed.delete(sessionId);

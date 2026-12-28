@@ -55560,12 +55560,32 @@ mod tests {
     /// Where the consumer keeps what no summary covers, the note takes messages out of the request, so it waits until the request is full.
     #[tokio::test(flavor = "current_thread")]
     async fn a_chunk_that_always_fails_stays_in_the_request_until_the_request_is_full() {
+        let tries = history_summarizer_chunk::PLACEHOLDER_AFTER_FAILURES as usize;
+        let lengths = kept_until_full("opencode provider reported an error (status 400)", tries);
+        assert_eq!(lengths.await.len(), tries + 1);
+    }
+
+    /// Behind a content filter's stop the second request is shorter already, and each further one until the last step. Then it
+    /// goes on as with every other failure.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_chunk_that_a_content_filter_stops_is_shortened_at_once_and_goes_on_as_every_other() {
+        let filtered = host_runtime::model_execution::backend::PI_CONTENT_FILTER_MESSAGE;
+        let lengths = kept_until_full(filtered, 5).await;
+        assert_eq!(lengths.len(), 6);
+        assert!(
+            lengths[..5].is_sorted_by(|one, next| next < one),
+            "{lengths:?}"
+        );
+        assert!(lengths[1] < lengths[0] * 3 / 4, "{lengths:?}");
+    }
+
+    /// Fails the first chunk of a session `tries` times with `detail`, once more behind the longer wait, and then fills the
+    /// request. It answers how long each prompt was.
+    async fn kept_until_full(detail: &'static str, tries: usize) -> Vec<usize> {
         let producer = Arc::new(ProducerState::default());
-        *producer.refused_chunk.lock().unwrap() =
-            Some((1, "opencode provider reported an error (status 400)"));
+        *producer.refused_chunk.lock().unwrap() = Some((1, detail));
         let (handler, store, _dir, _project) =
             handler_with_store(Arc::clone(&producer), default_test_config());
-        let tries = history_summarizer_chunk::PLACEHOLDER_AFTER_FAILURES as usize;
         let calls = || producer.prompts.lock().unwrap().len();
         for number in 1..=tries {
             fire_request_and_settle(&handler, &store, &kept_request(big_messages(), 45_000)).await;
@@ -55601,6 +55621,8 @@ mod tests {
             "{title:?}"
         );
         assert_eq!(calls(), tries + 1, "the note calls no model");
+        let prompts = producer.prompts.lock().unwrap();
+        prompts.iter().map(String::len).collect()
     }
 
     /// 78,000 of 80,000 soft and 100,000 hard is under 95 percent of the hard limit, so the messages stay.

@@ -340,7 +340,7 @@
         {
             "path": "tests/rust-multi-frame-delta.test.ts",
             "tier": "rust-only",
-            "rationale": "with no coverage every pass sends the whole captured array as one unpaged request, and a large provider-visible tail under the store's durable text limit stays intact",
+            "rationale": "with no coverage every pass sends the whole captured array as one unpaged request, and a large provider-visible tail over the store's durable text limit stays intact and refuses no pass",
             "contract_refs": [
                 "U5-PORT"
             ]

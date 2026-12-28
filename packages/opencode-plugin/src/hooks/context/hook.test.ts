@@ -98,6 +98,7 @@ import {
     BARE_NOTICE,
     OVER_LIMIT_NOTICE,
     type RustModeModuleClient,
+    refusedNotice,
 } from "./transform-session-client";
 
 type RecordedCall = {
@@ -6563,12 +6564,17 @@ describe("eidnara hook", () => {
     });
 
     /** A hook whose daemon is not up until `goesUp`, and what the terminals of sessions are told. */
-    function startingHook(client: ReturnType<typeof createClientMock>) {
+    function startingHook(
+        client: ReturnType<typeof createClientMock>,
+        liveSessionState = createLiveSessionState(),
+    ) {
         let isUp = false;
         /** What a daemon that is up answers with: the block, an output without it, or a refusal of its own. */
-        let reply: "block" | "no block" | "refuses" = "block";
+        let reply: "block" | "no block" | "refuses" | "refuses the form" = "block";
         const fake = createFakeModuleClient(({ sessionId, body }) => {
             if (reply === "refuses") throw new Error("the store is locked");
+            if (reply === "refuses the form")
+                throw new HostCallError("terminal", "refused", "unrecognized_request_shape");
             const { native_messages: window } = body as { native_messages: unknown[] };
             const memory = reply === "block" ? [memoryBlock(sessionId)] : [];
             return recipeResponse(body, [...memory, ...window]);
@@ -6580,7 +6586,9 @@ describe("eidnara hook", () => {
             throw new WaiterDetachedError("deadline");
         };
         const hook = requireHook(
-            createEidnaraHook(createDeps({ client, rustModeModuleClient: fake.client })),
+            createEidnaraHook(
+                createDeps({ client, liveSessionState, rustModeModuleClient: fake.client }),
+            ),
         );
         const transcripts = new Map<string, MessageLike[]>();
         /** Sends the next request of the session, `isEdited` behind an edit of its first message, and answers whether the
@@ -6750,6 +6758,53 @@ describe("eidnara hook", () => {
         goesUp(true, "refuses");
         expect(await send("ses-refused")).toBe(false);
         expect(await held.leave()).toEqual([2, 2]);
+    });
+
+    // Rejects two notices for one request, a status that names a refusal while the daemon is away, and a count that such a
+    // request sets back.
+    it("tells of a daemon that is not up and of a session that is refused each by its own requests", async () => {
+        useTempDataHome("hook-not-up-refused-");
+        const WITHOUT =
+            "This request went out without the project's memory: Eidnara's daemon is not up yet.";
+        const AGAIN = "Eidnara's daemon is up: this request carries the project's memory again.";
+        const REFUSED = refusedNotice(
+            { kind: "declined", servedLastApplied: false, refusedFor: "form" },
+            "opencode",
+        ) as string;
+        const client = createClientMock(undefined, "/project");
+        const liveSessionState = createLiveSessionState();
+        const { send, goesUp } = startingHook(client, liveSessionState);
+        const held = screenHeld(client);
+        for (const [isUp, answer, told, stands] of [
+            [false, "block", [WITHOUT], undefined],
+            [true, "refuses the form", [], undefined],
+            [true, "refuses the form", [REFUSED], REFUSED],
+            [false, "block", [], undefined],
+            [true, "refuses the form", [], REFUSED],
+            [true, "block", [AGAIN], undefined],
+        ] as const) {
+            goesUp(isUp, answer);
+            const before = held.said().length;
+            await send("ses-both");
+            await held.leave();
+            const said = held.said().slice(before);
+            expect([isUp, answer, said]).toEqual([isUp, answer, [...told]]);
+            expect(liveSessionState.standingNotices.get("ses-both")).toBe(stands);
+        }
+        // One refusal ahead of the outage counts with the one behind it.
+        for (const [isUp, stands] of [
+            [true, undefined],
+            [false, undefined],
+            [true, REFUSED],
+        ] as const) {
+            goesUp(isUp, "refuses the form");
+            await send("ses-counted");
+            await held.leave();
+            expect([isUp, liveSessionState.standingNotices.get("ses-counted")]).toEqual([
+                isUp,
+                stands,
+            ]);
+        }
     });
 
     it("tells no terminal of a request whose session is deleted while the word of it waits", async () => {
@@ -9148,6 +9203,102 @@ describe("eidnara hook", () => {
         });
         const said = liveSessionState.standingNotices.get("ses-a");
         expect(said).toBe(SESSION_STATE_UNSUPPORTED_NOTICE);
+    });
+
+    it("says in a session whose requests are refused for what stands in it, and in its status until one is answered", async () => {
+        useTempDataHome("hook-refused-");
+        const client = createClientMock();
+        client.tui.showToast = mock(async () => ({ data: true })) as never;
+        const liveSessionState = createLiveSessionState();
+        let isAnswered = false;
+        let code = "unrecognized_request_shape";
+        const fake = createFakeModuleClient(({ body }) => {
+            if (!isAnswered) throw new HostCallError("terminal", "refused", code);
+            const { native_messages: window } = body as { native_messages: unknown[] };
+            const operations = [{ op: "keep", source: "input", start: 0, count: window.length }];
+            return { ...recipeResponse(body, []), operations };
+        });
+        const hook = requireHook(
+            createEidnaraHook(
+                createDeps({ client, liveSessionState, rustModeModuleClient: fake.client }),
+            ),
+        );
+        const said = (refusedFor: "form" | "half" | "failed", servedLastApplied = false) =>
+            refusedNotice(
+                { kind: "declined", servedLastApplied, refusedFor },
+                "opencode",
+            ) as string;
+        for (const [sessionID, text, notice, toasts] of [
+            ["ses-form", "a line", said("form"), [0, 1, 1]],
+            ["ses-half", "a line \ud83d...", said("half"), [1, 1, 1]],
+        ] as const) {
+            isAnswered = false;
+            client.tui.showToast.mockClear();
+            const messages = installOneRawMessage(sessionID);
+            const say = async (id: string) => {
+                const parts = [{ type: "text", text }];
+                messages.push({ info: { id, role: "user", sessionID }, parts });
+                await hook["experimental.chat.messages.transform"]({}, { messages: [...messages] });
+                await Bun.sleep(0);
+            };
+            for (const [index, times] of toasts.entries()) {
+                await say(`m-${index + 2}`);
+                expect([index, client.tui.showToast.mock.calls.length]).toEqual([index, times]);
+                const stands = liveSessionState.standingNotices.get(sessionID);
+                expect(stands).toBe(times > 0 ? notice : undefined);
+            }
+            expect(client.tui.showToast.mock.calls.at(-1)).toEqual([
+                expect.objectContaining({ body: expect.objectContaining({ message: notice }) }),
+            ]);
+            isAnswered = true;
+            await say("m-9");
+            expect(liveSessionState.standingNotices.get(sessionID)).toBeUndefined();
+            // What was served last goes out again, so the session keeps what it has. Another cause takes the first one's place.
+            isAnswered = false;
+            const causes: unknown[] = [];
+            for (const at of [10, 11, 12, 13, 14]) {
+                code = at < 12 ? "unrecognized_request_shape" : "transform_failed";
+                await say(`m-${at}`);
+                causes.push(liveSessionState.standingNotices.get(sessionID));
+            }
+            const first = sessionID === "ses-half" ? "half" : undefined;
+            expect(causes).toStrictEqual(
+                first
+                    ? Array.from({ length: 5 }, () => said("half", true))
+                    : [undefined, said("form", true), undefined, undefined, said("failed", true)],
+            );
+            code = "unrecognized_request_shape";
+        }
+        // Where nothing was served before, the status lets the cause go with the first request that has another one.
+        const messages = installOneRawMessage("ses-raw");
+        const causes: unknown[] = [];
+        for (const failure of [code, code, "transform_failed", code]) {
+            code = failure;
+            const info = { id: `m-${messages.length + 1}`, role: "user", sessionID: "ses-raw" };
+            messages.push({ info, parts: [{ type: "text", text: "a line" }] });
+            await hook["experimental.chat.messages.transform"]({}, { messages: [...messages] });
+            causes.push(liveSessionState.standingNotices.get("ses-raw"));
+        }
+        expect(causes).toStrictEqual([undefined, said("form"), undefined, undefined]);
+    });
+
+    it("says of a refused session what it keeps, and what ends it", () => {
+        const said = (refusedFor: "changed" | "large" | "failed", servedLastApplied: boolean) =>
+            refusedNotice({ kind: "declined", servedLastApplied, refusedFor }, "pi");
+        expect(said("changed", false)).toBe(
+            "Eidnara can take in nothing more of this session, since another extension of Pi changes what this session sends. It gets no new summary and no memory from here on; the conversation itself stays as it was. Without that extension the session has both again.",
+        );
+        expect(said("large", true)).toContain("It keeps the summary and the memory that it has");
+        expect(said("failed", true)).toContain("with the summary and the memory that it had");
+        expect(said("failed", false)).toContain("without its new summaries and memory");
+        expect(refusedNotice({ kind: "declined", servedLastApplied: false }, "pi")).toBeUndefined();
+        const half = { kind: "declined", servedLastApplied: false, refusedFor: "half" } as const;
+        const begins =
+            "Eidnara can take in nothing more of this session, since a message in it holds half of a character, as where a program cut an emoji in two. It gets no new summary and no memory from here on; the conversation itself stays as it was.";
+        expect([refusedNotice(half, "opencode"), refusedNotice(half, "pi")]).toEqual([
+            `${begins} When a few more turns stand behind that message, /compact can take it out, and OpenCode's own summary then takes the place of Eidnara's. Otherwise a new session has both again.`,
+            `${begins} While that message is near, /tree goes back to before it. Otherwise a new session has both again.`,
+        ]);
     });
 
     it("clears the transform session and prompt state on session.deleted", async () => {
