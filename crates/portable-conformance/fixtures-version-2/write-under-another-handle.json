@@ -1,0 +1,19 @@
+{
+  "name": "a write under the handle of another gateway's binding is denied, for a written, a retired and an unwritten key alike, and changes nothing",
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"put": {"memory": "own", "workspace": "a", "category": "DECISION", "summary": "delta", "rationale": "the memory that each of these leaves served", "writer": "assistant", "lineage": "own"}},
+    {"put": {"memory": "gone", "workspace": "a", "category": "DECISION", "summary": "delta", "rationale": "a memory the workspace no longer holds", "writer": "assistant", "lineage": "gone"}},
+    {"retire": {"memory": "gone"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read", "write"], "expect": {"bound": {}}}},
+    {"bind": {"gateway": "h", "workspace": "a", "principal": "p", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read", "write"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "g", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "name": "before", "expect": {"count": 1, "includes": ["own"], "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
+    {"write": {"gateway": "g", "source": "memory", "write_id": "a-first-lamp", "deadline_ms": 1000, "form": {"put": {"content": {"category": "DECISION", "summary": "delta", "rationale": "a memory that no answer holds"}}}, "handle_of": "h", "expect": "denied"}},
+    {"write": {"gateway": "g", "source": "memory", "write_id": "a-second-lamp", "deadline_ms": 1000, "form": {"correct": {"key": {"latest": "own"}, "content": {"category": "DECISION", "summary": "delta", "rationale": "a text that no answer holds"}}}, "handle_of": "h", "expect": "denied"}},
+    {"write": {"gateway": "g", "source": "memory", "write_id": "a-third-lamp", "deadline_ms": 1000, "form": {"retire": {"key": {"latest": "own"}}}, "handle_of": "h", "expect": "denied"}},
+    {"write": {"gateway": "g", "source": "memory", "write_id": "a-fourth-lamp", "deadline_ms": 1000, "form": {"correct": {"key": {"latest": "gone"}, "content": {"category": "DECISION", "summary": "delta", "rationale": ""}}}, "handle_of": "h", "expect": "denied"}},
+    {"write": {"gateway": "g", "source": "memory", "write_id": "a-first-lamp", "deadline_ms": 1000, "form": {"retire": {"key": "unwritten"}}, "handle_of": "h", "expect": "denied"}},
+    {"find": {"gateway": "g", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"equal_to": "before"}}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "own"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "own"}}}
+  ]
+}

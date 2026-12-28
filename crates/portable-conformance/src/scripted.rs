@@ -1,6 +1,7 @@
 //! The scripted provider: a provider of the contract that keeps a case's statements in memory and answers Bind,
 //! Find and Read by the contract's rules, with no daemon and no harness. It serves version 1, and where
-//! [`ScriptedProvider::both_versions`] makes it, version 2 with its `reach` and `end` as well.
+//! [`ScriptedProvider::both_versions`] makes it, version 2 with its `reach` and `end` as well, where it answers
+//! each `write` `denied`.
 //!
 //! It serves every case of the release, the `stale` cases among them: beside the workspace's memory it lists
 //! [`DERIVED_SOURCE`], a copy of that memory served from derived state, which a case puts behind its records,
@@ -15,7 +16,7 @@
 //! where the gateway answers `complete` for results it can vouch for at the bound. And it answers and matches a
 //! rationale as the case states it, where the gateway answers and matches what was said in one that has the form of
 //! the product's capture's own record; no case of the release states one. It holds no request to its deadline. It
-//! serves no write of the contract; `seed` is its test path, and nothing it holds outlives the process.
+//! serves no `write` of the contract; `seed` is its test path, and nothing it holds outlives the process.
 
 use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
@@ -27,8 +28,9 @@ use portable_contract::{
     FindBody, FindRequest, FindResult, Freshness, Gap, HOST_RECORDS_SOURCE, Label,
     MAX_LINEAGE_BYTES, MAX_REVISION, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, Malformed,
     Operation, Provenance, RankEntry, ReachAnswer, ReachBody, ReachOutcome, ReachRequest,
-    ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Scope, SourceReport, choose_version,
-    decode_request, expired, query_terms, rank,
+    ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Scope, SourceReport, WriteAnswer,
+    WriteBody, WriteOutcome, WriteRequest, choose_version, decode_request, expired, query_terms,
+    rank,
 };
 
 use crate::case::{CAUTIONED_SOURCE, END_WORD, MEMORY_SOURCE, REACH_WORD, of_contract};
@@ -208,7 +210,7 @@ impl ScriptedProvider {
             && self.lists(binding.version, listed, operation)
     }
 
-    /// The answer of a `reach` or an `end` that maps and ends nothing for its form or for the versions served: under the
+    /// The answer of a `reach`, an `end` or a `write` that does nothing for its form or for the versions served: under the
     /// id a malformed line yields, and for a well-formed one under its own where the provider serves version 1 alone.
     fn unserved(&self, line: &[u8], request_id: &str) -> Option<Option<String>> {
         let serves = self.versions.contains(&CONTRACT_VERSION_2);
@@ -651,6 +653,18 @@ impl Provider for ScriptedProvider {
         let request_id = Some(request.request_id.clone());
         let body = EndBody::Answered { outcome };
         Ok(EndAnswer { request_id, body })
+    }
+
+    fn write(&mut self, _: &str, sent: &Sent<WriteRequest>) -> Result<WriteAnswer, ProviderError> {
+        let own = &sent.request.request_id;
+        let (request_id, body) = match self.unserved(&sent.line(), own) {
+            Some(request_id) => {
+                let refusal = Refusal::MalformedRequest;
+                (request_id, WriteBody::Refused { refusal })
+            }
+            None => (Some(own.clone()), WriteBody::Answered(WriteOutcome::Denied)),
+        };
+        Ok(WriteAnswer { request_id, body })
     }
 
     fn find(

@@ -1,5 +1,5 @@
 //! The conformance case files through the gateway library, in process, over the fixture daemon: a provider of
-//! the conformance crate's interface whose Bind, `reach`, `end`, Find and Read are the library's own, which seeds through the
+//! the conformance crate's interface whose Bind, `reach`, `end`, `write`, Find and Read are the library's own, which seeds through the
 //! library's seeding function and opens a fresh daemon for each case. Its Bind lists what the library lists, so
 //! the `stale` cases, the cautions file and the two files that hide a memory alone go unserved. The lane of draws (`draws.rs`) and the
 //! race (`race.rs`) drive the same provider: they state a caution, end the daemon and start another on its state,
@@ -20,7 +20,7 @@ use portable_contract::{
     BindAnswer, BindBody, BindRequest, CONTRACT_VERSION, DEADLINE_MS, EndAnswer, EndBody,
     EndRequest, FindAnswer, FindBody, FindRequest, Malformed, MemoryContent, Operation,
     ReachAnswer, ReachBody, ReachRequest, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal,
-    Request, decode_request,
+    Request, WriteAnswer, WriteBody, WriteRequest, decode_request,
 };
 use portable_gateway::{
     Gateway, GatewayConfig, Received, SeedError, SeedMemory, SeedStatement, Written, seed,
@@ -595,6 +595,28 @@ impl Provider for Library {
         Ok(answer)
     }
 
+    fn write(
+        &mut self,
+        gateway: &str,
+        request: &Sent<WriteRequest>,
+    ) -> Result<WriteAnswer, ProviderError> {
+        let request = match decode_request(&request.line()) {
+            Ok(Request::Write(request)) => request,
+            Ok(_) => {
+                return Err(ProviderError(
+                    "a `write` line decoded as another operation".to_owned(),
+                ));
+            }
+            Err(Malformed { request_id }) => {
+                let refusal = Refusal::MalformedRequest;
+                let body = WriteBody::Refused { refusal };
+                return Ok(WriteAnswer { request_id, body });
+            }
+        };
+        let (_, store) = self.parts()?;
+        Ok(store.gateway(gateway).write(&request))
+    }
+
     fn find(
         &mut self,
         gateway: &str,
@@ -756,7 +778,7 @@ fn every_case_file_runs_through_the_library() {
 fn every_case_of_version_2_passes_through_the_library() {
     let dir = fixtures_version_2_dir();
     let report = run_dir(&mut Library::new(), &dir, "gateway-library").expect("the cases load");
-    assert_eq!(report.cases.len(), 14);
+    assert_eq!(report.cases.len(), 20);
     for case in &report.cases {
         assert_eq!(case.result, CaseResult::Pass, "{}", case.name);
     }

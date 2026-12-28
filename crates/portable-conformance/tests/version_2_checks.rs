@@ -1,11 +1,13 @@
-//! What the loader takes of a `reach` or an `end` step and of the calls behind one. The words each may be answered with
+//! What the loader takes of a `reach`, an `end` or a `write` step and of the calls behind one. The words each may be answered with
 //! are written out from the contract's text, and a case that loads with the word the scripted provider answers passes
 //! there.
 
 use portable_conformance::{
     Case, CaseResult, DERIVED_SOURCE, Needed, ScriptedProvider, Sent, Step, ThroughClient, run,
 };
-use portable_contract::{Client, EndRequest, Operation, ReachRequest, ReachSource};
+use portable_contract::{
+    Client, EndRequest, Operation, ReachRequest, ReachSource, RetireForm, WriteForm, WriteRequest,
+};
 use serde_json::{Map, Value, json};
 
 /// Every word a `reach` step can expect.
@@ -89,6 +91,12 @@ fn ahead(of: &str) -> Vec<Value> {
         "ends" => return on(&[2], "find read reach end"),
         "ends, mapped" => return [on(&[2], "find read reach end"), vec![map]].concat(),
         "ends, version 1" => return on(&[1], "find read reach end"),
+        "writes" => return on(&[2], "find read reach write"),
+        "writes, mapped" => return [on(&[2], "find read reach write"), vec![map]].concat(),
+        "writes, lost" => return [on(&[2], "find read reach write"), vec![lost]].concat(),
+        "writes, version 1" => return on(&[1], "find read write"),
+        "writes, shown" => return on(&[1, 2], "find write"),
+        "writes, undecided" => return on(&[2, 3], "find write"),
         "version 1" => return on(&[1], "find read reach"),
         "undecided" => return on(&[1, 2], "find read reach"),
         "undecided, shown" => {
@@ -660,6 +668,148 @@ fn the_calls_behind_an_end_expect_only_what_it_leaves_of_the_binding() {
             (Err(reason), Some(words)) if reason.contains(words) => {}
             (loaded, _) => panic!("row {number}, {refusal:?}: {loaded:?}"),
         }
+    }
+}
+
+/// Each row is the steps ahead of a `write`, its source, its form, and the words that some build may answer it with. The
+/// loader takes those and refuses every other: `denied` alone where the binding does not allow it, and never there where
+/// it does. A `put` names no pair, so none of the words of a pair answers it.
+#[test]
+fn a_write_expects_only_a_word_that_some_build_answers_it_with() {
+    let content = json!({"category": "DECISION", "summary": "delta", "rationale": ""});
+    let put = json!({"put": {"content": content}});
+    let correct = json!({"correct": {"key": {"latest": "in-a"}, "content": content}});
+    let retire = json!({"retire": {"key": "unwritten"}});
+    let of_pair = "written changed missing unavailable write_id_reused record_protected";
+    let words = "denied malformed_request already_bound daemon_busy written changed missing unavailable \
+                 write_id_reused record_protected";
+    let step = |source: &str, form: &Value, deadline: u32, word: &str| {
+        let expect = match word {
+            "written" | "changed" | "missing" | "denied" | "unavailable" => json!(word),
+            refusal => json!({ "refused": refusal }),
+        };
+        json!({"write": {"gateway": "g", "source": source, "write_id": "a-lamp", "deadline_ms": deadline,
+            "form": form, "expect": expect}})
+    };
+    let rows = [
+        (
+            "writes",
+            "memory",
+            &put,
+            1000,
+            "written unavailable write_id_reused",
+        ),
+        ("writes", "memory", &correct, 1000, of_pair),
+        ("writes", "memory", &retire, 1000, of_pair),
+        ("writes", "memory", &put, 0, "malformed_request"),
+        ("writes", "north", &put, 1000, "denied"),
+        ("writes, mapped", "north", &correct, 1000, "denied"),
+        ("writes", "host_records", &retire, 1000, "denied"),
+        ("bound", "memory", &put, 1000, "denied"),
+        ("writes, version 1", "memory", &put, 1000, "denied"),
+        ("nothing", "memory", &correct, 1000, "denied"),
+        ("writes, lost", "memory", &correct, 1000, "unavailable"),
+        ("writes, lost", "north", &put, 1000, "denied"),
+        // Every answer but `malformed_request` shows version 2 served, which decides a Bind that offers it beside version 1
+        // and none that offers it beside a later one.
+        (
+            "writes, shown",
+            "memory",
+            &put,
+            1000,
+            "written unavailable write_id_reused",
+        ),
+        ("writes, undecided", "memory", &put, 1000, ""),
+    ];
+    for (number, (of, source, form, deadline, answers)) in rows.into_iter().enumerate() {
+        for word in words.split(' ') {
+            let mut steps = ahead(of);
+            if ["writes, shown", "writes, undecided"].contains(&of) {
+                steps[0]["bind"]["sources"] = json!(["memory"]);
+            }
+            steps.push(step(source, form, deadline, word));
+            let case = case(steps);
+            let loads = case.check().is_ok();
+            assert_eq!(
+                loads,
+                answers.split(' ').any(|answer| answer == word),
+                "row {number}, {word}"
+            );
+            if loads && ["denied", "malformed_request"].contains(&word) {
+                assert!(
+                    passes(ScriptedProvider::both_versions(), case),
+                    "row {number}"
+                );
+            }
+        }
+    }
+    // A Bind is refused with no word of a `write`, and a `write` names a memory and a gateway that the case has.
+    let bound = |word| case(vec![bind("g", &[2], "find", json!({ "refused": word }))]);
+    assert!(
+        bound("write_id_reused").check().is_err() && bound("record_protected").check().is_err()
+    );
+    let nobody = json!({"retire": {"key": {"latest": "nobody"}}});
+    let mut other = step("memory", &put, 1000, "denied");
+    other["write"]["handle_of"] = json!("h");
+    for (named, words) in [
+        (step("memory", &nobody, 1000, "denied"), "\"nobody\""),
+        (other, "\"h\""),
+    ] {
+        let refused = case(vec![named])
+            .check()
+            .expect_err("it names what no step declares");
+        assert!(refused.contains(words), "{refused}");
+    }
+}
+
+/// A `write` step takes no member that the format does not define and holds one form. Its line carries each extra member
+/// and none that the contract defines.
+#[test]
+fn a_write_step_is_closed_and_its_line_holds_each_extra_member() {
+    let form = json!({"retire": {"key": "unwritten"}});
+    let step = json!({"write": {"gateway": "g", "source": "memory", "write_id": "a-lamp", "deadline_ms": 1000,
+        "form": form, "expect": "denied"}});
+    assert!(serde_json::from_value::<Step>(step.clone()).is_ok());
+    for (place, member) in [
+        ("/write", "extra"),
+        ("/write/form", "put"),
+        ("/write/form/retire", "revision"),
+    ] {
+        let mut open = step.clone();
+        open.pointer_mut(place).expect("the object")[member] = json!({});
+        assert!(serde_json::from_value::<Step>(open).is_err(), "{place}");
+    }
+    let line = |member: &str| {
+        let (key, revision) = ("k".into(), 1);
+        let request = WriteRequest {
+            request_id: "r".into(),
+            handle: "h".into(),
+            source: "memory".into(),
+            write_id: "w".into(),
+            deadline_ms: 1,
+            form: WriteForm::Retire(RetireForm { key, revision }),
+        };
+        let extra = Map::from_iter([(member.to_owned(), json!(1))]);
+        std::panic::catch_unwind(|| Sent { request, extra }.line())
+    };
+    let held: Value =
+        serde_json::from_slice(&line("free").expect("a free member")).expect("a line");
+    assert_eq!(
+        held,
+        json!({"write": {"request_id": "r", "handle": "h", "source": "memory", "write_id": "w", "deadline_ms": 1,
+            "retire": {"key": "k", "revision": 1}, "free": 1}})
+    );
+    for member in [
+        "request_id",
+        "handle",
+        "source",
+        "write_id",
+        "deadline_ms",
+        "put",
+        "correct",
+        "retire",
+    ] {
+        assert!(line(member).is_err(), "{member}");
     }
 }
 

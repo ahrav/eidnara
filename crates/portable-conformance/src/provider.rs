@@ -2,12 +2,12 @@
 //!
 //! A provider stands for one store and the gateways a case starts over it. The suite opens a fresh store for
 //! each case, seeds it with the case's statements, puts it into the states the case asks for, and sends Bind,
-//! version 2's `reach` and `end`, Find and Read through named gateways. A gateway starts at the first call that names
+//! version 2's `reach`, `end` and `write`, Find and Read through named gateways. A gateway starts at the first call that names
 //! it, holds at
 //! most one binding, and ends at `close`, and may end at a restart of the store; closing a gateway and binding it again
 //! is how a case restarts one.
 //!
-//! The interface has no write of the contract: `seed` is a test path of the provider, and no call carries a
+//! `seed` is a test path of the provider and no `write` of the contract, and no call carries a
 //! daemon key or any other authority beyond what the request itself holds.
 
 use std::fmt;
@@ -16,7 +16,7 @@ use std::time::Duration;
 use portable_contract::{
     BindAnswer, BindRequest, EndAnswer, EndRequest, FindAnswer, FindRequest, Label,
     MAX_DIRECTORY_BYTES, MemoryContent, ReachAnswer, ReachRequest, ReadAnswer, ReadRequest,
-    Request,
+    Request, WriteAnswer, WriteRequest,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -28,12 +28,12 @@ pub const MAX_ROOT_BYTES: usize = MAX_DIRECTORY_BYTES - 1 - MAX_DIRECTORY_NAME_B
 
 /// A provider of the contract, as the suite drives it.
 ///
-/// Bind, `reach`, `end`, Find and Read take and return the contract's types. A provider that speaks to a process writes
+/// Bind, `reach`, `end`, `write`, Find and Read take and return the contract's types. A provider that speaks to a process writes
 /// [`Sent::line`], decodes the answer line with the contract's open decoding, and fails the call where the decoded
 /// answer does not encode back to the line's JSON value, so that a member or word the suite cannot see in a
 /// decoded answer still fails the case.
 ///
-/// A provider over a process bounds every wait: a Find or a Read by its `deadline_ms` plus `CLIENT_GRACE_MS`, and each
+/// A provider over a process bounds every wait: a Find, a Read or a `write` by its `deadline_ms` plus `CLIENT_GRACE_MS`, and each
 /// other call that returns a `Result` by a bound of its own; at the bound it ends the gateway and returns
 /// `ProviderError`. Behind an answer its gateway may end behind, the next call on that gateway first waits a bound of
 /// the provider's own for the gateway's exit, so that call's whole bound is that wait and its own bound behind it.
@@ -108,6 +108,17 @@ pub trait Provider {
     ) -> Result<EndAnswer, ProviderError> {
         let provider = std::any::type_name::<Self>();
         Err(ProviderError(format!("{provider} carries no `end`")))
+    }
+
+    /// Sends a `write`, version 2's request, on the gateway. The default and the refusal of version 1 alone are those of
+    /// `reach`.
+    fn write(
+        &mut self,
+        _gateway: &str,
+        _request: &Sent<WriteRequest>,
+    ) -> Result<WriteAnswer, ProviderError> {
+        let provider = std::any::type_name::<Self>();
+        Err(ProviderError(format!("{provider} carries no `write`")))
     }
 
     /// Sends a Find on the gateway.
@@ -273,6 +284,16 @@ pub(crate) const BIND_FIELDS: [&str; 9] = [
 ];
 const REACH_FIELDS: [&str; 3] = ["request_id", "handle", "sources"];
 const END_FIELDS: [&str; 3] = ["request_id", "handle", "source"];
+const WRITE_FIELDS: [&str; 8] = [
+    "request_id",
+    "handle",
+    "source",
+    "write_id",
+    "deadline_ms",
+    "put",
+    "correct",
+    "retire",
+];
 pub(crate) const FIND_FIELDS: [&str; 7] = [
     "request_id",
     "handle",
@@ -335,6 +356,22 @@ impl Sent<EndRequest> {
             &Request::End(self.request.clone()),
             &self.extra,
             &END_FIELDS,
+        )
+    }
+}
+
+impl Sent<WriteRequest> {
+    /// The request line, with its newline, as a gateway reads it.
+    ///
+    /// # Panics
+    ///
+    /// When an extra member shares a name with a field of the request.
+    #[track_caller]
+    pub fn line(&self) -> Vec<u8> {
+        line(
+            &Request::Write(self.request.clone()),
+            &self.extra,
+            &WRITE_FIELDS,
         )
     }
 }

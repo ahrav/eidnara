@@ -3167,7 +3167,7 @@ fn every_reach_case_passes_on_a_real_build() {
 /// Version 2's cases, `fixtures-version-2` of the conformance crate.
 #[test]
 fn every_case_of_version_2_passes_on_a_real_build() {
-    passes_on_a_real_build(&fixtures_version_2_dir(), 14);
+    passes_on_a_real_build(&fixtures_version_2_dir(), 20);
 }
 
 /// The build's own matcher, which counts the terms of a query of forty and more in one pass over a text: it finds a

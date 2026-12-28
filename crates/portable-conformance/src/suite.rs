@@ -2,7 +2,7 @@
 //!
 //! Each call uses a fresh request id. The answer's id must match the id the contract decoder reads from the sent
 //! line: the sent id, or none for a line refused unread. The suite sends each call once and waits for its
-//! answer. The provider bounds that wait: Find and Read by the request's deadline plus the client's grace, and
+//! answer. The provider bounds that wait: Find, Read and `write` by the request's deadline plus the client's grace, and
 //! each other call by a provider-set timeout. Behind an answer its gateway may end behind, a provider over a process
 //! first waits a bound of its own for that gateway's exit, ahead of the next call's wait.
 
@@ -15,7 +15,7 @@ use portable_contract::{
     HANDLE_BYTES, KEY_BYTES, MAX_LINEAGE_BYTES, MAX_LIST_ENTRIES, MAX_REVISION,
     MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, Malformed, MemoryContent, NAME_BYTES, Operation,
     ReachBody, ReachOutcome, ReachRequest, ReachSource, ReadBody, ReadOutcome, ReadRequest,
-    Refusal, Scope, choose_version, decode_request,
+    Refusal, Scope, WriteBody, WriteOutcome, choose_version, decode_request,
 };
 use serde::Serialize;
 use serde_json::Map;
@@ -23,7 +23,7 @@ use serde_json::Map;
 use crate::case::{
     BindCall, BindExpect, Case, CaseError, EndCall, EndExpect, FindCall, FindExpect, Grant, KeyRef,
     MEMORY_SOURCE, Needed, ReachCall, ReachExpect, ReadCall, ReadWord, Step, WorkspaceStatement,
-    load_cases, of_contract, one_report, source_name,
+    WriteCall, WriteExpect, load_cases, of_contract, one_report, source_name,
 };
 use crate::provider::{
     Caution, MAX_ROOT_BYTES, Memory, PROGRAM_FAILED, Provider, ProviderError, Sent, Statement,
@@ -51,8 +51,9 @@ pub struct Report {
     /// The revision of the host the run served, as the caller passed it in.
     pub host_revision: String,
     pub cases: Vec<CaseReport>,
-    /// Every case that was not served, with the first capability it lacks: the one it names, then Find on
-    /// `CAUTIONED_SOURCE` where it states a caution or hides a memory, else the first that its Finds and then its
+    /// Every case that was not served, with the first capability it lacks: the one it names, then, by its first step that
+    /// needs either, Find on `CAUTIONED_SOURCE` where it states a caution or hides a memory and `write` on `memory` where
+    /// a binding allows its `write`, else the first that its Finds and then its
     /// Reads need. The case may lack others, and `listed_but_not_served` weighs each.
     pub not_served: Vec<NotServed>,
     /// The cases that were not served although a Bind answer of the run, of the version that the case's own Bind answer
@@ -209,7 +210,7 @@ struct CaseState {
     /// The versions the build serves, once an `unsupported_version` refusal of the case has listed them.
     served: Option<Vec<u32>>,
     /// Whether the build serves a version, for each that a binding of the case has shown served or not, and version 2
-    /// where the answer to a `reach` or an `end` has.
+    /// where the answer to a `reach`, an `end` or a `write` has.
     versions: BTreeMap<u32, bool>,
     finds: HashMap<String, FindBody>,
     reads: HashMap<String, ReadBody>,
@@ -518,6 +519,7 @@ impl Run<'_> {
             Step::Bind(bind) => return self.bind(state, bind),
             Step::Reach(reach) => self.reach(state, reach)?,
             Step::End(end) => self.end(state, end)?,
+            Step::Write(write) => self.write(state, write)?,
             Step::Find(find) => self.find(state, find)?,
             Step::Read(read) => self.read(state, read)?,
             // A call on the gateway sends the closed handle after this, so a close that ends nothing is seen.
@@ -795,6 +797,49 @@ impl Run<'_> {
     }
 }
 
+impl Run<'_> {
+    /// Holds a `write` to its case, and to `denied` exactly where its binding does not allow it. A build that answers one
+    /// `denied` serves version 2, which defines it.
+    fn write(&mut self, state: &mut CaseState, write: &WriteCall) -> Result<(), String> {
+        let handle = state.handle(write.handle_of.as_ref().unwrap_or(&write.gateway));
+        let request = write.request(self.request_id(), handle, |key| state.pair(key));
+        let extra = Map::new();
+        let sent = Sent { request, extra };
+        let answer = self.provider.write(&write.gateway, &sent).map_err(failed)?;
+        let (id, malformed) = judged(&sent.line());
+        echoed(id.as_deref(), answer.request_id.as_deref())?;
+        encodes(&answer.body)?;
+        let answered = match &answer.body {
+            WriteBody::Refused { refusal } => WriteExpect::Refused(*refusal),
+            WriteBody::Answered(outcome) => match outcome {
+                WriteOutcome::Written { .. } => WriteExpect::Written,
+                WriteOutcome::Changed { .. } => WriteExpect::Changed,
+                WriteOutcome::Missing => WriteExpect::Missing,
+                WriteOutcome::Denied => WriteExpect::Denied,
+                _ => WriteExpect::Unavailable,
+            },
+        };
+        if answered != write.expect {
+            return Err(format!(
+                "expected the `write` to answer {:?}, it answers {answered:?}",
+                write.expect
+            ));
+        }
+        if malformed {
+            return Ok(());
+        }
+        let (gateway, handle_of) = (&write.gateway, write.handle_of.as_ref());
+        if state.allows(gateway, handle_of, &write.source, Operation::Write)
+            == (answered == WriteExpect::Denied)
+        {
+            return Err(
+                "a `write` answers denied exactly where its binding does not allow it".into(),
+            );
+        }
+        state.shows_version(CONTRACT_VERSION_2, true)
+    }
+}
+
 /// Each source and operation a Bind answer's capabilities list.
 fn listed(capabilities: &[Capability]) -> HashSet<Needed> {
     capabilities
@@ -913,6 +958,28 @@ impl CaseState {
         };
         let stated = |name: &str| &self.workspaces[name].statement;
         grant.source(&memory.home, stated) == Some(grant.records_source(source))
+    }
+
+    /// The key and the revision that a call sends for the key reference.
+    fn pair(&self, key: &KeyRef) -> (String, u64) {
+        match key {
+            KeyRef::First(memory) => {
+                let memory = &self.memories[memory];
+                (memory.key.clone(), memory.first)
+            }
+            KeyRef::Latest(memory) => {
+                let memory = &self.memories[memory];
+                (memory.key.clone(), memory.latest)
+            }
+            KeyRef::Ahead(memory) => {
+                let memory = &self.memories[memory];
+                (
+                    memory.key.clone(),
+                    ahead_revision(memory.latest, &memory.issued),
+                )
+            }
+            KeyRef::Unwritten => (self.unwritten_key(), 0),
+        }
     }
 
     fn unwritten_key(&self) -> String {
@@ -1259,24 +1326,7 @@ fn found(
 
 impl Run<'_> {
     fn read(&mut self, state: &mut CaseState, read: &ReadCall) -> Result<(), String> {
-        let (key, revision) = match &read.key {
-            KeyRef::First(memory) => {
-                let memory = &state.memories[memory];
-                (memory.key.clone(), memory.first)
-            }
-            KeyRef::Latest(memory) => {
-                let memory = &state.memories[memory];
-                (memory.key.clone(), memory.latest)
-            }
-            KeyRef::Ahead(memory) => {
-                let memory = &state.memories[memory];
-                (
-                    memory.key.clone(),
-                    ahead_revision(memory.latest, &memory.issued),
-                )
-            }
-            KeyRef::Unwritten => (state.unwritten_key(), 0),
-        };
+        let (key, revision) = state.pair(&read.key);
         let request = ReadRequest {
             request_id: self.request_id(),
             handle: state.handle(read.handle_of.as_ref().unwrap_or(&read.gateway)),

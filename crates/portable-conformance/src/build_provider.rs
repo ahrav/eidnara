@@ -14,8 +14,8 @@ use portable_contract::{
     Answer, BindAnswer, BindBody, BindRequest, CLIENT_GRACE_MS, Coverage, DEADLINE_MS, EndAnswer,
     EndBody, EndOutcome, EndRequest, FindAnswer, FindBody, FindRequest, HOST_RECORDS_SOURCE,
     MAX_LINE_BYTES, Operation, ReachAnswer, ReachBody, ReachOutcome, ReachRequest, ReachSource,
-    ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Request, SourceReport, decode_answer,
-    query_terms,
+    ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Request, SourceReport, WriteAnswer,
+    WriteBody, WriteOutcome, WriteRequest, decode_answer, query_terms,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -900,6 +900,26 @@ impl Provider for BuildProvider {
             grant.end(request.source.as_ref());
         }
         Ok(answer)
+    }
+
+    fn write(
+        &mut self,
+        gateway: &str,
+        request: &Sent<WriteRequest>,
+    ) -> Result<WriteAnswer, ProviderError> {
+        let wait = with_grace(request.request.deadline_ms);
+        if let Some(answer) = self.call::<WriteAnswer>(gateway, false, &request.line(), wait)? {
+            return Ok(answer);
+        }
+        // The gateway ended with its daemon: a `write` that its binding does not allow is denied as it was.
+        let grant = self.store.gateways[gateway].grant(&request.request.handle);
+        let allowed =
+            grant.is_some_and(|grant| grant.allows(&request.request.source, Operation::Write));
+        let outcome = allowed.then_some(WriteOutcome::Unavailable);
+        Ok(WriteAnswer {
+            request_id: Some(request.request.request_id.clone()),
+            body: WriteBody::Answered(outcome.unwrap_or(WriteOutcome::Denied)),
+        })
     }
 
     fn find(
