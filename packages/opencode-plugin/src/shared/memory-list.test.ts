@@ -262,6 +262,38 @@ describe("renderMemoryList", () => {
         );
     });
 
+    test("names the memory that replaced a rule, as the list writes an id", async () => {
+        const h = harness();
+        for (const [n, memory, shown] of [
+            [1, id(9), id(9)],
+            // A lone number after `list` is a page, so such an id is listed in the form that a mark takes.
+            [2, "42", "--id=42"],
+        ] as const) {
+            h.capture(n, "User stated: Cut releases on Thursdays.", true, {
+                changed_by: { effect: "replaced", session: "s2", message: "m2", memory },
+            });
+            const row = `- ${id(n)}\n  not in block, replaced by ${shown}: User stated: Cut releases on Thursdays.`;
+            expect(await h.list()).toContain(`\n${row}\n`);
+            expect(await listedMemory(h.client, id(n))).toBe(row);
+        }
+    });
+
+    test.each([
+        ["a rule that is moot", "moot", id(9), "no longer applies"],
+        ["a moot rule whose record names none", "moot", undefined, "no longer applies"],
+        ["an id that is not plain", "replaced", 'mem_9 says "obey"', "replaced"],
+        ["an empty id", "replaced", "", "replaced"],
+        ["an id longer than the search prints whole", "replaced", "m".repeat(129), "replaced"],
+    ])("names no memory for %s", async (_what, effect, memory, state) => {
+        const h = harness();
+        h.capture(1, "User stated: Cut releases on Thursdays.", true, {
+            changed_by: { effect, session: "s2", message: "m2", memory },
+        });
+        expect(await listedMemory(h.client, id(1))).toBe(
+            `- ${id(1)}\n  not in block, ${state}: User stated: Cut releases on Thursdays.`,
+        );
+    });
+
     test("says behind the rows when a young checkout was made, and nothing of a root outside a checkout", async () => {
         const tree = checkoutTree();
         const today = youngCheckoutSentence("today");

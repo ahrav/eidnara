@@ -7,7 +7,9 @@
 import { shownFilePath, shownPlainText } from "../config/schema/eidnara";
 import { EIDNARA_MEMORY_SOURCE_ID } from "../tools/eidnara-memory/execute";
 import {
+    contestMemoryId,
     type KernelMemorySearchResult,
+    type MemoryChange,
     memoryResultFromRow,
     resolveContests,
 } from "../tools/eidnara-search/kernel-memory-search";
@@ -156,6 +158,14 @@ function holdsWords(row: ReadRow, words: readonly string[]): boolean {
     return words.every((word) => text.includes(word));
 }
 
+/** The stored record names the replacing memory, and a caller can have written that record, so an id that is not plain is left out. */
+function changedState({ effect, memory }: MemoryChange): string {
+    if (effect === "moot") return "no longer applies";
+    return memory !== undefined && contestMemoryId(memory) === memory
+        ? `replaced by ${markableId(memory)}`
+        : "replaced";
+}
+
 function listedRow(
     row: ReadRow,
     result: KernelMemorySearchResult,
@@ -168,9 +178,7 @@ function listedRow(
     if (result.source !== "anti_memory") {
         if (result.work?.state === "live") state.push("open work");
         if (result.work?.state === "ended") state.push("ended");
-        if (result.changedBy) {
-            state.push(result.changedBy.effect === "replaced" ? "replaced" : "no longer applies");
-        }
+        if (result.changedBy) state.push(changedState(result.changedBy));
         // Without an excerpt the contesting memory could not be read, so it may be gone.
         if (result.contestedBy) {
             state.push(result.contestedBy.excerpt === undefined ? "may be contested" : "contested");

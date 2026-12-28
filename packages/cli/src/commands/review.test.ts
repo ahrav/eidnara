@@ -266,6 +266,18 @@ describe("review list", () => {
         expect(cwd.recorded.stdout.join("\n")).toContain("End of walk.");
     });
 
+    test("an empty page says where a rule that a session review replaced is shown", async () => {
+        const { deps, recorded } = harness();
+        expect(await runReviewCommand(["list"], deps)).toBe(0);
+        expect(recorded.stdout).toEqual([
+            [
+                "Project: /work/project/real",
+                "No completed outcomes on this page. A rule that a session review replaced is not listed here: `/eidnara-memory-mark list` shows it with what replaced it.",
+                "End of walk. Outcomes completing behind the cursor appear on a fresh walk.",
+            ].join("\n"),
+        ]);
+    });
+
     test("the next-page command carries the bound root and a non-default limit so it reruns from any directory", async () => {
         const five = fullPage(5);
         const quoted = harness({ respond: () => five.page });
