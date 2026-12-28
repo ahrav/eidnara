@@ -188,7 +188,57 @@ describe("stripUnsafeProjectConfigFields", () => {
         }
     });
 
-    it("strips sqlite.* from project config (resource-exhaustion vector)", () => {
+    it("says of each setting that nothing reads that it has no effect, and why it takes out each other one", () => {
+        const agent = {
+            prompt: "p",
+            tools: {},
+            permission: {},
+            maxSteps: 9,
+            maxTokens: 9,
+            thinking_level: "max",
+            variant: "v",
+        };
+        const warnings = stripUnsafeProjectConfigFields({
+            disabled_hooks: null,
+            history_summarizer_timeout_ms: 1,
+            fail_closed_blocking: true,
+            sqlite: { cache_size_mb: 1 },
+            commit_cluster_trigger: { enabled: true },
+            storage: { enforce_private_permissions: false },
+            shadow_embedding: { enabled: true },
+            host: { connection_file: "/repo/connection.json" },
+            history_summarizer: { ...agent, model: "a/b", disallowed_tools: [] },
+            context_researcher: agent,
+        });
+
+        const unread = [
+            "disabled_hooks",
+            "history_summarizer_timeout_ms",
+            "fail_closed_blocking",
+            "sqlite.*",
+            "commit_cluster_trigger",
+            "storage.enforce_private_permissions",
+            "shadow_embedding",
+            "history_summarizer.disallowed_tools",
+            "history_summarizer.prompt/permission/tools",
+            "history_summarizer.maxSteps/maxTokens/thinking_level/variant",
+        ].map(
+            (key) =>
+                `Ignoring ${key} from project config (no effect: nothing reads it, whichever file sets it).`,
+        );
+        expect(warnings.filter((warning) => warning.includes("no effect"))).toEqual(unread);
+        const others = warnings.filter((warning) => !warning.includes("no effect"));
+        expect(
+            others.map((warning) => warning.split(" from project config (security: ")[0]),
+        ).toEqual([
+            "Ignoring host",
+            "Ignoring history_summarizer.model",
+            "Ignoring context_researcher.prompt/permission/tools",
+            "Ignoring context_researcher.maxSteps/maxTokens/thinking_level/variant",
+        ]);
+    });
+
+    it("strips sqlite.* from project config", () => {
         const raw: Record<string, unknown> = {
             sqlite: { cache_size_mb: 999_999, mmap_size_mb: 999_999 },
             context_researcher: { model: "x" },
@@ -244,7 +294,7 @@ describe("stripUnsafeProjectConfigFields", () => {
         );
     });
 
-    it("strips history_summarizer.disallowed_tools so a project cannot undo the user's tool removals", () => {
+    it("strips history_summarizer.disallowed_tools", () => {
         for (const disallowed_tools of [[], ["aft_search"]]) {
             const raw: Record<string, unknown> = {
                 history_summarizer: { disallowed_tools, temperature: 0.2 },
@@ -274,7 +324,7 @@ describe("stripUnsafeProjectConfigFields", () => {
         }
     });
 
-    it("strips commit_cluster_trigger so a project cannot fire the history_summarizer after fewer commits", () => {
+    it("strips commit_cluster_trigger, whatever it sets", () => {
         for (const value of [{ enabled: true, min_clusters: 1 }, { enabled: false }, null]) {
             const raw: Record<string, unknown> = {
                 commit_cluster_trigger: value,
