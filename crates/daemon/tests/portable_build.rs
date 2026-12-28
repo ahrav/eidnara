@@ -1097,9 +1097,9 @@ fn a_gateway_that_ended_answers_a_later_call_as_its_binding_and_the_form_of_the_
 }
 
 /// The provider answers a `reach` in the place of an ended gateway in the order the contract gives a live one: a line
-/// the decoder refuses is `malformed_request`, whatever the binding; a `reach` the binding does not take is `denied`;
-/// any other finds no daemon, and maps nothing, so a second one is answered alike. Each row but the last breaks one
-/// condition of a `reach` alone, so a stand-in that leaves that condition out fails there.
+/// the decoder refuses is `malformed_request`, whatever the binding and the handle; a `reach` the binding does not take
+/// is `denied`; any other finds no daemon, and maps nothing, so a second one is answered alike. Each row but the last
+/// breaks one condition of a `reach` alone, so a stand-in that leaves that condition out fails there.
 #[test]
 fn an_ended_gateways_stand_in_answers_a_reach_in_the_gateways_order() {
     let denied = ReachBody::Answered {
@@ -1107,22 +1107,28 @@ fn an_ended_gateways_stand_in_answers_a_reach_in_the_gateways_order() {
     };
     let refused = |refusal| ReachBody::Refused { refusal };
     let unreachable = refused(Refusal::DaemonUnreachable);
-    let all = ["find", "reach"];
+    let words = |words: &[&str]| {
+        words
+            .iter()
+            .map(|&word| word.to_owned())
+            .collect::<Vec<_>>()
+    };
+    let (both, all) = (["north", "south"], ["find", "reach"]);
     let rows = [
-        ("mapped", "reach1", "north", &all[..], true, &denied),
-        ("version 1", "gone1", "north", &all, false, &denied),
-        ("no `reach`", "reach1", "north", &all[..1], false, &denied),
-        ("no alias", "reach1", "south", &all, false, &denied),
-        ("unmapped", "reach1", "north", &all, false, &unreachable),
+        ("mapped", "reach1", &both[..], &all[..], true, &denied),
+        ("version 1", "gone1", &both, &all, false, &denied),
+        ("no `reach`", "reach1", &both, &all[..1], false, &denied),
+        ("one alias", "reach1", &both[..1], &all, false, &denied),
+        ("unmapped", "reach1", &both, &all, false, &unreachable),
     ];
-    for (row, gateway, alias, operations, maps, expected) in rows {
+    for (row, gateway, aliases, operations, maps, expected) in rows {
         let recorded = Recorded::new();
         let mut provider = recorded.provider(&[("GATEWAY", gateway)]);
         provider.open(None).expect("the launcher starts");
         let bind = BindRequest {
             versions: vec![1, 2],
-            sources: vec!["memory".to_owned(), alias.to_owned()],
-            operations: operations.iter().map(|&word| word.to_owned()).collect(),
+            sources: words(&[&["memory"], aliases].concat()),
+            operations: words(operations),
             ..bind_ws()
         };
         let bound = provider.bind("g", &sent(bind)).expect("the Bind").body;
@@ -1131,12 +1137,14 @@ fn an_ended_gateways_stand_in_answers_a_reach_in_the_gateways_order() {
             sent(ReachRequest {
                 request_id: "m".to_owned(),
                 handle: handle.to_owned(),
-                sources: vec![ReachSource {
-                    source: "north".to_owned(),
-                    workspace: "ws-b".to_owned(),
-                    directory: None,
-                    existing_project: false,
-                }],
+                sources: (both.iter())
+                    .map(|alias| ReachSource {
+                        source: (*alias).to_owned(),
+                        workspace: format!("ws-{alias}"),
+                        directory: None,
+                        existing_project: false,
+                    })
+                    .collect(),
             })
         };
         if maps {
@@ -1157,7 +1165,7 @@ fn an_ended_gateways_stand_in_answers_a_reach_in_the_gateways_order() {
         });
         provider.find("g", &find).expect("the gateway answers");
 
-        let mut malformed = reach("h-1");
+        let mut malformed = reach("h-2");
         malformed.extra.insert("end".to_owned(), Value::from(true));
         for (line, sent, expected) in [
             ("malformed", malformed, &refused(Refusal::MalformedRequest)),
