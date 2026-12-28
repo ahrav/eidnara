@@ -4,6 +4,7 @@ import { MemoryInputError } from "@eidnara/opencode/shared/kernel-client/anti-me
 import { CANDIDATES_PAGE_MAX } from "@eidnara/opencode/shared/kernel-client/wire";
 import {
     actionList,
+    EIDNARA_MEMORY_EVIDENCE_DESCRIPTION,
     EIDNARA_MEMORY_TOOL_NAME,
     EIDNARA_MEMORY_UNWRAP_RULES,
     eidnaraMemoryDescription,
@@ -75,6 +76,7 @@ const SHARED_PARAMS = {
         }),
     ),
     reason: Type.Optional(Type.String({ description: "Lifecycle-change reason" })),
+    evidence: Type.Optional(Type.String({ description: EIDNARA_MEMORY_EVIDENCE_DESCRIPTION })),
 };
 
 /** The fields only `dispute` reads; exposed exactly when the allowlist admits it. */

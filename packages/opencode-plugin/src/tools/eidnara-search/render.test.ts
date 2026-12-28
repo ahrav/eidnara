@@ -203,3 +203,24 @@ describe("packSearchResults", () => {
         expect(packed.reason).toBe("empty-results");
     });
 });
+
+describe("a finding in a search result", () => {
+    // The evidence is the rationale, which stands bare under every other memory: unnamed, it reads as more of the finding.
+    it("names the line under a finding as its evidence, and leaves another memory as it was", () => {
+        const finding: MemorySearchResult = {
+            ...memoryResult(
+                3,
+                "rateFor looks a rate up by its exact key.\nvendor/ratelib/index.js:5",
+            ),
+            category: "FINDING",
+        };
+        const text = formatSearchResults("rate", [
+            finding,
+            memoryResult(4, "always use bd for tracking\nsaid twice"),
+        ]);
+        expect(text).toContain(
+            "rateFor looks a rate up by its exact key.\nEvidence: vendor/ratelib/index.js:5",
+        );
+        expect(text).toContain("always use bd for tracking\nsaid twice");
+    });
+});

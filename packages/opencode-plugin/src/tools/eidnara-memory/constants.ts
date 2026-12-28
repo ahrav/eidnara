@@ -15,8 +15,15 @@ export const V2_MEMORY_CATEGORIES = [
     "NAMING",
 ] as const;
 
-/** Every category a write may carry: the positive taxonomy plus the anti-memory category. */
-export const WRITABLE_MEMORY_CATEGORIES = [...V2_MEMORY_CATEGORIES, ANTI_MEMORY_CATEGORY] as const;
+/** What an investigation established. A write under it carries its evidence, as an anti-memory carries its reason. */
+export const FINDING_CATEGORY = "FINDING" as const;
+
+/** Every category a write may carry: the positive taxonomy, the finding category and the anti-memory category. */
+export const WRITABLE_MEMORY_CATEGORIES = [
+    ...V2_MEMORY_CATEGORIES,
+    FINDING_CATEGORY,
+    ANTI_MEMORY_CATEGORY,
+] as const;
 
 /** One gloss per positive category; the `Record` key type fails to compile when the taxonomy changes without it. */
 const V2_MEMORY_CATEGORY_GLOSS: Record<(typeof V2_MEMORY_CATEGORIES)[number], string> = {
@@ -32,6 +39,9 @@ const POSITIVE_CATEGORY_LINE = V2_MEMORY_CATEGORIES.map(
 ).join(", ");
 
 export const EIDNARA_MEMORY_TOOL_NAME = "eidnara_memory";
+/** One text for the member in both harnesses. */
+export const EIDNARA_MEMORY_EVIDENCE_DESCRIPTION =
+    "What showed it, for create/revise/merge: the command or the file, and the line of its output. It is kept beside the memory and given with it to whoever reads the memory later. Required with category FINDING.";
 export const EIDNARA_MEMORY_DESCRIPTION = `Durable project memories shared across sessions, served by the memory daemon.
 
 Memories are addressed by object id (mem_<32hex>). revise and merge supersede their targets with one new object and return its id; no token is passed. A result starting with "Error:" names the memory state and what to do next.
@@ -44,6 +54,7 @@ Actions:
 - merge: objectIds into one survivor + content/category or antiMemory.
 
 Positive categories (exact names): ${POSITIVE_CATEGORY_LINE}.
+${FINDING_CATEGORY} (what an investigation established) requires content and evidence: the command or the file, and the line of its output, that showed it. A later session is given both and need not take the step again.
 ${ANTI_MEMORY_CATEGORY} requires antiMemory, not content. Do not invent category names.
 
 Memories created here are available through explicit search as labeled model inference. Automatic context injection follows the kernel's admission policy. Agent calls to approve/enforce are rejected.`;
@@ -123,6 +134,7 @@ export const EIDNARA_MEMORY_UNWRAP_RULES: ImitatedArgsSchema = {
     objectId: "string",
     objectIds: { type: "array", items: "string", maxItems: 20 },
     reason: "string",
+    evidence: "string",
     event: { type: "enum", values: EIDNARA_MEMORY_DISPUTE_EVENTS },
     evidenceId: "string",
     path: "string",

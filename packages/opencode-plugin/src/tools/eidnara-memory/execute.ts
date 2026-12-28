@@ -204,6 +204,14 @@ function derivedId(prefix: string, identity: EidnaraMemoryWriteIdentity, index: 
     return deriveObjectId(prefix, identity.sessionId, identity.toolCallId, prefix, `${index}`);
 }
 
+/** The evidence of a create, a revise or a merge stands where its lifecycle reason would: in the decision's rationale, which every read serves. An archive keeps no rationale, and its reason is its own. */
+function withEvidence(args: EidnaraMemoryArgs, action: EidnaraMemoryAction): EidnaraMemoryArgs {
+    const writes = action === "create" || action === "revise" || action === "merge";
+    return writes && args.evidence != null && args.reason == null
+        ? { ...args, reason: args.evidence }
+        : args;
+}
+
 function contentOf(args: EidnaraMemoryArgs): string {
     if (args.antiMemory) return renderAntiMemoryContent(args.antiMemory);
     const content = args.content?.trim() ?? "";
@@ -595,7 +603,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
     const { client, action, identity, actor, sourceKind, signal } = input;
     // Every action reads at least one optional string field with `.trim()`, and the wrappers pass raw arguments through when schema parsing fails, so the type check runs once here rather than per action; archive has no shape assertion of its own to carry it.
     assertEidnaraMemoryFieldTypes(input.args);
-    const args = withAntiMemoryExpiry(input.args);
+    const args = withAntiMemoryExpiry(withEvidence(input.args, action));
     // A generated expiry drifts across UTC day boundaries, so a redelivered call renders a different expiry line under the same operation key; the replay probes compare such requests under the stored expiry instead.
     const generatedExpiry =
         args.antiMemory !== undefined && input.args.antiMemory?.expiresAt == null;

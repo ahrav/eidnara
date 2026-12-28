@@ -7,6 +7,7 @@
 
 import { shownFilePath } from "../../config/schema/eidnara";
 import { estimateTokens } from "../../shared/token-estimator";
+import { FINDING_CATEGORY } from "../eidnara-memory/constants";
 import {
     binarySearchLargestFit,
     boundDynamicField,
@@ -70,7 +71,12 @@ function formatResult(result: KernelMemorySearchResult, index: number): string {
         result.changedBy === undefined
             ? ""
             : `\nChanged (${result.changedBy.effect})${result.changedBy.memory === undefined ? "" : ` by ${contestMemoryId(result.changedBy.memory)}`}`;
-    return `[${index}] [memory] score=${result.score.toFixed(2)} id=${result.objectId} category=${boundDynamicField(result.category)}${source} match=${result.matchType}${routeFieldsOf(result)}${policy}${labeled}${work}\n${boundDynamicField(result.content)}${contest}${ended}${changed}`;
+    // A finding's second line is what showed it; the word says so, where another memory's rationale stands bare.
+    const body =
+        result.category === FINDING_CATEGORY
+            ? boundDynamicField(result.content).replace("\n", "\nEvidence: ")
+            : boundDynamicField(result.content);
+    return `[${index}] [memory] score=${result.score.toFixed(2)} id=${result.objectId} category=${boundDynamicField(result.category)}${source} match=${result.matchType}${routeFieldsOf(result)}${policy}${labeled}${work}\n${body}${contest}${ended}${changed}`;
 }
 
 const SECTION_SEPARATOR = "\n\n";

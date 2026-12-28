@@ -280,6 +280,7 @@ Actions:
 - merge: objectIds into one survivor + content/category or antiMemory.
 
 Positive categories (exact names): PROJECT_RULES (project conventions), ARCHITECTURE (design decisions), CONSTRAINTS (requirements and limits), CONFIG_VALUES (settings and operational values), NAMING (names and terminology).
+FINDING (what an investigation established) requires content and evidence: the command or the file, and the line of its output, that showed it. A later session is given both and need not take the step again.
 REJECTED_APPROACH requires antiMemory, not content. Do not invent category names.
 
 Memories created here are available through explicit search as labeled model inference. Automatic context injection follows the kernel's admission policy. Agent calls to approve/enforce are rejected.
@@ -302,6 +303,7 @@ Memories created here are available through explicit search as labeled model inf
       "CONSTRAINTS",
       "CONFIG_VALUES",
       "NAMING",
+      "FINDING",
       "REJECTED_APPROACH"
     ]
   },
@@ -421,6 +423,10 @@ Memories created here are available through explicit search as labeled model inf
   },
   "reason": {
     "description": "Lifecycle-change reason",
+    "type": "string"
+  },
+  "evidence": {
+    "description": "What showed it, for create/revise/merge: the command or the file, and the line of its output. It is kept beside the memory and given with it to whoever reads the memory later. Required with category FINDING.",
     "type": "string"
   },
   "action": {

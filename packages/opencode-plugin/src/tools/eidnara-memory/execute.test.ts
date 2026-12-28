@@ -611,3 +611,46 @@ describe("executeEidnaraMemory get on a truncated read", () => {
         }
     });
 });
+
+describe("a finding and its evidence", () => {
+    // A write that dropped the member would leave the rationale empty, as a create with no reason does.
+    test("a finding is written with its evidence as the decision's rationale", async () => {
+        const { kernel, client } = harness();
+        const text = await run(
+            client,
+            "create",
+            {
+                content: "rateFor looks a rate up by its exact key.",
+                category: "FINDING",
+                evidence: "vendor/ratelib/index.js:5",
+            },
+            "call-finding",
+        );
+        expect((JSON.parse(text) as CommitReply).outcome).toBe("applied");
+        const decision = kernel.liveRows()[0]?.decision;
+        expect(decision?.decision_kind).toBe("FINDING");
+        expect(decision?.payload).toEqual({
+            summary: "rateFor looks a rate up by its exact key.",
+            rationale: "vendor/ratelib/index.js:5",
+        });
+    });
+
+    // An archive's reason is its lifecycle cause, and evidence beside it is no rationale of the retired memory.
+    test("an archive takes no evidence for its reason", async () => {
+        const { kernel, client } = harness();
+        kernel.seedDecision({
+            object_id: "mem_a",
+            decision_kind: "ARCHITECTURE",
+            summary: "A.",
+            rationale: "",
+        });
+        const text = await run(
+            client,
+            "archive",
+            { objectId: "mem_a", evidence: "not a reason" },
+            "call-archive-evidence",
+        );
+        expect((JSON.parse(text) as CommitReply).outcome).toBe("applied");
+        expect(kernel.liveRows()).toHaveLength(0);
+    });
+});

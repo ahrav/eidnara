@@ -5,7 +5,7 @@
  */
 
 import { ANTI_MEMORY_CATEGORY, MemoryInputError } from "../../shared/kernel-client/anti-memory";
-import { WRITABLE_MEMORY_CATEGORIES } from "./constants";
+import { FINDING_CATEGORY, WRITABLE_MEMORY_CATEGORIES } from "./constants";
 import type { EidnaraMemoryAction } from "./types";
 
 export interface EidnaraMemoryWriteShape {
@@ -13,6 +13,8 @@ export interface EidnaraMemoryWriteShape {
     content?: string;
     category?: string;
     antiMemory?: unknown;
+    reason?: string;
+    evidence?: string;
 }
 
 export function requireTaxonomyCategory(category: string | undefined): string | undefined {
@@ -31,6 +33,7 @@ export function assertEidnaraMemoryFieldTypes(args: EidnaraMemoryWriteShape): vo
         "content",
         "category",
         "reason",
+        "evidence",
         "objectId",
         "event",
         "evidenceId",
@@ -64,5 +67,11 @@ export function assertEidnaraMemoryWriteShape(args: EidnaraMemoryWriteShape): vo
     }
     if (args.action === "create" && (!category || !args.content?.trim())) {
         throw new MemoryInputError("create requires non-empty content and category");
+    }
+    // A revise that names no category keeps its predecessor's, and with it the evidence that one was written with.
+    if (category === FINDING_CATEGORY && !args.evidence?.trim() && !args.reason?.trim()) {
+        throw new MemoryInputError(
+            `${args.action} under ${FINDING_CATEGORY} requires evidence: the command or the file, and the line of its output, that showed it`,
+        );
     }
 }

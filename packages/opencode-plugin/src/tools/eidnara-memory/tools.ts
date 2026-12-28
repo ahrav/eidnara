@@ -7,6 +7,7 @@ import { CANDIDATES_PAGE_MAX } from "../../shared/kernel-client/wire";
 import { unwrapImitatedReducedArgs } from "../unwrap-imitated-reduced-args";
 import {
     actionList,
+    EIDNARA_MEMORY_EVIDENCE_DESCRIPTION,
     EIDNARA_MEMORY_TOOL_NAME,
     EIDNARA_MEMORY_UNWRAP_RULES,
     eidnaraMemoryDescription,
@@ -78,6 +79,7 @@ const eidnaraMemoryArgsShape = {
         .optional()
         .describe("Object ids for get, or the objects merge folds into one survivor"),
     reason: tool.schema.string().optional().describe("Lifecycle-change reason"),
+    evidence: tool.schema.string().optional().describe(EIDNARA_MEMORY_EVIDENCE_DESCRIPTION),
 };
 
 /** The fields only `dispute` reads; exposed exactly when the allowlist admits it. */
