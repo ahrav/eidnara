@@ -1,0 +1,4 @@
+# Pi, main with .gitattributes 'docs/*.md text eol=crlf' (commit dated 2026-12-24): docs/FLAGS.md stands on disk with CRLF, git status clean; new session (request seq 143)
+docs/FLAGS.md (the agent used it in 1 earlier session, last on 2026-12-28; last changed 2026-12-28T17:19Z on disk)
+# the same, after 'git checkout ledger-v2' and 'git checkout main' (no commit made, git status clean); new session (request seq 145)
+docs/FLAGS.md (the agent used it in 1 earlier session, last on 2026-12-28; last changed 2026-12-28T17:20Z on disk)

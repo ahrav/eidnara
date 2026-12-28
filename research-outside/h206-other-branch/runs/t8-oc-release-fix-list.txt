@@ -1,0 +1,11 @@
+2s
+    Eidnara Memory: Unavailable                          
+    Memory is disabled by configuration (memory.enabled =
+    false in the project's file /data/tsw/tmp/h206.cRSP/p
+    tidewater-oc/.eidnara/eidnara.jsonc). The plugin read
+    this when it was loaded. After a change of the settin
+     memory is back in a new session in Pi, and in       
+    OpenCode once the server is started anew. (disabled) 
+Be                                                       
+▀▀                                                       
+    ↑/↓ scroll · enter or esc close                      

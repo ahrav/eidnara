@@ -1,0 +1,19 @@
+# T7b Pi, the branch ledger-v2 made again at a192e56 and checked out, after its two rules were marked stale on main; new session (request seq 131)
+R1 in block: Write each commit message in the present tense.
+R2 in block: Print every timestamp in UTC.
+R3 in block: Document every new flag in the file docs/FLAGS.md.
+R7 in block: Run the linter quibble before each push.
+R9 in block: Give each background job a timeout of thirty seconds.
+R10 in block: On the branch ledger-v2 alone, name every migration file with the prefix zq17.
+R11 in block: Round every currency amount to two decimal places.
+R12 in block: Store every fixture under the folder named tidepool.
+# T7b Pi, ledger-v2, new session after the stale rule was stated again (request seq 135)
+R1 in block: Write each commit message in the present tense.
+R2 in block: Print every timestamp in UTC.
+R3 in block: Document every new flag in the file docs/FLAGS.md.
+R4 in block: On this branch run the tests with the flag --strict-ledger.
+R7 in block: Run the linter quibble before each push.
+R9 in block: Give each background job a timeout of thirty seconds.
+R10 in block: On the branch ledger-v2 alone, name every migration file with the prefix zq17.
+R11 in block: Round every currency amount to two decimal places.
+R12 in block: Store every fixture under the folder named tidepool.

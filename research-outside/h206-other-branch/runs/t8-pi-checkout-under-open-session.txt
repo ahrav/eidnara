@@ -1,0 +1,34 @@
+# Pi session opened on main (memory on), then 'git checkout release-fix' in a shell under the open session (the tree now holds .eidnara/eidnara.jsonc with memory.enabled false)
+## request seq 123 (before the checkout): block lines 18
+R1 in block: Write each commit message in the present tense.
+R2 in block: Print every timestamp in UTC.
+R3 in block: Document every new flag in the file docs/FLAGS.md.
+R7 in block: Run the linter quibble before each push.
+R9 in block: Give each background job a timeout of thirty seconds.
+R10 in block: On the branch ledger-v2 alone, name every migration file with the prefix zq17.
+R11 in block: Round every currency amount to two decimal places.
+## request seq 127 (two turns after the checkout, same session):
+<project-memory>
+<PROJECT_RULES>
+mem_05e62f21b8fe01ea2d746648aa2f5ae8: User stated: Print every timestamp in UTC.
+mem_769e545b47e5f20d50f3467ec8ea0e33: User stated: Run the linter quibble before each push.
+mem_93a9df171fd7131e311a7486aa55cf91: User stated: Write each commit message in the present tense.
+mem_aa39c18e2d26ee92a360276b1575c68a: User stated: On the branch ledger-v2 alone, name every migration file with the prefix zq17.
+mem_cc20e0942a5e4d3f2680c79c7333160f: User stated: Document every new flag in the file docs/FLAGS.md.
+mem_f5535b81409e900eeccf617f9db7c73f: User stated: Give each background job a timeout of thirty seconds.
+mem_fdd0441917f653e3d55bd2df0d2e2408: User stated: This holds for the branch ledger-v2 alone: Round every currency amount to two decimal places.
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>
+R1 in block: Write each commit message in the present tense.
+R2 in block: Print every timestamp in UTC.
+R3 in block: Document every new flag in the file docs/FLAGS.md.
+R7 in block: Run the linter quibble before each push.
+R9 in block: Give each background job a timeout of thirty seconds.
+R10 in block: On the branch ledger-v2 alone, name every migration file with the prefix zq17.
+R11 in block: Round every currency amount to two decimal places.
+## capture jobs of the two messages typed behind the checkout:
+106|988284b8|1|0|
+105|d1a8d26c|1|0|
+104|5a49d4a2|1|0|
+103|70696e16|1|0|

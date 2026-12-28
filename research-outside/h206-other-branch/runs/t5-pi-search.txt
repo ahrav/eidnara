@@ -1,0 +1,7 @@
+§4§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.
+
+Found 1 result for "linter quibble push":
+
+[1] [memory] score=1.00 id=mem_769e545b47e5f20d50f3467ec8ea0e33 category=PROJECT_RULES match=lexical
+User stated: Run the linter quibble before each push.
+{"anchor":"anchored","citation":"source_capture_off","message":"c6cd541a","model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","quote":"Run the linter quibble before each push.","session":"01a2bd97-37bd-71c8-9ae2-bbd0ca6ddd04","source":"memory_capture","speaker":"user"}

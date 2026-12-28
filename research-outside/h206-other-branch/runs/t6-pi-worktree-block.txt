@@ -1,0 +1,2 @@
+# T6 Pi, second worktree of main (git worktree add ../tidewater-pi-wt main), new session (request seq 83)
+block lines: 0

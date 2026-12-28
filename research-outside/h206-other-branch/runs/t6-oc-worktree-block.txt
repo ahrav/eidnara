@@ -1,0 +1,2 @@
+# T6 OpenCode, second worktree of main, new session (request seq 92)
+block lines: 0

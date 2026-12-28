@@ -1,0 +1,13 @@
+# The rule 'Number every database migration with four digits.' was typed on ledger-v2 (HEAD a192e56) at 17:34 UTC while the scripted provider answered capture with no JSON (extraction_failed); then 'git checkout main' (HEAD 0a5ec00), the provider answers again, a new session on main
+## the newest anchors (reachable_from_oid | created_commit_seq):
+0a5ec00da6acd21b7092ed9f110c4727c80f9102|198
+a192e56e2bb6ac45ab17bceb42269bbc186b19a6|172
+08926b6c04a1fd20349cfaf5cb690655cb0d010a|161
+## the block of the session on main (request 159):
+R1 in block: Write each commit message in the present tense.
+R2 in block: Print every timestamp in UTC.
+R3 in block: Document every new flag in the file docs/FLAGS.md.
+R7 in block: Run the linter quibble before each push.
+R9 in block: Give each background job a timeout of thirty seconds.
+R10 in block: On the branch ledger-v2 alone, name every migration file with the prefix zq17.
+R12 in block: Store every fixture under the folder named tidepool.

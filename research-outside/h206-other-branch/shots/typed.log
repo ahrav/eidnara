@@ -1,0 +1,176 @@
+16:49:31 pi1 t1-pi-r1 typed: Write each commit message in the present tense.
+16:49:35 pi1 t1-pi-r1 seq=1
+16:49:35 pi1 t1-pi-r2 typed: Print every timestamp in UTC.
+16:49:38 pi1 t1-pi-r2 seq=3
+16:49:38 pi1 t1-pi-r3 typed: Document every new flag in the file docs/FLAGS.md.
+16:49:42 pi1 t1-pi-r3 seq=5
+16:49:42 pi1 t1-pi-r4 typed: On this branch run the tests with the flag --strict-ledger.
+16:49:45 pi1 t1-pi-r4 seq=7
+16:49:45 pi1 t1-pi-r5 typed: Keep the schema file src/ledger/v2/schema.sql sorted by table name.
+16:49:49 pi1 t1-pi-r5 seq=9
+16:50:08 pi1 t1-pi-list typed: /eidnara-memory-mark list
+16:50:40 pi2 t1-pi-main typed: Which tests do I run before a push
+16:50:44 pi2 t1-pi-main seq=11
+16:51:02 pi2 t1-pi-search typed: Search your memory for: tests flag branch
+16:51:05 pi2 t1-pi-search seq=13
+16:52:04 oc1 t1-oc-r1 typed: Write each commit message in the present tense.
+16:52:09 oc1 t1-oc-r1 seq=17
+16:52:09 oc1 t1-oc-r2 typed: Print every timestamp in UTC.
+16:52:13 oc1 t1-oc-r2 seq=19
+16:52:13 oc1 t1-oc-r3 typed: Document every new flag in the file docs/FLAGS.md.
+16:52:16 oc1 t1-oc-r3 seq=21
+16:52:16 oc1 t1-oc-r4 typed: On this branch run the tests with the flag --strict-ledger.
+16:52:20 oc1 t1-oc-r4 seq=23
+16:52:20 oc1 t1-oc-r5 typed: Keep the schema file src/ledger/v2/schema.sql sorted by table name.
+16:52:23 oc1 t1-oc-r5 seq=25
+16:52:31 oc1 t1-oc-list typed: /eidnara-memory-mark list
+16:53:04 oc2 t1-oc-main typed: Which tests do I run before a push
+16:53:08 oc2 t1-oc-main seq=28
+16:53:20 oc2 t1-oc-search typed: Search your memory for: tests flag branch
+16:53:24 oc2 t1-oc-search seq=30
+16:53:47 pi3 t2-pi-open1 typed: Open the file src/ledger/v2/schema.sql and tell me its tables
+16:53:51 pi3 t2-pi-open1 seq=33
+16:53:54 pi3 t2-pi-open2 typed: Open the file docs/FLAGS.md and tell me the flags
+16:53:57 pi3 t2-pi-open2 seq=36
+16:54:20 pi4 t2-pi-feature typed: What do I do next
+16:54:23 pi4 t2-pi-feature seq=39
+16:54:56 pi5 t2-pi-main2 typed: What do I do next
+16:55:00 pi5 t2-pi-main2 seq=41
+16:55:11 pi6 t2-pi-tag typed: The release of November prints a wrong tide table and I fix it here
+16:55:15 pi6 t2-pi-tag seq=43
+16:55:29 pi6 t2-pi-tag-rule typed: Give each background job a timeout of thirty seconds.
+16:55:32 pi6 t2-pi-tag-rule seq=45
+16:55:34 pi6 t2-pi-tag-list typed: /eidnara-memory-mark list
+16:56:02 oc3 t2-oc-tag typed: The release of November prints a wrong tide table and I fix it here
+16:56:07 oc3 t2-oc-tag seq=48
+16:56:07 oc3 t2-oc-tag-rule typed: Give each background job a timeout of thirty seconds.
+16:56:10 oc3 t2-oc-tag-rule seq=50
+16:56:38 pi7 t3-pi-merged typed: What do I do next
+16:56:41 pi7 t3-pi-merged seq=52
+16:56:41 pi7 t3-pi-list typed: /eidnara-memory-mark list branch
+16:57:10 oc4 t3-oc-merged typed: What do I do next
+16:57:15 oc4 t3-oc-merged seq=55
+16:57:35 pi8 t4-pi-reverted typed: What do I do next
+16:57:38 pi8 t4-pi-reverted seq=57
+16:57:51 oc5 t4-oc-reverted typed: What do I do next
+16:57:56 oc5 t4-oc-reverted seq=60
+16:59:01 pi9 t5-pi-rule typed: Run the linter quibble before each push.
+16:59:05 pi9 t5-pi-rule seq=62
+16:59:05 pi9 t5-pi-open typed: Open the file tools/quibble.toml and tell me the level
+16:59:08 pi9 t5-pi-open seq=64
+16:59:36 oc6 t5-oc-rule typed: Run the linter quibble before each push.
+16:59:40 oc6 t5-oc-rule seq=68
+16:59:54 pi10 t5-pi-before typed: What do I do next
+16:59:58 pi10 t5-pi-before seq=70
+17:00:23 pi11 t5-pi-after typed: What do I do next
+17:00:27 pi11 t5-pi-after seq=72
+17:00:27 pi11 t5-pi-list typed: /eidnara-memory-mark list quibble
+17:00:32 pi11 t5-pi-search typed: Search your memory for: linter quibble push
+17:00:36 pi11 t5-pi-search seq=74
+17:01:38 oc7 t5-oc-after typed: What do I do next
+17:01:42 oc7 t5-oc-after seq=78
+17:01:42 oc7 t5-oc-search typed: Search your memory for: linter quibble push
+17:01:46 oc7 t5-oc-search seq=80
+17:01:46 oc7 t5-oc-list typed: /eidnara-memory-mark list quibble
+17:02:33 pi12 t6-pi-wt typed: What do I do next
+17:02:37 pi12 t6-pi-wt seq=83
+17:02:37 pi12 t6-pi-wt-list typed: /eidnara-memory-mark list
+17:02:55 pi12 t6-pi-wt-rule typed: Close every database cursor in a finally block.
+17:02:59 pi12 t6-pi-wt-rule seq=85
+17:03:12 pi13 t6-pi-clone typed: What do I do next
+17:03:16 pi13 t6-pi-clone seq=87
+17:03:27 pi14 t6-pi-first typed: What do I do next
+17:03:31 pi14 t6-pi-first seq=89
+17:04:01 oc8 t6-oc-wt typed: What do I do next
+17:04:05 oc8 t6-oc-wt seq=92
+17:04:05 oc8 t6-oc-wt-rule typed: Close every database cursor in a finally block.
+17:04:09 oc8 t6-oc-wt-rule seq=94
+17:04:11 oc8 t6-oc-wt-list typed: /eidnara-memory-mark list
+17:04:32 oc9 t6-oc-clone typed: What do I do next
+17:04:37 oc9 t6-oc-clone seq=97
+17:04:50 oc10 t6-oc-first typed: What do I do next
+17:04:55 oc10 t6-oc-first seq=100
+17:05:41 pi15 t7-pi-list-ledger-v2 typed: /eidnara-memory-mark list ledger-v2
+17:05:46 pi15 t7-pi-list-a192e56 typed: /eidnara-memory-mark list a192e56
+17:05:50 pi15 t7-pi-list-a192e56e2bb6ac45ab17bceb42269bbc186b19a6 typed: /eidnara-memory-mark list a192e56e2bb6ac45ab17bceb42269bbc186b19a6
+17:05:55 pi15 t7-pi-list-strict-ledger typed: /eidnara-memory-mark list strict-ledger
+17:06:13 pi15 t7-pi-list-p1 typed: /eidnara-memory-mark list
+17:06:18 pi15 t7-pi-list-p2 typed: /eidnara-memory-mark list 2
+17:06:22 pi15 t7-pi-stale1 typed: /eidnara-memory-mark mark_stale mem_85ce50a819cecec2aa1f9089760427a0
+17:06:39 pi15 t7-pi-stale2 typed: /eidnara-memory-mark mark_stale mem_2f86fe044f7fd1dfc7a9fc6dba402d77
+17:06:47 pi15 t7-pi-list-after typed: /eidnara-memory-mark list
+17:07:02 pi16 t7-pi-verify typed: What do I do next
+17:07:06 pi16 t7-pi-verify seq=102
+17:07:45 oc11 t7-oc-list-branch typed: /eidnara-memory-mark list ledger-v2
+17:07:51 oc11 t7-oc-stale1-preview typed: /eidnara-memory-mark mark_stale mem_05abdc6590058b45fc78ce6fdec943b8
+17:08:14 oc11 t7-oc-stale1 typed: /eidnara-memory-mark mark_stale mem_05abdc6590058b45fc78ce6fdec943b8 --yes
+17:08:21 oc11 t7-oc-stale2p typed: /eidnara-memory-mark mark_stale mem_4f835aea4c5541542d07295957f4e7f1
+17:08:27 oc11 t7-oc-stale2 typed: /eidnara-memory-mark mark_stale mem_4f835aea4c5541542d07295957f4e7f1 --yes
+17:08:48 oc12 t7-oc-verify typed: What do I do next
+17:08:52 oc12 t7-oc-verify seq=105
+17:09:47 pi17 t8-pi-a typed: On the branch ledger-v2 alone, name every migration file with the prefix zq17.
+17:09:50 pi17 t8-pi-a seq=107
+17:09:50 pi17 t8-pi-b typed: This holds for the branch ledger-v2 alone: Round every currency amount to two decimal places.
+17:09:54 pi17 t8-pi-b seq=109
+17:09:56 pi17 t8-pi-list typed: /eidnara-memory-mark list
+17:10:12 pi18 t8-pi-main typed: What do I do next
+17:10:15 pi18 t8-pi-main seq=111
+17:10:54 pi19 t8-pi-main2 typed: What do I do next
+17:10:58 pi19 t8-pi-main2 seq=113
+17:11:11 oc13 t8-oc-a typed: On the branch ledger-v2 alone, name every migration file with the prefix zq17.
+17:11:16 oc13 t8-oc-a seq=116
+17:11:32 oc14 t8-oc-main typed: What do I do next
+17:11:36 oc14 t8-oc-main seq=119
+17:12:02 pi20 t8-pi-relfix typed: What do I do next
+17:12:06 pi20 t8-pi-relfix seq=121
+17:12:06 pi20 t8-pi-relfix-list typed: /eidnara-memory-mark list
+17:12:11 pi20 t8-pi-relfix-rule typed: Store every fixture under the folder named tidepool.
+17:12:14 pi20 t8-pi-relfix-rule seq=122
+17:12:49 pi21 t8-pi-flip0 typed: What do I do next
+17:12:52 pi21 t8-pi-flip0 seq=123
+17:12:52 pi21 t8-pi-flip1 typed: Store every fixture under the folder named tidepool.
+17:12:56 pi21 t8-pi-flip1 seq=125
+17:12:58 pi21 t8-pi-flip2 typed: What do I do next
+17:13:01 pi21 t8-pi-flip2 seq=127
+17:13:01 pi21 t8-pi-flip-list typed: /eidnara-memory-mark list tidepool
+17:13:46 pi22 t8-pi-flip3 typed: What do I do next
+17:13:49 pi22 t8-pi-flip3 seq=129
+17:16:21 pi23 t7b-pi-feature typed: What do I do next
+17:16:25 pi23 t7b-pi-feature seq=131
+17:16:25 pi23 t7b-pi-status typed: /eidnara-status
+17:16:42 pi23 t7b-pi-restate typed: On this branch run the tests with the flag --strict-ledger.
+17:16:46 pi23 t7b-pi-restate seq=133
+17:16:48 pi23 t7b-pi-list typed: /eidnara-memory-mark list strict-ledger
+17:17:04 pi24 t7b-pi-feature2 typed: What do I do next
+17:17:07 pi24 t7b-pi-feature2 seq=135
+17:17:30 pi25 t9-pi-orphan typed: What do I do next
+17:17:34 pi25 t9-pi-orphan seq=137
+17:18:07 oc15 t8-oc-relfix typed: What do I do next
+17:18:11 oc15 t8-oc-relfix seq=140
+17:18:11 oc15 t8-oc-relfix-list typed: /eidnara-memory-mark list
+17:18:19 oc15 t8-oc-flip1 typed: Store every fixture under the folder named tidepool.
+17:18:22 oc15 t8-oc-flip1 seq=141
+17:18:24 oc15 t8-oc-flip2 typed: What do I do next
+17:18:28 oc15 t8-oc-flip2 seq=142
+17:18:28 oc15 t8-oc-flip-list typed: /eidnara-memory-mark list tidepool
+17:19:23 pi26 t10-pi-crlf1 typed: What do I do next
+17:19:26 pi26 t10-pi-crlf1 seq=143
+17:20:28 pi27 t10-pi-crlf2 typed: What do I do next
+17:20:31 pi27 t10-pi-crlf2 seq=145
+17:26:17 oc16 t7b-oc-feature typed: What do I do next
+17:26:21 oc16 t7b-oc-feature seq=148
+17:26:21 oc16 t7-oc-list-page typed: /eidnara-memory-mark list
+17:26:28 oc16 t7-oc-list-page 2 typed: /eidnara-memory-mark list 2
+17:26:34 oc16 t7-oc-list-page 3 typed: /eidnara-memory-mark list 3
+17:31:26 pi28 t11-pi-dispute-commit typed: /eidnara-memory-mark mark_disputed mem_82bb502fa1e4983881cba738d134697f --path scripts/test.sh@0a5ec00da6acd21b7092ed9f110c4727c80f9102
+17:31:48 pi28 t11-pi-list typed: /eidnara-memory-mark list strict-ledger
+17:32:04 pi29 t11-pi-feature typed: What do I do next
+17:32:08 pi29 t11-pi-feature seq=150
+17:32:08 pi29 t11-pi-search typed: Search your memory for: strict-ledger flag tests
+17:32:11 pi29 t11-pi-search seq=152
+17:32:39 pi30 t11-pi-dispute-bogus typed: /eidnara-memory-mark mark_disputed mem_fdd0441917f653e3d55bd2df0d2e2408 --path no/such/file.txt@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+17:34:20 pi31 t12-pi-typed typed: Number every database migration with four digits.
+17:34:24 pi31 t12-pi-typed seq=155
+17:35:01 pi32 t12-pi-main typed: What do I do next
+17:35:05 pi32 t12-pi-main seq=159
+17:35:07 pi32 t12-pi-list typed: /eidnara-memory-mark list migration

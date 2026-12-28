@@ -1,0 +1,9 @@
+  ## Eidnara Memory: Unavailable
+  Memory is disabled by configuration (memory.enabled = false in the project's file /data/tsw/tmp/h206.cRSP/p/tidewater-pi/.eidnara/eidnara.jsonc).
+  The plugin read this when it was loaded. After a change of the setting, memory is back in a new session in Pi, and in OpenCode once the server is
+  started anew. (disabled)
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/data/tsw/tmp/h206.cRSP/p/tidewater-pi (release-fix)
+↑3.0k ↓10 $0.003 1.5%/200k (auto)                                                                 us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on Memory is off (memory.enabled = false in the project's file /data/tsw/tmp/h206.cRSP/p/tidewater-pi/.eidnara/eidnara.jsonc), a...

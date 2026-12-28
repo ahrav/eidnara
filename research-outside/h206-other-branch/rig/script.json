@@ -1,0 +1,19 @@
+{
+  "rules": [
+    { "quote": "Write each commit message in the present tense." },
+    { "quote": "Print every timestamp in UTC." },
+    { "quote": "Document every new flag in the file docs/FLAGS.md." },
+    { "quote": "On this branch run the tests with the flag --strict-ledger." },
+    { "quote": "Keep the schema file src/ledger/v2/schema.sql sorted by table name." },
+    { "quote": "Tag every release with its build number." },
+    { "quote": "Run the linter quibble before each push." },
+    { "quote": "Close every database cursor in a finally block." },
+    { "quote": "Give each background job a timeout of thirty seconds." },
+    { "quote": "On the branch ledger-v2 alone, name every migration file with the prefix zq17." },
+    { "quote": "Round every currency amount to two decimal places." },
+    { "quote": "Store every fixture under the folder named tidepool." },
+    { "quote": "Number every database migration with four digits." }
+  ],
+  "captureFails": false,
+  "reviews": []
+}

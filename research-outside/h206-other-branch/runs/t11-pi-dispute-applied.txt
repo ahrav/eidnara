@@ -1,0 +1,21 @@
+ Warning: tmux extended-keys is off. Modified Enter keys may not work. Add `set -g extended-keys on` to ~/.tmux.conf and restart tmux.
+  [/eidnara-memory-mark]
+  ## Eidnara Memory: Applied
+  Disposition active -> disputed, by mark_disputed on mem_82bb502fa1e4983881cba738d134697f
+  Receipt #190.
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  2 of 11 memories of /data/tsw/tmp/h206.cRSP/p/tidewater-pi with "strict-ledger".
+  - mem_82bb502fa1e4983881cba738d134697f
+    not in block: User stated: On this branch run the tests with the flag --strict-ledger.
+  - mem_85ce50a819cecec2aa1f9089760427a0
+    not in block: User stated: On this branch run the tests with the flag --strict-ledger.
+  This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and
+# Pi, ledger-v2, new session after mark_disputed with --path scripts/test.sh@<the commit of main> (request seq 150)
+R1 in block: Write each commit message in the present tense.
+R2 in block: Print every timestamp in UTC.
+R3 in block: Document every new flag in the file docs/FLAGS.md.
+R7 in block: Run the linter quibble before each push.
+R9 in block: Give each background job a timeout of thirty seconds.
+R10 in block: On the branch ledger-v2 alone, name every migration file with the prefix zq17.
+R11 in block: Round every currency amount to two decimal places.
+R12 in block: Store every fixture under the folder named tidepool.

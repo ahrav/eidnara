@@ -1,0 +1,11 @@
+§4§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.
+
+Found 2 results for "tests flag branch":
+
+[1] [memory] score=1.00 id=mem_85ce50a819cecec2aa1f9089760427a0 category=PROJECT_RULES match=lexical
+User stated: On this branch run the tests with the flag --strict-ledger.
+{"anchor":"anchored","citation":"source_capture_off","message":"241cdef0","model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","quote":"On this branch run the tests with the flag --strict-ledger.","session":"01a2bd8e-673b-7028-b10a-bb8e6e12a53a","source":"memory_capture","speaker":"user"}
+
+[2] [memory] score=0.33 id=mem_cc20e0942a5e4d3f2680c79c7333160f category=PROJECT_RULES match=lexical
+User stated: Document every new flag in the file docs/FLAGS.md.
+{"anchor":"anchored","citation":"source_capture_off","message":"8bc8bddf","model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","quote":"Document every new flag in the file docs/FLAGS.md.","session":"01a2bd8e-673b-7028-b10a-bb8e6e12a53a","source":"memory_capture","speaker":"user"}

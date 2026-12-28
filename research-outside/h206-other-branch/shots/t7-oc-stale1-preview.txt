@@ -1,0 +1,40 @@
+
+                                                                                                              New session - 2026-12-28T17:07:45.
+                                                                                                              922Z
+
+                                                                                                              Context
+                                                                                                              0 tokens
+                                                                                                              0% used
+                                                                                                              $0.00 spent
+
+                                                                                                                ▼ Eidnara                   v0.1.0
+
+                                                                                                               HistorySummarizer              idle
+                                                                                                               HistorySegments                   0
+                                               Eidnara Memory: Confirmation Needed
+                                                                                                               Memory
+                                               Nothing was written. To apply it, run:                          Memories                          7
+                                               /eidnara-memory-mark mark_stale                                 Count of  …h206.cRSP/p/tidewater-oc
+                                               mem_05abdc6590058b45fc78ce6fdec943b8 --yes
+                                               Or, from a shell in this project's directory:                   Stats
+                                               opencode run --command eidnara-memory-mark --                   Total tokens                      0
+                                               mark_stale mem_05abdc6590058b45fc78ce6fdec943b8 --yes
+
+                                               The memory, as the list shows it:                              LSP
+                                               - mem_05abdc6590058b45fc78ce6fdec943b8                         LSPs are disabled
+                                                 block: User stated: On this branch run the tests
+                                               with the flag --strict-ledger.
+
+                                               mark_stale on mem_05abdc6590058b45fc78ce6fdec943b8
+                                               changes what is served (active -> stale):
+                                               - auto_inject: visible -> hidden
+                                               - auto_search: visible -> hidden
+                                               - explicit_search: visible -> labeled
+
+  ┃
+  ┃
+  ┃                                                                                                           /data/tsw/tmp/h206.cRSP/p/tidewater-
+  ┃  Build · Claude Sonnet 4.6 (US) Amazon Be                                                                 oc:quibble-lint
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                            ▀
+   /data/tsw/tmp/h206.cRSP/p/tidewater-oc      ↑/↓ scroll · enter or esc close                           s    • OpenCode 1.19.6
+

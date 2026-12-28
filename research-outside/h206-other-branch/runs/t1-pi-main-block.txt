@@ -1,0 +1,16 @@
+# T1 Pi: request seq 11, first request of a new Pi session on main after five rules typed on ledger-v2 (16:49:31-16:49:49 UTC)
+<project-memory>
+<PROJECT_RULES>
+mem_05e62f21b8fe01ea2d746648aa2f5ae8: User stated: Print every timestamp in UTC.
+mem_2f86fe044f7fd1dfc7a9fc6dba402d77: User stated: Keep the schema file src/ledger/v2/schema.sql sorted by table name.
+mem_85ce50a819cecec2aa1f9089760427a0: User stated: On this branch run the tests with the flag --strict-ledger.
+mem_93a9df171fd7131e311a7486aa55cf91: User stated: Write each commit message in the present tense.
+mem_cc20e0942a5e4d3f2680c79c7333160f: User stated: Document every new flag in the file docs/FLAGS.md.
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>
+R1 in block: Write each commit message in the present tense.
+R2 in block: Print every timestamp in UTC.
+R3 in block: Document every new flag in the file docs/FLAGS.md.
+R4 in block: On this branch run the tests with the flag --strict-ledger.
+R5 in block: Keep the schema file src/ledger/v2/schema.sql sorted by table name.

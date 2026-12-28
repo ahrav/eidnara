@@ -1,0 +1,8 @@
+  ## Eidnara Memory: Applied
+  Disposition active -> stale, by mark_stale on mem_85ce50a819cecec2aa1f9089760427a0
+  Receipt #127.
+  [/eidnara-memory-mark]
+  ## Eidnara Memory: Applied
+  Disposition active -> stale, by mark_stale on mem_2f86fe044f7fd1dfc7a9fc6dba402d77
+  Receipt #128.
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────

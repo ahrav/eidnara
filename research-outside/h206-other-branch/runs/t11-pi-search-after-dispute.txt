@@ -1,0 +1,27 @@
+§4§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.
+
+Found 6 results for "strict-ledger flag tests":
+
+[1] [memory] score=1.00 id=mem_82bb502fa1e4983881cba738d134697f category=PROJECT_RULES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+User stated: On this branch run the tests with the flag --strict-ledger.
+{"anchor":"anchored","citation":"source_capture_off","message":"dba798b3","model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","quote":"On this branch run the tests with the flag --strict-ledger.","session":"01a2bda7-173c-749f-b670-6dbdf3cd57a3","source":"memory_capture","speaker":"user"}
+
+[2] [memory] score=0.25 id=mem_fdd0441917f653e3d55bd2df0d2e2408 category=PROJECT_RULES match=lexical
+User stated: This holds for the branch ledger-v2 alone: Round every currency amount to two decimal places.
+{"anchor":"anchored","citation":"source_capture_off","message":"b4bb12b1","model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","quote":"This holds for the branch ledger-v2 alone: Round every currency amount to two decimal places.","session":"01a2bda1-1162-7316-8286-2937256ab618","source":"memory_capture","speaker":"user"}
+
+[3] [memory] score=0.25 id=mem_aa39c18e2d26ee92a360276b1575c68a category=PROJECT_RULES match=lexical
+User stated: On the branch ledger-v2 alone, name every migration file with the prefix zq17.
+{"anchor":"anchored","citation":"source_capture_off","message":"d5058983","model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","quote":"On the branch ledger-v2 alone, name every migration file with the prefix zq17.","session":"01a2bda1-1162-7316-8286-2937256ab618","source":"memory_capture","speaker":"user"}
+
+[4] [memory] score=0.25 id=mem_cc20e0942a5e4d3f2680c79c7333160f category=PROJECT_RULES match=lexical
+User stated: Document every new flag in the file docs/FLAGS.md.
+{"anchor":"anchored","citation":"source_capture_off","message":"8bc8bddf","model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","quote":"Document every new flag in the file docs/FLAGS.md.","session":"01a2bd8e-673b-7028-b10a-bb8e6e12a53a","source":"memory_capture","speaker":"user"}
+
+[5] [memory] score=1.00 id=mem_85ce50a819cecec2aa1f9089760427a0 category=PROJECT_RULES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+User stated: On this branch run the tests with the flag --strict-ledger.
+{"anchor":"anchored","citation":"source_capture_off","message":"241cdef0","model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","quote":"On this branch run the tests with the flag --strict-ledger.","session":"01a2bd8e-673b-7028-b10a-bb8e6e12a53a","source":"memory_capture","speaker":"user"}
+
+[6] [memory] score=0.25 id=mem_2f86fe044f7fd1dfc7a9fc6dba402d77 category=PROJECT_RULES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+User stated: Keep the schema file src/ledger/v2/schema.sql sorted by table name.
+{"anchor":"anchored","citation":"source_capture_off","message":"6713be57","model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","quote":"Keep the schema file src/ledger/v2/schema.sql sorted by table name.","session":"01a2bd8e-673b-7028-b10a-bb8e6e12a53a","source":"memory_capture","speaker":"user"}

@@ -1,0 +1,38 @@
+== /eidnara-memory-mark list
+    8 memories of /data/tsw/tmp/h206.cRSP/p/tidewater-oc,
+    page 1 of 3.                                         
+    - mem_b25d2b138aef7ced4669c677d37c2302
+      block: User stated: On the branch ledger-v2 alone, 
+    - mem_9e1a86e135abe32e47b4779701b3c417
+      block: User stated: Run the linter quibble before  
+    - mem_3349593b9b1003821b941d052f5e7e93               
+      block: User stated: Give each background job a
+    one out of the block.
+    Next page:
+    "block": the agent can be given it when your next
+    Take one out of the block. You confirm it first, and
+== /eidnara-memory-mark list 2
+/home/tsw/research/outside/rig/drv.sh: line 25: $S/shots/$label.txt: ambiguous redirect
+    8 memories of /data/tsw/tmp/h206.cRSP/p/tidewater-oc,
+    page 2 of 3.                                         
+    - mem_1b3b178db066b57ae25d921f9ff388c4
+      block: User stated: Document every new flag in the 
+    - mem_ca755c9e48d975d37858e3bab5ded427
+      block: User stated: Print every timestamp in UTC.  
+    - mem_d971344da24da45a840209a756afab3e               
+      block: User stated: Write each commit message in th
+    one out of the block.                                
+    Next page:
+    "block": the agent can be given it when your next
+    Take one out of the block. You confirm it first, and
+== /eidnara-memory-mark list 3
+/home/tsw/research/outside/rig/drv.sh: line 25: $S/shots/$label.txt: ambiguous redirect
+    8 memories of /data/tsw/tmp/h206.cRSP/p/tidewater-oc,
+    page 3 of 3.                                         
+    - mem_4f835aea4c5541542d07295957f4e7f1
+      not in block: User stated: Keep the schema file src
+    - mem_05abdc6590058b45fc78ce6fdec943b8
+      not in block: User stated: On this branch run the  
+    one out of the block.
+    "block": the agent can be given it when your next    
+    Take one out of the block. You confirm it first, and

@@ -1,0 +1,50 @@
+
+  ┃                                                                                                           Harbour notes
+  ┃  What do I do next
+  ┃                                                                                                           Context
+                                                                                                              3,010 tokens
+     Understood. (scripted answer 73)                                                                         0% used
+                                                                                                              $0.01 spent
+     ▣  Build · Claude Sonnet 4.6 (US) · 1.4s
+
+                                                                                                                ▼ Eidnara                   v0.1.0
+
+                                                                                                               0.3% / 65%                3K / 872K
+
+                                                                                                               HistorySegments              9 (0%)
+                                               Eidnara Memory                                                  Everything else*          3K (100%)
+                                                                                                               * System prompt, tools, memory and
+                                               8 memories of /data/tsw/tmp/h206.cRSP/p/tidewater-oc,           conversation, not measured apart.
+                                               page 1 of 3.                                                    Hygiene excludes reasoning.
+                                                                                                               Hygiene            0.0% · 0 / 5 tok
+                                               - mem_b25d2b138aef7ced4669c677d37c2302
+                                                 block: User stated: On the branch ledger-v2 alone,            HistorySummarizer              idle
+                                               name every migration file with the prefix zq17…                 HistorySegments                   0
+                                               - mem_9e1a86e135abe32e47b4779701b3c417
+                                                 block: User stated: Run the linter quibble before             Memory
+                                               each push.                                                      Memories       8, 2 by search alone
+                                               - mem_3349593b9b1003821b941d052f5e7e93                          Count of  …h206.cRSP/p/tidewater-oc
+                                                 block: User stated: Give each background job a
+                                               timeout of thirty seconds.                                      Stats
+                                                                                                               Total tokens                     3K
+                                               This checkout was made today. Memory is kept by path:
+                                               anything that was stated at this path before then is
+                                               listed by /eidnara-memory-mark list and can be given           LSP
+                                               to the agent. /eidnara-memory-mark mark_stale ID takes         LSPs are disabled
+                                               one out of the block.
+                                               Next page:
+                                               /eidnara-memory-mark list 2
+                                               "block": the agent can be given it when your next
+                                               session here starts, while memory.auto_inject.enabled
+                                               is on.
+                                               Find one by words of its text or by its id:
+                                               /eidnara-memory-mark list WORDS
+                                               Take one out of the block. You confirm it first, and
+                                               it stays listed here:
+  ┃                                            /eidnara-memory-mark mark_stale ID
+  ┃
+  ┃                                                                                                           /data/tsw/tmp/h206.cRSP/p/tidewater-
+  ┃  Build · Claude Sonnet 4.6 (US) Amazon Be                                                                 oc:ledger-v2
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                            ▀
+   /data/tsw/tmp/h206.cRSP/p/tidewater-oc      ↑/↓ scroll · enter or esc close                           s    • OpenCode 1.19.6
+

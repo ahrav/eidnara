@@ -1,0 +1,39 @@
+
+  ┃                                                                                                           Harbour notes
+  ┃  What do I do next
+  ┃                                                                                                           Context
+                                                                                                              3,010 tokens
+     Understood. (scripted answer 68)                                                                         0% used
+                                                                                                              $0.01 spent
+     ▣  Build · Claude Sonnet 4.6 (US) · 1.2s
+
+                                                                                                                ▼ Eidnara                   v0.1.0
+
+                                                                                                               0.3% / 65%                3K / 872K
+
+                                                                                                               HistorySegments              9 (0%)
+                                               Eidnara Memory: Unavailable                                     Everything else*          3K (100%)
+                                                                                                               * System prompt, tools, memory and
+                                               Memory is disabled by configuration (memory.enabled =           conversation, not measured apart.
+                                               false in the project's file /data/tsw/tmp/h206.cRSP/p/          Hygiene excludes reasoning.
+                                               tidewater-oc/.eidnara/eidnara.jsonc). The plugin read           Hygiene            0.0% · 0 / 5 tok
+                                               this when it was loaded. After a change of the setting,
+                                                memory is back in a new session in Pi, and in                  HistorySummarizer              idle
+                                               OpenCode once the server is started anew. (disabled)            HistorySegments                   0
+
+                                                                                                               Memory
+                                                                                                               Memories                   disabled
+
+                                                                                                               Stats
+                                                                                                               Total tokens                     3K
+
+                                                                                                              LSP
+                                                                                                              LSPs are disabled
+
+  ┃
+  ┃
+  ┃                                                                                                           /data/tsw/tmp/h206.cRSP/p/tidewater-
+  ┃  Build · Claude Sonnet 4.6 (US) Amazon Be                                                                 oc:release-fix
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                            ▀
+   /data/tsw/tmp/h206.cRSP/p/tidewater-oc      ↑/↓ scroll · enter or esc close                           s    • OpenCode 1.19.6
+

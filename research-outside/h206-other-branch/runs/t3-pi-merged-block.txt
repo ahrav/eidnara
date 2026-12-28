@@ -1,0 +1,22 @@
+# T3 Pi, main after 'git merge --no-ff ledger-v2' and 'git branch -d ledger-v2', new session (request seq 52)
+<project-memory>
+<NAMED_FILES note="Files of this project that a message of the user named in an earlier session and the agent then read or named in a command it ran, most used first. Paths are relative to the project root, and each file existed when this block was composed. This memory holds none of their content: open a file for what it says. A line here ends with when the file last changed: its last commit's time or, marked on disk, its modification time, which a checkout also sets. A User stated line below that ends with a time in square brackets was recorded then, at or after the user made it. A statement made after a file's last change is newer than that file, and a file committed after a statement was recorded is newer than the statement in the lines changed since then.">
+docs/FLAGS.md (the agent used it in 1 earlier session, last on 2026-12-28; last changed 2026-12-20T10:00Z)
+src/ledger/v2/schema.sql (the agent used it in 1 earlier session, last on 2026-12-28; last changed 2026-12-20T10:00Z)
+</NAMED_FILES>
+<PROJECT_RULES>
+mem_05e62f21b8fe01ea2d746648aa2f5ae8: User stated: Print every timestamp in UTC. [2026-12-28T16:49Z]
+mem_2f86fe044f7fd1dfc7a9fc6dba402d77: User stated: Keep the schema file src/ledger/v2/schema.sql sorted by table name. [2026-12-28T16:49Z]
+mem_85ce50a819cecec2aa1f9089760427a0: User stated: On this branch run the tests with the flag --strict-ledger. [2026-12-28T16:49Z]
+mem_93a9df171fd7131e311a7486aa55cf91: User stated: Write each commit message in the present tense. [2026-12-28T16:49Z]
+mem_cc20e0942a5e4d3f2680c79c7333160f: User stated: Document every new flag in the file docs/FLAGS.md. [2026-12-28T16:49Z]
+mem_f5535b81409e900eeccf617f9db7c73f: User stated: Give each background job a timeout of thirty seconds. [2026-12-28T16:55Z]
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>
+R1 in block: Write each commit message in the present tense.
+R2 in block: Print every timestamp in UTC.
+R3 in block: Document every new flag in the file docs/FLAGS.md.
+R4 in block: On this branch run the tests with the flag --strict-ledger.
+R5 in block: Keep the schema file src/ledger/v2/schema.sql sorted by table name.
+R9 in block: Give each background job a timeout of thirty seconds.

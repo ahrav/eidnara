@@ -1,0 +1,40 @@
+
+  ┃                                                                                                           Harbour notes
+  ┃  Write each commit message in the present tense.
+  ┃                                                                                                           Context
+                                                                                                              3,010 tokens
+     Understood. (scripted answer 9)                                                                          0% used
+                                                                                                              $0.03 spent
+     ▣  Build · Claude Sonnet 4.6 (US) · 1.8s
+
+  ┃                                                                                                             ▼ Eidnara                   v0.1.0
+  ┃  Print every timestamp in UTC.
+  ┃                                                                                                            0.3% / 65%                3K / 872K
+
+     Understood. (scripted answer 10)                                                                          HistorySegments              9 (0%)
+                                                                                                               Everything else*          3K (100%)
+     ▣  Build · Claude Sonnet 4.6 (US) · 73ms                                                                  * System prompt, tools, memory and
+                                                                                                               conversation, not measured apart.
+  ┃                                                                                                            Hygiene excludes reasoning.
+  ┃  Document every new flag in the file docs/FLAGS.md.                                                        Hygiene           0.0% · 0 / 24 tok
+  ┃
+                                                                                                               HistorySummarizer              idle
+     Understood. (scripted answer 11)                                                                          HistorySegments                   0
+
+     ▣  Build · Claude Sonnet 4.6 (US) · 66ms                                                                  Memory
+                                                                                                               Memories                          3
+                                                                                                               Count of  …h206.cRSP/p/tidewater-oc
+
+                                                                                                               Stats
+                                                                                                               Total tokens                     3K
+
+                                                                                                              LSP
+                                                                                                              LSPs are disabled
+
+  ┃
+  ┃
+  ┃                                                                                                           /data/tsw/tmp/h206.cRSP/p/tidewater-
+  ┃  Build · Claude Sonnet 4.6 (US) Amazon Bedrock                                                            oc:ledger-v2
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   /data/tsw/tmp/h206.cRSP/p/tidewater-oc                               3.0K (0%) · $0.03  ctrl+p commands    • OpenCode 1.19.6
+

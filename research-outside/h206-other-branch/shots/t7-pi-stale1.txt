@@ -1,0 +1,47 @@
+  Next page:
+  /eidnara-memory-mark list 2
+  "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+  Find one by words of its text or by its id:
+  /eidnara-memory-mark list WORDS
+  Take one out of the block. You confirm it first, and it stays listed here:
+  /eidnara-memory-mark mark_stale ID
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory
+
+  7 memories of /data/tsw/tmp/h206.cRSP/p/tidewater-pi, page 2 of 2.
+
+  - mem_05e62f21b8fe01ea2d746648aa2f5ae8
+    block: User stated: Print every timestamp in UTC.
+  - mem_93a9df171fd7131e311a7486aa55cf91
+    block: User stated: Write each commit message in the present tense.
+
+  This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and
+  can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+  "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+  Find one by words of its text or by its id:
+  /eidnara-memory-mark list WORDS
+  Take one out of the block. You confirm it first, and it stays listed here:
+  /eidnara-memory-mark mark_stale ID
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+ Apply mark_stale to mem_85ce50a819cecec2aa1f9089760427a0
+ The memory, as the list shows it:
+ - mem_85ce50a819cecec2aa1f9089760427a0
+   block: User stated: On this branch run the tests with the flag --strict-ledger.
+
+ mark_stale on mem_85ce50a819cecec2aa1f9089760427a0 changes what is served (active -> stale):
+ - auto_inject: visible -> hidden
+ - auto_search: visible -> hidden
+ - explicit_search: visible -> labeled
+
+ → Yes
+   No
+
+ ↑↓ navigate  enter select  escape/ctrl+c cancel
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/data/tsw/tmp/h206.cRSP/p/tidewater-pi (quibble-lint)
+0.0%/200k (auto)                                                                                  us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 0 (0%)

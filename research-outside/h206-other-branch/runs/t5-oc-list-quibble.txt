@@ -1,0 +1,25 @@
+2s
+ push
+ p                                                       
+    Eidnara Memory                                       
+    1 of 7 memories of /data/tsw/tmp/h206.cRSP/p/tidewate
+9m  oc with "quibble".                                   
+    - mem_9e1a86e135abe32e47b4779701b3c417
+      block: User stated: Run the linter quibble before  
+    each push.                                           
+    This checkout was made today. Memory is kept by path:
+    anything that was stated at this path before then is 
+    listed by /eidnara-memory-mark list and can be given 
+    to the agent. /eidnara-memory-mark mark_stale ID take
+    one out of the block.                                
+    "block": the agent can be given it when your next    
+    session here starts, while memory.auto_inject.enabled
+    is on.
+    Find one by words of its text or by its id:          
+    /eidnara-memory-mark list WORDS                      
+    Take one out of the block. You confirm it first, and
+    it stays listed here:
+    /eidnara-memory-mark mark_stale ID
+Be                                                       
+▀▀                                                       
+    ↑/↓ scroll · enter or esc close                      

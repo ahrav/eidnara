@@ -1,0 +1,9 @@
+# T6 Pi, the first checkout (on quibble-lint) after a rule was typed in the second worktree, new session (request seq 89)
+block lines: 19
+R1 in block: Write each commit message in the present tense.
+R2 in block: Print every timestamp in UTC.
+R3 in block: Document every new flag in the file docs/FLAGS.md.
+R4 in block: On this branch run the tests with the flag --strict-ledger.
+R5 in block: Keep the schema file src/ledger/v2/schema.sql sorted by table name.
+R7 in block: Run the linter quibble before each push.
+R9 in block: Give each background job a timeout of thirty seconds.

@@ -1,0 +1,31 @@
+
+                                                                                                              New session - 2026-12-28T17:07:45.
+                                                                                                              922Z
+
+                                                                                                              Context
+                                                                                                              0 tokens
+                                                                                                              0% used
+                                                                                                              $0.00 spent
+
+                                                                                                                ▼ Eidnara                   v0.1.0
+
+                                                                                                               HistorySummarizer              idle
+                                                                                                               HistorySegments                   0
+                                               Eidnara Memory: Applied
+                                                                                                               Memory
+                                               Disposition active -> stale, by mark_stale on                   Memories                          7
+                                               mem_4f835aea4c5541542d07295957f4e7f1                            Count of  …h206.cRSP/p/tidewater-oc
+                                               Receipt #133.
+                                                                                                               Stats
+                                                                                                               Total tokens                      0
+
+                                                                                                              LSP
+                                                                                                              LSPs are disabled
+
+  ┃
+  ┃
+  ┃                                                                                                           /data/tsw/tmp/h206.cRSP/p/tidewater-
+  ┃  Build · Claude Sonnet 4.6 (US) Amazon Be                                                                 oc:quibble-lint
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                            ▀
+   /data/tsw/tmp/h206.cRSP/p/tidewater-oc      ↑/↓ scroll · enter or esc close                           s    • OpenCode 1.19.6
+

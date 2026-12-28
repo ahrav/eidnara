@@ -1,0 +1,2 @@
+# T6 OpenCode, a clone on main, new session (request seq 97)
+block lines: 0

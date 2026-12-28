@@ -1,0 +1,11 @@
+# Pi, an orphan branch 'pages' (another root commit, one file index.html), new session (request seq 137)
+block lines: 14
+R1 in block: Write each commit message in the present tense.
+R2 in block: Print every timestamp in UTC.
+R3 in block: Document every new flag in the file docs/FLAGS.md.
+R4 in block: On this branch run the tests with the flag --strict-ledger.
+R7 in block: Run the linter quibble before each push.
+R9 in block: Give each background job a timeout of thirty seconds.
+R10 in block: On the branch ledger-v2 alone, name every migration file with the prefix zq17.
+R11 in block: Round every currency amount to two decimal places.
+R12 in block: Store every fixture under the folder named tidepool.

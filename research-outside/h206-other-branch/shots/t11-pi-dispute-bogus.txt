@@ -1,0 +1,33 @@
+
+ ▀▀█  v1.10.0
+ █▀ █ escape interrupt · ctrl+c/ctrl+d clear/exit · / commands · ! bash · ctrl+o more
+ Press ctrl+o to show full startup help and loaded resources.
+
+ Pi can explain its own features and look up its docs. Ask it how to use or extend Pi.
+
+[Extensions]
+  dist
+
+ Warning: tmux extended-keys is off. Modified Enter keys may not work. Add `set -g extended-keys on` to ~/.tmux.conf and restart tmux.
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+ Apply mark_disputed to mem_fdd0441917f653e3d55bd2df0d2e2408
+ The memory, as the list shows it:
+ - mem_fdd0441917f653e3d55bd2df0d2e2408
+   block: User stated: This holds for the branch ledger-v2 alone: Round every currency amount to two…
+
+ mark_disputed on mem_fdd0441917f653e3d55bd2df0d2e2408 changes what is served (active -> disputed):
+ - auto_inject: visible -> hidden
+ - auto_search: visible -> hidden
+ - explicit_search: visible -> labeled
+
+ → Yes
+   No
+
+ ↑↓ navigate  enter select  escape/ctrl+c cancel
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/data/tsw/tmp/h206.cRSP/p/tidewater-pi (main)
+0.0%/200k (auto)                                                                                  us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 0 (0%)

@@ -1,0 +1,8 @@
+# blob checks for the file-time finding (tidewater-pi)
+tools/quibble.toml at quibble-lint (rebased tip 24c0410): 32e10d9b37ebe71497d15636c11c3abb96f5f3c6
+the bytes typed into it on 22 December, hashed: 32e10d9b37ebe71497d15636c11c3abb96f5f3c6
+committer and author time of the rebased tip: 2026-12-28T17:00:01Z / 2026-12-22T10:00:00Z
+docs/FLAGS.md at the revert 3fd029e: 7527262506367af07abdc5d3e257932d0ede75c2
+docs/FLAGS.md at 2012871 (10 December): 7527262506367af07abdc5d3e257932d0ede75c2
+docs/FLAGS.md at the merge 3c8e986: 97aadd66d70e474d8923dec3820abceefab37517
+committer time of the revert: 2026-12-28T16:57:18Z

@@ -1,0 +1,8 @@
+# capture jobs that hold the sentence 'Store every fixture under the folder named tidepool.' by project (store.db, read-only)
+# jobs by project and harness
+1686f80319bfd91d59591cfa3440c9f5203447958bf33addeb4bd7a4b64b7393|opencode|38|38
+173ede00e3c0ec9f234751469a8283eedb4eb1757f9e273abad733394eab78bf|pi|72|72
+1bb7b591a70125758855797b95cf4d52a07ad248642ccae8be3d218e96b2663e|opencode|4|4
+2463baa57ce1aa4d02eb0bfd6909bc261379b7fb249edb61cc9c7a1bc41ac21e|pi|2|2
+6e94a55982b8f3ed604008ba1889fdd4dc4f39444f4f1546a02273654377854b|pi|4|4
+ed8e78c389a2581f91a95ae2864b0497e28f719e03b2068ad0bd856526355c3a|opencode|2|2

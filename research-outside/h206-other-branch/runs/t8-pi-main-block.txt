@@ -1,0 +1,10 @@
+# T8 Pi, main, new session after two tries to state a rule for one branch (request seq 113)
+mem_aa39c18e2d26ee92a360276b1575c68a: User stated: On the branch ledger-v2 alone, name every migration file with the prefix zq17. [2026-12-28T17:09Z]
+mem_fdd0441917f653e3d55bd2df0d2e2408: User stated: This holds for the branch ledger-v2 alone: Round every currency amount to two decimal places. [2026-12-28T17:09Z]
+R1 in block: Write each commit message in the present tense.
+R2 in block: Print every timestamp in UTC.
+R3 in block: Document every new flag in the file docs/FLAGS.md.
+R7 in block: Run the linter quibble before each push.
+R9 in block: Give each background job a timeout of thirty seconds.
+R10 in block: On the branch ledger-v2 alone, name every migration file with the prefix zq17.
+R11 in block: Round every currency amount to two decimal places.

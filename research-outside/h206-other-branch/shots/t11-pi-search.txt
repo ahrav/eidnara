@@ -1,0 +1,42 @@
+
+ ▀▀█  v1.10.0
+ █▀ █ escape interrupt · ctrl+c/ctrl+d clear/exit · / commands · ! bash · ctrl+o more
+ Press ctrl+o to show full startup help and loaded resources.
+
+ Pi can explain its own features and look up its docs. Ask it how to use or extend Pi.
+
+[Extensions]
+  dist
+
+ Warning: tmux extended-keys is off. Modified Enter keys may not work. Add `set -g extended-keys on` to ~/.tmux.conf and restart tmux.
+
+ What do I do next
+
+ Understood. (scripted answer 74)
+
+ Search your memory for: strict-ledger flag tests
+
+ eidnara_search query="strict-ledger flag tests"
+ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.
+
+ Found 6 results for "strict-ledger flag tests":
+
+ [1] [memory] score=1.00 id=mem_82bb502fa1e4983881cba738d134697f category=PROJECT_RULES match=lexical trust=[labeled] (kept for search; no line of
+ its own in <project-memory>)
+ User stated: On this branch run the tests with the flag --strict-ledger.
+ {"anchor":"anchored","citation":"source_capture_off","message":"dba798b3","model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","quot
+ e":"On this branch run the tests with the flag
+ --strict-ledger.","session":"01a2bda7-173c-749f-b670-6dbdf3cd57a3","source":"memory_capture","speaker":"user"}
+
+ [2] [memory] score=0.25 id=mem_fdd0441917f653e3d55bd2df0d2e2408 category=PROJECT_RULES match=lexical
+ User stated: This holds for the branch ledger-v2 alone: Round every currency amount to two decimal places.
+ ... (17 more lines, ctrl+o to expand)
+
+ Understood. (scripted answer 76)
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/data/tsw/tmp/h206.cRSP/p/tidewater-pi (ledger-v2)
+↑9.0k ↓30 $0.010 1.5%/200k (auto)                                                                 us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on

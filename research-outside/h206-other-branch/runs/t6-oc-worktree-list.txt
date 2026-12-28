@@ -1,0 +1,24 @@
+2s
+ly block.
+    Eidnara Memory                                       
+ms                                                       
+    1 memory of /data/tsw/tmp/h206.cRSP/p/tidewater-oc-wt
+    page 1 of 1.                                         
+    - mem_da89ea43890812681d257f10440a4f93
+      block: User stated: Close every database cursor in 
+    finally block.                                       
+    This is a linked worktree or a submodule of another  
+    checkout. To Eidnara it is a project of its own:     
+    nothing stated in that checkout is given or listed   
+    here.
+    This checkout was made today. Memory is kept by path:
+    anything that was stated at this path before then is 
+    listed by /eidnara-memory-mark list and can be given
+    to the agent. /eidnara-memory-mark mark_stale ID take
+    one out of the block.                                
+    "block": the agent can be given it when your next    
+    session here starts, while memory.auto_inject.enabled
+    is on.
+    Find one by words of its text or by its id:
+    /eidnara-memory-mark list WORDS
+    Take one out of the block. You confirm it first, and

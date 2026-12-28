@@ -1,0 +1,2 @@
+# T8 Pi, branch release-fix whose tree holds .eidnara/eidnara.jsonc with memory.enabled false; new session (request seq 121)
+block lines: 0

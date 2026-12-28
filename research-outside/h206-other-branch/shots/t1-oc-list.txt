@@ -1,0 +1,50 @@
+
+  ┃                                                                                                           Harbour notes
+  ┃  Write each commit message in the present tense.
+  ┃                                                                                                           Context
+                                                                                                              3,010 tokens
+     Understood. (scripted answer 9)                                                                          0% used
+                                                                                                              $0.05 spent
+     ▣  Build · Claude Sonnet 4.6 (US) · 1.8s
+
+  ┃                                                                                                             ▼ Eidnara                   v0.1.0
+  ┃  Print every timestamp in UTC.
+  ┃                                                                                                            0.3% / 65%                3K / 872K
+
+     Understood. (scripted answer 10)                                                                          HistorySegments              9 (0%)
+                                               Eidnara Memory                                                  Everything else*          3K (100%)
+     ▣  Build · Claude Sonnet 4.6 (US) · 73ms                                                                  * System prompt, tools, memory and
+                                               5 memories of /data/tsw/tmp/h206.cRSP/p/tidewater-oc,           conversation, not measured apart.
+  ┃                                            page 1 of 2.                                                    Hygiene excludes reasoning.
+  ┃  Document every new flag in the file docs                                                                  Hygiene           0.0% · 0 / 24 tok
+  ┃                                            - mem_4f835aea4c5541542d07295957f4e7f1
+                                                 block: User stated: Keep the schema file src/ledger/          HistorySummarizer              idle
+     Understood. (scripted answer 11)          v2/schema.sql sorted by table name.                             HistorySegments                   0
+                                               - mem_05abdc6590058b45fc78ce6fdec943b8
+     ▣  Build · Claude Sonnet 4.6 (US) · 66ms    block: User stated: On this branch run the tests              Memory
+                                               with the flag --strict-ledger.                                  Memories                          5
+  ┃                                            - mem_1b3b178db066b57ae25d921f9ff388c4                          Count of  …h206.cRSP/p/tidewater-oc
+  ┃  On this branch run the tests with the fl    block: User stated: Document every new flag in the
+  ┃                                            file docs/FLAGS.md.                                             Stats
+                                                                                                               Total tokens                     3K
+     Understood. (scripted answer 12)          This checkout was made today. Memory is kept by path:
+                                               anything that was stated at this path before then is
+     ▣  Build · Claude Sonnet 4.6 (US) · 67ms  listed by /eidnara-memory-mark list and can be given           LSP
+                                               to the agent. /eidnara-memory-mark mark_stale ID takes         LSPs are disabled
+  ┃                                            one out of the block.
+  ┃  Keep the schema file src/ledger/v2/schem  Next page:
+  ┃                                            /eidnara-memory-mark list 2
+                                               "block": the agent can be given it when your next
+     Understood. (scripted answer 13)          session here starts, while memory.auto_inject.enabled
+                                               is on.
+     ▣  Build · Claude Sonnet 4.6 (US) · 67ms  Find one by words of its text or by its id:
+                                               /eidnara-memory-mark list WORDS
+                                               Take one out of the block. You confirm it first, and
+                                               it stays listed here:
+  ┃                                            /eidnara-memory-mark mark_stale ID
+  ┃
+  ┃                                                                                                           /data/tsw/tmp/h206.cRSP/p/tidewater-
+  ┃  Build · Claude Sonnet 4.6 (US) Amazon Be                                                                 oc:ledger-v2
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                            ▀
+   /data/tsw/tmp/h206.cRSP/p/tidewater-oc      ↑/↓ scroll · enter or esc close                           s    • OpenCode 1.19.6
+

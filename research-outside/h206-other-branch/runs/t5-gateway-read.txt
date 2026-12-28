@@ -1,0 +1,7 @@
+# The gateway's tool mode on the Pi project (existing_project, directory tidewater-pi), after the rebase and the two mark_stale
+## memory_read of the rule whose anchor commit cb8b1753 is gone (R7):
+{"content":{"category":"PROJECT_RULES","rationale":"Run the linter quibble before each push.","summary":"User stated: Run the linter quibble before each push."},"outcome":"content","provenance":{"lineage":"memory_capture","scope":"workspace","source_kind":"assistant"},"request_id":"call-1","revision":1}
+## memory_read of the rule marked stale (R4), revision 1:
+{"content":{"category":"PROJECT_RULES","rationale":"On this branch run the tests with the flag --strict-ledger.","summary":"User stated: On this branch run the tests with the flag --strict-ledger."},"outcome":"content","provenance":{"label":"outdated","lineage":"memory_capture","scope":"workspace","source_kind":"assistant"},"request_id":"call-2","revision":1}
+## memory_find 'strict-ledger branch tests':
+{"request_id":"call-3","results":[{"key":"mem_85ce50a819cecec2aa1f9089760427a0","label":"outdated","revision":1,"source":"memory"},{"key":"mem_fdd0441917f653e3d55bd2df0d2e2408","revision":1,"source":"memory"},{"key":"mem_aa39c18e2d26ee92a360276b1575c68a","revision":1,"source":"memory"},{"key":"mem_2f86fe044f7fd1dfc7a9fc6dba402d77","label":"outdated","revision":1,"source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}

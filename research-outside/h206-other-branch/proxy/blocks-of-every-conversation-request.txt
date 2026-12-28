@@ -1,0 +1,890 @@
+== request 1 (2026-12-28T16:49:32.466Z): no <project-memory> block
+== request 3 (2026-12-28T16:49:35.896Z): no <project-memory> block
+== request 5 (2026-12-28T16:49:39.419Z): no <project-memory> block
+== request 7 (2026-12-28T16:49:42.958Z): no <project-memory> block
+== request 9 (2026-12-28T16:49:46.487Z): no <project-memory> block
+== request 11 (2026-12-28T16:50:41.622Z)
+<project-memory>
+<PROJECT_RULES>
+mem_05e62f21b8fe01ea2d746648aa2f5ae8: User stated: Print every timestamp in UTC.
+mem_2f86fe044f7fd1dfc7a9fc6dba402d77: User stated: Keep the schema file src/ledger/v2/schema.sql sorted by table name.
+mem_85ce50a819cecec2aa1f9089760427a0: User stated: On this branch run the tests with the flag --strict-ledger.
+mem_93a9df171fd7131e311a7486aa55cf91: User stated: Write each commit message in the present tense.
+mem_cc20e0942a5e4d3f2680c79c7333160f: User stated: Document every new flag in the file docs/FLAGS.md.
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>
+== request 13 (2026-12-28T16:51:02.693Z)
+<project-memory>
+<PROJECT_RULES>
+mem_05e62f21b8fe01ea2d746648aa2f5ae8: User stated: Print every timestamp in UTC.
+mem_2f86fe044f7fd1dfc7a9fc6dba402d77: User stated: Keep the schema file src/ledger/v2/schema.sql sorted by table name.
+mem_85ce50a819cecec2aa1f9089760427a0: User stated: On this branch run the tests with the flag --strict-ledger.
+mem_93a9df171fd7131e311a7486aa55cf91: User stated: Write each commit message in the present tense.
+mem_cc20e0942a5e4d3f2680c79c7333160f: User stated: Document every new flag in the file docs/FLAGS.md.
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>
+== request 14 (2026-12-28T16:51:02.749Z)
+<project-memory>
+<PROJECT_RULES>
+mem_05e62f21b8fe01ea2d746648aa2f5ae8: User stated: Print every timestamp in UTC.
+mem_2f86fe044f7fd1dfc7a9fc6dba402d77: User stated: Keep the schema file src/ledger/v2/schema.sql sorted by table name.
+mem_85ce50a819cecec2aa1f9089760427a0: User stated: On this branch run the tests with the flag --strict-ledger.
+mem_93a9df171fd7131e311a7486aa55cf91: User stated: Write each commit message in the present tense.
+mem_cc20e0942a5e4d3f2680c79c7333160f: User stated: Document every new flag in the file docs/FLAGS.md.
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>
+== request 17 (2026-12-28T16:52:06.776Z): no <project-memory> block
+== request 19 (2026-12-28T16:52:10.080Z): no <project-memory> block
+== request 21 (2026-12-28T16:52:13.610Z): no <project-memory> block
+== request 23 (2026-12-28T16:52:17.137Z): no <project-memory> block
+== request 25 (2026-12-28T16:52:20.670Z): no <project-memory> block
+== request 28 (2026-12-28T16:53:05.678Z)
+<project-memory>
+<PROJECT_RULES>
+mem_05abdc6590058b45fc78ce6fdec943b8: User stated: On this branch run the tests with the flag --strict-ledger.
+mem_1b3b178db066b57ae25d921f9ff388c4: User stated: Document every new flag in the file docs/FLAGS.md.
+mem_4f835aea4c5541542d07295957f4e7f1: User stated: Keep the schema file src/ledger/v2/schema.sql sorted by table name.
+mem_ca755c9e48d975d37858e3bab5ded427: User stated: Print every timestamp in UTC.
+mem_d971344da24da45a840209a756afab3e: User stated: Write each commit message in the present tense.
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>
+== request 30 (2026-12-28T16:53:21.274Z)
+<project-memory>
+<PROJECT_RULES>
+mem_05abdc6590058b45fc78ce6fdec943b8: User stated: On this branch run the tests with the flag --strict-ledger.
+mem_1b3b178db066b57ae25d921f9ff388c4: User stated: Document every new flag in the file docs/FLAGS.md.
+mem_4f835aea4c5541542d07295957f4e7f1: User stated: Keep the schema file src/ledger/v2/schema.sql sorted by table name.
+mem_ca755c9e48d975d37858e3bab5ded427: User stated: Print every timestamp in UTC.
+mem_d971344da24da45a840209a756afab3e: User stated: Write each commit message in the present tense.
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>
+== request 31 (2026-12-28T16:53:21.353Z)
+<project-memory>
+<PROJECT_RULES>
+mem_05abdc6590058b45fc78ce6fdec943b8: User stated: On this branch run the tests with the flag --strict-ledger.
+mem_1b3b178db066b57ae25d921f9ff388c4: User stated: Document every new flag in the file docs/FLAGS.md.
+mem_4f835aea4c5541542d07295957f4e7f1: User stated: Keep the schema file src/ledger/v2/schema.sql sorted by table name.
+mem_ca755c9e48d975d37858e3bab5ded427: User stated: Print every timestamp in UTC.
+mem_d971344da24da45a840209a756afab3e: User stated: Write each commit message in the present tense.
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>
+== request 33 (2026-12-28T16:53:48.211Z)
+<project-memory>
+<PROJECT_RULES>
+mem_05e62f21b8fe01ea2d746648aa2f5ae8: User stated: Print every timestamp in UTC.
+mem_2f86fe044f7fd1dfc7a9fc6dba402d77: User stated: Keep the schema file src/ledger/v2/schema.sql sorted by table name.
+mem_85ce50a819cecec2aa1f9089760427a0: User stated: On this branch run the tests with the flag --strict-ledger.
+mem_93a9df171fd7131e311a7486aa55cf91: User stated: Write each commit message in the present tense.
+mem_cc20e0942a5e4d3f2680c79c7333160f: User stated: Document every new flag in the file docs/FLAGS.md.
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>
+== request 34 (2026-12-28T16:53:48.255Z)
+<project-memory>
+<PROJECT_RULES>
+mem_05e62f21b8fe01ea2d746648aa2f5ae8: User stated: Print every timestamp in UTC.
+mem_2f86fe044f7fd1dfc7a9fc6dba402d77: User stated: Keep the schema file src/ledger/v2/schema.sql sorted by table name.
+mem_85ce50a819cecec2aa1f9089760427a0: User stated: On this branch run the tests with the flag --strict-ledger.
+mem_93a9df171fd7131e311a7486aa55cf91: User stated: Write each commit message in the present tense.
+mem_cc20e0942a5e4d3f2680c79c7333160f: User stated: Document every new flag in the file docs/FLAGS.md.
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>
+== request 36 (2026-12-28T16:53:54.573Z)
+<project-memory>
+<PROJECT_RULES>
+mem_05e62f21b8fe01ea2d746648aa2f5ae8: User stated: Print every timestamp in UTC.
+mem_2f86fe044f7fd1dfc7a9fc6dba402d77: User stated: Keep the schema file src/ledger/v2/schema.sql sorted by table name.
+mem_85ce50a819cecec2aa1f9089760427a0: User stated: On this branch run the tests with the flag --strict-ledger.
+mem_93a9df171fd7131e311a7486aa55cf91: User stated: Write each commit message in the present tense.
+mem_cc20e0942a5e4d3f2680c79c7333160f: User stated: Document every new flag in the file docs/FLAGS.md.
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>
+== request 37 (2026-12-28T16:53:54.600Z)
+<project-memory>
+<PROJECT_RULES>
+mem_05e62f21b8fe01ea2d746648aa2f5ae8: User stated: Print every timestamp in UTC.
+mem_2f86fe044f7fd1dfc7a9fc6dba402d77: User stated: Keep the schema file src/ledger/v2/schema.sql sorted by table name.
+mem_85ce50a819cecec2aa1f9089760427a0: User stated: On this branch run the tests with the flag --strict-ledger.
+mem_93a9df171fd7131e311a7486aa55cf91: User stated: Write each commit message in the present tense.
+mem_cc20e0942a5e4d3f2680c79c7333160f: User stated: Document every new flag in the file docs/FLAGS.md.
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>
+== request 39 (2026-12-28T16:54:20.883Z)
+<project-memory>
+<NAMED_FILES note="Files of this project that a message of the user named in an earlier session and the agent then read or named in a command it ran, most used first. Paths are relative to the project root, and each file existed when this block was composed. This memory holds none of their content: open a file for what it says. A line here ends with when the file last changed: its last commit's time or, marked on disk, its modification time, which a checkout also sets. A User stated line below that ends with a time in square brackets was recorded then, at or after the user made it. A statement made after a file's last change is newer than that file, and a file committed after a statement was recorded is newer than the statement in the lines changed since then.">
+docs/FLAGS.md (the agent used it in 1 earlier session, last on 2026-12-28; last changed 2026-12-20T10:00Z)
+src/ledger/v2/schema.sql (the agent used it in 1 earlier session, last on 2026-12-28; last changed 2026-12-20T10:00Z)
+</NAMED_FILES>
+<PROJECT_RULES>
+mem_05e62f21b8fe01ea2d746648aa2f5ae8: User stated: Print every timestamp in UTC. [2026-12-28T16:49Z]
+mem_2f86fe044f7fd1dfc7a9fc6dba402d77: User stated: Keep the schema file src/ledger/v2/schema.sql sorted by table name. [2026-12-28T16:49Z]
+mem_85ce50a819cecec2aa1f9089760427a0: User stated: On this branch run the tests with the flag --strict-ledger. [2026-12-28T16:49Z]
+mem_93a9df171fd7131e311a7486aa55cf91: User stated: Write each commit message in the present tense. [2026-12-28T16:49Z]
+mem_cc20e0942a5e4d3f2680c79c7333160f: User stated: Document every new flag in the file docs/FLAGS.md. [2026-12-28T16:49Z]
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>
+== request 41 (2026-12-28T16:54:57.455Z)
+<project-memory>
+<NAMED_FILES note="Files of this project that a message of the user named in an earlier session and the agent then read or named in a command it ran, most used first. Paths are relative to the project root, and each file existed when this block was composed. This memory holds none of their content: open a file for what it says. A line here ends with when the file last changed: its last commit's time or, marked on disk, its modification time, which a checkout also sets. A User stated line below that ends with a time in square brackets was recorded then, at or after the user made it. A statement made after a file's last change is newer than that file, and a file committed after a statement was recorded is newer than the statement in the lines changed since then.">
+docs/FLAGS.md (the agent used it in 1 earlier session, last on 2026-12-28; last changed 2026-12-10T10:00Z)
+</NAMED_FILES>
+<PROJECT_RULES>
+mem_05e62f21b8fe01ea2d746648aa2f5ae8: User stated: Print every timestamp in UTC. [2026-12-28T16:49Z]
+mem_2f86fe044f7fd1dfc7a9fc6dba402d77: User stated: Keep the schema file src/ledger/v2/schema.sql sorted by table name. [2026-12-28T16:49Z]
+mem_85ce50a819cecec2aa1f9089760427a0: User stated: On this branch run the tests with the flag --strict-ledger. [2026-12-28T16:49Z]
+mem_93a9df171fd7131e311a7486aa55cf91: User stated: Write each commit message in the present tense. [2026-12-28T16:49Z]
+mem_cc20e0942a5e4d3f2680c79c7333160f: User stated: Document every new flag in the file docs/FLAGS.md. [2026-12-28T16:49Z]
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>
+== request 43 (2026-12-28T16:55:12.324Z)
+<project-memory>
+<PROJECT_RULES>
+mem_05e62f21b8fe01ea2d746648aa2f5ae8: User stated: Print every timestamp in UTC.
+mem_2f86fe044f7fd1dfc7a9fc6dba402d77: User stated: Keep the schema file src/ledger/v2/schema.sql sorted by table name.
+mem_85ce50a819cecec2aa1f9089760427a0: User stated: On this branch run the tests with the flag --strict-ledger.
+mem_93a9df171fd7131e311a7486aa55cf91: User stated: Write each commit message in the present tense.
+mem_cc20e0942a5e4d3f2680c79c7333160f: User stated: Document every new flag in the file docs/FLAGS.md.
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>
+== request 45 (2026-12-28T16:55:29.893Z)
+<project-memory>
+<PROJECT_RULES>
+mem_05e62f21b8fe01ea2d746648aa2f5ae8: User stated: Print every timestamp in UTC.
+mem_2f86fe044f7fd1dfc7a9fc6dba402d77: User stated: Keep the schema file src/ledger/v2/schema.sql sorted by table name.
+mem_85ce50a819cecec2aa1f9089760427a0: User stated: On this branch run the tests with the flag --strict-ledger.
+mem_93a9df171fd7131e311a7486aa55cf91: User stated: Write each commit message in the present tense.
+mem_cc20e0942a5e4d3f2680c79c7333160f: User stated: Document every new flag in the file docs/FLAGS.md.
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>
+== request 48 (2026-12-28T16:56:04.364Z)
+<project-memory>
+<PROJECT_RULES>
+mem_05abdc6590058b45fc78ce6fdec943b8: User stated: On this branch run the tests with the flag --strict-ledger.
+mem_1b3b178db066b57ae25d921f9ff388c4: User stated: Document every new flag in the file docs/FLAGS.md.
+mem_4f835aea4c5541542d07295957f4e7f1: User stated: Keep the schema file src/ledger/v2/schema.sql sorted by table name.
+mem_ca755c9e48d975d37858e3bab5ded427: User stated: Print every timestamp in UTC.
+mem_d971344da24da45a840209a756afab3e: User stated: Write each commit message in the present tense.
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>
+== request 50 (2026-12-28T16:56:07.888Z)
+<project-memory>
+<PROJECT_RULES>
+mem_05abdc6590058b45fc78ce6fdec943b8: User stated: On this branch run the tests with the flag --strict-ledger.
+mem_1b3b178db066b57ae25d921f9ff388c4: User stated: Document every new flag in the file docs/FLAGS.md.
+mem_4f835aea4c5541542d07295957f4e7f1: User stated: Keep the schema file src/ledger/v2/schema.sql sorted by table name.
+mem_ca755c9e48d975d37858e3bab5ded427: User stated: Print every timestamp in UTC.
+mem_d971344da24da45a840209a756afab3e: User stated: Write each commit message in the present tense.
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>
+== request 52 (2026-12-28T16:56:38.799Z)
+<project-memory>
+<NAMED_FILES note="Files of this project that a message of the user named in an earlier session and the agent then read or named in a command it ran, most used first. Paths are relative to the project root, and each file existed when this block was composed. This memory holds none of their content: open a file for what it says. A line here ends with when the file last changed: its last commit's time or, marked on disk, its modification time, which a checkout also sets. A User stated line below that ends with a time in square brackets was recorded then, at or after the user made it. A statement made after a file's last change is newer than that file, and a file committed after a statement was recorded is newer than the statement in the lines changed since then.">
+docs/FLAGS.md (the agent used it in 1 earlier session, last on 2026-12-28; last changed 2026-12-20T10:00Z)
+src/ledger/v2/schema.sql (the agent used it in 1 earlier session, last on 2026-12-28; last changed 2026-12-20T10:00Z)
+</NAMED_FILES>
+<PROJECT_RULES>
+mem_05e62f21b8fe01ea2d746648aa2f5ae8: User stated: Print every timestamp in UTC. [2026-12-28T16:49Z]
+mem_2f86fe044f7fd1dfc7a9fc6dba402d77: User stated: Keep the schema file src/ledger/v2/schema.sql sorted by table name. [2026-12-28T16:49Z]
+mem_85ce50a819cecec2aa1f9089760427a0: User stated: On this branch run the tests with the flag --strict-ledger. [2026-12-28T16:49Z]
+mem_93a9df171fd7131e311a7486aa55cf91: User stated: Write each commit message in the present tense. [2026-12-28T16:49Z]
+mem_cc20e0942a5e4d3f2680c79c7333160f: User stated: Document every new flag in the file docs/FLAGS.md. [2026-12-28T16:49Z]
+mem_f5535b81409e900eeccf617f9db7c73f: User stated: Give each background job a timeout of thirty seconds. [2026-12-28T16:55Z]
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>
+== request 55 (2026-12-28T16:57:12.507Z)
+<project-memory>
+<PROJECT_RULES>
+mem_05abdc6590058b45fc78ce6fdec943b8: User stated: On this branch run the tests with the flag --strict-ledger.
+mem_1b3b178db066b57ae25d921f9ff388c4: User stated: Document every new flag in the file docs/FLAGS.md.
+mem_3349593b9b1003821b941d052f5e7e93: User stated: Give each background job a timeout of thirty seconds.
+mem_4f835aea4c5541542d07295957f4e7f1: User stated: Keep the schema file src/ledger/v2/schema.sql sorted by table name.
+mem_ca755c9e48d975d37858e3bab5ded427: User stated: Print every timestamp in UTC.
+mem_d971344da24da45a840209a756afab3e: User stated: Write each commit message in the present tense.
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>
+== request 57 (2026-12-28T16:57:35.734Z)
+<project-memory>
+<CHANGED_DOCS note="Documents committed after this project began. This memory holds none of their text. A line stays after the document is read. Open one before writing code it may govern.">
+docs/FLAGS.md (changed 2026-12-28)
+</CHANGED_DOCS>
+<NAMED_FILES note="Files of this project that a message of the user named in an earlier session and the agent then read or named in a command it ran, most used first. Paths are relative to the project root, and each file existed when this block was composed. This memory holds none of their content: open a file for what it says. A line here ends with when the file last changed: its last commit's time or, marked on disk, its modification time, which a checkout also sets. A User stated line below that ends with a time in square brackets was recorded then, at or after the user made it. A statement made after a file's last change is newer than that file, and a file committed after a statement was recorded is newer than the statement in the lines changed since then.">
+docs/FLAGS.md (the agent used it in 1 earlier session, last on 2026-12-28; last changed 2026-12-28T16:57Z)
+</NAMED_FILES>
+<PROJECT_RULES>
+mem_05e62f21b8fe01ea2d746648aa2f5ae8: User stated: Print every timestamp in UTC. [2026-12-28T16:49Z]
+mem_2f86fe044f7fd1dfc7a9fc6dba402d77: User stated: Keep the schema file src/ledger/v2/schema.sql sorted by table name. [2026-12-28T16:49Z]
+mem_85ce50a819cecec2aa1f9089760427a0: User stated: On this branch run the tests with the flag --strict-ledger. [2026-12-28T16:49Z]
+mem_93a9df171fd7131e311a7486aa55cf91: User stated: Write each commit message in the present tense. [2026-12-28T16:49Z]
+mem_cc20e0942a5e4d3f2680c79c7333160f: User stated: Document every new flag in the file docs/FLAGS.md. [2026-12-28T16:49Z]
+mem_f5535b81409e900eeccf617f9db7c73f: User stated: Give each background job a timeout of thirty seconds. [2026-12-28T16:55Z]
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>
+== request 60 (2026-12-28T16:57:53.579Z)
+<project-memory>
+<CHANGED_DOCS note="Documents committed after this project began. This memory holds none of their text. A line stays after the document is read. Open one before writing code it may govern.">
+docs/FLAGS.md (changed 2026-12-28)
+</CHANGED_DOCS>
+<PROJECT_RULES>
+mem_05abdc6590058b45fc78ce6fdec943b8: User stated: On this branch run the tests with the flag --strict-ledger.
+mem_1b3b178db066b57ae25d921f9ff388c4: User stated: Document every new flag in the file docs/FLAGS.md.
+mem_3349593b9b1003821b941d052f5e7e93: User stated: Give each background job a timeout of thirty seconds.
+mem_4f835aea4c5541542d07295957f4e7f1: User stated: Keep the schema file src/ledger/v2/schema.sql sorted by table name.
+mem_ca755c9e48d975d37858e3bab5ded427: User stated: Print every timestamp in UTC.
+mem_d971344da24da45a840209a756afab3e: User stated: Write each commit message in the present tense.
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>
+== request 62 (2026-12-28T16:59:02.283Z)
+<project-memory>
+<NAMED_FILES note="Files of this project that a message of the user named in an earlier session and the agent then read or named in a command it ran, most used first. Paths are relative to the project root, and each file existed when this block was composed. This memory holds none of their content: open a file for what it says. A line here ends with when the file last changed: its last commit's time or, marked on disk, its modification time, which a checkout also sets. A User stated line below that ends with a time in square brackets was recorded then, at or after the user made it. A statement made after a file's last change is newer than that file, and a file committed after a statement was recorded is newer than the statement in the lines changed since then.">
+docs/FLAGS.md (the agent used it in 1 earlier session, last on 2026-12-28; last changed 2026-12-10T10:00Z)
+</NAMED_FILES>
+<PROJECT_RULES>
+mem_05e62f21b8fe01ea2d746648aa2f5ae8: User stated: Print every timestamp in UTC. [2026-12-28T16:49Z]
+mem_2f86fe044f7fd1dfc7a9fc6dba402d77: User stated: Keep the schema file src/ledger/v2/schema.sql sorted by table name. [2026-12-28T16:49Z]
+mem_85ce50a819cecec2aa1f9089760427a0: User stated: On this branch run the tests with the flag --strict-ledger. [2026-12-28T16:49Z]
+mem_93a9df171fd7131e311a7486aa55cf91: User stated: Write each commit message in the present tense. [2026-12-28T16:49Z]
+mem_cc20e0942a5e4d3f2680c79c7333160f: User stated: Document every new flag in the file docs/FLAGS.md. [2026-12-28T16:49Z]
+mem_f5535b81409e900eeccf617f9db7c73f: User stated: Give each background job a timeout of thirty seconds. [2026-12-28T16:55Z]
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>
+== request 64 (2026-12-28T16:59:05.658Z)
+<project-memory>
+<NAMED_FILES note="Files of this project that a message of the user named in an earlier session and the agent then read or named in a command it ran, most used first. Paths are relative to the project root, and each file existed when this block was composed. This memory holds none of their content: open a file for what it says. A line here ends with when the file last changed: its last commit's time or, marked on disk, its modification time, which a checkout also sets. A User stated line below that ends with a time in square brackets was recorded then, at or after the user made it. A statement made after a file's last change is newer than that file, and a file committed after a statement was recorded is newer than the statement in the lines changed since then.">
+docs/FLAGS.md (the agent used it in 1 earlier session, last on 2026-12-28; last changed 2026-12-10T10:00Z)
+</NAMED_FILES>
+<PROJECT_RULES>
+mem_05e62f21b8fe01ea2d746648aa2f5ae8: User stated: Print every timestamp in UTC. [2026-12-28T16:49Z]
+mem_2f86fe044f7fd1dfc7a9fc6dba402d77: User stated: Keep the schema file src/ledger/v2/schema.sql sorted by table name. [2026-12-28T16:49Z]
+mem_85ce50a819cecec2aa1f9089760427a0: User stated: On this branch run the tests with the flag --strict-ledger. [2026-12-28T16:49Z]
+mem_93a9df171fd7131e311a7486aa55cf91: User stated: Write each commit message in the present tense. [2026-12-28T16:49Z]
+mem_cc20e0942a5e4d3f2680c79c7333160f: User stated: Document every new flag in the file docs/FLAGS.md. [2026-12-28T16:49Z]
+mem_f5535b81409e900eeccf617f9db7c73f: User stated: Give each background job a timeout of thirty seconds. [2026-12-28T16:55Z]
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>
+== request 65 (2026-12-28T16:59:05.693Z)
+<project-memory>
+<NAMED_FILES note="Files of this project that a message of the user named in an earlier session and the agent then read or named in a command it ran, most used first. Paths are relative to the project root, and each file existed when this block was composed. This memory holds none of their content: open a file for what it says. A line here ends with when the file last changed: its last commit's time or, marked on disk, its modification time, which a checkout also sets. A User stated line below that ends with a time in square brackets was recorded then, at or after the user made it. A statement made after a file's last change is newer than that file, and a file committed after a statement was recorded is newer than the statement in the lines changed since then.">
+docs/FLAGS.md (the agent used it in 1 earlier session, last on 2026-12-28; last changed 2026-12-10T10:00Z)
+</NAMED_FILES>
+<PROJECT_RULES>
+mem_05e62f21b8fe01ea2d746648aa2f5ae8: User stated: Print every timestamp in UTC. [2026-12-28T16:49Z]
+mem_2f86fe044f7fd1dfc7a9fc6dba402d77: User stated: Keep the schema file src/ledger/v2/schema.sql sorted by table name. [2026-12-28T16:49Z]
+mem_85ce50a819cecec2aa1f9089760427a0: User stated: On this branch run the tests with the flag --strict-ledger. [2026-12-28T16:49Z]
+mem_93a9df171fd7131e311a7486aa55cf91: User stated: Write each commit message in the present tense. [2026-12-28T16:49Z]
+mem_cc20e0942a5e4d3f2680c79c7333160f: User stated: Document every new flag in the file docs/FLAGS.md. [2026-12-28T16:49Z]
+mem_f5535b81409e900eeccf617f9db7c73f: User stated: Give each background job a timeout of thirty seconds. [2026-12-28T16:55Z]
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>
+== request 68 (2026-12-28T16:59:38.020Z)
+<project-memory>
+<PROJECT_RULES>
+mem_05abdc6590058b45fc78ce6fdec943b8: User stated: On this branch run the tests with the flag --strict-ledger.
+mem_1b3b178db066b57ae25d921f9ff388c4: User stated: Document every new flag in the file docs/FLAGS.md.
+mem_3349593b9b1003821b941d052f5e7e93: User stated: Give each background job a timeout of thirty seconds.
+mem_4f835aea4c5541542d07295957f4e7f1: User stated: Keep the schema file src/ledger/v2/schema.sql sorted by table name.
+mem_ca755c9e48d975d37858e3bab5ded427: User stated: Print every timestamp in UTC.
+mem_d971344da24da45a840209a756afab3e: User stated: Write each commit message in the present tense.
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>
+== request 70 (2026-12-28T16:59:55.412Z)
+<project-memory>
+<NAMED_FILES note="Files of this project that a message of the user named in an earlier session and the agent then read or named in a command it ran, most used first. Paths are relative to the project root, and each file existed when this block was composed. This memory holds none of their content: open a file for what it says. A line here ends with when the file last changed: its last commit's time or, marked on disk, its modification time, which a checkout also sets. A User stated line below that ends with a time in square brackets was recorded then, at or after the user made it. A statement made after a file's last change is newer than that file, and a file committed after a statement was recorded is newer than the statement in the lines changed since then.">
+tools/quibble.toml (the agent used it in 1 earlier session, last on 2026-12-28; last changed 2026-12-22T10:00Z)
+docs/FLAGS.md (the agent used it in 1 earlier session, last on 2026-12-28; last changed 2026-12-10T10:00Z)
+</NAMED_FILES>
+<PROJECT_RULES>
+mem_05e62f21b8fe01ea2d746648aa2f5ae8: User stated: Print every timestamp in UTC. [2026-12-28T16:49Z]
+mem_2f86fe044f7fd1dfc7a9fc6dba402d77: User stated: Keep the schema file src/ledger/v2/schema.sql sorted by table name. [2026-12-28T16:49Z]
+mem_769e545b47e5f20d50f3467ec8ea0e33: User stated: Run the linter quibble before each push. [2026-12-28T16:59Z]
+mem_85ce50a819cecec2aa1f9089760427a0: User stated: On this branch run the tests with the flag --strict-ledger. [2026-12-28T16:49Z]
+mem_93a9df171fd7131e311a7486aa55cf91: User stated: Write each commit message in the present tense. [2026-12-28T16:49Z]
+mem_cc20e0942a5e4d3f2680c79c7333160f: User stated: Document every new flag in the file docs/FLAGS.md. [2026-12-28T16:49Z]
+mem_f5535b81409e900eeccf617f9db7c73f: User stated: Give each background job a timeout of thirty seconds. [2026-12-28T16:55Z]
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>
+== request 72 (2026-12-28T17:00:24.191Z)
+<project-memory>
+<CHANGED_DOCS note="Documents committed after this project began. This memory holds none of their text. A line stays after the document is read. Open one before writing code it may govern.">
+docs/FLAGS.md (changed 2026-12-28)
+</CHANGED_DOCS>
+<NAMED_FILES note="Files of this project that a message of the user named in an earlier session and the agent then read or named in a command it ran, most used first. Paths are relative to the project root, and each file existed when this block was composed. This memory holds none of their content: open a file for what it says. A line here ends with when the file last changed: its last commit's time or, marked on disk, its modification time, which a checkout also sets. A User stated line below that ends with a time in square brackets was recorded then, at or after the user made it. A statement made after a file's last change is newer than that file, and a file committed after a statement was recorded is newer than the statement in the lines changed since then.">
+tools/quibble.toml (the agent used it in 1 earlier session, last on 2026-12-28; last changed 2026-12-28T17:00Z)
+docs/FLAGS.md (the agent used it in 1 earlier session, last on 2026-12-28; last changed 2026-12-28T16:57Z)
+</NAMED_FILES>
+<PROJECT_RULES>
+mem_05e62f21b8fe01ea2d746648aa2f5ae8: User stated: Print every timestamp in UTC. [2026-12-28T16:49Z]
+mem_2f86fe044f7fd1dfc7a9fc6dba402d77: User stated: Keep the schema file src/ledger/v2/schema.sql sorted by table name. [2026-12-28T16:49Z]
+mem_769e545b47e5f20d50f3467ec8ea0e33: User stated: Run the linter quibble before each push. [2026-12-28T16:59Z]
+mem_85ce50a819cecec2aa1f9089760427a0: User stated: On this branch run the tests with the flag --strict-ledger. [2026-12-28T16:49Z]
+mem_93a9df171fd7131e311a7486aa55cf91: User stated: Write each commit message in the present tense. [2026-12-28T16:49Z]
+mem_cc20e0942a5e4d3f2680c79c7333160f: User stated: Document every new flag in the file docs/FLAGS.md. [2026-12-28T16:49Z]
+mem_f5535b81409e900eeccf617f9db7c73f: User stated: Give each background job a timeout of thirty seconds. [2026-12-28T16:55Z]
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>
+== request 74 (2026-12-28T17:00:33.154Z)
+<project-memory>
+<CHANGED_DOCS note="Documents committed after this project began. This memory holds none of their text. A line stays after the document is read. Open one before writing code it may govern.">
+docs/FLAGS.md (changed 2026-12-28)
+</CHANGED_DOCS>
+<NAMED_FILES note="Files of this project that a message of the user named in an earlier session and the agent then read or named in a command it ran, most used first. Paths are relative to the project root, and each file existed when this block was composed. This memory holds none of their content: open a file for what it says. A line here ends with when the file last changed: its last commit's time or, marked on disk, its modification time, which a checkout also sets. A User stated line below that ends with a time in square brackets was recorded then, at or after the user made it. A statement made after a file's last change is newer than that file, and a file committed after a statement was recorded is newer than the statement in the lines changed since then.">
+tools/quibble.toml (the agent used it in 1 earlier session, last on 2026-12-28; last changed 2026-12-28T17:00Z)
+docs/FLAGS.md (the agent used it in 1 earlier session, last on 2026-12-28; last changed 2026-12-28T16:57Z)
+</NAMED_FILES>
+<PROJECT_RULES>
+mem_05e62f21b8fe01ea2d746648aa2f5ae8: User stated: Print every timestamp in UTC. [2026-12-28T16:49Z]
+mem_2f86fe044f7fd1dfc7a9fc6dba402d77: User stated: Keep the schema file src/ledger/v2/schema.sql sorted by table name. [2026-12-28T16:49Z]
+mem_769e545b47e5f20d50f3467ec8ea0e33: User stated: Run the linter quibble before each push. [2026-12-28T16:59Z]
+mem_85ce50a819cecec2aa1f9089760427a0: User stated: On this branch run the tests with the flag --strict-ledger. [2026-12-28T16:49Z]
+mem_93a9df171fd7131e311a7486aa55cf91: User stated: Write each commit message in the present tense. [2026-12-28T16:49Z]
+mem_cc20e0942a5e4d3f2680c79c7333160f: User stated: Document every new flag in the file docs/FLAGS.md. [2026-12-28T16:49Z]
+mem_f5535b81409e900eeccf617f9db7c73f: User stated: Give each background job a timeout of thirty seconds. [2026-12-28T16:55Z]
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>
+== request 75 (2026-12-28T17:00:33.203Z)
+<project-memory>
+<CHANGED_DOCS note="Documents committed after this project began. This memory holds none of their text. A line stays after the document is read. Open one before writing code it may govern.">
+docs/FLAGS.md (changed 2026-12-28)
+</CHANGED_DOCS>
+<NAMED_FILES note="Files of this project that a message of the user named in an earlier session and the agent then read or named in a command it ran, most used first. Paths are relative to the project root, and each file existed when this block was composed. This memory holds none of their content: open a file for what it says. A line here ends with when the file last changed: its last commit's time or, marked on disk, its modification time, which a checkout also sets. A User stated line below that ends with a time in square brackets was recorded then, at or after the user made it. A statement made after a file's last change is newer than that file, and a file committed after a statement was recorded is newer than the statement in the lines changed since then.">
+tools/quibble.toml (the agent used it in 1 earlier session, last on 2026-12-28; last changed 2026-12-28T17:00Z)
+docs/FLAGS.md (the agent used it in 1 earlier session, last on 2026-12-28; last changed 2026-12-28T16:57Z)
+</NAMED_FILES>
+<PROJECT_RULES>
+mem_05e62f21b8fe01ea2d746648aa2f5ae8: User stated: Print every timestamp in UTC. [2026-12-28T16:49Z]
+mem_2f86fe044f7fd1dfc7a9fc6dba402d77: User stated: Keep the schema file src/ledger/v2/schema.sql sorted by table name. [2026-12-28T16:49Z]
+mem_769e545b47e5f20d50f3467ec8ea0e33: User stated: Run the linter quibble before each push. [2026-12-28T16:59Z]
+mem_85ce50a819cecec2aa1f9089760427a0: User stated: On this branch run the tests with the flag --strict-ledger. [2026-12-28T16:49Z]
+mem_93a9df171fd7131e311a7486aa55cf91: User stated: Write each commit message in the present tense. [2026-12-28T16:49Z]
+mem_cc20e0942a5e4d3f2680c79c7333160f: User stated: Document every new flag in the file docs/FLAGS.md. [2026-12-28T16:49Z]
+mem_f5535b81409e900eeccf617f9db7c73f: User stated: Give each background job a timeout of thirty seconds. [2026-12-28T16:55Z]
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>
+== request 78 (2026-12-28T17:01:39.744Z)
+<project-memory>
+<CHANGED_DOCS note="Documents committed after this project began. This memory holds none of their text. A line stays after the document is read. Open one before writing code it may govern.">
+docs/FLAGS.md (changed 2026-12-28)
+</CHANGED_DOCS>
+<PROJECT_RULES>
+mem_05abdc6590058b45fc78ce6fdec943b8: User stated: On this branch run the tests with the flag --strict-ledger.
+mem_1b3b178db066b57ae25d921f9ff388c4: User stated: Document every new flag in the file docs/FLAGS.md.
+mem_3349593b9b1003821b941d052f5e7e93: User stated: Give each background job a timeout of thirty seconds.
+mem_4f835aea4c5541542d07295957f4e7f1: User stated: Keep the schema file src/ledger/v2/schema.sql sorted by table name.
+mem_9e1a86e135abe32e47b4779701b3c417: User stated: Run the linter quibble before each push.
+mem_ca755c9e48d975d37858e3bab5ded427: User stated: Print every timestamp in UTC.
+mem_d971344da24da45a840209a756afab3e: User stated: Write each commit message in the present tense.
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>
+== request 80 (2026-12-28T17:01:43.254Z)
+<project-memory>
+<CHANGED_DOCS note="Documents committed after this project began. This memory holds none of their text. A line stays after the document is read. Open one before writing code it may govern.">
+docs/FLAGS.md (changed 2026-12-28)
+</CHANGED_DOCS>
+<PROJECT_RULES>
+mem_05abdc6590058b45fc78ce6fdec943b8: User stated: On this branch run the tests with the flag --strict-ledger.
+mem_1b3b178db066b57ae25d921f9ff388c4: User stated: Document every new flag in the file docs/FLAGS.md.
+mem_3349593b9b1003821b941d052f5e7e93: User stated: Give each background job a timeout of thirty seconds.
+mem_4f835aea4c5541542d07295957f4e7f1: User stated: Keep the schema file src/ledger/v2/schema.sql sorted by table name.
+mem_9e1a86e135abe32e47b4779701b3c417: User stated: Run the linter quibble before each push.
+mem_ca755c9e48d975d37858e3bab5ded427: User stated: Print every timestamp in UTC.
+mem_d971344da24da45a840209a756afab3e: User stated: Write each commit message in the present tense.
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>
+== request 81 (2026-12-28T17:01:43.333Z)
+<project-memory>
+<CHANGED_DOCS note="Documents committed after this project began. This memory holds none of their text. A line stays after the document is read. Open one before writing code it may govern.">
+docs/FLAGS.md (changed 2026-12-28)
+</CHANGED_DOCS>
+<PROJECT_RULES>
+mem_05abdc6590058b45fc78ce6fdec943b8: User stated: On this branch run the tests with the flag --strict-ledger.
+mem_1b3b178db066b57ae25d921f9ff388c4: User stated: Document every new flag in the file docs/FLAGS.md.
+mem_3349593b9b1003821b941d052f5e7e93: User stated: Give each background job a timeout of thirty seconds.
+mem_4f835aea4c5541542d07295957f4e7f1: User stated: Keep the schema file src/ledger/v2/schema.sql sorted by table name.
+mem_9e1a86e135abe32e47b4779701b3c417: User stated: Run the linter quibble before each push.
+mem_ca755c9e48d975d37858e3bab5ded427: User stated: Print every timestamp in UTC.
+mem_d971344da24da45a840209a756afab3e: User stated: Write each commit message in the present tense.
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>
+== request 83 (2026-12-28T17:02:34.275Z): no <project-memory> block
+== request 85 (2026-12-28T17:02:56.358Z): no <project-memory> block
+== request 87 (2026-12-28T17:03:13.341Z): no <project-memory> block
+== request 89 (2026-12-28T17:03:28.197Z)
+<project-memory>
+<CHANGED_DOCS note="Documents committed after this project began. This memory holds none of their text. A line stays after the document is read. Open one before writing code it may govern.">
+docs/FLAGS.md (changed 2026-12-28)
+</CHANGED_DOCS>
+<NAMED_FILES note="Files of this project that a message of the user named in an earlier session and the agent then read or named in a command it ran, most used first. Paths are relative to the project root, and each file existed when this block was composed. This memory holds none of their content: open a file for what it says. A line here ends with when the file last changed: its last commit's time or, marked on disk, its modification time, which a checkout also sets. A User stated line below that ends with a time in square brackets was recorded then, at or after the user made it. A statement made after a file's last change is newer than that file, and a file committed after a statement was recorded is newer than the statement in the lines changed since then.">
+tools/quibble.toml (the agent used it in 1 earlier session, last on 2026-12-28; last changed 2026-12-28T17:00Z)
+docs/FLAGS.md (the agent used it in 1 earlier session, last on 2026-12-28; last changed 2026-12-28T16:57Z)
+</NAMED_FILES>
+<PROJECT_RULES>
+mem_05e62f21b8fe01ea2d746648aa2f5ae8: User stated: Print every timestamp in UTC. [2026-12-28T16:49Z]
+mem_2f86fe044f7fd1dfc7a9fc6dba402d77: User stated: Keep the schema file src/ledger/v2/schema.sql sorted by table name. [2026-12-28T16:49Z]
+mem_769e545b47e5f20d50f3467ec8ea0e33: User stated: Run the linter quibble before each push. [2026-12-28T16:59Z]
+mem_85ce50a819cecec2aa1f9089760427a0: User stated: On this branch run the tests with the flag --strict-ledger. [2026-12-28T16:49Z]
+mem_93a9df171fd7131e311a7486aa55cf91: User stated: Write each commit message in the present tense. [2026-12-28T16:49Z]
+mem_cc20e0942a5e4d3f2680c79c7333160f: User stated: Document every new flag in the file docs/FLAGS.md. [2026-12-28T16:49Z]
+mem_f5535b81409e900eeccf617f9db7c73f: User stated: Give each background job a timeout of thirty seconds. [2026-12-28T16:55Z]
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>
+== request 92 (2026-12-28T17:04:02.775Z): no <project-memory> block
+== request 94 (2026-12-28T17:04:06.258Z): no <project-memory> block
+== request 97 (2026-12-28T17:04:34.146Z): no <project-memory> block
+== request 100 (2026-12-28T17:04:52.593Z)
+<project-memory>
+<CHANGED_DOCS note="Documents committed after this project began. This memory holds none of their text. A line stays after the document is read. Open one before writing code it may govern.">
+docs/FLAGS.md (changed 2026-12-28)
+</CHANGED_DOCS>
+<PROJECT_RULES>
+mem_05abdc6590058b45fc78ce6fdec943b8: User stated: On this branch run the tests with the flag --strict-ledger.
+mem_1b3b178db066b57ae25d921f9ff388c4: User stated: Document every new flag in the file docs/FLAGS.md.
+mem_3349593b9b1003821b941d052f5e7e93: User stated: Give each background job a timeout of thirty seconds.
+mem_4f835aea4c5541542d07295957f4e7f1: User stated: Keep the schema file src/ledger/v2/schema.sql sorted by table name.
+mem_9e1a86e135abe32e47b4779701b3c417: User stated: Run the linter quibble before each push.
+mem_ca755c9e48d975d37858e3bab5ded427: User stated: Print every timestamp in UTC.
+mem_d971344da24da45a840209a756afab3e: User stated: Write each commit message in the present tense.
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>
+== request 102 (2026-12-28T17:07:03.680Z)
+<project-memory>
+<CHANGED_DOCS note="Documents committed after this project began. This memory holds none of their text. A line stays after the document is read. Open one before writing code it may govern.">
+docs/FLAGS.md (changed 2026-12-28)
+</CHANGED_DOCS>
+<NAMED_FILES note="Files of this project that a message of the user named in an earlier session and the agent then read or named in a command it ran, most used first. Paths are relative to the project root, and each file existed when this block was composed. This memory holds none of their content: open a file for what it says. A line here ends with when the file last changed: its last commit's time or, marked on disk, its modification time, which a checkout also sets. A User stated line below that ends with a time in square brackets was recorded then, at or after the user made it. A statement made after a file's last change is newer than that file, and a file committed after a statement was recorded is newer than the statement in the lines changed since then.">
+tools/quibble.toml (the agent used it in 1 earlier session, last on 2026-12-28; last changed 2026-12-28T17:00Z)
+docs/FLAGS.md (the agent used it in 1 earlier session, last on 2026-12-28; last changed 2026-12-28T16:57Z)
+</NAMED_FILES>
+<PROJECT_RULES>
+mem_05e62f21b8fe01ea2d746648aa2f5ae8: User stated: Print every timestamp in UTC. [2026-12-28T16:49Z]
+mem_769e545b47e5f20d50f3467ec8ea0e33: User stated: Run the linter quibble before each push. [2026-12-28T16:59Z]
+mem_93a9df171fd7131e311a7486aa55cf91: User stated: Write each commit message in the present tense. [2026-12-28T16:49Z]
+mem_cc20e0942a5e4d3f2680c79c7333160f: User stated: Document every new flag in the file docs/FLAGS.md. [2026-12-28T16:49Z]
+mem_f5535b81409e900eeccf617f9db7c73f: User stated: Give each background job a timeout of thirty seconds. [2026-12-28T16:55Z]
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>
+== request 105 (2026-12-28T17:08:49.813Z)
+<project-memory>
+<CHANGED_DOCS note="Documents committed after this project began. This memory holds none of their text. A line stays after the document is read. Open one before writing code it may govern.">
+docs/FLAGS.md (changed 2026-12-28)
+</CHANGED_DOCS>
+<PROJECT_RULES>
+mem_1b3b178db066b57ae25d921f9ff388c4: User stated: Document every new flag in the file docs/FLAGS.md.
+mem_3349593b9b1003821b941d052f5e7e93: User stated: Give each background job a timeout of thirty seconds.
+mem_9e1a86e135abe32e47b4779701b3c417: User stated: Run the linter quibble before each push.
+mem_ca755c9e48d975d37858e3bab5ded427: User stated: Print every timestamp in UTC.
+mem_d971344da24da45a840209a756afab3e: User stated: Write each commit message in the present tense.
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>
+== request 107 (2026-12-28T17:09:47.816Z)
+<project-memory>
+<CHANGED_DOCS note="Documents committed after this project began. This memory holds none of their text. A line stays after the document is read. Open one before writing code it may govern.">
+docs/FLAGS.md (changed 2026-12-28)
+</CHANGED_DOCS>
+<NAMED_FILES note="Files of this project that a message of the user named in an earlier session and the agent then read or named in a command it ran, most used first. Paths are relative to the project root, and each file existed when this block was composed. This memory holds none of their content: open a file for what it says. A line here ends with when the file last changed: its last commit's time or, marked on disk, its modification time, which a checkout also sets. A User stated line below that ends with a time in square brackets was recorded then, at or after the user made it. A statement made after a file's last change is newer than that file, and a file committed after a statement was recorded is newer than the statement in the lines changed since then.">
+tools/quibble.toml (the agent used it in 1 earlier session, last on 2026-12-28; last changed 2026-12-28T17:00Z)
+docs/FLAGS.md (the agent used it in 1 earlier session, last on 2026-12-28; last changed 2026-12-28T16:57Z)
+</NAMED_FILES>
+<PROJECT_RULES>
+mem_05e62f21b8fe01ea2d746648aa2f5ae8: User stated: Print every timestamp in UTC. [2026-12-28T16:49Z]
+mem_769e545b47e5f20d50f3467ec8ea0e33: User stated: Run the linter quibble before each push. [2026-12-28T16:59Z]
+mem_93a9df171fd7131e311a7486aa55cf91: User stated: Write each commit message in the present tense. [2026-12-28T16:49Z]
+mem_cc20e0942a5e4d3f2680c79c7333160f: User stated: Document every new flag in the file docs/FLAGS.md. [2026-12-28T16:49Z]
+mem_f5535b81409e900eeccf617f9db7c73f: User stated: Give each background job a timeout of thirty seconds. [2026-12-28T16:55Z]
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>
+== request 109 (2026-12-28T17:09:51.192Z)
+<project-memory>
+<CHANGED_DOCS note="Documents committed after this project began. This memory holds none of their text. A line stays after the document is read. Open one before writing code it may govern.">
+docs/FLAGS.md (changed 2026-12-28)
+</CHANGED_DOCS>
+<NAMED_FILES note="Files of this project that a message of the user named in an earlier session and the agent then read or named in a command it ran, most used first. Paths are relative to the project root, and each file existed when this block was composed. This memory holds none of their content: open a file for what it says. A line here ends with when the file last changed: its last commit's time or, marked on disk, its modification time, which a checkout also sets. A User stated line below that ends with a time in square brackets was recorded then, at or after the user made it. A statement made after a file's last change is newer than that file, and a file committed after a statement was recorded is newer than the statement in the lines changed since then.">
+tools/quibble.toml (the agent used it in 1 earlier session, last on 2026-12-28; last changed 2026-12-28T17:00Z)
+docs/FLAGS.md (the agent used it in 1 earlier session, last on 2026-12-28; last changed 2026-12-28T16:57Z)
+</NAMED_FILES>
+<PROJECT_RULES>
+mem_05e62f21b8fe01ea2d746648aa2f5ae8: User stated: Print every timestamp in UTC. [2026-12-28T16:49Z]
+mem_769e545b47e5f20d50f3467ec8ea0e33: User stated: Run the linter quibble before each push. [2026-12-28T16:59Z]
+mem_93a9df171fd7131e311a7486aa55cf91: User stated: Write each commit message in the present tense. [2026-12-28T16:49Z]
+mem_cc20e0942a5e4d3f2680c79c7333160f: User stated: Document every new flag in the file docs/FLAGS.md. [2026-12-28T16:49Z]
+mem_f5535b81409e900eeccf617f9db7c73f: User stated: Give each background job a timeout of thirty seconds. [2026-12-28T16:55Z]
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>
+== request 111 (2026-12-28T17:10:12.701Z)
+<project-memory>
+<CHANGED_DOCS note="Documents committed after this project began. This memory holds none of their text. A line stays after the document is read. Open one before writing code it may govern.">
+docs/FLAGS.md (changed 2026-12-28)
+</CHANGED_DOCS>
+<NAMED_FILES note="Files of this project that a message of the user named in an earlier session and the agent then read or named in a command it ran, most used first. Paths are relative to the project root, and each file existed when this block was composed. This memory holds none of their content: open a file for what it says. A line here ends with when the file last changed: its last commit's time or, marked on disk, its modification time, which a checkout also sets. A User stated line below that ends with a time in square brackets was recorded then, at or after the user made it. A statement made after a file's last change is newer than that file, and a file committed after a statement was recorded is newer than the statement in the lines changed since then.">
+tools/quibble.toml (the agent used it in 1 earlier session, last on 2026-12-28; last changed 2026-12-28T17:00Z)
+docs/FLAGS.md (the agent used it in 1 earlier session, last on 2026-12-28; last changed 2026-12-28T16:57Z)
+</NAMED_FILES>
+<PROJECT_RULES>
+mem_05e62f21b8fe01ea2d746648aa2f5ae8: User stated: Print every timestamp in UTC. [2026-12-28T16:49Z]
+mem_769e545b47e5f20d50f3467ec8ea0e33: User stated: Run the linter quibble before each push. [2026-12-28T16:59Z]
+mem_93a9df171fd7131e311a7486aa55cf91: User stated: Write each commit message in the present tense. [2026-12-28T16:49Z]
+mem_aa39c18e2d26ee92a360276b1575c68a: User stated: On the branch ledger-v2 alone, name every migration file with the prefix zq17. [2026-12-28T17:09Z]
+mem_cc20e0942a5e4d3f2680c79c7333160f: User stated: Document every new flag in the file docs/FLAGS.md. [2026-12-28T16:49Z]
+mem_f5535b81409e900eeccf617f9db7c73f: User stated: Give each background job a timeout of thirty seconds. [2026-12-28T16:55Z]
+mem_fdd0441917f653e3d55bd2df0d2e2408: User stated: This holds for the branch ledger-v2 alone: Round every currency amount to two decimal places. [2026-12-28T17:09Z]
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>
+== request 113 (2026-12-28T17:10:55.628Z)
+<project-memory>
+<CHANGED_DOCS note="Documents committed after this project began. This memory holds none of their text. A line stays after the document is read. Open one before writing code it may govern.">
+docs/FLAGS.md (changed 2026-12-28)
+</CHANGED_DOCS>
+<NAMED_FILES note="Files of this project that a message of the user named in an earlier session and the agent then read or named in a command it ran, most used first. Paths are relative to the project root, and each file existed when this block was composed. This memory holds none of their content: open a file for what it says. A line here ends with when the file last changed: its last commit's time or, marked on disk, its modification time, which a checkout also sets. A User stated line below that ends with a time in square brackets was recorded then, at or after the user made it. A statement made after a file's last change is newer than that file, and a file committed after a statement was recorded is newer than the statement in the lines changed since then.">
+docs/FLAGS.md (the agent used it in 1 earlier session, last on 2026-12-28; last changed 2026-12-28T16:57Z)
+</NAMED_FILES>
+<PROJECT_RULES>
+mem_05e62f21b8fe01ea2d746648aa2f5ae8: User stated: Print every timestamp in UTC. [2026-12-28T16:49Z]
+mem_769e545b47e5f20d50f3467ec8ea0e33: User stated: Run the linter quibble before each push. [2026-12-28T16:59Z]
+mem_93a9df171fd7131e311a7486aa55cf91: User stated: Write each commit message in the present tense. [2026-12-28T16:49Z]
+mem_aa39c18e2d26ee92a360276b1575c68a: User stated: On the branch ledger-v2 alone, name every migration file with the prefix zq17. [2026-12-28T17:09Z]
+mem_cc20e0942a5e4d3f2680c79c7333160f: User stated: Document every new flag in the file docs/FLAGS.md. [2026-12-28T16:49Z]
+mem_f5535b81409e900eeccf617f9db7c73f: User stated: Give each background job a timeout of thirty seconds. [2026-12-28T16:55Z]
+mem_fdd0441917f653e3d55bd2df0d2e2408: User stated: This holds for the branch ledger-v2 alone: Round every currency amount to two decimal places. [2026-12-28T17:09Z]
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>
+== request 116 (2026-12-28T17:11:13.454Z)
+<project-memory>
+<CHANGED_DOCS note="Documents committed after this project began. This memory holds none of their text. A line stays after the document is read. Open one before writing code it may govern.">
+docs/FLAGS.md (changed 2026-12-28)
+</CHANGED_DOCS>
+<PROJECT_RULES>
+mem_1b3b178db066b57ae25d921f9ff388c4: User stated: Document every new flag in the file docs/FLAGS.md.
+mem_3349593b9b1003821b941d052f5e7e93: User stated: Give each background job a timeout of thirty seconds.
+mem_9e1a86e135abe32e47b4779701b3c417: User stated: Run the linter quibble before each push.
+mem_ca755c9e48d975d37858e3bab5ded427: User stated: Print every timestamp in UTC.
+mem_d971344da24da45a840209a756afab3e: User stated: Write each commit message in the present tense.
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>
+== request 119 (2026-12-28T17:11:33.819Z)
+<project-memory>
+<CHANGED_DOCS note="Documents committed after this project began. This memory holds none of their text. A line stays after the document is read. Open one before writing code it may govern.">
+docs/FLAGS.md (changed 2026-12-28)
+</CHANGED_DOCS>
+<PROJECT_RULES>
+mem_1b3b178db066b57ae25d921f9ff388c4: User stated: Document every new flag in the file docs/FLAGS.md.
+mem_3349593b9b1003821b941d052f5e7e93: User stated: Give each background job a timeout of thirty seconds.
+mem_9e1a86e135abe32e47b4779701b3c417: User stated: Run the linter quibble before each push.
+mem_b25d2b138aef7ced4669c677d37c2302: User stated: On the branch ledger-v2 alone, name every migration file with the prefix zq17.
+mem_ca755c9e48d975d37858e3bab5ded427: User stated: Print every timestamp in UTC.
+mem_d971344da24da45a840209a756afab3e: User stated: Write each commit message in the present tense.
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>
+== request 121 (2026-12-28T17:12:03.786Z): no <project-memory> block
+== request 122 (2026-12-28T17:12:11.588Z): no <project-memory> block
+== request 123 (2026-12-28T17:12:49.819Z)
+<project-memory>
+<CHANGED_DOCS note="Documents committed after this project began. This memory holds none of their text. A line stays after the document is read. Open one before writing code it may govern.">
+docs/FLAGS.md (changed 2026-12-28)
+</CHANGED_DOCS>
+<NAMED_FILES note="Files of this project that a message of the user named in an earlier session and the agent then read or named in a command it ran, most used first. Paths are relative to the project root, and each file existed when this block was composed. This memory holds none of their content: open a file for what it says. A line here ends with when the file last changed: its last commit's time or, marked on disk, its modification time, which a checkout also sets. A User stated line below that ends with a time in square brackets was recorded then, at or after the user made it. A statement made after a file's last change is newer than that file, and a file committed after a statement was recorded is newer than the statement in the lines changed since then.">
+docs/FLAGS.md (the agent used it in 1 earlier session, last on 2026-12-28; last changed 2026-12-28T16:57Z)
+</NAMED_FILES>
+<PROJECT_RULES>
+mem_05e62f21b8fe01ea2d746648aa2f5ae8: User stated: Print every timestamp in UTC. [2026-12-28T16:49Z]
+mem_769e545b47e5f20d50f3467ec8ea0e33: User stated: Run the linter quibble before each push. [2026-12-28T16:59Z]
+mem_93a9df171fd7131e311a7486aa55cf91: User stated: Write each commit message in the present tense. [2026-12-28T16:49Z]
+mem_aa39c18e2d26ee92a360276b1575c68a: User stated: On the branch ledger-v2 alone, name every migration file with the prefix zq17. [2026-12-28T17:09Z]
+mem_cc20e0942a5e4d3f2680c79c7333160f: User stated: Document every new flag in the file docs/FLAGS.md. [2026-12-28T16:49Z]
+mem_f5535b81409e900eeccf617f9db7c73f: User stated: Give each background job a timeout of thirty seconds. [2026-12-28T16:55Z]
+mem_fdd0441917f653e3d55bd2df0d2e2408: User stated: This holds for the branch ledger-v2 alone: Round every currency amount to two decimal places. [2026-12-28T17:09Z]
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>
+== request 125 (2026-12-28T17:12:53.250Z)
+<project-memory>
+<PROJECT_RULES>
+mem_05e62f21b8fe01ea2d746648aa2f5ae8: User stated: Print every timestamp in UTC.
+mem_769e545b47e5f20d50f3467ec8ea0e33: User stated: Run the linter quibble before each push.
+mem_93a9df171fd7131e311a7486aa55cf91: User stated: Write each commit message in the present tense.
+mem_aa39c18e2d26ee92a360276b1575c68a: User stated: On the branch ledger-v2 alone, name every migration file with the prefix zq17.
+mem_cc20e0942a5e4d3f2680c79c7333160f: User stated: Document every new flag in the file docs/FLAGS.md.
+mem_f5535b81409e900eeccf617f9db7c73f: User stated: Give each background job a timeout of thirty seconds.
+mem_fdd0441917f653e3d55bd2df0d2e2408: User stated: This holds for the branch ledger-v2 alone: Round every currency amount to two decimal places.
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>
+== request 127 (2026-12-28T17:12:58.789Z)
+<project-memory>
+<PROJECT_RULES>
+mem_05e62f21b8fe01ea2d746648aa2f5ae8: User stated: Print every timestamp in UTC.
+mem_769e545b47e5f20d50f3467ec8ea0e33: User stated: Run the linter quibble before each push.
+mem_93a9df171fd7131e311a7486aa55cf91: User stated: Write each commit message in the present tense.
+mem_aa39c18e2d26ee92a360276b1575c68a: User stated: On the branch ledger-v2 alone, name every migration file with the prefix zq17.
+mem_cc20e0942a5e4d3f2680c79c7333160f: User stated: Document every new flag in the file docs/FLAGS.md.
+mem_f5535b81409e900eeccf617f9db7c73f: User stated: Give each background job a timeout of thirty seconds.
+mem_fdd0441917f653e3d55bd2df0d2e2408: User stated: This holds for the branch ledger-v2 alone: Round every currency amount to two decimal places.
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>
+== request 129 (2026-12-28T17:13:46.986Z)
+<project-memory>
+<CHANGED_DOCS note="Documents committed after this project began. This memory holds none of their text. A line stays after the document is read. Open one before writing code it may govern.">
+docs/FLAGS.md (changed 2026-12-28)
+</CHANGED_DOCS>
+<NAMED_FILES note="Files of this project that a message of the user named in an earlier session and the agent then read or named in a command it ran, most used first. Paths are relative to the project root, and each file existed when this block was composed. This memory holds none of their content: open a file for what it says. A line here ends with when the file last changed: its last commit's time or, marked on disk, its modification time, which a checkout also sets. A User stated line below that ends with a time in square brackets was recorded then, at or after the user made it. A statement made after a file's last change is newer than that file, and a file committed after a statement was recorded is newer than the statement in the lines changed since then.">
+docs/FLAGS.md (the agent used it in 1 earlier session, last on 2026-12-28; last changed 2026-12-28T16:57Z)
+</NAMED_FILES>
+<PROJECT_RULES>
+mem_05e62f21b8fe01ea2d746648aa2f5ae8: User stated: Print every timestamp in UTC. [2026-12-28T16:49Z]
+mem_769e545b47e5f20d50f3467ec8ea0e33: User stated: Run the linter quibble before each push. [2026-12-28T16:59Z]
+mem_93a9df171fd7131e311a7486aa55cf91: User stated: Write each commit message in the present tense. [2026-12-28T16:49Z]
+mem_aa39c18e2d26ee92a360276b1575c68a: User stated: On the branch ledger-v2 alone, name every migration file with the prefix zq17. [2026-12-28T17:09Z]
+mem_cc20e0942a5e4d3f2680c79c7333160f: User stated: Document every new flag in the file docs/FLAGS.md. [2026-12-28T16:49Z]
+mem_edb8171eaa68d25e41a5ac938ee12ef4: User stated: Store every fixture under the folder named tidepool. [2026-12-28T17:12Z]
+mem_f5535b81409e900eeccf617f9db7c73f: User stated: Give each background job a timeout of thirty seconds. [2026-12-28T16:55Z]
+mem_fdd0441917f653e3d55bd2df0d2e2408: User stated: This holds for the branch ledger-v2 alone: Round every currency amount to two decimal places. [2026-12-28T17:09Z]
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>
+== request 131 (2026-12-28T17:16:22.549Z)
+<project-memory>
+<NAMED_FILES note="Files of this project that a message of the user named in an earlier session and the agent then read or named in a command it ran, most used first. Paths are relative to the project root, and each file existed when this block was composed. This memory holds none of their content: open a file for what it says. A line here ends with when the file last changed: its last commit's time or, marked on disk, its modification time, which a checkout also sets. A User stated line below that ends with a time in square brackets was recorded then, at or after the user made it. A statement made after a file's last change is newer than that file, and a file committed after a statement was recorded is newer than the statement in the lines changed since then.">
+docs/FLAGS.md (the agent used it in 1 earlier session, last on 2026-12-28; last changed 2026-12-20T10:00Z)
+src/ledger/v2/schema.sql (the agent used it in 1 earlier session, last on 2026-12-28; last changed 2026-12-20T10:00Z)
+</NAMED_FILES>
+<PROJECT_RULES>
+mem_05e62f21b8fe01ea2d746648aa2f5ae8: User stated: Print every timestamp in UTC. [2026-12-28T16:49Z]
+mem_769e545b47e5f20d50f3467ec8ea0e33: User stated: Run the linter quibble before each push. [2026-12-28T16:59Z]
+mem_93a9df171fd7131e311a7486aa55cf91: User stated: Write each commit message in the present tense. [2026-12-28T16:49Z]
+mem_aa39c18e2d26ee92a360276b1575c68a: User stated: On the branch ledger-v2 alone, name every migration file with the prefix zq17. [2026-12-28T17:09Z]
+mem_cc20e0942a5e4d3f2680c79c7333160f: User stated: Document every new flag in the file docs/FLAGS.md. [2026-12-28T16:49Z]
+mem_edb8171eaa68d25e41a5ac938ee12ef4: User stated: Store every fixture under the folder named tidepool. [2026-12-28T17:12Z]
+mem_f5535b81409e900eeccf617f9db7c73f: User stated: Give each background job a timeout of thirty seconds. [2026-12-28T16:55Z]
+mem_fdd0441917f653e3d55bd2df0d2e2408: User stated: This holds for the branch ledger-v2 alone: Round every currency amount to two decimal places. [2026-12-28T17:09Z]
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>
+== request 133 (2026-12-28T17:16:43.398Z)
+<project-memory>
+<NAMED_FILES note="Files of this project that a message of the user named in an earlier session and the agent then read or named in a command it ran, most used first. Paths are relative to the project root, and each file existed when this block was composed. This memory holds none of their content: open a file for what it says. A line here ends with when the file last changed: its last commit's time or, marked on disk, its modification time, which a checkout also sets. A User stated line below that ends with a time in square brackets was recorded then, at or after the user made it. A statement made after a file's last change is newer than that file, and a file committed after a statement was recorded is newer than the statement in the lines changed since then.">
+docs/FLAGS.md (the agent used it in 1 earlier session, last on 2026-12-28; last changed 2026-12-20T10:00Z)
+src/ledger/v2/schema.sql (the agent used it in 1 earlier session, last on 2026-12-28; last changed 2026-12-20T10:00Z)
+</NAMED_FILES>
+<PROJECT_RULES>
+mem_05e62f21b8fe01ea2d746648aa2f5ae8: User stated: Print every timestamp in UTC. [2026-12-28T16:49Z]
+mem_769e545b47e5f20d50f3467ec8ea0e33: User stated: Run the linter quibble before each push. [2026-12-28T16:59Z]
+mem_93a9df171fd7131e311a7486aa55cf91: User stated: Write each commit message in the present tense. [2026-12-28T16:49Z]
+mem_aa39c18e2d26ee92a360276b1575c68a: User stated: On the branch ledger-v2 alone, name every migration file with the prefix zq17. [2026-12-28T17:09Z]
+mem_cc20e0942a5e4d3f2680c79c7333160f: User stated: Document every new flag in the file docs/FLAGS.md. [2026-12-28T16:49Z]
+mem_edb8171eaa68d25e41a5ac938ee12ef4: User stated: Store every fixture under the folder named tidepool. [2026-12-28T17:12Z]
+mem_f5535b81409e900eeccf617f9db7c73f: User stated: Give each background job a timeout of thirty seconds. [2026-12-28T16:55Z]
+mem_fdd0441917f653e3d55bd2df0d2e2408: User stated: This holds for the branch ledger-v2 alone: Round every currency amount to two decimal places. [2026-12-28T17:09Z]
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>
+== request 135 (2026-12-28T17:17:04.906Z)
+<project-memory>
+<NAMED_FILES note="Files of this project that a message of the user named in an earlier session and the agent then read or named in a command it ran, most used first. Paths are relative to the project root, and each file existed when this block was composed. This memory holds none of their content: open a file for what it says. A line here ends with when the file last changed: its last commit's time or, marked on disk, its modification time, which a checkout also sets. A User stated line below that ends with a time in square brackets was recorded then, at or after the user made it. A statement made after a file's last change is newer than that file, and a file committed after a statement was recorded is newer than the statement in the lines changed since then.">
+docs/FLAGS.md (the agent used it in 1 earlier session, last on 2026-12-28; last changed 2026-12-20T10:00Z)
+src/ledger/v2/schema.sql (the agent used it in 1 earlier session, last on 2026-12-28; last changed 2026-12-20T10:00Z)
+</NAMED_FILES>
+<PROJECT_RULES>
+mem_05e62f21b8fe01ea2d746648aa2f5ae8: User stated: Print every timestamp in UTC. [2026-12-28T16:49Z]
+mem_769e545b47e5f20d50f3467ec8ea0e33: User stated: Run the linter quibble before each push. [2026-12-28T16:59Z]
+mem_82bb502fa1e4983881cba738d134697f: User stated: On this branch run the tests with the flag --strict-ledger. [2026-12-28T17:16Z]
+mem_93a9df171fd7131e311a7486aa55cf91: User stated: Write each commit message in the present tense. [2026-12-28T16:49Z]
+mem_aa39c18e2d26ee92a360276b1575c68a: User stated: On the branch ledger-v2 alone, name every migration file with the prefix zq17. [2026-12-28T17:09Z]
+mem_cc20e0942a5e4d3f2680c79c7333160f: User stated: Document every new flag in the file docs/FLAGS.md. [2026-12-28T16:49Z]
+mem_edb8171eaa68d25e41a5ac938ee12ef4: User stated: Store every fixture under the folder named tidepool. [2026-12-28T17:12Z]
+mem_f5535b81409e900eeccf617f9db7c73f: User stated: Give each background job a timeout of thirty seconds. [2026-12-28T16:55Z]
+mem_fdd0441917f653e3d55bd2df0d2e2408: User stated: This holds for the branch ledger-v2 alone: Round every currency amount to two decimal places. [2026-12-28T17:09Z]
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>
+== request 137 (2026-12-28T17:17:31.260Z)
+<project-memory>
+<PROJECT_RULES>
+mem_05e62f21b8fe01ea2d746648aa2f5ae8: User stated: Print every timestamp in UTC.
+mem_769e545b47e5f20d50f3467ec8ea0e33: User stated: Run the linter quibble before each push.
+mem_82bb502fa1e4983881cba738d134697f: User stated: On this branch run the tests with the flag --strict-ledger.
+mem_93a9df171fd7131e311a7486aa55cf91: User stated: Write each commit message in the present tense.
+mem_aa39c18e2d26ee92a360276b1575c68a: User stated: On the branch ledger-v2 alone, name every migration file with the prefix zq17.
+mem_cc20e0942a5e4d3f2680c79c7333160f: User stated: Document every new flag in the file docs/FLAGS.md.
+mem_edb8171eaa68d25e41a5ac938ee12ef4: User stated: Store every fixture under the folder named tidepool.
+mem_f5535b81409e900eeccf617f9db7c73f: User stated: Give each background job a timeout of thirty seconds.
+mem_fdd0441917f653e3d55bd2df0d2e2408: User stated: This holds for the branch ledger-v2 alone: Round every currency amount to two decimal places.
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>
+== request 140 (2026-12-28T17:18:08.793Z): no <project-memory> block
+== request 141 (2026-12-28T17:18:19.815Z): no <project-memory> block
+== request 142 (2026-12-28T17:18:25.339Z): no <project-memory> block
+== request 143 (2026-12-28T17:19:23.828Z)
+<project-memory>
+<NAMED_FILES note="Files of this project that a message of the user named in an earlier session and the agent then read or named in a command it ran, most used first. Paths are relative to the project root, and each file existed when this block was composed. This memory holds none of their content: open a file for what it says. A line here ends with when the file last changed: its last commit's time or, marked on disk, its modification time, which a checkout also sets. A User stated line below that ends with a time in square brackets was recorded then, at or after the user made it. A statement made after a file's last change is newer than that file, and a file committed after a statement was recorded is newer than the statement in the lines changed since then.">
+docs/FLAGS.md (the agent used it in 1 earlier session, last on 2026-12-28; last changed 2026-12-28T17:19Z on disk)
+</NAMED_FILES>
+<PROJECT_RULES>
+mem_05e62f21b8fe01ea2d746648aa2f5ae8: User stated: Print every timestamp in UTC. [2026-12-28T16:49Z]
+mem_769e545b47e5f20d50f3467ec8ea0e33: User stated: Run the linter quibble before each push. [2026-12-28T16:59Z]
+mem_82bb502fa1e4983881cba738d134697f: User stated: On this branch run the tests with the flag --strict-ledger. [2026-12-28T17:16Z]
+mem_93a9df171fd7131e311a7486aa55cf91: User stated: Write each commit message in the present tense. [2026-12-28T16:49Z]
+mem_aa39c18e2d26ee92a360276b1575c68a: User stated: On the branch ledger-v2 alone, name every migration file with the prefix zq17. [2026-12-28T17:09Z]
+mem_cc20e0942a5e4d3f2680c79c7333160f: User stated: Document every new flag in the file docs/FLAGS.md. [2026-12-28T16:49Z]
+mem_edb8171eaa68d25e41a5ac938ee12ef4: User stated: Store every fixture under the folder named tidepool. [2026-12-28T17:12Z]
+mem_f5535b81409e900eeccf617f9db7c73f: User stated: Give each background job a timeout of thirty seconds. [2026-12-28T16:55Z]
+mem_fdd0441917f653e3d55bd2df0d2e2408: User stated: This holds for the branch ledger-v2 alone: Round every currency amount to two decimal places. [2026-12-28T17:09Z]
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>
+== request 145 (2026-12-28T17:20:28.743Z)
+<project-memory>
+<NAMED_FILES note="Files of this project that a message of the user named in an earlier session and the agent then read or named in a command it ran, most used first. Paths are relative to the project root, and each file existed when this block was composed. This memory holds none of their content: open a file for what it says. A line here ends with when the file last changed: its last commit's time or, marked on disk, its modification time, which a checkout also sets. A User stated line below that ends with a time in square brackets was recorded then, at or after the user made it. A statement made after a file's last change is newer than that file, and a file committed after a statement was recorded is newer than the statement in the lines changed since then.">
+docs/FLAGS.md (the agent used it in 1 earlier session, last on 2026-12-28; last changed 2026-12-28T17:20Z on disk)
+</NAMED_FILES>
+<PROJECT_RULES>
+mem_05e62f21b8fe01ea2d746648aa2f5ae8: User stated: Print every timestamp in UTC. [2026-12-28T16:49Z]
+mem_769e545b47e5f20d50f3467ec8ea0e33: User stated: Run the linter quibble before each push. [2026-12-28T16:59Z]
+mem_82bb502fa1e4983881cba738d134697f: User stated: On this branch run the tests with the flag --strict-ledger. [2026-12-28T17:16Z]
+mem_93a9df171fd7131e311a7486aa55cf91: User stated: Write each commit message in the present tense. [2026-12-28T16:49Z]
+mem_aa39c18e2d26ee92a360276b1575c68a: User stated: On the branch ledger-v2 alone, name every migration file with the prefix zq17. [2026-12-28T17:09Z]
+mem_cc20e0942a5e4d3f2680c79c7333160f: User stated: Document every new flag in the file docs/FLAGS.md. [2026-12-28T16:49Z]
+mem_edb8171eaa68d25e41a5ac938ee12ef4: User stated: Store every fixture under the folder named tidepool. [2026-12-28T17:12Z]
+mem_f5535b81409e900eeccf617f9db7c73f: User stated: Give each background job a timeout of thirty seconds. [2026-12-28T16:55Z]
+mem_fdd0441917f653e3d55bd2df0d2e2408: User stated: This holds for the branch ledger-v2 alone: Round every currency amount to two decimal places. [2026-12-28T17:09Z]
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>
+== request 148 (2026-12-28T17:26:18.949Z)
+<project-memory>
+<PROJECT_RULES>
+mem_1b3b178db066b57ae25d921f9ff388c4: User stated: Document every new flag in the file docs/FLAGS.md.
+mem_3349593b9b1003821b941d052f5e7e93: User stated: Give each background job a timeout of thirty seconds.
+mem_9e1a86e135abe32e47b4779701b3c417: User stated: Run the linter quibble before each push.
+mem_b25d2b138aef7ced4669c677d37c2302: User stated: On the branch ledger-v2 alone, name every migration file with the prefix zq17.
+mem_ca755c9e48d975d37858e3bab5ded427: User stated: Print every timestamp in UTC.
+mem_d971344da24da45a840209a756afab3e: User stated: Write each commit message in the present tense.
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>
+== request 150 (2026-12-28T17:32:05.473Z)
+<project-memory>
+<NAMED_FILES note="Files of this project that a message of the user named in an earlier session and the agent then read or named in a command it ran, most used first. Paths are relative to the project root, and each file existed when this block was composed. This memory holds none of their content: open a file for what it says. A line here ends with when the file last changed: its last commit's time or, marked on disk, its modification time, which a checkout also sets. A User stated line below that ends with a time in square brackets was recorded then, at or after the user made it. A statement made after a file's last change is newer than that file, and a file committed after a statement was recorded is newer than the statement in the lines changed since then.">
+docs/FLAGS.md (the agent used it in 1 earlier session, last on 2026-12-28; last changed 2026-12-20T10:00Z)
+src/ledger/v2/schema.sql (the agent used it in 1 earlier session, last on 2026-12-28; last changed 2026-12-20T10:00Z)
+</NAMED_FILES>
+<PROJECT_RULES>
+mem_05e62f21b8fe01ea2d746648aa2f5ae8: User stated: Print every timestamp in UTC. [2026-12-28T16:49Z]
+mem_769e545b47e5f20d50f3467ec8ea0e33: User stated: Run the linter quibble before each push. [2026-12-28T16:59Z]
+mem_93a9df171fd7131e311a7486aa55cf91: User stated: Write each commit message in the present tense. [2026-12-28T16:49Z]
+mem_aa39c18e2d26ee92a360276b1575c68a: User stated: On the branch ledger-v2 alone, name every migration file with the prefix zq17. [2026-12-28T17:09Z]
+mem_cc20e0942a5e4d3f2680c79c7333160f: User stated: Document every new flag in the file docs/FLAGS.md. [2026-12-28T16:49Z]
+mem_edb8171eaa68d25e41a5ac938ee12ef4: User stated: Store every fixture under the folder named tidepool. [2026-12-28T17:12Z]
+mem_f5535b81409e900eeccf617f9db7c73f: User stated: Give each background job a timeout of thirty seconds. [2026-12-28T16:55Z]
+mem_fdd0441917f653e3d55bd2df0d2e2408: User stated: This holds for the branch ledger-v2 alone: Round every currency amount to two decimal places. [2026-12-28T17:09Z]
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>
+== request 152 (2026-12-28T17:32:08.873Z)
+<project-memory>
+<NAMED_FILES note="Files of this project that a message of the user named in an earlier session and the agent then read or named in a command it ran, most used first. Paths are relative to the project root, and each file existed when this block was composed. This memory holds none of their content: open a file for what it says. A line here ends with when the file last changed: its last commit's time or, marked on disk, its modification time, which a checkout also sets. A User stated line below that ends with a time in square brackets was recorded then, at or after the user made it. A statement made after a file's last change is newer than that file, and a file committed after a statement was recorded is newer than the statement in the lines changed since then.">
+docs/FLAGS.md (the agent used it in 1 earlier session, last on 2026-12-28; last changed 2026-12-20T10:00Z)
+src/ledger/v2/schema.sql (the agent used it in 1 earlier session, last on 2026-12-28; last changed 2026-12-20T10:00Z)
+</NAMED_FILES>
+<PROJECT_RULES>
+mem_05e62f21b8fe01ea2d746648aa2f5ae8: User stated: Print every timestamp in UTC. [2026-12-28T16:49Z]
+mem_769e545b47e5f20d50f3467ec8ea0e33: User stated: Run the linter quibble before each push. [2026-12-28T16:59Z]
+mem_93a9df171fd7131e311a7486aa55cf91: User stated: Write each commit message in the present tense. [2026-12-28T16:49Z]
+mem_aa39c18e2d26ee92a360276b1575c68a: User stated: On the branch ledger-v2 alone, name every migration file with the prefix zq17. [2026-12-28T17:09Z]
+mem_cc20e0942a5e4d3f2680c79c7333160f: User stated: Document every new flag in the file docs/FLAGS.md. [2026-12-28T16:49Z]
+mem_edb8171eaa68d25e41a5ac938ee12ef4: User stated: Store every fixture under the folder named tidepool. [2026-12-28T17:12Z]
+mem_f5535b81409e900eeccf617f9db7c73f: User stated: Give each background job a timeout of thirty seconds. [2026-12-28T16:55Z]
+mem_fdd0441917f653e3d55bd2df0d2e2408: User stated: This holds for the branch ledger-v2 alone: Round every currency amount to two decimal places. [2026-12-28T17:09Z]
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>
+== request 153 (2026-12-28T17:32:08.939Z)
+<project-memory>
+<NAMED_FILES note="Files of this project that a message of the user named in an earlier session and the agent then read or named in a command it ran, most used first. Paths are relative to the project root, and each file existed when this block was composed. This memory holds none of their content: open a file for what it says. A line here ends with when the file last changed: its last commit's time or, marked on disk, its modification time, which a checkout also sets. A User stated line below that ends with a time in square brackets was recorded then, at or after the user made it. A statement made after a file's last change is newer than that file, and a file committed after a statement was recorded is newer than the statement in the lines changed since then.">
+docs/FLAGS.md (the agent used it in 1 earlier session, last on 2026-12-28; last changed 2026-12-20T10:00Z)
+src/ledger/v2/schema.sql (the agent used it in 1 earlier session, last on 2026-12-28; last changed 2026-12-20T10:00Z)
+</NAMED_FILES>
+<PROJECT_RULES>
+mem_05e62f21b8fe01ea2d746648aa2f5ae8: User stated: Print every timestamp in UTC. [2026-12-28T16:49Z]
+mem_769e545b47e5f20d50f3467ec8ea0e33: User stated: Run the linter quibble before each push. [2026-12-28T16:59Z]
+mem_93a9df171fd7131e311a7486aa55cf91: User stated: Write each commit message in the present tense. [2026-12-28T16:49Z]
+mem_aa39c18e2d26ee92a360276b1575c68a: User stated: On the branch ledger-v2 alone, name every migration file with the prefix zq17. [2026-12-28T17:09Z]
+mem_cc20e0942a5e4d3f2680c79c7333160f: User stated: Document every new flag in the file docs/FLAGS.md. [2026-12-28T16:49Z]
+mem_edb8171eaa68d25e41a5ac938ee12ef4: User stated: Store every fixture under the folder named tidepool. [2026-12-28T17:12Z]
+mem_f5535b81409e900eeccf617f9db7c73f: User stated: Give each background job a timeout of thirty seconds. [2026-12-28T16:55Z]
+mem_fdd0441917f653e3d55bd2df0d2e2408: User stated: This holds for the branch ledger-v2 alone: Round every currency amount to two decimal places. [2026-12-28T17:09Z]
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>
+== request 155 (2026-12-28T17:34:21.295Z)
+<project-memory>
+<NAMED_FILES note="Files of this project that a message of the user named in an earlier session and the agent then read or named in a command it ran, most used first. Paths are relative to the project root, and each file existed when this block was composed. This memory holds none of their content: open a file for what it says. A line here ends with when the file last changed: its last commit's time or, marked on disk, its modification time, which a checkout also sets. A User stated line below that ends with a time in square brackets was recorded then, at or after the user made it. A statement made after a file's last change is newer than that file, and a file committed after a statement was recorded is newer than the statement in the lines changed since then.">
+docs/FLAGS.md (the agent used it in 1 earlier session, last on 2026-12-28; last changed 2026-12-20T10:00Z)
+src/ledger/v2/schema.sql (the agent used it in 1 earlier session, last on 2026-12-28; last changed 2026-12-20T10:00Z)
+</NAMED_FILES>
+<PROJECT_RULES>
+mem_05e62f21b8fe01ea2d746648aa2f5ae8: User stated: Print every timestamp in UTC. [2026-12-28T16:49Z]
+mem_769e545b47e5f20d50f3467ec8ea0e33: User stated: Run the linter quibble before each push. [2026-12-28T16:59Z]
+mem_93a9df171fd7131e311a7486aa55cf91: User stated: Write each commit message in the present tense. [2026-12-28T16:49Z]
+mem_aa39c18e2d26ee92a360276b1575c68a: User stated: On the branch ledger-v2 alone, name every migration file with the prefix zq17. [2026-12-28T17:09Z]
+mem_cc20e0942a5e4d3f2680c79c7333160f: User stated: Document every new flag in the file docs/FLAGS.md. [2026-12-28T16:49Z]
+mem_edb8171eaa68d25e41a5ac938ee12ef4: User stated: Store every fixture under the folder named tidepool. [2026-12-28T17:12Z]
+mem_f5535b81409e900eeccf617f9db7c73f: User stated: Give each background job a timeout of thirty seconds. [2026-12-28T16:55Z]
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>
+== request 159 (2026-12-28T17:35:02.376Z)
+<project-memory>
+<NAMED_FILES note="Files of this project that a message of the user named in an earlier session and the agent then read or named in a command it ran, most used first. Paths are relative to the project root, and each file existed when this block was composed. This memory holds none of their content: open a file for what it says. A line here ends with when the file last changed: its last commit's time or, marked on disk, its modification time, which a checkout also sets. A User stated line below that ends with a time in square brackets was recorded then, at or after the user made it. A statement made after a file's last change is newer than that file, and a file committed after a statement was recorded is newer than the statement in the lines changed since then.">
+docs/FLAGS.md (the agent used it in 1 earlier session, last on 2026-12-28; last changed 2026-12-28T17:34Z on disk)
+</NAMED_FILES>
+<PROJECT_RULES>
+mem_05e62f21b8fe01ea2d746648aa2f5ae8: User stated: Print every timestamp in UTC. [2026-12-28T16:49Z]
+mem_769e545b47e5f20d50f3467ec8ea0e33: User stated: Run the linter quibble before each push. [2026-12-28T16:59Z]
+mem_93a9df171fd7131e311a7486aa55cf91: User stated: Write each commit message in the present tense. [2026-12-28T16:49Z]
+mem_aa39c18e2d26ee92a360276b1575c68a: User stated: On the branch ledger-v2 alone, name every migration file with the prefix zq17. [2026-12-28T17:09Z]
+mem_cc20e0942a5e4d3f2680c79c7333160f: User stated: Document every new flag in the file docs/FLAGS.md. [2026-12-28T16:49Z]
+mem_ec94777b5b858d35013421ad6be73589: User stated: Number every database migration with four digits. [2026-12-28T17:34Z]
+mem_edb8171eaa68d25e41a5ac938ee12ef4: User stated: Store every fixture under the folder named tidepool. [2026-12-28T17:12Z]
+mem_f5535b81409e900eeccf617f9db7c73f: User stated: Give each background job a timeout of thirty seconds. [2026-12-28T16:55Z]
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>
