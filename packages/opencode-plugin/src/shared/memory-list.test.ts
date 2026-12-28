@@ -347,6 +347,15 @@ describe("renderMemoryList", () => {
         // A page without such a row has no legend for it, also where another page holds one.
         expect(await h.list("list clippy")).not.toContain("memory tool");
         expect(await h.list("list 1", undefined, { pageRows: 2 })).not.toContain("memory tool");
+        // The page that holds the row has both, also a later page and a page of a search by words.
+        for (const held of [
+            await h.list("list 2", undefined, { pageRows: 2 }),
+            await h.list("list tuesdays"),
+        ]) {
+            expect(held).toContain(`${row}\n`);
+            expect(held.split("\n").filter((line) => line === legend)).toHaveLength(1);
+        }
+        expect(await h.list("list 3", undefined, { pageRows: 2 })).not.toContain("memory tool");
         // A mark's confirmation names the row as the list does, and a rejected approach has the reason as well.
         h.transport.calls.length = 0;
         expect(await listedMemory(h.client, id(5))).toBe(row);
@@ -369,7 +378,9 @@ describe("renderMemoryList", () => {
         expect((await h.list()).match(/a search finds it/g)).toHaveLength(2);
         expect(h.transport.methods()).toEqual(["kernel.read", "kernel.chain"]);
         expect(h.transport.calls[1]?.body).toMatchObject({ ids: [id(2), id(1)] });
+        // The lookup has its two seconds, less what the call spent ahead of it, and no more.
         expect(h.transport.calls[1]?.timeoutMs).toBeLessThanOrEqual(2_000);
+        expect(h.transport.calls[1]?.timeoutMs).toBeGreaterThan(1_000);
         const marked = await h.client.commit({
             actor: "user",
             cause: "mark",
