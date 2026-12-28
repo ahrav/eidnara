@@ -1,0 +1,13 @@
+2026-12-28T20:38:11.777Z repository h1m copied to /data/tsw/tmp/h207.6BKA4e/c/ngap-oc-h1m-proto/p in 5 ms
+2026-12-28T20:38:11.851Z cell oc h1m default; root /data/tsw/tmp/h207.6BKA4e/c/ngap-oc-h1m-proto; install /data/tsw/tmp/h207.6BKA4e/inst-proto3; front http://127.0.0.1:41563
+2026-12-28T20:38:29.603Z behind the first session: 0 messages wait for capture
+2026-12-28T20:44:36.806Z behind the second session: 2 messages wait for capture
+2026-12-28T20:44:40.244Z daemon stop: exit 0 in 435 ms: Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+2026-12-28T20:44:48.129Z last daemon stop: exit 0 in 434 ms: Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+2026-12-28T20:44:48.130Z driver done

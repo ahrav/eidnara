@@ -48,7 +48,7 @@ The paths in these files are the seat's scratch paths and have to be changed to 
   `hi-…` (the histories), `w3-…`, `w4-…` (tip beside prototype; `w4` is the prototype's last build), `st-…` (traced),
   `fd-…` (90 turns, the descriptors), `nl-…`, `long-…` (a newline in the root's name, a root of 4,080 bytes),
   `nf-…` (Pi's named files in the ignored trees and behind the link), `w5-…` (OpenCode alone), `x-…` (the million
-  commits with old documents, the 200,000 tags), `gap-…` (a search on either side of 330 s), `w6-…` (the exact start
+  commits with old documents, the 200,000 tags), `gap-…`, `ngap-…` (a search, a note on either side of 330 s), `w6-…` (the exact start
   of OpenCode).
 - `logs/`: `history.log`, `history-cg.log` (the Git command alone), `snapshot-first.log`, `snapshot-warm.log` (the
   probe), `table-wave1.md`.

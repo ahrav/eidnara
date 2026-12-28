@@ -768,10 +768,11 @@ try {
         for (const wait of [0, 0, gap, 0]) {
             if (wait > 0) await Bun.sleep(wait * 1000);
             const at = performance.now();
-            await session.prompt("Search your memory for: ledger sheet");
+            // H207_GAP_KIND=note has the model write a note in each of the four turns instead.
+            await session.prompt(process.env.H207_GAP_KIND === "note" ? `Write a note: the tide at pier ${searchMs.length + 1}` : "Search your memory for: ledger sheet");
             searchMs.push(Math.round(performance.now() - at));
         }
-        result.search = { gap_s: gap, turn_ms: searchMs };
+        result.search = { kind: process.env.H207_GAP_KIND ?? "search", gap_s: gap, turn_ms: searchMs };
         save();
     }
     if (process.env.H207_NOTE === "1") {
