@@ -1448,7 +1448,7 @@ function refusedWhole(state: string | undefined, response: unknown): boolean {
 /** Whether `error` refuses a session whose earlier sources the store keeps for another project.
  * Every later checkpoint of that session meets the same answer while the store keeps them. */
 export function refusesForeignSession(error: unknown): boolean {
-    return error instanceof Error && "code" in error && error.code === "project_mismatch";
+    return error instanceof Error && caughtField(error, "code") === "project_mismatch";
 }
 
 /** What the user is told of such a session; `remedy` is what the harness offers. The queue alone refuses it. The files

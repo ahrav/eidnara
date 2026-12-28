@@ -82,7 +82,10 @@ export interface RustModeModuleClient {
     }): Promise<unknown>;
     deleteSession?(sessionId: string, projectRoot: string): Promise<void>;
     closeSession?(sessionId: string): void;
+    /** Whether the session has a route or one opens. It does not say that the daemon still serves. */
     hasSessionRoute?(sessionId: string): boolean;
+    /** Lets no later call ask for a managed start of the daemon. */
+    endStarts?(): void;
     /** A number for the connection that the next call uses. Behind another number the daemon can be another one. */
     generation?(): number;
     /** Lets the next call ask for a daemon that did not answer without waiting out the time between two tries. */

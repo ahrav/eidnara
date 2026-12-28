@@ -111,9 +111,10 @@ describe("daemon transport teardown on instance disposal", () => {
                 ],
             }),
         };
-        const server = await freshPluginServer();
-        const hooks = await server({ directory, client: { ...fakeClient(), session } });
+        let hooks: Record<string, unknown> | undefined;
         try {
+            const server = await freshPluginServer();
+            hooks = await server({ directory, client: { ...fakeClient(), session } });
             const event = { type: "session.idle", properties: { sessionID } };
             await (hooks.event as (input: unknown) => Promise<void>)({ event });
             isUp = true;
@@ -128,9 +129,9 @@ describe("daemon transport teardown on instance disposal", () => {
                 },
             ]);
         } finally {
-            await disposeInstance(hooks, directory);
             clientSpy.mockRestore();
             callSpy.mockRestore();
+            if (hooks) await disposeInstance(hooks, directory);
         }
     });
 
