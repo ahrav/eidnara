@@ -126,6 +126,8 @@ pub const HARNESS_UNAVAILABLE_DETAIL: &str = "harness_unavailable: ";
 
 /// What a `BackendError::message` says between the harness's name and the number of seconds where the harness gave no answer within the run's time.
 pub(crate) const TIMED_OUT_DETAIL: &str = " backend timed out after ";
+/// What stands behind the harness's name in the message of a run that got no connection to its provider.
+pub(crate) const UNREACHED_DETAIL: &str = " could not reach the provider";
 /// What a `BackendError::message` says between the harness's name and the exit status where that status is all that the run left.
 pub(crate) const EXIT_STATUS_DETAIL: &str = " backend exited with status ";
 
@@ -207,6 +209,14 @@ pub fn is_provider_unavailable(message: &str) -> bool {
     is_provider_answer(message)
         || is_run_timeout(message)
         || behind_harness_name(message).any(|rest| rest.starts_with(EXIT_STATUS_DETAIL))
+}
+
+/// Whether a `BackendError::message` says that no connection to the provider came to stand, as on a computer without a network. Nobody spoke, so it is no answer, and the call cost nothing.
+pub fn is_provider_unreached(message: &str) -> bool {
+    behind_harness_name(message).any(|rest| {
+        rest.strip_prefix(UNREACHED_DETAIL)
+            .is_some_and(ends_or_reports_cleanup)
+    })
 }
 
 /// Whether a `BackendError::message` says that the run was ended by its time limit.

@@ -182,6 +182,9 @@ const AWAY_ANSWERS: Answers = {
     get: `Error: ${AWAY}`,
 };
 
+const DIVERGED =
+    "Eidnara Memory: Unavailable\n\nMemory is unavailable because the known snapshot is ahead of the store; cached tokens were dropped. (unavailable:snapshot_diverged)";
+
 /** The answers of `NEWEST_ANSWERS` with `to` where `from` stands. */
 const renamed = (from: string, to: string): Answers =>
     Object.fromEntries(
@@ -261,11 +264,12 @@ export const EARLIER_ID_ROWS: [string, () => FakeKernelTransport, Answers, SentB
         ["a head that has expired", () => revisedOnce(EXPIRED), MISS_ANSWERS, READ_BY_EACH],
         ["a head that was retired", headRetired, MISS_ANSWERS, NO_HEAD],
         ["a head whose read fails", headReadFails, MISS_ANSWERS, READ_BY_EACH],
+        // The list reads its page once more behind such a change, and shows none where that daemon goes as well.
         [
             "a daemon replaced behind the lookup",
             replacedBehindLookup,
-            MISS_ANSWERS,
-            each({ lookups: 1 }),
+            { ...MISS_ANSWERS, list: DIVERGED },
+            { ...each({ lookups: 1 }), list: { lookups: 2 } },
         ],
         ["a daemon that is away", awayDaemon, AWAY_ANSWERS, each({ lookups: 0, headReads: 0 })],
         [

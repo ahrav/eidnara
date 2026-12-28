@@ -19,6 +19,7 @@ import { caughtField } from "./guarded-read";
 import { isHostCallError } from "./host-client/errors";
 import { memoryOffCause } from "./kernel-client/state";
 import { MEMORY_MARK_COMMAND } from "./memory-mark-command";
+import { fitNotice, type NoticePart, wholeNotice } from "./notice-limit";
 import { CHOOSE_MODEL_ANSWER } from "./setup-answers";
 import { hasPluginMarker, removeInjectedBlocks } from "./system-directive";
 import { HOST_SDK_READ_TIMEOUT_MS, withTimeout } from "./with-timeout";
@@ -1067,8 +1068,8 @@ function unreadConfigurationNotice(config: UserFileConfig): string {
         connectionFile === undefined
             ? [
                   `your configuration file (most likely ${likelyUserFile()})`,
-                  "Run `eidnara doctor` to see what is wrong with the file. A daemon that was started with another " +
-                      "`XDG_CONFIG_HOME` or `HOME` reads the file there.",
+                  "`eidnara doctor` says what is wrong with the file. A daemon started with another " +
+                      "`XDG_CONFIG_HOME` or `HOME` reads it there.",
               ]
             : [
                   "the configuration file of the daemon that `host.connection_file` names",
@@ -1206,37 +1207,50 @@ function flushOutcome(state: string | undefined): MemoryCaptureFlushResult | "wo
  * not see each one, so the notice says nothing of what the user opened. `elsewhere` others waited in another project or
  * for the other harness, and the notice names no path, since it can reach any terminal. A model gave no answer where some
  * waited for neither, and none reads anything where `cause` ({@link emptyChainCause}) says why the user's file has none. */
-export function givenUpNotice(
+function givenUpParts(
     count: number,
     unopened = 0,
     elsewhere = 0,
     cause?: string | undefined,
-): string {
-    const isRead =
-        cause === undefined
-            ? "What still waits there is read once you open that project in that harness and send a message. "
-            : "";
-    const inAnother =
-        elsewhere > 0
-            ? `${elsewhere} of ${count} waited thirty days in another project or for the other harness. ${isRead}`
-            : "";
+): NoticePart[] {
     const reader =
         cause === SUMMARIZER_DISABLED
-            ? ` No model reads them, because ${SUMMARIZER_DISABLED} in your eidnara.jsonc. Take that key out, and what you say next is read.`
-            : " Run `eidnara setup` to choose the model that reads them.";
-    const step = cause !== undefined || count > unopened + elsewhere ? reader : "";
-    const waited =
-        unopened > 0
-            ? `${unopened} of ${count} waited for ${unopened === 1 ? "its" : "their"} own session, since another one that asked ${OTHER_KEY}. `
-            : "";
-    return (
-        `Eidnara gave up on ${count} ${count === 1 ? "message or part of a long one" : "messages or parts of long ones"}: ` +
-        "saving memories from them failed nine times, or they waited for more than seven days. " +
-        waited +
-        inAnother +
-        `Capture saved no memory from them.${step}`
-    );
+            ? `No model reads them, because ${SUMMARIZER_DISABLED} in your eidnara.jsonc. Take that key out, and what you say next is read.`
+            : "Run `eidnara setup` to choose the model that reads them.";
+    const parts: [text: string, rank: number, isSaid?: boolean][] = [
+        [
+            `Eidnara gave up on ${count} ${count === 1 ? "message or part of a long one" : "messages or parts of long ones"}: ` +
+                "saving memories from them failed nine times, or they waited for more than seven days.",
+            0,
+        ],
+        [
+            `${unopened} of ${count} waited for ${unopened === 1 ? "its" : "their"} own session, since another one that asked ${OTHER_KEY}.`,
+            3,
+            unopened > 0,
+        ],
+        [
+            `${elsewhere} of ${count} waited thirty days in another project or for the other harness.`,
+            2,
+            elsewhere > 0,
+        ],
+        [
+            "What still waits there is read once you open that project in that harness and send a message.",
+            4,
+            elsewhere > 0 && cause === undefined,
+        ],
+        ["Capture saved no memory from them.", 1],
+        [reader, 1, cause !== undefined || count > unopened + elsewhere],
+    ];
+    return parts.flatMap(([text, rank, isSaid = true]) => (isSaid ? [{ text, rank }] : []));
 }
+
+/** All of it, for the log. */
+export const givenUpNotice = (...given: Parameters<typeof givenUpParts>): string =>
+    wholeNotice(givenUpParts(...given));
+
+/** The same as a notice that comes by itself. */
+export const givenUpToast = (...given: Parameters<typeof givenUpParts>): string =>
+    fitNotice(givenUpParts(...given));
 
 /** The most rejected memories the daemon names in one answer. */
 const MAX_REJECTED_REPEATS = 64;

@@ -343,6 +343,8 @@ export function parseReadResponse(raw: unknown): Parsed<ReadPayload> {
         if (!row || row.token.known_as_of !== payload.known_as_of) return failed();
         rows.push(row);
     }
+    // The store keys an object by its id, so a page names each once. What is known by id would speak for both rows.
+    if (new Set(rows.map((row) => row.object.object_id)).size < rows.length) return failed();
     return {
         state,
         payload: {
@@ -355,16 +357,42 @@ export function parseReadResponse(raw: unknown): Parsed<ReadPayload> {
     };
 }
 
-/** Which of `ids` a `kernel.chain` answer says are marked stale (host wire protocol, section 7.12). An answer that leaves one of them `unresolved` does not say it of all, so it is refused. */
+const CAUTIONS = ["inferred", "outdated", "disputed"] as const;
+
+/** Which of `ids` a `kernel.chain` answer says are marked stale (host wire protocol, section 7.12). An answer that leaves one of them `unresolved`, or gives an entry of no documented form, does not say it of all, so it is refused. */
 export function parseStaleMarks(raw: unknown, ids: readonly string[]): Parsed<{ stale: string[] }> {
     const { state, payload: chains } = parseChainEntries(raw, ids);
     if (chains === null) return { state, payload: null };
-    if (chains.some((chain) => chain.state === "unresolved")) return failed();
+    const isResolved = ({ state, head_id, caution }: Record<string, unknown>) =>
+        state === "resolved" &&
+        typeof head_id === "string" &&
+        (caution === undefined || oneOf(CAUTIONS, caution));
+    if (!chains.every((chain) => chain.state === "absent" || isResolved(chain))) return failed();
     // A caution is the chain head's own, so it speaks only for a named id that is the head.
-    const stale = ids.filter(
-        (id, at) => chains[at]?.head_id === id && chains[at]?.caution === "outdated",
-    );
+    const stale = ids.filter((id, at) => {
+        const chain = chains[at];
+        return chain?.state === "resolved" && chain.head_id === id && chain.caution === "outdated";
+    });
     return { state, payload: { stale } };
+}
+
+/** Own-head marks at the tip, and ids whose same live head could not be checked. */
+export function parseContestMarks(
+    raw: unknown,
+    ids: readonly string[],
+): Parsed<{ marked: string[]; unread: string[] }> {
+    const { state, payload: chains } = parseChainEntries(raw, ids);
+    if (chains === null) return { state, payload: null };
+    const marked: string[] = [];
+    const unread: string[] = [];
+    for (const [at, id] of ids.entries()) {
+        const head = chains[at];
+        if (head?.state !== "resolved" || head.head_id !== id || head.head_live !== true)
+            unread.push(id);
+        else if (head.caution === "outdated" || head.caution === "disputed") marked.push(id);
+        else if (head.caution !== undefined && head.caution !== "inferred") unread.push(id);
+    }
+    return { state, payload: { marked, unread } };
 }
 
 function parseDispositionResult(raw: unknown): DispositionResult | null {

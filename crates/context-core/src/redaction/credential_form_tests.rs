@@ -1945,3 +1945,31 @@ fn a_word_with_a_mixed_run_of_twelve_mid_line_is_redacted_unless_a_gate_spares_i
         assert_exact(&format!("token: {path} tells how to make one"));
     }
 }
+
+/// Lines of ordinary code and text in which a name stands beside a join of strings, a template, a call, a reference or a tag,
+/// and beside no value of its own. A pattern sees no difference between a value in quotes and what stands between two
+/// strings: two readers found lines like these against a rule for `..._pass` and the cookie of a session, which was given up
+/// for them, and the recorded texts show few such lines. So whoever writes a rule puts the names that it knows into
+/// `NAMES`, ahead of a count over recorded texts.
+#[test]
+fn ordinary_code_beside_the_name_of_a_value_stays_exact() {
+    const NAMES: [&str; 3] = ["user_pass", "SMTP_PASS", "sessionid"];
+    let mut lines = 0;
+    let mut lost = Vec::new();
+    for line in include_str!("ordinary_code.txt").lines() {
+        if line.starts_with("===") {
+            continue;
+        }
+        assert!(line.contains("NAME"), "{line}");
+        lines += 1;
+        for name in NAMES {
+            let line = line.replace("NAME", name);
+            let kept = redact_durable_text(&line).text;
+            if kept != line {
+                lost.push(format!("{line}\n  -> {kept}"));
+            }
+        }
+    }
+    assert!(lines >= 30, "{lines}");
+    assert!(lost.is_empty(), "{}", lost.join("\n"));
+}

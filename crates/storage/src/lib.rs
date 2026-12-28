@@ -1243,6 +1243,21 @@ mod sqlite_backend {
                 .expect("a progress handler installs on an open connection");
         }
 
+        /// `hook` runs inside each commit of a write on the connection from here on, on the thread that commits, and
+        /// lets the commit go on. `None` ends it.
+        #[cfg(any(test, feature = "test-support"))]
+        pub fn commit_hook_for_test(&self, hook: Option<impl FnMut() + Send + 'static>) {
+            let hook = hook.map(|mut hook| {
+                move || {
+                    hook();
+                    false
+                }
+            });
+            self.conn
+                .commit_hook(hook)
+                .expect("a commit hook installs on an open connection");
+        }
+
         /// # Errors
         ///
         /// Returns the SQLite error from preparing or running `sql`, or from `f`; a write in

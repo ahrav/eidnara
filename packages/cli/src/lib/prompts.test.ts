@@ -1,4 +1,6 @@
 import { describe, expect, it } from "bun:test";
+import { spawnSync } from "node:child_process";
+import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { stripVTControlCharacters } from "node:util";
 import { confirm, isPromptCancelledError, selectAutocomplete } from "./prompts";
@@ -167,6 +169,8 @@ describe("a question with Yes and No", () => {
     it.each([
         ["Ctrl-C", CTRL_C],
         ["Ctrl-D", CTRL_D],
+        ["a Ctrl-C behind an Escape in one read", `${ESCAPE}${CTRL_C}`],
+        ["a Ctrl-D behind the half of an arrow", `${ESCAPE}[${CTRL_D}`],
     ])("ends by %s, alone, behind a letter, in one piece with an Enter, and typed ahead", async (_, key) => {
         for (const [keys, ahead, said] of [
             [[key], "", []],
@@ -201,6 +205,58 @@ describe("a question with Yes and No", () => {
             await move(DROP);
             expect(isPromptCancelledError(await next)).toBe(true);
         }
+    });
+});
+
+describe("a spinner", () => {
+    // Clack answers a Ctrl-C under it with `process.exit(0)`. The command runs under Node.js, and Bun gives another status
+    // where one is set as the process ends.
+    it.each([
+        ["that turns", "", 0, 1],
+        ["that turns, with a status of its own", "", 143, 143],
+        ["that has stopped", 's.stop("Found it");', 0, 0],
+    ])("%s: the status with which the process ends", (_, stop, status, seen) => {
+        const code = `const { spinner } = await import(${JSON.stringify(join(import.meta.dir, "prompts.ts"))}); const s = spinner(); s.start("Looking"); ${stop} process.exit(${status});`;
+        const ended = spawnSync("node", ["-e", code], { encoding: "utf8" });
+        expect([ended.status, ended.stderr]).toEqual([seen, ""]);
+    });
+
+    it.each([
+        ["a Ctrl-C", "\x03", "", 1],
+        ["a Ctrl-C behind another key in one read", "a\x03", "", 1],
+        ["a Ctrl-C behind one that Clack has not answered yet", "\r\r\x03", "", 1],
+        ["a Ctrl-C behind an Escape in one read", `${ESCAPE}\x03`, "", 1],
+        ["a Ctrl-C behind the half of an arrow", `${ESCAPE}[\x03`, "", 1],
+        ["Ctrl-D", CTRL_D, "", 1],
+        ["SIGINT", "", "SIGINT", 1],
+        ["SIGTERM", "", "SIGTERM", 143],
+        ["SIGHUP", "", "SIGHUP", 129],
+        ["another key", "a", "", 7],
+    ])("ends the command by %s, and by no other key", (_, input, signal, seen) => {
+        const code = `const { spinner } = await import(${JSON.stringify(join(import.meta.dir, "prompts.ts"))}); spinner().start("Looking"); setTimeout(() => process.exit(7), 1000); if ("${signal}") process.kill(process.pid, "${signal}");`;
+        const ended = spawnSync("node", ["-e", code], { encoding: "utf8", input });
+        expect([ended.status, ended.stderr]).toEqual([seen, ""]);
+    });
+
+    // As setup asks a harness for its version, and the loop hears of nothing until the harness has answered.
+    it.each([
+        ["a timer", "setTimeout(work, 1);"],
+        ["a read", 'process.getBuiltinModule("node:fs").readFile("package.json", work);'],
+        ["a promise", "await null; work();"],
+        [
+            "another spinner behind it",
+            "setTimeout(() => { work(); spinner().start('And now'); }, 1);",
+        ],
+    ])("hears a signal that came while the command worked without a pause, begun by %s", (_, begin) => {
+        const code = `const { spinner } = await import(${JSON.stringify(join(import.meta.dir, "prompts.ts"))}); const s = spinner(); s.start("Looking"); const work = () => { process.kill(process.pid, "SIGTERM"); for (const until = Date.now() + 100; Date.now() < until; ); s.stop("Found it"); }; setTimeout(() => process.exit(7), 1000); ${begin}`;
+        const ended = spawnSync("node", ["-e", code], { encoding: "utf8" });
+        expect([ended.status, ended.stderr]).toEqual([143, ""]);
+    });
+
+    it("gives the keys and the signals back once it has stopped", () => {
+        const code = `const { spinner } = await import(${JSON.stringify(join(import.meta.dir, "prompts.ts"))}); const count = () => ["SIGINT", "SIGTERM", "SIGHUP", "exit"].map((name) => process.listenerCount(name)).concat(process.stdin.listenerCount("keypress")).join(); const before = count(); const s = spinner(); s.start("Looking"); s.stop("Found it"); await new Promise((then) => setTimeout(then, 50)); console.error(before === count());`;
+        const ended = spawnSync("node", ["-e", code], { encoding: "utf8" });
+        expect([ended.status, ended.stderr]).toEqual([0, "true\n"]);
     });
 });
 

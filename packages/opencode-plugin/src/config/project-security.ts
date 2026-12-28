@@ -365,6 +365,7 @@ function stripLeafBlock(parent: Record<string, unknown>, key: string, leaf: stri
  * `allow_home_project` may establish a durable project identity only from user config.
  * Only user config may change `output_reserve` or `models.window_overlay_path`.
  *  - `language`: a repo must not inject prompt text through a user preference.
+ * Only user config may set `principal`: a repository's file would name one person for everyone who clones it.
  * Only user config may set `history_summarizer.model` or `history_summarizer.fallback_models` to prevent repositories from forcing compaction cost.
  * Only user config may set `system_prompt_injection`: a project `enabled: true` or a replaced `skip_signatures` array would undo the user's injection opt-outs.
  * Only user config may set hidden-agent `maxSteps`, `maxTokens`, and `timeout_ms`: the project tier replaces the leaf, so a project value could raise a cost bound the user set.
@@ -492,6 +493,13 @@ export function stripUnsafeProjectConfigFields(projectRaw: Record<string, unknow
         delete projectRaw.language;
         warnings.push(
             "Ignoring language from project config (security: output language is a user-level setting).",
+        );
+    }
+
+    if ("principal" in projectRaw) {
+        delete projectRaw.principal;
+        warnings.push(
+            "Ignoring principal from project config (security: a repository must not say whose sessions these are; only user-level config may name a person).",
         );
     }
 

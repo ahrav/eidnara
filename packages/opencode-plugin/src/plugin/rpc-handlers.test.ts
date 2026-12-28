@@ -8,6 +8,7 @@ import { inspectPluginConfig } from "../config";
 import type { ConfigAdmission } from "../config/fold-authority";
 import type { LoadedOffSources } from "../config/project-security";
 import { EidnaraConfigSchema } from "../config/schema/eidnara";
+import { createEidnaraCommandHandler } from "../hooks/context/command-handler";
 import { createEventHandler } from "../hooks/context/event-handler";
 import { createEventHook } from "../hooks/context/hook-handlers";
 import { resetKernelClientsForTest } from "../hooks/context/kernel-transport";
@@ -19,9 +20,9 @@ import { BoundedSessionMap } from "../shared/bounded-session-map";
 import type { ConflictWarning } from "../shared/conflict-detector";
 import type { PluginFoldAuthority } from "../shared/fold-authority-status";
 import { UNCONFIRMED_DAEMON } from "../shared/host-lifecycle/unconfirmed-daemon";
-import { type KernelMemorySnapshot, unavailable } from "../shared/kernel-client";
+import { KernelClient, type KernelMemorySnapshot, unavailable } from "../shared/kernel-client";
 import { ANTI_MEMORY_CATEGORY, renderAntiMemoryContent } from "../shared/kernel-client/anti-memory";
-import { FakeKernel } from "../shared/kernel-client-testing/fake-kernel";
+import { FakeKernel, FakeKernelTransport } from "../shared/kernel-client-testing/fake-kernel";
 import { MEMORY_EXTRACTION_WAITS_NOTICE, SETTINGS_REFUSED_NOTICE } from "../shared/memory-capture";
 import type { EidnaraRpcServer } from "../shared/rpc-server";
 import {
@@ -34,6 +35,7 @@ import { Database } from "../shared/sqlite";
 import { closeQuietly } from "../shared/sqlite-helpers";
 import { CAPTURE_OFF_FILES, writeCaptureOffFiles } from "../testing/capture-off-files";
 import { checkoutTree, youngCheckoutSentence } from "../testing/checkout-tree";
+import { answerOf } from "../testing/command-answer";
 import { gitEntryReads } from "../testing/git-entry-reads";
 import {
     BoundedTtlCache,
@@ -283,6 +285,20 @@ describe("registerRpcHandlers", () => {
             expect(detail.memoryNotice).toBe(notice);
             expect(detail.awsCredentials).toBeDefined();
         }
+    });
+
+    test("status-detail says why the last reading brought nothing, as it stands when it is asked", async () => {
+        const liveSessionState = createLiveSessionState();
+        const chain = { history_summarizer: { model: "provider/summarizer" } };
+        const { handlers } = register(chain, DAEMON_STATUS, liveSessionState);
+        const noticeOf = async (sessionId: string) =>
+            ((await handlers.get("status-detail")?.({ sessionId })) as unknown as StatusDetail)
+                .memoryNotice;
+        expect(await noticeOf("ses-none")).toBeUndefined();
+        liveSessionState.unlistedReader = "OpenCode does not list that model.";
+        expect(await noticeOf("ses-unlisted")).toBe("OpenCode does not list that model.");
+        liveSessionState.unlistedReader = undefined;
+        expect(await noticeOf("ses-read")).toBeUndefined();
     });
 
     test("status-detail says what a notice said of the session, ahead of what waits for a model", async () => {
@@ -1037,6 +1053,107 @@ describe("registerRpcHandlers", () => {
         expect(await pending).toEqual({ error: "sidebar snapshot unavailable" });
         await handlers.get("sidebar-snapshot")?.({ sessionId });
         expect(calls).toBe(4);
+    });
+
+    test("a mark drops the count that the session's status keeps, and the answer of a read ahead of it", async () => {
+        const kernel = new FakeKernel();
+        seedMemories(kernel);
+        let holdsRead: (() => void) | undefined;
+        let release = () => {};
+        let holdsCommit: (() => void) | undefined;
+        let commit = () => {};
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+            async (request) => {
+                const answer = kernel.reply(request);
+                if (holdsRead) {
+                    const gate = new Promise<void>((resolve) => {
+                        release = resolve;
+                    });
+                    holdsRead();
+                    holdsRead = undefined;
+                    await gate;
+                }
+                return answer;
+            },
+        );
+        const sessionId = "ses-marked-status";
+        const { handlers } = register({ host: { connection_file: import.meta.path } });
+        const answer = async (method: string) => await handlers.get(method)?.({ sessionId });
+        const memories = async (method: string) =>
+            formatMemoryStatus((await answer(method)) as unknown as SidebarSnapshot);
+        const { "command.execute.before": run } = createEidnaraCommandHandler({
+            moduleClient: { call: async () => ({ ok: true }) },
+            isSubagentSession: () => false,
+            showToast: () => undefined,
+            researcherOffText: "",
+            namedProjectRoot: async () => "/repo/project",
+            kernelClient: (scope) => {
+                const transport = new FakeKernelTransport(kernel);
+                const send = transport.call.bind(transport);
+                transport.call = async (request) => {
+                    const { method, body } = request;
+                    const isCommit = method === "kernel.commit" && !("preview" in (body as object));
+                    if (isCommit && holdsCommit) {
+                        const gate = new Promise<void>((resolve) => {
+                            commit = resolve;
+                        });
+                        holdsCommit();
+                        holdsCommit = undefined;
+                        await gate;
+                    }
+                    return send(request);
+                };
+                return new KernelClient({ transport, enabled: true, ...scope });
+            },
+        });
+        const mark = (id: string) => {
+            const asked = `mark_stale mem_${id.repeat(32)} --yes`;
+            const command = { command: "eidnara-memory-mark", sessionID: sessionId };
+            const parts = { parts: [{ type: "text", text: "" }] };
+            return answerOf(run({ ...command, arguments: asked }, parts, {}));
+        };
+        // The clock stands still, so no kept count expires.
+        setSystemTime(new Date());
+        try {
+            expect(await memories("sidebar-snapshot")).toBe("2 by search alone");
+            expect(await mark("a")).toContain("active -> stale");
+            for (const method of ["sidebar-snapshot", "status-detail"])
+                expect(await memories(method)).toBe("2, 1 by search alone (1 marked stale)");
+
+            clearSessionPollCaches(sessionId);
+            const isHeld = new Promise<void>((resolve) => {
+                holdsRead = resolve;
+            });
+            const ahead = answer("sidebar-snapshot");
+            await isHeld;
+            expect(await mark("b")).toContain("active -> stale");
+            release();
+            expect(await ahead).toEqual({ error: "sidebar snapshot unavailable" });
+            expect(await memories("sidebar-snapshot")).toBe("2 (2 marked stale)");
+
+            // A read that ends while the mark's commit is under way holds the count of before it, and the mark drops that one too.
+            kernel.seedDecision({
+                object_id: `mem_${"c".repeat(32)}`,
+                decision_kind: "PROJECT_RULES",
+                summary: "Use tabs.",
+            });
+            clearSessionPollCaches(sessionId);
+            const isSending = new Promise<void>((resolve) => {
+                holdsCommit = resolve;
+            });
+            const marking = mark("c");
+            await isSending;
+            expect(await memories("sidebar-snapshot")).toBe(
+                "3, 1 by search alone (2 marked stale)",
+            );
+            commit();
+            expect(await marking).toContain("active -> stale");
+            expect(await memories("sidebar-snapshot")).toBe("3 (3 marked stale)");
+        } finally {
+            setSystemTime();
+            clearSessionPollCaches(sessionId);
+            call.mockRestore();
+        }
     });
 
     test("what an instance reads as it ends is shown by no other, neither to a poll beside it nor to one behind it", async () => {
