@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
-import { type ChildProcessByStdio, spawn, spawnSync } from "node:child_process";
+import { type ChildProcessByStdio, spawn } from "node:child_process";
 import {
     chmodSync,
     existsSync,
     lstatSync,
     mkdirSync,
     mkdtempSync,
+    readdirSync,
+    readFileSync,
     realpathSync,
     renameSync,
     rmSync,
@@ -17,7 +19,7 @@ import { dirname, join } from "node:path";
 import type { Readable, Writable } from "node:stream";
 import { managedSubtreePath } from "@eidnara/opencode/shared/host-lifecycle/paths";
 import { noteFixtureRoot, removeFixtureRoot } from "./fixture-root";
-import { __hermeticHostTest, processStartTimeMs } from "./hermetic-host";
+import { __hermeticHostTest, processStartTicks, processStartTimeMs } from "./hermetic-host";
 
 type Child = ChildProcessByStdio<Writable, Readable, null>;
 
@@ -62,7 +64,8 @@ function startOf(pid: number | undefined): number {
 
 /** The data root of one fixture in `scanned`, and in it the record that names `child`, with `members` in place of its own. */
 function recorded(child: Child, members: object, scanned = directory()) {
-    const dataRoot = join(mkdtempSync(join(scanned, "opencode-e2e-")), "data");
+    // The sweep reads by name, so it reads the records in the order they are made.
+    const dataRoot = join(scanned, `opencode-e2e-${readdirSync(scanned).length}`, "data");
     const record = join(managedSubtreePath(dataRoot), "rust-e2e-pids.json");
     mkdirSync(dirname(record), { recursive: true });
     chmodSync(dataRoot, 0o700);
@@ -75,6 +78,7 @@ function recorded(child: Child, members: object, scanned = directory()) {
             pids: [{ pid: child.pid, role: "host-runtime", executable }],
             ...members,
         }),
+        { mode: 0o600 },
     );
     const sweep = () =>
         __hermeticHostTest.reapRecordedRustProcesses(scanned, createdAtMs + RECORD_AGE_MS);
@@ -94,10 +98,10 @@ afterEach(() => {
 });
 
 describe("what a fixture ends and removes", () => {
-    // The holder is this process's pid under a start time that is not its own.
-    const holder = { pid: process.pid, startedAtMs: startOf(process.pid) - 3_600_000 };
-    const own = { ownerUid: UID, holder };
-    const held = { ownerUid: UID, holder: { ...holder, startedAtMs: startOf(process.pid) } };
+    const startTicks = processStartTicks(process.pid) as number;
+    const held = { ownerUid: UID, holder: { pid: process.pid, startTicks } };
+    // The holder is this process's pid under a start that is not its own.
+    const own = { ...held, holder: { pid: process.pid, startTicks: startTicks - 1 } };
     const moved = (from: string, to: string) => {
         renameSync(from, to);
         symlinkSync(to, from);
@@ -107,6 +111,9 @@ describe("what a fixture ends and removes", () => {
     it.each<[string, object, (at: Recorded) => unknown, (at: Recorded) => string]>([
         ["no owner", {}, asMade, () => "it names no owner"],
         ["no holder", { ownerUid: UID }, asMade, () => "it names no holder"],
+        ["pid 0", { ...own, holder: { pid: 0, startTicks } }, asMade, () => "it names no holder"],
+        ["64 KiB", { ...own, pad: "x".repeat(65_536) }, asMade, () => "it is too large"],
+        ["no JSON", own, ({ record }) => writeFileSync(record, "{"), () => "it is no JSON"],
         ["no processes", { ...own, pids: undefined }, asMade, () => "it names no processes"],
         ["another uid", foreign, asMade, () => `it is of user ${UID + 1}`],
         [
@@ -114,6 +121,30 @@ describe("what a fixture ends and removes", () => {
             foreign,
             () => spyOn(process, "getuid").mockReturnValue(UID + 1),
             ({ record }) => `${dirname(record)} is not a directory owned by this user`,
+        ],
+        [
+            "a record of another user in this user's directory",
+            foreign,
+            () => {
+                const uid = spyOn(process, "getuid").mockReturnValueOnce(UID);
+                uid.mockReturnValue(UID + 1);
+            },
+            () => "it is not a file owned by this user",
+        ],
+        [
+            "a record that the group can write",
+            own,
+            ({ record }) => chmodSync(record, 0o620),
+            () => "it can be written by others",
+        ],
+        [
+            "a link to nothing",
+            own,
+            ({ record, scanned }) => {
+                rmSync(record);
+                symlinkSync(join(scanned, "nothing"), record);
+            },
+            () => "it is a symbolic link",
         ],
         [
             "a data root that others can write",
@@ -145,16 +176,22 @@ describe("what a fixture ends and removes", () => {
         place(fixture);
         fixture.sweep();
         expect(await answers(child)).toBe(true);
-        expect(existsSync(fixture.record)).toBe(true);
+        expect(lstatSync(fixture.record)).toBeDefined();
         expect(lines()).toEqual([`[fixture] left ${fixture.record}: ${reason(fixture)}`]);
     });
 
     it("the_sweep_leaves_a_fixture_that_its_run_still_holds", async () => {
         const child = liveChild();
-        const { record, scanned, sweep } = recorded(child, held);
+        // The kernel's own words: field 22 of a line whose second field, `(cat)`, holds no space.
+        const stat = readFileSync(`/proc/${child.pid}/stat`, "utf8").split(" ");
+        expect(processStartTicks(child.pid as number)).toBe(Number(stat[21]));
+        // A dead run's record that names a process of a living run ends nothing, although it is read first.
+        const reused = recorded(child, own);
+        const { scanned } = reused;
+        const { record, sweep } = recorded(child, held, scanned);
         sweep();
         expect(await answers(child)).toBe(true);
-        expect(existsSync(record)).toBe(true);
+        expect([record, reused.record].map(existsSync)).toEqual([true, false]);
 
         // The run is gone, and the process under the recorded pid is a later one or runs another program.
         const pids = [{ pid: child.pid, role: "host-runtime", executable: "/" }];
@@ -163,49 +200,46 @@ describe("what a fixture ends and removes", () => {
             expect(await answers(child)).toBe(true);
         }
 
-        // Records that are left stand beside it.
-        const ahead = recorded(child, {}, scanned).record;
-        const left = recorded(child, own, scanned);
-        const behind = [recorded(child, held, scanned), recorded(child, {}, scanned)];
-        const exited = new Promise((resolve) => child.once("exit", (_, signal) => resolve(signal)));
+        // Between a held record and an unnamed one, each with a child of its own, one is swept.
+        const beside = [liveChild(), liveChild()];
+        const heldBeside = recorded(beside[0] as Child, held, scanned);
+        const unnamed = recorded(beside[1] as Child, {}, scanned);
+        const last = liveChild();
+        const left = recorded(last, own, scanned);
+        const exited = new Promise((resolve) => last.once("exit", (_, signal) => resolve(signal)));
         sweep();
         expect(await exited).toBe("SIGKILL");
         expect(existsSync(left.record)).toBe(false);
-        expect(lines()).toHaveLength(2);
-        expect([ahead, ...behind.map((at) => at.record)].every(existsSync)).toBe(true);
+        expect([record, heldBeside.record, unnamed.record].every(existsSync)).toBe(true);
+        expect(await Promise.all([child, ...beside].map(answers))).toEqual([true, true, true]);
+        expect(lines()).toEqual([`[fixture] left ${unnamed.record}: it names no owner`]);
     });
 
-    it("a_holder_is_read_in_any_time_zone_and_left_without_ps", () => {
+    it("the_start_of_a_process_is_read_in_any_time_zone_and_none_is_guessed", async () => {
         const start = startOf(process.pid);
-        const gone = spawnSync("true").pid;
+        const child = liveChild();
+        const { record, sweep } = recorded(child, own);
         const { PATH, TZ } = process.env;
         const ps = join(directory(), "ps");
-        // As on a host five hours behind UTC, and with a `ps` that fails for one process.
-        const unread = liveChild().pid;
-        writeFileSync(
-            ps,
-            `#!/bin/sh\n[ "$4" != ${unread} ] && TZ="\${TZ-XXX5}" exec ${Bun.which("ps")} "$@"\n`,
-            { mode: 0o700 },
-        );
-        const record = { ...held, createdAtMs: 0, pids: [] };
-        const abandoned = (pid: number | undefined) =>
-            __hermeticHostTest.isAbandonedRecord(
-                { ...record, holder: { ...held.holder, pid: Number(pid) } },
-                RECORD_AGE_MS,
-            );
+        // As on a host five hours behind UTC, and with a `ps` that fails for the child.
+        const zoned = `TZ="\${TZ-XXX5}" exec ${Bun.which("ps")} "$@"`;
+        writeFileSync(ps, `#!/bin/sh\n[ "$4" != ${child.pid} ] && ${zoned}\n`, { mode: 0o700 });
         try {
             process.env.PATH = dirname(ps);
-            expect(processStartTimeMs(process.pid)).toBe(start);
-            process.env.TZ = "America/New_York";
-            expect(processStartTimeMs(process.pid)).toBe(start);
-            expect(abandoned(unread)).toBe(false);
-            rmSync(ps);
-            expect(abandoned(gone)).toBe(false);
+            for (const zone of [TZ, "America/New_York"]) {
+                if (zone !== undefined) process.env.TZ = zone;
+                expect(Math.abs(startOf(process.pid) - start)).toBeLessThanOrEqual(1_000);
+            }
+            sweep();
         } finally {
             process.env.PATH = PATH;
             // `bun test` runs in this zone, and Bun keeps the last one set where `TZ` is deleted.
             process.env.TZ = TZ ?? "Etc/UTC";
         }
+        expect(await answers(child)).toBe(true);
+        const reason = `the start of process ${child.pid} cannot be read`;
+        expect(lines()).toEqual([`[fixture] left ${record}: ${reason}`]);
+        expect(existsSync(record)).toBe(true);
     });
 
     it("a_fixture_root_is_removed_by_its_identity", () => {
@@ -224,7 +258,6 @@ describe("what a fixture ends and removes", () => {
         noteFixtureRoot(root);
         removeFixtureRoot(root);
         expect(existsSync(root)).toBe(false);
-        removeFixtureRoot(root);
         expect(lines()).toEqual([]);
 
         make(root);
@@ -245,8 +278,15 @@ describe("what a fixture ends and removes", () => {
         rmSync(root);
         removeFixtureRoot(root);
 
+        // A root that was left stands in the noted one.
+        const inner = join(elsewhere, "inner");
+        make(inner);
+        noteFixtureRoot(inner);
+        noteFixtureRoot(inner, true);
         removeFixtureRoot(elsewhere);
         noteFixtureRoot(elsewhere);
+        removeFixtureRoot(elsewhere);
+        expect(holdsContent(inner)).toBe(true);
         spyOn(process, "getuid").mockReturnValue(UID + 1);
         removeFixtureRoot(elsewhere);
         expect(holdsContent(elsewhere)).toBe(true);
@@ -256,7 +296,15 @@ describe("what a fixture ends and removes", () => {
             `[fixture] left ${shown}: it is a symbolic link`,
             `[fixture] left ${shown}: it is gone`,
             `[fixture] left ${elsewhere}: no fixture noted it`,
+            `[fixture] left ${elsewhere}: ${inner} still stands`,
             `[fixture] left ${elsewhere}: it is not a directory owned by this user`,
         ]);
+
+        // One that no host was started on goes with the root around it.
+        mock.restore();
+        const outer = noteFixtureRoot(mkdtempSync(join(base, "outer-")));
+        noteFixtureRoot(mkdtempSync(join(outer, "data-")));
+        removeFixtureRoot(outer);
+        expect(existsSync(outer)).toBe(false);
     });
 });

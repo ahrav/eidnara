@@ -63,6 +63,7 @@ export async function startPi(capture: boolean): Promise<PiCorpusRun> {
     const root = noteFixtureRoot(realpathSync(mkdtempSync(join(tmpdir(), "source-corpus-pi-"))));
     const dataDir = join(root, "data");
     mkdirSync(dataDir);
+    noteFixtureRoot(dataDir);
     const saved = process.env.XDG_CONFIG_HOME;
     const restore = () => {
         if (saved === undefined) delete process.env.XDG_CONFIG_HOME;

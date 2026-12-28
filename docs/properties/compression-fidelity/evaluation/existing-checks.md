@@ -34,10 +34,10 @@ compression-corpus missing-file or read-failure rejection check was found.
 | --- | --- | --- |
 | Rust control framing, `crates/daemon/examples/direct_host_fixture.rs:604-634,673-729,749-832` | Rejects unknown fields/commands and oversized lines; emits static `control request rejected` diagnostics. Request and response frames have a 64 KiB cap. | unaudited |
 | Readiness parser and publication check, `packages/e2e-tests/src/rust-runner/hermetic-host.ts#parseReadyRecord` and `packages/e2e-tests/src/rust-runner/hermetic-host.ts#verifyPublication` | Checks readiness keys, the catalog, and owner/mode; rejects `direct host readiness preceded secure publication`. | unaudited |
-| Readiness and stale PID tests, `packages/e2e-tests/src/rust-runner/hermetic-host.test.ts:127-222` | Rejects unexpected readiness fields, oversized records, early publication, and checks PID-age boundaries. | unaudited |
-| Control-response test, `packages/e2e-tests/src/rust-runner/hermetic-host.test.ts:224-256` | Malformed, unknown-field, oversized, wrong-ID, and duplicate replies fail the client. | unaudited |
-| Real fixture contract test, `packages/e2e-tests/src/rust-runner/hermetic-host.test.ts:258-394` | Checks owner-only paths, unchanged counters after malformed control, success/block/release/failure counts, absence of secret/sentinel renderings, and teardown. It is prerequisite-gated. | unaudited |
-| SIGTERM test, `packages/e2e-tests/src/rust-runner/hermetic-host.test.ts:637-664` | Checks control/publication removal and teardown after terminating a blocked fixture. It is prerequisite-gated. | unaudited |
+| Readiness and stale PID tests, `packages/e2e-tests/src/rust-runner/hermetic-host.test.ts:130-226` | Rejects unexpected readiness fields, oversized records, early publication, and checks PID-age boundaries. | unaudited |
+| Control-response test, `packages/e2e-tests/src/rust-runner/hermetic-host.test.ts:228-260` | Malformed, unknown-field, oversized, wrong-ID, and duplicate replies fail the client. | unaudited |
+| Real fixture contract test, `packages/e2e-tests/src/rust-runner/hermetic-host.test.ts:262-402` | Checks owner-only paths, unchanged counters after malformed control, success/block/release/failure counts, absence of secret/sentinel renderings, and teardown. It is prerequisite-gated. | unaudited |
+| SIGTERM test, `packages/e2e-tests/src/rust-runner/hermetic-host.test.ts:645-684` | Checks control/publication removal and teardown after terminating a blocked fixture. It is prerequisite-gated. | unaudited |
 | Producer route test, `packages/e2e-tests/tests/rust-history_summarizer-producer.test.ts:82-90` | Requires started/completed counters at least one; it does not assert accepted nonempty history. | unaudited |
 | Producer failure test, `packages/e2e-tests/tests/rust-history_summarizer-producer.test.ts:92-116` | Requires one additional backend failure, matching failure text, and positive backoff time. | unaudited |
 | Fold gate check, `packages/e2e-tests/tests/rust-fold-under-pressure.test.ts:15-21` | When the live fold scenario is disabled, asserts `foldInfraEnabled()` is false. That is gate evidence, not fold coverage. | unaudited |
@@ -113,7 +113,7 @@ No complete fidelity cost check was found. Relevant prior art is narrower:
 | --- | --- | --- |
 | `packages/e2e-tests/src/rust-harness.ts:583-601` | Measures normalized messages from the last main request; absent requests return zero/empty output. This is not all-attempt, complete-invocation cost evidence. | unaudited |
 | `packages/e2e-tests/src/mock-provider/server.ts:355-370` | Requires scripted usage unless returning an error. It does not measure actual provider charges or ambiguous attempts. | unaudited |
-| `packages/e2e-tests/src/opencode-runner/spawn.ts:213` | Mock model prices are zero. These configured values cannot substitute for real generation/recovery cost. | unaudited |
+| `packages/e2e-tests/src/opencode-runner/spawn.ts:236` | Mock model prices are zero. These configured values cannot substitute for real generation/recovery cost. | unaudited |
 
 The plan requires bytes/tokens with estimator/model identity, generation
 input/output and attempts, transform time, recovery calls/output, cold/warm
@@ -163,4 +163,5 @@ numbered revision, version-skew refusal, or retired-field refusal is
 invalidated. At the #989 head, the host publishes the connection file as exactly `setup_socket`,
 `key`, `daemon_id`, `pid`, and `daemon_ver`; stale-process skew is detected by
 connection identity and proof failure. Line anchors into files #989 changed
-are as of their earlier recorded head.
+are as of their earlier recorded head, but for those into the fixture of
+`packages/e2e-tests/src/rust-runner/`, which #2065 set anew at its own.

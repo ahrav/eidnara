@@ -15,7 +15,7 @@ and final wildcard passes produced this record. Inspected 2026-09-19 at
   is false. The real scenario checks shrink and nonempty history, not C1-C6.
 - [rust-scenario-support.ts:12-18](../../../../../packages/e2e-tests/src/rust-scenario-support.ts#L12-L18)
   requires explicit `EIDNARA_E2E_FOLD=1` for broad fold qualification.
-- [hermetic-host.test.ts:258-394](../../../../../packages/e2e-tests/src/rust-runner/hermetic-host.test.ts#L258-L394)
+- [hermetic-host.test.ts:262-402](../../../../../packages/e2e-tests/src/rust-runner/hermetic-host.test.ts#L262-L402)
   checks readiness/control and completion counters. It does not establish a
   published nonempty history segment. Status of all these checks: unaudited.
 - [transform.rs:21111-21216](../../../../../crates/daemon/src/transform.rs#L21111-L21216)

@@ -4,9 +4,11 @@ import {
     chmodSync,
     existsSync,
     lstatSync,
+    mkdirSync,
     mkdtempSync,
     readFileSync,
     realpathSync,
+    renameSync,
     rmSync,
     writeFileSync,
 } from "node:fs";
@@ -22,6 +24,7 @@ import {
     buildDirectHostFixture,
     detectRustModePrereqs,
     HermeticHostStack,
+    processStartTicks,
     processStartTimeMs,
     type ScriptMessage,
 } from "./hermetic-host";
@@ -185,9 +188,8 @@ describe("direct host fixture contract", () => {
         ).toBe(true);
         expect(__hermeticHostTest.isStaleRustE2ePidRecord(nowMs + 1, nowMs)).toBe(false);
 
-        const startedAtMs = processStartTimeMs(process.pid) as number;
-        const living = { pid: process.pid, startedAtMs: startedAtMs - 2_000 };
-        const gone = { pid: spawnSync("true").pid, startedAtMs: 0 };
+        const living = { pid: process.pid, startTicks: processStartTicks(process.pid) as number };
+        const gone = { ...living, pid: spawnSync("true").pid };
         const uid = process.getuid?.() as number;
         const acts = (ageMs: number, ownerUid: number, holder: typeof gone) =>
             __hermeticHostTest.isAbandonedRecord(
@@ -198,7 +200,9 @@ describe("direct host fixture contract", () => {
         expect(acts(stale - 1, uid, gone)).toBe(false);
         expect(acts(stale, uid, gone)).toBe(true);
         expect(acts(stale, uid, living)).toBe(false);
-        expect(() => acts(stale, uid + 1, gone)).toThrow(`it is of user ${uid + 1}`);
+        for (const ageMs of [stale, stale - 1]) {
+            expect(() => acts(ageMs, uid + 1, gone)).toThrow(`it is of user ${uid + 1}`);
+        }
     });
 
     it("rejects readiness emitted before control and secure publication exist", async () => {
@@ -273,11 +277,15 @@ describe("direct host fixture contract", () => {
                 const [{ pid, executable }] = record.pids;
                 expect(executable).toBe(realpathSync(fixtureBin));
                 expect(realpathSync(`/proc/${pid}/exe`)).toBe(executable);
-                expect(record.holder).toEqual({
-                    pid: process.pid,
-                    startedAtMs: processStartTimeMs(process.pid),
-                });
+                // The start that `ps` tells of the host, against the time that this process's clock gave.
+                const startedAt = processStartTimeMs(pid) as number;
+                expect(Math.abs(startedAt - record.createdAtMs)).toBeLessThanOrEqual(5_000);
+                const startTicks = processStartTicks(process.pid);
+                expect(record.holder).toEqual({ pid: process.pid, startTicks });
                 expect(__hermeticHostTest.isAbandonedRecord(record, Number.MAX_VALUE)).toBe(false);
+                await expect(
+                    HermeticHostStack.start({ dataDir: root, fixtureBin }),
+                ).rejects.toThrow(`a fixture's host runs on ${root}`);
                 expect(mode(stack.controlPath)).toBe(0o600);
                 expect(mode(stack.connectionFile)).toBe(0o600);
 
@@ -658,7 +666,19 @@ describe("direct host fixture contract", () => {
             expect(existsSync(stack.connectionFile)).toBe(false);
             await stack.stop();
             expect(existsSync(root)).toBe(false);
-            temporaryRoots.splice(temporaryRoots.indexOf(root), 1);
+
+            // A second stop leaves what a later fixture made at the path.
+            const next = await HermeticHostStack.start({ dataDir: root, fixtureBin });
+            await stack.stop();
+            expect(existsSync(next.controlPath)).toBe(true);
+            // Another directory at the path gets no record of the host's exit, and stays.
+            const moved = `${root}-moved`;
+            temporaryRoots.push(moved);
+            renameSync(root, moved);
+            mkdirSync(root);
+            await next.stop();
+            expect(existsSync(root)).toBe(true);
+            expect(existsSync(join(managedSubtreePath(root), "rust-e2e-pids.json"))).toBe(false);
         },
         180_000,
     );

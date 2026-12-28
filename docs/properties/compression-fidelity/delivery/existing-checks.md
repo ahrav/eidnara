@@ -117,7 +117,7 @@ delivery checks above. Preserve that negative separately.
 | [rust-mode-transform.test.ts:1896-1992](../../../../packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts#L1896-L1992) | A missing recipe and a missing synthetic m0 retain input and nack; the next full send can recover. | unaudited |
 | [rust-mode-transform.test.ts:1994-2032](../../../../packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts#L1994-L2032) | The recipe helper alone rejects a previous output that was not applied, a wrong base, and a recipe without operations. It reaches no publication and no nack. | unaudited |
 | [invocation-budget.test.ts:7-116](../../../../packages/opencode-plugin/src/hooks/context/invocation-budget.test.ts#L7-L116) | Charges all entries with heuristic headroom; checks limit, small-growth, shrinking, unknown-limit, and estimator-generation behavior. | unaudited |
-| [hermetic-host.test.ts:258-394](../../../../packages/e2e-tests/src/rust-runner/hermetic-host.test.ts#L258-L394) | Fixture readiness/control contract and backend completed counter. This does not assert valid summary publication. | unaudited |
+| [hermetic-host.test.ts:262-402](../../../../packages/e2e-tests/src/rust-runner/hermetic-host.test.ts#L262-L402) | Fixture readiness/control contract and backend completed counter. This does not assert valid summary publication. | unaudited |
 | [rust-fold-under-pressure.test.ts:15-89](../../../../packages/e2e-tests/tests/rust-fold-under-pressure.test.ts#L15-L89) | Optional fold scenario checks wire shrink and nonempty history; inactive path checks only that the explicit fold switch is off. | unaudited |
 
 The fold switch is `EIDNARA_E2E_FOLD=1`

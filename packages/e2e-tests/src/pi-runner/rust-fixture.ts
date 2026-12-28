@@ -159,8 +159,7 @@ export async function startFixture(
     const { fixtureBin, evalRunner } = binaries;
     const root =
         parent ?? noteFixtureRoot(realpathSync(mkdtempSync(join(tmpdir(), "eidnara-pi-rust-"))));
-    const dataDir = join(root, `data-${Date.now()}`);
-    mkdirSync(dataDir, { recursive: true });
+    const dataDir = noteFixtureRoot(mkdtempSync(join(root, "data-")));
     for (const session of sessions) {
         const count = typeof segments === "number" ? segments : segments.get(session);
         if (count === undefined) throw new Error(`no segment count for ${session}`);

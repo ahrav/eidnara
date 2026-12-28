@@ -22,7 +22,11 @@ import {
 } from "../bedrock-peer/harness-runtime";
 import { type SpawnedOpencode, spawnOpencode } from "../opencode-runner/spawn";
 import { type PiRpcEvent, PiRpcProcess, PiRpcProtocol } from "../pi-runner/rpc-client";
-import { HermeticHostStack, processStartTimeMs } from "../rust-runner/hermetic-host";
+import {
+    HermeticHostStack,
+    processStartTimeMs,
+    START_TOLERANCE_MS,
+} from "../rust-runner/hermetic-host";
 import { isSensitiveEnvKey } from "../secret-env-keys";
 import { StillRunningError, settleWithin } from "./deadline";
 import { BedrockGateway, type CallRecord, type TurnScope } from "./gateway";
@@ -220,7 +224,7 @@ export abstract class Arm {
             if (exe !== entry.executable) return undefined;
             const startedAt = processStartTimeMs(entry.pid);
             const recordedSecond = Math.floor(record.createdAtMs / 1_000) * 1_000;
-            if (startedAt === null || Math.abs(startedAt - recordedSecond) > 5_000)
+            if (startedAt === null || Math.abs(startedAt - recordedSecond) > START_TOLERANCE_MS)
                 return undefined;
             return entry.pid;
         } catch {
