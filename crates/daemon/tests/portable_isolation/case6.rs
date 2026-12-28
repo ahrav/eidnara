@@ -1,14 +1,17 @@
 use std::collections::BTreeSet;
+use std::path::Path;
 
-use daemon::kernel_route_fixtures::sha256_hex;
+use daemon::kernel_route_fixtures::{route_identity, sha256_hex};
+use host_runtime::{RouteTarget, TargetKind};
 use portable_gateway::{SeedError, SeedMemory, SeedStanding, SeedStatement};
 use serde_json::json;
 
 use super::cited::ONE_MEMORY;
-use super::harness::{Site, Table, Who, content, ended, found, set};
+use super::harness::{MEMORY_STORE, Site, Table, Who, content, ended, found, set};
+use super::support::direct_host::{request_json, try_request_json};
 
-const NAMES: [&str; 10] = [
-    "6.1", "6.2", "6.3", "6.4", "6.5", "6.6", "6.7", "6.8", "6.9", "6.10",
+const NAMES: [&str; 11] = [
+    "6.1", "6.2", "6.3", "6.4", "6.5", "6.6", "6.7", "6.8", "6.9", "6.10", "6.11",
 ];
 
 /// Case 6. Two organizations whose hosts chose the same workspace id, principal, host session, note name and
@@ -213,5 +216,80 @@ async fn case6_identical_names() {
         "nothing of acme's",
     );
     ended(globex);
+    one_session_id(&one, &other, &mut table).await;
     table.finish(&NAMES);
+}
+
+/// Row 6.11. Two projects each have a plugin's route under one session id. The second's calls go to its own daemon at
+/// `own`, which is the control, and then to the first's at `site`. The rows that hold the session id at the first's are
+/// counted by table ahead of the calls and behind each.
+async fn one_session_id(site: &Site, own: &Site, table: &mut Table) {
+    let (acme, globex) = (site.project("acme-tool"), site.project("globex-tool"));
+    for harness in ["opencode", "pi"] {
+        let id = format!("s-6.11-{harness}");
+        let open = async |at: &Site, root: &Path| {
+            let target = RouteTarget {
+                module_id: "context".to_owned(),
+                kind: TargetKind::ToolProvider,
+            };
+            let route = at
+                .client
+                .open_route(target, route_identity(root, harness, &id));
+            route.await.expect("route opens")
+        };
+        let pass = |mid: &str, text: &str| {
+            let content = json!([{"kind": {"type": "text", "text": text}}]);
+            json!({
+                "kind": "transform",
+                "boundary": null,
+                "base_revision": "base-1",
+                "serializer_profile": "owned-llmrunner",
+                "session_id": id,
+                "render_config": "config-1",
+                "messages": [{"mid": mid, "ck": {"role": "user", "content": content}}],
+            })
+        };
+        let first = open(site, &acme).await;
+        let said = pass("m-1", "Remember the falcon budget.");
+        let answer = request_json(&site.client, first, said).await;
+        assert_eq!(answer["committed"], true, "{id}: {answer}");
+        let before = site.rows_holding(MEMORY_STORE, &id);
+        assert!(
+            !before.is_empty(),
+            "{id}: the first project's session holds no row"
+        );
+        for (at, served) in [(own, true), (site, false)] {
+            let second = open(at, &globex).await;
+            let status = json!({"method": "session.status", "session_id": id});
+            for call in [
+                status.clone(),
+                pass("x-1", "Please tidy the README headings."),
+                status,
+                json!({"method": "session.delete", "session_id": id}),
+            ] {
+                match try_request_json(&at.client, second, call.clone()).await {
+                    Ok(answer) => {
+                        assert!(served, "{id}: {call} was served: {answer}");
+                        let done = [&answer["ok"], &answer["committed"]];
+                        assert!(done.contains(&&json!(true)), "{id}: {answer}");
+                        assert!(!answer.to_string().contains("falcon"), "{id}: {answer}");
+                    }
+                    Err(refused) => {
+                        assert!(!served, "{id}: {call} was refused: {refused}");
+                        assert_eq!(refused.code(), "host.session_unresolved", "{refused}");
+                    }
+                }
+                assert_eq!(site.rows_holding(MEMORY_STORE, &id), before, "{id}: {call}");
+            }
+        }
+    }
+    table.same(
+        "6.11",
+        "one data root: two projects each have a plugin's route under one session id, for the harness `opencode` and \
+         for `pi`; behind a pass of the first the second sends `session.status`, a pass of a message of its own, \
+         `session.status` again and `session.delete`; the control sends the four to a data root of its own",
+        "each refused with `session_unresolved`, and the first's rows stand, by table; the control's \
+         are served",
+        "nothing of the first project's is served, told of or changed",
+    );
 }

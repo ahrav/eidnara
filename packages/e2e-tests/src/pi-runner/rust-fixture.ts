@@ -40,9 +40,17 @@ export function occurrences(haystack: string, needle: string): number {
     return haystack.split(needle).length - 1;
 }
 
+/** The id and the text of each message of a transcript, by its number from 1. */
+export interface Told {
+    id: (n: number) => string;
+    text: (n: number) => string;
+}
+
+const OWN_TOLD: Told = { id: (n) => `m${n}`, text: body };
+
 /**
- * Writes `m1`..`m<count>` alternating user and assistant text. With `toolResultAt`, message
- * `toolResultAt - 1` is an assistant tool call and `toolResultAt` its `toolResult`.
+ * Writes `m1`..`m<count>`, or what `told` names, alternating user and assistant text. With `toolResultAt`,
+ * message `toolResultAt - 1` is an assistant tool call and `toolResultAt` its `toolResult`.
  */
 export function writeTextSession(
     path: string,
@@ -50,6 +58,7 @@ export function writeTextSession(
     cwd: string,
     count: number,
     toolResultAt?: number,
+    { id, text }: Told = OWN_TOLD,
 ): void {
     const lines = [
         JSON.stringify({
@@ -68,12 +77,12 @@ export function writeTextSession(
                       role: "toolResult",
                       toolCallId: TOOL_CALL_ID,
                       toolName: "read",
-                      content: [{ type: "text", text: body(n) }],
+                      content: [{ type: "text", text: text(n) }],
                       isError: false,
                       timestamp,
                   }
                 : n % 2 === 1 && n !== (toolResultAt ?? 0) - 1
-                  ? { role: "user", content: [{ type: "text", text: body(n) }], timestamp }
+                  ? { role: "user", content: [{ type: "text", text: text(n) }], timestamp }
                   : {
                         role: "assistant",
                         content:
@@ -86,7 +95,7 @@ export function writeTextSession(
                                           arguments: { path: "notes.md" },
                                       },
                                   ]
-                                : [{ type: "text", text: body(n) }],
+                                : [{ type: "text", text: text(n) }],
                         api: "anthropic-messages",
                         provider: "anthropic",
                         model: "claude-sonnet-4-5",
@@ -104,8 +113,8 @@ export function writeTextSession(
         lines.push(
             JSON.stringify({
                 type: "message",
-                id: `m${n}`,
-                parentId: n === 1 ? null : `m${n - 1}`,
+                id: id(n),
+                parentId: n === 1 ? null : id(n - 1),
                 timestamp: new Date(timestamp).toISOString(),
                 message,
             }),
@@ -114,19 +123,23 @@ export function writeTextSession(
     writeFileSync(path, `${lines.join("\n")}\n`);
 }
 
-export function openCodeTranscript(sessionId: string, count: number): Json[] {
+export function openCodeTranscript(
+    sessionId: string,
+    count: number,
+    { id, text }: Told = OWN_TOLD,
+): Json[] {
     return Array.from({ length: count }, (_, index) => {
         const n = index + 1;
         const user = n % 2 === 1;
         return {
             info: {
-                id: `m${n}`,
+                id: id(n),
                 sessionID: sessionId,
                 role: user ? "user" : "assistant",
                 time: { created: BASE_MS + n * 1_000 },
                 ...(user ? {} : { providerID: "anthropic", modelID: "claude-sonnet-4-5" }),
             },
-            parts: [{ id: `p${n}`, type: "text", text: body(n) }],
+            parts: [{ id: `p${n}`, type: "text", text: text(n) }],
         };
     });
 }
@@ -334,7 +347,7 @@ export interface PiRun {
     close(): Promise<void>;
 }
 
-/** Opens a Pi session over a fresh `m1`..`m<count>` transcript with the plugin dialing `stack`. */
+/** Opens a Pi session over a fresh transcript of `writeTextSession` with the plugin dialing `stack`. */
 export async function openPiSession(
     root: string,
     stack: HermeticHostStack,
@@ -344,13 +357,14 @@ export async function openPiSession(
     toolResultAt?: number,
     count = MESSAGES,
     tools?: string[],
+    told?: Told,
 ): Promise<PiRun> {
     const modules = await pluginModules();
     const configHome = join(root, `${sessionId}-config`);
     mkdirSync(project, { recursive: true });
     userConfig(configHome, stack.connectionFile);
     const file = join(root, `${sessionId}.jsonl`);
-    writeTextSession(file, sessionId, project, count, toolResultAt);
+    writeTextSession(file, sessionId, project, count, toolResultAt, told);
     const saved = process.env.XDG_CONFIG_HOME;
     process.env.XDG_CONFIG_HOME = configHome;
     modules.extension.__test.clearPiEidnaraActive();

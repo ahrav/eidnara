@@ -4,9 +4,9 @@
 //!
 //! Each test builds its case as far as a host can express it today: through the members of Bind (`workspace`,
 //! `principal`, `host_session`, `directory` with `existing_project`), through a data root of its own for a daemon
-//! and, in 1.8 and 1.9, through the sessions of a plugin's route. A reader is an `eidnara-host gateway` process that is
-//! sent request lines, as a host sends them; probes 1.8, 1.9, 5.6 and 6.8 read through a route of the test's own daemon
-//! client, as a plugin reads. Probes 1.4, 1.9, 5.3, 5.6, 5.7, 5.8, 5.9, 6.2, 6.3 and 6.8 also look into the kernel's
+//! and, in 1.8, 1.9 and 6.11, through the sessions of a plugin's route. A reader is an `eidnara-host gateway` process
+//! that is sent request lines, as a host sends them; probes 1.8, 1.9, 5.6, 6.8 and 6.11 read through a route of the test's
+//! own daemon client, as a plugin reads. Probes 1.4, 1.9, 5.3, 5.6, 5.7, 5.8, 5.9, 6.2, 6.3, 6.8 and 6.11 also look into a
 //! store or the files under the data root, which no host is given. A writer is the gateway library's `seed_as`, bound as
 //! the writing principal, named as the note's author and the commit's actor, for a note to the workspace or for one of
 //! its own, a route with the harness `opencode` at a project's root, in
