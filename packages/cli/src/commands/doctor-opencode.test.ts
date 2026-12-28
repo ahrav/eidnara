@@ -25,6 +25,7 @@ import {
     RESTART_OTHER_INSTANCES_STEP,
 } from "@eidnara/opencode/shared/fold-authority-status";
 import * as hostLifecycle from "@eidnara/opencode/shared/host-lifecycle";
+import { managedSubtreePath } from "@eidnara/opencode/shared/host-lifecycle/paths";
 import { MEMORY_EXTRACTION_WAITS_NOTICE } from "@eidnara/opencode/shared/memory-capture";
 import { checkoutTree, OWN_PROJECT_SENTENCE } from "@eidnara/opencode/testing/checkout-tree";
 import { plain } from "@eidnara/opencode/testing/plain";
@@ -1420,6 +1421,38 @@ describe("doctor OpenCode read-only checks", () => {
         } finally {
             restore();
         }
+    });
+
+    it("passes an OpenCode of another release where the daemon has its copy of the pinned one from before", async () => {
+        const { configDir, opencodeConfigPath } = installIsolatedHome();
+        writeFileSync(join(configDir, "..", "..", "bin", "opencode"), "#!/bin/sh\necho 99.0.0\n");
+        writeJsonc(opencodeConfigPath, REGISTERED_PLUGIN);
+        writeJsonc(join(configDir, "tui.jsonc"), REGISTERED_TUI);
+        const copy = join(
+            managedSubtreePath(process.env.XDG_DATA_HOME ?? ""),
+            "harness-closures",
+            productionInputs.harnesses.opencode.closure.sha256,
+        );
+        // A directory alone is what a copy that broke off leaves.
+        mkdirSync(copy, { recursive: true });
+        const unlike = `OpenCode 99.0.0 is not OpenCode ${OPENCODE_VERSION}`;
+        const run = async () => {
+            const { errors, successes, restore } = captureDoctorLog();
+            try {
+                await runDoctor({});
+                return { errors: errors.join("\n"), successes };
+            } finally {
+                restore();
+            }
+        };
+
+        expect((await run()).errors).toContain(unlike);
+        writeFileSync(join(copy, "manifest.json"), "{}");
+        const copied = await run();
+        expect(copied.errors).not.toContain(unlike);
+        expect(copied.successes).toContain(
+            `This is OpenCode 99.0.0. The daemon makes its own OpenCode model calls with its copy of OpenCode ${OPENCODE_VERSION} from before.`,
+        );
     });
 
     it.each([

@@ -4,7 +4,7 @@ import productionInputs from "../../../../../release/production-inputs.lock.json
 import { calledEndpoint, type ShownEndpoint } from "../../shared/bedrock";
 import { getDataDir } from "../../shared/data-path";
 import { getHarness } from "../../shared/harness";
-import { installFitsClosure } from "../../shared/harness-closure-fit";
+import { anyRelease, installFitsClosure } from "../../shared/harness-closure-fit";
 import {
     AdmissionClass,
     AwsSourceError,
@@ -28,6 +28,7 @@ import {
     MODEL_EXECUTION_PROVIDERS,
     Priority,
     type ProcessClientLease,
+    type ProviderAddresses,
     processAwsSource,
     type RouteAnswer,
     type RouteHandle,
@@ -68,7 +69,7 @@ import {
     unconfirmedDaemonOf,
 } from "../../shared/host-lifecycle/unconfirmed-daemon";
 import { log, logFact } from "../../shared/logger";
-import type { MovedAddresses } from "../../shared/moved-address";
+import { type MovedAddresses, NOT_TOLD } from "../../shared/moved-address";
 import { networkNotice } from "../../shared/network-report";
 import {
     type AddressSource,
@@ -77,6 +78,7 @@ import {
     movedAddresses,
     sourceFor,
     startedWith,
+    statedAddresses,
 } from "../../shared/provider-address";
 import { isRecord } from "../../shared/record-type-guard";
 import type { Withheld } from "../../shared/runner-notice";
@@ -145,7 +147,8 @@ export interface HostModuleTransportOptions {
 
 /**
  * Receives what the host answered about each route that opens, beside the handle, and the addresses that the route
- * claimed. A route that opens before these are known has none, and no comparison of credentials.
+ * claimed. A route that opens before these are known has none, and no comparison of credentials, but it has that of what it
+ * stated.
  */
 export type RouteAnswerListener = (
     answer: RouteAnswer,
@@ -180,16 +183,26 @@ let configuredManagedDemandStart: ManagedDemandStart | undefined;
 const movedProviders = (addresses: MovedAddresses | undefined): readonly string[] =>
     addresses === undefined ? MODEL_EXECUTION_PROVIDERS : Object.keys(addresses);
 
+/** What a route shows of the harness's addresses: those that its claims stand for, and what it states to the host. */
+interface ShownAddresses {
+    /** `undefined` while the harness has not said. */
+    readonly addresses: MovedAddresses | undefined;
+    readonly stated: ProviderAddresses;
+}
+
 /**
- * The version of what a route claims by `env` and `addresses`. While these are not known it claims as if each provider
- * were moved, and an answer that names all of them has a version of its own, or nobody would be told of it.
+ * The version of what a route claims by `env` and `addresses`, and of what it states. While the addresses are not known it
+ * claims as if each provider were moved, and an answer that names all of them has a version of its own, or nobody would be
+ * told of it. The same holds for Bedrock while the daemon has not told its address.
  */
 function claimVersion(
     env: Record<string, string | undefined>,
-    addresses: MovedAddresses | undefined,
+    { addresses, stated }: ShownAddresses,
 ): string {
     const version = managedCredentialSourceVersion(env, movedProviders(addresses));
-    return addresses === undefined ? `unknown ${version}` : version;
+    const shown = [version, ...Object.entries(stated).flat()].join(" ");
+    if (addresses === undefined) return `unknown ${shown}`;
+    return Object.values(addresses).includes(NOT_TOLD) ? `not told ${shown}` : shown;
 }
 
 /** The address that each daemon took for Pi's calls to Bedrock at its start, by the daemon's id. It keeps that one. */
@@ -360,15 +373,40 @@ export function harnessForParentPackage(parentPackageName: string): ClosureHarne
     return null;
 }
 
+/**
+ * Whether the launcher of Pi's own installer started this Pi on the Node.js that the installer brought, which it puts
+ * ahead of PATH. The launcher leaves its directory in `PI_MANAGED_INSTALL_ROOT`. Each child inherits that, so this Pi has
+ * to be one of the releases there, and its Node.js the one that the launcher takes.
+ */
+function isInstallersNode(
+    executable: string,
+    entrypoint: string | undefined,
+    resolvePath: (path: string) => string,
+    env: Readonly<Record<string, string | undefined>>,
+): boolean {
+    const install = env.PI_MANAGED_INSTALL_ROOT;
+    const data = env.XDG_DATA_HOME || (env.HOME && `${env.HOME}/.local/share`);
+    if (!install || !data || entrypoint === undefined) return false;
+    try {
+        return (
+            resolvePath(entrypoint).startsWith(`${resolvePath(`${install}/releases`)}/`) &&
+            resolvePath(executable) === resolvePath(`${data}/pi-node/current/bin/node`)
+        );
+    } catch {
+        return false;
+    }
+}
+
 function closureCandidate(
     closure: HarnessClosure,
     executable: string,
     entrypoint: string | undefined,
     resolvePath: (path: string) => string,
     interpreterVersion: string,
+    env: Readonly<Record<string, string | undefined>>,
 ):
     | { candidate: { manifest_sha256: string; source_roots: Record<string, string> } }
-    | { withheld: string; otherRelease?: true; otherNode?: true } {
+    | { withheld: string; otherRelease?: true; otherNode?: Withheld["otherNode"] } {
     const platform =
         process.platform === "linux" && process.arch === "x64" ? "linux-x64-gnu" : undefined;
     if (platform === undefined || !closure.platforms.includes(platform)) {
@@ -384,7 +422,9 @@ function closureCandidate(
         ) {
             return {
                 withheld: `Node ${interpreterVersion} is not the pinned Node ${productionInputs.harness_runtimes.node}`,
-                otherNode: true,
+                otherNode: isInstallersNode(executable, entrypoint, resolvePath, env)
+                    ? "brought"
+                    : true,
             };
         }
         const unresolved = anchor.from === "entrypoint" ? entrypoint : executable;
@@ -437,17 +477,18 @@ function runnerOffer(
     entrypoint: string | undefined,
     resolvePath: (path: string) => string,
     interpreterVersion: string,
+    env: Readonly<Record<string, string | undefined>> = process.env,
 ): RunnerOffer {
     // The offer follows the install on the disk at this moment. Behind an upgrade in place that can be another
     // release than the one that runs here.
     const attempts = closures.map((closure) =>
-        closureCandidate(closure, executable, entrypoint, resolvePath, interpreterVersion),
+        closureCandidate(closure, executable, entrypoint, resolvePath, interpreterVersion, env),
     );
     // Where no closure fits, the reason that counts is that of the one whose release is installed.
     const installed = attempts.findIndex((attempt) => !("otherRelease" in attempt));
     const result = attempts.find((attempt) => "candidate" in attempt) ??
         attempts[installed] ?? {
-            withheld: `the installed release is not ${closures.map(({ version }) => version).join(" or ")}`,
+            withheld: `the installed release is not ${anyRelease(closures.map(({ version }) => version))}`,
         };
     if ("candidate" in result) return { candidate: result.candidate };
     // The daemon can have its copy from before an upgrade. It takes the one of this digest, or of another that it
@@ -456,7 +497,7 @@ function runnerOffer(
     return {
         withheld: {
             reason: result.withheld,
-            ...("otherNode" in result ? { otherNode: true } : {}),
+            ...("otherNode" in result ? { otherNode: result.otherNode } : {}),
         },
         ...(named === undefined
             ? {}
@@ -520,6 +561,7 @@ export function buildManagedStartupEnvelope(
             entrypoint,
             resolvePath,
             interpreterVersion,
+            env,
         );
         candidate = offer.candidate;
         if (offer.withheld !== undefined) reportWithheld(harness, offer.withheld.reason);
@@ -548,14 +590,14 @@ export function createLazyManagedDemandStart(
     const start: ManagedDemandStart = async (request): Promise<ManagedDemandResult> => {
         // The caller's time runs from here. Preparation is synchronous and can outlast it, as where a busy disk syncs the launcher's copy; `demandStart` then begins the start and lets the caller go.
         const cameAt = performance.now();
-        const attempt =
-            policy ??
-            createManagedLifecyclePolicy({
-                mode: "mutating",
-                declaringModuleUrl: options.declaringModuleUrl,
-                parentPackageName: options.parentPackageName,
-                startedEnvironment: options.startedEnvironment,
-            });
+        const attempt = policy?.hasLaunchTarget
+            ? policy
+            : createManagedLifecyclePolicy({
+                  mode: "mutating",
+                  declaringModuleUrl: options.declaringModuleUrl,
+                  parentPackageName: options.parentPackageName,
+                  startedEnvironment: options.startedEnvironment,
+              });
         if (attempt.hasLaunchTarget) policy = attempt;
         let startupEnvelope: NativeStartupEnvelope;
         let started: Readonly<Record<string, string | undefined>>;
@@ -988,6 +1030,8 @@ export class HostModuleTransport {
     private lease: ProcessClientLease | null = null;
     private routes = new Map<string, CachedRoute>();
     private routeOpenings = new Map<string, OpeningRoute>();
+    /** The requests that are under way on each route. One that was given up counts until its cleanup has ended. */
+    private readonly requestsOn = new WeakMap<RouteHandle, Set<Promise<unknown>>>();
     private canonicalRootCache = new Map<string, string>();
     // `sessionLanes` preserves request order within each lane of `lanesOf` while independent sessions overlap.
     // Both the aggregate and per-session counts cap queued work; active calls are not waiters.
@@ -1054,8 +1098,8 @@ export class HostModuleTransport {
         addresses: MovedAddresses | undefined,
     ): void {
         try {
-            const { harnessUnavailable } = route;
-            const answer = addresses ? route : { harnessUnavailable };
+            const { harnessUnavailable, addressDifferences } = route;
+            const answer = addresses ? route : { harnessUnavailable, addressDifferences };
             this.onRouteAnswer?.(answer, client.authenticated?.daemonId, addresses);
         } catch (error) {
             log("[eidnara] notice about a route's answer failed:", error);
@@ -1471,8 +1515,10 @@ export class HostModuleTransport {
     ): Promise<unknown> {
         const expiry = new AbortController();
         const cancelTimer = armExpiryTimer(deadline, () => expiry.abort());
+        const requests = this.requestsOn.get(route) ?? new Set();
+        this.requestsOn.set(route, requests);
         try {
-            return await client.request(route, body, {
+            const request = client.request(route, body, {
                 priority: Priority.Background,
                 admissionClass: AdmissionClass.Normal,
                 timeoutMs: deadline.remainingMs() + REQUEST_TIMER_MARGIN_MS,
@@ -1480,6 +1526,10 @@ export class HostModuleTransport {
                 signal: signal ? AbortSignal.any([signal, expiry.signal]) : expiry.signal,
                 ...(expectedDaemonId === undefined ? {} : { expectedDaemonId }),
             });
+            const ended = request.catch(cleanupTicketOf).catch(() => null);
+            requests.add(ended);
+            void ended.then(() => requests.delete(ended));
+            return await request;
         } catch (error) {
             if (!expiry.signal.aborted || !isHostCallError(error) || error.code !== "aborted")
                 throw error;
@@ -1564,6 +1614,8 @@ export class HostModuleTransport {
         // The harness is asked while the connection comes, and a connection that is refused is the reason that counts.
         const source = sourceFor(sessionId, this.addresses);
         const asked = askAddresses(projectRoot, source);
+        // A shared transport learns whose session it is when that instance's own transport calls, which can be during a wait.
+        const sourceNow = () => this.addresses ?? sourceFor(sessionId, undefined);
         // The cache reads a route only after connection settlement, and its generation must match the current connection.
         const connection = await this.ensureConnected(
             deadline,
@@ -1582,8 +1634,9 @@ export class HostModuleTransport {
             );
         // The client of a Pi reads its variables at each call, and an extension can set one behind Pi's start.
         const environments = () =>
-            getHarness() === "pi" ? [startedWith(projectRoot, source) ?? {}, process.env] : [];
-        const endpoint = environments().some((env) => calledEndpoint(env) !== undefined)
+            getHarness() === "pi" ? [startedWith(projectRoot, sourceNow()) ?? {}, process.env] : [];
+        const namesEndpoint = () => environments().some((env) => calledEndpoint(env) !== undefined);
+        let endpoint = namesEndpoint()
             ? await untilAborted(
                   bedrockEndpointOf(
                       client,
@@ -1593,10 +1646,12 @@ export class HostModuleTransport {
                   signal,
               )
             : undefined;
-        const addressesNow = (): MovedAddresses | undefined => {
-            const named = movedAddresses(projectRoot, source);
+        const addressesNow = (): ShownAddresses => {
+            const own = sourceNow();
+            const named = movedAddresses(projectRoot, own);
             const byVariable = environments().map((env) => bedrockByVariable(endpoint, env));
-            return named && Object.assign({}, ...byVariable, named);
+            const addresses = named && Object.assign({}, ...byVariable, named);
+            return { addresses, stated: statedAddresses(projectRoot, own, addresses) };
         };
         // Ahead of the route cache too: to a call that waited, the routes of a newer connection look outdated.
         this.assertGoesOn(generation, assertSessionOpen);
@@ -1604,7 +1659,7 @@ export class HostModuleTransport {
         if (signal?.aborted) {
             throw signal.reason ?? new Error("module transport call aborted");
         }
-        // The cache key includes credentials so credential rotation invalidates routes, including routes to explicit credential-bearing daemons.
+        // The cache key includes credentials and what the route states of the harness's addresses, so a rotation or another statement invalidates routes, including routes to explicit credential-bearing daemons.
         const credentialSourceVersion = claimVersion(process.env, addressesNow());
         // Capturing expectedDaemonId prevents concurrent invalidation from changing the connection fence to no expectation during later awaits.
         const fence = expectedDaemonId === undefined ? {} : { expectedDaemonId };
@@ -1617,11 +1672,7 @@ export class HostModuleTransport {
         }
         if (existing) {
             this.routes.delete(routeKey);
-            const closeRoute = (client as Partial<HostClient>).closeRoute;
-            if (typeof closeRoute === "function") {
-                // `closeRoute` flushes under the facade's own shutdown deadline; awaiting it would add up to that budget to the caller's operation deadline.
-                void closeRoute.call(client, existing.route).catch(() => undefined);
-            }
+            void this.closeBehindRequests(connection, routeKey, existing);
         }
         const opening = this.routeOpenings.get(routeKey);
         if (opening?.client === client && opening.generation === generation) {
@@ -1661,12 +1712,12 @@ export class HostModuleTransport {
             let refused: HostCallError | undefined;
             let route: RouteHandle;
             let bindVersion: string;
-            let addresses: MovedAddresses | undefined;
+            let shown: ShownAddresses;
             for (;;) {
                 // One snapshot of the credentials and the addresses, so `bindVersion` identifies what `routeOpen` claims.
                 const credentialSource = snapshotCredentialSource(process.env);
-                addresses = addressesNow();
-                bindVersion = claimVersion(credentialSource, addresses);
+                shown = addressesNow();
+                bindVersion = claimVersion(credentialSource, shown);
                 routeOpening.credentialSourceVersion = bindVersion;
                 // The facade gives the connection up behind a try that it wrote and that is never answered.
                 const trying = client.routeOpen(target, identity, {
@@ -1674,7 +1725,8 @@ export class HostModuleTransport {
                     sendBy: budget,
                     credentialSource,
                     awsSource: managedAwsSource(process.env),
-                    moved: movedProviders(addresses),
+                    moved: movedProviders(shown.addresses),
+                    addresses: shown.stated,
                 });
                 const last = refused;
                 try {
@@ -1687,8 +1739,8 @@ export class HostModuleTransport {
                               () => last,
                           )
                         : await trying;
-                    // The harness can have named another address while the route opened, which claims the credential then.
-                    if (claimVersion(credentialSource, addressesNow()) === bindVersion) break;
+                    // A credential, or what the harness said of its addresses, can have changed while the route opened.
+                    if (claimVersion(process.env, addressesNow()) === bindVersion) break;
                     void client.closeRoute(route).catch(() => undefined);
                     assertWanted();
                 } catch (error) {
@@ -1715,6 +1767,13 @@ export class HostModuleTransport {
                         setTimeout(resolve, budget.stageBudgetMs(delayMs)),
                     );
                     delayMs = Math.min(delayMs * 2, ROUTE_OPEN_RETRY_CAP_MS);
+                    // A daemon that is starting can tell its address once it has measured its model calls.
+                    if (endpoint === undefined && namesEndpoint())
+                        endpoint = await bedrockEndpointOf(
+                            client,
+                            budget.stageBudgetMs(BEDROCK_QUESTION_MS),
+                            checked.expectedDaemonId,
+                        );
                     if (budget.isExpired()) throw refused;
                     // The fence and the connection can both move during the sleep; a local close or turnover must not start another bind.
                     assertWanted();
@@ -1729,7 +1788,7 @@ export class HostModuleTransport {
             }
             this.metDaemonId ??= client.authenticated?.daemonId;
             this.routes.set(routeKey, { route, generation, credentialSourceVersion: bindVersion });
-            this.reportAnswer(client, route, addresses);
+            this.reportAnswer(client, route, shown.addresses);
             return { ...connection, route, routeKey, projectRoot };
         })();
         this.routeOpenings.set(routeKey, routeOpening);
@@ -1827,6 +1886,25 @@ export class HostModuleTransport {
         if (existing && this.client) {
             this.closeRouteOf(this.connectionOver(this.client), existing.route);
         }
+    }
+
+    /**
+     * Closes a route that another one replaced, once the requests that are under way on it have ended: the lanes of a session
+     * share a route, and a harness's list can grow while one of them waits. Until then a close of the session finds it, and
+     * the daemon has the session on both routes, so it takes a change of who folds the session at a later bind alone.
+     */
+    private async closeBehindRequests(
+        connection: CertifiedConnection,
+        routeKey: string,
+        replaced: CachedRoute,
+    ): Promise<void> {
+        const requests = this.requestsOn.get(replaced.route);
+        const key = `${routeKey}\0${replaced.route.channel}`;
+        this.routes.set(key, replaced);
+        while (requests?.size) await Promise.all(requests);
+        if (this.routes.get(key) !== replaced) return;
+        this.routes.delete(key);
+        this.closeRouteOf(connection, replaced.route);
     }
 
     /**

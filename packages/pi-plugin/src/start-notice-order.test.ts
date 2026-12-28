@@ -16,13 +16,22 @@ import {
     STORAGE_UNAVAILABLE_NOTICE,
 } from "@eidnara/opencode/shared/host-lifecycle/start-notice";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
-import { movedAddresses, startedWith } from "@eidnara/opencode/shared/provider-address";
+import {
+    movedAddresses,
+    startedWith,
+    statedAddresses,
+} from "@eidnara/opencode/shared/provider-address";
 import type { default as IndexExtension, __test as IndexTest } from "./index";
 import { resetPiKernelClientsForTest } from "./kernel-client-pi";
 import { EIDNARA_PI_SUBAGENT_ENV } from "./subagent-runner";
 
 const tempRoots: string[] = [];
+const NOTHING_REGISTERED = {
+    getRegisteredProviderConfig: () => undefined,
+    getRegisteredNativeProvider: () => undefined,
+};
 const originalEnv = {
+    AWS_ENDPOINT_URL: process.env.AWS_ENDPOINT_URL,
     EIDNARA_PI_SUBAGENT: process.env.EIDNARA_PI_SUBAGENT,
     XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME,
     XDG_DATA_HOME: process.env.XDG_DATA_HOME,
@@ -162,7 +171,10 @@ describe("Pi start notice delivery order", () => {
 
         const gateway = "https://gateway.example";
         const models = [{ provider: "openai", id: "m", baseUrl: "https://api.openai.com/v1" }];
-        const ctx = { cwd: process.cwd(), modelRegistry: { getAll: () => models } };
+        const ctx = {
+            cwd: process.cwd(),
+            modelRegistry: { getAll: () => models, ...NOTHING_REGISTERED },
+        };
         const seen: unknown[] = [];
         for (const handler of handlers.get("session_start") ?? []) {
             await Promise.resolve(handler({}, ctx)).catch(() => undefined);
@@ -170,6 +182,15 @@ describe("Pi start notice delivery order", () => {
         }
         // Whichever handler opens the first route finds the addresses there.
         expect(seen[0]).toEqual({});
+        const stated = () => statedAddresses(project, own, own?.current());
+        expect(stated()).toEqual({ openai: "not_moved" });
+        const { argv } = process;
+        try {
+            process.argv = [...argv, "--no-extensions"];
+            expect(stated()).toEqual({});
+        } finally {
+            process.argv = argv;
+        }
         // Pi's list can grow by a model that the user has not named for the daemon.
         models.push({ provider: "openai", id: "grown", baseUrl: "https://new.example" });
         expect(movedAddresses(project)).toEqual({});
@@ -222,15 +243,30 @@ describe("Pi start notice delivery order", () => {
         const { pi, handlers } = orderedPi();
         const { default: subagentExtension } = await import("./subagent-entry");
         subagentExtension(pi);
-        const models = [{ provider: "anthropic", id: "m", baseUrl: "https://gateway.example" }];
-        const ctx = { cwd: process.cwd(), modelRegistry: { getAll: () => models } };
-        const exitCode = process.exitCode;
+        const models = [
+            { provider: "anthropic", id: "m", baseUrl: "https://gateway.example" },
+            { provider: "openai", id: "m", baseUrl: "https://api.openai.com/v1" },
+        ];
+        const ctx = {
+            cwd: process.cwd(),
+            modelRegistry: { getAll: () => models, ...NOTHING_REGISTERED },
+        };
+        const { argv, exitCode } = process;
         try {
-            for (const handler of handlers.get("session_start") ?? [])
-                await Promise.resolve(handler({}, ctx)).catch(() => undefined);
-            expect(movedAddresses(project)).toEqual({ anthropic: "https://gateway.example" });
+            for (const [flags, stated] of [
+                [[], { openai: "not_moved" }],
+                [["--no-extensions"], {}],
+            ] as const) {
+                process.argv = [...argv, ...flags];
+                for (const handler of handlers.get("session_start") ?? [])
+                    await Promise.resolve(handler({}, ctx)).catch(() => undefined);
+                const moved = movedAddresses(project);
+                expect(moved).toEqual({ anthropic: "https://gateway.example" });
+                expect(statedAddresses(project, undefined, moved)).toEqual(stated);
+            }
             expect(startedWith(project)).toBeDefined();
         } finally {
+            process.argv = argv;
             process.exitCode = exitCode ?? 0;
         }
     });
@@ -489,6 +525,75 @@ describe("Pi start notice delivery order", () => {
         }
     });
 
+    it("tells a Pi once of an address for Bedrock, whichever side names it", async () => {
+        const root = mkdtempSync(join(tmpdir(), "eidnara-pi-one-address-"));
+        tempRoots.push(root);
+        process.env.XDG_CONFIG_HOME = join(root, "config");
+        process.env.XDG_DATA_HOME = join(root, "data");
+        process.env.AWS_ENDPOINT_URL = "https://gw.corp";
+        delete process.env[EIDNARA_PI_SUBAGENT_ENV];
+        mkdirSync(join(root, "config", "eidnara"), { recursive: true });
+        writeFileSync(
+            join(root, "config", "eidnara", "eidnara.jsonc"),
+            JSON.stringify({ history_summarizer: { model: "amazon-bedrock/m" } }),
+        );
+        let endpoint: string | null = null;
+        const network = { taken: [], left_out: {} };
+        const healthy = { ok: true, reason: "healthy", remediation: null, checks: [], network };
+        const policySpy = spyOn(hostLifecycle, "createManagedLifecyclePolicy").mockReturnValue({
+            demandStart: async () => ({
+                result: { ...healthy, bedrock_endpoint: endpoint },
+                storage: "ready",
+            }),
+        } as never);
+        const configureSpy = spyOn(moduleTransport, "configureManagedDemandStart");
+        const clientSpy = spyOn(moduleTransport, "createHostModuleClient");
+        try {
+            const module = (await import("./index.ts?one-address")) as {
+                default: typeof IndexExtension;
+                __test: typeof IndexTest;
+                showPendingStartNotices: (ctx: { hasUI: boolean; ui: unknown }) => void;
+            };
+            activeTest = module.__test;
+            module.__test.clearPiEidnaraActive();
+            await module.default(orderedPi().pi);
+            const demandStart = configureSpy.mock.calls.at(-1)?.[0];
+            const answered = clientSpy.mock.calls.at(-1)?.[1];
+            if (!demandStart || !answered) throw new Error("the extension listens to neither");
+            const notify = mock((_text: string, _level: string) => undefined);
+            const show = () => module.showPendingStartNotices({ hasUI: true, ui: { notify } });
+            const demand = { origin: "managed-default" as const, capability: "context" as const };
+
+            // The daemon has none. The start hears of the difference, and so does the answer to the route.
+            await demandStart(demand);
+            show();
+            answered({ credentialDifferences: { "amazon-bedrock": "differs" } }, Uint8Array.of(1), {
+                "amazon-bedrock": "https://gw.corp",
+            });
+            show();
+            expect(notify.mock.calls).toEqual([
+                [
+                    expect.stringContaining("to gw.corp, and Eidnara's daemon does not use"),
+                    "warning",
+                ],
+            ]);
+
+            // The daemon has one and this Pi none. Its route differs in nothing, so the start alone can tell.
+            delete process.env.AWS_ENDPOINT_URL;
+            endpoint = "https://gw.corp";
+            await demandStart(demand);
+            answered({ credentialDifferences: {} }, Uint8Array.of(2), {});
+            show();
+            expect(notify.mock.calls.slice(1)).toEqual([
+                [expect.stringContaining("its text goes to the daemon's address"), "warning"],
+            ]);
+        } finally {
+            policySpy.mockRestore();
+            configureSpy.mockRestore();
+            clientSpy.mockRestore();
+        }
+    });
+
     it("shows one storage notice per process and none for a healthy or refused start", async () => {
         const root = mkdtempSync(join(tmpdir(), "eidnara-pi-storage-notice-"));
         tempRoots.push(root);
@@ -548,7 +653,14 @@ describe("Pi start notice delivery order", () => {
             await demandStart(demand);
             module.showPendingStartNotices(ctx);
             expect(notify.mock.calls.slice(1)).toEqual([
-                [expect.stringContaining("run `eidnara daemon stop`"), "warning"],
+                [
+                    expect.stringContaining(
+                        "Close every harness. If you updated Eidnara alone, run `eidnara daemon restart` with the HOME, XDG variables, API keys, AWS and proxy variables that the harness has; " +
+                            "it keeps the harness release the daemon was started with. If you updated Pi or OpenCode, or the restart answers `harness_unavailable`, run `eidnara daemon stop` instead. Then open the harness. " +
+                            "If this comes back and you use two harnesses, install the same release for both.",
+                    ),
+                    "warning",
+                ],
             ]);
 
             outcome = {

@@ -33,7 +33,7 @@ None`. PR A adds the fields and the requirement.
   (`commit.rs:12-15`, `:46-53`).
 - TypeScript: `parseMemoryMarkArgs` prints usage when a dispute cites
   nothing or another event cites something
-  (`packages/opencode-plugin/src/shared/memory-mark-command.ts:170-171`).
+  (`packages/opencode-plugin/src/shared/memory-mark-command.ts:208-209`).
   The fake kernel mirrors the rule (`disputeEvidenceWellFormed`,
   `packages/opencode-plugin/src/shared/kernel-client-testing/fake-kernel.ts:335-351`,
   applied at `:691`).
@@ -76,15 +76,15 @@ share it.
 All four are constructed: `a_dispute_needs_evidence_and_other_events_take_none`
 (`crates/daemon/tests/kernel_routes.rs:5973`), the unit test of the same
 name (`dispute.rs:401`), and the parser test at
-`memory-mark-command.test.ts:151`. The tool arm (#1161) refuses before
+`memory-mark-command.test.ts:265`. The tool arm (#1161) refuses before
 sending: `refuses missing evidence and unsupported events before sending;
 renders denials and refusals`
-(`packages/opencode-plugin/src/tools/eidnara-memory/tools.test.ts:1534`)
+(`packages/opencode-plugin/src/tools/eidnara-memory/tools.test.ts:1656`)
 calls `dispute` with neither evidence input, with an empty `evidenceId`,
 with empty `path` and `gitObjectId`, with `path` and no `gitObjectId`,
 and with no `objectId`, and asserts the usage error with no daemon call;
 `refuses a dispute without evidence before sending anything`
-(`packages/pi-plugin/src/tools/eidnara-memory.test.ts:509`)
+(`packages/pi-plugin/src/tools/eidnara-memory.test.ts:514`)
 sends the same five shapes and asserts the same for Pi.
 
 The check is a per-request route oracle (portfolio refinement R4): it

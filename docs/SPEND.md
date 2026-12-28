@@ -4,8 +4,8 @@ What the project has provisioned and what it costs. Amounts are model calls at l
 otherwise. The maintaining session adds a ledger row when paid work starts, corrects it when the work ends, and
 brings the recorded total up to date in the same edit.
 
-The recorded total is a lower bound. The lines below name what each figure leaves out. `docs/DECISIONS.md` says
-where the `w2/` reports are.
+The recorded total is a lower bound. The lines below name what each figure leaves out. `docs/DECISIONS.md` says where
+the reports of the evaluations are.
 
 ## Standing resources
 
@@ -23,8 +23,8 @@ project.
 
 | Run | Dates | USD | Source of the figure, and what it leaves out |
 |---|---|---|---|
-| Capture loop (statement reading, change reading) | 2026-11-29 to 2026-12-03 | about 4,040 | `w2/cap/REPORT.md`, section 11: 3,400 through the measurement server and 640 for agent runs; review-panel calls and two agent evaluators are unpriced |
-| Long-project evaluator and delivery loop | 2026-11-30 to 2026-12-04 | about 12,000 | `w2/lp/REPORT.md`, part g; the first loop leg, design, harness work, and review-panel calls are unpriced |
+| Capture loop (statement reading, change reading) | 2026-11-29 to 2026-12-03 | about 4,040 | the report of the capture evaluation of 2026-12-03: 3,400 through the measurement server and 640 for agent runs; review-panel calls and two agent evaluators are unpriced |
+| Long-project evaluator and delivery loop | 2026-11-30 to 2026-12-04 | about 12,000 | the report of the long-project evaluation of 2026-12-04; the first loop leg, design, harness work, and review-panel calls are unpriced |
 | MVP run | 2026-12-04 onward | ledger below | this file |
 
 Runs before 2026-11-29 have no total in the sources read for this file.

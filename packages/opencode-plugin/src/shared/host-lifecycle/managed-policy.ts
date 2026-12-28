@@ -21,7 +21,12 @@ import { type OpenFilesShortage, parseOpenFiles } from "../open-files";
 import { readRegularFileSync } from "../regular-file";
 import { type AwsCredentialsHealth, parseAwsCredentialsBlock } from "../source-health";
 import { type FailedRuns, parseFailedRuns } from "../summarizer-failure";
-import { BootstrapError, checkPlatform, type PlatformReaders } from "./bootstrap";
+import {
+    BootstrapError,
+    checkPlatform,
+    type PlatformReaders,
+    syncRetainedBootstrap,
+} from "./bootstrap";
 import {
     evaluateDaemonCompatibility,
     evaluateModuleCompatibility,
@@ -787,6 +792,9 @@ export function createManagedLifecyclePolicy(
             storage: (budgetMs, expectedDaemonId, signal) =>
                 probeManagedStorage(root.root, budgetMs, expectedDaemonId, signal),
         });
+        // A launcher that was there is hashed ahead of its first run in each process, which finds one that a power cut tore.
+        // A sync of it would hold a short command at its exit each time.
+        if (prepared?.isNewCopy) syncRetainedBootstrap(prepared.retained);
         return new HostLifecyclePolicy({
             ...policyOptions,
             launchTarget: prepared,

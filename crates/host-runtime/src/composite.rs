@@ -17,9 +17,9 @@ use std::sync::Mutex;
 
 use crate::config::HostInit;
 use crate::handler::{
-    BindOutcome, CredentialDifferences, HealthReport, HealthStatus, HostHandler, InitError,
-    ManifestSnapshot, RequestCtx, RequestOutcome, ResourceDeclaration, RouteHandle, RouteIdentity,
-    RouteTarget, RunnerQuestion,
+    BindOutcome, HealthReport, HealthStatus, HostHandler, InitError, ManifestSnapshot, RequestCtx,
+    RequestOutcome, ResourceDeclaration, RouteDifferences, RouteHandle, RouteIdentity, RouteTarget,
+    RunnerQuestion,
 };
 
 /// The composite reports a `ShutdownError` message's byte length, not its contents.
@@ -50,8 +50,8 @@ pub trait CompositeComponent: Send + Sync + 'static {
         ResourceDeclaration::default()
     }
 
-    /// [`crate::handler::HostHandler::credential_differences`] by the component that holds the credentials.
-    fn credential_differences(&self, _identity: &RouteIdentity) -> Option<CredentialDifferences> {
+    /// [`crate::handler::HostHandler::route_differences`] by the component that holds the credentials.
+    fn route_differences(&self, _identity: &RouteIdentity) -> Option<RouteDifferences> {
         None
     }
 
@@ -66,14 +66,14 @@ pub trait CompositeComponent: Send + Sync + 'static {
         identity: RouteIdentity,
     ) -> impl Future<Output = BindOutcome> + Send;
 
-    /// [`Self::bind`] with the host's comparison of the route's credentials with its own. A component that keeps a
-    /// session's text for a model overrides this method. It asks once it takes the route, since the host remembers
-    /// the first claim that it is asked about.
+    /// [`Self::bind`] with the host's comparison of the route's credentials and addresses with its own. A component that
+    /// keeps a session's text for a model overrides this method. It asks once it takes the route, since the host
+    /// remembers the first claim that it is asked about, and the first address under the claim that counts as its own.
     fn bind_compared(
         &self,
         route: RouteHandle,
         identity: RouteIdentity,
-        _compare: impl FnOnce() -> Option<CredentialDifferences> + Send,
+        _compare: impl FnOnce() -> Option<RouteDifferences> + Send,
     ) -> impl Future<Output = BindOutcome> + Send {
         self.bind(route, identity)
     }
@@ -288,11 +288,11 @@ impl<P: PrimaryComponent, S: SecondaryComponent, B: SecondaryComponent> HostHand
         Ok(())
     }
 
-    fn credential_differences(&self, identity: &RouteIdentity) -> Option<CredentialDifferences> {
+    fn route_differences(&self, identity: &RouteIdentity) -> Option<RouteDifferences> {
         self.primary
-            .credential_differences(identity)
-            .or_else(|| self.secondary.credential_differences(identity))
-            .or_else(|| self.tertiary.credential_differences(identity))
+            .route_differences(identity)
+            .or_else(|| self.secondary.route_differences(identity))
+            .or_else(|| self.tertiary.route_differences(identity))
     }
 
     /// The components are asked in their order, and the first reason is the answer.
@@ -342,7 +342,7 @@ impl<P: PrimaryComponent, S: SecondaryComponent, B: SecondaryComponent> HostHand
             Child::Primary => {
                 let shown = identity.clone();
                 self.primary
-                    .bind_compared(route, identity, || self.credential_differences(&shown))
+                    .bind_compared(route, identity, || self.route_differences(&shown))
                     .await
             }
             Child::Secondary => self.secondary.bind(route, identity).await,
@@ -456,9 +456,9 @@ mod tests {
     struct Fake {
         id: &'static str,
         reject_bind: bool,
-        /// The answer of this component when the host compares credentials.
-        differences: Option<CredentialDifferences>,
-        compared: std::sync::Mutex<Vec<Option<CredentialDifferences>>>,
+        /// The answer of this component when the host compares a route with itself.
+        differences: Option<RouteDifferences>,
+        compared: std::sync::Mutex<Vec<Option<RouteDifferences>>>,
         panic_in_health: AtomicBool,
         panic_before_future: bool,
         shutdowns: AtomicUsize,
@@ -509,10 +509,7 @@ mod tests {
             }
         }
 
-        fn credential_differences(
-            &self,
-            _identity: &RouteIdentity,
-        ) -> Option<CredentialDifferences> {
+        fn route_differences(&self, _identity: &RouteIdentity) -> Option<RouteDifferences> {
             self.differences.clone()
         }
 
@@ -520,7 +517,7 @@ mod tests {
             &self,
             route: RouteHandle,
             identity: RouteIdentity,
-            compare: impl FnOnce() -> Option<CredentialDifferences> + Send,
+            compare: impl FnOnce() -> Option<RouteDifferences> + Send,
         ) -> BindOutcome {
             self.compared.lock().unwrap().push(compare());
             self.bind(route, identity).await
@@ -592,6 +589,7 @@ mod tests {
             consumer_capabilities: Vec::new(),
             admission_facts: None,
             credential_fingerprints: std::collections::BTreeMap::new(),
+            provider_addresses: std::collections::BTreeMap::new(),
         }
     }
 
@@ -606,10 +604,10 @@ mod tests {
     /// components bind without it.
     #[tokio::test]
     async fn the_primary_binds_with_what_the_comparison_of_credentials_found() {
-        let found = CredentialDifferences::from([(
-            "anthropic",
-            crate::handler::CredentialDifference::Differs,
-        )]);
+        let found = RouteDifferences {
+            credentials: [("anthropic", crate::handler::CredentialDifference::Differs)].into(),
+            addresses: [("openai", crate::handler::AddressDifference::AbsentOnRoute)].into(),
+        };
         let composite = StaticComposite::new(
             Fake::new("primary"),
             Fake::new("secondary"),

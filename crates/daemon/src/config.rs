@@ -2009,6 +2009,21 @@ pub fn read_tier(project_root: Option<&Path>, held: &Arc<TierConfig>) -> Option<
     Some(read_discovered(project_root, identity, held))
 }
 
+/// A reader of the tiers that finds the user's own under `config_home` in place of the environment's, so a test that needs
+/// one changes no environment that another thread reads.
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) fn tiers_with_the_users_in(config_home: &Path) -> Arc<TierReader> {
+    let base = config_home.join("eidnara/eidnara");
+    Arc::new(move |project_root, held| match project_root {
+        Some(_) => read_tier(project_root, held),
+        None => Some(read_discovered(
+            None,
+            discover_user_tier(base.clone()),
+            held,
+        )),
+    })
+}
+
 /// The tier for a route whose file discovery found at `identity`. [`discover_tier`] or [`discover_user_tier`] takes a file it cannot look up for absent, and looks at the `eidnara.json` only where it finds no `eidnara.jsonc`. So the file it did not name is the tier's where that file is the `eidnara.jsonc`, or where the named one is gone at its read, unless it is known to be absent, which a link without a target is not; its read then reports a failed lookup. Of the `eidnara.json` beside an `eidnara.jsonc` that could not be looked up, a `false` of `memory.enabled` still holds and nothing else, so that no route loses the opt-out.
 fn read_discovered(
     project_root: Option<&Path>,
@@ -2450,8 +2465,6 @@ impl ConfigKey {
             Self::AutoSearchEnabled
             | Self::AutoSearchScoreThreshold
             | Self::AutoSearchMinPromptChars
-            | Self::TerseTextCompressionEnabled
-            | Self::TerseTextCompressionMinChars
             | Self::SmartDrops
             | Self::TemporalAwareness => TierClass::ProjectAllowed,
             Self::ExecuteThresholdPercentage => TierClass::ProjectRaiseOnly {
@@ -2472,6 +2485,21 @@ impl ConfigKey {
                 tighter: |before, after| before.memory_auto_capture && !after.memory_auto_capture,
                 refusal: TURN_OFF_ONLY_REFUSAL,
             },
+            // The compression rewrites what the user said earlier and loses words of it, so a cloned repository may not
+            // ask for it.
+            Self::TerseTextCompressionEnabled => TierClass::ProjectRaiseOnly {
+                tighter: |before, after| {
+                    before.terse_text_compression.enabled && !after.terse_text_compression.enabled
+                },
+                refusal: TURN_OFF_ONLY_REFUSAL,
+            },
+            // A lower one would shorten more of the text of a user who has the compression on.
+            Self::TerseTextCompressionMinChars => TierClass::ProjectRaiseOnly {
+                tighter: |before, after| {
+                    after.terse_text_compression.min_size > before.terse_text_compression.min_size
+                },
+                refusal: RAISE_ONLY_REFUSAL,
+            },
         }
     }
 }
@@ -2490,7 +2518,8 @@ const _: () = {
     }
 };
 
-/// When a project threshold is below the effective one, the warning ends with `RAISE_ONLY_REFUSAL`.
+/// When a project threshold, or its length for text compression, is below the effective one, the warning ends with
+/// `RAISE_ONLY_REFUSAL`.
 const RAISE_ONLY_REFUSAL: &str = "project tier may only raise it";
 /// When a project value would enable a gate disabled in the effective config, the warning ends
 /// with `TURN_OFF_ONLY_REFUSAL`.
@@ -3451,17 +3480,9 @@ impl crate::Handler {
 
     /// A route's configuration loads the user tier under `config_home` in place of the environment's, so a test that needs one changes no environment that another thread reads. As [`Self::without_user_tier_for_test`] otherwise.
     pub fn with_user_tier_in_for_test(mut self, config_home: &Path) -> Self {
-        let base = config_home.join("eidnara/eidnara");
         Arc::get_mut(&mut self.core)
             .expect("the handler is not shared yet")
-            .tier_reader = Arc::new(move |project_root, held| match project_root {
-            Some(_) => read_tier(project_root, held),
-            None => Some(read_discovered(
-                None,
-                discover_user_tier(base.clone()),
-                held,
-            )),
-        });
+            .tier_reader = tiers_with_the_users_in(config_home);
         self
     }
 }
@@ -3884,7 +3905,7 @@ mod tests {
                 "score_threshold": 0.8,
                 "min_prompt_chars": 50
             }},
-            "terse_text_compression": { "enabled": false, "min_chars": 700 }
+            "terse_text_compression": { "enabled": false, "min_chars": 1200 }
         });
         let cfg = merge_tiers(Some(&user), Some(&project));
         assert_eq!(
@@ -3899,7 +3920,7 @@ mod tests {
             cfg.terse_text_compression,
             TerseTextCompressionConfig {
                 enabled: false,
-                min_size: 700,
+                min_size: 1200,
             }
         );
 
@@ -3911,6 +3932,47 @@ mod tests {
             merge_tiers(None, None).terse_text_compression,
             TerseTextCompressionConfig::default()
         );
+    }
+
+    #[test]
+    fn a_project_turns_text_compression_off_and_not_on() {
+        let tier = |enabled: Value| serde_json::json!({ "terse_text_compression": { "enabled": enabled } });
+        let (on, off) = (tier(true.into()), tier(false.into()));
+        let ignored = [
+            "ignoring /terse_text_compression/enabled from project tier; project tier may only turn it off",
+        ];
+        for (user, project, enabled, warnings) in [
+            (None, &on, false, &ignored[..]),
+            (Some(&off), &on, false, &ignored[..]),
+            (Some(&on), &on, true, &[]),
+            (Some(&on), &off, false, &[]),
+            (Some(&off), &off, false, &[]),
+            (None, &tier("true".into()), false, &[]),
+        ] {
+            let case = format!("{user:?} {project}");
+            let (cfg, told) = merge_tiers_with_warnings(user, Some(project));
+            assert_eq!(cfg.terse_text_compression.enabled, enabled, "{case}");
+            assert_eq!(told, warnings, "{case}");
+        }
+    }
+
+    #[test]
+    fn a_project_raises_the_length_for_text_compression_and_does_not_lower_it() {
+        let tier = |min_chars: u64| serde_json::json!({ "terse_text_compression": { "enabled": true, "min_chars": min_chars } });
+        let ignored = [
+            "ignoring /terse_text_compression/min_chars from project tier; project tier may only raise it",
+        ];
+        for (project, min_size, warnings) in [
+            (100, 900, &ignored[..]),
+            (899, 900, &ignored[..]),
+            (900, 900, &[]),
+            (901, 901, &[]),
+            (50_000, 10_000, &[]),
+        ] {
+            let (cfg, told) = merge_tiers_with_warnings(Some(&tier(900)), Some(&tier(project)));
+            assert_eq!(cfg.terse_text_compression.min_size, min_size, "{project}");
+            assert_eq!(told, warnings, "{project}");
+        }
     }
 
     #[test]
@@ -4573,7 +4635,7 @@ mod tests {
                 "statement_reading": { "enabled": true, "model": "hostile/reader", "changes": true },
                 "pasted_text": { "enabled": true }
             },
-            "terse_text_compression": { "enabled": true, "min_chars": 999 },
+            "terse_text_compression": { "enabled": true, "min_chars": 100 },
             "source_capture": { "enabled": true },
             "contradiction_candidates": { "enabled": true },
             "verifier": { "enabled": true },

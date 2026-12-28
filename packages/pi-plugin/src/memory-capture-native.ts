@@ -67,6 +67,34 @@ function isModelFailure(message: AssistantMessage, reported: number | undefined)
     );
 }
 
+/**
+ * Whether `message` is one of Pi's own diagnostics, at 1.8 to 1.10, for a request that did not leave since the model's
+ * provider has neither a login nor a key. The two "No API key found" spellings are those of the registry's `ok: false`
+ * answer and of AgentSession, as an extension provider can stream them.
+ */
+function lacksCredential(
+    message: unknown,
+    { provider, api }: { provider: string; api: string },
+): boolean {
+    return [
+        `Provider is not configured: ${provider}`,
+        `No API key for provider: ${provider}`,
+        `No API key provided for provider "${provider}"`,
+        // The Google Interactions adapter of pi-ai with no Authorization header.
+        ...(api === "google-interactions" ? [`No credentials for provider: ${provider}`] : []),
+        `No API key found for "${provider}"`,
+        `No API key found for ${provider}.`,
+    ].some((words) => words === message);
+}
+
+/** A failure that is not the model's. `lease` is the model as the user wrote it. */
+function notReached(message: unknown, model: Model<Api>, lease: string): NativeCaptureError {
+    return new NativeCaptureError(
+        "provider_unavailable",
+        lacksCredential(message, model) ? `Pi reports no credential for ${lease}` : undefined,
+    );
+}
+
 type Payload = Record<string, unknown>;
 /** The Responses API's events for an answer that failed, as far as they are read. */
 type Failed = {
@@ -180,15 +208,22 @@ export function piMemoryCaptureExecutor(ctx: ExtensionContext): NativeCaptureExe
         const controller = new AbortController();
         const abort = () => controller.abort();
         signal.addEventListener("abort", abort, { once: true });
+        let asked: Model<Api> | undefined;
         try {
             const model = await leasedModel(ctx, work.model, signal);
             // A capture that has ended by now asks for no credential, which Pi could refresh for it.
             if (signal.aborted) throw new NativeCaptureError("cancelled");
             // A virtual model routes each request to a physical model that the lease does not name.
-            if (!model || isVirtualModel(model))
+            if (model && isVirtualModel(model))
                 throw new NativeCaptureError("provider_unavailable");
+            if (!model)
+                throw new NativeCaptureError(
+                    "provider_unavailable",
+                    `Pi has no model ${work.model}`,
+                );
+            asked = model;
             const auth = await ctx.modelRegistry.getApiKeyAndHeaders(model);
-            if (!auth.ok) throw new NativeCaptureError("provider_unavailable");
+            if (!auth.ok) throw notReached(auth.error, model, work.model);
             if (controller.signal.aborted) throw new NativeCaptureError("cancelled");
             const context: Context = {
                 systemPrompt: work.system,
@@ -253,12 +288,11 @@ export function piMemoryCaptureExecutor(ctx: ExtensionContext): NativeCaptureExe
                             throw new NativeCaptureError("output_limit");
                         text += event.delta;
                     }
-                    if (event.type === "error")
-                        throw new NativeCaptureError(
-                            refusedPrompt || isModelFailure(event.error, status)
-                                ? "model_failed"
-                                : "provider_unavailable",
-                        );
+                    if (event.type === "error") {
+                        if (refusedPrompt || isModelFailure(event.error, status))
+                            throw new NativeCaptureError("model_failed");
+                        throw notReached(event.error.errorMessage, model, work.model);
+                    }
                     if (event.type === "done" && event.reason === "length")
                         throw new NativeCaptureError("output_limit");
                     // The Pi Messages adapter passes its peer's record on as it is, also one with no reason.
@@ -281,9 +315,11 @@ export function piMemoryCaptureExecutor(ctx: ExtensionContext): NativeCaptureExe
             controller.abort();
             // A caller's abort outranks what the interrupted stream reported.
             if (signal.aborted) throw new NativeCaptureError("cancelled");
-            throw error instanceof NativeCaptureError
-                ? error
-                : new NativeCaptureError("provider_unavailable");
+            if (error instanceof NativeCaptureError || !asked)
+                throw error instanceof NativeCaptureError
+                    ? error
+                    : new NativeCaptureError("provider_unavailable");
+            throw notReached(error instanceof Error ? error.message : undefined, asked, work.model);
         } finally {
             signal.removeEventListener("abort", abort);
         }

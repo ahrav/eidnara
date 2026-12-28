@@ -120,9 +120,10 @@ export function harnessHint(env: Readonly<Record<string, string | undefined>>): 
     return `${subject} supplies credentials through credential_process. The daemon accepts SSO profiles, role profiles, including a role whose source profile holds static keys, or the AWS_* environment credentials when AWS_PROFILE is unset.`;
 }
 
-/** The advice that stands beside an obstacle. A launcher that its directory keeps out has the reason of a damaged package, and a new install meets the same directory. */
+/** The advice that stands beside an obstacle. A launcher that its directory keeps out has the reason of a damaged package, and a new install meets the same directory. Where this build has not run yet, a restart is no step. */
 export function adviceBeside<T>(reason: string, advice: T, obstacle?: string): T | null {
-    return reason === "native_payload_invalid" && obstacle !== undefined ? null : advice;
+    const isAnswered = ["native_payload_invalid", "native_probe_unavailable"].includes(reason);
+    return isAnswered && obstacle !== undefined ? null : advice;
 }
 
 export const START_NOTICE_REMEDY = "Run `eidnara doctor` for details.";
@@ -132,10 +133,10 @@ const DAEMON_LOG = "~/.local/share/.eidnara-coordination/eidnara.log (or under $
 
 export const STORAGE_UNAVAILABLE_NOTICE =
     "Eidnara is off in this process: its daemon is running, but its memory store did not open (storage_unavailable). " +
-    `The \`store open failed\` line in ${DAEMON_LOG} has the cause; once that is ` +
+    `The \`store open failed\` line in ${DAEMON_LOG} gives the kind of failure; once that is ` +
     "repaired, run `eidnara daemon restart`. The Memory Store reset in section 5 of " +
-    "https://github.com/ahrav/eidnara/blob/main/docs/memory-reviewer-operations.md is for a store of an earlier " +
-    "baseline; it discards session summaries and notes, not your statements.";
+    "https://github.com/ahrav/eidnara/blob/main/docs/memory-reviewer-operations.md moves one of an earlier " +
+    "baseline aside: messages, summaries, prompts, notes; statements stay.";
 
 /**
  * The notice of a terminal for which the running daemon has no connection. The number is
@@ -147,19 +148,19 @@ export const CONNECTIONS_FULL_NOTICE =
     "Close another terminal, wait half a minute, and send your next message here.";
 
 export const KERNEL_UNSUPPORTED_NOTICE =
-    "Eidnara's project memory is off: the daemon runs, but this build cannot use the Kernel store that holds " +
-    "stored statements (kernel_unavailable: store_unsupported), so this session starts without them. " +
-    `The \`kernel store open failed\` line in ${DAEMON_LOG} has the cause. If it offers an empty store, the Kernel reset in section 5 of ` +
+    "Eidnara's project memory is off: this build cannot use the Kernel store (kernel_unavailable: store_unsupported). " +
+    `The \`kernel store open failed\` line in ${DAEMON_LOG}, or where a host.connection_file daemon was started, ` +
+    "names the file and the kind of failure. If it offers an empty store, the Kernel reset in section 5 of " +
     "https://github.com/ahrav/eidnara/blob/main/docs/memory-reviewer-operations.md has the steps; it gives up " +
-    "the statements.";
+    "the stored statements.";
 
 /** The notice for a Kernel store that did not open for a reason that can pass, or for a read of an open one that gave the same answer. */
 export const KERNEL_UNAVAILABLE_NOTICE =
-    "Eidnara's project memory is off: the daemon runs, but the Kernel store that holds stored statements " +
-    "could not be opened or read (kernel_unavailable: store_unavailable), so this session goes on without " +
-    "them. `eidnara daemon doctor` shows the store's state. Where the store did not open, the `kernel store " +
-    `open failed\` line in ${DAEMON_LOG} has the cause; once that is ` +
-    "repaired, run `eidnara daemon restart`.";
+    "Eidnara's project memory is off: the Kernel store could not be opened or read (kernel_unavailable: " +
+    "store_unavailable). `eidnara daemon doctor` shows its state. Where the store did not open, the `kernel store " +
+    `open failed\` line in ${DAEMON_LOG} names the file and the kind of failure: check that file, its disk and ` +
+    "what else holds the store, then run `eidnara daemon restart`. For a host.connection_file daemon, do this where " +
+    "it was started.";
 
 /** For the daemon of a `host.connection_file`, which `eidnara daemon stop` does not end. */
 export const NAMED_DAEMON_OF_ANOTHER_BUILD_NOTICE =

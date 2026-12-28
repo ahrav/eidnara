@@ -1,5 +1,5 @@
 //! The conformance case files through the gateway library, in process, over the fixture daemon: a provider of
-//! the conformance crate's interface whose Bind, Find and Read are the library's own, which seeds through the
+//! the conformance crate's interface whose Bind, `reach`, Find and Read are the library's own, which seeds through the
 //! library's seeding function and opens a fresh daemon for each case. Its Bind lists what the library lists, so
 //! the `stale` cases, the cautions file and the two files that hide a memory alone go unserved. The lane of draws (`draws.rs`) and the
 //! race (`race.rs`) drive the same provider: they state a caution, end the daemon and start another on its state,
@@ -13,12 +13,13 @@ use std::time::{Duration, Instant};
 
 use portable_conformance::{
     CAUTIONED_SOURCE, CaseResult, Caution, Memory, Needed, NotServed, Opened, Provider,
-    ProviderError, Sent, Statement, StoreState, Stored, fixtures_dir, load_cases, run,
+    ProviderError, Sent, Statement, StoreState, Stored, fixtures_dir, fixtures_version_2_dir,
+    load_cases, run, run_dir,
 };
 use portable_contract::{
     BindAnswer, BindBody, BindRequest, CONTRACT_VERSION, DEADLINE_MS, FindAnswer, FindBody,
-    FindRequest, Malformed, MemoryContent, Operation, ReadAnswer, ReadBody, ReadOutcome,
-    ReadRequest, Refusal, Request, decode_request,
+    FindRequest, Malformed, MemoryContent, Operation, ReachAnswer, ReachBody, ReachRequest,
+    ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Request, decode_request,
 };
 use portable_gateway::{
     Gateway, GatewayConfig, Received, SeedError, SeedMemory, SeedStatement, Written, seed,
@@ -542,6 +543,29 @@ impl Provider for Library {
         Ok(runtime.block_on(repeated(sent, again)))
     }
 
+    fn reach(
+        &mut self,
+        gateway: &str,
+        request: &Sent<ReachRequest>,
+    ) -> Result<ReachAnswer, ProviderError> {
+        let request = match decode_request(&request.line()) {
+            Ok(Request::Reach(request)) => request,
+            Ok(_) => {
+                return Err(ProviderError(
+                    "a `reach` line decoded as another operation".to_owned(),
+                ));
+            }
+            Err(Malformed { request_id }) => {
+                let body = ReachBody::Refused {
+                    refusal: Refusal::MalformedRequest,
+                };
+                return Ok(ReachAnswer { request_id, body });
+            }
+        };
+        let (runtime, store) = self.parts()?;
+        Ok(runtime.block_on(store.gateway(gateway).reach(&request)))
+    }
+
     fn find(
         &mut self,
         gateway: &str,
@@ -696,6 +720,17 @@ fn every_case_file_runs_through_the_library() {
     assert_eq!(report.not_served, not_served);
     assert!(report.listed_but_not_served.is_empty());
     assert!(report.passed);
+}
+
+/// Version 2's cases pass through the library.
+#[test]
+fn every_case_of_version_2_passes_through_the_library() {
+    let dir = fixtures_version_2_dir();
+    let report = run_dir(&mut Library::new(), &dir, "gateway-library").expect("the cases load");
+    assert_eq!(report.cases.len(), 10);
+    for case in &report.cases {
+        assert_eq!(case.result, CaseResult::Pass, "{}", case.name);
+    }
 }
 
 /// A case's restart of the store starts another daemon in place of the first. Rejects a provider that takes the step and

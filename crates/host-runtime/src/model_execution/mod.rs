@@ -13,6 +13,7 @@ pub mod network;
 pub mod opencode;
 pub mod pi;
 pub mod protocol;
+pub mod provider_address;
 pub mod source_claim;
 pub mod source_health;
 pub mod subprocess;
@@ -24,9 +25,10 @@ use std::time::Duration;
 
 use crate::composite::{CompositeComponent, SecondaryComponent, ShutdownError};
 use crate::handler::{
-    BindOutcome, CredentialDifference, CredentialDifferences, HealthReport, HealthStatus,
-    InitError, ManifestSnapshot, RequestCtx, RequestOutcome, ResourceDeclaration, RouteClass,
-    RouteHandle, RouteIdentity, RunnerQuestion,
+    AddressDifference, AddressDifferences, BindOutcome, CredentialDifference,
+    CredentialDifferences, HealthReport, HealthStatus, InitError, ManifestSnapshot, RequestCtx,
+    RequestOutcome, ResourceDeclaration, RouteClass, RouteDifferences, RouteHandle, RouteIdentity,
+    RunnerQuestion,
 };
 
 use aws_refresh::SourceOwner;
@@ -50,7 +52,7 @@ pub struct ModelExecutionComponent {
     routes: Arc<Mutex<HashMap<RouteHandle, SessionKey>>>,
     route_fingerprints: Arc<Mutex<HashMap<RouteHandle, BTreeMap<String, String>>>>,
     credential_verifier: Option<Arc<CredentialVerifier>>,
-    first_claims: FirstClaims,
+    first_shown: Mutex<FirstShown>,
     /// See [`Self::taking_moved_claims`].
     takes_moved_claims: bool,
     source_health: SourceHealthCell,
@@ -88,16 +90,23 @@ impl ClaimTable {
     }
 }
 
-/// The first claim that an accepted route of each harness made for each provider the host holds no credential for. It
-/// stands in the place of the host's own for as long as the host runs, so two routes with different credentials are
-/// told apart there as well.
+/// What the first accepted routes of each harness showed for each provider, kept in memory for as long as the host runs.
+/// Both members stand under one lock, so of two first routes at once the one whose claim takes its place also states the
+/// address.
 #[derive(Default)]
-struct FirstClaims(Mutex<HashMap<(Harness, &'static str), String>>);
+struct FirstShown {
+    /// The first claim for a provider that the host holds no credential for. It stands in the place of the host's own,
+    /// so two routes with different credentials are told apart there as well.
+    claims: HashMap<(Harness, &'static str), String>,
+    /// The first entry of `identity.provider_addresses` that came under the host's own claim, or under the one that
+    /// stands in its place. That claim can come ahead of it, on a route that states nothing.
+    addresses: HashMap<(Harness, &'static str), String>,
+}
 
-impl FirstClaims {
+impl FirstShown {
     /// Whether the claim in `presented` for `provider` is the first one, which it is where none came before.
-    fn is_first(
-        &self,
+    fn is_first_claim(
+        &mut self,
         harness: Harness,
         provider: &'static str,
         presented: &BTreeMap<String, String>,
@@ -105,11 +114,28 @@ impl FirstClaims {
         let Some(claim) = presented.get(provider) else {
             return false;
         };
-        let mut first = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        let first = first
+        let first = self
+            .claims
             .entry((harness, provider))
             .or_insert_with(|| claim.clone());
         source_claim::presented_claim_matches(first, presented, provider)
+    }
+
+    /// Whether the host keeps another address than `entry`, which it keeps itself where it has none and `can_be_first`.
+    fn keeps_another_address(
+        &mut self,
+        harness: Harness,
+        provider: &'static str,
+        entry: &str,
+        can_be_first: bool,
+    ) -> bool {
+        let place = (harness, provider);
+        if can_be_first {
+            self.addresses
+                .entry(place)
+                .or_insert_with(|| entry.to_owned());
+        }
+        self.addresses.get(&place).is_some_and(|kept| kept != entry)
     }
 }
 
@@ -217,7 +243,7 @@ impl ModelExecutionComponent {
             routes: Arc::new(Mutex::new(HashMap::new())),
             route_fingerprints: Arc::new(Mutex::new(HashMap::new())),
             credential_verifier: None,
-            first_claims: FirstClaims::default(),
+            first_shown: Mutex::default(),
             takes_moved_claims: false,
             source_health: SourceHealthCell::new(SourceObservation::unknown(SourceKind::None)),
             aws_owner: None,
@@ -256,7 +282,7 @@ impl ModelExecutionComponent {
                 takes_moved_claims: false,
                 claims: OnceLock::new(),
             })),
-            first_claims: FirstClaims::default(),
+            first_shown: Mutex::default(),
             takes_moved_claims: false,
             aws_owner: None,
             is_keyless: false,
@@ -267,7 +293,8 @@ impl ModelExecutionComponent {
         }
     }
 
-    /// Takes `source_claim::MOVED_CLAIM` for a credential like another, and for the host's own where the host has one.
+    /// Takes `source_claim::MOVED_CLAIM` for a credential like another, and for the host's own where the host has one, and
+    /// has no word for the address of a provider that a route claims so and states no entry for.
     /// It is for a test whose harness and host both call the test's own peers. A session of a harness that calls a
     /// provider elsewhere differs from every other host, so that host calls no model for it and keeps none of its text
     /// for one.
@@ -393,10 +420,12 @@ impl CompositeComponent for ModelExecutionComponent {
     /// route claims. Where the host lacks one and another route of the harness claimed another one first, the route reads
     /// as one that differs from the host. So does one whose harness calls the provider elsewhere, whether the host has a
     /// credential or not, and that claim takes no place of a first one.
-    fn credential_differences(&self, identity: &RouteIdentity) -> Option<CredentialDifferences> {
+    ///
+    /// A route's address for a provider is compared with the kept one behind that, whatever the word for its claim is.
+    fn route_differences(&self, identity: &RouteIdentity) -> Option<RouteDifferences> {
         let harness = Harness::parse(&identity.harness)?;
         let presented = &identity.credential_fingerprints;
-        let mut differences: CredentialDifferences = match &self.credential_verifier {
+        let mut credentials: CredentialDifferences = match &self.credential_verifier {
             Some(verifier) => verifier.differences(harness, presented)?,
             None => EnvSnapshot::SUPPORTED_PROVIDERS
                 .into_iter()
@@ -404,15 +433,40 @@ impl CompositeComponent for ModelExecutionComponent {
                 .map(|provider| (provider, CredentialDifference::AbsentOnHost))
                 .collect(),
         };
-        for (provider, difference) in &mut differences {
+        let mut first = self
+            .first_shown
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        for (provider, difference) in &mut credentials {
             if *difference == CredentialDifference::AbsentOnHost
                 && ((is_moved(presented, provider) && !self.takes_moved_claims)
-                    || !self.first_claims.is_first(harness, provider, presented))
+                    || !first.is_first_claim(harness, provider, presented))
             {
                 *difference = CredentialDifference::Differs;
             }
         }
-        Some(differences)
+        let mut addresses = AddressDifferences::new();
+        for provider in EnvSnapshot::SUPPORTED_PROVIDERS {
+            let Some(entry) = identity.provider_addresses.get(provider) else {
+                if !(self.takes_moved_claims && is_moved(presented, provider)) {
+                    addresses.insert(provider, AddressDifference::AbsentOnRoute);
+                }
+                continue;
+            };
+            // Behind the loop above, `AbsentOnHost` is the word for the first claim alone.
+            let claims_as_the_host = presented.contains_key(provider)
+                && matches!(
+                    credentials.get(provider),
+                    None | Some(CredentialDifference::AbsentOnHost)
+                );
+            if first.keeps_another_address(harness, provider, entry, claims_as_the_host) {
+                addresses.insert(provider, AddressDifference::Differs);
+            }
+        }
+        Some(RouteDifferences {
+            credentials,
+            addresses,
+        })
     }
 
     fn harness_unavailable(&self, identity: &RouteIdentity) -> Option<RunnerQuestion> {
@@ -598,7 +652,8 @@ impl CompositeComponent for ModelExecutionComponent {
     async fn health(&self) -> HealthReport {
         // The wire contract admits `ready | unavailable`; `unavailable` means no supported harness can run.
         // A harness whose descriptor resolves but whose snapshot holds no usable credential rejects every send at `CredentialVerifier::verify`, so it cannot run either.
-        // The descriptor probes open, hash, and stat closure nodes, so they run on the blocking pool; a probe that cannot complete reads as unavailable.
+        // A closure that stands is not read for this answer. One that does not is opened and hashed, so the questions
+        // run on the blocking pool; one that cannot complete reads as unavailable.
         // The probe is bounded well under the host's lifecycle callback deadline so a stalled closure store degrades ModelExecution instead of making the health callback host-fatal.
         // Each harness has a job and a budget of its own: while the pool has a slot, one whose closure is still opening does
         // not hide one that runs.
@@ -606,7 +661,7 @@ impl CompositeComponent for ModelExecutionComponent {
             let backend = self.supervisor.backend();
             tokio::time::timeout(
                 config::AVAILABILITY_PROBE_BUDGET,
-                subprocess::off_runtime(move || backend.unavailable_reason(harness).is_some()),
+                subprocess::off_runtime(move || backend.standing_reason(harness).is_some()),
             )
         };
         let (opencode, pi) = tokio::join!(probe(Harness::OpenCode), probe(Harness::Pi));

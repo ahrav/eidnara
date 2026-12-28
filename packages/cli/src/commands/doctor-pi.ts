@@ -17,9 +17,11 @@ import {
     SUMMARIZER_DISABLED_NOTICE,
 } from "@eidnara/opencode/config/fold-authority";
 import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
+import { anyRelease, installFitsClosure } from "@eidnara/opencode/shared/harness-closure-fit";
 import { doctorProjectLines } from "@eidnara/opencode/shared/memory-project";
 import { openFilesText } from "@eidnara/opencode/shared/open-files";
 import { sanitizeDiagnosticText } from "@eidnara/opencode/shared/redaction";
+import { pinnedReleases } from "@eidnara/opencode/shared/runner-notice";
 import { lastFailedRun, summarizerDoctorText } from "@eidnara/opencode/shared/summarizer-failure";
 import { loadPiConfig, loadPiConfigDetailed, unreadProjectFileNotice } from "@eidnara/pi/config";
 import productionInputs from "../../../../release/production-inputs.lock.json";
@@ -48,13 +50,16 @@ import {
     PI_PACKAGE_NAME,
     type PiBinaryInfo,
     type PiPackageEntry,
+    piBroughtItsNode,
+    piEntrypoint,
 } from "../lib/pi-helpers";
 import { readPiSettings } from "../lib/pi-settings";
 import { isPromptCancelledError, type PromptIO, promptIO } from "../lib/prompts";
+import { copiedRelease } from "../lib/runner-copy";
 import { standaloneVersion } from "../lib/semver";
 import { printableBlock, printableLine } from "../lib/terminal-text";
 import { compareVersionStrings } from "../lib/version";
-import { waitingExtractionWarning } from "../lib/waiting-extraction";
+import { keylessModelNotice, waitingExtractionWarning } from "../lib/waiting-extraction";
 import {
     buildSuffix,
     type DaemonStorageCheck,
@@ -169,28 +174,99 @@ function add(results: CheckResult[], status: CheckStatus, message: string): void
     results.push({ status, message });
 }
 
+const FOLDS_NOTHING = "Without a copy from before the daemon folds no history of Pi sessions.";
+
+/** A release of Pi as the lock writes it. */
+interface LockedPi {
+    readonly version: string;
+    readonly closure: {
+        readonly anchors: {
+            readonly "pi-install": {
+                readonly source_path: string;
+                readonly packages: Readonly<Record<string, string>>;
+            };
+        };
+    };
+}
+
+/** Declared, since the type that the compiler reads from the lock has `also_qualified` only while there is one. */
+const LOCKED_PI: LockedPi & { readonly also_qualified?: readonly LockedPi[] } =
+    productionInputs.harnesses.pi;
+
+/** The release of Pi that doctor has the user install: the installed one where the lock names it, else the newest of ours. */
+function releaseToInstall(version: string): string {
+    const releases = pinnedReleases(LOCKED_PI);
+    return releases.includes(version) ? version : (releases.at(-1) ?? LOCKED_PI.version);
+}
+
+/**
+ * Whether the Pi at `piPath` has the packages that a Pi session brings the daemon for its own Pi calls, looked for as the
+ * plugin does: their places, names and releases. The daemon alone compares the files.
+ */
+function addPiFiles(results: CheckResult[], piPath: string, version: string): void {
+    const install = `Run \`npm install -g @earendil-works/pi-coding-agent@${releaseToInstall(version)}\` (where PATH finds another Pi, put that one first), and open Pi again.`;
+    const locked = [LOCKED_PI, ...(LOCKED_PI.also_qualified ?? [])].find(
+        (release) => release.version === version,
+    );
+    if (locked === undefined) {
+        const releases = anyRelease(pinnedReleases(LOCKED_PI));
+        add(
+            results,
+            "warn",
+            `The daemon's own Pi calls need Pi ${releases}, and this is Pi ${version}. ${FOLDS_NOTHING} ${install}`,
+        );
+        return;
+    }
+    const { source_path, packages } = locked.closure.anchors["pi-install"];
+    const entrypoint = piEntrypoint(piPath);
+    if (!entrypoint?.endsWith(`/${source_path}`)) {
+        add(
+            results,
+            "info",
+            "The launcher of this Pi does not show where Pi lies, so doctor did not look for the packages that the daemon's own Pi calls need",
+        );
+        return;
+    }
+    const fit = installFitsClosure(entrypoint.slice(0, -source_path.length - 1) || "/", packages);
+    if (fit.fits)
+        add(
+            results,
+            "pass",
+            `Pi ${version} has its packages where the daemon's own Pi calls need them, each at its release. The daemon compares the files as it copies them`,
+        );
+    else
+        add(
+            results,
+            "warn",
+            `The daemon's own Pi calls need packages of Pi ${version} that are not where npm or Pi's own installer lays them: ${fit.directory} ${fit.reason}. ${FOLDS_NOTHING} ${install}`,
+        );
+}
+
 /**
  * `node` is the version of the Node.js that runs Pi. The daemon gets the one that it runs Pi with from a Pi session on that
- * version, whether the session starts the daemon or joins it, and keeps its copy. Behind a `connectionFile` no session
- * brings it one.
+ * version, whether the session starts the daemon or joins it, and keeps its copy. `brought` is the release of Pi to install
+ * where Pi's installer brought the Node.js: no PATH changes that one.
  */
-function addPiNode(
-    results: CheckResult[],
-    node: string | null,
-    connectionFile: string | undefined,
-): void {
+function addPiNode(results: CheckResult[], node: string | null, brought: string | undefined): void {
     const pinned = productionInputs.harness_runtimes.node;
     const need = `the daemon's own Pi calls need Node.js ${pinned} from nodejs.org`;
     if (node === null)
         add(results, "info", `The Node.js that runs this Pi could not be told; ${need}`);
     else if (node === pinned)
-        add(results, "pass", `Pi runs on Node.js ${node}, as the daemon's own Pi calls need it`);
+        add(
+            results,
+            "pass",
+            `Pi runs on Node.js ${node}, the release that the daemon's own Pi calls need. The daemon compares the file with the one from nodejs.org as it copies it`,
+        );
     else {
-        const again = connectionFile === undefined ? ", and open Pi again" : "";
+        const step =
+            brought === undefined
+                ? `Let Pi's launcher run Node.js ${pinned} (where it finds node on PATH, put that one first)`
+                : `Pi's own installer brought that Node.js and puts it ahead of PATH. So run \`npm install -g @earendil-works/pi-coding-agent@${brought}\` with Node.js ${pinned}, put that Pi first on PATH`;
         add(
             results,
             "warn",
-            `Pi runs on Node.js ${node}, and ${need}. Without a copy from before the daemon folds no history of Pi sessions. Let Pi's launcher run Node.js ${pinned} (where it finds node on PATH, put that one first)${again}.`,
+            `Pi runs on Node.js ${node}, and ${need}. ${FOLDS_NOTHING} ${step}, and open Pi again.`,
         );
     }
 }
@@ -295,11 +371,33 @@ async function runHealthChecks(options: {
         } else {
             add(results, "pass", `Pi ${version} detected at ${pi.path}`);
             add(results, "pass", `Pi version meets minimum ${PI_MINIMUM_VERSION} requirement`);
-            addPiNode(
-                results,
-                options.deps.getPiNodeVersion(pi.path),
-                configuredConnectionFile(options.cwd),
-            );
+            const connectionFile = configuredConnectionFile(options.cwd);
+            const ofThisPi: CheckResult[] = [];
+            if (connectionFile === undefined) {
+                addPiFiles(ofThisPi, pi.path, version);
+                addPiNode(
+                    ofThisPi,
+                    options.deps.getPiNodeVersion(pi.path),
+                    piBroughtItsNode(pi.path) ? releaseToInstall(version) : undefined,
+                );
+            } else
+                add(
+                    ofThisPi,
+                    "info",
+                    "Your host.connection_file names a daemon. No session brings that one the files of this Pi or its Node.js, so doctor did not look at them",
+                );
+            const served = ofThisPi.filter(({ status }) => status !== "warn");
+            const copied =
+                served.length < ofThisPi.length ? copiedRelease("pi", connectionFile) : undefined;
+            if (copied === undefined) results.push(...ofThisPi);
+            else {
+                results.push(...served);
+                add(
+                    results,
+                    "pass",
+                    `The daemon makes its own Pi calls with its copy of Pi ${copied} and of Node.js ${productionInputs.harness_runtimes.node} from before`,
+                );
+            }
         }
     }
 
@@ -468,6 +566,8 @@ async function runHealthChecks(options: {
     add(results, "info", describePastedText(loadedConfig, inPi));
     const waiting = waitingExtractionWarning(loadedConfig, inPi);
     if (waiting !== undefined) add(results, "warn", waiting);
+    const keyless = keylessModelNotice(loadedConfig?.config ?? {});
+    if (keyless !== undefined) add(results, "info", keyless);
     if (loading.length > 1) {
         add(
             results,
