@@ -216,6 +216,9 @@ const ACCOUNT_FAULTS: ReadonlySet<unknown> = new Set(["insufficient_quota", "usa
  * unless the text or the body names the window. No code of a fault is read there: `rate_limit_exceeded` also stands on
  * one request that is larger than a quota.
  *
+ * An `UnknownError` is the provider's where its text is an error event that the provider sent inside a stream, unless
+ * that names the window. A fault of OpenCode's own has the name as well, and a plain sentence for its text.
+ *
  * An error of any other name is the model's.
  */
 function isProviderUnavailable(error: unknown): boolean {
@@ -229,10 +232,21 @@ function isProviderUnavailable(error: unknown): boolean {
     const body = String(failure.data?.responseBody);
     const isWindow = namesWindow(text) || namesWindow(body);
     if (failure.name === "ContextOverflowError") return countsTokens(text) && !isWindow;
+    if (failure.name === "UnknownError") return isStreamEvent(text) && !isWindow;
     if (failure.name !== "APIError") return false;
     const status = failure.data?.statusCode;
     if (isWindow && (status === 400 || status === 413)) return false;
     return failure.data?.isRetryable === true || typeof status === "number" || isAccountFault(body);
+}
+
+/** Whether `text` is the JSON of an error event, as in `{"type":"overloaded_error","message":"Overloaded"}`. */
+function isStreamEvent(text: string): boolean {
+    try {
+        const event = JSON.parse(text);
+        return typeof event?.type === "string" && typeof event.message === "string";
+    } catch {
+        return false;
+    }
 }
 
 function isAccountFault(responseBody: string): boolean {
@@ -572,7 +586,8 @@ export function openCodeMemoryCaptureExecutor(
             const isOther =
                 (result?.info?.modelID ?? modelID) !== modelID ||
                 (result?.info?.providerID ?? providerID) !== providerID;
-            if (!isOther && isProviderUnavailable(result?.info?.error))
+            const error = result?.info?.error;
+            if (!isOther && isProviderUnavailable(error))
                 throw new NativeCaptureError("provider_unavailable");
             if (
                 !result ||

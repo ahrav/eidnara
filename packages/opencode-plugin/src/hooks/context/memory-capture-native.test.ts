@@ -215,6 +215,12 @@ const streamError = (code: string) => ({
     },
 });
 
+/** An error event of a stream that OpenCode 1.19.6 has no name for: its message is the event's JSON text. */
+const unnamed = (event: unknown) => ({
+    name: "UnknownError",
+    data: { message: JSON.stringify(event) },
+});
+
 const answerOf = (info: object, more: object[] = []) => ({
     data: {
         info: { modelID: "m", providerID: "custom", finish: "stop", ...info },
@@ -321,6 +327,18 @@ describe("OpenCode native memory capture executor", () => {
         [streamError("usage_not_included"), "provider_unavailable"],
         [streamError("invalid_prompt"), "model_failed"],
         [{ name: "UnknownError", data: { message: "boom" } }, "model_failed"],
+        [unnamed({ type: "overloaded_error", message: "Overloaded" }), "provider_unavailable"],
+        [unnamed({ type: "api_error", message: "" }), "provider_unavailable"],
+        [unnamed({ type: "invalid_request_error", message: OVERFLOW }), "model_failed"],
+        [unnamed({ message: "Overloaded" }), "model_failed"],
+        [unnamed({ type: 529, message: "Overloaded" }), "model_failed"],
+        [unnamed({ type: "overloaded_error" }), "model_failed"],
+        [unnamed("overloaded_error"), "model_failed"],
+        [unnamed(null), "model_failed"],
+        [
+            { ...unnamed({ type: "overloaded_error", message: "Overloaded" }), name: "NewError" },
+            "model_failed",
+        ],
     ] as const)("maps recorded error %j to %s", async (error, outcome) => {
         const h = harness({ error });
         lastClient = h.client;
