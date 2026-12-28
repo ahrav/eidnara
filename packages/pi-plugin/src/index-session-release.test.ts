@@ -1474,6 +1474,107 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
+    describe("the notice of a failed extraction", () => {
+        const SHOWN = Symbol.for("eidnara.failed-extraction-notice-shown");
+        const kept = globalThis as Record<symbol, unknown>;
+        const said = (cause: string) => [
+            `Eidnara could not read your last messages for memory: ${cause}. They wait and are tried again. \`/eidnara-status\` says how many.`,
+            "warning",
+        ];
+        const NO_ANSWER = "the model's provider gave no answer";
+        beforeEach(() => {
+            delete kept[SHOWN];
+        });
+        afterEach(() => {
+            delete kept[SHOWN];
+        });
+
+        /** Runs a turn's drain, whose one lease ends in the provider's `errorMessage`, for each entry of `turns`. */
+        async function failedDrains(
+            turns: { errorMessage: string; hasUI?: boolean; submitted?: object }[],
+        ) {
+            let turn = turns[0];
+            const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+                async ({ method }) => {
+                    if (method === "memory.capture") return { state: "accepted" };
+                    if (method === "memory.capture.submit")
+                        return { state: "pending", ...turn?.submitted };
+                    return {
+                        state: "work",
+                        lease: "a".repeat(32),
+                        model: "openai/gpt-6",
+                        system: "Extract facts.",
+                        prompt: "A fact.",
+                        max_output_tokens: 8192,
+                        max_output_bytes: 131072,
+                        max_duration_ms: 90000,
+                    };
+                },
+            );
+            const model = { provider: "openai", id: "gpt-6", api: "openai-responses" };
+            const modelRegistry = {
+                find: () => model,
+                getApiKeyAndHeaders: async () => ({ ok: true }),
+                streamSimple: () => ({
+                    async *[Symbol.asyncIterator]() {
+                        yield { type: "error", error: { errorMessage: turn?.errorMessage } };
+                    },
+                    end: () => undefined,
+                }),
+            };
+            const setStatus = mock(() => undefined);
+            const ctx = { ...captureContext({ setStatus }), modelRegistry };
+            const told: unknown[][] = [];
+            try {
+                const { agentEnd } = await agentEndHandler();
+                for (turn of turns) {
+                    ctx.hasUI = turn.hasUI ?? true;
+                    ctx.ui.notify.mockClear();
+                    await agentEnd({}, ctx);
+                    await __test.settleMemoryCapture();
+                    told.push([...ctx.ui.notify.mock.calls]);
+                }
+            } finally {
+                call.mockRestore();
+            }
+            return { told, footer: setStatus.mock.calls.at(-1) };
+        }
+
+        it("comes at the first one with its cause, once, beside the footer's word", async () => {
+            const overloaded = { errorMessage: "529 Overloaded" };
+            const { told, footer } = await failedDrains([overloaded, overloaded, overloaded]);
+            expect(told).toEqual([[said(NO_ANSWER)], [], []]);
+            expect(footer).toEqual(["eidnara-capture", "Memory capture: unconfirmed"]);
+        });
+
+        it.each([
+            ["401 Unauthorized: invalid API key", "the provider refused the key"],
+            ["prompt is too long: 213462 tokens > 200000 maximum", "the model failed on a message"],
+        ])("names the cause of %j", async (errorMessage, cause) => {
+            const { told, footer } = await failedDrains([{ errorMessage }]);
+            expect(told).toEqual([[said(cause)]]);
+            expect(footer).toEqual(["eidnara-capture", "Memory capture: unconfirmed"]);
+        });
+
+        it("waits for a screen", async () => {
+            const errorMessage = "529 Overloaded";
+            const { told } = await failedDrains([{ errorMessage, hasUI: false }, { errorMessage }]);
+            expect(told).toEqual([[], [said(NO_ANSWER)]]);
+        });
+
+        it("leaves a message that was given up to the word on that", async () => {
+            const errorMessage = "529 Overloaded";
+            const { told } = await failedDrains([
+                { errorMessage, submitted: { given_up: 1 } },
+                { errorMessage },
+            ]);
+            expect(told).toEqual([
+                [[expect.stringContaining("Eidnara gave up on 1 message"), "warning"]],
+                [said(NO_ANSWER)],
+            ]);
+        });
+    });
+
     it.each([
         ["shows it where Pi has a screen", true, 1],
         ["keeps it where Pi has none", false, 0],

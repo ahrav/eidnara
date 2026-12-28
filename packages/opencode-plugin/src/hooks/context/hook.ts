@@ -52,6 +52,7 @@ import {
     memoryAutoCaptureEnabled,
     memoryExtractionNotice,
     NativeCaptureError,
+    noticeFailedExtraction,
     noticeUnreadText,
     openCodeCaptureMessages,
     openCodeLastFinalMessageId,
@@ -503,7 +504,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     };
     /** Each project's failed extractions since its drain last ended with no work left. The daemon
      * keeps the messages of a failed extraction and gives them out again, up to its limits, so the
-     * first two ask nothing of the user. The log has each. The third is told once, and leaves
+     * first two ask nothing of the user. The log has each. The third is told, once in a process, and leaves
      * `captureWarned` alone: a store that fails or a full queue behind it is another loss. */
     const failedExtractions = new Map<string, { count: number }>();
     const FAILED_EXTRACTIONS_TOLD = 3;
@@ -598,11 +599,13 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             failed.count += 1;
             if (failed.count !== FAILED_EXTRACTIONS_TOLD || captureWarned.has(scope.projectRoot))
                 return;
-            void showCaptureWarning(
-                () =>
-                    "Memory extraction keeps failing, so some facts are not saved yet. Eidnara tries again by itself, up to a limit. See Eidnara logs.",
-                holds,
-            );
+            noticeFailedExtraction(error, async (notice) => {
+                const isShown =
+                    !isUnattended() && (await showCaptureWarning(() => notice, holds, 20_000));
+                // One that nobody could see comes with the next failure.
+                if (!isShown) failed.count = FAILED_EXTRACTIONS_TOLD - 1;
+                return isShown;
+            });
         },
         onGivenUp: (scope, count, unopened, elsewhere, isAskedUnattended) => {
             const cause = emptyChainCause(deps.config.history_summarizer);

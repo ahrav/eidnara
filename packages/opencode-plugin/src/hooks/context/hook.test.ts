@@ -2299,6 +2299,13 @@ describe("eidnara hook", () => {
     describe("memory capture drain", () => {
         const SESSION = "capture-drain";
         const DAY_MS = 24 * 60 * 60 * 1000;
+        const FAILED_EXTRACTION_NOTICE_SHOWN = Symbol.for("eidnara.failed-extraction-notice-shown");
+        const EXTRACTION_FAILED =
+            "Eidnara could not read your last messages for memory: the model's provider gave no answer. They wait and are tried again. `/eidnara-status` says how many.";
+
+        beforeEach(() => {
+            delete (globalThis as Record<symbol, unknown>)[FAILED_EXTRACTION_NOTICE_SHOWN];
+        });
 
         function assistantMessage(
             id: string,
@@ -3815,15 +3822,51 @@ describe("eidnara hook", () => {
             expect(showToast.mock.calls[0]?.[0]).toMatchObject({
                 body: {
                     title: "Eidnara memory capture",
-                    message:
-                        "Memory extraction keeps failing, so some facts are not saved yet. Eidnara tries again by itself, up to a limit. See Eidnara logs.",
+                    message: EXTRACTION_FAILED,
                     variant: "warning",
+                    duration: 20_000,
                 },
             });
             const failures = fake.calls
                 .filter((call) => call.method === "memory.capture.submit")
                 .map((call) => (call.body as { error?: unknown }).error);
             expect(failures).toEqual(Array(7).fill("provider_unavailable"));
+        });
+
+        it("tells of failed extractions once in a process, and again where nobody could see it", async () => {
+            const terminal = ["bun", "/$bunfs/root/src/cli/tui/worker.js"];
+            const run = ["bun", "/$bunfs/root/opencode", "run", "Say hello."];
+            const refused = { error: new Error("no terminal") };
+            for (const [name, processArgv, answers, expected] of [
+                ["two outages", terminal, [], [0, 0, 1, 1, 1, 1, 1, 1]],
+                ["a toast that OpenCode refused", terminal, [refused], [0, 0, 1, 2, 2, 2, 2, 2]],
+                ["a run, which draws no toast", run, [], [0, 0, 0, 0, 0, 0, 0, 0]],
+            ] as const) {
+                delete (globalThis as Record<symbol, unknown>)[FAILED_EXTRACTION_NOTICE_SHOWN];
+                useTempDataHome("capture-failed-extractions-once-");
+                let next: unknown;
+                const fake = createFakeModuleClient(({ method }) => {
+                    if (method === "memory.capture.next") return next;
+                    return { state: method === "memory.capture.submit" ? "pending" : "accepted" };
+                });
+                const { hook, client } = createCaptureHook(
+                    fake,
+                    [assistantMessage("native-answer", [{ type: "text", text: "A decision." }])],
+                    { processArgv: [...processArgv] },
+                );
+                const showToast = client.tui.showToast as unknown as ReturnType<typeof mock>;
+                for (const answer of answers) showToast.mockImplementationOnce(async () => answer);
+                const told: number[] = [];
+                const failures = Array(4).fill(extractionWork);
+                for (next of [...failures, { state: "ready" }, ...failures.slice(1)]) {
+                    await hook.event({
+                        event: { type: "session.idle", properties: { sessionID: SESSION } },
+                    });
+                    await hook.memoryCaptureDrain.settle();
+                    told.push(showToast.mock.calls.length);
+                }
+                expect([name, told]).toEqual([name, expected]);
+            }
         });
 
         const failedStore = { state: "store_failed" };
@@ -3939,7 +3982,7 @@ describe("eidnara hook", () => {
         it("leaves a loss on the screen, and tells of the failure of its pass by a later one", async () => {
             useTempDataHome("capture-loss-beside-failure-");
             const loss = "Eidnara gave up on 1 message or part of a long one";
-            const failing = "Memory extraction keeps failing";
+            const failing = EXTRACTION_FAILED;
             const incomplete = "Capture incomplete.";
             const lost = { given_up: 1 };
             for (const [name, turns] of [

@@ -1038,10 +1038,21 @@ describe("OpenCode native memory capture executor at an endpoint at fault", () =
         data: { message, statusCode, isRetryable, metadata: { url: "http://127.0.0.1/messages" } },
     });
 
-    it("reports a refused key as provider_unavailable", async () => {
-        expect(await reported({ error: apiError(401, "invalid x-api-key", false) })).toBe(
-            "provider_unavailable",
-        );
+    it.each([
+        [apiError(401, "invalid x-api-key", false), true],
+        [apiError(403, "forbidden", false), true],
+        [{ name: "ProviderAuthError", data: { providerID: "custom", message: "no key" } }, true],
+        [apiError(529, "overloaded", true), false],
+        [unnamed({ type: "authentication_error", message: "invalid x-api-key" }), false],
+    ])("reports %j as provider_unavailable, and as a refused key: %p", async (error, isKeyRefused) => {
+        const h = harness({ error });
+        lastClient = h.client;
+        const capture = openCodeMemoryCaptureExecutor(h.client as never, PLUGIN);
+        await expect(capture(work, new AbortController().signal)).rejects.toMatchObject({
+            code: "provider_unavailable",
+            isKeyRefused,
+        });
+        expect(h.calls).toContain("prompt native-child-1");
     });
 
     // OpenCode records a 400 as not retryable, whatever it says.

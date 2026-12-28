@@ -249,6 +249,15 @@ function isStreamEvent(text: string): boolean {
     }
 }
 
+/** Whether the provider refused the key, or OpenCode has none to send. */
+function isKeyRefused(error: unknown): boolean {
+    const { name, data } = error as { name?: unknown; data?: { statusCode?: unknown } };
+    const status = data?.statusCode;
+    return (
+        name === "ProviderAuthError" || (name === "APIError" && (status === 401 || status === 403))
+    );
+}
+
 function isAccountFault(responseBody: string): boolean {
     try {
         return ACCOUNT_FAULTS.has(JSON.parse(responseBody).error.code);
@@ -588,7 +597,11 @@ export function openCodeMemoryCaptureExecutor(
                 (result?.info?.providerID ?? providerID) !== providerID;
             const error = result?.info?.error;
             if (!isOther && isProviderUnavailable(error))
-                throw new NativeCaptureError("provider_unavailable");
+                throw new NativeCaptureError(
+                    "provider_unavailable",
+                    undefined,
+                    isKeyRefused(error),
+                );
             if (
                 !result ||
                 result.info?.error ||

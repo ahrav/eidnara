@@ -313,6 +313,23 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const UNREAD_DAYS_BEFORE_NOTICE = 4;
 /** `/reload` of Pi evaluates this module anew, and each directory of OpenCode has its own instance of the plugin. */
 const UNREAD_NOTICE_SHOWN = Symbol.for("eidnara.unread-notice-shown");
+const FAILED_EXTRACTION_NOTICE_SHOWN = Symbol.for("eidnara.failed-extraction-notice-shown");
+
+/** Whether the user could see a notice. */
+type Shown = boolean | Promise<boolean>;
+
+/** Gives `show` the notice until it has answered once in this process that the user could see it. Where that takes a
+ * while, no other pass tells it meanwhile. */
+function showOnce(latch: symbol, notice: string, show: (notice: string) => Shown): void {
+    const shown = globalThis as Record<symbol, unknown>;
+    if (shown[latch] === true) return;
+    const settle = (isShown: boolean) => {
+        shown[latch] = isShown;
+    };
+    const isShown = show(notice);
+    settle(isShown !== false);
+    if (typeof isShown !== "boolean") void isShown.then(settle, () => settle(false));
+}
 
 /**
  * Text that waits and that no model has read. `model` is the one that gave no answer; without it none is configured,
@@ -326,15 +343,14 @@ export interface UnreadText {
 
 /**
  * Tells the user, once in a process, that what no model has read since `oldestAtMs` will be dropped. `show` answers
- * whether the user could see it, and where that takes a while no other pass tells it meanwhile.
+ * whether the user could see it.
  */
 export function noticeUnreadText(
     { oldestAtMs, model, isTurnedOff }: UnreadText,
-    show: (notice: string) => boolean | Promise<boolean>,
+    show: (notice: string) => Shown,
 ): void {
-    const shown = globalThis as Record<symbol, unknown>;
     const days = Math.floor((Date.now() - oldestAtMs) / DAY_MS);
-    if (days < UNREAD_DAYS_BEFORE_NOTICE || shown[UNREAD_NOTICE_SHOWN] === true) return;
+    if (days < UNREAD_DAYS_BEFORE_NOTICE) return;
     // One message alone can be without an answer, where the provider refuses it each time, while all others are read.
     const none = isTurnedOff ? SUMMARIZER_DISABLED : "no model is set for that";
     const why =
@@ -348,14 +364,20 @@ export function noticeUnreadText(
         model === undefined
             ? `If you want no memories, set memory.auto_capture to false in eidnara.jsonc. ${way}`
             : `Check your key or sign-in for that model, and that its account has credit left. For another one, run \`eidnara setup\` and answer \`${CHOOSE_MODEL_ANSWER}\`.`;
-    const settle = (isShown: boolean) => {
-        shown[UNREAD_NOTICE_SHOWN] = isShown;
-    };
-    const isShown = show(
-        `${why} The oldest message has waited ${days} days; after seven it is not kept. ${ways}`,
-    );
-    settle(isShown !== false);
-    if (typeof isShown !== "boolean") void isShown.then(settle, () => settle(false));
+    const notice = `${why} The oldest message has waited ${days} days; after seven it is not kept. ${ways}`;
+    showOnce(UNREAD_NOTICE_SHOWN, notice, show);
+}
+
+/** Tells the user, once in a process, why an extraction failed. It names no project, no model and no message. */
+export function noticeFailedExtraction(
+    { code, isKeyRefused }: NativeCaptureError,
+    show: (notice: string) => Shown,
+): void {
+    let cause = "the model's provider gave no answer";
+    if (isKeyRefused) cause = "the provider refused the key";
+    if (code === "model_failed" || code === "output_limit") cause = "the model failed on a message";
+    const notice = `Eidnara could not read your last messages for memory: ${cause}. They wait and are tried again. \`/eidnara-status\` says how many.`;
+    showOnce(FAILED_EXTRACTION_NOTICE_SHOWN, notice, show);
 }
 
 /**
@@ -931,6 +953,8 @@ export class NativeCaptureError extends Error {
         readonly code: "provider_unavailable" | "model_failed" | "output_limit" | "cancelled",
         /** What stands in the way and the user can change, for their screen alone: our words and the model of the lease. */
         readonly obstacle?: string,
+        /** Of `provider_unavailable`: the provider refused the key. The notice alone goes by it. */
+        readonly isKeyRefused = false,
     ) {
         super(`Native memory capture: ${code}`);
     }

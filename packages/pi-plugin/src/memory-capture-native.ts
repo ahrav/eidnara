@@ -42,6 +42,15 @@ const isReason = (reason: unknown): reason is string =>
     typeof reason === "string" && /\S/.test(reason);
 
 /**
+ * The status of a refusal, or `NaN`. The SDKs and pi-ai write it ahead of the refusal's text, which tells it where the
+ * adapter `reported` none or that of a stream that relays its peer's error. A count such as 429,512 is no status.
+ */
+function refusalStatus(text: string, reported: number | undefined): number {
+    const written = /^(?:[\w -]+ API error \()?(\d{3})\b(?![,.]\d)/.exec(text)?.[1];
+    return reported && reported >= 400 ? reported : Number(written);
+}
+
+/**
  * Whether pi-ai's `error` event is the model's failure: the provider stopped a completed answer, or the prompt was
  * over the model's window or the size of a request. `model_failed` is the word by which the daemon can make a later
  * extraction smaller. `reported` is the last status that the adapter gave.
@@ -55,10 +64,7 @@ function isModelFailure(message: AssistantMessage, reported: number | undefined)
     if (isReason(reason) && !FAULT_STOP.test(reason) && !ANSWER_STOP.test(reason)) return true;
     // The Pi Messages adapter passes its peer's text on as it is.
     const text = typeof message.errorMessage === "string" ? message.errorMessage : "";
-    // The SDKs and pi-ai write a refusal's status ahead of its text, which tells it where the adapter gave none or gave
-    // that of a stream that relays its peer's error. A count such as 429,512 is no status.
-    const written = /^(?:[\w -]+ API error \()?(\d{3})\b(?![,.]\d)/.exec(text)?.[1];
-    const status = reported && reported >= 400 ? reported : Number(written);
+    const status = refusalStatus(text, reported);
     if (status === 413 || status === 429) return status === 413;
     return (
         namesWindow(text) ||
@@ -88,10 +94,17 @@ function lacksCredential(
 }
 
 /** A failure that is not the model's. `lease` is the model as the user wrote it. */
-function notReached(message: unknown, model: Model<Api>, lease: string): NativeCaptureError {
+function notReached(
+    message: unknown,
+    model: Model<Api>,
+    lease: string,
+    reported?: number,
+): NativeCaptureError {
+    const status = refusalStatus(typeof message === "string" ? message : "", reported);
     return new NativeCaptureError(
         "provider_unavailable",
         lacksCredential(message, model) ? `Pi reports no credential for ${lease}` : undefined,
+        status === 401 || status === 403,
     );
 }
 
@@ -291,7 +304,7 @@ export function piMemoryCaptureExecutor(ctx: ExtensionContext): NativeCaptureExe
                     if (event.type === "error") {
                         if (refusedPrompt || isModelFailure(event.error, status))
                             throw new NativeCaptureError("model_failed");
-                        throw notReached(event.error.errorMessage, model, work.model);
+                        throw notReached(event.error.errorMessage, model, work.model, status);
                     }
                     if (event.type === "done" && event.reason === "length")
                         throw new NativeCaptureError("output_limit");

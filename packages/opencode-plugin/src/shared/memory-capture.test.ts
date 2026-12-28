@@ -22,6 +22,8 @@ import {
     memoryExtractionStatus,
     memoryOffNotice,
     memoryStatusText,
+    NativeCaptureError,
+    noticeFailedExtraction,
     noticeUnreadText,
     openCodeCaptureMessages,
     openCodeLastFinalMessageId,
@@ -553,6 +555,60 @@ describe("the notice of text that no model reads", () => {
             noticeUnreadText({ oldestAtMs: Date.now() - 4 * DAY_MS }, show);
             // Another pass comes ahead of the answer.
             noticeUnreadText({ oldestAtMs: Date.now() - 4 * DAY_MS }, show);
+            await Bun.sleep(0);
+            expect(asked).toBe(count);
+        }
+    });
+});
+
+describe("the notice of a failed extraction", () => {
+    const SHOWN = Symbol.for("eidnara.failed-extraction-notice-shown");
+    const kept = globalThis as Record<symbol, unknown>;
+    beforeEach(() => {
+        delete kept[SHOWN];
+    });
+    afterEach(() => {
+        delete kept[SHOWN];
+    });
+    const notice = (cause: string) =>
+        `Eidnara could not read your last messages for memory: ${cause}. They wait and are tried again. \`/eidnara-status\` says how many.`;
+
+    it.each([
+        ["provider_unavailable", undefined, false, "the model's provider gave no answer"],
+        // What the user can change stands in Pi's footer. No key was sent, so none was refused.
+        [
+            "provider_unavailable",
+            "Pi has no model a/b",
+            false,
+            "the model's provider gave no answer",
+        ],
+        ["provider_unavailable", undefined, true, "the provider refused the key"],
+        ["model_failed", undefined, false, "the model failed on a message"],
+        ["output_limit", undefined, false, "the model failed on a message"],
+    ] as const)("names the kind of cause of %s, with the obstacle %j and a refused key %p", (code, obstacle, isKeyRefused, cause) => {
+        const notices: string[] = [];
+        noticeFailedExtraction(
+            new NativeCaptureError(code, obstacle, isKeyRefused),
+            (text) => notices.push(text) > 0,
+        );
+        expect(notices).toEqual([notice(cause)]);
+    });
+
+    it("comes once in a process, whatever the cause of the next one", () => {
+        const notices: string[] = [];
+        const show = (text: string) => notices.push(text) > 0;
+        noticeFailedExtraction(new NativeCaptureError("model_failed"), show);
+        noticeFailedExtraction(new NativeCaptureError("model_failed"), show);
+        noticeFailedExtraction(new NativeCaptureError("provider_unavailable"), show);
+        expect(notices).toEqual([notice("the model failed on a message")]);
+    });
+
+    it("comes again behind one that could not be shown", async () => {
+        const answers = [() => false, () => Promise.reject(new Error("no terminal")), () => true];
+        let asked = 0;
+        const show = async () => (answers[asked++] ?? (() => true))();
+        for (const count of [1, 2, 3, 3]) {
+            noticeFailedExtraction(new NativeCaptureError("model_failed"), show);
             await Bun.sleep(0);
             expect(asked).toBe(count);
         }
