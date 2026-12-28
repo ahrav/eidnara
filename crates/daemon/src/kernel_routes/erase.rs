@@ -365,13 +365,6 @@ pub(super) fn erase_project(
             Ok(true) => {}
             Ok(false) => break,
             Err(KernelError::Deadline) => return answer(Some("records")),
-            // The request's commit stands, so no answer may say that the request was rejected.
-            Err(
-                KernelError::Conflict
-                | KernelError::InvalidInput
-                | KernelError::NotFound
-                | KernelError::AdmissionPolicy,
-            ) => return Err(KernelError::Io),
             Err(error) => return Err(error),
         }
     }

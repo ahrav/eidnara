@@ -1477,6 +1477,11 @@ fn run_and_settle(
         None => {
             let by = (operator_id, receipt.commit_seq);
             super::erase::erase_project(store, &plan.project, by, waiting, data_home, budget)
+                // The request's commit stands, so no failure behind it may answer as a rejection of the request.
+                .map_err(|error| match KernelOutcome::from(error) {
+                    KernelOutcome::Unavailable { .. } => error,
+                    _ => KernelError::Io,
+                })
         }
     };
     Ok((receipt, Some(erase.map_err(CommitFailure::Kernel)?)))

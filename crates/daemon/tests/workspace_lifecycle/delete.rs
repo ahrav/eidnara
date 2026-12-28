@@ -1358,4 +1358,15 @@ async fn a_replayed_batch_ends_the_call() {
     let begun = Instant::now();
     assert_eq!(erased(&daemon.call(request).await), &pending("records"));
     assert!(begun.elapsed() < Duration::from_secs(15) && left(root) == 1);
+
+    // Spent under another digest, the key refuses the batch. The answer is no rejection: the request's commit stands.
+    let request = daemon.tip() + 2;
+    let mut spent = intent(&format!("{digest}:erase_batch:{request}@{request}"));
+    spent.producer = DAEMON.to_owned();
+    let spent = daemon.store().commit(spent, |_| Ok(String::new()));
+    spent.unwrap();
+    let refused = daemon.commit("anew", vec![delete()]).await;
+    let unavailable = json!({"state": {"kind": "unavailable", "reason": "store_unavailable"}});
+    assert_eq!(refused, unavailable);
+    assert_eq!((daemon.tip(), left(root)), (request, 1));
 }
