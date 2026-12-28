@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use daemon::claim_sources::ClaimMaterializer;
 use daemon::projection_gates::ProjectionHook;
-use daemon::projection_lifecycle::{ControlState, ProjectionLifecycle};
+use daemon::projection_lifecycle::ControlState;
 use daemon::search_seed::SeedVerification;
 use kernel::KernelStore;
 use serde_json::json;
@@ -16,34 +16,49 @@ use super::claims::{NOW, late_publisher, materialize};
 use super::route::write;
 use super::scene::*;
 use super::support::embedding_fixtures::{identity, kernel_incarnation_id};
-use super::support::kernel_daemon::{KernelDaemon, envelope};
+use super::support::kernel_daemon::{KernelDaemon, StartOptions, envelope};
 use super::support::projection_gate::{campaign_json, manifest_json, write_records};
 
 /// The places a projection's database stands in, below the data root.
-const FAMILIES: &str = "search-families/";
-const SEEDS: &str = "eidnara/lifecycle/generations/";
-const REPLACEMENT: &str = "search-lifecycle/replacement/";
+pub const FAMILIES: &str = "search-families/";
+pub const SEEDS: &str = "eidnara/lifecycle/generations/";
+pub const REPLACEMENT: &str = "search-lifecycle/replacement/";
 
 /// The daemon whose lifecycle owner may build a projection, with the claim consumer registered.
 async fn start() -> KernelDaemon {
+    start_as("test").await
+}
+
+/// [`start`] with the bound route of `harness`.
+pub async fn start_as(harness: &str) -> KernelDaemon {
     let data = tempfile::tempdir().unwrap();
     let context = data.path().join("eidnara").join("context");
     drop(KernelStore::open(context.join("kernel")).unwrap());
     let identity = identity(&kernel_incarnation_id(&context));
     let hooks = manifest_json(&identity, &ProjectionHook::ALL);
     write_records(data.path(), &hooks, &campaign_json(&identity));
-    let daemon = KernelDaemon::start_in(data, None).await;
+    let options = StartOptions {
+        data: Some(data),
+        harness: harness.to_owned(),
+        ..StartOptions::default()
+    };
+    let daemon = KernelDaemon::start_with(options).await;
     ClaimMaterializer::register(&daemon.store(), NOW).unwrap();
     daemon
+}
+
+/// The lifecycle's record as the daemon's owner reads it, which takes no lock that a slice needs.
+fn record(daemon: &KernelDaemon) -> Option<ControlState> {
+    let owner = daemon.handler().search_lifecycle();
+    owner.map(|owner| owner.lifecycle_record())
 }
 
 /// Waits until the daemon's own slices have brought the attempt, or any where none is named, to the current family.
 async fn current(daemon: &KernelDaemon, attempt: Option<&str>) {
     let deadline = Instant::now() + Duration::from_secs(60);
     loop {
-        // A slice holds the record's lock while it runs.
-        let state = ProjectionLifecycle::open(daemon.data_home()).map(|record| record.read());
-        if matches!(&state, Ok(ControlState::Current(intent))
+        let state = record(daemon);
+        if matches!(&state, Some(ControlState::Current(intent))
             if attempt.is_none_or(|attempt| attempt == intent.attempt_id))
         {
             return;
@@ -57,7 +72,7 @@ async fn current(daemon: &KernelDaemon, attempt: Option<&str>) {
 }
 
 /// Has the operator's request rebuild the projection, behind the first build, which the daemon registers itself.
-async fn rebuild(daemon: &KernelDaemon) {
+pub async fn rebuild(daemon: &KernelDaemon) {
     current(daemon, None).await;
     let request = envelope("search.lifecycle.rebuild", daemon.project(), json!({}));
     let recorded = daemon.call(request).await;
@@ -91,15 +106,15 @@ async fn an_erase_waits_for_the_projection_to_be_rebuilt() {
     let all = BTreeSet::from([FAMILIES, SEEDS]);
     assert_eq!(places(root, &texts), all);
 
-    let attempt = || ProjectionLifecycle::open(root).map(|record| format!("{:?}", record.read()));
-    let stood = attempt().unwrap();
+    let attempt = || format!("{:?}", record(&daemon).expect("the owner"));
+    let stood = attempt();
     let first = write(&daemon, "erase", vec![erase("note")]).await;
     assert_eq!(first["erase"], pending("search_projection"));
     materialize(&store);
     let second = write(&daemon, "erase", vec![erase("note")]).await;
     assert_eq!(second["erase"], pending("search_projection"));
     assert_eq!(places(root, &texts), all);
-    assert_eq!(attempt().unwrap(), stood, "no rebuild was asked for");
+    assert_eq!(attempt(), stood, "no rebuild was asked for");
 
     rebuild(&daemon).await;
     materialize(&store);

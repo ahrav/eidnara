@@ -28,8 +28,8 @@ use portable_contract::{
     EndRequest, FindAnswer, FindBody, FindRequest, FindResult, Freshness, Gap, HOST_RECORDS_SOURCE,
     Label, MAX_LINEAGE_BYTES, MAX_REVISION, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, Malformed,
     NAME_BYTES, Operation, Provenance, RankEntry, ReachAnswer, ReachBody, ReachOutcome,
-    ReachRequest, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Scope, SourceReport,
-    choose_version, decode_request, expired, query_terms, rank,
+    ReachRequest, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Retention, Scope,
+    SourceReport, choose_version, decode_request, expired, query_terms, rank,
 };
 
 use crate::case::{CAUTIONED_SOURCE, END_WORD, MEMORY_SOURCE, REACH_WORD, of_contract};
@@ -63,7 +63,7 @@ const REVISION_STEP: u64 = 7;
 #[derive(Debug)]
 pub struct ScriptedProvider {
     versions: &'static [u32],
-    /// What a binding of version 1 lists.
+    /// What a binding of version 1 lists, with the retention class that one of version 2 names beside it.
     capabilities: Vec<Capability>,
     store: Store,
 }
@@ -129,6 +129,7 @@ impl ScriptedProvider {
             source: source.into(),
             operations: vec![Operation::Find],
             candidates: false,
+            retention: None,
         };
         Self::listing(vec![
             memory_capability(),
@@ -136,6 +137,7 @@ impl ScriptedProvider {
             find_on(CAUTIONED_SOURCE),
             Capability {
                 candidates: true,
+                retention: Some(Retention::Transient),
                 ..find_on(HOST_RECORDS_SOURCE)
             },
         ])
@@ -151,7 +153,8 @@ impl ScriptedProvider {
 
     /// The provider of [`new`](Self::new), which serves version 2 of the contract beside version 1. A binding of
     /// version 1 lists what `new` lists; one of version 2 lists `memory` and [`HOST_RECORDS_SOURCE`] alone, since every
-    /// other source name of its Bind is an alias the host chose.
+    /// other source name of its Bind is an alias the host chose, and names the first `durable` and the second
+    /// `transient`. One of version 1 names no retention class.
     #[must_use]
     pub fn both_versions() -> Self {
         Self::new().with_version_2()
@@ -353,6 +356,7 @@ fn memory_capability() -> Capability {
         source: MEMORY_SOURCE.into(),
         operations: vec![Operation::Find, Operation::Read],
         candidates: false,
+        retention: Some(Retention::Durable),
     }
 }
 
@@ -636,10 +640,15 @@ impl Provider for ScriptedProvider {
             request,
         };
         (self.store.gateways).insert(gateway.to_owned(), Some(binding));
+        // A binding of version 1 names no retention class.
+        let named = |of: &Capability| Capability {
+            retention: of.retention.filter(|_| version == CONTRACT_VERSION_2),
+            ..of.clone()
+        };
         let body = BindBody::Bound {
             version,
             handle,
-            capabilities: self.listed(version).cloned().collect(),
+            capabilities: self.listed(version).map(named).collect(),
             scope,
         };
         Ok(BindAnswer { request_id, body })
