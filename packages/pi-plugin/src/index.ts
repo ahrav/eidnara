@@ -1429,10 +1429,20 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     // A session's stored leaf stays for the runtime, which Pi ends at each change of session: the last
     // checkpoint reads it behind `session_before_switch`, which has released the session by then.
     const checkpointedLeafBySession = new Map<string, string>();
-    // The last entry that a fork inherited, noted at its start and kept as long as the stored leaf. A
-    // checkpoint reads behind it until one is stored, and again where a step back in the tree left the
-    // stored leaf off the branch.
+    // The last entry that a fork inherited, noted at its start and kept as long as the stored leaf.
     const forkPointBySession = new Map<string, string>();
+    /**
+     * The entry behind which capture reads the branch: the later of the stored leaf and the fork point,
+     * of those that the branch holds. A step back in the tree can leave the stored leaf off it, and a
+     * checkpoint taken ahead of the fork point stores a leaf there.
+     */
+    function captureStart(sessionId: string, reader: PiBranchReader): string | undefined {
+        const branch = branchOf(sessionId);
+        branch.sync(reader);
+        const at = (id = "") => branch.indexOf(id) ?? -1;
+        const stored = at(checkpointedLeafBySession.get(sessionId));
+        return branch.idAt(Math.max(stored, at(forkPointBySession.get(sessionId))));
+    }
     // A fork inherits the parent's branch under a new session id. The parent offered those
     // entries, possibly under another project, and keeps any the daemon refused for its own
     // retry, so the fork starts past the fork point. Pi gives that start the reason `fork` only
@@ -1835,9 +1845,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
      * never ends still has its typed text captured, unless an earlier offer still waits for a daemon
      * that does not serve the session. The offer first holds what the daemon may not have taken of
      * the last 48 hours, so that its queue takes the messages in the branch's order: the entries
-     * behind the stored leaf, or from the branch's start where this process holds none, up to the one the pairing last read. The daemon can still extract out of that order: a source
+     * behind `captureStart`, or from the branch's start where there is none, up to the one the pairing last read. The daemon can still extract out of that order: a source
      * that waits for a retry lets later ones pass, and its clock, which dates each source, can step
-     * back between two. Where the branch no longer holds that leaf or that last entry, the offer is
+     * back between two. Where the branch no longer holds the stored leaf or that last entry, the offer is
      * the new entries alone. Those carry no age bound: the run's end skips one that a clock's step
      * put past 48 hours. Where the daemon refuses an offer for what it holds, the new entries go
      * alone, so that an entry it never takes holds back no newly typed statement; a full queue, a
@@ -1855,14 +1865,14 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const scope = captureScope(ctx);
             if (!scope) return;
             const notBefore = Date.now() - CAPTURE_MAX_AGE_MS;
-            const stored =
-                checkpointedLeafBySession.get(sessionId) ?? forkPointBySession.get(sessionId);
+            const stored = checkpointedLeafBySession.get(sessionId);
             // The pairing has synced the branch's index.
             const switched =
                 stored !== undefined && branchOf(sessionId).indexOf(stored) === undefined;
+            const start = captureStart(sessionId, ctx.sessionManager);
             const entries = switched
                 ? []
-                : entriesAfter(sessionId, ctx.sessionManager, stored, notBefore).entries;
+                : entriesAfter(sessionId, ctx.sessionManager, start, notBefore).entries;
             const end = entries.findIndex(({ id }) => id === lastRead) + 1;
             // The offer's texts are read now, while this process holds the pairing. The mark bounds
             // the messages, and not the records that say what the user typed in them.
@@ -2134,14 +2144,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             scope = captureScope(ctx);
             if (!scope) return undefined;
             const notBefore = Date.now() - CAPTURE_MAX_AGE_MS;
-            const last = checkpointedLeafBySession.get(scope.sessionId);
-            const branch = branchOf(scope.sessionId);
-            branch.sync(ctx.sessionManager);
-            const isOnBranch = last !== undefined && branch.indexOf(last) !== undefined;
             const { entries, leaf } = entriesAfter(
                 scope.sessionId,
                 ctx.sessionManager,
-                isOnBranch ? last : forkPointBySession.get(scope.sessionId),
+                captureStart(scope.sessionId, ctx.sessionManager),
                 notBefore,
             );
             // By then the user can have gone to another branch, or the folder to another project.

@@ -7137,7 +7137,9 @@ describe("Pi daemon transport across runtime teardown", () => {
                 await handlerOf(registrations, "session_before_switch")({ reason: "new" }, ctx);
                 await shutdown({ reason: "new" }, ctx);
             };
-            return { type, endRun, quit, goOn };
+            const compact = () =>
+                handlerOf(registrations, "session_before_compact")({ reason: "manual" }, ctx);
+            return { type, endRun, quit, goOn, compact };
         }
 
         it.each([
@@ -7201,6 +7203,26 @@ describe("Pi daemon transport across runtime teardown", () => {
                     [first],
                     [second],
                     ["The linter runs in CI."],
+                ]);
+            } finally {
+                call.mockRestore();
+            }
+        });
+
+        it("offers nothing more of what it inherited behind a compaction ahead of its fork point and a step forward", async () => {
+            const { requests, call } = captureRequests();
+            try {
+                const { first, file, other, sessions } = parentSession();
+                const fork = SessionManager.forkFrom(file, other, sessions);
+                const point = fork.getLeafId() as string;
+                const { type, compact } = await started(fork, "startup");
+                fork.branch(first);
+                await compact();
+                fork.branch(point);
+                await type("Releases need two reviews.");
+                expect(requests.map(({ texts }) => texts)).toEqual([
+                    [PARENT[0]],
+                    ["Releases need two reviews."],
                 ]);
             } finally {
                 call.mockRestore();
