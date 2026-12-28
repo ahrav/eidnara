@@ -83,7 +83,7 @@ pub enum SeedStanding {
 /// One write of test memory. The writer is recorded as the commit's actor.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum SeedStatement<'a> {
-    /// A new memory at revision 1, named `name` within the workspace's root and session.
+    /// A new memory at revision 1, named `name` within the workspace's root and the statement's [`SeedStanding`].
     Put {
         name: &'a str,
         memory: SeedMemory<'a>,
@@ -169,12 +169,15 @@ impl fmt::Display for SeedError {
 /// returns the written memory's object id and revision.
 ///
 /// The commit carries the memory tool's producer and domain, the statement's source kind and lineage, its
-/// category as the decision kind, and its summary and rationale. Ids and the operation key derive from the root, the
-/// session and the statement. A repeated statement replays the first commit where that commit was made, its receipt
+/// category as the decision kind, and its summary and rationale. Ids and the operation key derive from the root and
+/// the statement, and from no session, so a repeat from a later host session is the same statement. A repeated
+/// statement replays the first commit where that commit was made, its receipt
 /// is kept in the daemon's one store under the scope of the project the daemon admitted, and the repeat reaches that
 /// scope under the same root
-/// and session with the same statement and writer; where the first attempt made no commit, the repeat makes the
-/// first write. A receipt whose stored result the daemon cannot read is answered with no token, which confirms
+/// with the same statement and writer; where the first attempt made no commit, the repeat makes the
+/// first write. Two workspace ids that map one existing project share its names. A build whose keys held the session
+/// gave a statement another key: a Put under a name that such a build seeded writes a second memory, and the first
+/// stays as it is, while a Correct or a Retire that it applied is rejected and writes nothing. A receipt whose stored result the daemon cannot read is answered with no token, which confirms
 /// nothing, so its statement stays unknown on every resend. A mapped directory is resolved again on every call,
 /// so under another root a repeated Put writes a
 /// new memory and settles nothing about the first, and a repeated Correct or Retire, whose memory belongs to the
@@ -198,9 +201,10 @@ pub async fn seed(
     seed_as(config, bind, statement, SeedStanding::Unnamed).await
 }
 
-/// [`seed`] with the statement's standing. The object id and the operation key of a principal's own record hold that
-/// principal beside the root, the session and the name; those of every other record are the ones `seed` gives, so a
-/// repeated statement replays only under the standing of its first send.
+/// [`seed`] with the statement's standing. The object id and the operation key hold the author of a statement in a
+/// principal's name, and of a principal's own record the scope word too, beside the root and the name; those of an
+/// unnamed statement are the ones `seed` gives. So a repeated statement replays only under the standing of its first
+/// send, and the statements of two authors under one name are two records.
 ///
 /// # Panics
 ///
@@ -244,8 +248,8 @@ async fn seed_on(
         })?;
     let write = commit_of(
         &route.project_root().to_string_lossy(),
-        route.session(),
-        (standing == SeedStanding::Own).then_some(bind.principal.as_str()),
+        &bind.principal,
+        standing,
         statement,
     );
     let intent = Intent {
@@ -275,25 +279,26 @@ struct Commit<'a> {
     source_kind: &'a str,
 }
 
-/// The commit of `statement` under `root` and `session`, a route's own, for a record of the workspace or, where there is
-/// a `reader`, for one that this principal alone reads. Ids and keys derive from the three, so they
-/// differ between workspaces, principals, host sessions and roots: an object id is unique across the whole store. A
-/// correct's predecessor stands below `MAX_REVISION`, which `seed` checks before the route opens.
+/// The commit of `statement` under `root`, a route's own, with the `standing` that `principal` gives it. Ids and keys
+/// derive from the root, the statement's kind and the name, the predecessor with the revision, or the retired memory;
+/// behind these from the author where the statement names one, and from the scope word where the author alone reads the
+/// record. They so differ between roots, since an object id is unique across the whole store, and are equal in every
+/// host session. A correct's predecessor stands below `MAX_REVISION`, which `seed` checks before the route opens.
 fn commit_of<'a>(
     root: &str,
-    session: &str,
-    reader: Option<&str>,
+    principal: &str,
+    standing: SeedStanding,
     statement: &SeedStatement<'a>,
 ) -> Commit<'a> {
-    let digest = |parts: &[&str]| {
-        let mut all = vec![root, session];
-        all.extend_from_slice(parts);
-        all.extend(reader);
-        tagged_digest(SEED_TAG, &all)
+    let named: &[&str] = match standing {
+        SeedStanding::Unnamed => &[],
+        SeedStanding::Authored => &[principal],
+        SeedStanding::Own => &[principal, "principal"],
     };
+    let digest = |parts: &[&str]| tagged_digest(SEED_TAG, &[&[root], parts, named].concat());
     let decision = |key: &str, memory: &SeedMemory<'_>, revision| {
         let (mut spec, written) = decision(key, memory, revision);
-        if reader.is_some() {
+        if standing == SeedStanding::Own {
             spec["principal_only"] = json!(true);
         }
         (spec, written)
@@ -718,22 +723,21 @@ mod tests {
         }
     }
 
-    /// C9: the key and the request digest of a Put, a Correct and a Retire are those of the build before the
-    /// fingerprint's members were sorted, which held the writer, the source kind and the operations. The vectors
+    /// C9: the key and the request digest of a Put, a Correct and a Retire that name neither an author nor a scope. The
+    /// key holds the root, the statement's kind and the parts that name it, and no session. The vectors
     /// are worked outside this crate: a key is `sha256sum` over the tag `eidnara.portable.seed.v1` and each part
     /// behind its length as eight big-endian bytes, and a digest is `sha256sum` over the fingerprint written out by
     /// hand with its members in the order of their names.
     #[test]
     fn the_key_and_the_request_digest_of_each_statement_are_fixed() {
         let root = "/proc/eidnara-workspace/./ebe1a80826c08b9c0decc776f37f77dc62eb68e204108d2b704c025fc6aae1b2";
-        let session = "gw-3911020ee9748c979a3cd81c5da5b02b9da097a36a06ac34bd1ce1156ba5e001";
         let digest_of = |commit: &Commit| {
             request_digest("agent:test", commit.source_kind, &json!([commit.operation]))
         };
         let put = commit_of(
             root,
-            session,
-            None,
+            "p-1",
+            SeedStanding::Unnamed,
             &SeedStatement::Put {
                 name: "m",
                 memory: SeedMemory::tool("DECISION", "kept"),
@@ -742,16 +746,16 @@ mod tests {
         );
         assert_eq!(
             put.key,
-            "0cd4c03f0573ea9d873c072c8ef3240595da737c675e0979594fe7a24935a43a"
+            "883e714f24d6fec8017bf62d6a0eab895f04780d66092c39fc4110746c7c8d8c"
         );
         assert_eq!(
             digest_of(&put),
-            "960c2f872c4691b5bbd00fd8e9077031f2fc104841987a9fcfb8a7a4a4e836a1"
+            "371705626df04fbc4c86235018aeea5594cc51e2fd4a4253c5a411781231b5a4"
         );
         let correct = commit_of(
             root,
-            session,
-            None,
+            "p-1",
+            SeedStanding::Unnamed,
             &SeedStatement::Correct {
                 predecessor: &put.written,
                 memory: SeedMemory::tool("DECISION", "kept, corrected"),
@@ -760,16 +764,16 @@ mod tests {
         );
         assert_eq!(
             correct.key,
-            "8d914a436e4832da72f4617d5c3f6f8126d6620b394aae7dc56090abb9eb1edf"
+            "19f168edaeac08fed5d0c4983a5f0d15e815a59d2f43aede4fa62373a5902fd7"
         );
         assert_eq!(
             digest_of(&correct),
-            "e9d36c50f198b151216a5e071e0c41a980ff3624663fd74976f9c2a40ca67828"
+            "717faadb86b8e341712558152050f985b817de130aae11c90d457d109005285a"
         );
         let retire = commit_of(
             root,
-            session,
-            None,
+            "p-1",
+            SeedStanding::Unnamed,
             &SeedStatement::Retire {
                 memory: &correct.written,
                 writer: "agent:test",
@@ -777,11 +781,11 @@ mod tests {
         );
         assert_eq!(
             retire.key,
-            "108776ffc92674ab725acd63b65fd9080a036225f18fd85cbac47566cf6aea77"
+            "27e25b9fa7d6274fb1ada4cfe9f016aed0c4d22c0644c7188cf8f7eb51bc4b3a"
         );
         assert_eq!(
             digest_of(&retire),
-            "26754d318630e6733214a7c32f239c99509eac68e1a1dcba9a4a1f357deaed22"
+            "86d4d1890e02d89799f74022b2d146bd94a3cb2122c6b36f08c630899f4c5e2a"
         );
         // The order a map is built in changes nothing of the text that is hashed.
         let unordered: Value =
@@ -792,26 +796,37 @@ mod tests {
         );
     }
 
-    /// A note of a principal's own has another key than the workspace's note of the same name, since its key holds the
-    /// reader behind the name, and its spec the mark. The vectors are worked as those above are.
+    /// A note in a principal's name has another key than an unnamed one of the same name, since its key holds the author
+    /// behind the name, and a principal's own note a third, since its key holds the scope word too, and its spec the
+    /// mark. The vectors are worked as those above are.
     #[test]
-    fn the_key_of_a_principals_own_note_holds_its_reader() {
+    fn the_key_of_a_principals_note_holds_its_author_and_its_scope() {
         let root = "/proc/eidnara-workspace/./ebe1a80826c08b9c0decc776f37f77dc62eb68e204108d2b704c025fc6aae1b2";
-        let session = "gw-3911020ee9748c979a3cd81c5da5b02b9da097a36a06ac34bd1ce1156ba5e001";
         let statement = SeedStatement::Put {
             name: "m",
             memory: SeedMemory::tool("DECISION", "kept"),
             writer: "p-1",
         };
-        let own = commit_of(root, session, Some("p-1"), &statement);
-        assert_eq!(
-            own.key,
-            "f3d18697af27f4b682b9892d69d44801a71901c5337d55743616c4ce67508bea"
-        );
-        assert_eq!(
-            request_digest("p-1", own.source_kind, &json!([own.operation])),
-            "02300d68ab8d0ba2b0af6c580c5beebc5986991a685d99906e49097b040de7b0"
-        );
+        for (standing, key, digest) in [
+            (
+                SeedStanding::Authored,
+                "557b9809a5741477307544d3285a2e0fae727c30cf5ce6bee91d7a382b2a8570",
+                "3d2bff9e39e1081c90a1db985c2490e08e1fd4421275005f3f1979b9c0eb5c51",
+            ),
+            (
+                SeedStanding::Own,
+                "7ded4f93657d4591c9cdd9a40478eb977ccf56bf221abd9202668efdfb90a10a",
+                "3bccb24117d3af7e3e09086ce6e6160f07fff9e46783d4c54dfb1da14c553779",
+            ),
+        ] {
+            let named = commit_of(root, "p-1", standing, &statement);
+            assert_eq!(named.key, key, "{standing:?}");
+            assert_eq!(
+                request_digest("p-1", named.source_kind, &json!([named.operation])),
+                digest,
+                "{standing:?}"
+            );
+        }
     }
 
     /// A commit's answer as the daemon shapes it, at sequence 7.

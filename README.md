@@ -807,7 +807,9 @@ A seeding statement is one JSON object:
   was given, the same line as the `put` or `correct` that supplied them, and exits 0. Find then omits the record and
   Read of its key answers `missing`; its text stays in the store. A statement sent again to the
   same project in the same store prints what its first send printed and names no newer head: any other `retire` or
-  `correct` that names such an older print is refused, with `not_found` or `operation_key_reused`. With
+  `correct` that names such an older print is refused, with `not_found` or `operation_key_reused`. That holds where one
+  build makes both sends: a `put` that another build sent first can write a second memory, under another `object_id`,
+  and the first then stays as it is. With
   `existing_project` set to `true` the `directory` is resolved at each send: where it has come to resolve to another
   project, a `put` sent again writes a second memory there, under another `object_id`, a `correct` or a `retire` is refused
   with `not_found`, and no answer there tells whether the first send took effect.

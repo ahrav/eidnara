@@ -667,11 +667,6 @@ impl Route {
         &self.project_root
     }
 
-    /// The session the route was opened with.
-    pub(crate) fn session(&self) -> &str {
-        &self.session
-    }
-
     /// A request body of `method` for the route's session and root.
     pub(crate) fn body(&self, method: &str) -> Value {
         json!({
