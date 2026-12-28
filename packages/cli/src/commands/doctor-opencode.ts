@@ -11,6 +11,7 @@ import {
 import {
     eidnaraProjectConfigBasePath,
     eidnaraUserConfigBasePath,
+    homeFault,
 } from "@eidnara/opencode/config/config-paths";
 import {
     checkNesting,
@@ -567,9 +568,11 @@ export async function runDoctor(
             "User-level Eidnara config path is unavailable (HOME and XDG_CONFIG_HOME are unset or not absolute)",
         );
     }
+    // Under a home that no reader reads there is no user's file, and the loader's warning says why.
+    const fault = homeFault();
     const eidnaraConfigTiers = (
         [
-            ...(userTierBase !== null
+            ...(userTierBase !== null && !fault
                 ? [{ label: "user", base: userTierBase, isProjectConfig: false } as const]
                 : []),
             { label: "project", base: eidnaraProjectConfigBasePath(root), isProjectConfig: true },
@@ -583,7 +586,8 @@ export async function runDoctor(
 
     // The daemon still goes by a session's own file below the root, as the loader's warning says.
     const ownFile = sessionOwnFile(cwd, root);
-    if (eidnaraConfigTiers.length === 0 && ownFile === undefined) {
+    const loads = eidnaraConfigTiers.length > 0 || ownFile !== undefined || fault;
+    if (!loads) {
         warn(`No eidnara.jsonc found — using defaults`);
         log.info("  Run 'setup' to create one with model recommendations");
     }
@@ -616,7 +620,7 @@ export async function runDoctor(
     }
     const ownOff = ownFile === undefined ? undefined : describeSwitchesOff(ownFile, "project");
     if (ownOff !== undefined) log.info(ownOff);
-    if (eidnaraConfigTiers.length > 0 || ownFile !== undefined) {
+    if (loads) {
         try {
             const result = loadSessionConfigDetailed(cwd).config;
             const warnings = result.configWarnings ?? [];
@@ -633,6 +637,8 @@ export async function runDoctor(
             fail(
                 `Could not load Eidnara config: ${err instanceof Error ? err.message : String(err)}`,
             );
+            // The load that failed gave no warning.
+            if (fault) warn(fault.sentence);
         }
     }
 

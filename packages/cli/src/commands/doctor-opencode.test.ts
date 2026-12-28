@@ -686,6 +686,60 @@ describe("doctor OpenCode conflict repair", () => {
         }
     });
 
+    // Rejects a doctor that is silent where no tier file stands, and one that lists the file at the decoded or the folded place
+    // as the user's.
+    it("says why no user's file is read under a home that was not decoded or not resolved, and lists none", async () => {
+        const { configDir } = installIsolatedHome();
+        const root = join(configDir, "..", "..");
+        const cwd = makeTempDir("eidnara-doctor-project-");
+        const { successes, restore } = captureDoctorLog();
+        const warns: string[] = [];
+        const warnSpy = spyOn(log, "warn").mockImplementation((message: string) => {
+            warns.push(unjudged(message));
+        });
+        try {
+            for (const [home, stands, why] of [
+                [
+                    "home-\uFFFD",
+                    "home-\uFFFD",
+                    "the name of the directory that `XDG_CONFIG_HOME` gives is not UTF-8. Memory is off until it is.",
+                ],
+                [
+                    "missing/../cfg",
+                    "cfg",
+                    "the path that `XDG_CONFIG_HOME` gives goes up with `..` from a directory that is not there. Memory is off until that directory exists or the `..` is gone.",
+                ],
+            ]) {
+                process.env.XDG_CONFIG_HOME = `${root}/${home}`;
+                for (const text of [undefined, { memory: { enabled: true } }]) {
+                    for (const lines of [successes, warns]) lines.length = 0;
+                    if (text !== undefined) {
+                        mkdirSync(join(root, stands, "eidnara"), { recursive: true });
+                        writeJsonc(join(root, stands, "eidnara", "eidnara.jsonc"), text);
+                    }
+                    expect(await runDoctor({ cwd })).toBe(1);
+                    const said = warns.filter((line) =>
+                        line.includes(`Eidnara did not read your configuration: ${why}`),
+                    );
+                    expect(said).toHaveLength(1);
+                    expect(warns.join("\n")).not.toContain("No eidnara.jsonc found");
+                    expect(successes.join("\n")).not.toContain("Eidnara user");
+                }
+                // A key that no schema names ends the load, and its warnings with it.
+                const project = join(cwd, ".eidnara");
+                mkdirSync(project, { recursive: true });
+                writeJsonc(join(project, "eidnara.jsonc"), { no_such_key: 1 });
+                warns.length = 0;
+                expect(await runDoctor({ cwd })).toBe(1);
+                expect(warns).toContain(`Eidnara did not read your configuration: ${why}`);
+                rmSync(project, { recursive: true });
+            }
+        } finally {
+            warnSpy.mockRestore();
+            restore();
+        }
+    });
+
     it("names the project of a session in its working directory, and below a checkout's root the other root too", async () => {
         installIsolatedHome();
         const tree = checkoutTree();

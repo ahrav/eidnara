@@ -484,15 +484,27 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
         if (loaded) loadedFiles.push(loaded);
     }
 
+    const fault = homeFault();
     // Without an absolute home from the environment there is no user tier to read.
     const userBasePath = eidnaraUserConfigBasePath();
-    const userPath = userBasePath === undefined ? undefined : findTierFile(userBasePath);
+    const userPath = fault || !userBasePath ? undefined : findTierFile(userBasePath);
     if (userPath) {
         const loaded = loadConfigFile(userPath, "user");
         if (loaded) loadedFiles.push(loaded);
     }
-    const fault = userPath === undefined ? homeFault("load") : undefined;
-    if (fault) warnings.push(`[user config] ${fault}; using defaults for this file.`);
+    // As a file that could not be read. The refusal says the fault, and no warning stands beside it, so that one line says it.
+    if (fault)
+        loadedFiles.push({
+            path: fault.file,
+            writtenText: "",
+            tokensSubstituted: true,
+            scope: "user",
+            config: {},
+            warnings: [],
+            substitutionFailures: [],
+            authorityRejections: [fault.sentence],
+            loadOutcome: "project-file-io-error",
+        });
 
     let rawConfig: Record<string, unknown> = {};
     const mergeFiles = [...loadedFiles].sort((a, b) => {

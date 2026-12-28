@@ -1230,7 +1230,9 @@ rejected the erased one.
 ## Configuration
 
 Your user file is `eidnara/eidnara.jsonc`, or `eidnara/eidnara.json` where no `.jsonc` is there, under
-`$XDG_CONFIG_HOME` where that is an absolute path and under `$HOME/.config` otherwise. Where neither variable is an
+`$XDG_CONFIG_HOME` where that is an absolute path and under `$HOME/.config` otherwise. Where the name of that directory
+is not UTF-8, or its path goes up with `..` from a directory that is not there, OpenCode and Pi do not read the file
+under it: memory is off, and a warning says so. Where neither variable is an
 absolute path there is none, and the defaults hold.
 
 Each process finds it by its own environment: OpenCode, Pi, `eidnara setup` and `eidnara doctor` by the one in which you

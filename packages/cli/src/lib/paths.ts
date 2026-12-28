@@ -213,7 +213,7 @@ export const NO_TARGET = "a link that stands there, or at a directory above it, 
 /**
  * Shared Eidnara user config, independent of any harness agent settings dir; `undefined` when the environment provides no
  * absolute home. It is the file that the loaders and the daemon choose, also where that one cannot be looked at, and
- * `eidnara.jsonc` for a user who has none.
+ * `eidnara.jsonc` for a user who has none. Under a home with a `homeFault` none of them reads it.
  */
 export function getSharedUserConfigPath(): string | undefined {
     const base = eidnaraUserConfigBasePath();

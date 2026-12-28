@@ -587,13 +587,26 @@ export function loadSessionAdmission(directory: string): ConfigAdmission {
     return admission.status === "unresolved" ? admission : loadProjectTierAdmission(directory);
 }
 
-export function inspectPluginConfig(directory: string): LoadResultDetailed {
+/**
+ * The user's tier, `null` where there is none. A home with a {@link homeFault} gives that of a file that could not be
+ * read. Its refusal says the fault, and it has no warning beside that, so that one line says it.
+ */
+function loadUserTier(): LoadedConfigFileDetailed | null {
+    const fault = homeFault();
+    if (fault) {
+        const { file, sentence } = fault;
+        return { ...failedLoad(file, "user", sentence, "project-file-io-error"), warnings: [] };
+    }
     // Without an absolute home from the environment there is no user tier to read.
-    const userBasePath = eidnaraUserConfigBasePath();
-    const userPath = userBasePath === undefined ? undefined : findTierFile(userBasePath);
+    const base = eidnaraUserConfigBasePath();
+    const path = base === undefined ? undefined : findTierFile(base);
+    return path === undefined ? null : loadConfigFileDetailed(path, "user");
+}
+
+export function inspectPluginConfig(directory: string): LoadResultDetailed {
     const projectPath = findTierFile(eidnaraProjectConfigBasePath(directory));
 
-    const userLoaded = userPath === undefined ? null : loadConfigFileDetailed(userPath, "user");
+    const userLoaded = loadUserTier();
     const projectLoaded =
         projectPath === undefined ? null : loadConfigFileDetailed(projectPath, "project");
     const optOutTiers = [userLoaded, projectLoaded].flatMap(optOutTierOf);
@@ -601,8 +614,6 @@ export function inspectPluginConfig(directory: string): LoadResultDetailed {
     const allWarnings: string[] = [];
     let mergedRaw: Record<string, unknown> = {};
     const userRecoveries: ConfigRecovery[] = [];
-    const fault = userPath === undefined ? homeFault("read") : undefined;
-    if (fault) allWarnings.push(`[user config] ${fault}`);
     if (userLoaded) {
         allWarnings.push(
             ...dropRemovedConfigKeys(userLoaded.config).map((w) => `[user config] ${w}`),
@@ -771,9 +782,7 @@ export function loadUserTierConfigText(configPath: string, text: string): UserTi
 
 /** Why the user's file is refused as it stands now, where a key that the schema does not know is the reason. */
 export function unknownUserKeyRefusal(): string | undefined {
-    const base = eidnaraUserConfigBasePath();
-    const path = base === undefined ? undefined : findTierFile(base);
-    const loaded = path === undefined ? null : loadConfigFileDetailed(path, "user");
+    const loaded = loadUserTier();
     if (loaded === null) return undefined;
     try {
         dropRemovedConfigKeys(loaded.config);

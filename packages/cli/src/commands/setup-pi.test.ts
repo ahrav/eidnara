@@ -4,6 +4,7 @@ import {
     existsSync,
     mkdirSync,
     mkdtempSync,
+    readdirSync,
     readFileSync,
     readlinkSync,
     realpathSync,
@@ -1620,6 +1621,50 @@ describe("runSetup", () => {
                 if (value === undefined) delete process.env[name];
                 else process.env[name] = value;
         }
+    });
+
+    // Rejects a setup that asks for answers no reader would read, and one that stops behind the registration.
+    it.each([
+        [
+            "home-\uFFFD",
+            "home-\uFFFD",
+            "the name of the directory that `XDG_CONFIG_HOME` gives is not UTF-8. Memory is off until it is.",
+        ],
+        [
+            "missing/../cfg",
+            "cfg",
+            "the path that `XDG_CONFIG_HOME` gives goes up with `..` from a directory that is not there. Memory is off until that directory exists or the `..` is gone.",
+        ],
+    ])("stops ahead of any question or write under a home that no reader reads, %s", async (home, stands, why) => {
+        const root = makeTempRoot();
+        const agentDir = join(root, ".pi", "agent");
+        setConfigEnv(root, agentDir);
+        const file = join(root, stands, "eidnara", "eidnara.jsonc");
+        mkdirSync(dirname(file), { recursive: true });
+        writeFileSync(file, '{ "memory": { "enabled": true } }');
+        process.env.XDG_CONFIG_HOME = `${root}/${home}`;
+        const before = readdirSync(root, { recursive: true }).sort();
+        const env: SetupEnvironment = {
+            detectPiBinary: () => ({ path: join(root, "bin", "pi"), source: "path" }),
+            getPiVersion: () => "1.10.0",
+            getAvailableModels: () => ["anthropic/claude-haiku-4-5"],
+            paths: {
+                getPiAgentConfigDir: () => agentDir,
+                getPiUserConfigPath: getSharedUserConfigPath,
+                getPiUserExtensionsPath: () => join(agentDir, "settings.json"),
+            },
+        };
+        const prompts = new EnterPrompts();
+
+        expect(await runSetup({ prompts, env })).toBe(1);
+
+        expect(prompts.asked).toEqual([]);
+        expect(prompts.messages.slice(-2)).toEqual([
+            `error:Eidnara did not read your configuration: ${why}`,
+            "outro:Setup stopped: put the user configuration right as said above and rerun setup.",
+        ]);
+        expect(readdirSync(root, { recursive: true }).sort()).toEqual(before);
+        expect(readFileSync(file, "utf-8")).toBe('{ "memory": { "enabled": true } }');
     });
 
     it("updates an existing eidnara.json instead of shadowing it with a new eidnara.jsonc", async () => {

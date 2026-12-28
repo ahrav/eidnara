@@ -1,4 +1,8 @@
-import { leadsNowhere, MAX_CONFIG_TIER_BYTES } from "@eidnara/opencode/config/config-paths";
+import {
+    homeFault,
+    leadsNowhere,
+    MAX_CONFIG_TIER_BYTES,
+} from "@eidnara/opencode/config/config-paths";
 import { stringify as stringifyJsonc } from "comment-json";
 import { writeFileAtomic } from "./atomic-write";
 import { parseJsoncObject, readJsoncTextForUpdate } from "./jsonc-config";
@@ -13,8 +17,13 @@ export interface UserConfig {
     readonly document: Record<string, unknown>;
 }
 
-/** Throws where the writer would refuse the file, so that setup asks nothing that it cannot write. */
+/**
+ * Throws where the writer would refuse the file, so that setup asks nothing that it cannot write, and under a home where
+ * no reader would read the answers.
+ */
 export function takeUserConfig(path: string): UserConfig {
+    const fault = homeFault();
+    if (fault) throw new Error(fault.sentence);
     const { text, value } = readUserConfig(path);
     return { path, text, document: value };
 }

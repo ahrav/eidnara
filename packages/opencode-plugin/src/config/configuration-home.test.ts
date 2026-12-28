@@ -13,9 +13,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createPromptSurfaceRuntime } from "../shared/prompt-surface-runtime";
 import { resolveEidnaraUserConfigPath } from "./config-paths";
-import { loadPluginConfigDetailed } from "./index";
+import { loadPluginConfigDetailed, unknownUserKeyRefusal } from "./index";
 
 const OFF = '{ "memory": { "enabled": false } }';
+/** Memory on, and a key off its default of 5000 that shows whether the file was read. */
+const ON = '{ "memory": { "enabled": true }, "toast_duration_ms": 7777 }';
+const notDecoded = (variable: string) =>
+    `Eidnara did not read your configuration: the name of the directory that \`${variable}\` gives is not UTF-8. Memory is off until it is.`;
+const notResolved = (variable: string) =>
+    `Eidnara did not read your configuration: the path that \`${variable}\` gives goes up with \`..\` from a directory that is not there. Memory is off until that directory exists or the \`..\` is gone.`;
 const saved = { XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME, HOME: process.env.HOME };
 let dir: string;
 let project: string;
@@ -53,6 +59,24 @@ function load() {
     };
 }
 
+/** Holds a load to a user's file that was not read: `sentence` stands on one line, and the path of the home on none. */
+function expectUnread(sentence: string): void {
+    const { config, admission } = loadPluginConfigDetailed(project);
+    const { enabled, auto_promote, auto_capture, auto_search } = config.memory;
+    const switches = { enabled, auto_promote, auto_capture, auto_search: auto_search.enabled };
+    expect(switches).toEqual({
+        enabled: false,
+        auto_promote: false,
+        auto_capture: false,
+        auto_search: false,
+    });
+    expect(admission.status).toBe("unresolved");
+    expect(config.toast_duration_ms).toBe(5000);
+    const warnings = config.configWarnings ?? [];
+    expect(warnings.filter((warning) => warning.includes(sentence))).toHaveLength(1);
+    expect(warnings.join("\n")).not.toContain(dir);
+}
+
 /** The guidance that a user's file names as `path`. */
 function guidance(path: string): string | undefined {
     const warn = (message: string) => {
@@ -63,40 +87,47 @@ function guidance(path: string): string | undefined {
 }
 
 // Bun and Node put U+FFFD in the place of the bytes of a variable that are no UTF-8, and OpenCode makes its own directory
-// under that name ahead of the plugins. Rejects a loader that says nothing, one that is silent once that directory
-// stands, one that shows the value, and one that names the wrong variable.
+// under that name ahead of the plugins. The daemon that a plugin starts gets that name too. Rejects a loader that warns
+// and leaves memory on, one that reads a file under that name, one that says the sentence twice, one that shows the
+// value, and one that names the wrong variable.
 test("a home whose name is no UTF-8 gives one warning that names the variable", () => {
     process.env.HOME = join(dir, "home-\uFFFD");
-    expect(load()).toEqual({
-        memory: true,
-        warnings: [
-            "[user config] $HOME/.config/eidnara/eidnara.jsonc: failed to read config: HOME cannot be followed here: its name is not UTF-8",
-        ],
-        admission: "admitted",
-    });
     process.env.XDG_CONFIG_HOME = "";
-    expect(load().warnings).toEqual([expect.stringContaining("HOME cannot be followed here")]);
+    expectUnread(notDecoded("HOME"));
+    place(join(process.env.HOME, ".config", "eidnara"), ON);
+    expectUnread(notDecoded("HOME"));
     process.env.XDG_CONFIG_HOME = join(dir, "xdg-\uFFFD");
-    mkdirSync(join(process.env.XDG_CONFIG_HOME, "opencode"), { recursive: true });
-    expect(load().warnings).toEqual([
-        "[user config] $XDG_CONFIG_HOME/eidnara/eidnara.jsonc: failed to read config: XDG_CONFIG_HOME cannot be followed here: its name is not UTF-8",
-    ]);
+    expectUnread(notDecoded("XDG_CONFIG_HOME"));
+    place(join(process.env.XDG_CONFIG_HOME, "eidnara"), ON);
+    expectUnread(notDecoded("XDG_CONFIG_HOME"));
+    // Nor is a key of that file told of as the reason.
+    place(join(process.env.XDG_CONFIG_HOME, "eidnara"), '{ "no_such_key": 1 }');
+    expect(unknownUserKeyRefusal()).toBeUndefined();
 });
 
-// The value that the tests around this one write out, as the runtime makes it of the byte. Rejects a runtime that hands
-// over no value, or another one.
-test("a byte that is no UTF-8 reaches a loader as U+FFFD", () => {
+// The value that the tests around this one write out, as the runtime makes it of the byte, under a home whose file turns
+// memory off. Rejects a runtime that hands over no value, or another one, and a loader that then takes the defaults.
+// Other systems than Linux have no such names.
+test.if(process.platform === "linux")("a byte that is no UTF-8 reaches a loader as U+FFFD", () => {
+    const home = Buffer.concat([Buffer.from(join(dir, "home-")), Buffer.from([0xff])]);
+    const below = Buffer.concat([home, Buffer.from("/eidnara")]);
+    mkdirSync(below, { recursive: true });
+    writeFileSync(Buffer.concat([below, Buffer.from("/eidnara.jsonc")]), OFF);
     const script = `
-        const { homeFault } = await import(${JSON.stringify(join(import.meta.dir, "config-paths.ts"))});
-        console.log(homeFault("read"));`;
-    const started = 'XDG_CONFIG_HOME="$(printf "/home-\\377")" exec "$0" -e "$1"';
-    const said = execFileSync("/bin/sh", ["-c", started, process.execPath, script], {
+        const { loadPluginConfigDetailed } = await import(${JSON.stringify(join(import.meta.dir, "index.ts"))});
+        const { memory, configWarnings } = loadPluginConfigDetailed(${JSON.stringify(project)}).config;
+        console.log(JSON.stringify({ memory: memory.enabled, warnings: configWarnings ?? [] }));`;
+    const started = 'XDG_CONFIG_HOME="$(printf "%s/home-\\377" "$2")" exec "$0" -e "$1"';
+    const said = execFileSync("/bin/sh", ["-c", started, process.execPath, script, dir], {
         encoding: "utf8",
     });
-    expect(said).toContain("XDG_CONFIG_HOME cannot be followed here");
+    const { memory, warnings } = JSON.parse(said);
+    expect(memory).toBe(false);
+    expect(warnings.join("\n")).toContain(notDecoded("XDG_CONFIG_HOME"));
 });
 
-// Rejects a warning wherever no user's file is found, one for a `HOME` that is not used, and one for a file that is read.
+// Rejects a warning wherever no user's file is found, and one for a `HOME` that is not used. A home that truly spells
+// U+FFFD cannot be told from one that was not decoded.
 test("no absolute home, a home without a file and one that is not there yet give no warning", () => {
     const silent = { memory: true, warnings: [], admission: "admitted" };
     expect(load()).toEqual(silent);
@@ -113,7 +144,7 @@ test("no absolute home, a home without a file and one that is not there yet give
     const spelled = join(dir, "spelled-\uFFFD");
     place(join(spelled, "eidnara"), OFF);
     process.env.XDG_CONFIG_HOME = spelled;
-    expect(load()).toEqual({ ...silent, memory: false });
+    expectUnread(notDecoded("XDG_CONFIG_HOME"));
 });
 
 // Rejects a path that `join` made of the home as it is spelled: it folds `link/..` to the directory of the link, where the
@@ -150,20 +181,52 @@ test("a `..` that stands behind no link keeps the spelling of the home", () => {
     expect(guidance("missing/../guide.md")).toContain("Its own.");
 });
 
-// Setup makes the directory of the file it writes. Were the path left as it is spelled, it would find no file, make
-// `missing` and write over the one that the path leads to by then. Rejects a path that keeps a `..` it cannot follow, and
-// one that holds U+FFFD for a byte of a link's target.
-test("a `..` that cannot be followed is folded, so the file that was read before is still read", () => {
-    const file = place(join(dir, "cfg", "eidnara"), OFF);
+// The system finds nothing behind such a `..`, and so no file for the daemon. Rejects a loader that reads the file at the
+// folded place, which the daemon does not, also where the look ends otherwise than at a missing name, one that takes any
+// `..` for the sign, and a path that holds U+FFFD for a byte of a link's target.
+test("a `..` from a directory that is not there leaves the file unread, and any other leads to it", () => {
+    mkdirSync(join(dir, "real", "deep"), { recursive: true });
+    symlinkSync(join("real", "deep"), join(dir, "link"));
+    symlinkSync("gone", join(dir, "dead"));
+    place(join(dir, "cfg", "eidnara"), ON);
+    place(join(dir, "real", "cfg", "eidnara"), ON);
+    writeFileSync(join(dir, "plain"), "");
+    for (const home of [
+        "missing/../cfg",
+        "dead/../cfg",
+        "plain/../cfg",
+        "real/../missing/../cfg",
+    ]) {
+        process.env.XDG_CONFIG_HOME = `${dir}/${home}`;
+        expectUnread(notResolved("XDG_CONFIG_HOME"));
+    }
+    for (const home of ["real/../cfg", "link/../cfg"]) {
+        process.env.XDG_CONFIG_HOME = `${dir}/${home}`;
+        const { config } = loadPluginConfigDetailed(project);
+        expect({ home, read: config.toast_duration_ms, ...load() }).toEqual({
+            home,
+            read: 7777,
+            memory: true,
+            warnings: [],
+            admission: "admitted",
+        });
+    }
+    delete process.env.XDG_CONFIG_HOME;
+    process.env.HOME = `${dir}/missing/..`;
+    place(join(dir, ".config", "eidnara"), ON);
+    expectUnread(notResolved("HOME"));
+    // The name is looked at ahead of the fold, which takes it out of the path.
+    mkdirSync(join(dir, "bad-\uFFFD"));
+    process.env.XDG_CONFIG_HOME = `${dir}/bad-\uFFFD/../cfg`;
+    expectUnread(notDecoded("XDG_CONFIG_HOME"));
+    // The system follows this link too, and a string cannot name its target.
     const target = Buffer.from(join(dir, "real-?", "deep"));
     target[target.indexOf("?")] = 0xff;
     mkdirSync(target, { recursive: true });
-    symlinkSync(target, join(dir, "link"));
-    for (const home of ["missing/../cfg", "link/../cfg"]) {
-        process.env.XDG_CONFIG_HOME = `${dir}/${home}`;
-        expect({ home, path: resolveEidnaraUserConfigPath() }).toEqual({ home, path: file });
-        expect(load().memory).toBe(false);
-    }
+    symlinkSync(target, join(dir, "unnamed"));
+    process.env.XDG_CONFIG_HOME = `${dir}/unnamed/../cfg`;
+    expect(resolveEidnaraUserConfigPath()).toBe(join(dir, "cfg", "eidnara", "eidnara.jsonc"));
+    expect(load().memory).toBe(true);
 });
 
 // Rejects a `{file:}` that is resolved in the folded directory, where another file of that name stands.

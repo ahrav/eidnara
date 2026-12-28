@@ -5,6 +5,7 @@ import {
     existsSync,
     mkdirSync,
     mkdtempSync,
+    readdirSync,
     readFileSync,
     readlinkSync,
     realpathSync,
@@ -2701,6 +2702,41 @@ describe("Pi doctor", () => {
                 .find((shown) => shown.startsWith("FAIL user eidnara.jsonc is invalid JSONC: "));
             expect(line).toContain(where);
         }
+    });
+
+    // Rejects a doctor that says the sentence and still writes, at the decoded or at the folded place.
+    it.each([
+        [
+            "home-\uFFFD",
+            "the name of the directory that `XDG_CONFIG_HOME` gives is not UTF-8. Memory is off until it is.",
+        ],
+        [
+            "missing/../cfg",
+            "the path that `XDG_CONFIG_HOME` gives goes up with `..` from a directory that is not there. Memory is off until that directory exists or the `..` is gone.",
+        ],
+    ])("--force writes no user config under a home that no reader reads: %s", async (home, why) => {
+        const root = makeTempRoot();
+        const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
+        writeHealthyFiles(setEnv(root, cwd), cwd);
+        process.env.XDG_CONFIG_HOME = `${root}/${home}`;
+        const before = readdirSync(root, { recursive: true }).sort();
+        const prompts = new MockPrompts();
+
+        await runCapturing({ ...baseOptions(root, cwd, prompts), prompts, force: true });
+
+        const output = prompts.messages.join("\n");
+        expect(output).toContain(`Eidnara did not read your configuration: ${why}`);
+        expect(output).not.toContain("No user eidnara.jsonc found");
+        expect(output).not.toContain("Wrote default Eidnara config");
+        expect(readdirSync(root, { recursive: true }).sort()).toEqual(before);
+
+        // A key that no schema names ends the load, and its warnings with it.
+        writeFileSync(join(cwd, ".eidnara", "eidnara.jsonc"), '{ "no_such_key": 1 }');
+        const refused = new MockPrompts();
+        await runCapturing({ ...baseOptions(root, cwd, refused), prompts: refused });
+        expect(refused.messages).toContain(
+            `warn:WARN Eidnara did not read your configuration: ${why}`,
+        );
     });
 
     it("makes no user config behind a directory link without a target", async () => {

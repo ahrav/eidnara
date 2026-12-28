@@ -51,20 +51,30 @@ describe("the user's configuration as setup takes it", () => {
         expect(() => takeUserConfig(path)).toThrow("Refusing to overwrite");
     });
 
-    // The write makes the directory of its file. Rejects a path that keeps the `..`: no file is found behind `missing`, and once
-    // that directory is made the path leads to the file, which is then written over unread.
-    it("takes the file of a home with a `..` behind a directory that is not there, and does not write over it unread", () => {
+    // No reader reads a file under such a home. The write makes the directory of its file, so behind `missing` it would write
+    // over the one at the folded place. Rejects a check that looks at the folded path, or for one sign alone.
+    it.each([
+        [
+            "home-\uFFFD",
+            "home-\uFFFD",
+            "the name of the directory that `XDG_CONFIG_HOME` gives is not UTF-8. Memory is off until it is.",
+        ],
+        [
+            "missing/../cfg",
+            "cfg",
+            "the path that `XDG_CONFIG_HOME` gives goes up with `..` from a directory that is not there. Memory is off until that directory exists or the `..` is gone.",
+        ],
+    ])("takes no file of a home that was not decoded or not resolved: %s", (home, stands, why) => {
         const saved = process.env.XDG_CONFIG_HOME;
-        process.env.XDG_CONFIG_HOME = `${root}/missing/../cfg`;
+        process.env.XDG_CONFIG_HOME = `${root}/${home}`;
         try {
-            const file = join(root, "cfg", "eidnara", "eidnara.jsonc");
-            mkdirSync(join(root, "cfg", "eidnara"), { recursive: true });
+            const file = join(root, stands, "eidnara", "eidnara.jsonc");
+            mkdirSync(join(root, stands, "eidnara"), { recursive: true });
             writeFileSync(file, '{ "memory": { "enabled": false } }\n');
-            const shared = getSharedUserConfigPath() ?? "";
-            const taken = takeUserConfig(shared);
-            expect(taken.document).toEqual({ memory: { enabled: false } });
-            expect(writeUserConfig(taken, '{ "written": true }\n', shared)).toBe(true);
-            expect(readFileSync(file, "utf8")).toBe('{ "written": true }\n');
+            expect(() => takeUserConfig(getSharedUserConfigPath() ?? "")).toThrow(
+                `Eidnara did not read your configuration: ${why}`,
+            );
+            expect(readFileSync(file, "utf8")).toBe('{ "memory": { "enabled": false } }\n');
         } finally {
             if (saved === undefined) delete process.env.XDG_CONFIG_HOME;
             else process.env.XDG_CONFIG_HOME = saved;
