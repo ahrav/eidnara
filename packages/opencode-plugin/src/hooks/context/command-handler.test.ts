@@ -558,15 +558,25 @@ describe("createEidnaraCommandHandler", () => {
                 () => {
                     throw new Error("socket closed");
                 },
-                { onFlush },
+                {
+                    onFlush,
+                    refusedForLength: (sessionId) => sessionId === "ses-flush-refused",
+                    foldsNothing: () => true,
+                },
             );
 
             const text = await answerOf(run("eidnara-flush", "ses-flush-fail"));
 
             expect(onFlush).toHaveBeenCalledWith("ses-flush-fail");
-            expect(text).toBe(
-                "Eidnara Flush: Failed\n\nError: Failed to flush context operations. socket closed",
+            const failed =
+                "Eidnara Flush: Failed\n\nError: Failed to flush context operations. socket closed";
+            expect(text).toBe(failed);
+            // Without a daemon only OpenCode can make the room, and the advice says so.
+            const refused = await answerOf(run("eidnara-flush", "ses-flush-refused"));
+            expect(refused).toStartWith(
+                `${failed}\n\nThe model refused a recent request as too long`,
             );
+            expect(refused).toContain("Type /compact, and OpenCode makes one.");
         });
     });
 
