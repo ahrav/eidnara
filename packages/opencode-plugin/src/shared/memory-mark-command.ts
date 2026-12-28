@@ -544,6 +544,24 @@ function markLine(event: DispositionEvent): string {
     return `${event}: ${MARK_MEANINGS[event]}`;
 }
 
+/** The dispositions under which no list shows a memory. */
+const UNLISTED: ReadonlySet<string> = new Set(["rejected", "contradicted", "quarantined"]);
+/** Who finds a memory again that a mark brought back to the list, in the usage's words for that case. */
+const FOUND_AGAIN: Partial<Record<DispositionEvent, string>> = {
+    mark_disputed: "Every search can find it again.",
+    mark_stale: "The plugin's own scan can find it again, and ranked search cannot.",
+};
+
+/**
+ * The first line of the answer to an applied mark: what the mark did. A mark that brought back a memory that no list
+ * showed took it out of no block and off no search, so the usage's line for the mark would name what did not happen.
+ */
+function appliedLine(event: DispositionEvent, before: string): string {
+    const found = UNLISTED.has(before) ? FOUND_AGAIN[event] : undefined;
+    if (found === undefined) return markLine(event);
+    return `${event}: no list showed this memory, and the mark brings it back to the list, but not into the block. ${found}`;
+}
+
 /**
  * The way back for a memory that its user has taken out, and the kept text of a hidden one. Every read hides one that is
  * rejected or quarantined, and holds its words back when they are stated again, so a reply alone has its id. A command in
@@ -619,7 +637,7 @@ export function formatMemoryMarkOutcome(outcome: MemoryMarkOutcome, args: Memory
             return [
                 `${title}: ${outcome.replayed ? "Recorded Before" : "Applied"}`,
                 "",
-                markLine(event),
+                appliedLine(event, before),
                 `Disposition ${before} -> ${disposition}, by ${event} on ${named}`,
                 ...takeBack(disposition, args.objectId),
                 `Receipt #${outcome.commitSeq}.${since}`,

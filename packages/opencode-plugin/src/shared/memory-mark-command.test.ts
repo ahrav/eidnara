@@ -2046,3 +2046,40 @@ test("the answer to any applied mark says what that mark did, in the usage's own
         expect(reply).not.toContain("To have it back");
     }
 });
+
+test("the answer to a mark that brought a memory back to the list says that, and not what the mark takes from a listed one", () => {
+    const first = (event: Parameters<typeof args>[0], before: string, disposition: string) => {
+        const result = {
+            object_id: "mem_verified",
+            event,
+            outcome: "allow",
+            previous_disposition: before,
+            disposition,
+            denied: false,
+        };
+        const applied = { kind: "applied", result, commitSeq: 7, replayed: false } as const;
+        return formatMemoryMarkOutcome(applied, args(event, "mem_verified", true)).split("\n")[2];
+    };
+    const back =
+        "no list showed this memory, and the mark brings it back to the list, but not into the block.";
+    for (const before of ["rejected", "contradicted", "quarantined"]) {
+        expect(first("mark_stale", before, "stale")).toBe(
+            `mark_stale: ${back} The plugin's own scan can find it again, and ranked search cannot.`,
+        );
+        expect(first("mark_disputed", before, "disputed")).toBe(
+            `mark_disputed: ${back} Every search can find it again.`,
+        );
+    }
+    // A mark on a listed memory, and one that brings none back to a list, keep the usage's line.
+    const usage = MEMORY_MARK_USAGE.split("\n");
+    for (const [event, before, disposition] of [
+        ["mark_stale", "active", "stale"],
+        ["mark_stale", "disputed", "stale"],
+        ["mark_disputed", "stale", "disputed"],
+        ["explicit_reject", "quarantined", "rejected"],
+    ] as const) {
+        const line = first(event, before, disposition);
+        expect(line).toStartWith(`${event}: `);
+        expect(usage).toContain(line);
+    }
+});

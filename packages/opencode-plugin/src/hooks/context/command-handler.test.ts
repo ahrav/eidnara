@@ -1815,10 +1815,19 @@ describe("createEidnaraCommandHandler", () => {
             kernel.seedApproval("approval-1", "/repo/project");
             const rule = kernel.objects.get(RULE);
             if (rule) rule.approval_object_id = "approval-1";
-            await answer(`mark_stale ${RULE} --yes`);
+            const first = (text: string) => text.split("\n")[2];
+            // The first mark took the rule out of the block, and its answer says so in the usage's line.
+            expect(first(await answer(`mark_stale ${RULE} --yes`))).toStartWith(
+                "mark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed.",
+            );
             const reply = await answer(`explicit_reject ${RULE} --yes`);
             const [, back = ""] = reply.match(/^\/eidnara-memory-mark (.+)$/m) ?? [];
-            expect(await answer(back)).toContain("rejected -> stale");
+            const taken = await answer(back);
+            expect(taken).toContain("rejected -> stale");
+            // The second one brought a rule back that no list showed: it left no block and no search.
+            expect(first(taken)).toBe(
+                "mark_stale: no list showed this memory, and the mark brings it back to the list, but not into the block. The plugin's own scan can find it again, and ranked search cannot.",
+            );
             expect(kernel.objects.get(RULE)?.disposition).toBe("stale");
         });
 
