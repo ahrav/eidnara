@@ -253,7 +253,7 @@ pub(crate) fn failed(ProviderError(said): ProviderError) -> String {
 }
 
 /// Returns the request id the answer must echo, if any, and whether `decode_request` rejects the line.
-fn judged(line: &[u8]) -> (Option<String>, bool) {
+pub(crate) fn judged(line: &[u8]) -> (Option<String>, bool) {
     match decode_request(line) {
         Ok(request) => (Some(request.request_id().to_owned()), false),
         Err(Malformed { request_id }) => (request_id, true),

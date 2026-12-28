@@ -14,7 +14,8 @@ use portable_contract::{
     Answer, BindAnswer, BindBody, BindRequest, CLIENT_GRACE_MS, Coverage, DEADLINE_MS, EndAnswer,
     EndBody, EndOutcome, EndRequest, FindAnswer, FindBody, FindRequest, HOST_RECORDS_SOURCE,
     MAX_LINE_BYTES, Operation, ReachAnswer, ReachBody, ReachOutcome, ReachRequest, ReachSource,
-    ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Request, SourceReport, query_terms,
+    ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Request, SourceReport, decode_answer,
+    query_terms,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -25,6 +26,7 @@ use crate::decoded::{StandIn, decoded};
 use crate::provider::{
     Memory, Opened, Provider, ProviderError, Sent, Statement, StoreState, Stored,
 };
+use crate::suite::judged;
 
 const DATA_ROOT_VARIABLE: &str = "XDG_DATA_HOME";
 const MANAGED_DIR: &str = "eidnara";
@@ -637,6 +639,11 @@ impl BuildProvider {
         if answer.is_err() {
             self.store.gateways.remove(name);
         }
+        // The form of a line stands ahead of what its gateway holds, also behind the end of the gateway.
+        if let (Ok(None), (id, true)) = (&answer, judged(line)) {
+            let refused = json!({"request_id": id, "refusal": Refusal::MalformedRequest});
+            return Ok(decode_answer(refused.to_string().as_bytes()));
+        }
         answer
     }
 
@@ -821,7 +828,6 @@ impl Provider for BuildProvider {
                 let grant = Grant::of(&request.request, *version);
                 answering.grant = Some((handle.clone(), grant));
             }
-            answering.may_end = false;
             let refused = echoed
                 && valid
                 && matches!(&answer.body, BindBody::Refused { refusal, versions: None } if refusal.retryable());
@@ -852,7 +858,7 @@ impl Provider for BuildProvider {
         let entries: Vec<ReachEntry> = request.request.sources.iter().map(entry).collect();
         if let Some(answer) = answer {
             let echoed = answer.request_id == request_id;
-            answering.may_end = !is_ready && echoed && answer.body == unreachable;
+            answering.may_end |= !is_ready && echoed && answer.body == unreachable;
             let outcome = ReachOutcome::Reached;
             if let Some((_, grant)) = &mut answering.grant
                 && echoed
@@ -921,7 +927,7 @@ impl Provider for BuildProvider {
                 .gateways
                 .get_mut(gateway)
                 .expect("called")
-                .may_end = lost;
+                .may_end |= lost;
             return Ok(answer);
         }
         // A source that the binding of the ended gateway did not reach is `denied` as it was.
@@ -958,7 +964,7 @@ impl Provider for BuildProvider {
                 .gateways
                 .get_mut(gateway)
                 .expect("called")
-                .may_end = lost;
+                .may_end |= lost;
             return Ok(answer);
         }
         let source = &request.request.source;

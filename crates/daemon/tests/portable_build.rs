@@ -1018,7 +1018,7 @@ fn a_gateway_that_ended_for_a_lost_daemon_answers_unavailable_and_binds_anew() {
 /// What a gateway answered behind its exit is judged by what its binding allowed: with the store down, one that ended
 /// behind its answer has no word left, and the provider gives `unavailable` for what the binding reached alone. A source
 /// or an operation that Bind did not list, another gateway's handle and a `reach` that the binding does not allow stay
-/// `denied`.
+/// `denied`, and a malformed line of each kind stays malformed ahead of all of them.
 #[test]
 fn a_gateway_that_ended_answers_a_later_call_as_its_binding_and_the_form_of_the_line_allow() {
     let recorded = Recorded::new();
@@ -1076,6 +1076,24 @@ fn a_gateway_that_ended_answers_a_later_call_as_its_binding_and_the_form_of_the_
     let answer = provider.reach("g", &reach).expect("a `reach`").body;
     let outcome = ReachOutcome::Denied;
     assert_eq!(answer, ReachBody::Answered { outcome });
+
+    let refusal = Refusal::MalformedRequest;
+    let extra = || serde_json::Map::from_iter([("end".to_owned(), Value::from(true))]);
+    let mut find = find("h-1");
+    find.extra = extra();
+    let answer = provider.find("g", &find).expect("a Find");
+    assert_eq!(answer.request_id.as_deref(), Some("f"));
+    assert_eq!(answer.body, FindBody::Refused { refusal });
+    let extra = extra();
+    let read = Sent { extra, ..read };
+    let answer = provider.read("g", &read).expect("a Read");
+    assert_eq!(answer.request_id.as_deref(), Some("r"));
+    assert_eq!(answer.body, ReadBody::Refused { refusal });
+    let mut reach = reach;
+    reach.request.sources[0].source = "memory".to_owned();
+    let answer = provider.reach("g", &reach).expect("a `reach`");
+    assert_eq!(answer.request_id.as_deref(), Some("m"));
+    assert_eq!(answer.body, ReachBody::Refused { refusal });
 }
 
 /// A case the build answers but whose expectation it does not meet: the store holds one match, the case expects none.
