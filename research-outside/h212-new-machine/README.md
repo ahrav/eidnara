@@ -1,6 +1,6 @@
 # Seat h212's rig and evidence: "I got a new machine. How do I take what it knows with me?"
 
-Outside seat `outside-use-ergonomics` h212 of campaign eid-1, 28 December 2026, 19:30 to about 21:15 UTC. These files
+Outside seat `outside-use-ergonomics` h212 of campaign eid-1, 28 December 2026, 19:30 to about 21:40 UTC. These files
 drove and recorded the runs behind the seat's requests `OUTSIDE-use-*`. They are a measurement's tools and its
 evidence: no ticket lands them, and they change no code of the product. The product was a build of the default branch
 at `7622ca9cf`, made and packed by the README's Install steps, with Pi 1.10.0, Node.js 24.24.0 and Bun 1.3.14 on
@@ -29,7 +29,7 @@ x86_64 Linux. This branch is cut from the seat's checkout (`ec3143933`) for the 
   the rig made between cells (lines that begin `rig:`).
 - `proxy-mara/`, `proxy-mkessler/`: `connects.jsonl` (every CONNECT with its verdict), `model-requests.digest.jsonl`
   (every request, cut), `tool-results.jsonl` (each tool result a harness sent back).
-- `requests/`: the seat's requests to the lead as filed: the bet, six findings, the table in two parts, the result.
+- `requests/`: the seat's requests to the lead as filed: the bet, seven findings, the table in two parts, the result.
 
 ## The two machines
 
