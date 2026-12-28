@@ -1564,7 +1564,7 @@ describe("a Pi request that would pass the limit of the model", () => {
         user("x y ".repeat(875)),
     ];
 
-    it("is counted by the last complete answer of its own model", async () => {
+    it("is counted by the last complete answer, another model's where its own has none as new", async () => {
         const compacted = SessionManager.inMemory("/project");
         const kept = compacted.appendMessage(user("early"));
         compacted.appendCompaction("pi summary", kept, 100);
@@ -1574,8 +1574,9 @@ describe("a Pi request that would pass the limit of the model", () => {
             ["its own model", plain, messages, model, 2],
             // Behind a compaction by Pi the count can be that of the longer request before it.
             ["a compaction", compacted, agentMessages(compacted), model, 1],
-            // Another model counts the same text otherwise.
-            ["another model", plain, messages, { ...model, id: "other" }, 1],
+            // Behind a change of model the other model's count stands in: it is of the same text with the system
+            // prompt and the tools. Without it the request goes out uncounted.
+            ["another model", plain, messages, { ...model, id: "other" }, 2],
             ["no model", plain, messages, undefined, 1],
         ] as const) {
             const transport = fakeTransport({

@@ -242,11 +242,13 @@ function isSyntheticUserMessage(message: MessageLike | undefined): boolean {
 
 /**
  * The input tokens that the provider counted for the request which `row` answered, where the row is
- * a complete answer of `model`. Another model counts the same text otherwise.
+ * a complete answer of `model`. Another model counts the same text otherwise: with `ofAnother` the
+ * count is that of a complete answer which another model than `model` made.
  */
 function openCodeRequestTokens(
     row: unknown,
     model: { providerID: string; modelID: string } | undefined,
+    ofAnother = false,
 ): number | undefined {
     const info = readOwnDataProperty(row, "info");
     // The summary of a compaction answers a request for that summary.
@@ -257,8 +259,8 @@ function openCodeRequestTokens(
         typeof readOwnDataProperty(readOwnDataProperty(info, "time"), "completed") !== "number" ||
         (readOwnDataProperty(info, "error") ?? undefined) !== undefined ||
         !model ||
-        readOwnDataProperty(info, "providerID") !== model.providerID ||
-        readOwnDataProperty(info, "modelID") !== model.modelID
+        (readOwnDataProperty(info, "providerID") === model.providerID &&
+            readOwnDataProperty(info, "modelID") === model.modelID) === ofAnother
     )
         return undefined;
     const tokens = readOwnDataProperty(info, "tokens");
@@ -875,6 +877,8 @@ export function createRustModeTransform(
             besideBytes: () => added?.bytes ?? 0,
             requestTokensAt: (index) =>
                 openCodeRequestTokens(readOwnDataProperty(target, index), model),
+            otherModelTokensAt: (index) =>
+                openCodeRequestTokens(readOwnDataProperty(target, index), model, true),
             // The row of a compaction and its summary stand ahead of the messages that it keeps.
             isCompacted: () =>
                 [0, 1].some(

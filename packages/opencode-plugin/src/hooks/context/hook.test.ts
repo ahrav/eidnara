@@ -7445,7 +7445,7 @@ describe("eidnara hook", () => {
         expect(stopped.output.messages).toEqual(messages);
     });
 
-    it("counts a request by a complete answer of its own model alone", async () => {
+    it("counts a request by a complete answer, another model's where its own model has none as new", async () => {
         useTempDataHome("hook-summary-count-");
         const limit = spyOn(eventResolvers, "resolveTrustedContextLimit").mockReturnValue(50_000);
         const model = { providerID: "eidnara-test", modelID: "long-window" };
@@ -7456,8 +7456,10 @@ describe("eidnara hook", () => {
                 ["unfinished", { ...model, time: complete.time }, 1],
                 ["running", { ...complete, time: { created: 1 } }, 1],
                 ["failed", { ...complete, error: { name: "APIError", data: {} } }, 1],
-                ["another model", { ...complete, modelID: "other" }, 1],
-                ["another provider", { ...complete, providerID: "other" }, 1],
+                // Behind a change of model the other model's count stands in. Without it a request that follows one of
+                // 49,600 tokens goes out uncounted against a window of 50,000, the system prompt and the tools unseen.
+                ["another model", { ...complete, modelID: "other" }, 2],
+                ["another provider", { ...complete, providerID: "other" }, 2],
                 ["a summary", { ...complete, summary: true }, 1],
             ] as const) {
                 const sessionID = `ses-count-${name.replaceAll(" ", "-")}`;

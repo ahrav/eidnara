@@ -130,13 +130,18 @@ function inputTokensOf(usage: Json | undefined): number {
 
 /**
  * The input tokens that the provider counted for the request which `message` answered, where it is
- * an answer of `model`. Another model counts the same text otherwise.
+ * an answer of `model`. Another model counts the same text otherwise: with `ofAnother` the count is
+ * that of an answer which another model than `model` made.
  */
 export function piRequestTokens(
     message: Json | undefined,
     model: { provider: string; id: string } | undefined,
+    ofAnother = false,
 ): number | undefined {
-    if (!model || message?.provider !== model.provider || message.model !== model.id)
+    if (
+        !model ||
+        (message?.provider === model.provider && message.model === model.id) === ofAnother
+    )
         return undefined;
     return inputTokensOf(usageOf(message)) || undefined;
 }

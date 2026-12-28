@@ -675,6 +675,8 @@ export function createPiTransform(options: PiTransformOptions) {
                       },
                       requestTokensAt: (index: number) =>
                           piRequestTokens(inputs.messages[index], inputs.model),
+                      otherModelTokensAt: (index: number) =>
+                          piRequestTokens(inputs.messages[index], inputs.model, true),
                       longestInput: () => inputs.longestInput,
                   }),
             isCompacted: () => inputs.messages[0]?.role === "compactionSummary",

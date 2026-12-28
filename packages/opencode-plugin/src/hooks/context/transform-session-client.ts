@@ -992,6 +992,11 @@ export interface TransformPassSource {
      */
     requestTokensAt?(index: number): number | undefined;
     /**
+     * The same for an answer that another model than the asked one made: that model's count of its request. Behind a
+     * change of model it is the one count there is of the conversation with its system prompt and its tools.
+     */
+    otherModelTokensAt?(index: number): number | undefined;
+    /**
      * The whole window of the model, where the harness knows it for certain. No room for the answer is taken off: a
      * provider can count a request up to it.
      */
@@ -1786,6 +1791,17 @@ export function createTransformSessionClient(
             }
             return { answer, counted };
         };
+        /** The newest answer behind slot `after` that another model than the asked one made, with its count. */
+        const newerCountOfAnother = (
+            after: number,
+        ): { answer: number; counted: number } | undefined => {
+            if (!source.otherModelTokensAt) return undefined;
+            for (let answer = host.length - 1; answer > after; answer -= 1) {
+                const counted = source.otherModelTokensAt(answer);
+                if (counted !== undefined) return { answer, counted };
+            }
+            return undefined;
+        };
         /**
          * The bytes of {@link sureTextBytes} between two host slots, no further than `needed`. What is read is let go of
          * at once, so nothing is charged. `undefined` where a slot cannot be read or is over what the pass may hold.
@@ -1822,11 +1838,26 @@ export function createTransformSessionClient(
         ): number | undefined => {
             if (limit === undefined || source.summarizes || state.nativeAuthority === true)
                 return undefined;
-            const { answer, counted } = latestCount();
-            const known = counted !== undefined && counted <= limit ? counted : undefined;
+            const own = latestCount();
+            // Behind a change of model the asked one has counted no request as new as another model has. That count is of
+            // the same text, the system prompt and the tools with it, so it stands in for the missing one. That it is over
+            // `limit` says nothing against the limit: the other model took more.
+            const other = newerCountOfAnother(own.answer);
+            const { answer, counted } = other ?? own;
+            const known =
+                counted !== undefined && (other !== undefined || counted <= limit)
+                    ? counted
+                    : undefined;
             const tokens =
-                countSince(answer, known, captured, hadFolds, bytesOfRequest) ??
-                (state.hasFolded ? countSure(counted, captured, valuesOfRequest) : undefined);
+                countSince(
+                    answer,
+                    known,
+                    captured,
+                    hadFolds,
+                    bytesOfRequest,
+                    other !== undefined,
+                ) ??
+                (state.hasFolded ? countSure(own.counted, captured, valuesOfRequest) : undefined);
             return tokens !== undefined && tokens > limit ? Math.ceil(tokens) : undefined;
         };
         /** The tokens of a request by its text alone, where they pass what the model takes. */
@@ -1878,6 +1909,7 @@ export function createTransformSessionClient(
             captured: CapturedWindow,
             hadFolds: boolean,
             bytesOfRequest: () => number | undefined,
+            ofAnother = false,
         ): number | undefined => {
             if (counted === undefined) return undefined;
             const { newest: known, sent } = requestOf(answer);
@@ -1902,7 +1934,13 @@ export function createTransformSessionClient(
             if (bytes === undefined) return undefined;
             const grown = bytes - before;
             // Without `sent` the two cannot be told apart, so what is put in counts against a known request alone.
-            return counted + inTokens(since + (sent ? grown : Math.min(grown, 0)));
+            const changed = sent ? grown : Math.min(grown, 0);
+            // Behind a change to a model of a smaller window a fold takes out most of the counted request. Text that is
+            // taken out counts there at the most bytes a token has: at the bytes of what is put in, a request counts as
+            // short that the model then refuses.
+            if (ofAnother && changed < 0)
+                return counted + inTokens(since) + changed / MOST_BYTES_A_TOKEN;
+            return counted + inTokens(since + changed);
         };
         /** Whether a candidate may go out in the place of what came in. It changes nothing of the pass. */
         const verdictOn = (
