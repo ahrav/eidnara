@@ -2362,16 +2362,29 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         // message as it stands behind this handler.
         try {
             const sessionId = readableSessionId(ctx);
-            const message = event.message as { role: string; content?: unknown };
+            const message = event.message as {
+                role: string;
+                content?: unknown;
+                stopReason?: unknown;
+            };
             if (
                 sessionId &&
                 message.role === "assistant" &&
                 transientResults.answersTransient(sessionId) &&
                 Array.isArray(message.content)
             ) {
-                for (const part of message.content as Array<{ type?: unknown; text?: unknown }>) {
+                const content = message.content as Array<{ type?: unknown; text?: unknown }>;
+                for (const part of content) {
                     if (part.type === "text" && typeof part.text === "string" && part.text !== "")
                         part.text = TRANSIENT_ANSWER_PLACEHOLDER;
+                }
+                // The thinking of an answer that ends its turn goes with the text. An answer that calls a
+                // tool keeps it: the provider reads it again, as it was, with the tool's result.
+                if (message.stopReason !== "toolUse") {
+                    const kept = content.filter((part) => part.type !== "thinking");
+                    if (kept.length === 0)
+                        kept.push({ type: "text", text: TRANSIENT_ANSWER_PLACEHOLDER });
+                    content.splice(0, content.length, ...kept);
                 }
             }
         } catch (err) {

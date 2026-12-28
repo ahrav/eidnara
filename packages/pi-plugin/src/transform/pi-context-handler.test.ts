@@ -125,7 +125,11 @@ describe("Pi context handler under createAgentSession", () => {
             });
             harness.respond([
                 fauxAssistantMessage(fauxToolCall("vault", {})),
-                fauxAssistantMessage("The code is 493817."),
+                // The answer thinks the code too; a handler of its text alone would keep the thinking.
+                fauxAssistantMessage([
+                    { type: "thinking", thinking: "The vault gave 493817." },
+                    { type: "text", text: "The code is 493817." },
+                ]),
             ]);
             await harness.session.prompt("Read the code.");
             harness.respond([fauxAssistantMessage("Nothing more.")]);
