@@ -346,7 +346,11 @@ fn take_batch(
     if none_left {
         return Ok(false);
     }
-    taken.map(|_| true)
+    // Behind a stored batch that moved nothing the tip would name the same key again, until the deadline.
+    if taken?.commit_seq <= tip {
+        return Err(KernelError::Deadline);
+    }
+    Ok(true)
 }
 
 /// Takes every record of the project, those of each principal among them, and answers the reply's `erase` member. It

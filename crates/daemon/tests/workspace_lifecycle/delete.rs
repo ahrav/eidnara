@@ -1285,3 +1285,24 @@ async fn a_callers_intent_names_no_batch() {
     assert_eq!((&answer["erase"], left(root)), (&done(), 0));
     assert_eq!(answer["receipt"]["commit_seq"], request);
 }
+
+/// A stored batch that took nothing answers under the key of the next one, and no commit moves that key: the call ends
+/// at once with `records`, and not at its deadline.
+#[tokio::test]
+async fn a_replayed_batch_ends_the_call() {
+    let daemon = KernelDaemon::start().await;
+    let root = daemon.data_home();
+    write(&daemon, "note", vec![insert("note", "note")]).await;
+    let request = daemon.tip() + 2;
+    let digest = daemon.project_digest();
+    let key = format!("{digest}:erase_batch:{request}@{request}");
+    let mut spent = intent(&key);
+    (spent.producer, spent.request_digest) = (DAEMON.to_owned(), sha256_hex(key.as_bytes()));
+    let spent = daemon.store().commit(spent, |_| Ok(String::new()));
+    spent.unwrap();
+    let mut request = commit_request(daemon.project(), "delete", "delete", vec![delete()]);
+    request["deadline_ms"] = json!(30_000);
+    let begun = Instant::now();
+    assert_eq!(erased(&daemon.call(request).await), &pending("records"));
+    assert!(begun.elapsed() < Duration::from_secs(15) && left(root) == 1);
+}
