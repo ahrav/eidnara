@@ -278,12 +278,14 @@ describe("a stored text that is longer than its field", () => {
         expect(await namedRead(kernel, text)).toMatchObject({ objectId: ID, rationale: LONG });
     });
 
-    // Rejects a marker behind 1,024 bytes of text, and a length counted in UTF-16 units.
+    // Rejects a marker behind 1,024 bytes of text, a length counted in UTF-16 units, and a rationale in the bytes that the last whole character leaves.
     it("cuts between two characters, and the marker stands inside the bound", () => {
-        const field = formatSearchResults("q", [memoryResult(5, "か".repeat(700))]).split("\n")[3];
-        const end = endFor(memoryResult(5, "").objectId);
+        const memory = { ...memoryResult(5, "か".repeat(700)), rationale: "stated in a review" };
+        const end = endFor(memory.objectId);
         const room = 1024 - Buffer.byteLength(end);
-        expect(field).toBe(`${"か".repeat(Math.floor(room / 3))}${end}`);
+        expect(formatSearchResults("q", [memory])).toEndWith(
+            `\n${"か".repeat(Math.floor(room / 3))}${end}`,
+        );
     });
 
     // Rejects a field that a long id takes past its bound.

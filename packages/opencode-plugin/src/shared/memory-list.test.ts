@@ -901,6 +901,8 @@ describe("renderMemoryList", () => {
         const letters = (count: number) => "a".repeat(count);
         expect(await shownOf(`${letters(85)}${FAMILY}`)).toBe(`${letters(85)}…`);
         expect(await shownOf(`${letters(79)}${FAMILY}x`)).toBe(`${letters(79)}${FAMILY}…`);
+        // The skin tone stands wholly behind the 90th unit, and its hand is left out with it.
+        expect(await shownOf(`${letters(88)}\u{1F44D}\u{1F3FD}`)).toBe(`${letters(88)}…`);
         expect(await shownOf(`${letters(87)}${WORD}`)).toBe(`${letters(87)}…`);
         // The cluster of the first Persian letter ends in the non-joiner, at 90 units.
         expect(await shownOf(`${letters(88)}\u06CC\u200C\u062E`)).toBe(`${letters(88)}…`);
