@@ -115,9 +115,25 @@ const NOTE_FEED: FamilyRows = All(
 const WORKSPACES: FamilyRows = All("workspaces", Words, &[SYNC]);
 const MEMBERS: FamilyRows = All("workspace_members", Words, &[SYNC]);
 
+const REVIEW_JOBS: FamilyRows = All("memory_reviewer_jobs", Digest("target_json"), &[RETIREMENT]);
+const REVIEW_CURSORS: FamilyRows = All(
+    "memory_reviewer_selection_cursors",
+    Neither,
+    &[StoreRemoval(
+        "one row for each task of a project, moved on in place",
+    )],
+);
+const REVIEW_TOTALS: FamilyRows = All(
+    "memory_reviewer_metadata_totals",
+    Neither,
+    &[StoreRemoval(
+        "one row for each project, kept at the sum of its jobs and pages",
+    )],
+);
+
 impl DurableWriteFamily {
-    /// The rows that this family's writes insert, by table, with every end that they have. A trigger's rows are the rows of
-    /// the write that fires it.
+    /// The rows that this family's writes insert, or an earlier release's did, by table, with every end that they have. A
+    /// trigger's rows are the rows of the write that fires it.
     pub const fn rows(self) -> &'static [FamilyRows] {
         match self {
             Self::CacheState => &[
@@ -137,6 +153,7 @@ impl DurableWriteFamily {
                 NUDGES,
             ],
             Self::TransformDiagnostics => &[PASS_TRACE],
+            // The product writes these two in the pass that `CacheState` names.
             Self::TransformOverlays => &[NUDGES, HINTS],
             Self::CommandLedgers => &[
                 All("reduce_command_ledger", Neither, &[DELETE]),
@@ -172,6 +189,10 @@ impl DurableWriteFamily {
                     &[Clock("collect_ledgers_tx")],
                 ),
                 NOTE_FEED,
+                // The end of a selection's claim enqueues its page.
+                REVIEW_JOBS,
+                REVIEW_CURSORS,
+                REVIEW_TOTALS,
             ],
             Self::HistorySegments => &[
                 SEGMENTS,
@@ -358,7 +379,7 @@ impl DurableWriteFamily {
                 All("scan_detections", Neither, SCAN_ENDS),
             ],
             Self::MemoryReviewerJobs => &[
-                All("memory_reviewer_jobs", Digest("target_json"), &[RETIREMENT]),
+                REVIEW_JOBS,
                 All(
                     "memory_reviewer_receipts",
                     Digest("selected_payload_digest"),
@@ -378,20 +399,8 @@ impl DurableWriteFamily {
                         RETIREMENT,
                     ],
                 ),
-                All(
-                    "memory_reviewer_selection_cursors",
-                    Neither,
-                    &[StoreRemoval(
-                        "one row for each task of a project, moved on in place",
-                    )],
-                ),
-                All(
-                    "memory_reviewer_metadata_totals",
-                    Neither,
-                    &[StoreRemoval(
-                        "one row for each project, kept at the sum of its jobs and pages",
-                    )],
-                ),
+                REVIEW_CURSORS,
+                REVIEW_TOTALS,
                 All(
                     "memory_reviewer_retired_generation",
                     Neither,
