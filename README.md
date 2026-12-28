@@ -1059,7 +1059,8 @@ session file holds the summaries.
    until the file is right. Once the setting loads, `eidnara doctor --harness opencode` prints `Eidnara is disabled
    (enabled: false)`; for Pi, `eidnara doctor` reports whether the user config parses and loads. The daemon reads this
    switch too. Every route opened behind it, a gateway's as a plugin's, reaches no memory, and a gateway bound before it
-   keeps the project's memory until it ends, so end it as well. The pinned build of the contract's release 1 does not
+   keeps the project's memory until its host ends the binding with an `end` or the gateway ends, so end it as well. The
+   pinned build of the contract's release 1 does not
    read this switch: for its gateways set `"memory": { "enabled": false }`. A host that is to have memory while the
    plugins are off needs a daemon of its own, started with an `XDG_CONFIG_HOME` and an `XDG_DATA_HOME` of its own, each
    an absolute path. It holds none of the memory that the plugins stored.
