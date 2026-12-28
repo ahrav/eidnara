@@ -3150,7 +3150,11 @@ proposed fact to a reference memory that fails its check is released and the
 fact is still stored: a `replaces` target that is unprovided, protected,
 already claimed by an earlier fact of the same source, of another category,
 or shares no content word with the quotation is released with its
-`also_replaces` targets; a user's replacement of a target an earlier source
+`also_replaces` targets, and so is one that shares fewer content words with
+the quotation than another reference memory of its category that may be
+replaced and does not hold at least half of the target's distinct content
+words, unless the target is work in progress; a target released for that
+is not contested by the fact either; a user's replacement of a target an earlier source
 of the batch already replaces is refused with its source, which is extracted
 again in the next drain against the committed replacement, so two corrections
 of one fact are stored in order; an
