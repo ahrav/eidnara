@@ -8,6 +8,10 @@ already serves (`content.rationale` of the contract's Read, the second line of a
 a search result names that line `Evidence:`. Pi and OpenCode share the code under
 `packages/opencode-plugin/src/tools/eidnara-memory/`.
 
+The second product change (`c31626570`): `eidnara_search` with no query returns the newest memories of the project,
+newest first, where it answered an error; a session that takes work up asks so first and needs no word of what was
+left. `tables/table-proto2.md` is its table.
+
 The kit (this directory) runs one hand-over: harness A takes the first six steps of a twelve-step investigation
 of a made-up fault in a made-up repository and ends; harness B takes it up, asks memory first, and does each
 step again whose result it was not told.
