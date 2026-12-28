@@ -387,6 +387,13 @@ impl Rig {
         )
     }
 
+    /// The first page of `review.list`, as `eidnara review list` asks for it.
+    async fn review_list(&self) -> Value {
+        let root = self.project.to_str().unwrap();
+        let request = json!({"method": "review.list", "session_id": "s1", "project_root": root});
+        self.call(request).await
+    }
+
     /// Runs a drain while a harness answers each classifier request with `changes` as the probability of a change, and returns the runs settled with the requests the harness received.
     async fn drain_classified(&self, changes: f64) -> (usize, Vec<Value>) {
         // A harness pulls before work exists, which is what tells the worker the project has a classifier.
@@ -787,6 +794,8 @@ async fn a_switched_project_is_reviewed_on_later_evidence_and_propose_changes_no
     let outcomes = list_review_outcomes(&rig.store, &root, None, 16).unwrap();
     assert_eq!(outcomes.outcomes.len(), 1);
     assert!(outcomes.outcomes.iter().all(|outcome| outcome.selected));
+    let page = rig.review_list().await;
+    assert_eq!(page["items"].as_array().unwrap().len(), 1, "{page}");
 
     let block = rig.block().await;
     assert!(block.contains(&stated(THURSDAY)), "{block}");
@@ -5907,7 +5916,7 @@ async fn thursday_stated() -> Rig {
     rig
 }
 
-/// At a session's end the review model reads the session's user messages beside every statement the block delivers. A later message that gives the rule a new value replaces the statement although it does not name the statement: the user's sentence is delivered as the user's statement, and the old statement leaves the block and stays on explicit search, labeled, with a record naming the effect, the sentence's row, and the message. A second drain reads nothing new and sends no request.
+/// At a session's end the review model reads the session's user messages beside every statement the block delivers. A later message that gives the rule a new value replaces the statement although it does not name the statement: the user's sentence is delivered as the user's statement, and the old statement leaves the block and stays on explicit search, labeled, with a record naming the effect, the sentence's row, and the message. `review.list` lists nothing of the change. A second drain reads nothing new and sends no request.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_later_message_that_replaces_a_statement_delivers_the_users_sentence() {
     let rig = thursday_stated().await;
@@ -5961,6 +5970,11 @@ async fn a_later_message_that_replaces_a_statement_delivers_the_users_sentence()
         memory_id(&rig, &stated(later)).await,
         by,
         "the record names the row of the user's sentence"
+    );
+    assert_eq!(
+        rig.review_list().await,
+        json!({"kind": "page", "items": [], "next": null}),
+        "the change stands on the memory's row and is no outcome of a review of single memories"
     );
 
     let sent = detection_attempts(&rig).len();

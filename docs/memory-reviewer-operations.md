@@ -237,7 +237,7 @@ The mechanism is proved through the real Kernel, selector, and ledger with a dec
 
 ## 4. Review reads
 
-`review.list` and `review.read` (wire document 7.8, protocol 3) are the only ways to see what the MemoryReviewer concluded. Both are local reads of the bound project's completed outcomes and the proposals their receipts select. A proposal is readable only while its receipt is complete, its selection matches, and its review hold is live; the review hold's expiry is the only review deadline, and selection never refreshes it. An abstention lists with its reason and has nothing to read. Neither operation depends on the activation gate: an outcome already recorded stays readable while new disclosure is closed, except through a route whose memory is off, where both answer `disabled`.
+`review.list` and `review.read` (wire document 7.8, protocol 3) are the only ways to see what the review of single memories concluded. Both are local reads of the bound project's completed outcomes and the proposals their receipts select. A proposal is readable only while its receipt is complete, its selection matches, and its review hold is live; the review hold's expiry is the only review deadline, and selection never refreshes it. An abstention lists with its reason and has nothing to read. Neither operation depends on the activation gate: an outcome already recorded stays readable while new disclosure is closed, except through a route whose memory is off, where both answer `disabled`.
 
 ### Private results and the queue deadline
 
