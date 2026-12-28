@@ -1024,6 +1024,19 @@ function main(): void {
             "the installed payload's embedding lane reports ready in daemon status and passes daemon doctor",
             JSON.stringify({ status: ready.status.parsed.readiness, check: ready.check }),
         );
+        // A read that a busy machine held past its second leaves the block out until the daemon's next health report.
+        const queueDeadline = Date.now() + 2 * LANE_OBSERVATION_LAG_MS;
+        let queued = ready.status;
+        while (queued.parsed.memory_capture === undefined && Date.now() < queueDeadline) {
+            Bun.sleepSync(250);
+            queued = daemon(cli, project, "status");
+        }
+        const queue = record(queued.parsed.memory_capture);
+        assert(
+            queue?.waiting === 0 && Object.keys(queue).length === 12,
+            "daemon status holds the twelve counts of the daemon's capture queue",
+            describe(queued.result),
+        );
         // The shipped review commands reach the running daemon through the
         // installed transport.
         const reviewStatus = run([cli, "review", "status", "--json"], {

@@ -289,6 +289,46 @@ describe("daemon command contract", () => {
         expect(renderDaemonHuman(result("doctor", { readiness }))).not.toContain("files at once");
     });
 
+    test("status and doctor tell the capture queue in two lines and hold its twelve counts in --json", async () => {
+        const readiness = { transport: { state: "ready" as const, reason: "healthy" as const } };
+        const memory_capture = {
+            waiting: 3,
+            leased: 1,
+            retrying: 2,
+            paused: 1,
+            prepared: 0,
+            oldest_pending_age_ms: 93_600_000,
+            next_pause_end_in_ms: 1_767_000,
+            stored: 12,
+            given_up: 1,
+            ended: 0,
+            refused: 16,
+            // Three hours and a half ago, so that the line does not depend on how fast this test runs.
+            sampled_at_ms: Date.now() - 12_600_000,
+        };
+        for (const command of ["status", "doctor"] as const) {
+            const told = harness((called) => result(called, { readiness, memory_capture }));
+            await runDaemonCommand([command], told.dependencies);
+            expect(
+                told.stdout
+                    .join("\n")
+                    .split("\n")
+                    .filter((line) => line.startsWith("Capture")),
+            ).toEqual([
+                "Capture queue: waiting 3, leased 1, retrying 2, paused 1 (next pause ends in 29 min), prepared 0; oldest 26 h; sampled 3 h ago",
+                "Capture outcomes: given up 1 that the store still holds; since the daemon started, stored 12, ended with their session 0, offers refused by a full queue 16",
+            ]);
+            told.stdout.length = 0;
+            await runDaemonCommand([command, "--json"], told.dependencies);
+            expect(JSON.parse(told.stdout.join("")).memory_capture).toEqual(memory_capture);
+
+            const untold = harness((called) => result(called, { readiness }));
+            await runDaemonCommand([command], untold.dependencies);
+            await runDaemonCommand([command, "--json"], untold.dependencies);
+            expect(untold.stdout.join("\n")).not.toMatch(/capture/i);
+        }
+    });
+
     test("human output always renders a kernel readiness line", () => {
         const withoutKernel = renderDaemonHuman(
             result("status", {
