@@ -1,5 +1,13 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+    mkdirSync,
+    mkdtempSync,
+    readdirSync,
+    readFileSync,
+    realpathSync,
+    rmSync,
+    writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CAPTURED_FACT, RESEARCHER_ANSWER } from "../src/bedrock-peer/answers";
@@ -581,6 +589,21 @@ describe.skipIf(!active)("bedrock-only callers: OpenCode", () => {
         expect(texts.some((text) => text.startsWith("wrapup ballast: "))).toBe(true);
         expect(texts.filter((text) => text.startsWith("## Eidnara Wrapup"))).toEqual([]);
     }, 420_000);
+
+    it("sends one system text up to the cache point in two folds in a row", () => {
+        // The two cases ahead of this one ran a fold each.
+        const [first, second, ...later] = peers.closure.requests
+            .filter(({ caller }) => caller === "history_summarizer")
+            .map(({ systemBlocks }) => systemBlocks);
+        if (!first || !second) throw new Error(`fewer than two folds\n${diagnostics()}`);
+        for (const fold of [second, ...later]) expect(fold).toEqual(first);
+        const shared = join(realpathSync(env.dataDir), "eidnara", "model_execution", "cwd");
+        expect(first).toEqual([
+            { text: expect.stringContaining(`Working directory: ${shared}\n`) },
+            { cachePoint: { type: "default" } },
+        ]);
+        expect(readdirSync(shared)).toEqual([]);
+    });
 
     it("says why no model summarized: one that the provider does not know, and one without a key", async () => {
         const summarizeWith = (history_summarizer: Record<string, unknown>): void =>
