@@ -389,11 +389,12 @@ export async function resolveContests(args: {
             return row !== undefined && servesAsObservation(row);
         },
     );
-    let marked = new Set<string>();
-    if (candidates.length > 0) {
-        const deadline = args.deadline?.stage(2_000) ?? Deadline.start(2_000);
+    const marked = new Set<string>();
+    const deadline = args.deadline?.stage(2_000) ?? Deadline.start(2_000);
+    for (let from = 0; from < candidates.length; from += CHAIN_IDS) {
+        const asked = candidates.slice(from, from + CHAIN_IDS);
         const marks = await args.client.contestMarks({
-            objectIds: candidates,
+            objectIds: asked,
             ...(args.signal ? { signal: args.signal } : {}),
             deadlineMs: deadline.remainingMs(),
         });
@@ -402,8 +403,8 @@ export async function resolveContests(args: {
             !args.signal?.aborted &&
             !deadline.isExpired() &&
             args.client.connectionIdentity() === connection;
-        if (checked) marked = new Set(marks.marked);
-        for (const id of checked ? marks.unread : candidates) unreadIds.add(id);
+        for (const id of checked ? marks.marked : []) marked.add(id);
+        for (const id of checked ? marks.unread : asked) unreadIds.add(id);
     }
     let unresolved = false;
     for (const result of pending) {
@@ -585,8 +586,10 @@ function isSearchableMemoryRow(row: ReadRow, nowMs: number): boolean {
     return isMemoryDecisionRow(row) && !isExpiredAntiMemoryRow(row, nowMs);
 }
 
-/** The labeled rows a scan keeps, the most ids that one `kernel.chain` takes (host wire protocol, section 7.12). A search answers at most `MAX_SEARCH_RESULT_LIMIT` rows, which is fewer. */
-const MAX_LABELED_ROWS = 64;
+/** The most ids that one `kernel.chain` takes (host wire protocol, section 7.12). */
+const CHAIN_IDS = 64;
+/** The labeled rows a scan keeps: one call asks for the marks of them all. A search answers at most `MAX_SEARCH_RESULT_LIMIT` rows, which is fewer. */
+const MAX_LABELED_ROWS = CHAIN_IDS;
 
 /**
  * The rows a scan carries from page to page, in rank order: the best `MAX_LABELED_ROWS` labeled rows, the best
