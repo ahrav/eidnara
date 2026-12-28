@@ -2648,6 +2648,8 @@ describe("fold-authority parity fixture", () => {
             [longest, true],
             [longest.replace("/", " /\t"), true],
             [`${longest}m`, false],
+            // The file can be large, and the bound is asked of the name alone.
+            [`pro${" ".repeat(300_000)}vider/model`, false],
             ["provider/mo\u0007del", false],
         ] as const) {
             const loaded = loadDetailedWithTierFiles(
