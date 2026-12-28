@@ -141,6 +141,8 @@ export interface ReadArgs extends CallOptions {
     before?: ReadCursor;
     /** `false` leaves the returned rows' mutation tokens out of the token cache, for a read whose rows the caller ranks and mostly discards. */
     cacheTokens?: boolean;
+    /** Asks which memories the block of a new session has no room for. It goes with the first page of `explicit_search` at the tip. */
+    blockRoom?: boolean;
 }
 
 /** `ReadCursor` identifies a row's position in the daemon's serving order. */
@@ -595,6 +597,7 @@ export class KernelClient {
             surface: args.surface,
             as_of: asOf,
             gated: args.gated ?? false,
+            ...(args.blockRoom ? { block_room: true } : {}),
             ...(args.objectIds === undefined ? {} : { object_ids: [...args.objectIds] }),
             ...(args.before === undefined
                 ? {}

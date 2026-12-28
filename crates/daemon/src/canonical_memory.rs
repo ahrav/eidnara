@@ -939,6 +939,37 @@ pub(crate) fn delivered_rows(
         .collect())
 }
 
+/// The ids of the memories that the block of a new session of the project has no room for, in the order of the block, behind
+/// the snapshot that was read. The read is a pass's own, so the files that the block names take their share, for a session
+/// that has stated none of them: what a session states itself its block leaves out, and the block of the next one does not.
+/// `None` where the store gives no read, and where the caps of the read cut its memories short: nobody could tell then
+/// which of them the block was fitted for.
+pub(crate) fn without_room(
+    kernel: &KernelOpenCoordinator,
+    project: &ProjectBinding,
+    memory_budget_tokens: f64,
+    row_handle: RowHandle,
+) -> Option<(i64, Vec<String>)> {
+    const NO_SESSION: &str = "";
+    let read = read_at_tip(kernel, project, NO_SESSION, f64::MAX, true, row_handle);
+    let CanonicalMemoryRead::Available(whole) = read else {
+        return None;
+    };
+    if whole.lacks_memories {
+        return None;
+    }
+    let none = CanonicalMemorySnapshot::new(whole.known_as_of, false, Vec::new());
+    let block = whole.with_own(none, memory_budget_tokens);
+    let served: std::collections::HashSet<&str> = block.served_ids().into_iter().collect();
+    let left_out = whole.rows.iter().filter(|row| {
+        let is_memory = row.category != crate::memory_render::NAMED_FILES_SECTION;
+        is_memory && delivers_an_object(&row.category) && !served.contains(row.object_id.as_str())
+    });
+    // A page of the list holds no more rows.
+    let ids = left_out.map(|row| row.object_id.clone());
+    Some((whole.known_as_of, ids.take(MAX_READ_ROWS).collect()))
+}
+
 /// Every lasting row a new session of the project can receive, with no budget over them, each in the longest form that a
 /// block prints: a block that lists a file dates the user's statements and pays for the dates.
 pub(crate) fn lasting_rows(

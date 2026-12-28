@@ -135,6 +135,12 @@ export function beginsWithMemories(config: object | undefined): boolean {
     return memory?.auto_inject?.enabled !== false;
 }
 
+/** What the list says of a row's place. The daemon names those that are `withoutRoom`. */
+function placeOf(row: ReadRow, withoutRoom?: ReadonlySet<string>): string {
+    if (!entersBlock(row)) return "not in block";
+    return withoutRoom?.has(row.object.object_id) ? "no room in block" : "block";
+}
+
 /**
  * What a status counts of the `rows` of one read: those that the explicit search serves, how many of them are marked stale, and
  * how many of the rest cannot enter a block, which is each of them where no session begins with one. The room of a block can
@@ -191,9 +197,10 @@ function listedRow(
     result: KernelMemorySearchResult,
     isStale: boolean,
     keptForSearch: ReadonlySet<ReadRow>,
+    withoutRoom?: ReadonlySet<string>,
 ): string {
-    const outside = keptForSearch.has(row) ? `not in block (${KEPT_FOR_SEARCH})` : "not in block";
-    const state = [entersBlock(row) ? "block" : outside];
+    const place = placeOf(row, withoutRoom);
+    const state = [keptForSearch.has(row) ? `${place} (${KEPT_FOR_SEARCH})` : place];
     if (isStale) state.unshift("stale");
     else if (result.source !== "anti_memory") {
         if (result.work?.state === "live") state.push("open work");
@@ -369,6 +376,8 @@ export async function renderMemoryList(
         surface: "explicit_search",
         gated: false,
         cacheTokens: false,
+        // The daemon goes by the files as they are now, which can have changed since the plugin loaded them.
+        blockRoom: true,
         ...(input.signal ? { signal: input.signal } : {}),
     });
     if (input.signal?.aborted) return undefined;
@@ -421,8 +430,11 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
     }
     if (found.length === 0) return noMemoryText(input.projectRoot, request.words.join(" "));
 
-    // The daemon serves the newest row first, and both halves keep that order.
-    const ordered = [...found.filter(entersBlock), ...found.filter((row) => !entersBlock(row))];
+    // The daemon serves the newest row first, and each part keeps that order.
+    const withoutRoom = new Set(read.block_left_out);
+    const ordered = ["block", "no room in block", "not in block"].flatMap((place) =>
+        found.filter((row) => placeOf(row, withoutRoom) === place),
+    );
     const pages = Math.max(1, Math.ceil(ordered.length / MEMORY_LIST_PAGE_ROWS));
     const page = Math.min(Math.max(1, request.page), pages);
     const end = page * MEMORY_LIST_PAGE_ROWS;
@@ -440,30 +452,45 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
     const keptForSearch = keptForSearchByTool(client, shown, stale);
 
     const command = `/${MEMORY_MARK_COMMAND}`;
+    const isOff = input.autoInject === false && read.block_left_out === undefined;
     const memories = stored.length === 1 && !read.truncated ? "memory" : "memories";
-    const count = `${stored.length}${read.truncated ? "+" : ""} ${memories} of ${project}`;
+    const total = `${stored.length}${read.truncated ? "+" : ""}`;
+    const count = `${total} ${memories} of ${project}`;
     const older = read.truncated ? " Older ones were not read." : "";
+    const left = stored.filter((row) => placeOf(row, withoutRoom) === "no room in block").length;
+    const some = stored.length > 1 ? `${left} of the ${total}` : "It";
+    const room = left > 0 ? ` ${some} ${left === 1 ? "finds" : "find"} no room in the block.` : "";
     const paged = request.words.length === 0;
     const first =
         pages > 1
             ? ` The first ${MEMORY_LIST_PAGE_ROWS} are listed; add a word to narrow them.`
             : "";
     const place = paged
-        ? `${count}, page ${page} of ${pages}.${older}`
-        : `${found.length} of ${count} with "${words}".${first}${older}`;
+        ? `${count}, page ${page} of ${pages}.${room}${older}`
+        : `${found.length} of ${count} with "${words}".${first}${room}${older}`;
     const contested = results.some(
         (result) => result.source === "memory" && result.contestedBy?.excerpt !== undefined,
     );
     return [
         place,
         "",
-        ...listed.map(({ row, result, isStale }) => listedRow(row, result, isStale, keptForSearch)),
+        ...listed.map(({ row, result, isStale }) =>
+            listedRow(row, result, isStale, keptForSearch, withoutRoom),
+        ),
         "",
         ...ownProjectLines(client.projectRoot, blockMemoryCount(stored)),
         ...(paged && page < pages ? ["Next page:", `${command} ${LIST_WORD} ${page + 1}`] : []),
-        input.autoInject === false
+        isOff
             ? `"block": it can enter the block${BLOCK_OFF}`
             : '"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.',
+        ...(!isOff && !read.block_left_out && shown.some(entersBlock)
+            ? ["Whether each of these finds room in the block cannot be told now."]
+            : []),
+        ...(shown.some((row) => placeOf(row, withoutRoom) === "no room in block")
+            ? [
+                  '"no room in block": it can enter the block and finds no room there, so your next session here starts without it and the agent has to search for it. Open work has a quarter of the block at most. To make room, mark one stale that you no longer need, or set a larger memory.injection_budget_tokens in your own configuration file. To shorten a long rule, mark it stale first and then state it in fewer words: what memory still holds is not stored a second time.',
+              ]
+            : []),
         ...(stale?.size
             ? ['"stale": you marked it so. To have it back, state the rule again.']
             : []),

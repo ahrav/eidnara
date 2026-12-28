@@ -553,6 +553,49 @@ describe("renderMemoryList", () => {
         }
     });
 
+    test("says of a memory that finds no room in the block that the next session starts without it", async () => {
+        const { kernel, transport, capture, list } = harness();
+        capture(1, "User stated: Always run clippy.", false);
+        capture(2, "User stated: Name each new file by its team.", false);
+        capture(3, "User stated: Use tabs.", false);
+        capture(4, "User stated: Never edit an applied migration.", true);
+        kernel.blockLeftOut = [id(2)];
+        const page = await list();
+        expect(page).toStartWith(
+            "4 memories of /repo/project, page 1 of 2. 1 of the 4 finds no room in the block.\n",
+        );
+        expect(ids(page)).toEqual([id(3), id(1), id(2)]);
+        expect(page).toContain(`- ${id(1)}\n  block: `);
+        expect(page).toContain(`- ${id(2)}\n  no room in block: User stated: Name`);
+        expect(page).toContain(
+            '"no room in block": it can enter the block and finds no room there',
+        );
+        expect(page).toContain("set a larger memory.injection_budget_tokens");
+        // Words that find none of them keep the count, and explain nothing that is not shown.
+        const found = await list("list clippy");
+        expect(found).toStartWith(
+            '1 of 4 memories of /repo/project with "clippy". 1 of the 4 finds no room',
+        );
+        expect(found).not.toContain('"no room in block"');
+        // What memory still holds is not stored again, so the shorter form comes behind the mark.
+        expect(page).toContain("To shorten a long rule, mark it stale first and then state it");
+        // The switch that the plugin loaded can be an old one: a daemon that tells of the room has found it on.
+        expect(await list("", undefined, { autoInject: false })).toBe(page);
+        kernel.blockLeftOut = undefined;
+        const off = await list("", undefined, { autoInject: false });
+        const untold = await list();
+        for (const silent of [off, untold]) expect(silent).not.toContain("no room");
+        const cannotTell = "Whether each of these finds room in the block cannot be told now.";
+        expect([page, off, untold].map((text) => text.includes(cannotTell))).toEqual([
+            false,
+            false,
+            true,
+        ]);
+        const asked = transport.calls.map(({ body }) => (body as { block_room?: true }).block_room);
+        expect(asked).toStrictEqual([true, true, true, true, true]);
+        expect(ids(await list("list 2"))).toEqual([id(4)]);
+    });
+
     test("the_list_says_why_a_tool_written_row_is_not_in_the_block", async () => {
         const reason = " (written with the memory tool; a search finds it)";
         const legend =
@@ -666,6 +709,8 @@ describe("renderMemoryList", () => {
             '"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.';
         expect(page).toContain(on);
         expect(await h.list("", undefined, { autoInject: true })).toBe(page);
+        // So answers a daemon that finds it off as well.
+        h.kernel.blockLeftOut = undefined;
         const off = await h.list("", undefined, { autoInject: false });
         expect(off).toBe(
             page.replace(

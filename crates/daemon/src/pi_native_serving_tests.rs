@@ -1100,8 +1100,14 @@ struct NativeMemory {
 
 impl NativeMemory {
     async fn new(config: DaemonConfig) -> Self {
+        Self::loading(default_test_config(), config).await
+    }
+
+    /// With `loaded` in the configuration files, as the next session finds them, and `config` on the route of this one.
+    async fn loading(loaded: DaemonConfig, config: DaemonConfig) -> Self {
         let producer = Arc::new(ProducerState::default());
-        let (handler, store, dir, bound) = pi_handler(&producer, config).await;
+        let (handler, store, dir, project) = handler_with_store_and_kernel(producer, loaded).await;
+        let bound = bind_project(&handler, &project, 7, config);
         let kernel = handler.kernel.kernel_store().unwrap();
         Self {
             handler,
@@ -3148,5 +3154,61 @@ async fn the_reads_behind_a_look_for_own_statements_end_by_its_time() {
         let took = start.elapsed();
         assert!(took < std::time::Duration::from_secs(9), "{point} {took:?}");
         is_held.recv().unwrap()();
+    }
+}
+
+/// A session's own statement stands in no block of its own, and yet it is one of those that a new session's block has no
+/// room for: the user looks at the list in the session in which he stated it.
+#[tokio::test(flavor = "current_thread")]
+async fn an_own_statement_is_among_those_that_a_new_session_has_no_room_for() {
+    let s = OwnSession::new().await;
+    for turn in [1, 2] {
+        s.state(turn, OwnSession::said_in(turn));
+    }
+    let (kernel, project) = (&s.0.handler.kernel, &s.0.bound.kernel_project);
+    let left_out = |budget: f64| {
+        let handle = crate::memory_render::RowHandle::ObjectId;
+        let left_out = canonical_memory::without_room(kernel, project, budget, handle);
+        left_out.unwrap().1
+    };
+    assert_eq!(left_out(4_000.0), Vec::<String>::new());
+    assert_eq!(left_out(1.0), [2, 1].map(OwnSession::id));
+    // A request that has ended ends the read behind it.
+    let over = kernel::applicability::EvalBudget::unbounded();
+    over.cancel();
+    let handle = crate::memory_render::RowHandle::ObjectId;
+    let fit = || canonical_memory::without_room(kernel, project, 1.0, handle);
+    assert_eq!(kernel::reads_within(&over, fit), None);
+    assert!(fit().is_some());
+}
+
+/// What finds no room is told where the next session is given a block, and where all of its memories were read. Nobody is
+/// told of the room in a block that no session gets, and a read that was cut short judged some of the memories alone. The
+/// files say what the next session gets, and the route of the one that asks was opened with other words.
+#[tokio::test(flavor = "current_thread")]
+async fn the_room_of_a_block_is_told_where_there_is_one_and_all_of_it_was_read() {
+    for (memory_auto_inject, rows, told) in [
+        (true, 8, json!(["mem-b", "mem-a"])),
+        (false, 8, Value::Null),
+        (true, 1, Value::Null),
+    ] {
+        let loaded = DaemonConfig {
+            memory_auto_inject,
+            memory_budget_tokens: 1.0,
+            ..default_test_config()
+        };
+        let s = NativeMemory::loading(loaded, default_test_config()).await;
+        s.write("mem-a", "Use tabs.");
+        s.write("mem-b", "Run clippy.");
+        canonical_memory::cap_reads_for_test(&s.bound.kernel_project, (rows, 1 << 20));
+        let root = &s.bound.project_root;
+        let mut request = kernel_route_fixtures::read_request(root, "ses", "explicit_search", None);
+        request["block_room"] = json!(true);
+        let page = call_dispatch_request(&s.handler, request).await;
+        assert_eq!(page["state"]["kind"], "available", "{page}");
+        assert_eq!(
+            page["block_left_out"], told,
+            "{memory_auto_inject} {rows}: {page}"
+        );
     }
 }

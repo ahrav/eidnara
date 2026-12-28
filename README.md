@@ -58,9 +58,10 @@ sessions, and a long session keeps working inside its context window.
   green in charts", reaches the block of that project's sessions only. A standing rule stated with a time limit, such as
   "for this week, skip the slow e2e suite" or "until Friday, don't push to main", is kept with those words and no
   expiry, and it stays eligible for the block after the limit passes. `/eidnara-memory-mark list` in the harness shows
-  the memories stored for the project, a few a page: each one's object id, whether it can enter the block, and how its
-  text starts. A rule that a session review (the review of whole sessions) replaced, and that you did not mark stale,
-  is listed with the id of the memory that replaced it.
+  the memories stored for the project, a few a page: each one's object id, whether it can enter the block, whether it
+  finds no room there where that can be told, and how its text starts. A rule that a session review
+  (the review of whole sessions) replaced, and that you did not mark stale, is listed with the id of the memory that
+  replaced it.
   A page number or words to look for may follow `list`. Both cover one read of the newest rows, which the
   daemon bounds: the list says when older rows were not read, and no page and no word reaches those.
   One request of the list reaches past that read: the whole id of an earlier version of a memory shows its newest version. Rejected,
