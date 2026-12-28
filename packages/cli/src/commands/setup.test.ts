@@ -185,10 +185,14 @@ describe.if(process.platform !== "win32")("setup with a terminal and without one
         const acts =
             "Run it in a terminal. " +
             "To set the summarizer model without one, write history_summarizer.model into ";
-        // The stop reads no file, so this is a condition: it stands for the file that holds the switch and for no file.
+        // The stop reads no file, so what a file can hold against the model is said on conditions, also of no file.
         const unlessOff =
-            " Where history_summarizer.disable is true in that file, " +
-            "the summarizer stays off until you take that key out or set it to false.";
+            " Where history_summarizer.module_model names a model there, that one goes ahead, with its own fallbacks: " +
+            "take it out. " +
+            "Where history_summarizer.disable is true in that file, no summarizer model in it is used " +
+            "until you take that key out or set it to false. " +
+            "With memory capture on, messages that waited for a model can go to it as well. " +
+            "Restart OpenCode or Pi after the change.";
         // OpenCode reads the file too, whatever harness the run is for, so the message says what OpenCode needs.
         const forOpenCode =
             " OpenCode reads the same Eidnara config, and where its own compaction is on, " +
