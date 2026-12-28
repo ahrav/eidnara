@@ -576,7 +576,7 @@ operations against the same tip with no intervening commit, each
 Every request, so `always`.
 Fault/timing angle: a commit landing between preview and commit changes
 the prior; an earlier operation in the same preview changing an approval
-chain is refused as malformed (`commit.rs:1604-1610`).
+chain is refused as malformed (`commit.rs:1605-1611`).
 Required faults and enabling state: subjects in each disposition; a
 preview with a recorded identity (replays, judges nothing).
 Confidence: high - [evidence](evidence/disposition-preview-writes-nothing-and-reports-the-commit-verdict.md).
@@ -624,15 +624,16 @@ Exception: where the commit under the key wrote a decision whose text was erased
 since, an equal `request_digest` is refused as `operation_key_reused` too, by a
 commit and by a preview, so no answer confirms a guess of the erased text
 (`crates/daemon/tests/workspace_lifecycle/route.rs#a_write_sent_again_behind_its_erase_answers_one_word_whatever_it_holds`).
-The key of the erase itself, and of a commit of dispositions alone, replays.
+The key of the erase itself, of a retirement and of a commit of dispositions
+alone replays. Where the store cannot tell, the answer is its failure.
 Check: `always` - per identity `k`: `COUNT(commit_log WHERE producer,
 operation_key = k) <= 1`; a second request with equal digest returns
 `receipt.replayed == true`, `receipt.commit_seq` equal to the first, and
 `dispositions` byte-equal to the first (`stored_receipt`,
 `crates/kernel/src/envelope.rs#stored_receipt`; `crates/daemon/src/kernel_routes/commit.rs#commit_response`); a request with a
 different digest returns `invalid/operation_key_reused`
-(`commit.rs:1412`), and so does any request under the key of an erased
-write. Every request, so `always`.
+(`commit.rs:1412`), and so does a request that reaches the lookup under the
+key of an erased write. Every request, so `always`.
 Fault/timing angle: a lost response (`outcome_unknown`) followed by the
 client's single reissue under the same identity
 (`client.ts:330-331`, `:505`); a replay whose original `result` predates the
@@ -644,7 +645,11 @@ Confidence: high - [evidence](evidence/disposition-envelope-identity-replays-wit
 Existing check: `kernel_routes.rs:5032`
 (`disposition_operations_share_the_envelope_replay_and_token_rules`),
 `kernel_routes.rs:939`, `:6139`, `memory-mark-command.test.ts:918`,
-`:929`, `:340`. Status unaudited.
+`:929`, `:340`. Status unaudited. The exception:
+`crates/daemon/tests/workspace_lifecycle/route.rs#a_write_sent_again_behind_its_erase_answers_one_word_whatever_it_holds`,
+`crates/daemon/tests/workspace_lifecycle/route.rs#a_write_sent_again_answers_no_receipt_where_the_erase_cannot_be_read`,
+`crates/daemon/tests/workspace_lifecycle/route.rs#the_key_of_each_revision_is_marked`; the erase's own
+key: `crates/daemon/tests/workspace_lifecycle/route.rs#a_repeated_erase_and_a_repeated_write_take_effect_once`.
 Impact: a second write under one identity would double-record a dispute
 and break the one-row-per-report assumption P3's join by `commit_seq`
 relies on.
@@ -924,7 +929,7 @@ intent `I` on binding `B`: the `commit_log` row at `c` has `actor =
 redact(I.actor)`, `cause = redact(I.cause)`, `producer = I.producer`
 whatever `B.harness` is; the dispute reason's `reporter_taint` is a
 function of `(source_kind, asserted_taint_class)` alone
-(`commit.rs:1529-1543`); the request's `session_id` equals the channel's
+(`commit.rs:1530-1544`); the request's `session_id` equals the channel's
 bound session or the request is refused `session_mismatch` before parsing
 (`crates/daemon/src/lib.rs#management_binding`). Holds on
 every request, so `always`.
@@ -937,7 +942,7 @@ Confidence: high - [evidence](evidence/commit-actor-cause-and-source-kind-are-ca
 Read `IntentRequest::into_intent` (`crates/daemon/src/kernel_routes/project.rs#into_intent`),
 `kernel_route_scope` (`crates/daemon/src/kernel_routes/mod.rs#kernel_route_scope`), the envelope keys stripped before
 body parsing (`ENVELOPE_KEYS`, `mod.rs:487`), and every use of the bound
-scope in `handle_kernel_commit` (`crates/daemon/src/kernel_routes/commit.rs#handle_kernel_commit`, `commit.rs:1548`, `:1567-1571`, `:1574`).
+scope in `handle_kernel_commit` (`crates/daemon/src/kernel_routes/commit.rs#handle_kernel_commit`, `commit.rs:1549`, `:1568-1572`, `:1575`).
 Existing check: `kernel_routes.rs:5782` for `actor` and `cause` stored as
 sent on a `test` binding. Status unaudited.
 Impact: a model-driven client can file a dispute with `actor:
