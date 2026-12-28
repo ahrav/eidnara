@@ -3864,13 +3864,14 @@ every other id. So a fact that an earlier build stored with a longer
 `source_id` takes no successor of its own, though it can fold into a live
 fact of its lineage when the request's `source_id` is within the bound, and
 none folds into a fact stored with a longer `object_id`; retiring either
-stays open. A
+stays open, but for what a route that names a principal is refused (above). A
 `supersede_decision` that the Kernel answers from no receipt, and whose
 domain and project scope the route accepts as for any `source_id`, reaches
 these checks in this order. A replaced fact that is missing or stands in
 another project answers `invalid:not_found`, as on any `source_id`. After the
-check of the replaced fact's user authority, a replaced fact on a reserved
-`source_id`, and a request that names one for its successor, answer
+check of the replaced fact's user authority and, on a route that names a
+principal, of whether the fact stands under the project alone (above), a
+replaced fact on a reserved `source_id`, and a request that names one for its successor, answer
 `invalid:admission_policy`. Then the fact to fold into is looked up: one that
 stands in another project answers `invalid:not_found`, live or retired, and a
 live one of the bound project on a reserved `source_id` answers
@@ -3879,7 +3880,8 @@ live one of the bound project on a reserved `source_id` answers
 `provider_egress`, and size the route accepts as for any `source_id`, and
 whose `source_id` is one, answers `invalid:invalid_input`, ahead of the check
 of its operation key. The MemoryReviewer forms no proposal that targets a
-fact on one. Retiring a fact and recording a disposition on it stay open.
+fact on one. Retiring a fact and recording a disposition on it stay open, but
+for what a route that names a principal is refused (above).
 
 The task reads each result ahead of the capture publication gate and judges it
 under the gate, which it takes by polling: it reads the Kernel's log for the
@@ -4231,7 +4233,7 @@ answers `available` with `retracted` for each candidate, its `known_as_of` and
 `invalid` with `admission_policy` once the `project_root` has passed, ahead of
 the body, and keep nothing.
 
-A repeated `kernel.commit` is answered from its receipt only on a route of the same project that names the same principal as the route it was applied on, or none if that route named none. The `spec` of an `insert_decision` or a `supersede_decision` of `kernel.commit` may carry the optional boolean `principal_only`; absent, it is `false`. `true` makes the new row a record that the daemon keeps for the route's principal alone (Section 7.2), and on a route that names no principal the operation answers `invalid` with `invalid_input` and the commit writes nothing. `false` makes it a record of the project, which is served whatever principal a route of the project names, or none, also where the route that writes it names one. A successor carries the value that its predecessor was written with, also where it folds into a live fact, and that live fact was written with the same value; any other value of either answers `invalid` with `invalid_input`, and the commit writes nothing.
+A repeated `kernel.commit` is answered from its receipt only on a route of the same project that names the same principal as the route it was applied on, or none if that route named none. The `spec` of an `insert_decision` or a `supersede_decision` of `kernel.commit` may carry the optional boolean `principal_only`; absent, it is `false`. `true` makes the new row a record that the daemon keeps for the route's principal alone (Section 7.2), and on a route that names no principal the operation answers `invalid` with `invalid_input` and the commit writes nothing. `false` makes it a record of the project, which is served whatever principal a route of the project names, or none, also where the route that writes it names one. A successor carries the value that its predecessor was written with, also where it folds into a live fact, and that live fact was written with the same value; any other value of either answers `invalid` with `invalid_input`, unless a check that comes first refuses the commit with another answer, as the admission policy does for the decision that it replaces, and the commit writes nothing.
 
 An available Kernel answers `chains`, one entry for each position of `ids` in
 request order, so a repeated id is answered at each of its positions. For the
