@@ -1,9 +1,10 @@
 import { realpathSync } from "node:fs";
 import { resolve } from "node:path";
 import { isCompactionEnabled } from "../config/agent-disable";
-import { compactionOffText } from "../config/fold-authority";
+import { type ConfigAdmission, compactionOffText } from "../config/fold-authority";
 import type { EidnaraConfig } from "../config/schema/eidnara";
 import {
+    readGitEntry,
     resolveProjectIdentity,
     resolveProjectRootDirectory,
 } from "../features/context/project-identity";
@@ -57,7 +58,6 @@ import {
 import { unconfirmedDaemonOf } from "../shared/host-lifecycle/unconfirmed-daemon";
 import {
     disabled,
-    isServedMemoryDecisionRow,
     type KernelMemorySnapshot,
     readSearchMemorySnapshot,
     stateKey,
@@ -69,7 +69,8 @@ import {
     memoryExtractionNotice,
     memoryStatusText,
 } from "../shared/memory-capture";
-import { memoryRoots, shownRootEnd } from "../shared/memory-project";
+import { beginsWithMemories, blockMemoryCount, countMemories } from "../shared/memory-list";
+import { memoryRoots, shownRootEnd, youngCheckoutNotice } from "../shared/memory-project";
 import type { EidnaraRpcServer } from "../shared/rpc-server";
 import type { SidebarSnapshot, StatusDetail } from "../shared/rpc-types";
 import { awsCredentialsHealth, formatAwsCredentialsHealth } from "../shared/source-health";
@@ -526,11 +527,8 @@ export function buildSidebarSnapshot(
                 : 0;
         const summarizing = summarizerRunning(moduleStatus);
 
-        // Expired anti-memories stay out of the count, matching the surface filter list and search apply.
-        const memoryNowMs = Date.now();
-        const memoryCount = memory
-            ? memory.rows.filter((row) => isServedMemoryDecisionRow(row, memoryNowMs)).length
-            : 0;
+        const begins = beginsWithMemories(config);
+        const memoryCounts = countMemories(memory?.rows ?? [], Date.now(), begins);
         const memoryTruncated = memory?.truncated === true;
         const memoryState = memory ? stateKey(memory.state) : null;
 
@@ -636,7 +634,7 @@ export function buildSidebarSnapshot(
                 : { fold_authority: ownership.foldAuthority }),
             systemPromptTokens: calibrated.systemTokens,
             history_segmentCount,
-            memoryCount,
+            ...memoryCounts,
             ...(memoryTruncated ? { memoryTruncated } : {}),
             memoryState,
             ...(memory && memory.state.kind !== "disabled"
@@ -759,6 +757,14 @@ export function buildStatusDetail(
     }
     const searchAdmission = formatSearchAdmission(moduleStatus?.search_admission);
     if (searchAdmission !== null) detail.searchAdmission = searchAdmission;
+    // The notice points at the list, which goes by the session's directory. With two roots the rows read are of the other one,
+    // and where OpenCode has not named the directory the root of the list is not known.
+    const oneRoot = memory?.blockRootUnknown || base.blockRoot ? undefined : memory?.projectRoot;
+    const blockMemories = blockMemoryCount(memory?.rows ?? []);
+    if (oneRoot !== undefined && blockMemories > 0) {
+        const createdAtMs = readGitEntry(oneRoot)?.createdAtMs;
+        detail.checkoutNotice = youngCheckoutNotice(createdAtMs, Date.now(), blockMemories);
+    }
 
     try {
         if (activeModel && liveSessionState) {
@@ -864,6 +870,8 @@ export function registerRpcHandlers(
     args: {
         directory: string;
         config: EidnaraConfig;
+        /** The loader's word on the files that `config` came from. */
+        admission: ConfigAdmission;
         client: PluginContext["client"] | null;
         liveSessionState: LiveSessionState;
         rustModeModuleClient?: RustModeModuleClient;
@@ -912,7 +920,7 @@ export function registerRpcHandlers(
     const own: SessionOwner = {
         liveSessionState,
         config: rawConfig,
-        memoryNotice: memoryExtractionNotice(config),
+        memoryNotice: memoryExtractionNotice(config, args.admission),
         offersCapture: memoryAutoCaptureEnabled(config) && !projectConfigDisabled(),
         ownership: {
             enabled: isCompactionEnabled(config),

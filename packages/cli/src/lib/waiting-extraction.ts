@@ -1,23 +1,105 @@
 import type { ConfigAdmission, EidnaraPluginConfig } from "@eidnara/opencode/config";
-import { emptyChainCause, SUMMARIZER_DISABLED } from "@eidnara/opencode/config/fold-authority";
+import {
+    emptyChainCause,
+    normalizeSummarizerChain,
+    SUMMARIZER_DISABLED,
+} from "@eidnara/opencode/config/fold-authority";
+import { daemonJobs } from "@eidnara/opencode/shared/credential-notice";
+import {
+    modelRefLookupOrder,
+    piModelRefToCanonical,
+} from "@eidnara/opencode/shared/harness-provider-map";
+import {
+    MODEL_EXECUTION_PROVIDERS,
+    providerRowEntries,
+} from "@eidnara/opencode/shared/host-client/credential-fingerprint";
 import {
     isSummarizerTurnedOff,
+    memoryAutoCaptureEnabled,
     memoryExtractionNotice,
     WAITING_MESSAGES_EXPIRE,
 } from "@eidnara/opencode/shared/memory-capture";
+import { credentialName } from "@eidnara/opencode/shared/moved-address";
 import { CHOOSE_MODEL_ANSWER } from "@eidnara/opencode/shared/setup-answers";
 import type { PromptIO } from "./prompts";
 
 type Settings = Pick<EidnaraPluginConfig, "enabled" | "memory" | "history_summarizer" | "host">;
 
 /**
- * Ends setup with `line`. Where `document`, the user's file as setup leaves it, has no model that Eidnara asks, that is
- * what is still missing, and it is the last line.
+ * What setup and doctor say where this shell has no credential for the first summarizer model of `document`, the user's
+ * file. A user who signed in inside the harness has chosen that model from the harness's own list, and that sign-in is
+ * nothing to the daemon. The daemon asks no second model where the first has no key, and none at all where the file
+ * leaves it nothing to do. A daemon that the file names was started elsewhere, and nobody here knows with what.
  */
-export function endSetup(prompts: PromptIO, document: Record<string, unknown>, line: string): void {
+export function keylessModelNotice(
+    document: Partial<Settings> & Parameters<typeof daemonJobs>[0],
+    env: Readonly<Record<string, string | undefined>> = process.env,
+): string | undefined {
+    if (document.enabled === false) return undefined;
+    if (document.host?.connection_file !== undefined) return undefined;
+    const model = normalizeSummarizerChain(document.history_summarizer)[0];
+    if (model === undefined) return undefined;
+    const jobs = daemonJobs(document);
+    if (jobs.length === 0) return undefined;
+    const canonical = piModelRefToCanonical(model);
+    const named = canonical.split("/", 1)[0];
+    const provider = MODEL_EXECUTION_PROVIDERS.find((known) => known === named);
+    if (provider === undefined || providerRowEntries(provider, env) !== undefined) return undefined;
+    if (provider === "amazon-bedrock" && env.AWS_PROFILE) return undefined;
+    const spelling = canonical === model ? "" : ` With that key the model is written ${canonical}.`;
+    return (
+        `This shell has no ${credentialName(provider)}. The daemon asks ${model} to ${jobs.join(" and ")}, with the one ` +
+        "from the environment that OpenCode or Pi starts in, and a sign-in inside OpenCode or Pi does not serve for that. " +
+        `Set it there before you start, or name a model first whose key you have.${spelling}`
+    );
+}
+
+/** The models that a harness lists, as it answered setup. */
+export interface ListedModels {
+    readonly harness: "OpenCode" | "Pi";
+    readonly models: readonly string[];
+}
+
+/**
+ * What setup says where the harness lists no model of the summarizer chain, as when the other harness was set up with it
+ * first. The harness reads the user's messages for memory by its own call of that model, and the daemon folds by its own.
+ * A Bedrock id can be written shorter than it is listed. A harness that gave no list says nothing.
+ */
+export function unlistedModelNotice(
+    document: Partial<Settings>,
+    { harness, models }: ListedModels,
+): string | undefined {
+    if (document.enabled === false || !memoryAutoCaptureEnabled(document)) return undefined;
+    const chain = normalizeSummarizerChain(document.history_summarizer);
+    const spellings = chain.flatMap(modelRefLookupOrder);
+    if (chain.length === 0 || models.length === 0) return undefined;
+    if (spellings.some((ref) => ref.startsWith("amazon-bedrock/") || models.includes(ref)))
+        return undefined;
+    return (
+        `${harness} lists no model ${chain.join(" or ")}. What you type in ${harness} is read for memory by ${harness}'s own ` +
+        `call of that model, so it becomes no memory until you connect its provider in ${harness}, or name a model here that ` +
+        `${harness} lists. Summaries are the daemon's and go by its own key.`
+    );
+}
+
+/**
+ * Ends setup with `line`, behind what {@link keylessModelNotice} and {@link unlistedModelNotice} say. Where `document`, the user's file as setup leaves
+ * it, has no model that Eidnara asks, that is what is still missing, and it is the last line.
+ */
+export function endSetup(
+    prompts: PromptIO,
+    document: Record<string, unknown>,
+    line: string,
+    listed: ListedModels,
+): void {
     const cause =
         document.enabled === false ? undefined : emptyChainCause(document.history_summarizer);
     if (cause === undefined) {
+        // The text as it stands: each switch counts as off for `false` alone, whatever else is written there.
+        const keyless = keylessModelNotice(document as Parameters<typeof keylessModelNotice>[0]);
+        if (keyless !== undefined) prompts.log.warn(keyless);
+        const unlisted = unlistedModelNotice(document as Partial<Settings>, listed);
+        if (unlisted !== undefined) prompts.log.warn(unlisted);
         prompts.outro(line);
         return;
     }
@@ -40,7 +122,7 @@ export function proposedWithoutModelWarning({
 }): string | undefined {
     // The loader gives no chain for a file that is refused, also where it names one.
     if (admission.status === "unresolved" || proposed.enabled === false) return undefined;
-    if (memoryExtractionNotice(proposed) === undefined) return undefined;
+    if (memoryExtractionNotice(proposed, admission) === undefined) return undefined;
     const why = isSummarizerTurnedOff(proposed)
         ? "The proposed user configuration turns the summarizer off (history_summarizer.disable). Until it is on again, memory extraction waits."
         : "The proposed user configuration names no summarizer model. Until it names one, memory extraction waits.";
@@ -61,7 +143,7 @@ export function waitingExtractionWarning(
     if (loaded === undefined || loaded.admission.status === "unresolved") return undefined;
     if (inHarness !== undefined || loaded.config.enabled === false) return undefined;
     if (isSummarizerTurnedOff(loaded.config)) return undefined;
-    const notice = memoryExtractionNotice(loaded.config);
+    const notice = memoryExtractionNotice(loaded.config, loaded.admission);
     if (notice === undefined) return undefined;
     const elsewhere =
         loaded.config.host?.connection_file === undefined

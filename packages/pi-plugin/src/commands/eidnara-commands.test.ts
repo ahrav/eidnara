@@ -131,7 +131,7 @@ describe("Pi /eidnara-status", () => {
         moduleClient,
         compactionOff,
         kernelClient: fakeKernelResolver().kernelClient,
-        resolveProjectSettings: () => ({ projectIdentity: "proj" }),
+        resolveProjectSettings: () => ({ projectIdentity: "proj", beginsWithMemories: true }),
     });
     const DAEMON_STATUS = {
         usage: { current_total_input_tokens: 42_000, context_limit_tokens: 100_000 },
@@ -215,7 +215,11 @@ describe("Pi /eidnara-status", () => {
         const module = fakeModuleClient(() => ({ result: DAEMON_STATUS }));
         const textAt = async (cwd: string, projectIdentity = "proj", more = {}) => {
             const { pi, run } = harness();
-            const resolveProjectSettings = () => ({ projectIdentity, ...more });
+            const resolveProjectSettings = () => ({
+                projectIdentity,
+                beginsWithMemories: true,
+                ...more,
+            });
             registerCtxStatusCommand(pi, { ...statusDeps(module.client), resolveProjectSettings });
             const [entry] = await run("eidnara-status", "", { cwd });
             return entry?.text ?? "";
@@ -272,12 +276,39 @@ describe("Pi /eidnara-status", () => {
         }));
         registerCtxStatusCommand(pi, {
             ...statusDeps(module.client),
-            resolveProjectSettings: () => ({ projectIdentity: "proj", offersCapture: true }),
+            resolveProjectSettings: () => ({
+                projectIdentity: "proj",
+                beginsWithMemories: true,
+                offersCapture: true,
+            }),
         });
         const [entry] = await run("eidnara-status");
         expect(entry?.text).toContain(
             "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 2 messages wait",
         );
+    });
+
+    it("asks for the project's settings again at each refresh of the dialog", async () => {
+        const off = "Memory is off, by a file.";
+        let memoryOff: string | undefined = off;
+        const { pi, run } = harness();
+        registerCtxStatusCommand(pi, {
+            ...statusDeps(fakeModuleClient(() => ({ result: DAEMON_STATUS })).client),
+            resolveProjectSettings: () => ({
+                projectIdentity: "proj",
+                beginsWithMemories: true,
+                memoryOff,
+            }),
+        });
+        const said: boolean[] = [];
+        const { ui } = dialogUi(async (dialog) => {
+            said.push(dialog.render(100).join("\n").includes(off));
+            memoryOff = undefined;
+            await dialog.refresh();
+            said.push(dialog.render(100).join("\n").includes(off));
+        });
+        await run("eidnara-status", "", { hasUI: true, ui });
+        expect(said).toEqual([true, false]);
     });
 
     it("has the daemon look at the user's file as the dialog opens, and at no refresh of it", async () => {
@@ -303,7 +334,11 @@ describe("Pi /eidnara-status", () => {
             });
             registerCtxStatusCommand(pi, {
                 ...statusDeps({ ...module.client, generation: () => generation }),
-                resolveProjectSettings: () => ({ projectIdentity: "proj", offersCapture: true }),
+                resolveProjectSettings: () => ({
+                    projectIdentity: "proj",
+                    beginsWithMemories: true,
+                    offersCapture: true,
+                }),
             });
             const said: string[][] = [];
             const { ui } = dialogUi(async (dialog) => {
@@ -432,7 +467,7 @@ describe("Pi /eidnara-status", () => {
             ...statusDeps(module.client),
             resolveProjectSettings: ({ cwd }) => {
                 resolvedFor.push(cwd);
-                return { projectIdentity: `proj:${cwd}` };
+                return { projectIdentity: `proj:${cwd}`, beginsWithMemories: true };
             },
         });
         await run("eidnara-status", "", { cwd: "/tmp/project-a" });
@@ -535,11 +570,23 @@ describe("Pi /eidnara-status", () => {
         const module = fakeModuleClient(() => {
             throw new Error("socket closed");
         });
-        registerCtxStatusCommand(pi, statusDeps(module.client));
+        // The plugin knows from its own load that memory is off, so the text says it with no word of the daemon.
+        const storedMemoryOff = "Memory is off, by a file.";
+        const memoryOff = "Memory is off, by /home/u/a-file.";
+        registerCtxStatusCommand(pi, {
+            ...statusDeps(module.client),
+            resolveProjectSettings: () => ({
+                projectIdentity: "proj",
+                beginsWithMemories: true,
+                memoryOff,
+                storedMemoryOff,
+            }),
+        });
         const { ui, opened } = dialogUi();
         const [entry] = await run("eidnara-status", "", { hasUI: true, ui });
         expect(opened()).toBe(0);
         expect(entry?.text).toContain("Session status is unavailable: socket closed");
+        expect(entry?.text).toEndWith(`\n\n**Memory:** ${storedMemoryOff}`);
     });
 
     it("reports compaction-off as text instead of a dialog that cannot show the mode", async () => {

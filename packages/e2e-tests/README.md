@@ -65,6 +65,10 @@ a runner of its own.
 `rust-stale-preference` runs only
 under `EIDNARA_EVAL_S0_BUDGET_MS`, like the S0 campaign.
 
+### Standalone release checks
+
+Run the four [release checks](release-checks/README.md) separately with the exact release artifacts. They are outside the mode manifest and are not part of `test:rust`.
+
 ### The walks of `whole-history`
 
 Each walk is one conversation with a real daemon. Behind each request it asks whether

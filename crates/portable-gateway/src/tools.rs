@@ -389,7 +389,8 @@ fn result(answered: &Answered) -> io::Result<Value> {
 
 /// What the caller does at an answer word: the word's row of "The caller's action for each word" in
 /// `docs/portable-contract.md` as one sentence, for `denied` and `unavailable` less the acts of a host, and for
-/// `malformed_request` less what it says of a `reach`. A word without a row reads as `unavailable`, as the table has it.
+/// `malformed_request` less what it says of a `reach` and of an `end`. A word without a row reads as `unavailable`, as the
+/// table has it.
 fn next_step(word: &str) -> &'static str {
     match word {
         "complete" => {

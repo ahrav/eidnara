@@ -1,4 +1,5 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, mock, test } from "bun:test";
+import * as fs from "node:fs";
 import {
     chmodSync,
     lstatSync,
@@ -12,6 +13,9 @@ import {
 import * as os from "node:os";
 import * as path from "node:path";
 import { writeFileAtomicSync } from "./atomic-file";
+
+/** The named exports as they are, since a mock of the module replaces what `fs` gives. */
+const realFs = { ...fs };
 
 function withTempDir(run: (dir: string) => void): void {
     const dir = mkdtempSync(path.join(os.tmpdir(), "eidnara-atomic-file-"));
@@ -47,6 +51,31 @@ describe("writeFileAtomicSync", () => {
                 }
                 expect(lstatSync(target).mode & 0o777).toBe(0o644);
                 expect(readFileSync(target, "utf8")).toBe("new\n");
+            });
+        },
+    );
+
+    // Rejects a staging file that is open to others until `fchmod`: who opens it then can read the text written later.
+    test.skipIf(process.platform === "win32")(
+        "makes the staging file of a private file private from the start",
+        () => {
+            withTempDir((dir) => {
+                const target = path.join(dir, "config.jsonc");
+                const modes: unknown[] = [];
+                const openSync = (...args: Parameters<typeof fs.openSync>) => {
+                    modes.push(args[2]);
+                    return realFs.openSync(...args);
+                };
+                mock.module("node:fs", () => ({ ...realFs, openSync }));
+                try {
+                    writeFileAtomicSync(target, "new\n");
+                    chmodSync(target, 0o600);
+                    writeFileAtomicSync(target, "newer\n");
+                } finally {
+                    mock.module("node:fs", () => realFs);
+                }
+                expect(modes).toEqual([0o666, 0o600]);
+                expect(readFileSync(target, "utf8")).toBe("newer\n");
             });
         },
     );

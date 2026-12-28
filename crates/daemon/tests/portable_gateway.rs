@@ -22,6 +22,8 @@ mod conformance;
 mod dependency;
 #[path = "portable_gateway/draws.rs"]
 mod draws;
+#[path = "portable_gateway/end.rs"]
+mod end;
 #[path = "portable_gateway/find.rs"]
 mod find;
 #[path = "portable_gateway/held.rs"]

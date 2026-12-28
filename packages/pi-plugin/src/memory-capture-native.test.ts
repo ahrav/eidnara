@@ -263,6 +263,7 @@ it("resolves a google-antigravity lease in a registry that holds google-antigrav
     });
     await expect(capture("google/gemini-2.5-flash")).rejects.toMatchObject({
         code: "provider_unavailable",
+        obstacle: "Pi has no model google/gemini-2.5-flash",
     });
     expect(looked).toEqual(["google-antigravity/gemini-2.5-flash", "google/gemini-2.5-flash"]);
     expect(streamed).toEqual(["google-antigravity/gemini-2.5-flash"]);
@@ -1112,8 +1113,55 @@ it("reports a provider with no credential as provider_unavailable and sends noth
         { ...CAPTURE_WORK, model: "no-credential/m" },
         new AbortController().signal,
     );
-    await expect(call).rejects.toMatchObject({ code: "provider_unavailable" });
+    await expect(call).rejects.toMatchObject({
+        code: "provider_unavailable",
+        obstacle: "Pi reports no credential for no-credential/m",
+    });
     expect(streams).toBe(0);
+});
+
+it("names a missing credential by Pi's own words for it alone, under the name that the user wrote", async () => {
+    const model: Model<Api> = { ...captureModel, provider: "openai-codex" };
+    let auth: unknown;
+    let errorMessage = "";
+    const streamSimple = () => {
+        const events = createAssistantMessageEventStream();
+        const error = { ...captureResult(""), stopReason: "error" as const, errorMessage };
+        events.push({ type: "error", reason: "error", error });
+        return events;
+    };
+    const executor = piMemoryCaptureExecutor({
+        modelRegistry: {
+            find: (provider: string) => (provider === "openai-codex" ? model : undefined),
+            getApiKeyAndHeaders: async () => auth,
+            streamSimple,
+        },
+    } as never);
+    const obstacleFor = async (): Promise<string | undefined> => {
+        try {
+            await executor({ ...CAPTURE_WORK, model: "openai/m" }, new AbortController().signal);
+        } catch (error) {
+            return (error as { obstacle?: string }).obstacle;
+        }
+        return "resolved";
+    };
+    const key = "key";
+    auth = { ok: true, apiKey: key, headers: {} };
+    for (const [words, obstacle] of [
+        ["Provider is not configured: openai-codex", "Pi reports no credential for openai/m"],
+        ["No API key for provider: openai-codex", "Pi reports no credential for openai/m"],
+        ["Provider is not configured: openai", undefined],
+        ["Unknown provider: openai-codex", undefined],
+        ["OAuth refresh failed for openai-codex: invalid_grant", undefined],
+        ["401 Unauthorized: invalid API key", undefined],
+    ] as const) {
+        errorMessage = words;
+        expect(await obstacleFor(), words).toBe(obstacle);
+    }
+    auth = { ok: false, error: 'No API key found for "openai-codex"' };
+    expect(await obstacleFor()).toBe("Pi reports no credential for openai/m");
+    auth = { ok: false, error: "vault locked" };
+    expect(await obstacleFor()).toBeUndefined();
 });
 
 it("refuses a virtual model before its router or the physical provider runs", async () => {

@@ -2,7 +2,7 @@
 
 ## Discovery trigger
 
-`HOST_LAUNCH_IDENTITY_VARS` at `subprocess.rs:29-34` carries the reason for
+`HOST_LAUNCH_IDENTITY_VARS` at `subprocess.rs:32-37` carries the reason for
 this record: a harness child that inherited `EIDNARA_MODULE_ID` and
 `EIDNARA_LAUNCH_NONCE` "could reconnect to the daemon as the supervised
 module". The second half of the guarantee is about ambient credentials: an
@@ -14,22 +14,22 @@ receives from snapshot capture through `env_clear` at spawn.
 
 All references are at the tree this record was last revised with.
 
-Capture. `EnvSnapshot::from_vars` at `subprocess.rs:183-194` filters the
+Capture. `EnvSnapshot::from_vars` at `subprocess.rs:189-203` filters the
 launch-identity names out of every snapshot regardless of construction path.
-`capture_from` at `:158-179` wraps it and charges each entry its string bytes
+`capture_from` at `:164-185` wraps it and charges each entry its string bytes
 plus two plus `ENV_ENTRY_OVERHEAD_BYTES` (128, `config.rs:120`), rejecting the
 snapshot when the sum exceeds `MAX_ENV_SNAPSHOT_BYTES` (1536 KiB,
 `config.rs:116`).
 
-Selection. `provider_row` at `subprocess.rs:201-233` maps the canonical
-provider to a row specification (`provider_row_spec`, `:118-149`): one
+Selection. `provider_row` at `subprocess.rs:222-254` maps the canonical
+provider to a row specification (`provider_row_spec`, `:124-155`): one
 variable for `anthropic`, `google`, and `openai`, and for `amazon-bedrock` the
 access key, the secret key, the region, and an optional session token. It
-looks up each named variable (`:208-223`), treats an empty value as absent
-(`:216-218`), rejects a value over `CREDENTIAL_VALUE_CAP_BYTES` (16 KiB,
-`:47`, check at `:219-221`), fails with `CredentialMissing` when a required
-variable is absent (`:229`), and returns the row in specification order
-(`:224-232`). Nothing else from the snapshot is returned. The doc at `:200`
+looks up each named variable (`:229-244`), treats an empty value as absent
+(`:237-239`), rejects a value over `CREDENTIAL_VALUE_CAP_BYTES` (16 KiB,
+`:53`, check at `:240-242`), fails with `CredentialMissing` when a required
+variable is absent (`:250`), and returns the row in specification order
+(`:245-253`). Nothing else from the snapshot is returned. The doc at `:221`
 states the intended effect: no loader, proxy, cloud-chain, `PATH`, `HOME`, or
 unrelated provider variable survives.
 
@@ -38,7 +38,7 @@ Composition. Both adapters start `child_env` from the row
 `provider_row`'s row, or, for `amazon-bedrock` under an AWS profile source, the
 leased access key, secret key, session token, and region. They append
 only adapter-owned variables. OpenCode
-(`crates/host-runtime/src/model_execution/opencode.rs:252-263`, `:309-348`)
+(`crates/host-runtime/src/model_execution/opencode.rs:257-268`, `:314-353`)
 adds `OPENCODE_DB`, `OPENCODE_CONFIG_CONTENT`,
 `OPENCODE_DISABLE_PROJECT_CONFIG`, `OPENCODE_DISABLE_SHARE`,
 `OPENCODE_DISABLE_MODELS_FETCH`, `npm_config_offline`,
@@ -46,14 +46,14 @@ adds `OPENCODE_DB`, `OPENCODE_CONFIG_CONTENT`,
 `GOOGLE_GENERATIVE_AI_API_KEY`: the row's `GEMINI_API_KEY` value again, under the
 name that the Google client of OpenCode 1.19.6 reads. That name is measured for
 a release: no test asks a real OpenCode for it. Pi
-(`pi.rs:390-401`, `:522-539`) adds `EIDNARA_PI_SUBAGENT`,
-`EIDNARA_MODEL_EXECUTION_MAX_OUTPUT_TOKENS`, `HOME`, and, for a request that asks for its system text as written, `EIDNARA_MODEL_EXECUTION_PLAIN_SYSTEM` (`crates/host-runtime/src/model_execution/pi.rs:485-490`).
+(`pi.rs:427-438`, `:566-581`) adds `EIDNARA_PI_SUBAGENT`,
+`EIDNARA_MODEL_EXECUTION_MAX_OUTPUT_TOKENS`, `HOME`, and, for a request that asks for its system text as written, `EIDNARA_MODEL_EXECUTION_PLAIN_SYSTEM` (`crates/host-runtime/src/model_execution/pi.rs:490-495`).
 The `OPENCODE_CONFIG_CONTENT` value is bounded before spawn by
 `MAX_OPENCODE_CONFIG_BYTES`
-(`crates/host-runtime/src/model_execution/opencode.rs:214-226`).
+(`crates/host-runtime/src/model_execution/opencode.rs:219-231`).
 
-Spawn. `run` calls `.env_clear()` at `subprocess.rs:391` and then sets exactly
-the entries of `spec.env` at `:517-519`. The daemon's own environment is never
+Spawn. `run` calls `.env_clear()` at `subprocess.rs:420` and then sets exactly
+the entries of `spec.env` at `:555-557`. The daemon's own environment is never
 inherited.
 
 Existing checks, verified. Three are unit-level against `EnvSnapshot`:
@@ -64,8 +64,8 @@ Existing checks, verified. Three are unit-level against `EnvSnapshot`:
 - `env_snapshot_admission_charges_per_entry_overhead`
   (`crates/host-runtime/tests/model_execution_subprocess.rs#env_snapshot_admission_charges_per_entry_overhead`): 16,384
   one-byte variables are under the cap on string bytes alone
-  (`crates/host-runtime/tests/model_execution_subprocess.rs:4894-4904`)
-  yet rejected (`:4905-4909`); 100 ordinary variables admit (`:4911-4915`).
+  (`crates/host-runtime/tests/model_execution_subprocess.rs:4963-4973`)
+  yet rejected (`:4974-4978`); 100 ordinary variables admit (`:4980-4984`).
 - `provider_rows_exclude_ambient_credentials_and_enforce_caps`
   (`crates/host-runtime/tests/model_execution_subprocess.rs#provider_rows_exclude_ambient_credentials_and_enforce_caps`): from a snapshot holding two credentials plus `AWS`, proxy,
   `PATH`, and `LD_PRELOAD` entries, the OpenCode anthropic row is exactly one
@@ -116,17 +116,17 @@ Two distinct leaks, both closed by `env_clear` plus single-row selection:
 
 ## Timing windows and dependencies
 
-None. The environment is fixed before `spawn` at `subprocess.rs:1199`, and
+None. The environment is fixed before `spawn` at `subprocess.rs:1425`, and
 `env_clear` makes the daemon's later environment changes irrelevant.
 
 The record's `Check` line puts "the 16 KiB per-value credential cap" on the
 values of the credential row: only a credential value is capped per-value
 (`crates/host-runtime/src/model_execution/subprocess.rs:240-242`).
 `OPENCODE_CONFIG_CONTENT` has its own cap at
-`crates/host-runtime/src/model_execution/opencode.rs:215`; the
+`crates/host-runtime/src/model_execution/opencode.rs:220`; the
 value of `GOOGLE_GENERATIVE_AI_API_KEY` is the row's, within the credential cap.
 A row holds at most four
-variables (`subprocess.rs:118-149`), each within the 16 KiB value cap.
+variables (`subprocess.rs:124-155`), each within the 16 KiB value cap.
 
 ## What a test must construct
 
@@ -147,9 +147,9 @@ row" at the spawn boundary rather than at the `provider_row` unit boundary.
 
 ### Q: Does the child receive the snapshot, or only the provider row?
 
-- Sources examined: `subprocess.rs:200-233`, `:391`, `:517-519`;
-  `crates/host-runtime/src/model_execution/opencode.rs:252-263`, `:309-348`;
-  `pi.rs:390-401`, `:522-544`; the record's
+- Sources examined: `subprocess.rs:221-254`, `:420`, `:555-557`;
+  `crates/host-runtime/src/model_execution/opencode.rs:257-268`, `:314-353`;
+  `pi.rs:427-438`, `:566-581`; the record's
   `Guarantee` line.
 - Findings: only the provider row plus adapter-owned variables. The record's
   phrase "the admitted snapshot with the launch identity stripped and exactly

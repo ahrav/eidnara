@@ -16,7 +16,7 @@
     "dist"
   ],
   "scripts": {
-    "build": "bun run clean && bun build src/index.ts --outfile dist/index.js --target node --format esm --external @eidnara/shm-native --external jsonc-parser",
+    "build": "bun run clean && bun build src/index.ts --outfile dist/index.js --target node --format esm --external '*/dispatch.js' && bun build src/dispatch.ts --outfile dist/dispatch.js --target node --format esm --external @eidnara/shm-native --external jsonc-parser",
     "typecheck": "tsc --noEmit",
     "test": "bun test",
     "lint": "biome check .",
@@ -24,6 +24,7 @@
     "clean": "rm -rf dist"
   },
   "dependencies": {
+    "@clack/core": "^1.5.0",
     "@clack/prompts": "^1.6.0",
     "@eidnara/shm-native": "0.1.0",
     "comment-json": "^5.0.0",

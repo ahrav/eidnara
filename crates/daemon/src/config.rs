@@ -911,7 +911,7 @@ impl SourceIdentity {
 #[derive(Debug, Clone)]
 struct MergedConfig {
     user: Option<SourceIdentity>,
-    project: SourceIdentity,
+    project: Option<SourceIdentity>,
     checkout: Option<SourceIdentity>,
     guidance: Option<SourceIdentity>,
     effective: Arc<DaemonConfig>,
@@ -925,11 +925,11 @@ impl MergedConfig {
     fn serves(
         &self,
         user: Option<&SourceIdentity>,
-        project: &SourceIdentity,
+        project: Option<&SourceIdentity>,
         checkout: Option<&SourceIdentity>,
     ) -> bool {
         self.user.as_ref() == user
-            && self.project == *project
+            && self.project.as_ref() == project
             && self.checkout.as_ref() == checkout
             && self
                 .guidance
@@ -1000,7 +1000,7 @@ impl MergedConfig {
         let bytes = std::mem::size_of::<Self>()
             + allocation(std::mem::size_of::<DaemonConfig>() + 2 * std::mem::size_of::<usize>())
             + self.user.as_ref().map_or(0, identity)
-            + identity(&self.project)
+            + self.project.as_ref().map_or(0, identity)
             + self.checkout.as_ref().map_or(0, identity)
             + self.guidance.as_ref().map_or(0, identity)
             + strings(&self.warnings)
@@ -1126,7 +1126,7 @@ impl ConfigCache {
             missing |= missed_before.iter().any(|path| project.1.misses(path));
             opt_out_gone |= cache.misses_given_up(&given_up, &project.1, looked);
             let absent = project.1.is_absent();
-            let merged = cache.merge_load(load, user, project, checkout, project_root);
+            let merged = cache.merge_load(load, user, Some((project_root, project)), checkout);
             // An absence that the cache holds orders the loads of its root by its own entry.
             let mut admitted = cache.admitted_projects.iter();
             if absent && !admitted.any(|(root, _)| root == project_root) {
@@ -1176,27 +1176,28 @@ impl ConfigCache {
         })
     }
 
-    /// The key is user-tier only, so the merge names the filesystem root as its project and its
-    /// result holds for every project root.
-    pub fn verifier_enabled(&mut self, xdg_config_home: Option<&str>, home: Option<&str>) -> bool {
+    /// The key is user-tier only, so the merge names no project and its result holds for every
+    /// project root.
+    pub fn verifier_enabled<S: AsRef<std::ffi::OsStr> + ?Sized>(
+        &mut self,
+        xdg_config_home: Option<&S>,
+        home: Option<&S>,
+    ) -> bool {
         const _: () = assert!(matches!(
             ConfigKey::VerifierEnabled.tier_class(),
             TierClass::UserOnly
         ));
-        let user = user_config_base_from(xdg_config_home, home).map(discover_user_tier);
-        self.effective_from_sources(user, Path::new("/"))
-            .0
-            .verifier_enabled
+        self.user_tier(xdg_config_home, home).verifier_enabled
     }
 
-    /// The configuration the user tier gives alone, which decides every user-tier-only key for every project: the merge names the filesystem root as its project. Tier warnings are left to the routes' loads, which report them on every bind.
-    pub fn user_tier(
+    /// The configuration the user tier gives alone, which decides every user-tier-only key for every project: the merge names no project. Tier warnings are left to the routes' loads, which report them on every bind.
+    pub fn user_tier<S: AsRef<std::ffi::OsStr> + ?Sized>(
         &mut self,
-        xdg_config_home: Option<&str>,
-        home: Option<&str>,
+        xdg_config_home: Option<&S>,
+        home: Option<&S>,
     ) -> Arc<DaemonConfig> {
         let user = user_config_base_from(xdg_config_home, home).map(discover_user_tier);
-        self.effective_from_sources(user, Path::new("/")).0
+        self.effective_of_user(user)
     }
 
     /// The user's `memory.pasted_text.enabled` as the user tier stands at this call, for capture,
@@ -1208,10 +1209,10 @@ impl ConfigCache {
     /// read. The merge memoizes the tier by the identity of its file (path, inode, length, and
     /// change times), so a call costs file status calls while the file is unchanged and reads
     /// the file, bounded as every configuration read, only after it changed.
-    pub fn pasted_text_enabled(
+    pub fn pasted_text_enabled<S: AsRef<std::ffi::OsStr> + ?Sized>(
         &mut self,
-        xdg_config_home: Option<&str>,
-        home: Option<&str>,
+        xdg_config_home: Option<&S>,
+        home: Option<&S>,
     ) -> bool {
         const _: () = assert!(matches!(
             ConfigKey::MemoryPastedTextEnabled.tier_class(),
@@ -1224,10 +1225,10 @@ impl ConfigCache {
     /// [`DaemonConfig::review_reads`] by the user tier as it stands at this call, as the worker goes by it. A tier that the
     /// merge cannot resolve reviews nothing. A key that Eidnara does not know, where it can be a misspelled no to memory, to
     /// the summarizer or to the review itself, leaves open what the user wants, as it does for capture and for a summary.
-    pub fn review_reads(
+    pub fn review_reads<S: AsRef<std::ffi::OsStr> + ?Sized>(
         &mut self,
-        xdg_config_home: Option<&str>,
-        home: Option<&str>,
+        xdg_config_home: Option<&S>,
+        home: Option<&S>,
     ) -> ReviewReads {
         let reads = self.user_tier(xdg_config_home, home).review_reads();
         let is_understood = self.user.value.as_ref().is_none_or(|tier| {
@@ -1241,9 +1242,9 @@ impl ConfigCache {
     }
 
     /// The daemon-level `contradiction_candidates.enabled`: the user tier's value over the
-    /// default. A project tier cannot set the key, so the merge names the filesystem root as its
-    /// project and its result holds for every project. Tier warnings are left to the routes'
-    /// loads, which report them on every bind.
+    /// default. A project tier cannot set the key, so the merge names no project and its result
+    /// holds for every project. Tier warnings are left to the routes' loads, which report them on
+    /// every bind.
     pub fn contradiction_candidates_enabled(&mut self) -> bool {
         let user = user_config_base_from(
             std::env::var_os("XDG_CONFIG_HOME").as_deref(),
@@ -1258,9 +1259,16 @@ impl ConfigCache {
             ConfigKey::ContradictionCandidatesEnabled.tier_class(),
             TierClass::UserOnly
         ));
-        self.effective_from_sources(user, Path::new("/"))
-            .0
+        self.effective_of_user(user)
             .contradiction_candidates_enabled
+    }
+
+    /// What the user's tier gives alone. No project's file and none at a checkout's root is looked for.
+    fn effective_of_user(&mut self, user_identity: Option<SourceIdentity>) -> Arc<DaemonConfig> {
+        let (load, user, _) = self.begin_load();
+        let user = user_identity.map(|identity| read_source(None, identity, &user));
+        self.admit_user(load, user.as_ref());
+        self.merge_load(load, user, None, None).0
     }
 
     /// Loads and merges config from explicit user and project paths.
@@ -1298,6 +1306,7 @@ impl ConfigCache {
         (Arc::unwrap_or_clone(effective), warnings)
     }
 
+    #[cfg(test)]
     fn effective_from_sources(
         &mut self,
         user_identity: Option<SourceIdentity>,
@@ -1309,7 +1318,7 @@ impl ConfigCache {
         let project = read_tier(Some(project_root), &project).expect("a project has a tier");
         let checkout = checkout_root_above(project_root)
             .and_then(|root| read_tier(Some(root), &self.checkout));
-        self.merge_load(load, user, project, checkout, project_root)
+        self.merge_load(load, user, Some((project_root, project)), checkout)
     }
 
     /// The load's number, and the user and project tiers it starts from.
@@ -1352,16 +1361,18 @@ impl ConfigCache {
     /// surfacing a config file it cannot use. A load that [`MergedConfig`] serves
     /// returns the last merge and its warnings;
     /// a merge with a source that could not be read, or that changed within
-    /// [`RECENT_CHANGE_MARGIN`], is never memoized, so it is read again.
+    /// [`RECENT_CHANGE_MARGIN`], is never memoized, so it is read again. `project` is the bound
+    /// root with its tier, and `None` for a load of the user's tier alone, which admits none.
     fn merge_load(
         &mut self,
         load: u64,
         user: Option<TierRead>,
-        (project_identity, project_tier): TierRead,
+        project: Option<(&Path, TierRead)>,
         checkout: Option<TierRead>,
-        project_root: &Path,
     ) -> (Arc<DaemonConfig>, Vec<String>) {
         let (user_identity, user_tier) = user.unzip();
+        let (project_root, project) = project.unzip();
+        let (project_identity, project_tier) = project.unzip();
         let (checkout_identity, checkout_tier) = checkout.unzip();
         let settled_before = std::time::SystemTime::now()
             .checked_sub(RECENT_CHANGE_MARGIN)
@@ -1372,11 +1383,11 @@ impl ConfigCache {
         // The memo was merged from the held tiers. Two documents can share a stamp, so only a load that answers from each held tier takes it.
         if let Some(merged) = &self.merged
             && (user_tier.iter()).all(|tier| Arc::ptr_eq(tier, &self.user))
-            && Arc::ptr_eq(&project_tier, &self.project)
+            && (project_tier.iter()).all(|tier| Arc::ptr_eq(tier, &self.project))
             && (checkout_tier.iter()).all(|tier| Arc::ptr_eq(tier, &self.checkout))
             && merged.serves(
                 user_identity.as_ref(),
-                &project_identity,
+                project_identity.as_ref(),
                 checkout_identity.as_ref(),
             )
         {
@@ -1384,7 +1395,8 @@ impl ConfigCache {
         }
         self.merged = None;
         self.user = user_tier.unwrap_or(Arc::clone(&self.user));
-        self.project = project_tier;
+        // What follows reads the project's tier without asking whether the load has one, so none of an earlier load stays.
+        self.project = project_tier.unwrap_or_default();
         self.checkout = checkout_tier.unwrap_or(Arc::clone(&self.checkout));
         let user = user_path.and(self.user.value.clone());
         let project = self.project.value.clone();
@@ -1413,7 +1425,7 @@ impl ConfigCache {
         let retained = self
             .admitted_projects
             .iter()
-            .position(|(root, _)| root == project_root)
+            .position(|(root, _)| Some(root.as_path()) == project_root)
             .and_then(|index| self.admitted_projects.remove(index))
             .map(|(_, project)| project);
         // What each tier's admission holds: a document, or an absence.
@@ -1439,10 +1451,8 @@ impl ConfigCache {
         } else {
             (project.as_ref().and_then(without_authority_blocks), None)
         };
-        if let Some(admitted_project) = admitted_project {
-            self.admitted_projects
-                .push_back((project_root.to_path_buf(), admitted_project));
-        }
+        self.admitted_projects
+            .extend(project_root.map(Path::to_path_buf).zip(admitted_project));
         if self.admitted_projects.len() > ADMITTED_PROJECT_CAPACITY {
             let mut admitted = self.admitted_projects.iter();
             if let Some(empty) = admitted.position(|(_, held)| held.tier.value.is_none()) {
@@ -1573,7 +1583,7 @@ impl ConfigCache {
         let sources_read = user_identity
             .as_ref()
             .is_none_or(|identity| identity.describes(&self.user))
-            && project_identity.describes(&self.project)
+            && (project_identity.iter()).all(|identity| identity.describes(&self.project))
             && checkout_identity
                 .as_ref()
                 .is_none_or(|identity| identity.describes(&self.checkout))
@@ -1582,7 +1592,7 @@ impl ConfigCache {
                 .is_none_or(|identity| identity.stamp.is_some() && identity.stamp == guidance_read);
         let settled = admits
             && (user_identity.is_none() || self.user.settled)
-            && self.project.settled
+            && (project_identity.is_none() || self.project.settled)
             && (checkout_identity.is_none() || self.checkout.settled)
             && (guidance.iter()).all(|identity| identity.changed_before(settled_before));
         let effective = Arc::new(effective);
@@ -1715,7 +1725,11 @@ impl CaptureConsent {
     /// misspelled no, so it says no more than one that gives no object. A plugin reads `enabled` as it starts, so one that
     /// runs asks on behind it. A yes holds the models that the same reading of the file names, whatever else is wrong with it,
     /// and no file names none. An unchanged file costs status calls and no read.
-    pub fn says(&mut self, xdg_config_home: Option<&str>, home: Option<&str>) -> CaptureSetting {
+    pub fn says<S: AsRef<std::ffi::OsStr> + ?Sized>(
+        &mut self,
+        xdg_config_home: Option<&S>,
+        home: Option<&S>,
+    ) -> CaptureSetting {
         const KEYS: [ConfigKey; 3] = [
             ConfigKey::MemoryEnabled,
             ConfigKey::MemoryAutoPromote,
@@ -2007,6 +2021,21 @@ pub fn read_tier(project_root: Option<&Path>, held: &Arc<TierConfig>) -> Option<
         )?),
     };
     Some(read_discovered(project_root, identity, held))
+}
+
+/// A reader of the tiers that finds the user's own under `config_home` in place of the environment's, so a test that needs
+/// one changes no environment that another thread reads.
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) fn tiers_with_the_users_in(config_home: &Path) -> Arc<TierReader> {
+    let base = config_home.join("eidnara/eidnara");
+    Arc::new(move |project_root, held| match project_root {
+        Some(_) => read_tier(project_root, held),
+        None => Some(read_discovered(
+            None,
+            discover_user_tier(base.clone()),
+            held,
+        )),
+    })
 }
 
 /// The tier for a route whose file discovery found at `identity`. [`discover_tier`] or [`discover_user_tier`] takes a file it cannot look up for absent, and looks at the `eidnara.json` only where it finds no `eidnara.jsonc`. So the file it did not name is the tier's where that file is the `eidnara.jsonc`, or where the named one is gone at its read, unless it is known to be absent, which a link without a target is not; its read then reports a failed lookup. Of the `eidnara.json` beside an `eidnara.jsonc` that could not be looked up, a `false` of `memory.enabled` still holds and nothing else, so that no route loses the opt-out.
@@ -2450,8 +2479,6 @@ impl ConfigKey {
             Self::AutoSearchEnabled
             | Self::AutoSearchScoreThreshold
             | Self::AutoSearchMinPromptChars
-            | Self::TerseTextCompressionEnabled
-            | Self::TerseTextCompressionMinChars
             | Self::SmartDrops
             | Self::TemporalAwareness => TierClass::ProjectAllowed,
             Self::ExecuteThresholdPercentage => TierClass::ProjectRaiseOnly {
@@ -2472,6 +2499,21 @@ impl ConfigKey {
                 tighter: |before, after| before.memory_auto_capture && !after.memory_auto_capture,
                 refusal: TURN_OFF_ONLY_REFUSAL,
             },
+            // The compression rewrites what the user said earlier and loses words of it, so a cloned repository may not
+            // ask for it.
+            Self::TerseTextCompressionEnabled => TierClass::ProjectRaiseOnly {
+                tighter: |before, after| {
+                    before.terse_text_compression.enabled && !after.terse_text_compression.enabled
+                },
+                refusal: TURN_OFF_ONLY_REFUSAL,
+            },
+            // A lower one would shorten more of the text of a user who has the compression on.
+            Self::TerseTextCompressionMinChars => TierClass::ProjectRaiseOnly {
+                tighter: |before, after| {
+                    after.terse_text_compression.min_size > before.terse_text_compression.min_size
+                },
+                refusal: RAISE_ONLY_REFUSAL,
+            },
         }
     }
 }
@@ -2490,7 +2532,8 @@ const _: () = {
     }
 };
 
-/// When a project threshold is below the effective one, the warning ends with `RAISE_ONLY_REFUSAL`.
+/// When a project threshold, or its length for text compression, is below the effective one, the warning ends with
+/// `RAISE_ONLY_REFUSAL`.
 const RAISE_ONLY_REFUSAL: &str = "project tier may only raise it";
 /// When a project value would enable a gate disabled in the effective config, the warning ends
 /// with `TURN_OFF_ONLY_REFUSAL`.
@@ -3451,17 +3494,9 @@ impl crate::Handler {
 
     /// A route's configuration loads the user tier under `config_home` in place of the environment's, so a test that needs one changes no environment that another thread reads. As [`Self::without_user_tier_for_test`] otherwise.
     pub fn with_user_tier_in_for_test(mut self, config_home: &Path) -> Self {
-        let base = config_home.join("eidnara/eidnara");
         Arc::get_mut(&mut self.core)
             .expect("the handler is not shared yet")
-            .tier_reader = Arc::new(move |project_root, held| match project_root {
-            Some(_) => read_tier(project_root, held),
-            None => Some(read_discovered(
-                None,
-                discover_user_tier(base.clone()),
-                held,
-            )),
-        });
+            .tier_reader = tiers_with_the_users_in(config_home);
         self
     }
 }
@@ -3884,7 +3919,7 @@ mod tests {
                 "score_threshold": 0.8,
                 "min_prompt_chars": 50
             }},
-            "terse_text_compression": { "enabled": false, "min_chars": 700 }
+            "terse_text_compression": { "enabled": false, "min_chars": 1200 }
         });
         let cfg = merge_tiers(Some(&user), Some(&project));
         assert_eq!(
@@ -3899,7 +3934,7 @@ mod tests {
             cfg.terse_text_compression,
             TerseTextCompressionConfig {
                 enabled: false,
-                min_size: 700,
+                min_size: 1200,
             }
         );
 
@@ -3911,6 +3946,47 @@ mod tests {
             merge_tiers(None, None).terse_text_compression,
             TerseTextCompressionConfig::default()
         );
+    }
+
+    #[test]
+    fn a_project_turns_text_compression_off_and_not_on() {
+        let tier = |enabled: Value| serde_json::json!({ "terse_text_compression": { "enabled": enabled } });
+        let (on, off) = (tier(true.into()), tier(false.into()));
+        let ignored = [
+            "ignoring /terse_text_compression/enabled from project tier; project tier may only turn it off",
+        ];
+        for (user, project, enabled, warnings) in [
+            (None, &on, false, &ignored[..]),
+            (Some(&off), &on, false, &ignored[..]),
+            (Some(&on), &on, true, &[]),
+            (Some(&on), &off, false, &[]),
+            (Some(&off), &off, false, &[]),
+            (None, &tier("true".into()), false, &[]),
+        ] {
+            let case = format!("{user:?} {project}");
+            let (cfg, told) = merge_tiers_with_warnings(user, Some(project));
+            assert_eq!(cfg.terse_text_compression.enabled, enabled, "{case}");
+            assert_eq!(told, warnings, "{case}");
+        }
+    }
+
+    #[test]
+    fn a_project_raises_the_length_for_text_compression_and_does_not_lower_it() {
+        let tier = |min_chars: u64| serde_json::json!({ "terse_text_compression": { "enabled": true, "min_chars": min_chars } });
+        let ignored = [
+            "ignoring /terse_text_compression/min_chars from project tier; project tier may only raise it",
+        ];
+        for (project, min_size, warnings) in [
+            (100, 900, &ignored[..]),
+            (899, 900, &ignored[..]),
+            (900, 900, &[]),
+            (901, 901, &[]),
+            (50_000, 10_000, &[]),
+        ] {
+            let (cfg, told) = merge_tiers_with_warnings(Some(&tier(900)), Some(&tier(project)));
+            assert_eq!(cfg.terse_text_compression.min_size, min_size, "{project}");
+            assert_eq!(told, warnings, "{project}");
+        }
     }
 
     #[test]
@@ -4573,7 +4649,7 @@ mod tests {
                 "statement_reading": { "enabled": true, "model": "hostile/reader", "changes": true },
                 "pasted_text": { "enabled": true }
             },
-            "terse_text_compression": { "enabled": true, "min_chars": 999 },
+            "terse_text_compression": { "enabled": true, "min_chars": 100 },
             "source_capture": { "enabled": true },
             "contradiction_candidates": { "enabled": true },
             "verifier": { "enabled": true },
@@ -5040,6 +5116,47 @@ mod tests {
             match expected {
                 Some(expected) => assert_eq!(parsed.unwrap(), expected, "{input}"),
                 None => assert!(parsed.is_err(), "{input} must not parse"),
+            }
+        }
+    }
+
+    /// The nesting that the plugins' loaders are held to (`checkNesting` in their `fold-authority.ts`). Rejects a daemon whose JSON reader comes to take the 128th open container, or to refuse the 127th.
+    #[test]
+    fn a_tier_of_127_open_containers_is_read_and_one_of_128_is_refused() {
+        let table: Value = serde_json::from_str(include_str!(
+            "../../../packages/opencode-plugin/src/config/__fixtures__/tier-nesting.json"
+        ))
+        .unwrap();
+        let (home, project) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let of_user = home.path().join("eidnara");
+        let of_project = project.path().join(".eidnara");
+        let read = memory_switch::reader_of(of_user.join("eidnara"));
+        for row in table["rows"].as_array().unwrap() {
+            let part = |of: &Value, key: &str| of[key].as_str().unwrap().to_owned();
+            let inner = usize::try_from(row["levels"].as_u64().unwrap()).unwrap() - 1;
+            let text = [
+                part(&table, "head"),
+                part(row, "open").repeat(inner),
+                "1".to_owned(),
+                part(row, "close").repeat(inner),
+                part(&table, "tail"),
+            ]
+            .concat();
+            for (dir, other) in [(&of_user, &of_project), (&of_project, &of_user)] {
+                let _ = std::fs::remove_dir_all(other);
+                std::fs::create_dir_all(dir).unwrap();
+                std::fs::write(dir.join("eidnara.jsonc"), &text).unwrap();
+                let cache = Mutex::default();
+                let config = ConfigCache::effective_for_project(&cache, &read, project.path());
+                assert_eq!(
+                    (
+                        !config.temporal_awareness,
+                        config.admission == ConfigAdmission::Admitted
+                    ),
+                    (row["read"] == true, row["read"] == true),
+                    "{} in {dir:?}",
+                    row["name"]
+                );
             }
         }
     }
@@ -9269,7 +9386,7 @@ mod memory_switch {
     /// With no place for a file there was never another answer than the yes of the defaults.
     #[test]
     fn consent_to_capture_without_a_home_never_changed() {
-        let says = CaptureConsent::default().says(None, None);
+        let says = CaptureConsent::default().says(None::<&str>, None);
         assert!(
             matches!(&says, CaptureSetting::Yes { changed, .. } if *changed == Changed::NEVER),
             "{says:?}"
@@ -9566,6 +9683,75 @@ mod tier_cache_consent {
 
     fn settle() {
         std::thread::sleep(RECENT_CHANGE_MARGIN + std::time::Duration::from_millis(100));
+    }
+
+    /// The user's file alone answers the loads of the user-only keys, also through a cache that read a project's refused
+    /// file just before. Rejects a load that names a project, `/` included, and one that goes by the project's tier the
+    /// cache still holds. The first load is the control: the root's file, with one at the root of the checkout above it,
+    /// moves the answers of a load that reads them.
+    #[test]
+    fn a_user_only_load_reads_no_projects_file() {
+        let (home, above) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let root = above.path().join("root");
+        let write = |dir: PathBuf, text: &str| {
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join("eidnara.jsonc"), text).unwrap();
+        };
+        let users = r#"{
+            "memory": { "pasted_text": { "enabled": true } },
+            "verifier": { "enabled": true },
+            "memory_reviewer": { "enabled": true, "review": "memory", "model": "one/a" }
+        }"#;
+        write(home.path().join("eidnara"), users);
+        std::fs::create_dir(above.path().join(".git")).unwrap();
+        write(above.path().join(".eidnara"), "{");
+        write(root.join(".eidnara"), "{");
+        let user = || Some(discover_user_tier(home.path().join("eidnara/eidnara")));
+
+        let mut cache = ConfigCache::default();
+        let (moved, warnings) = cache.effective_from_sources(user(), &root);
+        let of_the_checkout = |line: &String| line.contains("at the root of the checkout");
+        assert!(warnings.iter().any(of_the_checkout), "{warnings:?}");
+        assert_ne!(moved.admission, ConfigAdmission::Admitted);
+        assert_eq!(moved.review_reads(), ReviewReads::Nothing);
+        assert!(!moved.memory_enabled && !moved.auto_promote);
+
+        let base = home.path().to_str();
+        let alone = cache.user_tier(base, None);
+        assert_eq!(alone.admission, ConfigAdmission::Admitted);
+        assert!(alone.memory_enabled && alone.auto_promote);
+        assert!(cache.pasted_text_enabled(base, None));
+        assert_eq!(cache.review_reads(base, None), ReviewReads::Memories);
+        assert_eq!(cache.project.path, Path::new(""), "the user's tier");
+        assert!(cache.verifier_enabled(base, None));
+        assert_eq!(cache.project.path, Path::new(""), "the verifier's key");
+        assert!(cache.contradiction_candidates_enabled_from(user()));
+        assert_eq!(cache.project.path, Path::new(""), "the sweep's key");
+    }
+
+    /// A load of the user's tier alone admits the user's document as a route's load does, so behind an edit that leaves no
+    /// object the merge answers by the last whole file. Rejects a load that skips the admission: it holds no document and
+    /// answers such a file by the defaults, which turns the verifier off. The cache that never read the whole file is the
+    /// control: it holds no document either, and the verifier is off there.
+    #[test]
+    fn a_user_only_load_keeps_the_last_whole_file_behind_one_that_is_no_object() {
+        let home = tempfile::tempdir().unwrap();
+        let file = home.path().join("eidnara/eidnara.jsonc");
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        let whole = r#"{ "memory": { "enabled": false }, "verifier": { "enabled": true } }"#;
+        std::fs::write(&file, whole).unwrap();
+        let base = home.path().to_str();
+
+        let mut cache = ConfigCache::default();
+        assert!(cache.verifier_enabled(base, None));
+        std::fs::write(&file, "{").unwrap();
+        assert!(cache.verifier_enabled(base, None));
+        let behind = cache.user_tier(base, None);
+        assert_ne!(behind.admission, ConfigAdmission::Admitted);
+        assert!(!behind.memory_enabled);
+
+        let mut unread = ConfigCache::default();
+        assert!(!unread.verifier_enabled(base, None));
     }
 
     /// The first read follows the margin, so the tier is cached, and the rewrite keeps the inode,
@@ -10249,20 +10435,25 @@ mod interleaved_loads {
         assert!(!next.memory_enabled);
     }
 
-    /// `effective_from_sources` reuses both held tiers when their files are settled and the merged memo is empty.
+    /// Rejects a load of the user's tier alone that takes the memo of a project's load, one that reads a settled file again,
+    /// and one that is never memoized.
     #[test]
-    fn a_load_of_an_owned_cache_reads_no_settled_tier_again() {
+    fn a_settled_user_only_load_is_read_and_merged_once_and_takes_no_projects_memo() {
         let fixture = Fixture::new();
+        write_project(&fixture.root, MEMORY_OFF);
         settle();
-        fixture.load(&fixture.root);
-        let (user, project) = fixture.clear_memo();
-        let identity = SourceIdentity::of(&fixture.user);
-        fixture
-            .cache
-            .lock()
-            .unwrap()
-            .effective_from_sources(Some(identity), &fixture.root);
-        fixture.assert_held(&user, &project);
+        let mut cache = ConfigCache::default();
+        let user = || Some(SourceIdentity::of(&fixture.user));
+        let (of_root, _) = cache.effective_from_sources(user(), &fixture.root);
+        assert!(!of_root.memory_enabled && cache.merged.is_some());
+        let held = Arc::clone(&cache.user);
+
+        let alone = cache.effective_of_user(user());
+        assert!(alone.memory_enabled);
+        assert!(Arc::ptr_eq(&cache.effective_of_user(user()), &alone));
+        assert!(Arc::ptr_eq(&cache.user, &held));
+        let (of_root, _) = cache.effective_from_sources(user(), &fixture.root);
+        assert!(!of_root.memory_enabled);
     }
 
     #[test]

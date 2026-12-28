@@ -822,6 +822,7 @@ interface MessageRow {
     providerID?: string;
     modelID?: string;
     agent?: string;
+    summary?: boolean;
     timeCreated: number;
 }
 
@@ -864,6 +865,7 @@ function createOpenCodeDb(
                 if (row.providerID !== undefined) data.providerID = row.providerID;
                 if (row.modelID !== undefined) data.modelID = row.modelID;
                 if (row.agent !== undefined) data.agent = row.agent;
+                if (row.summary !== undefined) data.summary = row.summary;
                 insert.run(
                     row.id,
                     row.sessionId,
@@ -890,6 +892,19 @@ describe("findLastAssistantModelFromOpenCodeDb", () => {
             },
         ]);
         expect(findLastAssistantModelFromOpenCodeDb("ses_A")).toBeNull();
+    });
+
+    it("leaves out a compaction's summary, which can stand behind the newest answer when it failed", () => {
+        useTempDataHome("read-session-db-summary-model-");
+        const row = { sessionId: "ses_A", role: "assistant", providerID: "anthropic" } as const;
+        createOpenCodeDb([
+            { ...row, id: "msg_1", modelID: "the-answers", timeCreated: 1000 },
+            { ...row, id: "msg_2", modelID: "the-compactors", timeCreated: 2000, summary: true },
+        ]);
+        expect(findLastAssistantModelFromOpenCodeDb("ses_A")).toMatchObject({
+            messageID: "msg_1",
+            modelID: "the-answers",
+        });
     });
 
     it("returns the most recent assistant's providerID/modelID", () => {
