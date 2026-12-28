@@ -28,7 +28,8 @@ today.
   `sourceKind` defaults to `"user"` (`memory-mark-command.ts:430` and `:435`).
 - Way back (#2112): for `explicit_reject` and `quarantine` `judgeWayBack`
   sends one more preview, `[operation, mark_stale]`, under a key that nothing
-  commits. Its second verdict decides the reply's text alone, and without a
+  commits. Its second verdict decides the text of the question and of the reply
+  alone, and without a
   verdict on both operations the mark goes on
   (`packages/opencode-plugin/src/shared/memory-mark-command.ts#judgeWayBack`).
 - `verdictFor` returns null unless `results.length == 1` and the single

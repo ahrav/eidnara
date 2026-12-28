@@ -106,7 +106,7 @@ Every record is labelled individually. The shared evidence for
 `crates/daemon/src/lib.rs:15486` dispatches `"kernel.commit"` to
 `handle_kernel_commit` with no `#[cfg]` attribute, in a default build with
 no configuration. The TypeScript command is registered in both harnesses:
-`packages/pi-plugin/src/index.ts:1066` and
+`packages/pi-plugin/src/index.ts:1117` and
 `packages/opencode-plugin/src/features/builtin-commands/commands.ts:50-53`,
 which `packages/opencode-plugin/src/index.ts:450-463` installs.
 Records on Kernel internals name the production writer that reaches them.
@@ -654,7 +654,7 @@ Open questions:
 
 Type: safety
 Reachability: default-production - command registered in both plugins
-(`packages/pi-plugin/src/index.ts:1066`;
+(`packages/pi-plugin/src/index.ts:1117`;
 `packages/opencode-plugin/src/features/builtin-commands/commands.ts:50-53`).
 Status: active
 Exercised: partial - `memory-mark-command.test.ts:487-1502` covers
@@ -702,7 +702,7 @@ mismatched, empty, or multiple verdicts; a recorded identity; a
 `visibility_changes: true` preview.
 Confidence: high - [evidence](evidence/memory-mark-command-commits-only-the-previewed-operation.md).
 Existing check: `memory-mark-command.test.ts:488`, `:511`, `:533`, `:902`,
-`:935`, `:946`, `:1351`, `:1369`, `:1400`, `:1416`, `:1430`, and PR A's `:329`,
+`:935`, `:946`, `:1165`, `:1351`, `:1369`, `:1400`, `:1416`, `:1430`, and PR A's `:329`,
 `:356`, `:469`. Status unaudited.
 Impact: committing an operation the user did not preview, or treating a
 foreign verdict as the answer, would apply a disposition the confirmation
