@@ -329,7 +329,6 @@ const server: Plugin = async (ctx) => {
             );
             isWithoutDaemon = false;
             isRefusalShown = false;
-            if (heldRefusal?.saysNoDaemon) heldRefusal = undefined;
             // Without the addresses the route claims no credential that the daemon has.
             isUnfoldedByRoute = moved === undefined || foldsNothing(pluginConfig, answer);
             const notice = routeNotices.answered(pluginConfig, answer, daemonId, moved);
@@ -392,8 +391,9 @@ const server: Plugin = async (ctx) => {
                 send(liveNotification("toast", { ...toast })) && holdScreen(toast.duration);
             // It comes at once here too, and what a route was answered with leaves it its time.
             const held = heldRefusal;
-            const isStale =
-                held?.managedStartsOk !== undefined && held.managedStartsOk !== managedStartsOk;
+            const at = held?.managedStartsOk;
+            const isServed = held?.saysNoDaemon === true && !isWithoutDaemon;
+            const isStale = isServed || (at !== undefined && at !== managedStartsOk);
             const isShown = held !== undefined && !isStale && show(held.toast);
             if (isShown && held.saysNoDaemon) isRefusalShown = true;
             if (isStale || isShown) heldRefusal = undefined;
