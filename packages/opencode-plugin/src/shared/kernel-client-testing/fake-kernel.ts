@@ -682,7 +682,10 @@ export class FakeKernel {
      * scripted state, the envelope limits, class resolution, then the receipt
      * lookup, so an over-declared class cannot replay a receipt.
      */
-    private commitPreflight(body: Record<string, unknown>):
+    private commitPreflight(
+        body: Record<string, unknown>,
+        projectRoot: string | null,
+    ):
         | { reply: WireReply }
         | {
               operations: Operation[];
@@ -713,7 +716,15 @@ export class FakeKernel {
         if (operations.some((operation) => !disputeEvidenceWellFormed(operation, classes.taint))) {
             return { reply: invalid("invalid_input") };
         }
-        const intent = body.intent as { operation_key: string; request_digest: string };
+        const { operation_key, request_digest } = body.intent as {
+            operation_key: string;
+            request_digest: string;
+        };
+        // The daemon keeps the operation keys of two projects apart.
+        const intent = {
+            operation_key: JSON.stringify([projectRoot, operation_key]),
+            request_digest,
+        };
         const replayed = this.receipts.get(intent.operation_key) ?? null;
         if (replayed && replayed.request_digest !== intent.request_digest) {
             return { reply: invalid("operation_key_reused") };
@@ -729,7 +740,7 @@ export class FakeKernel {
     }
 
     private commitReply(body: Record<string, unknown>, projectRoot: string | null): WireReply {
-        const preflight = this.commitPreflight(body);
+        const preflight = this.commitPreflight(body, projectRoot);
         if ("reply" in preflight) return preflight.reply;
         const { operations, tokens, sourceKind, taint, intent, replayed } = preflight;
         if (replayed) {
@@ -1006,7 +1017,7 @@ export class FakeKernel {
         if (operations.some((operation) => operation.op !== "disposition")) {
             throw invalidParams("kernel.commit preview supports disposition operations only");
         }
-        const preflight = this.commitPreflight(body);
+        const preflight = this.commitPreflight(body, projectRoot);
         if ("reply" in preflight) return preflight.reply;
         if (preflight.replayed) {
             return {

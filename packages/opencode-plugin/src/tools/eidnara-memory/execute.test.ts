@@ -1,4 +1,5 @@
 import { describe, expect, setSystemTime, test } from "bun:test";
+import vector from "../../../../../crates/daemon/tests/fixtures/memory-tool-ids.json";
 import { HostCallError } from "../../shared/host-client/errors";
 import { KernelClient } from "../../shared/kernel-client";
 import { MemoryInputError, renderAntiMemoryContent } from "../../shared/kernel-client/anti-memory";
@@ -75,6 +76,106 @@ async function createOne(client: KernelClient): Promise<string> {
     expect(reply.objectId.startsWith("mem_")).toBe(true);
     return reply.objectId;
 }
+
+/** A client of the shared vector's session at `projectRoot`, and one call of the tool on it under the vector's call id. */
+function vectorTool(kernel: FakeKernel, projectRoot: string) {
+    const transport = new FakeKernelTransport(kernel);
+    const { session: sessionId, call: toolCallId } = vector;
+    const client = new KernelClient({ transport, enabled: true, sessionId, projectRoot });
+    const call = (action: EidnaraMemoryAction, args: EidnaraMemoryArgs) =>
+        executeEidnaraMemory({
+            client,
+            args: { ...args, action },
+            action,
+            identity: { sessionId, toolCallId },
+            actor: EIDNARA_MEMORY_ACTOR,
+            disputeAdmitted: false,
+        });
+    return { transport, client, call };
+}
+
+/** The spec that a build whose ids hold no root wrote for the vector's call, with `payload`. */
+function earlierSpec(summary: string, sourceRevision: number) {
+    return {
+        ...vector.earlier,
+        domain_id: "memory",
+        decision_kind: "NAMING",
+        payload: { summary, rationale: "" },
+        source_id: "eidnara_memory",
+        source_revision: sourceRevision,
+    };
+}
+
+const EARLIER_CALL = {
+    actor: EIDNARA_MEMORY_ACTOR,
+    operationId: `${vector.session}\u001f${vector.call}`,
+    cause: vector.call,
+};
+
+describe("the ids of a write", () => {
+    test("one session id and call id give two ids in two projects, and both records stand", async () => {
+        const kernel = new FakeKernel();
+        const args: EidnaraMemoryArgs = { category: "NAMING", content: CONTENT };
+        for (const { root, ...ids } of vector.projects) {
+            const { transport, call } = vectorTool(kernel, root);
+            const reply = JSON.parse(await call("create", args)) as CommitReply;
+            expect(reply.outcome).toBe("applied");
+            const commit = transport.calls[0]?.body as { operations: { spec: object }[] };
+            expect(commit.operations[0]?.spec).toMatchObject(ids);
+        }
+        expect(kernel.liveRows()).toHaveLength(2);
+        // A path may hold the separator of the digest's fields.
+        const { call } = vectorTool(kernel, "/srv/a\u001fb");
+        expect(JSON.parse(await call("create", args))).toMatchObject({ outcome: "applied" });
+    });
+
+    test("a create that an earlier build delivered answers operation_key_reused and its record keeps its id", async () => {
+        const kernel = new FakeKernel();
+        const { client, call } = vectorTool(kernel, "/srv/acme/app");
+        await client.create(earlierSpec(CONTENT, 1), EARLIER_CALL);
+        const again = await call("create", { category: "NAMING", content: CONTENT });
+        expect(again).toStartWith("Error: The operation key was reused");
+        const { object_id: objectId } = vector.earlier;
+        const got = await call("get", { objectIds: [objectId] });
+        expect(JSON.parse(got)).toMatchObject({ memories: [{ objectId, content: CONTENT }] });
+        expect(kernel.liveRows()).toHaveLength(1);
+    });
+
+    test("a revise and a merge that an earlier build delivered send no commit and find their targets gone", async () => {
+        const targets = ["mem_a", "mem_b"];
+        const revised = { objectId: "mem_a", content: "Both." };
+        const merged = { objectIds: targets, category: "NAMING", content: "Both." };
+        for (const [action, count, args] of [
+            ["revise", 1, revised],
+            ["merge", 2, merged],
+        ] as const) {
+            const kernel = new FakeKernel();
+            const { transport, client, call } = vectorTool(kernel, "/srv/acme/app");
+            const named = targets.slice(0, count);
+            for (const objectId of named) {
+                kernel.seedDecision({ object_id: objectId, decision_kind: "NAMING", summary: "." });
+            }
+            const spec = earlierSpec("Both.", 2);
+            const first = await client.commit({
+                ...EARLIER_CALL,
+                tokens: named.map((id) => ({ object_id: id, known_as_of: kernel.tip })),
+                operations: named.map((id) => ({
+                    op: "supersede_decision" as const,
+                    replaced_object_id: id,
+                    spec,
+                })),
+            });
+            expect(first.state.kind).toBe("available");
+            const sent = transport.calls.length;
+            await expect(call(action, args as EidnaraMemoryArgs)).rejects.toThrow(
+                `memory not found or not visible from this project: ${named.join(", ")}`,
+            );
+            const later = transport.calls.slice(sent).map(({ method }) => method);
+            expect(later).not.toContain("kernel.commit");
+            expect(kernel.liveRows().map((row) => row.object_id)).toEqual([spec.object_id]);
+        }
+    });
+});
 
 describe("executeEidnaraMemory", () => {
     test("get by explicit id returns the created content", async () => {

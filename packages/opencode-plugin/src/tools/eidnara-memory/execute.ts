@@ -23,6 +23,7 @@ import {
     SENSITIVITIES,
     type Sensitivity,
     type SourceKind,
+    sha256Hex,
     stateKey,
 } from "../../shared/kernel-client";
 import {
@@ -182,19 +183,43 @@ export function renderEidnaraMemoryStateText(
     return `Error: ${text}`;
 }
 
-/** The tool call a write derives its object ids from. */
+/** The tool call a write derives its object ids from, beside the client's project root. */
 export interface EidnaraMemoryWriteIdentity {
     sessionId: string;
     toolCallId: string;
 }
 
+interface RootedWriteIdentity extends EidnaraMemoryWriteIdentity {
+    projectRoot: string;
+}
+
 /**
- * Object and decision ids derive from the tool call so a replayed call
- * produces byte-identical operations and the daemon reports `replayed`
- * instead of minting a second object.
+ * Object and decision ids derive from the project root and the tool call. A
+ * replayed call produces byte-identical operations, and the daemon reports
+ * `replayed` instead of minting a second object. An object id is unique in the
+ * whole store, so two projects whose sessions and calls have equal ids need two.
+ * The root goes in as its digest, since a path may hold the field separator.
+ *
+ * An earlier build's ids hold no root, and no stored id is derived again. Where
+ * such a build delivered a call first and this build delivers it again:
+ * - a create derives another id under the same operation key, so the daemon
+ *   answers `operation_key_reused` and writes nothing;
+ * - an archive has no derived id in its operation, so it replays and reports
+ *   success;
+ * - a revise or a merge never reaches the commit: it looks for its successor
+ *   under the new id, finds none, and stops at the target that is gone. The tool
+ *   then answers that the memory is not visible, and no `operation_key_reused`
+ *   is sent.
  */
-function derivedId(prefix: string, identity: EidnaraMemoryWriteIdentity, index: number): string {
-    return deriveObjectId(prefix, identity.sessionId, identity.toolCallId, prefix, `${index}`);
+function derivedId(prefix: string, identity: RootedWriteIdentity, index: number): string {
+    return deriveObjectId(
+        prefix,
+        sha256Hex(identity.projectRoot),
+        identity.sessionId,
+        identity.toolCallId,
+        prefix,
+        `${index}`,
+    );
 }
 
 function contentOf(args: EidnaraMemoryArgs): string {
@@ -207,7 +232,7 @@ function contentOf(args: EidnaraMemoryArgs): string {
 function decisionSpec(
     args: EidnaraMemoryArgs,
     category: string,
-    identity: EidnaraMemoryWriteIdentity,
+    identity: RootedWriteIdentity,
     lineage: { sourceId: string; sourceRevision: number },
 ): DecisionSpecInput {
     return {
@@ -536,10 +561,10 @@ function replayMatchesSuccessor(
     return decision.payload.summary === args.content.trim();
 }
 
-/** The row a redelivered revise or merge already wrote: the successor id derives from the write identity, and a committed request retired every one of its targets, so recovery requires all named targets gone. A redelivery naming a still-visible target differs from what committed and keeps the ordinary visibility error. */
+/** The row a redelivered revise or merge already wrote: the successor id derives from the project root and the write identity, and a committed request retired every one of its targets, so recovery requires all named targets gone. A successor that an earlier build wrote stands under an id without the root, so none is found for it. A redelivery naming a still-visible target differs from what committed and keeps the ordinary visibility error. */
 function redeliveredSuccessor(
     args: EidnaraMemoryArgs,
-    identity: EidnaraMemoryWriteIdentity,
+    identity: RootedWriteIdentity,
     rows: readonly ReadRow[],
     targets: readonly string[],
     generatedExpiry: boolean,
@@ -552,10 +577,7 @@ function redeliveredSuccessor(
 }
 
 /** Rebuilds the committed successor spec byte-for-byte from the row that commit wrote: the daemon stores every spec field verbatim, and the request digest canonicalizes key order, so a probe carrying this spec hashes identically to the original envelope. Target absence alone proves only that the named objects are not currently visible — the digest comparison is what proves they were the committed request's predecessors. */
-function successorSpec(
-    identity: EidnaraMemoryWriteIdentity,
-    successor: ReadRow,
-): DecisionSpecInput {
+function successorSpec(identity: RootedWriteIdentity, successor: ReadRow): DecisionSpecInput {
     const decision = successor.decision as ReadDecision;
     return {
         decision_id: derivedId("dec", identity, 0),
@@ -585,7 +607,8 @@ function renderReplayedOutcome(action: EidnaraMemoryAction, row: ReadRow): strin
 }
 
 export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Promise<string> {
-    const { client, action, identity, actor, sourceKind, signal } = input;
+    const { client, action, actor, sourceKind, signal } = input;
+    const identity = { ...input.identity, projectRoot: client.projectRoot };
     // Every action reads at least one optional string field with `.trim()`, and the wrappers pass raw arguments through when schema parsing fails, so the type check runs once here rather than per action; archive has no shape assertion of its own to carry it.
     assertEidnaraMemoryFieldTypes(input.args);
     const args = withAntiMemoryExpiry(input.args);
@@ -685,7 +708,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         });
         const createMutation = sourceKind === undefined ? mutation : { ...mutation, sourceKind };
         const result = await client.create(spec, createMutation);
-        // A redelivery of a generated-expiry create answers `operation_key_reused` because its digest drifted. The object id derives from the same identity, so a visible object under it proves the first delivery committed; answer the replay the daemon would have given.
+        // A redelivery of a generated-expiry create answers `operation_key_reused` because its digest drifted. The object id derives from the same project root and identity, so a visible object under it proves the first delivery committed; answer the replay the daemon would have given. An object that an earlier build wrote stands under another id, so its create keeps the rejection.
         if (
             generatedExpiry &&
             !isAvailable(result) &&
@@ -744,7 +767,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
     if (action === "revise") {
         const target = requireTarget(args);
         refuseNamedFiles([target]);
-        // The successor id rides in the filter so redelivery recovery sees the row this identity already wrote.
+        // The successor id rides in the filter so redelivery recovery sees the row this identity already wrote in this project.
         const read = await readMemoryRowsChunked(
             client,
             [...new Set([target, derivedId("mem", identity, 0)])],
@@ -832,7 +855,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             "merge requires content (with category) or antiMemory for the survivor; the targets' payloads are not combined automatically",
         );
     }
-    // The successor id rides in the filter so redelivery recovery sees the row this identity already wrote.
+    // The successor id rides in the filter so redelivery recovery sees the row this identity already wrote in this project.
     const read = await readMemoryRowsChunked(
         client,
         [...new Set([...targets, derivedId("mem", identity, 0)])],

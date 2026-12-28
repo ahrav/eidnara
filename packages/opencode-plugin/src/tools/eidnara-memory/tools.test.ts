@@ -192,17 +192,17 @@ describe("eidnara_memory without a daemon", () => {
 });
 
 describe("eidnara_memory create and revise through the cached token", () => {
-    test("write ids pin to the session and tool-call derivation byte-for-byte", async () => {
+    test("write ids pin to the root, session and tool-call derivation byte-for-byte", async () => {
         // The literals detect changes to hash inputs, separator, field order, or slice.
         const tool = harness();
         const created = parseJson<CommitJson>(
             await tool.execute(createArgs("Pinned derivation."), "call-pin-id"),
         );
-        expect(created.objectId).toBe("mem_eb23fc2e926e16c6b2fbb47e96cd5615");
+        expect(created.objectId).toBe("mem_3c0e617511e47876e3b1b3f05a12f407");
         const commit = tool.transport.calls[0]?.body as {
             operations: Array<{ spec: { decision_id: string } }>;
         };
-        expect(commit.operations[0]?.spec.decision_id).toBe("dec_021727e5fc3f540175b4a9c91f9dcc55");
+        expect(commit.operations[0]?.spec.decision_id).toBe("dec_4b3a0963f7cf908eb9280993a54a5970");
     });
 
     test("create then revise by object id issues one read for the token and supersedes", async () => {
