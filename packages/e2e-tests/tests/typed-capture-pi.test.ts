@@ -218,16 +218,18 @@ describe.skipIf(!prereqs.ok)("Pi capture offers what the user typed", () => {
  */
 describe.skipIf(!prereqs.ok)("Pi capture where the daemon has no key for its model", () => {
     // The mock stands at another address than Anthropic's own, and Google keeps its own here. Pi has no such model of
-    // Google's, so nobody calls it for what is queued.
+    // Google's, so nobody calls it for what is queued. Without a file of Pi's the runner starts it with `--no-extensions`,
+    // under which the plugin states no address, so nothing is queued then.
     it.each([
         [
             "goes on for the first key that a session shows, and for no other",
             "google/eidnara-no-such-model",
             "GEMINI_API_KEY",
             [
-                ["made-up-first", 1],
-                ["made-up-second", 0],
-                ["made-up-first", 1],
+                ["made-up-first", 1, PI_CLI],
+                ["made-up-second", 0, PI_CLI],
+                ["made-up-first", 0, null],
+                ["made-up-first", 1, PI_CLI],
             ],
         ],
         [
@@ -235,14 +237,13 @@ describe.skipIf(!prereqs.ok)("Pi capture where the daemon has no key for its mod
             "anthropic/claude-haiku-4-5",
             "ANTHROPIC_API_KEY",
             [
-                ["made-up-first", 0],
-                ["made-up-first", 0],
+                ["made-up-first", 0, PI_CLI],
+                ["made-up-first", 0, PI_CLI],
             ],
         ],
     ] as const)(
         "%s",
         async (_what, model, name, sessions) => {
-            if (PI_CLI === null) throw new Error("Pi is not installed");
             const hostRoot = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-pi-keyless-host-")));
             const dataDir = join(hostRoot, "data");
             mkdirSync(dataDir, { recursive: true });
@@ -257,19 +258,13 @@ describe.skipIf(!prereqs.ok)("Pi capture where the daemon has no key for its mod
                 },
             });
             try {
-                for (const [key, queued] of sessions) {
-                    // Without the runner's `--no-extensions`, under which the plugin states no address. The runner gives such
-                    // a Pi no credential of this process's.
-                    const command = join(hostRoot, "pi.mjs");
-                    writeFileSync(
-                        command,
-                        `process.env.${name} = ${JSON.stringify(key)};\nawait import(${JSON.stringify(PI_CLI)});\n`,
-                    );
+                for (const [key, queued, command] of sessions) {
                     const env = createPiIsolatedEnv();
                     await awaitStore(stack, env.workdir);
                     const h = await PiTestHarness.create({
                         env,
-                        command,
+                        ...(command ? { command } : {}),
+                        extraEnv: { [name]: key },
                         eidnaraConfig: {
                             host: { connection_file: stack.connectionFile },
                             history_summarizer: { model },

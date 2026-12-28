@@ -205,7 +205,8 @@ interface ShownAddresses {
  * The version of what a route claims by `env` and `addresses`, and of what it states. While the addresses are not known it
  * claims as if each provider were moved, and an answer that names all of them has a version of its own, or nobody would be
  * told of it. The same holds for Bedrock while the daemon has not told its address. The models that are named count as
- * well: the statement is made by these, and the daemon reviews nothing by one that the route's bind did not know.
+ * well: the statement is made by these, and the daemon reviews nothing by one that the route's bind did not know beside
+ * another one of its provider.
  */
 function claimVersion(
     env: Record<string, string | undefined>,
