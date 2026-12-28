@@ -242,6 +242,12 @@ async fn a_delete_takes_every_record_of_the_project_and_none_of_another() {
     assert_eq!(batch_keys(&daemon), (2, 2));
 }
 
+/// The clock of a batch's audit.
+fn audited_at() -> u128 {
+    let now = std::time::UNIX_EPOCH.elapsed();
+    now.unwrap().as_millis()
+}
+
 /// More rows than one batch takes, and a record whose first revision falls into the first batch and whose second into
 /// the last. Each batch is a commit of its own under a key of its own, all with one prefix.
 #[tokio::test]
@@ -252,8 +258,16 @@ async fn a_delete_takes_its_rows_in_batches_of_at_most_256() {
     let newer = supersede("row-0", "row-599", 2, &prose("newer", 12));
     write(&daemon, "newer", vec![newer]).await;
     let texts = needles(root, &["row-0", "row-255", "row-256", "row-599"]);
+    let begun = audited_at();
     let answer = write(&daemon, "delete", vec![delete()]).await;
     assert_eq!(answer["erase"], done());
+    let audited = format!(
+        "SELECT COUNT(*) FROM change_event WHERE change_kind='operator_remediation'
+         AND json_extract(CAST(payload AS TEXT),'$.audit.operator_id')='{OPERATOR}'
+         AND json_extract(CAST(payload AS TEXT),'$.audit.remediated_at') BETWEEN {begun} AND {}",
+        audited_at()
+    );
+    assert_eq!(count(root, &audited), 600);
     assert_eq!((batches(root), left(root)), (vec![256, 256, 88], 0));
     assert_gone(root, &texts);
     let of = "SELECT COUNT(DISTINCT commit_seq) FROM change_event
