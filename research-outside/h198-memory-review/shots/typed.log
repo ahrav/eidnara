@@ -102,3 +102,7 @@
 15:08:59 pi13 pi-ap1 seq=134
 15:10:26 pi13 pi-search3 typed: Search your memory for: function under sixty lines
 15:10:30 pi13 pi-search3 seq=139
+15:16:03 pi14 pi-gu1 typed: Releases are no longer tagged.
+15:16:06 pi14 pi-gu1 seq=142
+15:16:20 pi15 pi-gu-n typed: List the files under the docs folder once more.
+15:16:23 pi15 pi-gu-n seq=144

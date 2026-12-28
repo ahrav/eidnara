@@ -1,0 +1,39 @@
+== user file: enabled true alone; the scripted model answers every session review outside the closed form; 15:15:54
+pi14 typed at 15:16:06
+pi15 first message 15:16:23; N11=141
+== the scripted model answers in the closed form again from 15:20:38
+2026-12-28T15:16:27Z daemon: memory_reviewer change detection answer is not the closed form
+2026-12-28T15:16:27Z daemon: memory_reviewer change detection session=536122ae2d7b9db0 messages=2 withheld=0 unjudged=0 left_out=0 statements=37 omitted=0 requests=1 render_refused=0 findings=0 ungrounded=0 replaced=0 contested=0 retired=0 ended=0 refused=0 covered=false
+2026-12-28T15:17:27Z daemon: memory_reviewer change detection answer is not the closed form
+2026-12-28T15:17:27Z daemon: memory_reviewer change detection session=536122ae2d7b9db0 messages=2 withheld=0 unjudged=0 left_out=0 statements=37 omitted=0 requests=1 render_refused=0 findings=0 ungrounded=0 replaced=0 contested=0 retired=0 ended=0 refused=0 covered=false
+2026-12-28T15:19:28Z daemon: memory_reviewer change detection answer is not the closed form
+2026-12-28T15:19:28Z daemon: memory_reviewer change detection session=536122ae2d7b9db0 messages=2 withheld=0 unjudged=0 left_out=0 statements=37 omitted=0 requests=1 render_refused=0 findings=0 ungrounded=0 replaced=0 contested=0 retired=0 ended=0 refused=0 covered=true after its last attempt
+2026-12-28T15:19:29Z daemon: memory_reviewer change detection answer is not the closed form
+2026-12-28T15:19:29Z daemon: memory_reviewer change detection session=47cbbbe1033ad735 messages=1 withheld=0 unjudged=0 left_out=0 statements=37 omitted=0 requests=1 render_refused=0 findings=0 ungrounded=0 replaced=0 contested=0 retired=0 ended=0 refused=0 covered=false
+2026-12-28T15:20:29Z daemon: memory_reviewer change detection answer is not the closed form
+2026-12-28T15:20:29Z daemon: memory_reviewer change detection session=47cbbbe1033ad735 messages=1 withheld=0 unjudged=0 left_out=0 statements=37 omitted=0 requests=1 render_refused=0 findings=0 ungrounded=0 replaced=0 contested=0 retired=0 ended=0 refused=0 covered=false
+2026-12-28T15:22:30Z daemon: memory_reviewer change detection session=47cbbbe1033ad735 messages=1 withheld=0 unjudged=0 left_out=0 statements=37 omitted=0 requests=1 render_refused=0 findings=1 ungrounded=0 replaced=0 contested=0 retired=1 ended=0 refused=0 covered=true
+== 15:23:08 review requests holding the sentence: 3
+== counters of eidnara review status that are not 0:
+Activation (disclosure admission, not application): open
+Sampled at: 1798471346752 ms
+jobs_completed: 11
+jobs_abstained: 1
+attempts_attempted: 14
+attempts_acknowledged: 14
+receipts_complete: 12
+receipt_charge_bytes: 393216
+metadata_bytes: 393216
+metadata_quota_bytes: 268435456
+metadata_headroom_bytes: 268042240
+Counters are overlapping populations over the whole data home, not a total, a ratio, or a per-project view.
+== doctor lines naming review: 0
+
+  6 of 53 memories of /data/tsw/tmp/h198.8jxA/p/pier with "release". The first 5 are listed; add a word to narrow them.
+
+  - mem_0f26f67b1bd0efd8a2a042b80dbc6e4e
+    block: User stated: Deploy to the staging cluster named kelp before any release.
+  - mem_bdfd49816657a98a7395b99a63599116
+    block: User stated: The release checklist lives in docs/release/checklist.md.
+  - mem_17ea346e07c0a849b4a2b7c117e2fa67
+    block: User stated: Keep the public API of the berth module stable between minor releases.

@@ -233,5 +233,6 @@
       "effect": "replaced",
       "sentence": "Store every fixture under the folder named rockpool, not tidepool."
     }
-  ]
+  ],
+  "failSessionReview": false
 }

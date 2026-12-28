@@ -71,7 +71,7 @@ interface Script {
 const script = (): Script => {
     try {
         const parsed = JSON.parse(readFileSync(CTL, "utf8")) as Partial<Script>;
-        return { rules: parsed.rules ?? [], reviews: parsed.reviews ?? [] };
+        return { ...parsed, rules: parsed.rules ?? [], reviews: parsed.reviews ?? [] } as Script;
     } catch {
         return { rules: [], reviews: [] };
     }
@@ -122,6 +122,8 @@ peer.says = (caller: string, request: Asked) => {
     const kind = kindOf(caller, request);
     if (kind === "title") return "Harbour notes";
     if (kind === "review_session") {
+        // Added 15:16 UTC for one check: a provider that answers a session review outside the closed form.
+        if ((s as unknown as { failSessionReview?: boolean }).failSessionReview) return "I am sorry, I cannot help with that.";
         const state = jsonOf(request.lastUser);
         const statements = (state.statements ?? []) as { id: string; text?: string }[];
         const messages = (state.messages ?? []) as { id: string; text?: string }[];

@@ -18,7 +18,7 @@ x86_64 Linux. This branch is cut from an older commit of `main` for the seat's f
   repository's fixture key for Bedrock, the proxy variables, a tmux server on its own socket).
 - `rig/drv.sh`, `rig/history.sh`: the driver that types into a harness's terminal and waits for the request in the
   proxy's log; the forty statements and the later sentences.
-- `runs/01` to `26`: the typed commands and what each surface said, in the order of the run; and the daemon log's
+- `runs/01` to `27`: the typed commands and what each surface said, in the order of the run; and the daemon log's
   `memory_reviewer` lines.
 - `shots/`: what each terminal showed (tmux captures), and `typed.log`, every typed line with its time.
 - `proxy/connects.jsonl`: every CONNECT with its verdict. `proxy/review-requests.whole.jsonl`: each request of the

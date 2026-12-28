@@ -58,3 +58,15 @@
 2026-12-28T15:09:16Z daemon: memory_reviewer stage 1 job=a09adc1e8d872cff decider=chat_model model=amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 request=66832b2a2f117d0a decision=keep changes=no relation=unrelated work_ended=no strongest=none later=1
 2026-12-28T15:09:16Z daemon: memory_reviewer stage 1 job=c2fe015c3114d22b decider=chat_model model=amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 request=50e530f94551aab8 decision=flagged changes=yes relation=replaces work_ended=no strongest=ref-2 later=1
 2026-12-28T15:09:17Z daemon: memory_reviewer applied a proposal: job=c2fe015c3114d22b retired
+2026-12-28T15:15:56Z daemon: memory_reviewer activation gate closed: no activation record
+2026-12-28T15:16:27Z daemon: memory_reviewer change detection answer is not the closed form
+2026-12-28T15:16:27Z daemon: memory_reviewer change detection session=536122ae2d7b9db0 messages=2 withheld=0 unjudged=0 left_out=0 statements=37 omitted=0 requests=1 render_refused=0 findings=0 ungrounded=0 replaced=0 contested=0 retired=0 ended=0 refused=0 covered=false
+2026-12-28T15:17:27Z daemon: memory_reviewer change detection answer is not the closed form
+2026-12-28T15:17:27Z daemon: memory_reviewer change detection session=536122ae2d7b9db0 messages=2 withheld=0 unjudged=0 left_out=0 statements=37 omitted=0 requests=1 render_refused=0 findings=0 ungrounded=0 replaced=0 contested=0 retired=0 ended=0 refused=0 covered=false
+2026-12-28T15:19:28Z daemon: memory_reviewer change detection answer is not the closed form
+2026-12-28T15:19:28Z daemon: memory_reviewer change detection session=536122ae2d7b9db0 messages=2 withheld=0 unjudged=0 left_out=0 statements=37 omitted=0 requests=1 render_refused=0 findings=0 ungrounded=0 replaced=0 contested=0 retired=0 ended=0 refused=0 covered=true after its last attempt
+2026-12-28T15:19:29Z daemon: memory_reviewer change detection answer is not the closed form
+2026-12-28T15:19:29Z daemon: memory_reviewer change detection session=47cbbbe1033ad735 messages=1 withheld=0 unjudged=0 left_out=0 statements=37 omitted=0 requests=1 render_refused=0 findings=0 ungrounded=0 replaced=0 contested=0 retired=0 ended=0 refused=0 covered=false
+2026-12-28T15:20:29Z daemon: memory_reviewer change detection answer is not the closed form
+2026-12-28T15:20:29Z daemon: memory_reviewer change detection session=47cbbbe1033ad735 messages=1 withheld=0 unjudged=0 left_out=0 statements=37 omitted=0 requests=1 render_refused=0 findings=0 ungrounded=0 replaced=0 contested=0 retired=0 ended=0 refused=0 covered=false
+2026-12-28T15:22:30Z daemon: memory_reviewer change detection session=47cbbbe1033ad735 messages=1 withheld=0 unjudged=0 left_out=0 statements=37 omitted=0 requests=1 render_refused=0 findings=1 ungrounded=0 replaced=0 contested=0 retired=1 ended=0 refused=0 covered=true
