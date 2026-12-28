@@ -1,0 +1,8 @@
+[opencode-none-w200000-r0] 2026-12-28T17:00:38.548Z scripted model at http://127.0.0.1:36275, window 200000, enforce true
+[opencode-none-w200000-r0] 2026-12-28T17:00:41.825Z session ses_d42672223ffeX1wMvNHw8Omkvo; 300 turns
+[opencode-none-w200000-r0] 2026-12-28T17:00:46.935Z turn 50 done
+[opencode-none-w200000-r0] 2026-12-28T17:00:49.854Z turn 100 done
+[opencode-none-w200000-r0] 2026-12-28T17:00:52.819Z turn 150: the model changes to one of 32000 tokens: the next prompt names mock-small/mock-small
+[opencode-none-w200000-r0] 2026-12-28T17:00:52.883Z turn 150: not answered (1 refused of 1) {"name":"ContextOverflowError","data":{"message":"Session too large to compact - context exceeds model limit even after stripping media"}}
+[opencode-none-w200000-r0] 2026-12-28T17:00:52.883Z turn 150 done
+[opencode-none-w200000-r0] 2026-12-28T17:00:53.202Z done 154 of 300 turns; first failed 150; first lost none; first cut none; first refused 150; 9 refused of 159

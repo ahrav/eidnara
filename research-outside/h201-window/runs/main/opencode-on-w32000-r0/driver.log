@@ -1,0 +1,10 @@
+[opencode-on-w32000-r0] 2026-12-28T16:01:58.211Z scripted model at http://127.0.0.1:38877, window 32000, enforce true
+[opencode-on-w32000-r0] 2026-12-28T16:01:58.379Z daemon up, data root /data/tsw/tmp/h201.WteRhq/t/opencode-e2e-my7gtebpvsel/data (58 bytes)
+[opencode-on-w32000-r0] 2026-12-28T16:02:04.358Z session ses_d429cce40fferqBM65kDIT147S; 300 turns
+[opencode-on-w32000-r0] 2026-12-28T16:02:08.650Z turn 50 done
+[opencode-on-w32000-r0] 2026-12-28T16:02:12.378Z turn 100 done
+[opencode-on-w32000-r0] 2026-12-28T16:02:16.606Z turn 150 done
+[opencode-on-w32000-r0] 2026-12-28T16:02:21.228Z turn 200 done
+[opencode-on-w32000-r0] 2026-12-28T16:02:26.371Z turn 250 done
+[opencode-on-w32000-r0] 2026-12-28T16:02:32.289Z turn 300 done
+[opencode-on-w32000-r0] 2026-12-28T16:02:34.970Z done 300 of 300 turns; first failed none; first lost none; first cut none; first refused none; 0 refused of 301

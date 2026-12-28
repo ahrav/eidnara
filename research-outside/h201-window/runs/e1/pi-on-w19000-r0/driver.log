@@ -1,0 +1,10 @@
+[pi-on-w19000-r0] 2026-12-28T16:16:11.301Z scripted model at http://127.0.0.1:35441, window 19000, enforce true
+[pi-on-w19000-r0] 2026-12-28T16:16:11.483Z daemon up, data root /data/tsw/tmp/h201.WteRhq/t/pi-e2e-1798474571302-rw7ufx/host (60 bytes)
+[pi-on-w19000-r0] 2026-12-28T16:16:12.320Z session 01a2bd70-214b-76af-ab87-4526fa20bad2; 300 turns
+[pi-on-w19000-r0] 2026-12-28T16:16:32.341Z turn 50 done
+[pi-on-w19000-r0] 2026-12-28T16:16:51.694Z turn 100 done
+[pi-on-w19000-r0] 2026-12-28T16:17:11.229Z turn 150 done
+[pi-on-w19000-r0] 2026-12-28T16:17:30.527Z turn 200 done
+[pi-on-w19000-r0] 2026-12-28T16:17:49.849Z turn 250 done
+[pi-on-w19000-r0] 2026-12-28T16:18:09.183Z turn 300 done
+[pi-on-w19000-r0] 2026-12-28T16:18:11.771Z done 300 of 300 turns; first failed none; first lost none; first cut none; first refused none; 0 refused of 300

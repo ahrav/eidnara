@@ -1,0 +1,9 @@
+[opencode-none-w32000-r0] 2026-12-28T16:01:58.218Z scripted model at http://127.0.0.1:35215, window 32000, enforce true
+[opencode-none-w32000-r0] 2026-12-28T16:02:01.207Z session ses_d429cda8dffep0poNb2G8s6S6j; 300 turns
+[opencode-none-w32000-r0] 2026-12-28T16:02:05.421Z turn 50 done
+[opencode-none-w32000-r0] 2026-12-28T16:02:07.277Z turn 100 done
+[opencode-none-w32000-r0] 2026-12-28T16:02:09.459Z turn 150 done
+[opencode-none-w32000-r0] 2026-12-28T16:02:12.000Z turn 200 done
+[opencode-none-w32000-r0] 2026-12-28T16:02:14.869Z turn 250 done
+[opencode-none-w32000-r0] 2026-12-28T16:02:18.039Z turn 300 done
+[opencode-none-w32000-r0] 2026-12-28T16:02:18.143Z done 300 of 300 turns; first failed none; first lost none; first cut none; first refused none; 0 refused of 311

@@ -1,0 +1,5 @@
+[opencode-on-w16000-r0] 2026-12-28T16:07:25.063Z scripted model at http://127.0.0.1:35991, window 16000, enforce true
+[opencode-on-w16000-r0] 2026-12-28T16:07:25.233Z daemon up, data root /data/tsw/tmp/h201.WteRhq/t/opencode-e2e-my7h0eivakwb/data (58 bytes)
+[opencode-on-w16000-r0] 2026-12-28T16:07:30.541Z session ses_d4297d418ffe08jJRVa6HOGqXZ; 300 turns
+[opencode-on-w16000-r0] 2026-12-28T16:07:32.492Z turn 17: not answered (1 refused of 1) {"name":"ContextOverflowError","data":{"message":"prompt is too long: 16198 tokens > 16000 maximum","responseBody":"{\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"prompt is too long: 16198 tokens > 16000 maximum\"}}"}}
+[opencode-on-w16000-r0] 2026-12-28T16:07:35.392Z done 21 of 300 turns; first failed 17; first lost none; first cut none; first refused 17; 5 refused of 22

@@ -1,0 +1,9 @@
+[pi-none-w128000-r0] 2026-12-28T16:02:06.879Z scripted model at http://127.0.0.1:35369, window 128000, enforce true
+[pi-none-w128000-r0] 2026-12-28T16:02:07.535Z session 01a2bd63-3df6-76c1-b483-107df23de3b8; 300 turns
+[pi-none-w128000-r0] 2026-12-28T16:02:26.037Z turn 50 done
+[pi-none-w128000-r0] 2026-12-28T16:02:44.519Z turn 100 done
+[pi-none-w128000-r0] 2026-12-28T16:03:03.093Z turn 150 done
+[pi-none-w128000-r0] 2026-12-28T16:03:21.752Z turn 200 done
+[pi-none-w128000-r0] 2026-12-28T16:03:40.500Z turn 250 done
+[pi-none-w128000-r0] 2026-12-28T16:03:59.390Z turn 300 done
+[pi-none-w128000-r0] 2026-12-28T16:03:59.413Z done 300 of 300 turns; first failed none; first lost none; first cut none; first refused none; 0 refused of 300

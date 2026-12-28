@@ -1,0 +1,16 @@
+{
+  "cell": "opencode-on-w16000-r300",
+  "harness": "opencode",
+  "arm": "on",
+  "window": 16000,
+  "rules": 300,
+  "turns": 300,
+  "done": 6,
+  "enforce": true,
+  "outputLimit": 4096,
+  "firstFailed": 2,
+  "firstRefused": 2,
+  "requests": 10,
+  "refused": 5,
+  "base": "/data/tsw/tmp/h201.WteRhq/t/opencode-e2e-my7h0ejcfu00/work"
+}

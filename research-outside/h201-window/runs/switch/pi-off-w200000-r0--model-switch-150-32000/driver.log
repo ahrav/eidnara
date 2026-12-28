@@ -1,0 +1,11 @@
+[pi-off-w200000-r0] 2026-12-28T17:00:38.552Z scripted model at http://127.0.0.1:46273, window 200000, enforce true
+[pi-off-w200000-r0] 2026-12-28T17:00:39.452Z daemon up, data root /data/tsw/tmp/h201.WteRhq/t/pi-e2e-1798477238553-uqx7ux/host (60 bytes)
+[pi-off-w200000-r0] 2026-12-28T17:00:40.267Z session 01a2bd98-d70f-7326-b31b-1eeb626dff30; 300 turns
+[pi-off-w200000-r0] 2026-12-28T17:01:01.877Z turn 50 done
+[pi-off-w200000-r0] 2026-12-28T17:01:22.133Z turn 100 done
+[pi-off-w200000-r0] 2026-12-28T17:02:13.229Z turn 150: the model changes to one of 32000 tokens: set_model answered
+[pi-off-w200000-r0] 2026-12-28T17:02:20.154Z turn 150 done
+[pi-off-w200000-r0] 2026-12-28T17:02:53.038Z turn 200 done
+[pi-off-w200000-r0] 2026-12-28T17:03:16.913Z turn 250 done
+[pi-off-w200000-r0] 2026-12-28T17:03:41.029Z turn 300 done
+[pi-off-w200000-r0] 2026-12-28T17:03:43.939Z done 300 of 300 turns; first failed none; first lost none; first cut 150; first refused none; 0 refused of 301

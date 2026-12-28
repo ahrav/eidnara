@@ -1,0 +1,6 @@
+[opencode-on-w12000-r30] 2026-12-28T16:16:11.297Z scripted model at http://127.0.0.1:33059, window 12000, enforce true
+[opencode-on-w12000-r30] 2026-12-28T16:16:11.472Z daemon up, data root /data/tsw/tmp/h201.WteRhq/t/opencode-e2e-my7hbokka07s/data (58 bytes)
+[opencode-on-w12000-r30] 2026-12-28T16:16:18.081Z seeded 30 rules in 5759 ms; rule 1 has 92 bytes, 22 tokens
+[opencode-on-w12000-r30] 2026-12-28T16:16:18.085Z session ses_d428fc75dffeD9HJVm6GxJoPOr; 300 turns
+[opencode-on-w12000-r30] 2026-12-28T16:16:18.148Z turn 1: not answered (1 refused of 2) {"name":"ContextOverflowError","data":{"message":"prompt is too long: 13335 tokens > 12000 maximum","responseBody":"{\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"prompt is too long: 13335 tokens > 12000 maximum\"}}"}}
+[opencode-on-w12000-r30] 2026-12-28T16:16:20.929Z done 5 of 300 turns; first failed 1; first lost none; first cut none; first refused 1; 5 refused of 9

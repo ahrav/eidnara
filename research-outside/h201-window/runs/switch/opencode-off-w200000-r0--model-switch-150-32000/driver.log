@@ -1,0 +1,12 @@
+[opencode-off-w200000-r0] 2026-12-28T17:00:38.546Z scripted model at http://127.0.0.1:37223, window 200000, enforce true
+[opencode-off-w200000-r0] 2026-12-28T17:00:39.451Z daemon up, data root /data/tsw/tmp/h201.WteRhq/t/opencode-e2e-my7iwumq47or/data (58 bytes)
+[opencode-off-w200000-r0] 2026-12-28T17:00:45.580Z session ses_d42671379ffeiSMCpe7a32Umhb; 300 turns
+[opencode-off-w200000-r0] 2026-12-28T17:00:53.838Z turn 50 done
+[opencode-off-w200000-r0] 2026-12-28T17:00:58.218Z turn 100 done
+[opencode-off-w200000-r0] 2026-12-28T17:01:03.217Z turn 150: the model changes to one of 32000 tokens: the next prompt names mock-small/mock-small
+[opencode-off-w200000-r0] 2026-12-28T17:01:03.409Z turn 150: not answered (1 refused of 1) {"name":"ContextOverflowError","data":{"message":"prompt is too long: 37065 tokens > 32000 maximum","responseBody":"{\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"prompt is too long: 37065 tokens > 32000 maximum\"}}"}}
+[opencode-off-w200000-r0] 2026-12-28T17:01:03.409Z turn 150 done
+[opencode-off-w200000-r0] 2026-12-28T17:01:07.871Z turn 200 done
+[opencode-off-w200000-r0] 2026-12-28T17:01:12.302Z turn 250 done
+[opencode-off-w200000-r0] 2026-12-28T17:01:17.099Z turn 300 done
+[opencode-off-w200000-r0] 2026-12-28T17:01:19.775Z done 300 of 300 turns; first failed 150; first lost none; first cut none; first refused 150; 2 refused of 301

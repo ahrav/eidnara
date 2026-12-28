@@ -1,0 +1,12 @@
+[pi-on-w200000-r300] 2026-12-28T17:00:38.547Z scripted model at http://127.0.0.1:44945, window 200000, enforce true
+[pi-on-w200000-r300] 2026-12-28T17:00:40.279Z daemon up, data root /data/tsw/tmp/h201.WteRhq/t/pi-e2e-1798477238547-v1zio4/host (60 bytes)
+[pi-on-w200000-r300] 2026-12-28T17:00:55.209Z seeded 300 rules in 14929 ms; rule 1 has 92 bytes, 22 tokens
+[pi-on-w200000-r300] 2026-12-28T17:00:55.969Z session 01a2bd99-1463-7075-94c6-3843937dc574; 300 turns
+[pi-on-w200000-r300] 2026-12-28T17:01:16.145Z turn 50 done
+[pi-on-w200000-r300] 2026-12-28T17:01:56.930Z turn 100 done
+[pi-on-w200000-r300] 2026-12-28T17:02:33.415Z turn 150: the model changes to one of 32000 tokens: set_model answered
+[pi-on-w200000-r300] 2026-12-28T17:02:37.100Z turn 150 done
+[pi-on-w200000-r300] 2026-12-28T17:03:02.667Z turn 200 done
+[pi-on-w200000-r300] 2026-12-28T17:03:26.538Z turn 250 done
+[pi-on-w200000-r300] 2026-12-28T17:03:51.046Z turn 300 done
+[pi-on-w200000-r300] 2026-12-28T17:03:53.897Z done 300 of 300 turns; first failed none; first lost none; first cut 150; first refused 150; 1 refused of 303

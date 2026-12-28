@@ -1,0 +1,14 @@
+{
+  "cell": "pi-off-w20000-r0",
+  "harness": "pi",
+  "arm": "off",
+  "window": 20000,
+  "rules": 0,
+  "turns": 300,
+  "done": 300,
+  "enforce": true,
+  "outputLimit": 4096,
+  "requests": 300,
+  "refused": 0,
+  "base": "/data/tsw/tmp/h201.WteRhq/t/pi-e2e-1798476574626-pf92uz"
+}

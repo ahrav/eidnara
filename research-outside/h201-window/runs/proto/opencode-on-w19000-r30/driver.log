@@ -1,0 +1,11 @@
+[opencode-on-w19000-r30] 2026-12-28T16:48:04.597Z scripted model at http://127.0.0.1:41587, window 19000, enforce true
+[opencode-on-w19000-r30] 2026-12-28T16:48:04.765Z daemon up, data root /data/tsw/tmp/h201.WteRhq/t/opencode-e2e-my7igovq7pua/data (58 bytes)
+[opencode-on-w19000-r30] 2026-12-28T16:48:10.952Z seeded 30 rules in 3358 ms; rule 1 has 92 bytes, 22 tokens
+[opencode-on-w19000-r30] 2026-12-28T16:48:10.956Z session ses_d42729735ffeF81T18Mk2Nnfu2; 300 turns
+[opencode-on-w19000-r30] 2026-12-28T16:48:15.042Z turn 50 done
+[opencode-on-w19000-r30] 2026-12-28T16:48:20.414Z turn 100 done
+[opencode-on-w19000-r30] 2026-12-28T16:48:25.160Z turn 150 done
+[opencode-on-w19000-r30] 2026-12-28T16:48:30.379Z turn 200 done
+[opencode-on-w19000-r30] 2026-12-28T16:48:35.771Z turn 250 done
+[opencode-on-w19000-r30] 2026-12-28T16:48:41.497Z turn 300 done
+[opencode-on-w19000-r30] 2026-12-28T16:48:44.152Z done 300 of 300 turns; first failed none; first lost none; first cut none; first refused none; 0 refused of 304

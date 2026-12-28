@@ -1,0 +1,6 @@
+[pi-on-w8000-r300] 2026-12-28T16:01:58.198Z scripted model at http://127.0.0.1:36255, window 8000, enforce true
+[pi-on-w8000-r300] 2026-12-28T16:01:58.368Z daemon up, data root /data/tsw/tmp/h201.WteRhq/t/pi-e2e-1798473718198-e3rphn/host (60 bytes)
+[pi-on-w8000-r300] 2026-12-28T16:02:00.999Z seeded 300 rules in 2631 ms; rule 1 has 92 bytes, 22 tokens
+[pi-on-w8000-r300] 2026-12-28T16:02:01.754Z session 01a2bd63-26e0-734a-bc70-7f0d98d07c7a; 300 turns
+[pi-on-w8000-r300] 2026-12-28T16:02:02.375Z turn 1: not answered (2 refused of 3) 400 {"type":"error","error":{"type":"invalid_request_error","message":"prompt is too long: 8151 tokens > 8000 maximum"}}
+[pi-on-w8000-r300] 2026-12-28T16:02:06.647Z done 5 of 300 turns; first failed 1; first lost none; first cut none; first refused 1; 6 refused of 9
