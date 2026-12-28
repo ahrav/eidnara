@@ -63,6 +63,9 @@ const RUNNERS: Readonly<
 /** What ends the daemon that Eidnara started, and begins another one. */
 export const STOP_DAEMON = "Close every harness, run `eidnara daemon stop`, and start again.";
 const START_AGAIN = "Then start again.";
+const STOP_FIRST = "Close every harness and run `eidnara daemon stop`";
+/** Steps that say nothing more beside {@link STOP_DAEMON}. */
+export const STOP_DAEMON_SAYS: readonly string[] = [START_AGAIN, `${STOP_FIRST}.`];
 
 /** The job of the daemon that a harness can do by itself. */
 export const FOLD_HISTORY = "fold history";
@@ -91,7 +94,7 @@ const LEFT_OUT: Readonly<Record<string, { gets: string; step: string }>> = {
     },
     harness_inputs_differ: {
         gets: "This installation brings none, since it is another build of Eidnara than the daemon's.",
-        step: "Close every harness and run `eidnara daemon stop`",
+        step: STOP_FIRST,
     },
 };
 
@@ -99,17 +102,23 @@ const LEFT_OUT: Readonly<Record<string, { gets: string; step: string }>> = {
  * What a session is told whose daemon has no runner for its harness, and so cannot do `jobs`. Each start offers the
  * daemon this installation or the digest of a copy that it can have, so a daemon without a runner gets none from here.
  * `leftOut` is the reason that the start gave, and `withheld` that of the plugin, where they have one. A daemon that the
- * user's connection file names gets no start. `why` and `others` can be left out where the text is too long.
+ * user's connection file names gets no start. `why` and `others` can be left out where the text is too long. `key` says
+ * what the calls lack beside the copy, so that a user mends both ahead of one start.
  */
 export function runnerNotice(
     harness: HarnessId,
     jobs: readonly string[],
-    { withheld, leftOut }: { withheld?: Withheld | undefined; leftOut?: string | undefined },
+    {
+        withheld,
+        leftOut,
+        key,
+    }: { withheld?: Withheld | undefined; leftOut?: string | undefined; key?: string | undefined },
     origin: ConnectionOrigin,
 ): {
     cause: string;
     why?: string;
     remedy: string;
+    key?: string | undefined;
     end: string;
     others: string[];
 } {
@@ -124,7 +133,7 @@ export function runnerNotice(
         const remedy =
             "Your host.connection_file names that daemon: take that setting out, so that " +
             `${name} starts one of its own.`;
-        return { cause, remedy, end: START_AGAIN, others };
+        return { cause, remedy, key, end: START_AGAIN, others };
     }
     const reason =
         withheld === undefined
@@ -140,7 +149,9 @@ export function runnerNotice(
         cause,
         why: gets,
         remedy: `${step}.`,
-        end: START_AGAIN,
+        key,
+        // The step of `harness_inputs_differ` stops the daemon already, and a new copy alone needs no stop.
+        end: key === undefined || leftOut === "harness_inputs_differ" ? START_AGAIN : STOP_DAEMON,
         others: [
             ...others,
             ...(harness === "pi" && known === undefined ? [PI_BY_HAND[node]] : []),

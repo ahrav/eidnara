@@ -2587,6 +2587,8 @@ exception and no precedent.
   the variable that leads the daemon through it, which keeps the summaries, and else to go without a summarizer.
 - Two causes stand in one notice where both fit with their steps. Where they do not, the second one waits and has a
   notice of its own behind the first.
+- A daemon without a copy of the harness, whose calls would lack the key as well, is one notice with both steps. A user
+  who read of the copy alone would start again and only then read of the key.
 - Reason: OpenCode shows a notice for twenty seconds, which is some 75 words at four words a second. Of 177 texts that
   the two plugins made in a count of their cases, 62 were longer, the longest with 138 words.
 - What it leaves alone: a dialog, which stays until it is answered; the answer to a command; and OpenCode's list of

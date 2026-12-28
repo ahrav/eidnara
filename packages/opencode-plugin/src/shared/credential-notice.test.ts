@@ -308,7 +308,9 @@ describe("credential notices", () => {
                 "`eidnara daemon stop`, and start again. Or name no model of anthropic in your configuration.",
         );
         const runs = { ...unlisted, harnessUnavailable: "descriptor_absent" };
-        expect(text(anthropic, runs)).toContain(`serve for its calls, so ${UNSAVED}.`);
+        expect(text(anthropic, runs)).toContain(
+            ` Its calls also need a key, so ${UNSAVED}: set ANTHROPIC_API_KEY where OpenCode starts. ${STOP}`,
+        );
         const reviewed = {
             ...anthropic,
             memory: { auto_capture: false },
@@ -907,16 +909,89 @@ describe("the notice of a daemon that has no runner for the harness", () => {
         });
         expect(notice).toContain("so it cannot fold history or sort memories for this session.");
         expect(notice).toContain(
-            `than the ANTHROPIC_API_KEY of this session, so ${UNSAVED}. Install it with`,
+            `\`. The daemon also goes by another ANTHROPIC_API_KEY than this session, so ${UNSAVED}. ${STOP} Or let`,
         );
         expect(notice).not.toContain("anthropic models cannot");
         expect(notice?.split(STOP)).toHaveLength(2);
-        // A key that this session does not show costs it nothing more.
-        const none = {
-            ...absent,
+    });
+
+    test("names the key that the calls lack as well, so that both are mended ahead of one start", () => {
+        const step = `npm install -g opencode-ai@${harnesses.opencode.version}\`. `;
+        const lacking = (answer: Partial<RouteAnswer>, config: Config = anthropic) =>
+            of(config, { ...absent, credentialDifferences: {}, ...answer });
+        expect(lacking({ keyless: ["anthropic"] })).toContain(
+            `${step}Its calls also need a key: set ANTHROPIC_API_KEY where OpenCode starts. ${STOP}`,
+        );
+        const bedrock = chain("amazon-bedrock/m");
+        expect(lacking({ keyless: ["amazon-bedrock"] }, bedrock)).toContain(
+            `${step}Its calls also need a key: set AWS credentials where OpenCode starts. ${STOP}`,
+        );
+        expect(lacking({ credentialDifferences: { anthropic: "absent_on_host" } })).toContain(
+            `${step}Its calls also need the ANTHROPIC_API_KEY of this session. ${STOP}`,
+        );
+        expect(lacking({ credentialDifferences: { anthropic: "absent_on_route" } })).toContain(
+            `${step}Set the daemon's ANTHROPIC_API_KEY where OpenCode starts too. ${STOP}`,
+        );
+        const unstated = {
             credentialDifferences: { anthropic: "absent_on_route" },
+            addressDifferences: { anthropic: "absent_on_route" },
         } as const;
-        expect(of(anthropic, none)).toBe(of(anthropic, absent));
+        expect(lacking(unstated)).toContain(
+            ` where OpenCode starts too: without it ${UNSAVED}. ${STOP}`,
+        );
+        // Another model of the list is asked behind the first alone, and at another address no key helps.
+        expect(lacking({ credentialDifferences: { openai: "absent_on_host" } })).toBe(lacking({}));
+        const moved = routeNotices().answered(
+            anthropic,
+            { ...absent, credentialDifferences: { anthropic: "absent_on_host" } },
+            DAEMON,
+            { anthropic: "https://gateway.example" },
+        );
+        expect(moved).toBe(lacking({}));
+    });
+
+    test("leaves the key its own notice for the time when the runner has come", () => {
+        const { answered, deliver } = routeNotices();
+        const shown: string[] = [];
+        const show = (notice: string) => shown.push(notice) > 0;
+        const lacks = { credentialDifferences: { anthropic: "absent_on_host" } } as const;
+        answered(anthropic, absent, DAEMON);
+        // The one that waits takes the key along, which the first route did not compare.
+        expect(answered(anthropic, { ...absent, ...lacks }, DAEMON)).toContain(
+            "also need the ANTHROPIC",
+        );
+        deliver(show);
+        expect(deliver(show)).toBe(false);
+        expect(shown).toEqual([expect.stringContaining("also need the ANTHROPIC_API_KEY")]);
+        // The next route of a session that has seen it says nothing new.
+        expect(answered(anthropic, { ...absent, ...lacks }, DAEMON)).toBeUndefined();
+        expect(deliver(show)).toBe(false);
+        answered(anthropic, lacks, DAEMON);
+        deliver(show);
+        expect(shown[1]).toStartWith("Eidnara's daemon was started without the ANTHROPIC_API_KEY");
+    });
+
+    test("tells once what a key takes that the daemon would not need for its calls", () => {
+        const { answered, deliver } = routeNotices();
+        const shown: string[] = [];
+        const show = (notice: string) => shown.push(notice) > 0;
+        const keyed = (difference: "differs" | "absent_on_host") => ({
+            ...absent,
+            credentialDifferences: { anthropic: difference },
+        });
+        answered(anthropic, keyed("absent_on_host"), DAEMON);
+        deliver(show);
+        expect(shown[0]).not.toContain(UNSAVED);
+        // Nobody has told that yet, and the text on the copy has been shown.
+        expect(answered(anthropic, keyed("differs"), DAEMON)).toBe(
+            `Eidnara's daemon works with other credentials than the ANTHROPIC_API_KEY of this session, so ${UNSAVED}. ${STOP}`,
+        );
+        const other = routeNotices();
+        other.answered(anthropic, keyed("differs"), DAEMON);
+        other.deliver(show);
+        expect(shown[1]).toContain(` another ANTHROPIC_API_KEY than this session, so ${UNSAVED}. `);
+        expect(other.answered(anthropic, keyed("differs"), DAEMON)).toBeUndefined();
+        expect(other.deliver(show)).toBe(false);
     });
 
     test("is given once for a daemon, and not where the runner has come before anybody saw it", () => {
@@ -951,8 +1026,7 @@ describe("the notice of a daemon that has no runner for the harness", () => {
         expect(answered(anthropic, none, DAEMON)).toContain("anthropic models cannot fold history");
         answered(anthropic, { ...none, ...absent }, DAEMON);
         deliver(show);
-        expect(shown).toHaveLength(1);
-        expect(shown[0]).not.toContain("ANTHROPIC_API_KEY");
+        expect(shown).toEqual([expect.stringContaining("Set the daemon's ANTHROPIC_API_KEY")]);
         expect(shown[0]).not.toContain("anthropic models cannot");
     });
 });

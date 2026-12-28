@@ -113,10 +113,13 @@ function told(route: (typeof ROUTES)[number]): { whole: string | undefined; show
     return { whole, shown };
 }
 
+const KEY = / also (?:need|goes by) |\. Set the daemon's /;
+
 /** How a sentence begins that says what to do against one of these. */
 const STEP =
     /`eidnara setup|Install (?:it|what)|Check that|Set the same|run `eidnara daemon stop`|take that setting out|restart it where it was started|(?:re)?start the daemon that your|Start again from|Set AWS_REGION to|Start Pi with|Name only models of other providers/i;
 
+const TWO_STARTS = /Then start again\. (?!Or ).*start again\.|daemon stop`\. .*daemon stop`/;
 const COMPACT = expect.stringContaining("type /compact");
 
 describe.each(HARNESSES)("every notice that comes by itself in %s", (harness) => {
@@ -134,6 +137,8 @@ describe.each(HARNESSES)("every notice that comes by itself in %s", (harness) =>
             for (const text of shown) {
                 expectShown(name, text);
                 expect([name, text]).toEqual([name, expect.stringMatching(STEP)]);
+                // Two causes can end in the same start, and it is one.
+                expect([name, TWO_STARTS.exec(text)?.[0]]).toEqual([name, undefined]);
                 // Where nothing compacts the session, the text says what does.
                 if (text.includes("is not compacted"))
                     expect([name, text]).toEqual([name, COMPACT]);
@@ -144,6 +149,8 @@ describe.each(HARNESSES)("every notice that comes by itself in %s", (harness) =>
             const isCut = shown.length > 1 || shown.some((text) => text.endsWith(REST));
             expect([name, isCut]).toEqual([name, shown.join() !== whole]);
             expect(whole).not.toContain(REST);
+            // What the calls lack beside a copy of the harness is mended ahead of the same start.
+            expect([name, KEY.test(shown.join())]).toEqual([name, KEY.test(whole)]);
         }
         expect(names.length).toBeGreaterThan(500);
     });

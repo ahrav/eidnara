@@ -572,7 +572,7 @@ describe("automatic startup notices", () => {
                     title: "⚠️ Eidnara's daemon does less for this session",
                     variant: "warning",
                     message: expect.stringMatching(
-                        /^For its model calls, Eidnara's daemon runs OpenCode .* than the ANTHROPIC_API_KEY .* run `eidnara daemon stop`, and start again\./,
+                        /^For its model calls, Eidnara's daemon runs OpenCode .* another ANTHROPIC_API_KEY than this session, .* run `eidnara daemon stop`, and start again\./,
                     ),
                 },
             ]);
@@ -582,7 +582,9 @@ describe("automatic startup notices", () => {
             await receivedEverySentFrame(first);
             expect(toasts(first.notifications)).toHaveLength(1);
             expect(toasts(second.notifications)).toEqual([]);
-            expect(logLines(logWarnSpy, "than the ANTHROPIC_API_KEY")).toHaveLength(1);
+            expect(
+                logLines(logWarnSpy, "another ANTHROPIC_API_KEY than this session"),
+            ).toHaveLength(1);
 
             // Another daemon, which has no runner for OpenCode, answers while both are open.
             answered({ harnessUnavailable: "descriptor_absent" }, Uint8Array.of(2));
