@@ -83,7 +83,7 @@ import {
     runtimeDirPath,
 } from "./paths";
 import { startingEnvironment } from "./starting-environment";
-import { isBuildRefusal, markSessionOutdated, STOP_THE_DAEMON } from "./unconfirmed-daemon";
+import { isBuildRefusal, STOP_THE_DAEMON, setSessionOutdated } from "./unconfirmed-daemon";
 
 /** Managed Eidnara demand waits at most this long for storage (R11). */
 export const STORAGE_HARD_BUDGET_MS = 5_000;
@@ -901,7 +901,7 @@ export class HostLifecyclePolicy {
         const { payloadDir, payloadManifestDigest: held } = this;
         if (isBuildRefusal(result.reason) && payloadDir !== undefined && held !== undefined) {
             const found = currentManifestDigest(payloadDir);
-            if (found !== undefined) markSessionOutdated(found !== held);
+            if (found !== undefined) setSessionOutdated(found !== held);
         }
         return { result, storage: null, attempt };
     }

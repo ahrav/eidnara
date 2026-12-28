@@ -27,12 +27,13 @@ import {
     NAMED_DAEMON_OF_ANOTHER_BUILD_NOTICE,
     STORAGE_UNAVAILABLE_NOTICE,
 } from "./shared/host-lifecycle/start-notice";
-import { markSessionOutdated } from "./shared/host-lifecycle/unconfirmed-daemon";
+import { setSessionOutdated } from "./shared/host-lifecycle/unconfirmed-daemon";
 import * as logger from "./shared/logger";
 import { certificatesNotice, networkNotice } from "./shared/network-report";
 import {
     __resetNotificationStateForTests,
     drainNotifications,
+    isTuiConnected,
     pushNotification,
     type RpcNotification,
     registerNotificationSink,
@@ -387,12 +388,12 @@ describe("automatic startup notices", () => {
         });
         const server = await freshPluginServer();
         const hooks = await server({ directory, client: titledSessionClient().client });
-        markSessionOutdated();
+        setSessionOutdated(true);
         try {
             for (const state of ["stopped", "running"])
                 refuseStart("native_payload_invalid", "reinstall_eidnara", {}, state);
         } finally {
-            markSessionOutdated(false);
+            setSessionOutdated(false);
             await disposeInstance(hooks, directory);
         }
         expect(toasts(sent).map(({ message }) => message)).toEqual([
@@ -401,11 +402,14 @@ describe("automatic startup notices", () => {
     });
 
     test.each([
-        ["a terminal takes the refusal's notice", "at once", false],
-        ["a terminal comes and takes it", "later", false],
-        ["no terminal is there", "never", true],
-    ] as const)("a capture behind a refused start, where %s, and behind a good start", async (_name, comes, isTold) => {
+        ["a terminal takes the notice, and behind a good start", "at once", "start", false],
+        ["a terminal comes and takes it, and behind a good start", "later", "start", false],
+        ["a terminal takes the notice, and behind a daemon that serves", "at once", "route", false],
+        ["the terminal that took an earlier notice has gone", "earlier", "start", true],
+        ["no terminal is there", "never", "start", true],
+    ] as const)("a capture behind a refused start, where %s", async (_name, comes, recovery, isTold) => {
         realRpcServer = true;
+        const clientSpy = spyOn(moduleTransport, "createHostModuleClient");
         const { client } = titledSessionClient();
         const shown: string[] = [];
         const info = { id: "typed", role: "user", sessionID: SESSION_ID, time: { created: 1 } };
@@ -434,27 +438,43 @@ describe("automatic startup notices", () => {
             managedStartOk = false;
             refuseStart("harness_unavailable", "restart_with_supported_harness");
         };
-        const warnings = async () => {
+        const warnings = async (expected: number) => {
             shown.length = 0;
+            const incomplete = () => shown.filter((said) => said.startsWith("Capture incomplete."));
             await event({ event: { type: "session.idle", properties: { sessionID: SESSION_ID } } });
-            await Bun.sleep(50);
-            return shown.filter((message) => message.startsWith("Capture incomplete."));
+            if (expected > 0) await waitFor(() => incomplete().length > 0, "the capture toast");
+            else await Bun.sleep(50);
+            expect(incomplete()).toHaveLength(expected);
         };
         try {
+            if (comes === "earlier") {
+                const gone = await tui(directory, SESSION_ID);
+                refuseStart("wedged", "inspect_daemon");
+                await receivedEverySentFrame(gone);
+                expect(toasts(gone.notifications)).toHaveLength(1);
+                gone.ws.close();
+                await waitFor(() => !isTuiConnected(SESSION_ID), "the end of the terminal");
+            }
             const early = comes === "at once" ? await tui(directory, SESSION_ID) : undefined;
             refuse();
             const terminal = comes === "later" ? await tui(directory, SESSION_ID) : early;
             if (terminal) await receivedEverySentFrame(terminal);
             expect(toasts(terminal?.notifications ?? [])).toHaveLength(isTold ? 0 : 1);
-            expect(await warnings()).toHaveLength(isTold ? 1 : 0);
+            await warnings(isTold ? 1 : 0);
             if (!terminal) return;
             // A reason is told once, so a second outage brings no notice of its own.
-            managedStartOk = true;
-            await demandStart({ origin: "plugin" as never, capability: "context" });
+            if (recovery === "route") clientSpy.mock.calls.at(-1)?.[1]?.({}, Uint8Array.of(1));
+            else {
+                managedStartOk = true;
+                await demandStart({ origin: "plugin" as never, capability: "context" });
+                tellNetwork("What the network settings are.");
+            }
             refuse();
-            expect(await warnings()).toHaveLength(1);
-            expect(toasts(terminal.notifications)).toHaveLength(1);
+            await warnings(1);
+            await receivedEverySentFrame(terminal);
+            expect(toasts(terminal.notifications)).toHaveLength(recovery === "route" ? 1 : 2);
         } finally {
+            clientSpy.mockRestore();
             await disposeInstance(hooks, directory);
         }
     });

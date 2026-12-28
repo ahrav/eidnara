@@ -80,8 +80,8 @@ const startRefusals = createStartRefusalAnnouncer(() => process.env, "opencode")
 let isWithoutDaemon = false;
 /** A successful managed start makes any held refusal stale. */
 let managedStartsOk = 0;
-/** What `managedStartsOk` was as a terminal took the newest notice that this process gets no daemon, or `undefined` while none has. */
-let refusalShownAt: number | undefined;
+/** Whether a terminal has taken the newest notice that this process gets no daemon. A good start, or the answer to a route, takes it back. */
+let isRefusalShown = false;
 const lazyDemandStart = createLazyManagedDemandStart({
     declaringModuleUrl: import.meta.url,
     parentPackageName: "@eidnara/opencode",
@@ -105,7 +105,10 @@ const lazyDemandStart = createLazyManagedDemandStart({
 });
 const managedDemandStart: ManagedDemandStart = async (request) => {
     const result = await lazyDemandStart(request);
-    if (result.ok && result.storage !== "unavailable") managedStartsOk += 1;
+    if (result.ok && result.storage !== "unavailable") {
+        managedStartsOk += 1;
+        isRefusalShown = false;
+    }
     return result;
 };
 Object.assign(managedDemandStart, lazyDemandStart);
@@ -222,7 +225,7 @@ const server: Plugin = async (ctx) => {
         const refusedAt = networkNoticeTitle(notice) === undefined ? managedStartsOk : undefined;
         const isShown = showTuiToast(toast);
         heldRefusal = isShown ? undefined : { toast, managedStartsOk: refusedAt, saysNoDaemon };
-        if (saysNoDaemon) refusalShownAt = isShown ? managedStartsOk : undefined;
+        if (saysNoDaemon) isRefusalShown = isShown;
     });
     const pluginConfig = loadedPluginConfig.config;
     logConfiguration(loadedPluginConfig, pluginConfig.configWarnings?.length ?? 0);
@@ -294,7 +297,7 @@ const server: Plugin = async (ctx) => {
     liveSessionState.isNamedDaemon = pluginConfig.host?.connection_file !== undefined;
     const routeNotices = createRouteNotices(withheldRunner, runnerLeftOut, shownRouteNotices);
     let isUnfoldedByRoute = false;
-    liveSessionState.isRefusalShown = () => refusalShownAt === managedStartsOk;
+    liveSessionState.isRefusalShown = () => isRefusalShown;
     liveSessionState.foldsNothing = () =>
         isWithoutDaemon ? isUnfolded(pluginConfig) : isUnfoldedByRoute;
     const named = namedForDaemon(pluginConfig, userFile);
@@ -319,6 +322,7 @@ const server: Plugin = async (ctx) => {
                 named,
             );
             isWithoutDaemon = false;
+            isRefusalShown = false;
             // Without the addresses the route claims no credential that the daemon has.
             isUnfoldedByRoute = moved === undefined || foldsNothing(pluginConfig, answer);
             const notice = routeNotices.answered(pluginConfig, answer, daemonId, moved);
@@ -382,7 +386,7 @@ const server: Plugin = async (ctx) => {
             const at = held.managedStartsOk;
             const isStale = at !== undefined && at !== managedStartsOk;
             const isShown = !isStale && send(liveNotification("toast", { ...held.toast }));
-            if (isShown && held.saysNoDaemon) refusalShownAt = managedStartsOk;
+            if (isShown && held.saysNoDaemon) isRefusalShown = true;
             if (isStale || isShown) heldRefusal = undefined;
         });
 

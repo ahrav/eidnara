@@ -40,7 +40,7 @@ import {
     type WaiterDetachedError,
     zoneName,
 } from "./policy";
-import { markSessionOutdated, unconfirmedDaemon } from "./unconfirmed-daemon";
+import { setSessionOutdated, unconfirmedDaemon } from "./unconfirmed-daemon";
 
 function tempDir(prefix: string): string {
     return mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -3472,7 +3472,7 @@ describe("an update behind this process", () => {
             await act(refusingInstall(root));
             return unconfirmedDaemon("stopped", "native_payload_invalid");
         } finally {
-            markSessionOutdated(false);
+            setSessionOutdated(false);
             rmSync(root, { recursive: true, force: true });
         }
     }

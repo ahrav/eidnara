@@ -25,7 +25,7 @@ export const SESSION_OUTDATED =
 let isSessionOutdated = false;
 
 /** Behind a refused start, whether the lifecycle policy found another package than the one that this process loaded. An update that is taken back leaves the process at its own package again. */
-export function markSessionOutdated(isUpdated = true): void {
+export function setSessionOutdated(isUpdated: boolean): void {
     isSessionOutdated = isUpdated;
 }
 

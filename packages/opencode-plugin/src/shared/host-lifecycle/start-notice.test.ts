@@ -22,7 +22,7 @@ import {
     NAMED_DAEMON_OF_ANOTHER_BUILD_NOTICE,
     STORAGE_UNAVAILABLE_NOTICE,
 } from "./start-notice";
-import { markSessionOutdated } from "./unconfirmed-daemon";
+import { setSessionOutdated } from "./unconfirmed-daemon";
 
 const roots: string[] = [];
 const root = (): string => {
@@ -625,7 +625,7 @@ describe("managed start notice", () => {
     });
 
     it("says once that Eidnara was updated while the session was open, with and without a daemon that runs", () => {
-        markSessionOutdated();
+        setSessionOutdated(true);
         try {
             for (const [first, second] of [
                 ["native_payload_invalid", "incompatible_daemon"],
@@ -644,7 +644,7 @@ describe("managed start notice", () => {
                 expect(seen.at(-1)).toContain("did not start (insufficient_storage)");
             }
         } finally {
-            markSessionOutdated(false);
+            setSessionOutdated(false);
         }
     });
 

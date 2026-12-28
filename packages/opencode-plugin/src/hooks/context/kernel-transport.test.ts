@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
 import { HostCallError, HostClient } from "../../shared/host-client";
 import * as hostLifecycle from "../../shared/host-lifecycle";
 import { connectionFilePath } from "../../shared/host-lifecycle/paths";
-import { markSessionOutdated } from "../../shared/host-lifecycle/unconfirmed-daemon";
+import { setSessionOutdated } from "../../shared/host-lifecycle/unconfirmed-daemon";
 import {
     ConnectionIdentityChangedError,
     isAvailable,
@@ -324,7 +324,7 @@ describe("a refused start", () => {
     ] as const)("is told by its cause to a caller, the tools and the list: %s, %s, package %s", async (state, reason, found, said) => {
         const isUpdated = found === "updated";
         const isUnconfirmed = said !== undefined;
-        markSessionOutdated(isUpdated);
+        setSessionOutdated(isUpdated);
         let asked = 0;
         let now: string = state;
         // The pause is a second at first, and a slow host may take longer between two calls.
@@ -416,7 +416,7 @@ describe("a refused start", () => {
                 isUpdated ? said : `managed daemon demand failed: ${reason}`,
             ]);
         } finally {
-            markSessionOutdated(false);
+            setSessionOutdated(false);
             clock.mockRestore();
             policy.mockRestore();
         }

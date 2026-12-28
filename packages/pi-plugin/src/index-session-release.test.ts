@@ -26,7 +26,7 @@ import * as owner from "@eidnara/opencode/shared/host-client/owner";
 import { leaseProcessHostClient } from "@eidnara/opencode/shared/host-client/owner";
 import * as hostLifecycle from "@eidnara/opencode/shared/host-lifecycle";
 import {
-    markSessionOutdated,
+    setSessionOutdated,
     UNCONFIRMED_DAEMON,
 } from "@eidnara/opencode/shared/host-lifecycle/unconfirmed-daemon";
 import { FakeKernel } from "@eidnara/opencode/shared/kernel-client-testing/fake-kernel";
@@ -6343,7 +6343,7 @@ describe("Pi daemon transport across runtime teardown", () => {
             expect(ctx.ui.notify.mock.calls as unknown[]).toEqual([[notice, "warning"]]);
         } finally {
             create.mockRestore();
-            markSessionOutdated(false);
+            setSessionOutdated(false);
         }
     });
 

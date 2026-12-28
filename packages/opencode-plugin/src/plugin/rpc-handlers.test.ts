@@ -692,9 +692,9 @@ describe("registerRpcHandlers", () => {
         expect(await behindAnUpdate.get("sidebar-snapshot")?.({ sessionId })).toEqual({
             error: "sidebar snapshot unavailable",
         });
-        const { markSessionOutdated } = await import("../shared/host-lifecycle/unconfirmed-daemon");
+        const { setSessionOutdated } = await import("../shared/host-lifecycle/unconfirmed-daemon");
         const { UPDATED_SENTENCE } = await import("../testing/updated-package");
-        markSessionOutdated();
+        setSessionOutdated(true);
         try {
             for (const method of ["status-detail", "sidebar-snapshot"])
                 expect(await behindAnUpdate.get(method)?.({ sessionId })).toEqual({
@@ -704,7 +704,7 @@ describe("registerRpcHandlers", () => {
                 error: "sidebar snapshot unavailable",
             });
         } finally {
-            markSessionOutdated(false);
+            setSessionOutdated(false);
         }
     });
 

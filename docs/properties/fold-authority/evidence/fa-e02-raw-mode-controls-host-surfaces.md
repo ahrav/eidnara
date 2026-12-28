@@ -39,8 +39,8 @@ At HEAD `0ff62b29a`:
   removed set at `:19`).
 - Hook: `compactionOff` is resolved once (`hooks/context/hook.ts:226`) and
   threaded to the phases (`:531`, `:545`, `:605`).
-- Commands: `getEidnaraBuiltinCommands(compactionOffText(foldAuthority.startup))`
-  (`packages/opencode-plugin/src/index.ts:570-572`) keeps every command registered
+- Commands: `getEidnaraBuiltinCommands(isCompactionEnabled(pluginConfig))`
+  (`packages/opencode-plugin/src/index.ts:310`) keeps every command registered
   and swaps the description of recomp, wrapup, and flush for an
   "Unavailable" text (`features/builtin-commands/commands.ts:6-31`). The
   handler refuses `/eidnara-flush`, `/eidnara-recomp`, and `/eidnara-wrapup`
