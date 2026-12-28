@@ -68,6 +68,9 @@ const CAUSE: &str = "portable_write";
 /// The domain tag of the digest that operation keys and object ids are taken from.
 const WRITE_TAG: &[u8] = b"eidnara.portable.write.v1";
 
+/// The label word a `put` may carry, for the move prototype of seat h181.
+const STALE_LABEL: &str = "outdated";
+
 /// The bytes a `write_id` holds.
 const WRITE_ID_BYTES: (usize, usize) = (1, 128);
 
@@ -102,6 +105,10 @@ struct Text {
     category: String,
     summary: String,
     rationale: String,
+    /// For the move prototype of seat h181: the label a Read of another store answered for the record. The one word a
+    /// `put` takes is `outdated`, and the record it makes is then marked stale by a second commit of the same write.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    label: Option<String>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -151,7 +158,13 @@ pub(crate) fn decode(line: &[u8]) -> Option<WriteRequest> {
     };
     let pair = |key: &str, revision: u64| within(key, KEY_BYTES) && revision <= MAX_REVISION;
     let form = match (&write.put, &write.correct, &write.retire) {
-        (Some(put), None, None) => texts([&put.category, &put.summary, &put.rationale]),
+        (Some(put), None, None) => {
+            texts([&put.category, &put.summary, &put.rationale])
+                && put
+                    .label
+                    .as_deref()
+                    .is_none_or(|label| label == STALE_LABEL)
+        }
         (None, Some(correct), None) => {
             pair(&correct.key, correct.revision)
                 && correct.revision < MAX_REVISION
@@ -388,6 +401,35 @@ impl<D: Daemon> Gateway<D> {
         };
         let commit = Some((operation, source_kind.as_str()));
         match receipt(daemon, route, &budget, &intent, commit).await {
+            // For the move prototype of seat h181: a put that carries the stale label marks the record it made, by a
+            // second commit under a key of its own, so the same line sent again settles a mark whose answer was lost.
+            Receipt::Stands if matches!(request.form(), Form::Put(Text { label: Some(_), .. })) => {
+                let mark_key = tagged_digest(
+                    WRITE_TAG,
+                    &[&root, &binding.scope.principal, &request.write_id, "stale"],
+                );
+                let mark = json!({
+                    "producer": PRODUCER,
+                    "operation_key": mark_key,
+                    "request_digest": request.digest(),
+                    "actor": binding.scope.principal,
+                    "cause": CAUSE,
+                });
+                let operation =
+                    json!({"op": "disposition", "object_id": object_id, "event": "mark_stale"});
+                match receipt(
+                    daemon,
+                    route,
+                    &budget,
+                    &mark,
+                    Some((operation, SOURCE_KIND)),
+                )
+                .await
+                {
+                    Receipt::Stands => first,
+                    _ => Outcome::Unavailable,
+                }
+            }
             Receipt::Stands => first,
             Receipt::Reused => Outcome::Conflict,
             // The record moved between the read of its pair and the commit, by another write: the pair is stale now,

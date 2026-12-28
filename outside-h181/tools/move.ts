@@ -52,7 +52,10 @@ for (const record of records) {
         continue;
     }
     const form = known && !known.retired ? "correct" : "put";
-    const members = form === "correct" ? { correct: { key: (known as Entry).to, revision: (known as Entry).to_revision, ...content } } : { put: content };
+    // With `carryStale`, a `put` of a record that the source's Read labeled `outdated` carries that word, which the
+    // seat's branch of the write prototype turns into a stale mark on the record it makes.
+    const stale = config.carryStale && (record.read as any).provenance.label === "outdated" ? { label: "outdated" } : {};
+    const members = form === "correct" ? { correct: { key: (known as Entry).to, revision: (known as Entry).to_revision, ...content } } : { put: { ...content, ...stale } };
     const { answer } = await dst.call("write", { handle: target.handle, write_id: idOf(record.key, record.revision, form), deadline_ms: 5000, ...members });
     const word = `${form}: ${String(answer.outcome ?? answer.refusal)}`;
     bump(config.state ? word : String(answer.outcome ?? answer.refusal));
