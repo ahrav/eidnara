@@ -4,8 +4,12 @@
  * while behind the end, as a long write of the daemon's own does. Each case counts the messages that the queue has once
  * the lock is free: a message that is not there is read for memory only if the same session is opened within 48 hours.
  *
+ * The second part makes a wait inside the daemon: the answer of an extraction comes back while the lock is held, so its
+ * submit takes the daemon's one connection and waits in it, and the message comes in behind that.
+ *
  * `EIDNARA_E2E_UPDATE_TO` names the install of the release, the directory in which `npm install` of its tarballs ran.
  * `EIDNARA_E2E_LAST_MESSAGES` is how many messages each case sends, three where it is not set.
+ * `EIDNARA_E2E_LAST_PART` runs one part alone: `ends` the first, `answer` the second.
  */
 import { Database } from "bun:sqlite";
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
@@ -34,6 +38,7 @@ import { detectPiPrereqs } from "../src/pi-runner/spawn";
 const RELEASE = process.env.EIDNARA_E2E_UPDATE_TO ?? "";
 const active = RELEASE !== "";
 const MESSAGES = Number(process.env.EIDNARA_E2E_LAST_MESSAGES ?? 3);
+const PART = process.env.EIDNARA_E2E_LAST_PART;
 
 const WALK_MS = 2_400_000;
 /** A start copies the payload before a session has a daemon. */
@@ -46,6 +51,12 @@ const HELD_MS = [undefined, 500, 1_500, 3_500] as const;
 /** How long behind the message the harness ends. */
 const ENDS_AFTER_MS = [200, 1_000] as const;
 const WAYS = ["quit", "killed"] as const;
+
+/** How long the answer of an extraction has to reach the daemon ahead of the message. */
+const ANSWER_MS = 800;
+/** When the lock is free behind the message. The daemon's question about capture waits two seconds for its answer. */
+const FREE_AFTER_MS = [1_500, 3_000] as const;
+const ENDS_BEHIND_ANSWER_MS = 1_000;
 
 type Harness = "Pi" | "OpenCode";
 interface Case {
@@ -88,7 +99,14 @@ function holdStore(dataDir: string): () => void {
     };
 }
 
-async function count(harness: Harness, ends: Ends): Promise<Case[]> {
+interface Scene {
+    readonly peer: BedrockPeer;
+    readonly user: User;
+    /** Says good morning until the queue has a message of the session, and answers how many it has. */
+    untilOn(terminal: Terminal): Promise<number>;
+}
+
+async function sceneOf(harness: Harness, ends: Ends): Promise<Scene> {
     const peer = new BedrockPeer(CREDENTIALS);
     await peer.start();
     ends.add(() => peer.stop());
@@ -107,8 +125,6 @@ async function count(harness: Harness, ends: Ends): Promise<Case[]> {
     ends.add(() => user.remove());
     ends.add(() => install.stopDaemon(user.dataDir));
     const { dataDir } = user;
-
-    /** Says good morning until the queue has a message of the session, and answers how many it has. */
     const untilOn = (terminal: Terminal): Promise<number> =>
         waitFor(
             `a daemon that takes the messages of ${harness}`,
@@ -125,6 +141,21 @@ async function count(harness: Harness, ends: Ends): Promise<Case[]> {
             terminal.log,
         );
 
+    return { peer, user, untilOn };
+}
+
+/** Whether the queue has more than `before` messages of a session, now or behind a write that goes on by itself. */
+async function isHandedIn(dataDir: string, sessionId: string, before: number): Promise<boolean> {
+    const until = Date.now() + LATE_WRITE_MS;
+    while (handedIn(dataDir, sessionId) <= before)
+        if (Date.now() < until) await Bun.sleep(100);
+        else return false;
+    return true;
+}
+
+async function count(harness: Harness, ends: Ends): Promise<Case[]> {
+    const { user, untilOn } = await sceneOf(harness, ends);
+    const { dataDir } = user;
     const cases: Case[] = WAYS.flatMap((way) =>
         ENDS_AFTER_MS.flatMap((endsAfterMs) =>
             HELD_MS.map((heldMs) => ({ way, endsAfterMs, heldMs, kept: 0, lost: 0, endMs: [] })),
@@ -157,10 +188,7 @@ async function count(harness: Harness, ends: Ends): Promise<Case[]> {
                     },
                 );
             }
-            const until = Date.now() + LATE_WRITE_MS;
-            const isKept = () => handedIn(dataDir, terminal.sessionId) > before;
-            while (!isKept() && Date.now() < until) await Bun.sleep(100);
-            if (isKept()) each.kept += 1;
+            if (await isHandedIn(dataDir, terminal.sessionId, before)) each.kept += 1;
             else each.lost += 1;
         }
     const table = cases.map(
@@ -172,29 +200,148 @@ async function count(harness: Harness, ends: Ends): Promise<Case[]> {
     return cases;
 }
 
-describe.skipIf(!active)("the last message of a harness that ends while the store is busy", () => {
-    const ends = new Ends();
-    const seen: Partial<Record<Harness, Case[]>> = {};
+interface AnswerCase {
+    readonly way: (typeof WAYS)[number];
+    readonly freeAfterMs: number;
+    kept: number;
+    lost: number;
+    /** How long each end took. A quit waits for the submit, so a short one says that no submit was waiting. */
+    readonly endMs: number[];
+}
 
-    // What fails here was not read, and says nothing of the messages.
-    beforeAll(async () => {
-        expect(missingPackages(RELEASE)).toEqual([]);
-        expect(detectPiPrereqs().skipReason ?? "present").toBe("present");
-        for (const pinned of [pinnedOpencodeOnPath(), pinnedNodeOnPath()])
-            expect(pinned.ok ? "pinned" : pinned.reason).toBe("pinned");
-        ends.add(isolateProviderEnv());
-        [seen.Pi, seen.OpenCode] = await Promise.all([count("Pi", ends), count("OpenCode", ends)]);
-    }, WALK_MS);
+/** The same in OpenCode, with the submit of an extraction that waits for the store ahead of the message. */
+async function countBehindAnswer(ends: Ends): Promise<AnswerCase[]> {
+    const { peer, user, untilOn } = await sceneOf("OpenCode", ends);
+    const { dataDir } = user;
+    const cases: AnswerCase[] = WAYS.flatMap((way) =>
+        FREE_AFTER_MS.map((freeAfterMs) => ({ way, freeAfterMs, kept: 0, lost: 0, endMs: [] })),
+    );
+    for (let round = 1; round <= MESSAGES; round += 1)
+        for (const each of cases) {
+            let isAsked = false;
+            const answer = Promise.withResolvers<void>();
+            ends.add(() => answer.resolve());
+            peer.holds = ({ caller }) => {
+                if (caller !== "memory_capture") return undefined;
+                isAsked = true;
+                return answer.promise;
+            };
+            const terminal = await user.open();
+            ends.add(() => terminal.close());
+            const before = await untilOn(terminal);
+            await waitFor(
+                "an extraction that waits for its answer",
+                () => isAsked || undefined,
+                START_MS,
+                terminal.log,
+            );
+            const release = holdStore(dataDir);
+            let isHeld = true;
+            const free = () => {
+                if (isHeld) release();
+                isHeld = false;
+            };
+            try {
+                answer.resolve();
+                await Bun.sleep(ANSWER_MS);
+                // The end takes the answer of this one with it.
+                void terminal.prompt("Name every temporary file with zq17.").catch(() => undefined);
+                const isFree = Bun.sleep(each.freeAfterMs).then(free);
+                await Bun.sleep(ENDS_BEHIND_ANSWER_MS);
+                const from = performance.now();
+                if (each.way === "killed") terminal.kill();
+                await (each.way === "killed" ? terminal.close() : terminal.quit());
+                each.endMs.push(Math.round(performance.now() - from));
+                await isFree;
+            } catch (error) {
+                throw new Error(`NOT READ: ${JSON.stringify(each)}\n${terminal.log()}`, {
+                    cause: error,
+                });
+            } finally {
+                free();
+            }
+            if (await isHandedIn(dataDir, terminal.sessionId, before)) each.kept += 1;
+            else {
+                each.lost += 1;
+                console.log(
+                    `[last-message] a lost one, ${JSON.stringify(each)}:\n${terminal.log()}`,
+                );
+            }
+        }
+    const table = cases.map(
+        ({ way, freeAfterMs, kept, lost, endMs }) =>
+            `${way} ${ENDS_BEHIND_ANSWER_MS} ms behind the message, store free ${freeAfterMs} ms behind it: ` +
+            `lost ${lost} of ${kept + lost}, the end took ${endMs.join(", ")} ms`,
+    );
+    console.log(
+        `[last-message] OpenCode of ${RELEASE}, an extraction's submit waits for the store\n${table.join("\n")}`,
+    );
+    return cases;
+}
 
-    afterAll(() => ends.run(), START_MS);
+describe.skipIf(!active || PART === "ends")(
+    "the last message of OpenCode behind an extraction's submit that waits for the store",
+    () => {
+        const ends = new Ends();
+        let seen: AnswerCase[] = [];
 
-    for (const harness of ["Pi", "OpenCode"] as const)
-        for (const way of WAYS)
-            it(`is in the queue behind ${harness} that is ${way}`, () => {
-                const lost = seen[harness]?.filter((each) => each.way === way && each.lost > 0);
-                expect(lost).toEqual([]);
+        // What fails here was not read, and says nothing of the messages.
+        beforeAll(async () => {
+            expect(missingPackages(RELEASE)).toEqual([]);
+            for (const pinned of [pinnedOpencodeOnPath(), pinnedNodeOnPath()])
+                expect(pinned.ok ? "pinned" : pinned.reason).toBe("pinned");
+            ends.add(isolateProviderEnv());
+            seen = await countBehindAnswer(ends);
+        }, WALK_MS);
+
+        afterAll(() => ends.run(), START_MS);
+
+        for (const freeAfterMs of FREE_AFTER_MS)
+            it(`is in the queue where the store is free ${freeAfterMs} ms behind it`, () => {
+                const cases = seen.filter((each) => each.freeAfterMs === freeAfterMs);
+                expect(cases.map(({ way, lost }) => ({ way, lost }))).toEqual(
+                    WAYS.map((way) => ({ way, lost: 0 })),
+                );
             });
-});
+
+        it("was read with a submit that waited, by each quit", () => {
+            for (const { way, freeAfterMs, endMs } of seen)
+                if (way === "quit")
+                    for (const took of endMs)
+                        expect(took).toBeGreaterThan(freeAfterMs - ENDS_BEHIND_ANSWER_MS - 100);
+        });
+    },
+);
+
+describe.skipIf(!active || PART === "answer")(
+    "the last message of a harness that ends while the store is busy",
+    () => {
+        const ends = new Ends();
+        const seen: Partial<Record<Harness, Case[]>> = {};
+
+        // What fails here was not read, and says nothing of the messages.
+        beforeAll(async () => {
+            expect(missingPackages(RELEASE)).toEqual([]);
+            expect(detectPiPrereqs().skipReason ?? "present").toBe("present");
+            for (const pinned of [pinnedOpencodeOnPath(), pinnedNodeOnPath()])
+                expect(pinned.ok ? "pinned" : pinned.reason).toBe("pinned");
+            ends.add(isolateProviderEnv());
+            [seen.Pi, seen.OpenCode] = await Promise.all([
+                count("Pi", ends),
+                count("OpenCode", ends),
+            ]);
+        }, WALK_MS);
+
+        afterAll(() => ends.run(), START_MS);
+
+        for (const harness of ["Pi", "OpenCode"] as const)
+            for (const way of WAYS)
+                it(`is in the queue behind ${harness} that is ${way}`, () => {
+                    const lost = seen[harness]?.filter((each) => each.way === way && each.lost > 0);
+                    expect(lost).toEqual([]);
+                });
+    },
+);
 
 describe.skipIf(active)("the last message of a harness: skip visibility", () => {
     it("prints why it skips", () => {
