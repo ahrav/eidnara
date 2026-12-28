@@ -34,6 +34,7 @@ import productionInputs from "../../../../release/production-inputs.lock.json";
 import { PI_INSTALLERS_LAUNCHER } from "../lib/__tests__/pi-installer-launcher";
 import { NO_SETTINGS } from "../lib/configuration-tier";
 import type { PiDiagnosticReport } from "../lib/diagnostics-pi";
+import * as piHelpers from "../lib/pi-helpers";
 import { installedPiPackage, PI_MINIMUM_VERSION } from "../lib/pi-helpers";
 import type { PromptIO, PromptSpinner, SelectOption } from "../lib/prompts";
 import { EXPLICIT_CONNECTION_STORAGE, observeDaemonStorage } from "./daemon";
@@ -782,6 +783,40 @@ describe("Pi doctor", () => {
         expect(output).toContain("Repair attempted; 2 item(s) changed");
         expect(output).toContain(`PASS Pi ${version} detected`);
         expect(output).toContain(`PASS Pi version meets minimum ${PI_MINIMUM_VERSION} requirement`);
+    });
+
+    it("leaves settings that another program saves during a --force repair, and says so", async () => {
+        const root = makeTempRoot();
+        const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
+        const settingsPath = join(setEnv(root, cwd), "settings.json");
+        const source = installedPiPackage();
+        // The checks ask for the package too: each save has to find the one ahead of it.
+        const saves = [`{ "packages": [] }`];
+        const found: string[] = [];
+        writeFileSync(settingsPath, saves[0]);
+        const lookup = spyOn(piHelpers, "installedPiPackage").mockImplementation(() => {
+            found.push(readFileSync(settingsPath, "utf-8"));
+            saves.push(`{ "packages": ["npm:theirs"], "save": ${saves.length} }`);
+            writeFileSync(settingsPath, saves.at(-1) ?? "");
+            return source;
+        });
+        const prompts = new MockPrompts();
+        try {
+            const run = await runCapturing({
+                ...baseOptions(root, cwd, prompts),
+                prompts,
+                force: true,
+            });
+            expect(run.code).toBe(1);
+            expect(run.output.split("\n")).toContain(
+                `FAIL Failed to update ${settingsPath}: ${settingsPath} changed while the doctor was running, so the doctor wrote nothing there and that edit is kept. Run \`eidnara doctor --harness pi --force\` again.`,
+            );
+        } finally {
+            lookup.mockRestore();
+        }
+
+        expect([...found, readFileSync(settingsPath, "utf-8")]).toEqual(saves);
+        expect(found.length).toBeGreaterThan(0);
     });
 
     it("names history_summarizer.disable as the cause that nothing folds", async () => {

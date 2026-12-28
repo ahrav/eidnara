@@ -397,6 +397,33 @@ describe("the Pi package that setup registers", () => {
         }
     });
 
+    it("goes into no settings that another program saves meanwhile, and setup says so", async () => {
+        const { env, settingsPath, configPath } = settingsWith(`{ "packages": [] }`);
+        const source = installedPiPackage();
+        // The previews ask for the package too, so the last of these saves is the one ahead of the write.
+        let saved = "";
+        const lookup = spyOn(piHelpers, "installedPiPackage").mockImplementation(() => {
+            saved = `{ "packages": ["npm:theirs"], "save": ${lookup.mock.calls.length} }`;
+            writeFileSync(settingsPath, saved);
+            return source;
+        });
+        const prompts = new MockPrompts({ confirms: [true, false] });
+        let code: number;
+        try {
+            code = await runSetup({ prompts, env });
+        } finally {
+            lookup.mockRestore();
+        }
+
+        expect(code).toBe(1);
+        expect(readFileSync(settingsPath, "utf-8")).toBe(saved);
+        expect(existsSync(configPath)).toBe(false);
+        expect(prompts.messages.slice(-2)).toEqual([
+            `error:Failed to update ${settingsPath}: ${settingsPath} changed while setup was running, so setup wrote nothing there and that edit is kept. Run \`eidnara setup\` again.`,
+            "outro:Setup stopped: nothing was changed.",
+        ]);
+    });
+
     it.each([
         ["an empty file", ""],
         ["a byte order mark", `\uFEFF{ "packages": ["npm:other"] }`],
