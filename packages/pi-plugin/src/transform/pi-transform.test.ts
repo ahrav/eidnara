@@ -19,6 +19,7 @@ import {
 
 import memoryGolden from "../../../../crates/daemon/testdata/delivered-memory-golden.json";
 import { PiBranchIndex, type PiBranchReader } from "./pi-branch";
+import { changedContext, LEFT_OUT, leftOut } from "./pi-changed-context";
 import { type PiRow, piRowSize } from "./pi-ck";
 import {
     behindAnswers,
@@ -1028,6 +1029,244 @@ async function firstWindow(messages: Json[]): Promise<{ id: string; role: unknow
         role: row.message.role,
     }));
 }
+
+describe("a request that another extension changed ahead of Eidnara", () => {
+    const goal = {
+        role: "custom",
+        customType: "goal",
+        content: "GOAL",
+        display: false,
+        timestamp: 1,
+    };
+    const rules = { role: "user", content: "RULES", timestamp: 2 };
+    const plan = { ...goal, customType: "plan-mode-context", content: "[PLAN MODE ACTIVE]" };
+    const session: Json[] = [
+        user("one"),
+        plan,
+        toolCall("c1"),
+        toolResult("c1"),
+        user("two"),
+        assistant("done"),
+        user("three"),
+    ];
+    const ids = session.map((_, at) => (at === 1 ? "eidnara:custom:e2" : `e${at + 1}`));
+    /** The branch of {@link session}, with the plan's line as an extension's entry. */
+    const branch = branchOver(session);
+    const reader: PiBranchReader = {
+        ...branch,
+        getEntry: (id) => {
+            const entry = branch.getEntry(id);
+            if (id !== "e2" || !entry) return entry;
+            const { role: _, ...message } = plan;
+            const { message: __, ...rest } = entry as unknown as Json;
+            return { ...rest, ...message, type: "custom_message" } as unknown as SessionEntry;
+        },
+    };
+    const without = (...gone: number[]) => session.filter((_, at) => !gone.includes(at));
+    function over(...replies: Reply[]) {
+        const transport = fakeTransport({
+            "transform.boundary": Array.from({ length: 9 }, () => () => ({ anchors: [] })),
+            transform: replies,
+        });
+        const index = new PiBranchIndex();
+        const transform = transformOver(transport.client, index);
+        let projections = 0;
+        const sessionMessages = () => {
+            projections += 1;
+            return session;
+        };
+        return {
+            request: (messages: readonly Json[]) =>
+                transform.run({ ...passOver(reader, messages, index), sessionMessages }),
+            /** The ids of the messages that each pass sent to the daemon. */
+            sent: () =>
+                transport.calls
+                    .filter(({ method }) => method === "transform")
+                    .map(({ body }) => (body.native_messages as PiRow[]).map(({ id }) => id)),
+            projections: () => projections,
+            /** The messages that the latest pass sent to the daemon. */
+            bodies: () =>
+                (transport.calls.at(-1)?.body.native_messages as PiRow[]).map(
+                    ({ message }) => message,
+                ),
+        };
+    }
+
+    // Rejects a pass that is given up for a message which stands in no entry, or for an entry that no message stands for.
+    it.each<[string, Json[]]>([
+        ["a line at the end", [...session, goal]],
+        ["a line at the front", [rules, ...session]],
+        ["two lines in the middle", [...session.slice(0, 5), rules, goal, ...session.slice(5)]],
+        ["a line taken out, as plan-mode does", without(1)],
+        ["the oldest four taken out and one put in", [rules, ...without(0, 1, 2, 3)]],
+        ["a call taken out with its result, and a line behind", [...without(2, 3), goal]],
+        ["a result taken out while its call stays", without(3)],
+    ])("goes to the daemon as the session has it, and to the model as the extension left it: %s", async (_, messages) => {
+        const { request, sent, bodies } = over(rawReply, rawReply);
+        for (const round of [1, 2]) {
+            const result = await request(messages);
+            expect(result.outcome?.kind).toBe("applied");
+            expect(sent()).toEqual(Array.from({ length: round }, () => ids));
+            expect(result.messages).toEqual(messages);
+            for (const [at, message] of messages.entries())
+                expect(result.messages?.[at]).toBe(message);
+            // Of what was taken out the daemon has the place, and not a word.
+            expect(bodies()).toEqual(
+                session.map((message) => (messages.includes(message) ? message : leftOut(message))),
+            );
+        }
+    });
+
+    it("sends a message that is let in again as it is, in the same place", async () => {
+        const { request, sent, bodies } = over(rawReply, rawReply, rawReply);
+        for (const messages of [session, without(4), session]) {
+            expect((await request(messages)).messages).toEqual(messages);
+            const isOut = messages.length < session.length;
+            expect(bodies()[4]).toEqual(isOut ? leftOut(session[4] as Json) : session[4]);
+        }
+        expect(sent()).toEqual([ids, ids, ids]);
+    });
+
+    // Rejects a field that carries words to the daemon and to the model of a summary.
+    it("keeps of a message that was taken out its role, its place and its calls, and no word", () => {
+        const word = "SECRET";
+        const text = { type: "text", text: word };
+        const image = { type: "image", data: word, mimeType: "image/png" };
+        const spoken = { ...assistant(word), errorMessage: word, responseId: word };
+        const call = {
+            type: "toolCall",
+            id: "c1",
+            name: "read",
+            arguments: { path: word },
+            thoughtSignature: word,
+        };
+        const mark = { type: "text", text: LEFT_OUT };
+        for (const [message, kept] of [
+            [user(word), { content: LEFT_OUT }],
+            [{ ...user(word), content: [text, image] }, { content: [mark, mark] }],
+            [
+                {
+                    ...spoken,
+                    content: [
+                        { type: "thinking", thinking: word, thinkingSignature: word },
+                        text,
+                        call,
+                    ],
+                },
+                {
+                    content: [
+                        mark,
+                        mark,
+                        { type: "toolCall", id: "c1", name: "read", arguments: {} },
+                    ],
+                },
+            ],
+            [
+                { ...toolResult("c1"), content: [text], details: { word }, nestedCalls: { word } },
+                { toolCallId: "c1", toolName: "read", isError: false, content: [mark] },
+            ],
+            [
+                { ...plan, content: word, details: { word } },
+                { customType: plan.customType, content: LEFT_OUT },
+            ],
+            [
+                {
+                    role: "bashExecution",
+                    command: word,
+                    output: word,
+                    fullOutputPath: word,
+                    timestamp: 1,
+                },
+                { command: LEFT_OUT, output: LEFT_OUT },
+            ],
+            [
+                { role: "branchSummary", summary: word, fromId: "e1", timestamp: 1 },
+                { summary: LEFT_OUT },
+            ],
+            [{ role: "compactionSummary", summary: word, timestamp: 1 }, { summary: LEFT_OUT }],
+        ] as [Json, Json][]) {
+            const out = leftOut(message);
+            const { role, timestamp } = message;
+            expect(out).toMatchObject({ role, timestamp, ...kept });
+            expect(JSON.stringify(out)).not.toContain(word);
+        }
+    });
+
+    // Rejects a summary that brings a message back which the extension took out, and one that loses its line.
+    it("keeps the change where a summary covers what stood around it", async () => {
+        const fold: Reply = (body) => ({
+            ...rawReply(body),
+            operations: [
+                { op: "insert", values: [m0] },
+                { op: "keep", source: "input", start: 3, count: 4 },
+            ],
+        });
+        const { request } = over(fold);
+        const messages = [rules, ...without(1, 5).slice(0, -1), goal, session[6] as Json];
+        const result = await request(messages);
+        expect(result.messages).toEqual([
+            m0.message,
+            rules,
+            session[3],
+            session[4],
+            goal,
+            session[6],
+        ]);
+    });
+
+    // Rejects a match that puts a message in the place of another one, or many out of theirs for one that was moved.
+    it.each<[string, (own: Json[]) => { array: Json[]; places: (number | undefined)[] }]>([
+        ["all of them", (own) => ({ array: [...own, rules], places: [0, 1, 2, 3, 4, undefined] })],
+        [
+            "the second of two equal lines",
+            ([, , line, ...rest]) => ({ array: [line as Json, ...rest], places: [2, 3, 4] }),
+        ],
+        [
+            "the second of two of one time",
+            ([, second, ...rest]) => ({ array: [second as Json, ...rest], places: [1, 2, 3, 4] }),
+        ],
+        [
+            "the first of two of one time",
+            ([first, , ...rest]) => ({ array: [first as Json, ...rest], places: [0, 2, 3, 4] }),
+        ],
+        [
+            "a copy of the newest at the front",
+            (own) => ({ array: [{ ...own[4] }, ...own], places: [undefined, 0, 1, 2, 3, 4] }),
+        ],
+        [
+            "the newest at the front",
+            (own) => ({
+                array: [{ ...own[4] }, ...own.slice(0, 4)],
+                places: [undefined, 0, 1, 2, 3],
+            }),
+        ],
+    ])("finds the place of each message that is still there: %s", (_, change) => {
+        const own = [user("a"), { ...user("b") }, goal, { ...goal }, user("c")] as Json[];
+        (own[1] as Json).timestamp = (own[0] as Json).timestamp;
+        const { array, places } = change(own);
+        const changed = changedContext(array, own);
+        expect(array.map((message) => changed?.messages.indexOf(message))).toEqual(
+            places.map((place) => place ?? -1),
+        );
+        expect(changed?.others.map(({ message }) => message)).toEqual(
+            array.filter((_, at) => places[at] === undefined),
+        );
+        expect(changedContext(own, own)).toBeUndefined();
+    });
+
+    it("reads the session's own messages for a changed request alone", async () => {
+        const { request, sent, projections } = over(rawReply, rawReply, rawReply, rawReply);
+        await request(session);
+        expect(projections()).toBe(0);
+        await request([...session, goal]);
+        expect(projections()).toBe(1);
+        // The extension is done, so the request behind this one is read as every other.
+        expect((await request(session)).messages).toEqual(session);
+        await request(session);
+        expect(projections()).toBe(2);
+        expect(sent()).toEqual([ids, ids, ids, ids]);
+    });
+});
 
 describe("a tool's details that are no plain JSON", () => {
     let calls = 0;
