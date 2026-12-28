@@ -643,6 +643,18 @@ fn end_answers_decode_and_encode_back_and_every_other_word_reads_as_unknown() {
         assert_eq!(answer.request_id.is_some(), !id.is_empty());
         assert_eq!(answer.body, refused(Refusal::MalformedRequest));
     }
+    // A provider that answers an `end` with a word of Bind's or of a `reach`'s gets an error and writes no line.
+    for refusal in [
+        Refusal::AlreadyBound,
+        Refusal::UnsupportedVersion,
+        Refusal::DirectoryUnresolved,
+        Refusal::ReservedPathPresent,
+        Refusal::DaemonUnreachable,
+        Refusal::DaemonBusy,
+    ] {
+        let line = serde_json::to_string(&refused(refusal));
+        assert!(line.is_err(), "{refusal:?}");
+    }
     for outcome in [r#""reached""#, r#""unavailable""#, "0", "null"] {
         let line = format!(r#"{{"request_id":"h-2","outcome":{outcome}}}"#);
         let unknown = answered(EndOutcome::Unrecognized);

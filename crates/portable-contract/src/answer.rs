@@ -869,8 +869,12 @@ pub struct EndAnswer {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum EndBody {
+    /// Nothing is ended. A word that an `end` never answers does not encode.
     Refused {
-        #[serde(deserialize_with = "request_refusal")]
+        #[serde(
+            deserialize_with = "request_refusal",
+            serialize_with = "known_request_refusal"
+        )]
         refusal: Refusal,
     },
     Answered {
@@ -976,6 +980,14 @@ fn of_reach(refusal: Refusal) -> Refusal {
 /// Encodes a refusal word that a `reach` answers, and fails for every other as for [`Refusal::Unrecognized`].
 fn known_reach_refusal<S: Serializer>(refusal: &Refusal, serializer: S) -> Result<S::Ok, S::Error> {
     of_reach(*refusal).serialize(serializer)
+}
+
+/// Encodes the one refusal word that an `end` answers, and fails for every other as [`known_reach_refusal`] does.
+fn known_request_refusal<S: Serializer>(
+    refusal: &Refusal,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    of_request(*refusal).serialize(serializer)
 }
 
 /// A refusal word as Find, Read and `end` read it: every word but `malformed_request` reads as one this crate does not
