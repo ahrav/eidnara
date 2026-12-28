@@ -369,6 +369,7 @@ describe("renderMemoryList", () => {
         expect((await h.list()).match(/a search finds it/g)).toHaveLength(2);
         expect(h.transport.methods()).toEqual(["kernel.read", "kernel.chain"]);
         expect(h.transport.calls[1]?.body).toMatchObject({ ids: [id(2), id(1)] });
+        expect(h.transport.calls[1]?.timeoutMs).toBeLessThanOrEqual(2_000);
         const marked = await h.client.commit({
             actor: "user",
             cause: "mark",

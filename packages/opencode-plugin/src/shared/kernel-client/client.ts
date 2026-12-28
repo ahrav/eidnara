@@ -638,11 +638,11 @@ export class KernelClient {
         return this.transport.connectionIdentity?.();
     }
 
-    /** Which of `objectIds`, 1 to 64, the daemon holds as marked stale. A read's row says that it is labeled and not why. The answer is the tip's, also for rows read at an older snapshot: a mark made since is the person's later word, and it counts for each id asked about. */
+    /** Which of `objectIds`, 1 to 64, the daemon holds as marked stale. A read's row says that it is labeled and not why. The answer is the tip's, also for rows read at an older snapshot: a mark made since is the person's later word, and it counts for each id asked about. The answer only adds to rows that are read already, so a caller that names no deadline waits 2 s for it at most. */
     async staleMarks(
         args: CallOptions & { objectIds: readonly string[] },
     ): Promise<KernelResult<{ stale: string[] }>> {
-        const deadline = this.deadline(args);
+        const deadline = this.deadline({ deadlineMs: args.deadlineMs ?? 2_000 });
         if (!(deadline instanceof Deadline)) return { state: deadline };
         const { result } = await this.call(
             "kernel.chain",
