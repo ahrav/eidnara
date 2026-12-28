@@ -53,12 +53,13 @@ function load() {
     };
 }
 
-/** The guidance that a user's file names as `path`. A warning goes to `warnings`, and throws where none are asked for. */
-function guidance(path: string, warnings?: string[]): string | undefined {
-    const warn = (message: string) => {
-        if (warnings === undefined) throw new Error(message);
-        warnings.push(message);
-    };
+/** The guidance that a user's file names as `path`. A warning throws, unless `warn` takes it. */
+function guidance(
+    path: string,
+    warn = (message: string): void => {
+        throw new Error(message);
+    },
+): string | undefined {
     const config = { default: "full", guidance_override_path: path } as const;
     return createPromptSurfaceRuntime({ warn }).resolveGuidance(config, undefined).primaryOverride;
 }
@@ -151,7 +152,8 @@ test("a `..` that stands behind no link keeps the spelling of the home", () => {
     // The system follows the configured path, as for the daemon (`guidance_override_invalid_and_missing_files_warn_and_fall_back`
     // in `crates/daemon/src/config.rs`), so a directory in it that is not there ends it.
     const warnings: string[] = [];
-    expect(guidance("missing/../guide.md", warnings)).toBeUndefined();
+    const warn = (message: string) => void warnings.push(message);
+    expect(guidance("missing/../guide.md", warn)).toBeUndefined();
     expect(warnings).toEqual([expect.stringContaining("could not be read (ENOENT")]);
 });
 
@@ -278,12 +280,12 @@ test("a {file:} that a linked eidnara directory names upwards stands beside the 
     writeFileSync(join(dir, "home", "model.txt"), "the/one-beside-the-link");
     writeFileSync(join(dir, "dotfiles", "model.txt"), "the/other-one");
     writeFileSync(join(dir, "home", "guide.md"), "## Eidnara\n\nThe one beside the link.\n");
-    writeFileSync(join(dir, "dotfiles", "guide.md"), "## Eidnara\n\nThe other one.\n");
+    writeFileSync(join(dir, "dotfiles", "guide.md"), "## Eidnara\n\nThe one beside the target.\n");
     process.env.XDG_CONFIG_HOME = join(dir, "home");
     expect(loadPluginConfigDetailed(project).config.context_researcher?.model).toBe(
         "the/one-beside-the-link",
     );
-    expect(guidance("../guide.md")).toContain("The other one.");
+    expect(guidance("../guide.md")).toContain("The one beside the target.");
 });
 
 // The refused file stands in "a link is refused in the place of a project's file alone" of `index.test.ts`. For the daemon,

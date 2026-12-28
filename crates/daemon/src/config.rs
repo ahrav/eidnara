@@ -18,7 +18,7 @@
 //! The summarizer chain, the admission verdict, and [`DaemonConfig::eidnara_folds`] match the
 //! TypeScript plugin loader for every input the shared parity fixture
 //! (`packages/opencode-plugin/src/config/__fixtures__/fold-authority-parity.json`) covers. Each
-//! tier is `eidnara.jsonc`, or `eidnara.json` when no `.jsonc` file exists. A route takes neither for
+//! tier is `eidnara.jsonc`, or `eidnara.json` when no `.jsonc` file exists. A load takes neither for
 //! missing where it could not be looked up ([`read_tier`]). The four chain keys
 //! take literal model ids: a blank value, or one holding a `{env:` or `{file:` reference, is
 //! excluded with a warning. `history_summarizer.disable: true` in the user tier empties the chain,
@@ -2068,7 +2068,7 @@ pub(crate) fn tiers_with_the_users_in(config_home: &Path) -> Arc<TierReader> {
     })
 }
 
-/// The tier for a route whose file discovery found at `identity`. [`discover_tier`] or [`discover_user_tier`] takes a file it cannot look up for absent, and looks at the `eidnara.json` only where it finds no `eidnara.jsonc`. So the file it did not name is the tier's where that file is the `eidnara.jsonc`, or where the named one is gone at its read, unless it is known to be absent, which a link without a target is not; its read then reports a failed lookup. Of the `eidnara.json` beside an `eidnara.jsonc` that could not be looked up, a `false` of `memory.enabled` still holds and nothing else, so that no route loses the opt-out.
+/// The tier for a load whose file discovery found at `identity`. [`discover_tier`] or [`discover_user_tier`] takes a file it cannot look up for absent, and looks at the `eidnara.json` only where it finds no `eidnara.jsonc`. So the file it did not name is the tier's where that file is the `eidnara.jsonc`, or where the named one is gone at its read, unless it is known to be absent, which a link without a target is not; its read then reports a failed lookup. Of the `eidnara.json` beside an `eidnara.jsonc` that could not be looked up, a `false` of `memory.enabled` still holds and nothing else, so that no route loses the opt-out.
 fn read_discovered(
     project_root: Option<&Path>,
     identity: SourceIdentity,
@@ -4286,6 +4286,7 @@ mod tests {
         fs::create_dir(dir.path().join("directory.md")).unwrap();
         fs::write(dir.path().join("blank.md"), " \n").unwrap();
         std::os::unix::fs::symlink(&invalid_path, dir.path().join("linked.md")).unwrap();
+        // A reader that folds `missing/..` by the text finds this one.
         fs::write(dir.path().join("guide.md"), "## Eidnara\n\nWhole.").unwrap();
 
         for (configured_path, expected_warning) in [
@@ -8573,7 +8574,7 @@ mod memory_switch {
         assert_eq!(grants(), (false, false));
     }
 
-    /// What an `eidnara.json` grants beside an `eidnara.jsonc` that cannot be looked up counts in no load of the user's tier alone, as it counts in no route's. Rejects a load that passes such an `eidnara.jsonc` by, and one that serves the grant which an earlier load held.
+    /// What an `eidnara.json` grants beside an `eidnara.jsonc` that cannot be looked up counts in no load of the user's tier alone (for a route's, `of_a_json_beside_a_jsonc_that_cannot_be_looked_up_an_opt_out_alone_counts`). Rejects a load that passes such an `eidnara.jsonc` by, and one that serves the grant which an earlier load held.
     #[test]
     fn a_grant_of_the_json_counts_for_nothing_beside_a_jsonc_that_cannot_be_looked_up() {
         type Grants = fn(&mut ConfigCache, &Path) -> bool;
@@ -10326,6 +10327,28 @@ mod tier_cache_consent {
 
         let unread = ConfigCache::default().user_tier(base, None);
         assert!(!unread.verifier_enabled);
+    }
+
+    /// A whole file that the load rejects for a key of another block leaves its own grants in the merge where no document
+    /// is held, and they count no more there. Rejects a reader that asks only whether the file parsed.
+    #[test]
+    fn a_grant_of_a_rejected_file_counts_for_nothing() {
+        let home = tempfile::tempdir().unwrap();
+        let base = home.path().join("eidnara/eidnara");
+        std::fs::create_dir(base.parent().unwrap()).unwrap();
+        let rejected = r#"{
+            "compaction": { "nope": 1 },
+            "verifier": { "enabled": true },
+            "contradiction_candidates": { "enabled": true }
+        }"#;
+        std::fs::write(base.with_extension("jsonc"), rejected).unwrap();
+
+        let mut cache = ConfigCache::default();
+        let merged = cache.user_tier(home.path().to_str(), None);
+        assert!(merged.verifier_enabled && merged.contradiction_candidates_enabled);
+        assert!(!cache.verifier_enabled(home.path().to_str(), None));
+        let user = Some(discover_user_tier(base));
+        assert!(!cache.contradiction_candidates_enabled_from(user));
     }
 
     /// The first read follows the margin, so the tier is cached, and the rewrite keeps the inode,

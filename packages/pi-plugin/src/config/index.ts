@@ -103,7 +103,7 @@ interface LoadedConfigFile extends ConfigKeySource {
     substitutionFailures: SubstituteFailure[];
     loadOutcome: LoadOutcome;
     authorityRejections: string[];
-    /** Whether the file as it is written gave no object, where `config` was read behind the replacement of its tokens. */
+    /** Whether the file is no JSONC as it is written, where `config` was read behind the replacement of its tokens. */
     unread?: boolean;
     /** The file whose read failed, where `path` is that of the `eidnara.json` beside it. */
     unreadPath?: string;

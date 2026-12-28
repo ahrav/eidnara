@@ -270,7 +270,7 @@ export function checkNesting(tierText: string, tokenBraces = 0): void {
 
 export function screenUserTier(rawText: string): {
     text: string;
-    /** Whether `rawText` gave no object. The daemon replaces no token, so it reads nothing of such a file. */
+    /** Whether `rawText` is no JSONC as it is written. The daemon replaces no token, so it reads nothing of such a file. */
     unread: boolean;
     rejections: string[];
     warnings: string[];
@@ -292,12 +292,7 @@ export function screenUserTier(rawText: string): {
         text = `${text.slice(0, offset)}${JSON.stringify(replacement)}${text.slice(offset + length)}`;
         warnings.push(warning);
     }
-    return {
-        text,
-        unread: !isRecord(written),
-        rejections: writtenTierRejections(written),
-        warnings,
-    };
+    return { text, unread: false, rejections: writtenTierRejections(written), warnings };
 }
 
 export function rejectedAuthorityKeys(paths: readonly (readonly PropertyKey[])[]): string[] {
