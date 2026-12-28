@@ -107,6 +107,7 @@ pub(crate) mod served_text;
 pub mod session_resolver;
 pub(crate) mod source_capture;
 mod staged_body;
+pub mod store_look;
 mod summarizer_failures;
 mod tail_hygiene;
 pub mod terse_text_compression;

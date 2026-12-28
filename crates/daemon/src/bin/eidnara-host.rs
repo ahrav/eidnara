@@ -389,6 +389,8 @@ enum Command {
     ReleaseInfo,
     InputLockDigest,
     BuildProfile,
+    /// The look at the stores under the data root, with no write and no daemon.
+    Stores,
     Status,
     /// The lifecycle observation alone, with no connection; the plugins' policy launches it and asks `host.status` itself.
     Probe {
@@ -1080,6 +1082,9 @@ usage: eidnara-host <command>
   release-info
   input-lock-digest
   build-profile
+  stores
+      (reads the stores under the data root and writes nothing: whether this build opens each, and what its
+      next start does to rows an earlier build left; exits 1 where a store stands that this build refuses)
   install-search-admission <runtime-manifest.json> <campaign-evidence.json>
   search <status|rebuild|disable>
   search recover --authorization <ref>
@@ -1257,6 +1262,7 @@ fn parse_args(args: &[std::ffi::OsString]) -> Result<Command, String> {
         "release-info" => Ok(Command::ReleaseInfo),
         "input-lock-digest" => Ok(Command::InputLockDigest),
         "build-profile" => Ok(Command::BuildProfile),
+        "stores" => Ok(Command::Stores),
         "status" => Ok(Command::Status),
         "probe" => Ok(Command::Probe {
             payload_manifest_digest,
@@ -3668,6 +3674,26 @@ fn real_main() -> i32 {
                 }
             );
             0
+        }
+        Command::Stores => {
+            let root = match host_runtime::data_dir_path(None) {
+                Ok(root) => root,
+                Err(error) => {
+                    errln!("eidnara-host: {error}");
+                    return 1;
+                }
+            };
+            // The line of `--version`; where the program file cannot be read, the look says nothing of whose payload ran.
+            let sum = program_sum().0;
+            let own = sum.strip_prefix("sha256: ").map(str::trim);
+            let now_ms = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |since| {
+                    i64::try_from(since.as_millis()).unwrap_or(i64::MAX)
+                });
+            let look = daemon::store_look::look(&root, own, now_ms);
+            println!("{look}");
+            i32::from(!daemon::store_look::opens_all(&look))
         }
         Command::Status => emit(cmd_status()),
         Command::Probe {
