@@ -399,6 +399,17 @@ describe("setup-opencode config safety", () => {
             ["over the text", `{ "plugin": ["other"] }\n`, theirs],
             ["where there was no file", null, theirs],
             ["that takes the file away", `{ "plugin": ["other"] }\n`, null],
+            [
+                "of a comment alone",
+                `{ "plugin": ["other"] }\n`,
+                `{ "plugin": ["other"] } // mine\n`,
+            ],
+            [
+                "that is not UTF-8, over the text",
+                `{ "plugin": ["other"] }\n`,
+                Buffer.from([0x7b, 0xff, 0x7d]),
+            ],
+            ["that is not UTF-8, where there was no file", null, Buffer.from([0x7b, 0xff, 0x7d])],
         ])(`a_save_between_a_writers_read_and_its_write_stays: ${name}, a save %s`, (_what, before, saved) => {
             const root = tempDir();
             const path = join(root, name);
@@ -419,11 +430,11 @@ describe("setup-opencode config safety", () => {
                 refusal = (error as Error).message;
             }
             expect({
-                text: existsSync(path) ? readFileSync(path, "utf-8") : null,
+                bytes: existsSync(path) ? readFileSync(path) : null,
                 files: readdirSync(root),
                 refusal,
             }).toEqual({
-                text: saved,
+                bytes: saved === null ? null : Buffer.from(saved),
                 files: saved === null ? [] : [name],
                 refusal: `${path} changed while setup was running, so setup wrote nothing there and that edit is kept. Run \`eidnara setup\` again.`,
             });

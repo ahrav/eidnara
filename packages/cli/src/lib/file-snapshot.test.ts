@@ -207,8 +207,9 @@ describe("the files that setup tracks", () => {
         for (const path of [behind, between]) writeFileSync(path, "original\n");
         const files = trackFiles([behind, between]);
 
-        files.record(writeOverRead(behind, "original\n", "original\nsetup\n"));
+        const write = writeOverRead(behind, "original\n", "original\nsetup\n");
         writeFileSync(behind, "saved behind the write\n");
+        files.record(write);
         expect(() => {
             const read = readFileSync(between, "utf-8");
             writeFileSync(between, "saved between\n");
@@ -223,14 +224,14 @@ describe("the files that setup tracks", () => {
     });
 
     it.if(process.platform !== "win32")(
-        "has one record of a file behind a linked directory, whichever way setup wrote it",
+        "has one record of a file with two names, whichever way setup wrote it",
         () => {
             const root = tempRoot();
             mkdirSync(join(root, "dotfiles"));
             symlinkSync(join(root, "dotfiles"), join(root, "config"));
             const path = join(root, "config", "a.jsonc");
             writeFileSync(path, "original\n");
-            const files = trackFiles([path]);
+            const files = trackFiles([path, join(root, "dotfiles", "a.jsonc")]);
             writeByRecord(files, [[path, "setup\n"]]);
             writeByLooks(files, [[path, "setup and the repair\n"]]);
             writeFileSync(path, "theirs\n");

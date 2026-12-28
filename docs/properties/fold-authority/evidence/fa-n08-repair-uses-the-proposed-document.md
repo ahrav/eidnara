@@ -40,16 +40,16 @@ source, and package contents are equal across the three #859 slices.
   after `:662`.
 - Freshness: setup stops when the Eidnara file changed while a prompt was open
   (`:777-783`) and re-admits the project tier (`:784-793`).
-- Writes: setup reads each file that it may write ahead of the first write
+- Writes: ahead of the first one setup reads each file that it may write
   (`:794-808`). Under Eidnara folds the Eidnara document is written first,
   under native folds the OpenCode file first, with `betweenWrites` between
   them (`:835-846`). A caught failure rolls back and prints the read-back
-  (`:867-885`). Since #2064 the rollback goes by records and restores no
-  snapshot (`WrittenFiles`,
-  `packages/cli/src/lib/file-snapshot.ts#WrittenFiles`): `record` takes each
-  of setup's own writes with the text it replaced, and `run` looks ahead of a
-  conflict-repair step and behind it. `undo` puts back a file that still holds
-  the recorded text, and leaves and names one that does not.
+  (`:867-885`). Since #1745 the rollback restores no snapshot
+  (`packages/cli/src/lib/file-snapshot.ts#WrittenFiles`): `undo` puts back a
+  file that still holds what setup wrote, removes one that setup made, and
+  leaves and names one that holds another text. Since ticket #2064 `record`
+  takes each of setup's own writes with the text it replaced, and `run` looks
+  ahead of a conflict-repair step and behind it.
 - Re-detection and read-back: after the writes setup re-detects
   (`:886-896`, `reportRemainingConflicts` `:457-474`) and reports "Written,
   restart required" only when `reportReadBack` (`:950-971`, called at `:897-901`) finds the Eidnara

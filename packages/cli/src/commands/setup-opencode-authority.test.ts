@@ -1516,7 +1516,11 @@ await runSetup(false, { io, betweenWrites: () => process.kill(process.pid, "SIGK
         });
         const prompts = new ScriptedPrompts([false, false], ["model", MODEL]);
         prompts.log.success = (message) => {
-            if (message.startsWith("TUI")) throw new Error("simulated failure behind each write");
+            if (message.startsWith("TUI")) {
+                // The rollback's own writes are seen as they are.
+                write.mockRestore();
+                throw new Error("simulated failure behind each write");
+            }
             return prompts.messages.push(`success:${message}`);
         };
         let code: number;
@@ -1532,6 +1536,34 @@ await runSetup(false, { io, betweenWrites: () => process.kill(process.pid, "SIGK
         expect(prompts.messages).toContain(
             `error:Changed after setup wrote it, so left as it is: ${tuiConfig}, ${opencodeConfig}, ${eidnaraConfig}`,
         );
+    });
+
+    it.each([
+        ["the conflict fixes", JSON.stringify({ plugin: ["oh-my-opencode"] }), "TUI sidebar"],
+        ["a first setup's change of the hooks", null, "Hooks disabled"],
+    ])("takes back %s when a later step fails", async (_what, host, failing) => {
+        if (host !== null) writeFileSync(opencodeConfig, host);
+        const omo = join(dirname(opencodeConfig), "oh-my-opencode.json");
+        const hooks = JSON.stringify({ disabled_hooks: ["mine"] });
+        writeFileSync(omo, hooks);
+        const prompts = new ScriptedPrompts([false, false, true], ["model", MODEL]);
+        let repaired = "";
+        prompts.log.success = (message) => {
+            if (message.startsWith(failing)) {
+                repaired = readFileSync(omo, "utf-8");
+                throw new Error("simulated failure behind the repair");
+            }
+            return prompts.messages.push(`success:${message}`);
+        };
+
+        expect(await runSetup(false, { io: prompts })).toBe(1);
+
+        expect(repaired).toContain("preemptive-compaction");
+        expect(readFileSync(omo, "utf-8")).toBe(hooks);
+        expect(existsSync(opencodeConfig) ? readFileSync(opencodeConfig, "utf-8") : null).toBe(
+            host,
+        );
+        expect(prompts.messages.at(-1)).toBe("outro:Setup stopped: rolled back OpenCode changes.");
     });
 
     it("a failure between the two writes reports the read-back of both files", async () => {

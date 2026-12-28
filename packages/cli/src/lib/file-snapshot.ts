@@ -28,15 +28,6 @@ export function changedMeanwhile(
     return `${path} changed while ${writer} was running, so ${writer} wrote nothing there and that edit is kept. Run \`${command}\` again.`;
 }
 
-/** Whether `target` still reads as it did when a writer read `before`; a file that cannot be read does not. */
-function stillReads(target: string, before: string | null): boolean {
-    try {
-        return readJsoncBytes(target) === before;
-    } catch (error) {
-        return before === null && (error as NodeJS.ErrnoException).code === "ENOENT";
-    }
-}
-
 /**
  * Writes `after` in the place of `before`, the text that the caller read at `path`, `null` where there was no file. Where
  * the file holds another text by now it writes nothing and throws `refusal`. The link is resolved once for the look and
@@ -49,15 +40,15 @@ export function writeOverRead(
     refusal: string = changedMeanwhile(path),
 ): FileWrite {
     const target = resolveLinkTarget(path);
-    if (!stillReads(target, before)) throw new Error(refusal);
+    if (currentText(target) !== before) throw new Error(refusal);
     writeFileAtomic(target, after);
     return { path, target, before, after };
 }
 
-/** The text of `target`, `null` where there is no file, and `undefined` where it cannot be read. */
+/** The text of `target` as the writers read it, `null` where there is no file, and `undefined` where it cannot be read. */
 function currentText(target: string): string | null | undefined {
     try {
-        return existsSync(target) ? readRegularFileSync(target) : null;
+        return existsSync(target) ? readJsoncBytes(target) : null;
     } catch {
         return undefined;
     }
@@ -137,15 +128,16 @@ export class WrittenFiles {
 }
 
 /**
- * Paths are deduplicated. Throws when an existing target cannot be read, since nothing could put it back: the caller
+ * A file that two paths name is tracked once. Throws when an existing target cannot be read, since nothing could put it back: the caller
  * stops before any write instead.
  */
 export function trackFiles(paths: Iterable<string>): WrittenFiles {
     const files: TrackedFile[] = [];
-    for (const path of new Set(paths)) {
+    for (const path of paths) {
         // Resolving the link preserves a dangling link: `undo` removes its target, not the link. A writer resolves it the
         // same way, so that a file has one record.
         const target = resolveLinkTarget(path);
+        if (files.some((file) => file.target === target)) continue;
         if (existsSync(target)) {
             try {
                 readRegularFileSync(target);
