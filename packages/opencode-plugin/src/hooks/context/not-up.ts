@@ -36,6 +36,10 @@ export const NOT_UP_STATUS =
     "## Eidnara Status: Unavailable\n\n" +
     "Eidnara's daemon is not up yet: it is still starting. Memory is off in this session until then.";
 
+/** Behind {@link NOT_UP_STATUS} where memory is off since a settings file could not be read. Both go into one toast. */
+export const STAYS_OFF_STATUS =
+    " Memory stays off behind the start: a settings file could not be read.";
+
 /** The time of the status call, or `undefined` for the time that the transport gives any call. */
 export function statusTimeoutMs(
     client: RustModeModuleClient,
