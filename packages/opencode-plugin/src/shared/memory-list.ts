@@ -11,6 +11,7 @@ import {
 } from "../tools/eidnara-search/kernel-memory-search";
 import {
     isAvailable,
+    isMemoryDecisionRow,
     isServedMemoryDecisionRow,
     type KernelClient,
     type ReadPayload,
@@ -21,6 +22,7 @@ import {
 import { ANTI_MEMORY_CATEGORY } from "./kernel-client/anti-memory";
 import { MEMORY_MARK_COMMAND, markableId } from "./memory-mark-command";
 import { ownProjectLines } from "./memory-project";
+import type { SidebarSnapshot } from "./rpc-types";
 
 const MEMORY_LIST_TITLE = "Eidnara Memory";
 export const MEMORY_LIST_UNAVAILABLE_TITLE = `${MEMORY_LIST_TITLE}: Unavailable`;
@@ -75,6 +77,35 @@ function entersBlock(row: ReadRow): boolean {
         row.object.sensitivity === "normal" &&
         BLOCK_CATEGORIES.has(row.decision?.decision_kind ?? "")
     );
+}
+
+/** How many of `rows` are memories that the list calls "block". One that is marked stale is labeled, so it is none of them. */
+export function blockMemoryCount(rows: readonly ReadRow[]): number {
+    return rows.filter((row) => isMemoryDecisionRow(row) && entersBlock(row)).length;
+}
+
+/** Whether a new session begins with memories at all. The user's own file alone can turn that off. */
+export function beginsWithMemories(config: object | undefined): boolean {
+    const { memory } = (config ?? {}) as { memory?: { auto_inject?: { enabled?: boolean } } };
+    return memory?.auto_inject?.enabled !== false;
+}
+
+/**
+ * What a status counts of the `rows` of one read: those that the explicit search serves, and how many of them cannot enter a
+ * block, which is each of them where no session begins with one. The room of a block can leave out more.
+ */
+export function countMemories(
+    rows: readonly ReadRow[],
+    nowMs: number,
+    begins: boolean,
+): Pick<SidebarSnapshot, "memoryCount" | "memoryBySearchAlone"> {
+    // An expired anti-memory stays out, as in the list and the search.
+    const served = rows.filter((row) => isServedMemoryDecisionRow(row, nowMs));
+    const bySearchAlone = served.filter((row) => !begins || !entersBlock(row)).length;
+    return {
+        memoryCount: served.length,
+        ...(bySearchAlone > 0 ? { memoryBySearchAlone: bySearchAlone } : {}),
+    };
 }
 
 /** What a line of the list says of a row, and all that words are looked for in beside its id. */
@@ -227,7 +258,7 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
         "",
         ...shown.map((row, index) => listedRow(row, results[index] as KernelMemorySearchResult)),
         "",
-        ...ownProjectLines(input.projectRoot),
+        ...ownProjectLines(client.projectRoot, blockMemoryCount(stored)),
         ...(paged && page < pages ? ["Next page:", `${command} ${LIST_WORD} ${page + 1}`] : []),
         input.autoInject === false
             ? '"block": it can enter the block, but no session is given it now: memory.auto_inject.enabled was off when this plugin was loaded.'

@@ -23,7 +23,7 @@ import { getDataDir } from "@eidnara/opencode/shared/data-path";
 import { managedSubtreePath } from "@eidnara/opencode/shared/host-lifecycle/paths";
 import { parse as parseJsonc } from "comment-json";
 import productionInputs from "../../../../release/production-inputs.lock.json";
-import type { PromptIO, PromptSpinner, SelectOption } from "../lib/prompts";
+import { log, type PromptIO, type PromptSpinner, type SelectOption } from "../lib/prompts";
 import { proposeEidnaraConfig, QUALIFIED_OPENCODE_VERSION, runSetup } from "./setup-opencode";
 
 const MODEL = "anthropic/claude-haiku-4-5";
@@ -182,6 +182,59 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         expect(prompts.messages.at(-1)).toBe(
             'outro:No summarizer model is named: Eidnara makes no summaries and no memories. To name one, run this again and choose "Choose a summarizer model".',
         );
+    });
+
+    // Rejects a setup that adds to the person's own directory, and one that registers the plugin a second time.
+    it("writes its own entries to the directory that OPENCODE_CONFIG_DIR names, and none to the person's own", async () => {
+        const named = join(root, "named");
+        process.env.OPENCODE_CONFIG_DIR = named;
+        const entry = pathToFileURL(
+            realpathSync(join(import.meta.dir, "..", "..", "..", "opencode-plugin")),
+        ).href;
+        const variables = join(named, "opencode.jsonc");
+        for (const [own, plugin] of [
+            ['{ "theme": "mine" }', [entry]],
+            [JSON.stringify({ plugin: [entry] }), undefined],
+        ] as const) {
+            writeFileSync(opencodeConfig, own);
+            rmSync(named, { recursive: true, force: true });
+            const prompts = new EnterPrompts();
+            const elsewhere: string[] = [];
+            const info = spyOn(log, "info").mockImplementation((message: string) => {
+                elsewhere.push(message);
+            });
+            try {
+                expect(await runSetup(false, { io: prompts })).toBe(0);
+            } finally {
+                info.mockRestore();
+            }
+            expect(prompts.messages).toContain(`success:OpenCode config is in place: ${variables}`);
+            expect(elsewhere).toEqual(
+                plugin === undefined
+                    ? [
+                          `Eidnara is already registered in another OpenCode config file; not adding it to ${variables}.`,
+                      ]
+                    : [],
+            );
+
+            expect(readFileSync(opencodeConfig, "utf-8")).toBe(own);
+            expect(existsSync(join(root, ".config", "opencode", "tui.jsonc"))).toBe(false);
+            expect(readJson(variables)).toEqual({
+                ...(plugin === undefined ? {} : { plugin }),
+                compaction: { auto: true },
+            } as never);
+            expect(readJson(join(named, "tui.jsonc")).plugin).toEqual([entry]);
+        }
+
+        // The repair that the user says yes to is no entry of setup's: it goes to each file that holds the conflict.
+        writeFileSync(opencodeConfig, '{ "plugin": ["@tarquinen/opencode-dcp", "mine"] }');
+        const yes = new EnterPrompts();
+        const byEnter = yes.confirm;
+        yes.confirm = async (question, initialValue) =>
+            question.startsWith("Apply automatic conflict fixes") ||
+            byEnter(question, initialValue);
+        expect(await runSetup(false, { io: yes })).toBe(0);
+        expect(readJson(opencodeConfig) as unknown).toEqual({ plugin: ["mine"] });
     });
 
     it("a fresh setup without a summarizer turns OpenCode's compaction on and says why", async () => {
@@ -374,6 +427,29 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         ]);
     });
 
+    it("says that OpenCode does not list the model that is to read what is typed, by a whole list alone", async () => {
+        const chosen = "openai/gpt-6";
+        const said = async (plugin: string[], models: string) => {
+            writeFileSync(
+                join(root, "bin", "opencode"),
+                `#!/bin/sh\nif [ "$1" = "models" ]; then echo ${models}; else echo ${QUALIFIED_OPENCODE_VERSION}; fi\n`,
+            );
+            writeFileSync(opencodeConfig, JSON.stringify({ plugin }));
+            mkdirSync(dirname(eidnaraConfig), { recursive: true });
+            const text = JSON.stringify({ history_summarizer: { model: chosen } });
+            writeFileSync(eidnaraConfig, text);
+            const prompts = new ScriptedPrompts([false, false], ["keep"]);
+            expect(await runSetup(true, { io: prompts })).toBe(0);
+            return prompts.messages.filter((line) => line.includes(" lists no model "));
+        };
+        expect(await said([], MODEL)).toEqual([
+            expect.stringMatching(/^warn:OpenCode lists no model openai\/gpt-6\. /),
+        ]);
+        expect(await said([], chosen)).toEqual([]);
+        // Asked without its plugins, OpenCode leaves out the models that one of them adds.
+        expect(await said(["another-plugin", "@eidnara/opencode"], MODEL)).toEqual([]);
+    });
+
     it("a dry run prints the same native proposal and writes nothing", async () => {
         const prompts = new ScriptedPrompts([false, false], ["remove"]);
         expect(await runSetup(true, { io: prompts })).toBe(0);
@@ -418,6 +494,28 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         const text = prompts.transcript();
         expect(text).toContain(`Fold authority: Eidnara folds (summarizer chain: ${MODEL})`);
         expect(text).not.toContain("Conflicts remain");
+    });
+
+    it.each([
+        ["lists it as well", ["@tarquinen/opencode-dcp", "mine"], false],
+        ["does not list it", ["mine"], true],
+    ])("takes the yes to opencode-dcp in the file that it names for that file alone, where the project's file %s", async (_, plugin, byEnter) => {
+        writeFileSync(
+            opencodeConfig,
+            JSON.stringify({ plugin: ["@tarquinen/opencode-dcp"], compaction: { auto: true } }),
+        );
+        const own = join(process.cwd(), "opencode.json");
+        writeFileSync(own, JSON.stringify({ plugin }));
+        const prompts = new ScriptedPrompts([false, false, true, false], ["model", MODEL]);
+        // The refused fixes leave a conflict, which setup ends on.
+        expect(await runSetup(false, { io: prompts })).toBe(1);
+
+        expect(prompts.confirmDefaults.slice(-2)).toEqual([
+            ["Remove opencode-dcp from your config?", false],
+            ["Apply automatic conflict fixes to your OpenCode and OMO config files?", byEnter],
+        ]);
+        expect(readJson(opencodeConfig).plugin).not.toContain("@tarquinen/opencode-dcp");
+        expect(readJson(own)).toEqual({ plugin } as never);
     });
 
     it("a picked model replaces a module_model that would otherwise shadow it", async () => {
@@ -1021,6 +1119,51 @@ describe("runSetup derives the fold authority from the proposed document", () =>
             "preemptive-compaction",
             "anthropic-context-window-limit-recovery",
         ]);
+    });
+
+    it("Enter alone changes nothing of another plugin, and says that Eidnara stays off", async () => {
+        const omo = join(root, ".config", "opencode", "oh-my-opencode.json");
+        const hooks = JSON.stringify({ disabled_hooks: [] });
+        const DCP = "@tarquinen/opencode-dcp";
+        for (const [plugins, configured, skipped] of [
+            // The first setup, and then a later one with each of the two plugins.
+            [undefined, false, "while oh-my-opencode runs one of them"],
+            [["oh-my-opencode"], true, "Skipped automatic conflict fixes"],
+            [[DCP], true, "while opencode-dcp is loaded"],
+        ] as const) {
+            writeFileSync(omo, hooks);
+            rmSync(opencodeConfig, { force: true });
+            rmSync(eidnaraConfig, { force: true });
+            if (plugins !== undefined)
+                writeFileSync(opencodeConfig, JSON.stringify({ plugin: plugins }));
+            if (configured)
+                writeFileSync(
+                    eidnaraConfig,
+                    JSON.stringify({ history_summarizer: { model: MODEL } }),
+                );
+            const prompts = new EnterPrompts();
+            await runSetup(false, { io: prompts });
+
+            expect(readFileSync(omo, "utf-8")).toBe(hooks);
+            expect(readJson(opencodeConfig).plugin).toEqual(
+                expect.arrayContaining([...(plugins ?? [])]),
+            );
+            expect(prompts.transcript()).toContain(skipped);
+        }
+    });
+
+    it("Enter still settles a conflict that is OpenCode's own setting alone", async () => {
+        const omo = join(root, ".config", "opencode", "oh-my-opencode.json");
+        writeFileSync(omo, "{}");
+        writeFileSync(opencodeConfig, JSON.stringify({ compaction: { auto: true } }));
+        writeFileSync(eidnaraConfig, JSON.stringify({ history_summarizer: { model: MODEL } }));
+        const prompts = new EnterPrompts();
+        expect(await runSetup(false, { io: prompts })).toBe(0);
+
+        expect(prompts.transcript()).toContain("Found conflicting configuration");
+        expect(prompts.transcript()).not.toContain("Skipped automatic conflict fixes");
+        expect(readJson(opencodeConfig).compaction).toEqual({ auto: false, prune: false });
+        expect(readFileSync(omo, "utf-8")).toBe("{}");
     });
 
     it("a first setup of a disabled Eidnara leaves the OMO hooks alone", async () => {

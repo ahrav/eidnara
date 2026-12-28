@@ -146,8 +146,8 @@ recognisable, or says what stands in for one.
 | `handle_memory_classifier_run_task` → `MemoryClassifierRuntime::run_memory_classifier_task` (symbol anchors, verified at this branch's HEAD; the function was rewritten after the lens read) | MemoryClassifier receipt and attempt rows in the MemoryClassifier ledger (`begin_memory_classifier_receipt` before any producer, `begin_memory_classifier_attempt` before each start, `complete_memory_classifier_receipt` on every settled arm), plus one `memory_classification` observation per memory through `MemoryClassifierRuntime::record_classifications` | 1 receipt write before the model call, 1 attempt write per model, 1 kernel commit after an accepted result, then 1 receipt completion; the kernel commit precedes the completion | `command_id`, 1..=256 bytes (`handle_memory_classifier_run_task`), under the session's ledger session and the route's authority project, plus an `authority_generation` fence and a `leased_project` check (`run_memory_classifier_task`); the receipt binding digests `object_ids`, model chain, timeout, and template, schema, and prompt versions; the kernel commit key adds the route and authority-project digests (`classify_kernel_operation_key`) | Replayed receipt response (`replay_dream_task_response`, `read_dream_task_response`), `memory_classifier_request_conflict`, `memory_classifier_outcome_unknown`, or the request failure the receipt recorded |
 
 Read-only handlers in scope, listed for completeness and carrying no records:
-`handle_authority_status_value` (`:7134-7167`), `handle_mirror_pull_value`
-(`:7429-7449`), `handle_prompt_surface_manifest_value` (`:7558-7605`),
+`handle_authority_status_value` (`:7134-7167`),
+`handle_prompt_surface_manifest_value` (`:7558-7605`),
 `handle_status_value` (`:7888-7976`), `handle_session_status_value`
 (`:6163-6429`). Listing them is a scope statement, not an argument that their
 consistency needs no property; `portfolio-evaluation.md` queues that as gap G3.

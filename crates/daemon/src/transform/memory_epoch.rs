@@ -546,6 +546,43 @@ fn an_oversized_inventory_holds_no_epoch_and_rebuilds_no_steady_pass() {
     }
 }
 
+/// Two readers of one project whose reads list the same rows can differ in what the block says it left out, so an m0
+/// frozen for one is rebuilt for the other, and the other is told nothing of the first one's read.
+#[test]
+fn another_reader_takes_the_hard_also_where_its_read_shows_every_line_of_m0() {
+    for profile in NATIVE {
+        let mut s = Session::new(profile, false);
+        let cut = "further statements of the user";
+        for reader in [Some("principal:hers"), Some("principal:his"), None] {
+            s.ctx.memory_reader = reader.map(str::to_owned);
+            // Her read alone was cut, by rows of hers, and its block says so.
+            let hers = reader == Some("principal:hers");
+            let mut rows = vec![CanonicalMemory {
+                object_id: FIRST.0.to_owned(),
+                category: FIRST.1.to_owned(),
+                content: FIRST.2.to_owned(),
+            }];
+            rows.extend(crate::memory_render::also_in_memory_rows(hers, false));
+            let read = crate::canonical_memory::CanonicalMemorySnapshot::new(5, hers, rows);
+            s.ctx.project_memory = Some(CanonicalMemoryRead::Available(read.showing_its_rows()));
+            for expected in [HARD_EPOCH, STEADY] {
+                let pass = s.pass(1_000);
+                assert_eq!(outcome(&pass), expected, "{profile} {reader:?}");
+                assert_eq!(served(&pass).contains(cut), hers, "{profile} {reader:?}");
+                let told = serde_json::to_value(&pass.project_memory).unwrap();
+                assert_eq!(told["truncated"], hers, "{profile} {reader:?}");
+            }
+        }
+        // With no memory to deliver and none in m0 a change of reader changes nothing.
+        s.ctx.memory_auto_inject = false;
+        s.pass(1_000);
+        for reader in [Some("principal:hers"), None] {
+            s.ctx.memory_reader = reader.map(str::to_owned);
+            assert_eq!(outcome(&s.pass(1_000)), STEADY, "{profile} {reader:?}");
+        }
+    }
+}
+
 #[test]
 fn another_project_takes_the_hard_and_a_restart_or_a_restore_that_shows_m0_holds() {
     for profile in NATIVE {

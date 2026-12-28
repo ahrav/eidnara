@@ -599,6 +599,7 @@ mod tests {
             project_root: std::path::PathBuf::from("/"),
             harness: "test".to_owned(),
             session: "s".to_owned(),
+            principal: None,
             consumer_module_id: None,
             consumer_launch_nonce: None,
             consumer_capabilities: Vec::new(),

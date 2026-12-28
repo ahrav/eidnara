@@ -332,19 +332,17 @@ impl CanonicalMemorySnapshot {
     pub fn served_set(&self) -> ServedSet {
         ServedSet {
             ids: self.served_ids().into_iter().map(str::to_string).collect(),
-            digest: self.served_set_digest.clone(),
             revision: self.revision,
             known_as_of: self.known_as_of,
         }
     }
 }
 
-/// The identity a serve record carries: the rendered decision ids, ascending and distinct, their digest, the
+/// The identity a serve record carries: the rendered decision ids, ascending and distinct, the
 /// revision, and the commit sequence the rows were read at.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ServedSet {
     ids: Vec<String>,
-    digest: String,
     revision: u64,
     known_as_of: i64,
 }
@@ -352,10 +350,6 @@ pub struct ServedSet {
 impl ServedSet {
     pub fn ids(&self) -> impl Iterator<Item = &str> {
         self.ids.iter().map(String::as_str)
-    }
-
-    pub fn digest(&self) -> &str {
-        &self.digest
     }
 
     pub fn revision(&self) -> u64 {
@@ -752,6 +746,38 @@ pub(crate) fn delivered_rows(
         .rows()
         .iter()
         .filter_map(|row| Some((row.clone(), stored.get(&row.object_id)?.clone())))
+        .collect())
+}
+
+/// Every lasting row a new session of the project can receive, with no budget over them, each in the longest form that a
+/// block prints: a block that lists a file dates the user's statements and pays for the dates.
+pub(crate) fn lasting_rows(
+    store: &kernel::KernelStore,
+    project: &ProjectBinding,
+) -> Result<Vec<CanonicalMemory>, kernel::KernelError> {
+    let mut response = read_other_sessions(
+        store,
+        project,
+        &[None],
+        store.tip()?,
+        (MAX_READ_ROWS, MAX_READ_ROW_BYTES),
+    )?;
+    show_leads(&mut response);
+    let statements = crate::named_files::user_statements(&response);
+    show_contests(store, project, &mut response)?;
+    crate::named_files::date_statements(store, &mut response, &statements)?;
+    let snapshot = injectable_snapshot_with(
+        response,
+        vec![],
+        vec![],
+        &std::collections::HashMap::new(),
+        f64::MAX,
+        RowHandle::ObjectId,
+    );
+    let rows = snapshot.rows().iter();
+    Ok(rows
+        .filter(|row| is_positive_memory_category(&row.category))
+        .cloned()
         .collect())
 }
 

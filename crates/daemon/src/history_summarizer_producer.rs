@@ -1339,6 +1339,7 @@ impl HistorySummarizerProducer {
                 project_root: semantic.project_root,
                 harness: semantic.harness,
                 session: semantic.session,
+                principal: None,
                 consumer_module_id: nonempty_env(EIDNARA_MODULE_ID_ENV),
                 consumer_launch_nonce: nonempty_env(EIDNARA_LAUNCH_NONCE_ENV),
                 consumer_capabilities: Vec::new(),

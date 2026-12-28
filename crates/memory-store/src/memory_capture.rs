@@ -12,7 +12,6 @@ use std::io::Write;
 use std::ops::Range;
 use std::sync::atomic::Ordering;
 use std::sync::{MutexGuard, PoisonError, TryLockError};
-use std::time::Instant;
 
 use context_core::redaction::{FRAGMENT_CONTEXT_BYTES, earlier_durable_text, redact_durable_text};
 use rusqlite::{OptionalExtension, ToSql, params};
@@ -20,7 +19,7 @@ use sha2::{Digest, Sha256};
 use storage::GuardedConn;
 
 use crate::{
-    DurableWriteFamily, MemoryStore, MemoryStoreError, PreparedWrite, WriteDisposition, WriteWait,
+    DurableWriteFamily, MemoryStore, MemoryStoreError, PreparedWrite, WriteDisposition,
     retire_active_scan_domain_owner,
 };
 
@@ -775,34 +774,6 @@ impl MemoryStore {
         beside: BesideFragment<'_>,
         now_ms: i64,
     ) -> Result<CaptureEnqueue, MemoryStoreError> {
-        self.enqueue_capture_with_wait(source, beside, now_ms, WriteWait::Unbounded)
-    }
-
-    /// Enqueues a fragment, refusing to start the transaction if its admission wait is stopped.
-    /// A transaction that has been admitted still settles atomically.
-    pub fn enqueue_memory_capture_fragment_until(
-        &self,
-        source: CaptureSource<'_>,
-        beside: BesideFragment<'_>,
-        now_ms: i64,
-        deadline: Instant,
-        stopped: impl Fn() -> bool,
-    ) -> Result<CaptureEnqueue, MemoryStoreError> {
-        self.enqueue_capture_with_wait(
-            source,
-            beside,
-            now_ms,
-            WriteWait::Cancellable(deadline, &stopped),
-        )
-    }
-
-    fn enqueue_capture_with_wait(
-        &self,
-        source: CaptureSource<'_>,
-        beside: BesideFragment<'_>,
-        now_ms: i64,
-        wait: WriteWait<'_>,
-    ) -> Result<CaptureEnqueue, MemoryStoreError> {
         if !CAPTURE_HARNESSES.contains(&source.harness)
             || !matches!(source.role, "user" | "assistant")
             || source.text.trim().is_empty()
@@ -834,7 +805,7 @@ impl MemoryStore {
         write.identity("job_id", &job)?;
         let mut prune = None;
         let mut expired = Vec::new();
-        let enqueued = write.execute_with_wait(&self.inner, wait, |tx| {
+        let enqueued = write.execute(&self.inner, |tx| {
             let tx = tx.tx();
             prune = self.claim_capture_prune(now_ms);
             if let Some(CapturePrune {
@@ -1247,6 +1218,7 @@ impl MemoryStore {
     /// holds a plan changes nothing. Any other failure counts nothing against it.
     /// The caller supplies a closed error code, never a provider error body.
     /// Abandonment releases the text but keeps identity and error for status.
+    /// Returns whether this call abandoned the source.
     pub fn fail_memory_capture(
         &self,
         row: CaptureRow<'_>,
@@ -1254,7 +1226,7 @@ impl MemoryStore {
         retry_at_ms: i64,
         model_failure: bool,
         now_ms: i64,
-    ) -> Result<(), MemoryStoreError> {
+    ) -> Result<bool, MemoryStoreError> {
         valid_error_code(code)?;
         let is_given_up = prepared_write(row, row.job_id)?.execute(&self.inner, |tx| {
             let tx = tx.tx();
@@ -1273,7 +1245,7 @@ impl MemoryStore {
             Ok(WriteDisposition::Applied(is_given_up))
         })?;
         self.count_given_up_captures(usize::from(is_given_up));
-        Ok(())
+        Ok(is_given_up)
     }
 
     /// Whether the last extraction of a source that awaits another one ended with no answer.
@@ -2518,10 +2490,17 @@ mod tests {
                 store.begin_memory_capture_attempt(row, 0).unwrap(),
                 "attempt {attempt} must still be dispatchable"
             );
-            store
+            let is_given_up = store
                 .fail_memory_capture(row, "extraction_failed", 0, true, 50)
                 .unwrap();
+            assert_eq!(is_given_up, attempt == 8, "attempt {attempt}");
         }
+        assert!(
+            !store
+                .fail_memory_capture(row, "extraction_failed", 0, true, 50)
+                .unwrap(),
+            "an abandoned source is not abandoned again"
+        );
         assert!(
             store
                 .pending_memory_captures("/project", "pi", 100)

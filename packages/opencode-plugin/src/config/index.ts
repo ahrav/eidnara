@@ -9,9 +9,10 @@ import { setOutputReserveConfig } from "../shared/models-dev-cache";
 import type { PromptSurfaceConfig } from "../shared/prompt-surface";
 import { isRecord } from "../shared/record-type-guard";
 import { setWindowOverlayPath } from "../shared/window-geometry";
-import { eidnaraProjectConfigBasePath, eidnaraUserConfigBasePath } from "./config-paths";
+import { eidnaraProjectConfigBasePath, eidnaraUserConfigBasePath, homeFault } from "./config-paths";
 import {
     type ConfigAdmission,
+    checkNesting,
     findTierFile,
     isMissingTier,
     readTierFile,
@@ -155,6 +156,7 @@ function loadConfigTextDetailed(
     refusals: readonly string[] = [],
 ): LoadedConfigFileDetailed {
     try {
+        checkNesting(rawText, 1);
         const screen =
             source === "user"
                 ? screenUserTier(rawText)
@@ -164,6 +166,8 @@ function loadConfigTextDetailed(
             configPath,
             isProjectConfig: source === "project",
         });
+        // A token outside a string can bring containers with it.
+        checkNesting(substituted.text);
         const rejectedKeyPaths: (string | number)[][] = [];
         const parsed: unknown = parseConfigJsonc(substituted.text, {
             onRejectedKey: (path) => rejectedKeyPaths.push([...path]),
@@ -534,21 +538,28 @@ export function sessionConfigRoot(directory: string): string {
 }
 
 /**
+ * The file of `directory` that is not the one at the checkout's `root`. The files are compared by the physical path of
+ * their directory, since a link can lead to the root's. A `.eidnara` that has none is the entry of its own directory, so
+ * one that leads nowhere below a root that holds none is still the session's own.
+ */
+export function sessionOwnFile(directory: string, root: string): string | undefined {
+    const [own, roots] = [directory, root].map(
+        (dir) => physicalIdentityPath(`${dir}/.eidnara`) ?? `${physicalIdentityPath(dir)}/.eidnara`,
+    );
+    return own === roots ? undefined : findTierFile(eidnaraProjectConfigBasePath(directory));
+}
+
+/**
  * What OpenCode's server and TUI load for a session in `directory`. The project's tier is that of the checkout's root, as
  * in Pi and as the memory tools bind it. The daemon's routes for the session's folds, memory block and capture bind
  * `directory` itself, so a file there that is not the root's still counts for them. The first warning names it, and
- * where it is refused the plugin withdraws its fold authority, as the daemon does. The files are compared by the
- * physical path of their directory, since a link can lead to the root's. A `.eidnara` that has none is the entry of its
- * own directory, so one that leads nowhere below a root that holds none is still the session's own.
+ * where it is refused the plugin withdraws its fold authority, as the daemon does.
  */
 export function loadSessionConfigDetailed(directory: string): LoadResultDetailed {
     const root = sessionConfigRoot(directory);
     const loaded = loadPluginConfigDetailed(root);
-    const left = findTierFile(eidnaraProjectConfigBasePath(directory));
-    const [own, roots] = [directory, root].map(
-        (dir) => physicalIdentityPath(`${dir}/.eidnara`) ?? `${physicalIdentityPath(dir)}/.eidnara`,
-    );
-    if (left !== undefined && own !== roots) {
+    const left = sessionOwnFile(directory, root);
+    if (left !== undefined) {
         const warning = `[config] ${shownFilePath(left)} is not the project's file: the plugin goes by the checkout's root, ${shownFilePath(root)}. Eidnara's daemon still goes by this one, and by what the root's turns off, for the folds, the memory block and the capture of a session that starts there, and while it refuses the file no new session there takes Eidnara's folding.`;
         const admission = loadProjectTierAdmission(directory);
         if (loaded.admission.status === "admitted") loaded.admission = admission;
@@ -581,6 +592,8 @@ export function inspectPluginConfig(directory: string): LoadResultDetailed {
     const allWarnings: string[] = [];
     let mergedRaw: Record<string, unknown> = {};
     const userRecoveries: ConfigRecovery[] = [];
+    const fault = userPath === undefined ? homeFault("read") : undefined;
+    if (fault) allWarnings.push(`[user config] ${fault}`);
     if (userLoaded) {
         allWarnings.push(
             ...dropRemovedConfigKeys(userLoaded.config).map((w) => `[user config] ${w}`),

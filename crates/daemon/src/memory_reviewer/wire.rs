@@ -8,7 +8,9 @@ use serde_json::{Value, json};
 use context_core::canonical_json::is_lower_hex;
 
 use crate::dispatch::{PreparedOutcome, PreparedOutput};
+use crate::kernel_routes::commit::scoped_object_state;
 use crate::kernel_routes::eligibility::MAX_OBJECT_ID_BYTES;
+use crate::kernel_routes::project::ScopeFilter;
 use crate::kernel_routes::{RouteScope, blocking};
 use crate::{HandlerCore, MemoriesAuthority, memories_authority_for_route};
 use host_runtime::RouteHandle;
@@ -334,10 +336,19 @@ impl HandlerCore {
             Arc::default(),
         );
         let counts = blocking(move || {
-            scope
-                .store
-                .served_counts_for(&budget, scope.project.digest(), &parsed.object_id)
-                .map(|counts| (parsed.object_id, counts))
+            let id = parsed.object_id;
+            // The row is judged and its serves are counted at one snapshot. One outside the route's scope, and an id
+            // that no row holds, count as one that the project never served, so the counts tell no reader of a
+            // record that another principal alone reads.
+            let (_, counts) = scope.store.preview_within_budget(&budget, |preview| {
+                let mut filter = ScopeFilter::new(&scope.project);
+                match scoped_object_state(preview, &mut filter, &id) {
+                    Ok(_) => preview.served_counts(scope.project.digest(), &id),
+                    Err(kernel::KernelError::NotFound) => Ok(kernel::ServedCounts::default()),
+                    Err(error) => Err(error),
+                }
+            })?;
+            Ok::<_, kernel::KernelError>((id, counts))
         })
         .await;
         match counts {

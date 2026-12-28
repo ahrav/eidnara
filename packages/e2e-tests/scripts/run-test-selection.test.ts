@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { parseArgs, selectedTestFiles, UsageError } from "./run-test-selection";
+import { validateModeManifest } from "./validate-mode-manifest";
 
 describe("test selection arguments", () => {
     it("accepts --mode rust with timeout and concurrency", () => {
@@ -55,7 +56,9 @@ describe("test selection arguments", () => {
 
     it("selects exactly the manifest's files", () => {
         const files = selectedTestFiles("rust");
-        expect(files.length).toBe(63);
+        expect(files.length).toBe(64);
+        // The validator lists the test files that stand on disk.
+        expect(files).toEqual(validateModeManifest().files);
         expect(files).toContain("tests/pi-smoke.test.ts");
         expect(files).toContain("tests/pi-rust-delivery.test.ts");
         expect(files).toContain("tests/rust-native-delivery.test.ts");

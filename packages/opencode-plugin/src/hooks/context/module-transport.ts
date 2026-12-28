@@ -1518,9 +1518,9 @@ export class HostModuleTransport {
      * Sends `body` once, ahead of `deadline` or not at all. A request whose call runs out of time behind that ends as one
      * that the caller aborts: the client cancels this request alone, and the error carries the ticket that settles with
      * the daemon's answer to the `Cancel`. The session's next call waits for that, and the connection stays open for
-     * others. The host joins non-preview `kernel.commit`, `memory.capture`, and upload page writes before that answer;
-     * an admitted effect may already exist. Other work, such as `session.delete` or upload finish, can finish after the
-     * answer (host wire protocol §9.2). Without an answer the client retires the connection when the ticket runs out.
+     * others. The host joins non-preview `kernel.commit` and upload page writes before that answer; an admitted effect may
+     * already exist. Other work, such as `memory.capture`, `session.delete` or upload finish, can finish after the answer
+     * (host wire protocol §9.2). Without an answer the client retires the connection when the ticket runs out.
      */
     private async requestUntil(
         { client, route, expectedDaemonId }: EnsuredRoute,

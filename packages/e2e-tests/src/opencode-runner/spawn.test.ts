@@ -4,12 +4,14 @@ import { EventEmitter } from "node:events";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { openCodeConfigLayerPaths } from "@eidnara/opencode/shared/conflict-detector";
 import { SurvivingChildError } from "../process-exit";
 import type { HermeticHostStack } from "../rust-runner/hermetic-host";
 import {
     __spawnOpencodeTest,
     DEFAULT_SERVE_HOSTNAME,
     type IsolatedEnv,
+    openCodeChildEnv,
     stopChild,
     userEidnaraConfigPath,
 } from "./spawn";
@@ -35,6 +37,43 @@ class FakeChild extends EventEmitter {
 function childProcess(fake: FakeChild): ChildProcess {
     return fake as unknown as ChildProcess;
 }
+
+describe("the environment of an OpenCode child", () => {
+    // Rejects a runner that lets the developer's own OpenCode configuration through, by any variable that names one.
+    it("leads Eidnara's list of OpenCode's files to the isolated directories alone, and to none twice", () => {
+        const root = mkdtempSync(join(tmpdir(), "opencode-child-env-"));
+        const env: IsolatedEnv = {
+            configDir: join(root, "run", "config"),
+            dataDir: join(root, "run", "data"),
+            cacheDir: join(root, "run", "cache"),
+            workdir: join(root, "run", "work"),
+        };
+        const keys = [
+            "XDG_CONFIG_HOME",
+            "OPENCODE_CONFIG_DIR",
+            "OPENCODE_CONFIG",
+            "OPENCODE_CONFIG_CONTENT",
+        ] as const;
+        const saved = keys.map((key) => [key, process.env[key]] as const);
+        const put = (key: string, value: string | undefined) => {
+            if (value === undefined) delete process.env[key];
+            else process.env[key] = value;
+        };
+        try {
+            for (const key of keys) put(key, join(root, "developer", key));
+            const child = openCodeChildEnv(env, { fixtureKey: true });
+            for (const key of keys) put(key, child[key]);
+            expect(child.OPENCODE_CONFIG_CONTENT).toBeUndefined();
+            const layers = openCodeConfigLayerPaths(env.workdir);
+            expect(layers.filter((path) => !path.startsWith(`${join(root, "run")}/`))).toEqual([]);
+            expect(new Set(layers).size).toBe(8);
+            expect(layers).toHaveLength(8);
+        } finally {
+            for (const [key, value] of saved) put(key, value);
+            rmSync(root, { recursive: true, force: true });
+        }
+    });
+});
 
 describe("opencode child lifecycle", () => {
     it("merges contributed providers beside the generated mock provider", () => {
