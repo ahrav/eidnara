@@ -19726,6 +19726,43 @@ mod tests {
             Some("mem_terse"),
             "a restatement of the target outdoes nothing"
         );
+        // A later source of the batch names the rule an earlier one replaced. The words say its sentence corrects
+        // the prefix rule, so the name is released like any other, and the source is not refused for a second
+        // claim on one target. "Run the unit tests before every push." holds five of the unit-test rule's six
+        // content words (run, unit, tests, before, every) and one of the prefix rule's (every).
+        let push = "Run the unit tests before every push.";
+        let typed = |id: &str, text: &str| CaptureMessage {
+            id: id.into(),
+            role: CaptureRole::User,
+            text: text.into(),
+            own_id: true,
+        };
+        let names_tests = |id: &str, text: &str| {
+            json!({"message_id":id,"memories":[
+                {"category":"PROJECT_RULES","content":text,"quote":text,"speaker":"user",
+                 "lifetime":"lasting","replaces":"mem_tests"}
+            ]})
+        };
+        let response = json!({"version":1,"decisions":[
+            names_tests("native-1", push),
+            names_tests("native-2", correction)
+        ]})
+        .to_string();
+        let sources = [typed("native-1", push), typed("native-2", correction)];
+        let claims: Vec<Option<String>> = parse_batch(&response, &sources, &rules)
+            .unwrap()
+            .into_iter()
+            .map(|source| {
+                source.expect("neither source is refused").memories[0]
+                    .replaces
+                    .clone()
+            })
+            .collect();
+        assert_eq!(
+            claims,
+            [Some("mem_tests".to_string()), None],
+            "the first source replaces the rule it restates, and the second one's name for that rule is released"
+        );
     }
 
     #[test]
