@@ -1088,11 +1088,14 @@ type RefusalCause = keyof typeof REFUSED_CAUSES | "failed";
 /** How many requests in a row are refused for a cause before the user is told of it. */
 const REFUSALS_TOLD = { half: 1, form: 2, changed: 2, large: 3, failed: 3 } as const;
 
-/** How a message with half of a character leaves the session. OpenCode's `/undo` takes files back too, so the notice leaves it out. */
+/**
+ * How a message with half of a character leaves the session. OpenCode's `/undo` takes files back too, so the notice
+ * leaves it out. In Pi `/compact` is cancelled where Eidnara has folded the session.
+ */
 const HALF_REMEDIES = {
     opencode:
         "When a few more turns stand behind that message, /compact can take it out. Where it does not, a new session has both again.",
-    pi: "While that message is near, /tree goes back to before it. Later, /compact can take it out. Where neither helps, a new session has both again.",
+    pi: "While that message is near, /tree goes back to before it. Otherwise a new session has both again.",
 } as const;
 
 const REFUSED_REMEDIES = {

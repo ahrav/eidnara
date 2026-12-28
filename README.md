@@ -166,9 +166,9 @@ sessions, and a long session keeps working inside its context window.
   none. Where such a session is long, its messages can be too many for the model, which refuses the summary then, and
   nothing is lost.
   A message that holds half of a character, as where a program cut an emoji in two, keeps Eidnara from taking in
-  anything more of its session, and a notice says so. `/compact` can take the message out once enough stands behind it.
-  While it stands in your newest turn, `/undo` in OpenCode takes it out at once, and takes back the files that the turn
-  changed; in Pi `/tree` goes back to before it.
+  anything more of its session, and a notice says so. In OpenCode `/compact` can take the message out once enough stands
+  behind it. While it stands in your newest turn, `/undo` takes it out at once, and takes back the files that the turn
+  changed. In Pi `/tree` goes back to before it.
   You can go back ahead of a compaction that OpenCode or Pi made itself, with `/undo` or in Pi's tree. Where Eidnara had
   summarized since then, the agent can go on with the harness's own summary in place of the messages ahead of the
   compaction, and nothing says so. For all of them take `/fork` and choose the last prompt from before the compaction:
