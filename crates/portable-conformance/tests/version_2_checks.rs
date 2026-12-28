@@ -101,11 +101,25 @@ fn ahead(of: &str) -> Vec<Value> {
             let retired = json!({"retire": {"memory": "in-a"}});
             return [ahead("writes"), vec![retired]].concat();
         }
-        "writes, sent" => return [ahead("writes"), vec![write("unavailable")]].concat(),
+        "writes, sent" => {
+            let mut put = write("unavailable");
+            put["write"]["form"] =
+                json!({"put": {"content": {"category": "c", "summary": "s", "rationale": ""}}});
+            return [ahead("writes"), vec![put]].concat();
+        }
         "writes, moved" => {
             let mut moved = write("unavailable");
             moved["write"]["form"]["retire"]["key"] = json!({"latest": "in-a"});
             return [ahead("writes"), vec![moved]].concat();
+        }
+        "writes, moved, retired" => {
+            let retired = json!({"retire": {"memory": "in-a"}});
+            return [ahead("writes, moved"), vec![retired]].concat();
+        }
+        "writes, sent afar" => {
+            let mut afar = write("unavailable");
+            afar["write"]["form"]["retire"]["key"] = json!({"latest": "in-b"});
+            return [ahead("writes"), vec![afar]].concat();
         }
         "writes, sent in vain" => return [ahead("writes"), vec![write("missing")]].concat(),
         "1 or 3" => return on(&[1, 3], "find end write"),
@@ -708,6 +722,8 @@ fn a_write_expects_only_a_word_that_some_build_answers_it_with() {
     let of_spent = "written unavailable write_id_reused";
     let later = json!({"retire": {"key": {"ahead": "in-a"}}});
     let foreign = json!({"retire": {"key": {"latest": "in-b"}}});
+    let of_later = "written changed unavailable write_id_reused";
+    let of_gone = "written missing unavailable write_id_reused";
     let of_put = "written unavailable";
     let of_nobody = "missing unavailable";
     let of_pair = "written unavailable record_protected";
@@ -731,14 +747,10 @@ fn a_write_expects_only_a_word_that_some_build_answers_it_with() {
         ("writes, retired", "memory", &correct, 1000, of_nobody),
         ("writes", "memory", &later, 1000, of_moved),
         ("writes, sent", "memory", &put, 1000, of_spent),
-        (
-            "writes, sent",
-            "memory",
-            &later,
-            1000,
-            "written changed unavailable write_id_reused",
-        ),
+        ("writes, sent", "memory", &later, 1000, of_later),
         ("writes, moved", "memory", &correct, 1000, own),
+        ("writes, moved, retired", "memory", &correct, 1000, of_gone),
+        ("writes, sent afar", "memory", &foreign, 1000, of_nobody),
         ("writes, sent in vain", "memory", &put, 1000, of_put),
         ("writes, sent in vain", "memory", &retire, 1000, of_pair),
         ("writes, lost, sent", "memory", &put, 1000, ""),

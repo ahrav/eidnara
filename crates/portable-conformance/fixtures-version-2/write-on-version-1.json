@@ -14,7 +14,7 @@
     {"write": {"gateway": "g", "source": "memory", "write_id": "a-fifth-lamp", "deadline_ms": 1000, "form": {"retire": {"key": {"latest": "gone"}}}, "expect": "denied"}},
     {"write": {"gateway": "g", "source": "memory", "write_id": "a-sixth-lamp", "deadline_ms": 1000, "form": {"correct": {"key": "unwritten", "content": {"category": "DECISION", "summary": "delta", "rationale": "a text that no answer holds"}}}, "expect": "denied"}},
     {"write": {"gateway": "g", "source": "memory", "write_id": "a-seventh-lamp", "deadline_ms": 1000, "form": {"retire": {"key": "unwritten"}}, "expect": "denied"}},
-    {"write": {"gateway": "g", "source": "memory", "write_id": "a-seventh-lamp", "deadline_ms": 1000, "form": {"retire": {"key": "unwritten"}}, "expect": "denied"}},
+    {"write": {"gateway": "g", "source": "memory", "write_id": "a-first-lamp", "deadline_ms": 1000, "form": {"retire": {"key": "unwritten"}}, "expect": "denied"}},
     {"find": {"gateway": "g", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"equal_to": "before"}}},
     {"read": {"gateway": "g", "source": "memory", "key": {"latest": "own"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "own"}}}
   ]

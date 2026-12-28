@@ -479,6 +479,7 @@ fn an_answer_to_a_write_fails_its_case_where_its_pair_is_out_of_bounds_or_ruled_
         ("put", "written", long, zero, false),
         ("put", "written", "k", over, false),
         ("correct", "written", "sent", next, true),
+        ("correct", "written", "sent", zero, true),
         ("correct", "written", "sent", same, false),
         ("correct", "written", "k", next, false),
         ("correct", "changed", "sent", next, true),
@@ -490,6 +491,7 @@ fn an_answer_to_a_write_fails_its_case_where_its_pair_is_out_of_bounds_or_ruled_
         ("retire", "written", "sent", same, true),
         ("retire", "written", "sent", next, false),
         ("retire", "written", "k", same, false),
+        ("retire", "changed", "sent", next, true),
         ("retire", "changed", "sent", same, false),
     ];
     for (number, (form, word, named, revision, passes)) in rows.into_iter().enumerate() {

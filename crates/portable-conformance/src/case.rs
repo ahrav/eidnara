@@ -2528,17 +2528,17 @@ impl WriteCall {
             Some(KeyRef::Latest(_)) => is_served,
             _ => false,
         };
-        let may_have_moved = memory.is_some_and(|memory| declared.moved.contains(memory));
+        let may_have_moved =
+            is_served && memory.is_some_and(|memory| declared.moved.contains(memory));
+        let may_take_effect = key.is_none() || is_current || may_have_moved;
         let met = match self.expect {
             WriteExpect::Denied => !allowed,
             _ if !allowed => false,
             WriteExpect::Unavailable => true,
             _ if declared.unavailable => false,
             WriteExpect::Refused(Refusal::WriteIdReused) => is_spent,
-            WriteExpect::Written if key.is_none() || is_spent => true,
-            WriteExpect::Written | WriteExpect::Refused(Refusal::RecordProtected) => {
-                is_current || may_have_moved
-            }
+            WriteExpect::Written => may_take_effect || is_spent,
+            WriteExpect::Refused(Refusal::RecordProtected) => is_current || may_have_moved,
             WriteExpect::Changed => (is_served && !is_current) || may_have_moved,
             WriteExpect::Missing => (key.is_some() && !is_served) || may_have_moved,
             WriteExpect::Refused(_) => false,
@@ -2550,7 +2550,8 @@ impl WriteCall {
                 self.expect
             ));
         }
-        if matches!(self.expect, WriteExpect::Written | WriteExpect::Unavailable) {
+        if may_take_effect && matches!(self.expect, WriteExpect::Written | WriteExpect::Unavailable)
+        {
             declared.spent.extend(identity);
             declared.moved.extend(memory.cloned());
         }
