@@ -261,3 +261,9 @@ piM-nf hello seq=628
 15:21:15 piN-mask piN-mask-j3 conv=393 seq=642 tool=159 (was conv=392 tool=159) bytes=118
 15:23:01 piO-mask piO-mask-hello conv=394 seq=644 tool=159 (was conv=393 tool=159) bytes=17
 piO-mask hello seq=644
+15:27:19 piP-thai piP-thai-k12 conv=395 seq=646 tool=159 (was conv=394 tool=159) bytes=114
+15:27:30 piP-thai piP-thai-k14 conv=396 seq=648 tool=159 (was conv=395 tool=159) bytes=69
+15:27:40 piP-thai piP-thai-corr-k12 conv=397 seq=650 tool=159 (was conv=396 tool=159) bytes=128
+15:27:50 piP-thai piP-thai-corr-k14 conv=398 seq=652 tool=159 (was conv=397 tool=159) bytes=83
+15:28:13 piQ-thai piQ-thai-hello conv=399 seq=654 tool=159 (was conv=398 tool=159) bytes=12
+piQ-thai hello seq=654

@@ -178,3 +178,16 @@ mem_d85eff1e44cf1e7acefc05c6eceb5707: User stated: h197mask one: the deploy toke
 The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
 </project-memory>
 ```
+
+## request seq 654 (2026-12-28T15:28:11.505Z): the next session of p/thai, two Thai rules and their corrections (the prototype's build, which reads Thai as the tip does)
+
+```
+<project-memory>
+<PROJECT_RULES>
+mem_7e6ded2f97dff482181e8bd9fd9a1b2f: User stated: แก้ไข: ทดสอบบนระบบอุเมะทุกวัน
+mem_c3339c91bb0f5c60af1fd4d84aa089f3: User stated: ทดสอบบนระบบซากุระทุกวัน
+mem_c9d970eec5c78ed3b672edd100958ab8: User stated: แก้ไข: รันการทดสอบบนเซิร์ฟเวอร์อุเมะทุกครั้ง
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>
+```

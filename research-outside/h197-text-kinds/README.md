@@ -18,7 +18,7 @@ the prototype's commit. Every text is made up, and the model is a script.
   rule of `script.json` that a user's message holds, byte for byte, and names under `replaces` (and `also_replaces`)
   the existing memory that holds a correction's old value. A typed line `H197SEARCH <query>` makes the scripted model
   call `eidnara_search`, and `H197MEMORY <json>` makes it call `eidnara_memory`. `runs/connects.jsonl` is its log of
-  every CONNECT: 300 answered locally and 96 refused when it was copied (`models.opencode.ai`, `pi.dev`,
+  every CONNECT: 421 answered locally and 140 refused at the end of the runs (`models.opencode.ai`, `pi.dev`,
   `registry.npmjs.org`, and the seat's own probe of `example.com`).
 - `rig/env.sh`, `env2.sh`, `env3.sh`: one made-up user each (`env -i` with a `HOME`, data root, configuration and
   `PI_CODING_AGENT_DIR` of its own, the repository's fixture key for Bedrock, the proxy variables, a tmux server on
