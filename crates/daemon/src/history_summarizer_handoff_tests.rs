@@ -3555,11 +3555,15 @@ async fn a_published_conversation_candidate_reaches_owner_sensitive_with_no_send
             .collect::<BTreeMap<_, _>>(),
         ),
         worker_instance: "worker-a".to_string(),
+        names_bedrock_endpoint: false,
     });
     let kernel = Arc::clone(&rig.kernel);
     let route = ProjectRoute {
         review: None,
         recorded: true,
+        stated: vec![crate::StatedAddresses(
+            [("anthropic".to_string(), "not_moved".to_string())].into(),
+        )],
         project: PROJECT.to_string(),
         authority_generation: generation,
         roots: vec![RootScope {

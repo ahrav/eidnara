@@ -649,6 +649,7 @@ fn new_worker(
             credentials: Default::default(),
             credential_identities: Default::default(),
             worker_instance: "worker-switch".to_string(),
+            names_bedrock_endpoint: false,
         }),
         home: home.to_path_buf(),
         store: Arc::clone(store),

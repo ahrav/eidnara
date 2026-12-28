@@ -4070,7 +4070,7 @@ fn config_home() -> (Option<std::ffi::OsString>, Option<std::ffi::OsString>) {
     )
 }
 
-/// The listing of the reviewer's worker: its projects by the user's file as `look` reads it at each pass. The switch and its models are the user tier's, so a change there takes effect at the next pass, also for a root whose routes have closed. A look that does not answer in time lists no root and says so, which tells it from a file that has the review off, and the next pass asks again.
+/// The listing of the reviewer's worker: its projects by the user's file as `look` reads it at each listing. The switch and its models are the user tier's, so a change there takes effect at the next pass, also for a root whose routes have closed. A look that does not answer in time lists no root and says so, which tells it from a file that has the review off, and the next pass asks again.
 fn reviewed_projects(
     store: Arc<MemoryStore>,
     bindings: Arc<Mutex<RouteBindings>>,
@@ -44288,6 +44288,87 @@ mod tests {
             !projects[0].recorded,
             "with every root closed the record runs nothing for the project"
         );
+    }
+
+    /// The calls under the owner's record go by what each open route of Pi or OpenCode in the project states: each route of a root and not its newest alone, a route that spells the root another way, and one of another root of the project. A route of another harness, a closed one and one of another project say nothing for it. Where the store fails to tell a root's project, no statement stands for that listing.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_project_is_listed_with_what_each_of_its_open_routes_states() {
+        let producer = Arc::new(ProducerState::default());
+        let harness = MemoryClassifierHarness::start(&producer).await;
+        harness.handler.unbind_route(test_route(7));
+        let directory = |name: &str| {
+            let root = harness._dir.path().join(name);
+            std::fs::create_dir_all(&root).unwrap();
+            root.to_str().unwrap().to_owned()
+        };
+        let (worktree, elsewhere) = (directory("worktree"), directory("elsewhere"));
+        harness
+            .store
+            .bind_authority_route("context", "git:identity", &worktree)
+            .unwrap();
+        activate_module_authority(
+            &harness.store,
+            "context",
+            "git:other",
+            &elsewhere,
+            "memories",
+        );
+        let respelled = harness._dir.path().join("another-spelling");
+        std::os::unix::fs::symlink(&harness.route_root, &respelled).unwrap();
+        let bind = |channel: u16, root: &str, harness_name: &str| {
+            let mut route = binding_with_harness(root, harness_name, &format!("ses-{channel}"));
+            route.provider_addresses =
+                StatedAddresses([("anthropic".to_owned(), channel.to_string())].into());
+            harness.handler.bind_route(test_route(channel), route);
+        };
+        // The channel of each route whose statement stands for the project.
+        let listed = || {
+            let projects = memory_reviewer::worker::module_projects(
+                &harness.store,
+                &harness.handler.bindings,
+                None,
+            );
+            let project = projects.iter().find(|it| it.project == "git:identity");
+            let mut routes: Vec<u16> = (project.expect("the project is listed").stated.iter())
+                .map(|stated| stated.0["anthropic"].parse().unwrap())
+                .collect();
+            routes.sort_unstable();
+            routes
+        };
+
+        bind(10, &harness.route_root, "claude-code");
+        bind(11, &harness.route_root, OBSERVATIONAL_HARNESS);
+        bind(12, &elsewhere, "pi");
+        assert_eq!(listed(), [0; 0]);
+        bind(13, &harness.route_root, "pi");
+        bind(14, &harness.route_root, "opencode");
+        bind(15, respelled.to_str().unwrap(), "pi");
+        bind(16, &worktree, "opencode");
+        bind(17, &worktree, "pi");
+        assert_eq!(listed(), [13, 14, 15, 16, 17]);
+        for closed in [14, 17] {
+            harness.handler.unbind_route(test_route(closed));
+        }
+        assert_eq!(listed(), [13, 15, 16]);
+
+        // A link that is moved while a session is open: the next session spells its root the same and has another one.
+        let moving = harness._dir.path().join("moving");
+        let spelled = moving.to_str().unwrap();
+        for (channel, version) in [(18, "v1"), (19, "v2")] {
+            let _ = std::fs::remove_file(&moving);
+            std::os::unix::fs::symlink(directory(version), &moving).unwrap();
+            harness
+                .store
+                .bind_authority_route("context", "git:identity", spelled)
+                .unwrap();
+            bind(channel, spelled, "pi");
+        }
+        assert_eq!(listed(), [13, 15, 16, 18, 19]);
+
+        // The store does not tell whose the newest root is, so nobody knows what the routes of a project state.
+        harness.store.fail_next_authority_route_read_for_test();
+        assert_eq!(listed(), [0; 0]);
+        assert_eq!(listed(), [13, 15, 16, 18, 19]);
     }
 
     /// Several route roots can bind to one authority project; the scheduler

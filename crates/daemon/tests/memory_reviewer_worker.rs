@@ -3,9 +3,10 @@
 mod support;
 
 use std::collections::BTreeMap;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock};
 
+use daemon::history_summarizer_producer::StatedAddresses;
 use daemon::memory_reviewer::activation::{
     ACTIVATION_DIR, BEDROCK_IDENTITY_SCHEMA, IDENTITY_RECORD, bedrock_credential_identity,
 };
@@ -15,6 +16,7 @@ use daemon::memory_reviewer::lifecycle::{ActivationState, MemoryReviewerStatus};
 use daemon::memory_reviewer::model_request::{Endpoint, Providers};
 use daemon::memory_reviewer::selection::{MEMORY_CLASSES, PRODUCTION_SELECTION_OPEN};
 use daemon::memory_reviewer::worker::{MemoryReviewerHost, ProjectRoute, RootScope, Worker};
+use host_runtime::model_execution::provider_address::NOT_MOVED;
 use host_runtime::model_execution::supervisor::Supervisor;
 use kernel::KernelStore;
 use kernel::source_identity::OccurrenceClass;
@@ -46,6 +48,29 @@ fn now_ms() -> i64 {
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
         .as_millis() as i64
+}
+
+/// What one open route states of where its harness calls each provider.
+fn states(entries: &[(&str, &str)]) -> StatedAddresses {
+    let owned = |(provider, entry): &(&str, &str)| (provider.to_string(), entry.to_string());
+    StatedAddresses(entries.iter().map(owned).collect())
+}
+
+/// A route whose harness calls each of the reviewer's providers at the provider's own address.
+fn unmoved() -> StatedAddresses {
+    states(&[("anthropic", NOT_MOVED), ("amazon-bedrock", NOT_MOVED)])
+}
+
+/// Takes MODULE memories authority for `project` and returns its generation.
+fn module_authority(store: &MemoryStore, project: &str) -> u64 {
+    let preparing = store
+        .authority_begin_prepare("ctx", project, "memories")
+        .unwrap();
+    let generation = preparing.generation;
+    store
+        .authority_finish_prepare("ctx", project, "memories", generation, "hash", "hash", true)
+        .unwrap()
+        .generation
 }
 
 struct Rig {
@@ -93,23 +118,7 @@ impl Rig {
             ))
             .unwrap(),
         );
-        let generation = {
-            let preparing = store
-                .authority_begin_prepare("ctx", PROJECT, "memories")
-                .unwrap();
-            store
-                .authority_finish_prepare(
-                    "ctx",
-                    PROJECT,
-                    "memories",
-                    preparing.generation,
-                    "hash",
-                    "hash",
-                    true,
-                )
-                .unwrap()
-                .generation
-        };
+        let generation = module_authority(&store, PROJECT);
         Rig {
             home: home_dir.path().to_path_buf(),
             _dirs: vec![home_dir, kernel_dir, store_dir],
@@ -180,6 +189,7 @@ impl Rig {
                 .collect(),
             credential_identities: OnceLock::new(),
             worker_instance: "worker-a".to_string(),
+            names_bedrock_endpoint: false,
         })
     }
 
@@ -193,6 +203,7 @@ impl Rig {
             vec![ProjectRoute {
                 review: None,
                 recorded: true,
+                stated: vec![unmoved()],
                 project: PROJECT.to_string(),
                 authority_generation: self.generation,
                 roots,
@@ -200,10 +211,43 @@ impl Rig {
         )
     }
 
+    /// The rig's project with one open route for each of `stated`.
+    fn project_with_routes(&self, stated: Vec<StatedAddresses>) -> ProjectRoute {
+        let root = self.root("project", PROJECT_DIGEST);
+        self.bind_route(&root.project_root, PROJECT);
+        ProjectRoute {
+            review: None,
+            recorded: true,
+            stated,
+            project: PROJECT.to_string(),
+            authority_generation: self.generation,
+            roots: vec![root],
+        }
+    }
+
+    /// Whether the job stands as it was reserved: Ready, and claimed by no pass.
+    fn is_unclaimed(&self, project: &str, identity: &str) -> bool {
+        let job = self.store.lookup_memory_reviewer_job(project, identity);
+        let receipt = self.store.lookup_memory_reviewer_receipt(project, identity);
+        matches!(
+            job.unwrap().unwrap().state,
+            MemoryReviewerJobState::Ready(_)
+        ) && receipt.unwrap().is_none()
+    }
+
     fn worker_with_projects(
         &self,
         host: Arc<MemoryReviewerHost>,
         projects: Vec<ProjectRoute>,
+    ) -> Arc<Worker> {
+        self.worker_listing(host, move || projects.clone())
+    }
+
+    /// A worker that asks `projects` for its projects each time it reads the open routes.
+    fn worker_listing(
+        &self,
+        host: Arc<MemoryReviewerHost>,
+        projects: impl Fn() -> Vec<ProjectRoute> + Send + Sync + 'static,
     ) -> Arc<Worker> {
         let kernel = Arc::clone(&self.kernel);
         Arc::new(Worker {
@@ -211,7 +255,7 @@ impl Rig {
             home: self.home.clone(),
             store: Arc::clone(&self.store),
             kernel: Arc::new(move || Some(Arc::clone(&kernel))),
-            projects: Arc::new(move || projects.clone()),
+            projects: Arc::new(projects),
             status: Arc::clone(&self.status),
             permits: Arc::new(InvestigationPermits::default()),
             providers: self.providers(),
@@ -392,6 +436,16 @@ impl Rig {
     }
 
     fn reserve_ready(&self, now: i64, message: &str, target: ReviewTarget) -> String {
+        self.reserve_ready_in(PROJECT, now, message, target)
+    }
+
+    fn reserve_ready_in(
+        &self,
+        project: &str,
+        now: i64,
+        message: &str,
+        target: ReviewTarget,
+    ) -> String {
         let producer = ProducerBinding {
             producer: "memory-classifier".to_string(),
             firing_id: format!("firing-{}", message.len()),
@@ -400,7 +454,7 @@ impl Rig {
         let ReserveOutcome::Reserved(job) = self
             .store
             .reserve_memory_reviewer_job(
-                PROJECT,
+                project,
                 &producer,
                 &CausalInputs {
                     target: target.clone(),
@@ -417,7 +471,7 @@ impl Rig {
         };
         self.store
             .activate_memory_reviewer_job(
-                PROJECT,
+                project,
                 &job.causal_identity,
                 &producer,
                 &MemoryReviewerJobInput {
@@ -1849,4 +1903,234 @@ async fn fixture_canonical_and_promoted_forms_reach_readable_proposals_targeting
         (tip_before, before),
         "no Kernel commit"
     );
+}
+
+/// The calls under the owner's record belong to no route, so a project's jobs run only while it has an open route of Pi or OpenCode and each of them states `not_moved` for the record's provider. Else the job stays Ready and unclaimed with the gate open, and nothing connects.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_recorded_review_runs_only_where_each_open_route_calls_the_provider_at_its_own_address()
+{
+    let mut rig = Rig::open().await;
+    let job = rig.ready_memory_job(now_ms(), "bun builds the workspace");
+    rig.write_activation();
+    let cancel = CancellationToken::new();
+    let nothing = states(&[]);
+    let another = states(&[("openai", NOT_MOVED), ("amazon-bedrock", NOT_MOVED)]);
+    let gateway = states(&[("anthropic", "https://gateway.test/key")]);
+    for (case, routes) in [
+        ("no route", vec![]),
+        ("a route that states nothing", vec![nothing.clone()]),
+        ("a route that states other providers", vec![another]),
+        ("a moved route", vec![gateway.clone()]),
+        (
+            "one that agrees, then one without a word",
+            vec![unmoved(), nothing],
+        ),
+        (
+            "one that is moved, then one that agrees",
+            vec![gateway, unmoved()],
+        ),
+    ] {
+        let worker = rig.worker_over(vec![rig.project_with_routes(routes)]);
+        assert_eq!(worker.pass(&cancel).await, 0, "{case}");
+        assert!(rig.is_unclaimed(PROJECT, &job), "{case}");
+        assert_eq!(
+            rig.status.reported().activation_state.0,
+            ActivationState::Open,
+            "{case}: the record stays open"
+        );
+    }
+    assert_eq!(rig.peer.connection_count(), 0);
+
+    let server = rig.peer.serve_script(vec![abstaining_as("claude-test")]);
+    let worker = rig.worker_over(vec![rig.project_with_routes(vec![unmoved(), unmoved()])]);
+    assert_eq!(worker.pass(&cancel).await, 1);
+    assert_eq!(server.await.unwrap().len(), 1);
+}
+
+/// Each project goes by its own routes, and one that waits stops no other: the one listed behind it is reviewed in the same pass.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_project_that_waits_for_its_routes_stops_no_other() {
+    const WAITING: &str = "git:a-project-that-waits";
+    let mut rig = Rig::open().await;
+    let now = now_ms();
+    let job = rig.ready_memory_job(now, "bun builds the workspace");
+    let target = ReviewTarget::Memory {
+        object_id: "a-memory-of-the-other-project".to_string(),
+        source_revision: 1,
+    };
+    let waiting = rig.reserve_ready_in(WAITING, now, "waits", target);
+    rig.write_activation();
+    let root = rig.root("waiting", &"b".repeat(64));
+    let authority_generation = module_authority(&rig.store, WAITING);
+    rig.bind_route(&root.project_root, WAITING);
+    let of_waiting = ProjectRoute {
+        project: WAITING.to_string(),
+        authority_generation,
+        roots: vec![root],
+        ..rig.project_with_routes(vec![states(&[])])
+    };
+    let worker = rig.worker_over(vec![of_waiting, rig.project_with_routes(vec![unmoved()])]);
+    let server = rig.peer.serve_script(vec![abstaining_as("claude-test")]);
+    assert_eq!(worker.pass(&CancellationToken::new()).await, 1);
+    assert_eq!(server.await.unwrap().len(), 1);
+    assert!(rig.is_unclaimed(WAITING, &waiting));
+    assert!(!rig.is_unclaimed(PROJECT, &job));
+}
+
+/// The reviewer's own connection dials Bedrock's public address. Where the start named another for the user's calls, a record that names Bedrock has no job run, whatever the routes state, and one that names Anthropic goes on.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_start_that_names_a_bedrock_endpoint_holds_the_recorded_review_of_bedrock_alone() {
+    let with_endpoint = |host: Arc<MemoryReviewerHost>| {
+        Arc::new(MemoryReviewerHost {
+            names_bedrock_endpoint: true,
+            ..Arc::into_inner(host).unwrap()
+        })
+    };
+    let mut rig = Rig::open().await;
+    let job = rig.ready_memory_job(now_ms(), "bun builds the workspace");
+    let cancel = CancellationToken::new();
+    let routes = || vec![rig.project_with_routes(vec![unmoved()])];
+
+    rig.write_bedrock_activation(AWS_KEY_ID);
+    let host = with_endpoint(rig.bedrock_host(AWS_KEY_ID, AWS_SECRET));
+    let of_bedrock = rig.worker_with_projects(host, routes());
+    // Without an endpoint the record's own provider is what the routes are asked for.
+    let unasked = vec![rig.project_with_routes(vec![states(&[("anthropic", NOT_MOVED)])])];
+    let of_no_route = rig.worker_with_projects(rig.bedrock_host(AWS_KEY_ID, AWS_SECRET), unasked);
+    assert_eq!(of_no_route.pass(&cancel).await, 0);
+    let of_anthropic = rig.worker_with_projects(with_endpoint(rig.identified_host()), routes());
+    assert_eq!(of_bedrock.pass(&cancel).await, 0);
+    assert_eq!(
+        rig.status.reported().activation_state.0,
+        ActivationState::Open
+    );
+    assert!(rig.is_unclaimed(PROJECT, &job));
+    assert_eq!(rig.peer.connection_count(), 0);
+
+    rig.write_activation();
+    let server = rig.peer.serve_script(vec![abstaining_as("claude-test")]);
+    assert_eq!(of_anthropic.pass(&cancel).await, 1);
+    assert_eq!(server.await.unwrap().len(), 1);
+}
+
+/// A route that opens under a pass counts at the next request, also while that one's connection is made: no byte of it leaves, and the other job stays unclaimed. Where the route closes while the run's claim stands, a run that had sent nothing is made again, and one that had sent a request settles as unknown and sends nothing more.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_route_that_opens_under_a_pass_ends_the_calls_at_the_next_request() {
+    let answer = || abstaining_as("claude-test");
+    let asks_again = || stepping_as("claude-test", "{}");
+    const NEVER: usize = usize::MAX;
+    // The connection from which on the session at a gateway is open, what the peer answers, and the requests ahead of and behind that session's close.
+    for (case, opens_with, answers, sent, sent_behind) in [
+        ("under the connection", 1, vec![answer()], 0, 2),
+        ("under a run's last request", NEVER, vec![answer()], 1, 1),
+        (
+            "between two requests",
+            NEVER,
+            vec![asks_again(), answer()],
+            1,
+            1,
+        ),
+    ] {
+        let settles = answers.len() == sent;
+        let mut rig = Rig::open().await;
+        rig.peer.idle = std::time::Duration::from_secs(30);
+        let now = now_ms();
+        let jobs = [
+            rig.ready_memory_job(now, "bun builds the workspace"),
+            rig.ready_memory_job(now, "cargo builds the daemon crate"),
+        ];
+        rig.write_activation();
+        let cancel = CancellationToken::new();
+        let open_from = Arc::new(AtomicUsize::new(opens_with));
+        let project = rig.project_with_routes(vec![unmoved()]);
+        let (listed, connections) = (Arc::clone(&open_from), Arc::clone(&rig.peer.connections));
+        let worker = rig.worker_listing(rig.identified_host(), move || {
+            let mut project = project.clone();
+            if connections.load(Ordering::SeqCst) >= listed.load(Ordering::SeqCst) {
+                project.stated.push(states(&[]));
+            }
+            vec![project]
+        });
+        let opens = Arc::clone(&open_from);
+        let server = rig.peer.serve_script_with(answers, move |_| {
+            opens.store(0, Ordering::SeqCst);
+            Box::pin(async {})
+        });
+        assert_eq!(worker.pass(&cancel).await, usize::from(settles), "{case}");
+        assert_eq!(server.await.unwrap().len(), sent, "{case}");
+        let begun: Vec<&String> = (jobs.iter())
+            .filter(|job| !rig.is_unclaimed(PROJECT, job))
+            .collect();
+        assert_eq!(begun.len(), 1, "{case}");
+        assert_eq!(worker.pass(&cancel).await, 0, "{case}: it waits");
+
+        rig.peer = Peer::start().await;
+        let server = rig.peer.serve_script(vec![answer(); sent_behind]);
+        let left = 2 - usize::from(settles);
+        assert_eq!(rig.worker().drain(&cancel).await, left, "{case}");
+        assert_eq!(server.await.unwrap().len(), sent_behind, "{case}");
+        let receipt = rig.store.lookup_memory_reviewer_receipt(PROJECT, begun[0]);
+        let is_lost = sent == 1 && !settles;
+        let ended = if is_lost {
+            MemoryReviewerReceiptTerminal::Unknown
+        } else {
+            MemoryReviewerReceiptTerminal::Abstained
+        };
+        assert_eq!(receipt.unwrap().unwrap().terminal, Some(ended), "{case}");
+    }
+}
+
+/// The log says once a pass that the recorded review waits, for however many projects, and names no address. A pass whose projects have no job says nothing.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_log_says_once_a_pass_that_the_recorded_review_waits() {
+    const CHILD: &str = "EIDNARA_TEST_RECORDED_REVIEW_WAITS_CHILD";
+    const END: &str = "end of the child's reports";
+    if std::env::var_os(CHILD).is_none() {
+        let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                stringify!(the_log_says_once_a_pass_that_the_recorded_review_waits),
+                "--nocapture",
+            ])
+            .env(CHILD, "1")
+            .stdin(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut log = std::io::BufReader::new(child.stderr.take().unwrap());
+        let mut logged = String::new();
+        while !logged.contains(END) {
+            if std::io::BufRead::read_line(&mut log, &mut logged).unwrap() == 0 {
+                break;
+            }
+        }
+        // `wait` closes the child's standard input, which it waits for.
+        assert!(child.wait().unwrap().success(), "{logged}");
+        let waits = "daemon: memory_reviewer the recorded review waits: anthropic is called";
+        assert_eq!(logged.matches(waits).count(), 2, "{logged}");
+        assert!(!logged.contains("gateway.test"), "{logged}");
+        return;
+    }
+    let rig = Rig::open().await;
+    rig.write_activation();
+    let cancel = CancellationToken::new();
+    let gateway = states(&[("anthropic", "https://gateway.test/key")]);
+    let projects = ["git:one", "git:two"].map(|project| ProjectRoute {
+        project: project.to_string(),
+        ..rig.project_with_routes(vec![gateway.clone()])
+    });
+    let worker = rig.worker_over(projects.to_vec());
+    assert_eq!(worker.pass(&cancel).await, 0);
+    for project in &projects {
+        let target = ReviewTarget::Memory {
+            object_id: "a-memory".to_string(),
+            source_revision: 1,
+        };
+        rig.reserve_ready_in(&project.project, now_ms(), "waits", target);
+    }
+    for _ in 0..2 {
+        assert_eq!(worker.pass(&cancel).await, 0);
+    }
+    host_runtime::stderr_line(END.to_string());
+    let _ = std::io::Read::read(&mut std::io::stdin(), &mut [0]);
 }

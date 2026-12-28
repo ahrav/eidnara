@@ -6,11 +6,13 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
+use daemon::history_summarizer_producer::StatedAddresses;
 use daemon::memory_reviewer::coordinator::InvestigationPermits;
 use daemon::memory_reviewer::model_request::{Endpoint, Providers};
 use daemon::memory_reviewer::selection::MEMORY_CLASSES;
 use daemon::memory_reviewer::settlement::{list_review_outcomes, read_selected_proposal};
 use daemon::memory_reviewer::worker::{MemoryReviewerHost, ProjectRoute, RootScope, Worker};
+use host_runtime::model_execution::provider_address::NOT_MOVED;
 use host_runtime::model_execution::supervisor::Supervisor;
 use kernel::KernelStore;
 use memory_store::MemoryStore;
@@ -61,6 +63,7 @@ fn worker(
             CREDENTIAL_IDENTITY.to_string(),
         )])),
         worker_instance: "review-witness".to_string(),
+        names_bedrock_endpoint: false,
     });
     let endpoint = Endpoint::for_test("localhost", peer.port, peer.roots.clone())
         .expect("the local peer is a test endpoint");
@@ -141,6 +144,9 @@ pub async fn run(core: &daemon::HandlerCore, project_root: &str) -> Result<Value
     let route = ProjectRoute {
         review: None,
         recorded: true,
+        stated: vec![StatedAddresses(
+            [("anthropic".to_string(), NOT_MOVED.to_string())].into(),
+        )],
         project: project.to_string(),
         authority_generation: authority.generation,
         roots: vec![RootScope {

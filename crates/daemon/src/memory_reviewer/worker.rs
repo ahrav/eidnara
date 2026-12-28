@@ -5,8 +5,10 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
+use host_runtime::model_execution::provider_address::NOT_MOVED;
 use host_runtime::model_execution::subprocess::{CREDENTIAL_VALUE_CAP_BYTES, CREDENTIAL_VARIABLES};
 use host_runtime::model_execution::supervisor::Supervisor;
+use kernel::source_identity::HARNESSES;
 use kernel::{ReviewBinding, ReviewOwner, ReviewStagedReference, SourceDependency};
 use memory_store::memory_reviewer_jobs::{
     MAX_PENDING_MEMORY_REVIEWER_JOBS_PER_PROJECT, MemoryReviewerJob, MemoryReviewerJobState,
@@ -30,7 +32,7 @@ use super::coordinator::{
 use super::disclosure::{DisclosureApproval, ModelProfile};
 use super::host_execution::{HOST_CREDENTIAL_ID, HostExecution};
 use super::lifecycle::{ActivationState, MemoryReviewerStatus};
-use super::model_request::{Credential, Provider, Providers, Sender};
+use super::model_request::{BEDROCK_PROVIDER, Credential, Provider, Providers, Sender};
 use super::project_text::{InspectionBinding, ProjectText, ProtectedLocations};
 use super::review_cycle::{self, Applied, ApplyScope, SelectionScope};
 use super::settlement::Settled;
@@ -71,6 +73,8 @@ pub struct MemoryReviewerHost {
     /// Credential identities keyed under the incarnation key; unset until the key exists.
     pub credential_identities: OnceLock<BTreeMap<String, String>>,
     pub worker_instance: String,
+    /// Whether the start's `bedrock` object names an `endpoint`: the user's Bedrock calls go there, and the reviewer's own connection dials the public address alone.
+    pub names_bedrock_endpoint: bool,
 }
 
 /// The operator-facing text of a closed gate. An identity mismatch carries the live value of the term that differs; the credential fingerprint has no entry in [`activation::identity_terms`], so a credential mismatch reports no value.
@@ -97,6 +101,17 @@ pub struct ProjectRoute {
     pub review: Option<ReviewSwitch>,
     /// Whether the owner's activation record runs this project: its memories authority is one the owner recorded and a route of it is bound. The authority the review switch gives a root covers reviews of its stored memories alone, and a root listed after its routes closed is listed for those reviews.
     pub recorded: bool,
+    /// What each open route of a Pi or an OpenCode in the project states of where its harness calls each provider. Empty too where the store did not tell which project a root is of.
+    pub stated: Vec<StatedAddresses>,
+}
+
+impl ProjectRoute {
+    /// Whether a call under the owner's record may go to `provider` for the project. The call belongs to no route, so each of them has to state that its harness calls the provider at the provider's own address, and without one nobody has said so.
+    fn states_unmoved(&self, provider: &str) -> bool {
+        let is_unmoved =
+            |of: &StatedAddresses| of.0.get(provider).is_some_and(|it| it == NOT_MOVED);
+        !self.stated.is_empty() && self.stated.iter().all(is_unmoved)
+    }
 }
 
 /// One project's `memory_reviewer` settings as the user tier reads at the worker's pass, with the route facts a host-routed request connects under, which the first listed root's binding froze.
@@ -302,6 +317,7 @@ pub(crate) fn module_projects(
 ) -> Vec<ProjectRoute> {
     // The user can name a model while a session is open whose key or address differs for its provider: the host would refuse the calls, and each refusal costs a job an attempt. As at a bind, each model that the configuration asks counts.
     let serves = |it: &SessionBinding| !user_tier.unwrap_or(&it.config).is_review_refused(it);
+    let mut stated = Vec::new();
     let (mut roots, bound): (Vec<(bool, u64, SessionBinding)>, BTreeSet<PathBuf>) = {
         let bindings = bindings
             .lock()
@@ -311,6 +327,13 @@ pub(crate) fn module_projects(
         let unreviewed = latest
             .iter()
             .filter(|(root, _)| !reviewed.contains_key(*root));
+        for (_, route) in bindings.participating() {
+            if HARNESSES.contains(&route.harness.as_str()) {
+                let digest = route.kernel_project.digest().to_string();
+                let root = (route.project_root.clone(), digest);
+                stated.push((root, route.provider_addresses.clone()));
+            }
+        }
         (
             reviewed
                 .values()
@@ -323,6 +346,7 @@ pub(crate) fn module_projects(
     };
     roots.sort_by_key(|(reviews, seq, _)| std::cmp::Reverse((*reviews, *seq)));
     let mut projects: BTreeMap<String, ProjectRoute> = BTreeMap::new();
+    let mut unread = false;
     for (reviews, _, binding) in roots {
         let root = binding.project_root.to_string_lossy().to_string();
         // The six `memory_reviewer` keys are the user tier's alone. The tier as it reads now decides them, so a switch turned off stops the reviews of a root whose routes have closed; without it the binding's own load stands.
@@ -372,8 +396,9 @@ pub(crate) fn module_projects(
                 ),
             }
         }
-        if let Ok(MemoriesAuthority::Module(authority)) = memories_authority_for_route(store, &root)
-        {
+        let authority = memories_authority_for_route(store, &root);
+        unread |= authority.is_err();
+        if let Ok(MemoriesAuthority::Module(authority)) = authority {
             let owner_recorded =
                 authority.context_store_uuid != review_cycle::SWITCH_AUTHORITY_STORE;
             let project = projects
@@ -384,6 +409,7 @@ pub(crate) fn module_projects(
                     roots: Vec::new(),
                     review,
                     recorded: false,
+                    stated: Vec::new(),
                 });
             // Any bound root of the project keeps it under the owner's record.
             project.recorded |= owner_recorded && bound.contains(&binding.project_root);
@@ -394,6 +420,16 @@ pub(crate) fn module_projects(
                 bound: bound.contains(&binding.project_root),
             });
         }
+    }
+    // The routes of a root whose project the store did not tell can be those of any listed one.
+    for project in projects.values_mut().filter(|_| !unread) {
+        // Two routes can spell one root in two ways, and one spelling can have named two roots since its link moved.
+        let is_of = |(root, digest): &(PathBuf, String)| {
+            (project.roots.iter())
+                .any(|it| it.project_root == *root || it.project_digest == *digest)
+        };
+        let of_project = stated.iter().filter(|(root, _)| is_of(root));
+        project.stated = of_project.map(|(_, it)| it.clone()).collect();
     }
     projects.into_values().collect()
 }
@@ -540,7 +576,7 @@ impl Worker {
         self.switched.detection.end_waits_for_test();
     }
 
-    /// One pass over every project the worker runs for: first the projects the owner's activation record admits, then the projects under the review switch. Both read one listing of the projects, so one pass sees one configuration. The record is evaluated on every pass, so the status always reads a current state. Returns how many runs settled. Passes of one worker run one at a time.
+    /// One pass over every project the worker runs for: first the projects the owner's activation record admits, then the projects under the review switch. Both walk one listing of the projects, so one pass sees one configuration; the first of the two asks for a new one ahead of each job and request, to know the open routes ([`Self::may_call_for`]). The record is evaluated on every pass, so the status always reads a current state. Returns how many runs settled. Passes of one worker run one at a time.
     pub async fn pass(self: &Arc<Self>, cancel: &CancellationToken) -> usize {
         self.pass_at(cancel, super::change_detection::Moment::Idle)
             .await
@@ -837,6 +873,7 @@ impl Worker {
                 now_ms: Arc::new(crate::now_ms),
                 inspection_limit: MAX_ISSUED_INSPECTIONS,
                 stage_one: Some(stage_one),
+                admits: None,
             };
             let route = Arc::new(route);
             let ready = {
@@ -1073,7 +1110,16 @@ impl Worker {
         settled
     }
 
-    /// The pass over projects the owner's activation record admits: nothing runs unless the gate is open; then every Ready job of every project whose authority the owner recorded is claimed and investigated, except a review of a stored memory, which the switched pass runs. Returns how many runs settled. Store and filesystem work runs on the blocking pool; only the investigation itself is awaited on the runtime. A latched rejection closes the gate before the record is read, and every pass stamps it again.
+    /// Whether the calls under the owner's record may go to `provider` for `project` as its open routes and the daemon's start have it now ([`ProjectRoute::states_unmoved`]). It lists the projects anew, with all that a listing reads and writes.
+    fn may_call_for(&self, project: &str, provider: &str) -> bool {
+        let goes_elsewhere = provider == BEDROCK_PROVIDER && self.host.names_bedrock_endpoint;
+        let admits = |route: &ProjectRoute| {
+            route.project == project && route.recorded && route.states_unmoved(provider)
+        };
+        !goes_elsewhere && (self.projects)().iter().any(admits)
+    }
+
+    /// The pass over projects the owner's activation record admits: nothing runs unless the gate is open; then every Ready job of every project whose authority the owner recorded is claimed and investigated, except a review of a stored memory, which the switched pass runs. The jobs of a project stay unclaimed while [`Self::may_call_for`] refuses its calls. Returns how many runs settled. Store and filesystem work runs on the blocking pool; only the investigation itself is awaited on the runtime. A latched rejection closes the gate before the record is read, and every pass stamps it again.
     async fn recorded_pass(
         self: &Arc<Self>,
         routes: &[ProjectRoute],
@@ -1090,6 +1136,7 @@ impl Worker {
         let Some((activation, provider, credential)) = self.recorded_gate(&kernel).await else {
             return 0;
         };
+        let (worker, provider_name) = (Arc::clone(self), provider.route_name());
         let coordinator = Coordinator {
             store: Arc::clone(&kernel),
             ledger: Arc::clone(&self.store),
@@ -1105,8 +1152,12 @@ impl Worker {
             now_ms: Arc::new(crate::now_ms),
             inspection_limit: MAX_ISSUED_INSPECTIONS,
             stage_one: None,
+            admits: Some(Arc::new(move |project| {
+                worker.may_call_for(project, provider_name)
+            })),
         };
         let mut settled = 0;
+        let mut said_waits = false;
         for route in routes {
             if cancel.is_cancelled() {
                 break;
@@ -1156,6 +1207,17 @@ impl Worker {
                     != Ok(&activation)
                 {
                     return settled;
+                }
+                // A route can open or close between two jobs, and between two requests of one, ahead of which the disclosure asks.
+                let (worker, project) = (Arc::clone(self), route.project.clone());
+                let asks = move || worker.may_call_for(&project, provider_name);
+                if !tokio::task::spawn_blocking(asks).await.unwrap_or(false) {
+                    if !std::mem::replace(&mut said_waits, true) {
+                        reportln!(
+                            "daemon: memory_reviewer the recorded review waits: {provider_name} is called for a project only while a session of Pi or OpenCode is open in it and each of them says that it calls {provider_name} at the provider's own address, and Bedrock only where the daemon's start named no endpoint for it"
+                        );
+                    }
+                    break;
                 }
                 let outcome = self
                     .run_job(&coordinator, &kernel, &route, Arc::new(job), cancel)

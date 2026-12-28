@@ -1985,19 +1985,10 @@ pub fn run() -> Result<(), &'static str> {
         ..HarnessSelection::default()
     };
     let selection_credentials = envelope.credentials.clone();
-    let memory_reviewer_host = Arc::new(daemon::memory_reviewer::worker::MemoryReviewerHost {
-        supervisor: model_execution.supervisor(),
-        credentials: envelope
-            .credentials
-            .iter()
-            .map(|(name, value)| (name.clone(), zeroize::Zeroizing::new(value.clone())))
-            .collect(),
-        credential_identities: OnceLock::new(),
-        worker_instance: format!(
-            "memory_reviewer-worker:{}",
-            &envelope.payload_manifest_digest[..envelope.payload_manifest_digest.len().min(16)]
-        ),
-    });
+    let memory_reviewer_host = Arc::new(memory_reviewer_host(
+        &envelope,
+        model_execution.supervisor(),
+    ));
     let commit_selection = selection_commit_hook(
         selection,
         selection_credentials,
@@ -2082,6 +2073,26 @@ pub fn run() -> Result<(), &'static str> {
 
 /// How long the end of the serving mode waits for the runtime's threads, such as one that removes the lifecycle record behind a failed shutdown. Blocking work that outlasts this is cut at the process's exit. A graceful shutdown has joined the tasks it tracks by then; a write whose request was cancelled can be outside them.
 const RUNTIME_END: Duration = Duration::from_secs(1);
+
+fn memory_reviewer_host(
+    envelope: &StartupEnvelope,
+    supervisor: Arc<host_runtime::model_execution::supervisor::Supervisor>,
+) -> daemon::memory_reviewer::worker::MemoryReviewerHost {
+    daemon::memory_reviewer::worker::MemoryReviewerHost {
+        supervisor,
+        credentials: envelope
+            .credentials
+            .iter()
+            .map(|(name, value)| (name.clone(), zeroize::Zeroizing::new(value.clone())))
+            .collect(),
+        credential_identities: OnceLock::new(),
+        worker_instance: format!(
+            "memory_reviewer-worker:{}",
+            &envelope.payload_manifest_digest[..envelope.payload_manifest_digest.len().min(16)]
+        ),
+        names_bedrock_endpoint: envelope.bedrock.endpoint.is_some(),
+    }
+}
 
 /// Runs `work` on `runtime` and ends the runtime within [`RUNTIME_END`]. Dropping the runtime would wait for every thread of its blocking pool, also for one that loads a route's open from files that do not answer.
 fn run_to_end<T>(runtime: tokio::runtime::Runtime, work: impl Future<Output = T>) -> T {
@@ -2636,17 +2647,42 @@ mod tests {
     fn reviewer_host(
         credentials: &BTreeMap<String, String>,
     ) -> Arc<daemon::memory_reviewer::worker::MemoryReviewerHost> {
-        Arc::new(daemon::memory_reviewer::worker::MemoryReviewerHost {
-            supervisor: Arc::new(host_runtime::model_execution::supervisor::Supervisor::new(
-                Arc::new(joined_backend(Path::new("/nonexistent"), |_| Err("test"))),
-            )),
-            credentials: credentials
-                .iter()
-                .map(|(name, value)| (name.clone(), zeroize::Zeroizing::new(value.clone())))
-                .collect(),
-            credential_identities: OnceLock::new(),
-            worker_instance: "memory_reviewer-worker:test".to_owned(),
-        })
+        reviewer_host_beside(credentials, serde_json::json!({}))
+    }
+
+    /// The reviewer's host of a start whose envelope holds `bedrock`.
+    fn reviewer_host_beside(
+        credentials: &BTreeMap<String, String>,
+        bedrock: serde_json::Value,
+    ) -> Arc<daemon::memory_reviewer::worker::MemoryReviewerHost> {
+        let envelope = serde_json::from_value(serde_json::json!({
+            "schema": 1,
+            "data_dir": "/nonexistent",
+            "payload_manifest_digest": "test",
+            "credentials": credentials,
+            "bedrock": bedrock,
+        }))
+        .expect("a startup envelope");
+        let backend = joined_backend(Path::new("/nonexistent"), |_| Err("test"));
+        let supervisor =
+            host_runtime::model_execution::supervisor::Supervisor::new(Arc::new(backend));
+        Arc::new(memory_reviewer_host(&envelope, Arc::new(supervisor)))
+    }
+
+    /// The reviewer's own connection dials Bedrock's public address, so its host says whether the start names another for the user's calls. HTTP/1.1 is no address.
+    #[test]
+    fn the_memory_reviewer_host_says_whether_the_start_names_a_bedrock_endpoint() {
+        for (bedrock, names) in [
+            (serde_json::json!({}), false),
+            (serde_json::json!({"force_http1": true}), false),
+            (
+                serde_json::json!({"endpoint": "https://gateway.test/b"}),
+                true,
+            ),
+        ] {
+            let host = reviewer_host_beside(&BTreeMap::new(), bedrock.clone());
+            assert_eq!(host.names_bedrock_endpoint, names, "{bedrock}");
+        }
     }
 
     /// The committed selection retains direct API-key identities for rollback compatibility with older binaries that compare the full map on restart; the Bedrock identity goes to the MemoryReviewer host and an owner-only sibling file.

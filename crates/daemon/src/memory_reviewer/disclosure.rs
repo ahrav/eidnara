@@ -118,6 +118,9 @@ pub enum DisclosureRefusal {
     SystemNotHostAuthored,
     #[error("cancelled")]
     Cancelled,
+    /// [`Disclosure::admits`] said no; nothing was sent and nothing was charged.
+    #[error("withdrawn")]
+    Withdrawn,
     #[error("prompt_not_utf8")]
     PromptNotUtf8,
     /// The assembled prompt failed the render check: a secret or redaction marker was formed where two buffers meet, though each buffer passed alone.
@@ -187,6 +190,9 @@ pub struct Disclosed {
     pub text: AssistantText,
 }
 
+/// Whether the text of the named project may go to the sender's provider now.
+pub type Admits = dyn Fn(&str) -> bool + Send + Sync;
+
 /// Everything one attempt needs, borrowed for the call: the stores, the broker whose disclosures it sends, the sender, the approval, the live claim, and the ledger clock. The job, its generation, and the Kernel incarnation the ledger binds the attempt to are the broker's execution hold binding, so the marker cannot be charged under a job other than the one whose evidence it sends; the credential the marker names is the sender's own.
 pub struct Disclosure<'a> {
     pub store: &'a KernelStore,
@@ -199,6 +205,8 @@ pub struct Disclosure<'a> {
     /// The live claim under the hold's job and generation.
     pub claim_id: &'a str,
     pub now_ms: &'a (dyn Fn() -> i64 + Sync),
+    /// Asked with [`Self::project`] once the sender's own connection stands, ahead of the request.
+    pub admits: Option<&'a Admits>,
 }
 
 /// Assembles the body from `system` (which must be host-authored, or the body is refused) and the `turn` buffers, in order, recording each buffer's range in the prompt text. Every buffer keeps the tag the broker gave it; the union is the broker's complete disclosed-input union, encoded canonically. Buffers are consumed: a rendered buffer enters one body once, so the assembled evidence bytes are the bytes the broker charged.
@@ -325,6 +333,9 @@ impl Disclosure<'_> {
         };
         if cancel.is_cancelled() {
             return Err(DisclosureRefusal::Cancelled);
+        }
+        if (self.admits).is_some_and(|it| !tokio::task::block_in_place(|| it(self.project))) {
+            return Err(DisclosureRefusal::Withdrawn);
         }
         // The handshake took real time; the Kernel is asked again so an input revoked meanwhile is refused before the marker commits.
         let evidence = self.revalidate(prepared)?;

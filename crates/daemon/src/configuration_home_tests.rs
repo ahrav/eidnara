@@ -37,6 +37,7 @@ async fn print_what_each_reader_reads() {
         credentials: Default::default(),
         credential_identities: Default::default(),
         worker_instance: "worker-one-home".to_owned(),
+        names_bedrock_endpoint: false,
     }));
     let descriptor = dev_descriptor_at(data.path().to_str().unwrap());
     handler.begin_store_open(descriptor).unwrap();

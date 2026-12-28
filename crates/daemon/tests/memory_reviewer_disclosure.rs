@@ -453,6 +453,7 @@ async fn attempt(
         approval,
         claim_id: &fixture.claim,
         now_ms: now,
+        admits: None,
     }
     .disclose(prepared, cancel, deadline())
     .await
@@ -652,6 +653,7 @@ async fn nothing_is_sent_without_approval_under_cancellation_or_when_the_marker_
         approval: Some(&approved),
         claim_id: "claim-stale",
         now_ms: &clock,
+        admits: None,
     }
     .disclose(&prepared, &fresh, deadline())
     .await
@@ -1224,6 +1226,7 @@ async fn the_network_wait_begins_only_after_both_owners_release() {
         approval: Some(&fixture.approval()),
         claim_id: &fixture.claim,
         now_ms: &move || now,
+        admits: None,
     };
     let cancel = CancellationToken::new();
     let disclosing = disclosure.disclose(&prepared, &cancel, deadline());
@@ -1306,6 +1309,7 @@ async fn attempt_with_sender(
         approval: Some(&fixture.approval()),
         claim_id: &fixture.claim,
         now_ms: now,
+        admits: None,
     }
     .disclose(prepared, &CancellationToken::new(), deadline())
     .await

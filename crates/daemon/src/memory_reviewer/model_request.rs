@@ -43,6 +43,8 @@ pub const BEDROCK_CREDENTIAL_NAME: &str = "AWS_ACCESS_KEY_ID";
 /// The Anthropic Messages version Bedrock's `InvokeModel` body carries.
 pub const BEDROCK_ANTHROPIC_VERSION: &str = "bedrock-2023-05-31";
 pub const BEDROCK_PORT: u16 = 443;
+/// Bedrock's name in a route's `identity.provider_addresses`.
+pub const BEDROCK_PROVIDER: &str = "amazon-bedrock";
 /// The SigV4 service name Bedrock signs under.
 pub const BEDROCK_SERVICE: &str = "bedrock";
 /// How long a signed request stays within the provider's clock-skew window: a request is signed at most this long before its attempt deadline, so the provider never judges a stale request time.
@@ -536,6 +538,14 @@ impl Provider {
         match &self.0 {
             ProviderKind::Anthropic(_) => CREDENTIAL_NAME,
             ProviderKind::Bedrock(_) => BEDROCK_CREDENTIAL_NAME,
+        }
+    }
+
+    /// The provider's name in a route's `identity.provider_addresses`.
+    pub fn route_name(&self) -> &'static str {
+        match &self.0 {
+            ProviderKind::Anthropic(_) => "anthropic",
+            ProviderKind::Bedrock(_) => BEDROCK_PROVIDER,
         }
     }
 
