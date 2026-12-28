@@ -273,7 +273,7 @@ pub struct SessionBinding {
     pub(crate) kernel_project: kernel_routes::ProjectBinding,
     pub harness: String,
     pub session: String,
-    /// The principal that the route names, where it names one: a claim that grants nothing and selects which records `reader` names. Background work never takes it.
+    /// The principal that the route names, where it names one: a claim that grants nothing and selects which records `reader` names. Of background work, the judging of the block order alone takes it.
     pub principal: Option<String>,
     pub model_key: Option<String>,
     pub config: DaemonConfig,
@@ -288,7 +288,7 @@ pub struct SessionBinding {
 }
 
 impl SessionBinding {
-    /// The project as the route reads it: `kernel_project` with the route's principal. The kernel routes, the delivery of a pass and the serve it records read by it, and everything else by `kernel_project`, so a reader that is not named here never meets a record that one principal alone reads.
+    /// The project as the route reads it: `kernel_project` with the route's principal. The kernel routes, the delivery of a pass and the serve it records, capture of the messages that the route's queue holds, and the judging of the block order that a drained queue starts read by it, and everything else by `kernel_project`, so a reader that is not named here never meets a record that one principal alone reads.
     pub(crate) fn reader(&self) -> kernel_routes::ProjectBinding {
         self.kernel_project
             .clone()
@@ -2837,6 +2837,7 @@ const UNSUPPORTED_SESSIONS_RETAINED_BYTES_BOUND: usize = {
 /// What gives stored text out keeps the hash of each text that a scan for secrets found nothing in (`served_text::RETAINED_BYTES_BOUND`).
 /// `kernel.read` keeps the masked texts of each decision that a scan found one in (`kernel_routes::read::SCANNED_RETAINED_BYTES_BOUND`).
 /// Each started after-pass job holds its pass's identity strings after the response released its charges (`use_outcome_writer::AFTER_PASS_RETAINED_BYTES_BOUND`).
+/// The memory store counts the plans of each message that waits in the capture queue (`memory_store::memory_capture::PLAN_COUNTS_RETAINED_BYTES_BOUND`).
 /// Each of the host's routes holds one slot of the lists of scopes its kernel reads work by (`SCOPE_LIST_SLOTS` of `kernel::ScopeListSlot::RETAINED_BYTES_BOUND`).
 /// Each in-flight use-outcome serve write holds the served set it records after the pass's response released its charges; `use_outcome_writer::RETAINED_SERVED_SET_BYTES_BOUND` covers every write slot at the id bytes a block the Memory Store commit admits can hold, which a numbered block's trim holds its served ids to as well.
 /// The transform-serving combined budget is the CK previous-output store plus the native previous-output store, which refuses an entry above `NATIVE_OUTPUT_ENTRY_BUDGET_BYTES` and evicts sessions past `NATIVE_OUTPUT_BUDGET_BYTES`.
@@ -2859,6 +2860,7 @@ pub const DECLARED_RETAINED_RESIDENT_BYTES: u64 = TRANSFORM_SERVE_CACHE_COMBINED
     + memory_store::PAGE_CACHE_BUDGET_BYTES as u64
     + memory_store::MMAP_BUDGET_BYTES as u64
     + memory_store::ROW_MEMO_RETAINED_BYTES_BOUND as u64
+    + memory_store::memory_capture::PLAN_COUNTS_RETAINED_BYTES_BOUND as u64
     + search_projection::CACHE_KIB as u64 * 1024 * PEAK_SEARCH_CONNECTIONS
     + kernel_routes::ingest::MAX_STAGED_BYTES
     + kernel_routes::ingest::FINISH_WORKING_BYTES_MAX
@@ -6467,7 +6469,7 @@ impl HandlerCore {
                 let fingerprint_items: Vec<_> =
                     chunk.snapshot.iter().map(|item| item.as_item()).collect();
                 let observed = history_summarizer::compute_chunk_fingerprint(&fingerprint_items);
-                let memory_reviewer_handoff = self.memory_reviewer_handoff_target(&store, binding);
+                let memory_reviewer_handoff = self.starting_handoff_target(&store, binding);
                 let spawned = self.spawn_module_task(async move {
                     let _guard = if cancel.is_cancelled() { return } else { guard };
                     let result = async {
@@ -7234,7 +7236,7 @@ impl HandlerCore {
                     };
                 }
             };
-        let memory_reviewer_handoff = self.memory_reviewer_handoff_target(&store, binding);
+        let memory_reviewer_handoff = self.starting_handoff_target(&store, binding);
         PreparedHistorySummarizerAction::FireReady(Box::new(PreparedHistorySummarizerFiring {
             diagnostics,
             task: HistorySummarizerFiringTask {
@@ -7294,6 +7296,19 @@ impl HandlerCore {
             kernel_incarnation,
             gate: Arc::clone(&self.memory_reviewer_status),
         })
+    }
+
+    /// [`Self::memory_reviewer_handoff_target`] for a run that starts, or that awaited its answer when a route takes it up
+    /// again. A fact set of a session whose route names its person is handed to no review of the project. A run stores no
+    /// name, so one that is taken up again goes by the route that does so. One that has reserved its review job keeps the
+    /// target whatever the route names: without it the run would store no summary until that job's deadline.
+    fn starting_handoff_target(
+        &self,
+        store: &MemoryStore,
+        binding: &SessionBinding,
+    ) -> Option<memory_reviewer::handoff::HandoffTarget> {
+        let unnamed = binding.principal.is_none();
+        unnamed.then(|| self.memory_reviewer_handoff_target(store, binding))?
     }
 
     /// Why no new summary is made now, as `no_fire` names it: no model is named, or the user's own file says no or cannot
@@ -7421,7 +7436,7 @@ impl HandlerCore {
                 return PreparedWrapupAction::Busy(completion);
             }
         };
-        let memory_reviewer_handoff = self.memory_reviewer_handoff_target(&store, binding);
+        let memory_reviewer_handoff = self.starting_handoff_target(&store, binding);
         PreparedWrapupAction::FireReady(Box::new(HistorySummarizerFiringTask {
             store,
             session_id: parsed.session_id.clone(),
@@ -10658,12 +10673,14 @@ impl HandlerCore {
             self.spawn_tracked_task(checkpoint.run());
         }
         // The pass's own charges cover these references until its response is built; source capture charges them separately from then on.
-        let consents = source_capture::consents(
-            &binding.config,
-            parsed.is_subagent,
-            serializer_profile,
-            &binding.harness,
-        );
+        // A source stands under the project, where a review model reads it on another person's route and can make it a statement of the project, so a route that names its person offers none.
+        let consents = binding.principal.is_none()
+            && source_capture::consents(
+                &binding.config,
+                parsed.is_subagent,
+                serializer_profile,
+                &binding.harness,
+            );
         // The pass leaves the configured documents it reads for its prompt here, and capture takes them once the response is built.
         let document_reads = (consents && binding.config.inject_docs)
             .then(|| Arc::new(project_docs::DocumentReads::default()));
@@ -20248,6 +20265,7 @@ fn cached_boundary_messages<'a>(
                         arc_id: block.arc_id.clone(),
                         original_token_count,
                         original: Arc::clone(&block.bytes),
+                        text: std::borrow::Cow::Borrowed(block.text()),
                         rendered: None,
                         ignored: false,
                     }
@@ -21673,6 +21691,7 @@ mod tests {
                         byte_size: original.len(),
                         arc_id: None,
                         original_token_count: tokenizer::estimate_tokens(&original),
+                        text: original.clone().into(),
                         original: Arc::from(original),
                         rendered: None,
                         ignored: false,
@@ -21903,6 +21922,7 @@ mod tests {
                                 arc_id: block.arc_id.clone(),
                                 original_token_count: tokenizer::estimate_tokens(&block.bytes),
                                 original: Arc::from(block.bytes.to_string()),
+                                text: block.text().to_string().into(),
                                 rendered: None,
                                 ignored: false,
                             })
@@ -22242,6 +22262,33 @@ mod tests {
         );
     }
 
+    /// The count that says whether a chunk is due reads blocks as the daemon builds them, and yet the words of the chunk:
+    /// a space for each control character and for the end of a line, and a quotation mark as it was typed.
+    #[test]
+    fn the_count_of_a_chunk_reads_the_text_that_the_chunk_shows() {
+        let said = [
+            ("user", "Run \u{1b}[1mall\u{1b}[0m the \"slow\"\ntests."),
+            ("assistant", "They\u{8} pass."),
+            ("user", "[SYSTEM DIRECTIVE: EIDNARA - CONTINUE]"),
+            ("assistant", "Nothing is left."),
+        ];
+        let messages = (1..).zip(said).map(|(ordinal, (role, text))| {
+            wire_with_role(&format!("m{ordinal}"), ordinal, role, text)
+        });
+        let request = transform_request(messages.collect(), 1_000, 200_000);
+        let projection = crate::wire::project_messages(&request.messages).unwrap();
+        let token_cache = Mutex::new(BoundaryTokenCache::new(BOUNDARY_TOKEN_CACHE_BUDGET_BYTES));
+        let counted = boundary_messages(&request, &projection, &token_cache);
+        let estimate = boundary::chunked_message_estimate(&counted.messages, 1, None, 1e9);
+        assert_eq!(
+            estimate.formatted_blocks,
+            [
+                "[1] U: Run  [1mall [0m the \"slow\" tests.",
+                "[2-4] A: They  pass. / Nothing is left.",
+            ]
+        );
+    }
+
     #[test]
     fn history_summarizer_trigger_token_reuse_matches_retokenized_production_shape() {
         let cold_request = transform_request(trigger_ingress_fixture(1_400, 24), 140_000, 200_000);
@@ -22504,6 +22551,7 @@ mod tests {
                 byte_size: 400,
                 arc_id: None,
                 original: Arc::from("x".repeat(400)),
+                text: "x".repeat(400).into(),
                 original_token_count: tokenizer::estimate_tokens(&"x".repeat(400)),
                 rendered: None,
                 ignored: false,
@@ -22539,6 +22587,7 @@ mod tests {
             byte_size: text.len(),
             arc_id: None,
             original: Arc::from(text),
+            text: text.to_string().into(),
             original_token_count: tokenizer::estimate_tokens(text),
             rendered: None,
             ignored: false,
@@ -36243,6 +36292,15 @@ mod tests {
         );
     }
 
+    #[test]
+    fn the_daemon_declares_the_bytes_of_the_plan_counts() {
+        let (_, declared) = include_str!("lib.rs")
+            .split_once("pub const DECLARED_RETAINED_RESIDENT_BYTES: u64 =")
+            .unwrap();
+        let (declared, _) = declared.split_once(';').unwrap();
+        assert!(declared.contains("+ memory_store::memory_capture::PLAN_COUNTS_RETAINED"));
+    }
+
     /// The durable history_summarizer phase decides `history_summarizer_active` when no live run is
     /// registered: a pass with its own load reads the phase from that load, a rerun reads
     /// it from the store, and a pass whose load failed treats the history_summarizer as idle.
@@ -48043,9 +48101,13 @@ mod tests {
             capture_binding(elsewhere[0].path(), "pi"),
             capture_binding(&project, "opencode"),
             capture_binding(elsewhere[1].path(), "pi"),
+            SessionBinding {
+                principal: Some("alice".into()),
+                ..capture_binding(&project, "pi")
+            },
         ];
         for (index, binding) in routes.iter().enumerate() {
-            let project = binding.kernel_project.digest().to_owned();
+            let project = binding.reader().reader_key();
             let source = memory_store::memory_capture::CaptureSource {
                 project: &project,
                 harness: &binding.harness,
@@ -48080,6 +48142,7 @@ mod tests {
             ("project", 2, false, &here),
             ("harness", 3, false, &here),
             ("harness", 3, true, &everywhere),
+            ("principal", 5, true, &everywhere),
             ("row", 0, false, &higher),
         ] {
             let answer = ask(route, yes(all, through)).await;

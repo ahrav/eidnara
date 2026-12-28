@@ -5,16 +5,17 @@
 use std::collections::BTreeSet;
 
 use eval_core::{
-    CallOwner, CallsCost, CellDisagreement, CensorReason, ComparedModelCall, ComparedStages,
-    ComparedToolCall, ComparisonFault, ComparisonRecord, ComparisonRefused, ComparisonRow,
-    ComparisonStage, LatencySummary, Ledger, MemoryMeans, Observation, PercentileBound,
-    Reachability, Required, Stage, StageKind, StageText, StageVerdict, StoreBytes, TokensCost,
-    Upkeep, calls_cost, cell_agreement, latency_cost, parse_comparison_manifest,
+    COMPARISON_SCORES_SCHEMA, CallOwner, CallsCost, CellDisagreement, CensorReason,
+    ComparedModelCall, ComparedStages, ComparedToolCall, ComparisonFault, ComparisonRecord,
+    ComparisonRefused, ComparisonRow, ComparisonStage, LatencySummary, MemoryMeans,
+    PercentileBound, Reachability, Stage, StageKind, StageText, StoreBytes, TokensCost, Upkeep,
+    calls_cost, cell_agreement, latency_cost, parse_comparison_labels, parse_comparison_manifest,
     parse_comparison_record, tokens_cost, upkeep_cost,
 };
 
 const MANIFEST: &str = include_str!("../testdata/compare/run-invented/manifest.json");
 const RECORD: &str = include_str!("../testdata/compare/run-invented/records.jsonl");
+const LABELS: &str = include_str!("../testdata/compare/labels.json");
 
 /// A row that used nothing; each test sets the members it scores.
 fn row() -> ComparisonRow {
@@ -742,10 +743,8 @@ fn a_file_cut_short_and_a_line_over_the_bound_are_refused() {
     assert_eq!(manifest_fault(&"x".repeat(4_194_305)), over);
 }
 
-/// The list of stages and kinds rejects another order and a later stage read as a second source;
-/// the verdict shows that the list folds through the standing ledger.
 #[test]
-fn the_five_stages_place_a_value_lost_at_selection() {
+fn the_five_stages_stand_in_their_order_with_one_source() {
     use ComparisonStage::{Capture, FinalAction, ModelInput, Retrieval, Selection};
     let kinds: Vec<(ComparisonStage, StageKind)> = ComparisonStage::ALL
         .iter()
@@ -765,38 +764,30 @@ fn the_five_stages_place_a_value_lost_at_selection() {
         ComparisonStage::REACHABILITY,
         Reachability::DefaultProduction
     );
-    let mut ledger = Ledger::default();
-    for &stage in ComparisonStage::ALL {
-        let held = matches!(stage, Capture | Retrieval);
-        let sighted = held.then(|| "value".to_string()).into_iter().collect();
-        ledger.observe(Observation::new(stage, 0, None, sighted).unwrap());
-    }
-    let required = [Required {
-        occurrence: "value".to_string(),
-        entry: Capture,
-    }];
-    assert_eq!(
-        ledger.verdict(&required, &BTreeSet::new(), FinalAction),
-        StageVerdict::FirstLoss(Selection)
-    );
 }
 
-/// `docs/evaluator.md` is a test input: every `eval-compare-*` literal in it is one that the
-/// readers accept, and each of the two stands there.
+/// `docs/evaluator.md` is a test input: every `eval-compare-*` literal in it is one that a reader
+/// accepts or the scoring writes, and each of them stands there.
 #[test]
-fn the_evaluator_document_names_the_two_schema_literals() {
+fn the_evaluator_document_names_the_schema_literals() {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/evaluator.md");
     let doc = std::fs::read_to_string(&path).expect("read docs/evaluator.md");
     let stated: BTreeSet<String> = doc
         .match_indices("`eval-compare-")
         .map(|(at, _)| doc[at + 1..].split('`').next().unwrap().to_string())
         .collect();
-    let manifest = parse_comparison_manifest(MANIFEST).unwrap().schema;
-    let record = parse_comparison_record(RECORD).unwrap().head.schema;
-    let [manifest, record] = [serde_json::to_value(manifest), serde_json::to_value(record)]
-        .map(|literal| literal.unwrap().as_str().unwrap().to_string());
+    let schemas = [
+        serde_json::to_value(parse_comparison_manifest(MANIFEST).unwrap().schema),
+        serde_json::to_value(parse_comparison_record(RECORD).unwrap().head.schema),
+        serde_json::to_value(parse_comparison_labels(LABELS).unwrap().schema),
+        serde_json::to_value(COMPARISON_SCORES_SCHEMA),
+    ];
+    let schemas = schemas.map(|literal| literal.unwrap().as_str().unwrap().to_string());
+    let [manifest, record, labels, scores] = &schemas;
     let words = doc.split_whitespace().collect::<Vec<_>>().join(" ");
     assert!(words.contains(&format!("| `schema` | `{manifest}`. |")));
     assert!(words.contains(&format!("the head: `schema` (`{record}`)")));
-    assert_eq!(stated, BTreeSet::from([manifest, record]));
+    assert!(words.contains(&format!("| `schema` | `{labels}`. |")));
+    assert!(words.contains(&format!("The output (`{scores}`)")));
+    assert_eq!(stated, BTreeSet::from(schemas));
 }

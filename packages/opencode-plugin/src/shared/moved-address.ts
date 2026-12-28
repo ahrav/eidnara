@@ -162,7 +162,7 @@ export function movedRemedy(
     if (address === UNSTATED_ADDRESS) {
         return isPi
             ? `Start Pi with its extensions, and without one that makes the calls to ${provider} itself. Or, with them, name only models of other providers, which get the text`
-            : `See that OpenCode lists ${provider}: \`disabled_providers\` and \`enabled_providers\` in its settings. Or name only models of other providers, which get the text`;
+            : `Name only models of other providers, which get the text. Or have OpenCode list ${provider} (\`disabled_providers\`, \`enabled_providers\`): then ${provider} gets it`;
     }
     const other =
         address === OTHER_LIBRARY

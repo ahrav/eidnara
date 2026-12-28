@@ -212,6 +212,22 @@ describe("TUI entry with a config file that holds an unknown key", () => {
         expect(fake.accessed).toEqual(["state", "ui", "ui"]);
     });
 
+    test("shows the dialog for a user file whose principal no route takes, and starts nothing", async () => {
+        const configPath = join(configHome, "eidnara", "eidnara.jsonc");
+        mkdirSync(join(configHome, "eidnara"), { recursive: true });
+        writeFileSync(configPath, '{"principal": 7}');
+        const fake = fakeApi({ directory });
+
+        await plugin.tui(fake.api as never, undefined, undefined as never);
+
+        expect(fake.alerts).toHaveLength(1);
+        expect(fake.alerts[0]?.message).toStartWith(
+            `The "principal" in ${configPath} cannot be read as a name of 1 to 256 bytes`,
+        );
+        expect(socketStart).not.toHaveBeenCalled();
+        expect(fake.slotRegister).not.toHaveBeenCalled();
+    });
+
     test("a TUI in a subdirectory reads the file at the checkout's root, as the server does", async () => {
         const configPath = writeProjectConfig(directory, { future_feature_flag: true });
         const sub = join(directory, "sub");
