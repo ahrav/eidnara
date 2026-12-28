@@ -793,15 +793,26 @@ describe("Pi status dialog", () => {
             expect(linked[root + 1]).toBe(OWN_PROJECT_SENTENCE);
         });
 
-        it("says under the root when a young checkout with memory was made, by the count of its memories alone", async () => {
+        it("says under the root when a young checkout was made, by its memories that can enter the block alone", async () => {
             const fake = fakeKernelResolver();
-            const row = { decision_kind: "PROJECT_RULES", summary: "Always use Bun for builds" };
+            const row = {
+                object_id: `mem_${"a".repeat(32)}`,
+                decision_kind: "PROJECT_RULES",
+                summary: "Always use Bun for builds",
+                labeled: false,
+            };
             const files = { ...row, domain_id: "named-files" };
             fake.kernel.seedDecision({ ...files, object_id: `mem_${"f".repeat(32)}` });
             const uncounted = await rowsAt(tree.first, 78, undefined, undefined, fake);
             expect(uncounted).toContain("Counts: 0 history_segments · memories 0");
             expect(uncounted.join(" ")).not.toContain("This checkout was made");
-            fake.kernel.seedDecision({ ...row, object_id: `mem_${"a".repeat(32)}` });
+            for (const outside of [{ labeled: true }, { disposition: "stale" }] as const) {
+                fake.kernel.seedDecision({ ...row, ...outside });
+                const rows = await rowsAt(tree.first, 78, undefined, undefined, fake);
+                expect(rows).toContain("Counts: 0 history_segments · memories 1");
+                expect(rows.join(" ")).not.toContain("This checkout was made");
+            }
+            fake.kernel.seedDecision(row);
             const today = youngCheckoutSentence("today");
             for (const [root, said] of [
                 [tree.first, today],

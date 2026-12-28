@@ -70,6 +70,7 @@ import {
     memoryExtractionNotice,
     memoryStatusText,
 } from "../shared/memory-capture";
+import { blockMemoryCount } from "../shared/memory-list";
 import { memoryRoots, shownRootEnd, youngCheckoutNotice } from "../shared/memory-project";
 import type { EidnaraRpcServer } from "../shared/rpc-server";
 import type { SidebarSnapshot, StatusDetail } from "../shared/rpc-types";
@@ -760,12 +761,13 @@ export function buildStatusDetail(
     }
     const searchAdmission = formatSearchAdmission(moduleStatus?.search_admission);
     if (searchAdmission !== null) detail.searchAdmission = searchAdmission;
-    // The notice points at the list, which goes by the session's directory. With two roots the count is of the other one,
+    // The notice points at the list, which goes by the session's directory. With two roots the rows read are of the other one,
     // and where OpenCode has not named the directory the root of the list is not known.
     const oneRoot = memory?.blockRootUnknown || base.blockRoot ? undefined : memory?.projectRoot;
-    if (oneRoot !== undefined && base.memoryCount > 0) {
+    const blockMemories = blockMemoryCount(memory?.rows ?? []);
+    if (oneRoot !== undefined && blockMemories > 0) {
         const createdAtMs = readGitEntry(oneRoot)?.createdAtMs;
-        detail.checkoutNotice = youngCheckoutNotice(createdAtMs, Date.now(), base.memoryCount);
+        detail.checkoutNotice = youngCheckoutNotice(createdAtMs, Date.now(), blockMemories);
     }
 
     try {

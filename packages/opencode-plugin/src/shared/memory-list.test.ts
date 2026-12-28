@@ -246,6 +246,32 @@ describe("renderMemoryList", () => {
         }
     });
 
+    test("says nothing of a young checkout once no listed memory can enter the block", async () => {
+        const tree = checkoutTree();
+        try {
+            const h = harness(true, tree.first);
+            h.capture(1, "Assistant reported: The limit is 500.", true);
+            expect(await h.list()).not.toContain("This checkout was made");
+            h.capture(2, "User stated: Always run clippy.", false);
+            // The page of the second search shows the row outside the block alone, and the project still has one in it.
+            for (const args of ["", "list limit"]) {
+                expect(await h.list(args)).toContain(`\n${youngCheckoutSentence("today")}\n`);
+            }
+            const marked = await h.client.commit({
+                actor: "user",
+                cause: "mark",
+                operationKey: "mark-2",
+                operations: [{ op: "disposition", object_id: id(2), event: "mark_stale" }],
+            });
+            expect(marked.state.kind).toBe("available");
+            const page = await h.list();
+            expect(ids(page)).toEqual([id(2), id(1)]);
+            expect(page).not.toContain("This checkout was made");
+        } finally {
+            tree.remove();
+        }
+    });
+
     test("says that no session is given the block's rows where the plugin loaded auto_inject as off", async () => {
         const h = harness();
         h.capture(1, "User stated: Always run clippy.", false);

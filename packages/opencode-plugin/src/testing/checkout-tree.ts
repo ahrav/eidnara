@@ -6,9 +6,9 @@ import { join } from "node:path";
 export const OWN_PROJECT_SENTENCE =
     "This is a linked worktree or a submodule of another checkout. To Eidnara it is a project of its own: nothing stated in that checkout is given or listed here.";
 
-/** What the memory surfaces say of a checkout made `age` whose project has memory, word for word. */
+/** What the memory surfaces say of a checkout made `age` whose project has a memory for the block, word for word. */
 export const youngCheckoutSentence = (age: string) =>
-    `This checkout was made ${age}. Memory is kept by path: what was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.`;
+    `This checkout was made ${age}. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.`;
 
 /**
  * Directories as git lays them out: `first` holds a `.git` directory, `linked` a `.git` file, `below` and

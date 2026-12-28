@@ -11,6 +11,7 @@ import {
 } from "../tools/eidnara-search/kernel-memory-search";
 import {
     isAvailable,
+    isMemoryDecisionRow,
     isServedMemoryDecisionRow,
     type KernelClient,
     type ReadPayload,
@@ -73,6 +74,11 @@ function entersBlock(row: ReadRow): boolean {
         row.object.sensitivity === "normal" &&
         BLOCK_CATEGORIES.has(row.decision?.decision_kind ?? "")
     );
+}
+
+/** How many of `rows` are memories that the list calls "block". One that is marked stale is labeled, so it is none of them. */
+export function blockMemoryCount(rows: readonly ReadRow[]): number {
+    return rows.filter((row) => isMemoryDecisionRow(row) && entersBlock(row)).length;
 }
 
 /** What a line of the list says of a row, and all that words are looked for in beside its id. */
@@ -223,7 +229,7 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
         "",
         ...shown.map((row, index) => listedRow(row, results[index] as KernelMemorySearchResult)),
         "",
-        ...ownProjectLines(client.projectRoot, stored.length),
+        ...ownProjectLines(client.projectRoot, blockMemoryCount(stored)),
         ...(paged && page < pages ? ["Next page:", `${command} ${LIST_WORD} ${page + 1}`] : []),
         input.autoInject === false
             ? '"block": it can enter the block, but no session is given it now: memory.auto_inject.enabled was off when this plugin was loaded.'

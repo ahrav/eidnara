@@ -1429,6 +1429,7 @@ describe("buildSidebarSnapshot — kernel memory", () => {
                     object_id: `mem_${id.repeat(32)}`,
                     decision_kind: "PROJECT_RULES",
                     summary: `Rule ${id}.`,
+                    labeled: false,
                 });
             }
         }
@@ -1478,10 +1479,11 @@ describe("buildSidebarSnapshot — kernel memory", () => {
         }
     });
 
-    test("the status says when a young checkout with memory was made, for a session of one root, and the sidebar never does", async () => {
+    test("the status says when a young checkout with a memory for the block was made, for a session of one root, and the sidebar never does", async () => {
         const tree = checkoutTree();
-        const counted = kernelsOf(tree).get(tree.first)?.snapshot("explicit_search");
-        if (!counted) throw new Error("no kernel of the first checkout");
+        const kernel = kernelsOf(tree).get(tree.first);
+        if (!kernel) throw new Error("no kernel of the first checkout");
+        const counted = kernel.snapshot("explicit_search");
         const detailOf = (directory: string, memory: KernelMemorySnapshot) =>
             buildStatusDetail("ses-young", directory, undefined, undefined, undefined, memory);
         const noticeOf = (directory: string, memory: KernelMemorySnapshot, root = tree.first) =>
@@ -1514,6 +1516,22 @@ describe("buildSidebarSnapshot — kernel memory", () => {
             const sidebar = () => buildSidebarSnapshot("ses-young", tree.first, undefined, read);
             expect(await reads(sidebar)).toBe(0);
             expect(sidebar()).not.toHaveProperty("checkoutNotice");
+
+            for (const [id, left] of [
+                ["a", today],
+                ["b", undefined],
+            ] as const) {
+                kernel.seedDecision({
+                    object_id: `mem_${id.repeat(32)}`,
+                    decision_kind: "PROJECT_RULES",
+                    summary: `Rule ${id}.`,
+                    labeled: false,
+                    disposition: "stale",
+                });
+                const marked = { ...kernel.snapshot("explicit_search"), projectRoot: tree.first };
+                expect(detailOf(tree.first, marked)).toMatchObject({ memoryCount: 2 });
+                expect(detailOf(tree.first, marked).checkoutNotice).toBe(left);
+            }
         } finally {
             setSystemTime();
             tree.remove();

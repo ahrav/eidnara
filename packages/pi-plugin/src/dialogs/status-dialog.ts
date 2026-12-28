@@ -33,6 +33,7 @@ import {
     stateKey,
 } from "@eidnara/opencode/shared/kernel-client";
 import { captureStatusText, memoryStatusText } from "@eidnara/opencode/shared/memory-capture";
+import { blockMemoryCount } from "@eidnara/opencode/shared/memory-list";
 import { ownProjectLines, shownRootEnd } from "@eidnara/opencode/shared/memory-project";
 import type { UnservedAddresses } from "@eidnara/opencode/shared/moved-address";
 import { formatMemoryStatus, type TailHygieneStatus } from "@eidnara/opencode/shared/rpc-types";
@@ -582,9 +583,8 @@ export function buildPiStatusDetail(
     const memoryText = memoryStatusText(daemonStatus, deps.memoryNotice);
     const captureText = captureStatusText(daemonStatus, deps.offersCapture === true);
     const root = memory.projectRoot ?? resolveProjectRootDirectory(ctx.cwd);
-    // Expired anti-memories stay out of the count, matching the surface filter list and search apply.
     const now = Date.now();
-    const memoryCount = memory.rows.filter((row) => isServedMemoryDecisionRow(row, now)).length;
+    const blockMemories = blockMemoryCount(memory.rows);
 
     return {
         sessionId,
@@ -592,11 +592,12 @@ export function buildPiStatusDetail(
         inputTokens,
         systemPromptTokens: systemPromptTokens === null ? null : calibrated.systemTokens,
         history_segmentCount,
-        memoryCount,
+        // Expired anti-memories stay out of the count, matching the surface filter list and search apply.
+        memoryCount: memory.rows.filter((row) => isServedMemoryDecisionRow(row, now)).length,
         ...(memory.truncated === true ? { memoryTruncated: true } : {}),
         memoryState: stateKey(memory.state),
         ...(deps.projectIdentity
-            ? { memoryProject: { root, notes: ownProjectLines(root, memoryCount) } }
+            ? { memoryProject: { root, notes: ownProjectLines(root, blockMemories) } }
             : {}),
         pendingOpsCount,
         history_summarizerRunning,
