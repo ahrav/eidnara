@@ -53,7 +53,8 @@ use host_runtime::model_execution::source_health::{
 };
 use host_runtime::model_execution::subprocess::group_registry::StateRoot;
 use host_runtime::model_execution::subprocess::{
-    CleanupFailure, EnvSnapshot, PrivateDir, SubprocessLimits, merge_cleanup,
+    self, CleanupFailure, EnvSnapshot, PrivateDir, StdoutFilter, SubprocessEnd, SubprocessLimits,
+    SubprocessSpec, merge_cleanup,
 };
 use host_runtime::model_execution::supervisor::{SessionKey, Supervisor};
 use host_runtime::{CancellationToken, CompositeComponent};
@@ -68,6 +69,7 @@ const BEHAVIOR_ENV: &str = "EIDNARA_FIXTURE_BEHAVIOR";
 const RETRY_PAUSE_MS_ENV: &str = "EIDNARA_FIXTURE_RETRY_PAUSE_MS";
 const RETRY_ANNOUNCE_MS_ENV: &str = "EIDNARA_FIXTURE_RETRY_ANNOUNCE_MS";
 const SECRET_ENV: &str = "EIDNARA_FIXTURE_SECRET";
+const PEER_OUT_ENV: &str = "EIDNARA_FIXTURE_PEER_OUT";
 const SABOTAGE_ENV: &str = "EIDNARA_FIXTURE_SABOTAGE_CLEANUP";
 const SABOTAGE_RECORD_ENV: &str = "EIDNARA_FIXTURE_SABOTAGE_RECORD";
 const GROUP_PID_ENV: &str = "EIDNARA_FIXTURE_GROUP_PID";
@@ -142,6 +144,22 @@ fn main() {
         (
             "opencode_argv_env_stdin_contract",
             opencode_argv_env_stdin_contract,
+        ),
+        (
+            "opencode_runs_share_one_working_directory",
+            opencode_runs_share_one_working_directory,
+        ),
+        (
+            "opencode_runs_at_once_share_the_working_directory",
+            opencode_runs_at_once_share_the_working_directory,
+        ),
+        (
+            "opencode_refuses_a_working_directory_that_is_a_symlink",
+            opencode_refuses_a_working_directory_that_is_a_symlink,
+        ),
+        (
+            "a_child_that_asks_for_no_core_limit_reports_the_hosts",
+            a_child_that_asks_for_no_core_limit_reports_the_hosts,
         ),
         (
             "opencode_google_child_gets_the_key_by_its_clients_name",
@@ -892,6 +910,12 @@ mod fixture {
         }
     }
 
+    fn meet_peer_then_print_transcript() -> ! {
+        let peer = PathBuf::from(std::env::var_os(PEER_OUT_ENV).expect("peer out dir"));
+        wait_for_file(&peer.join("stats.json"), Duration::from_secs(10));
+        print_transcript_and_exit();
+    }
+
     fn hang() -> ! {
         loop {
             std::thread::sleep(Duration::from_secs(3600));
@@ -986,6 +1010,7 @@ mod fixture {
                 flood(&line, false);
             }
             Ok("hang") => hang(),
+            Ok("meet_peer") => meet_peer_then_print_transcript(),
             Ok("transcript_then_hang") => print_transcript_then_hang(),
             Ok("alias_auth_retry") => {
                 alias_auth_retry(out.expect("alias fixture needs an out dir"));
@@ -1634,16 +1659,187 @@ fn opencode_argv_env_stdin_contract() {
 
     assert_eq!(setup.stdin(), PROMPT_SENTINEL.as_bytes());
     let cwd = fs::read_to_string(setup.out.path().join("cwd.txt")).expect("cwd");
-    assert_eq!(PathBuf::from(cwd), private_dir);
+    assert_eq!(PathBuf::from(cwd), state_root().path().join("cwd"));
     assert_eq!(
         env.get("HOME").map(PathBuf::from).as_deref(),
         Some(private_dir)
     );
-    // An OpenCode child keeps the host's core-file limit, which shows the fixture reports the limit a child inherits.
-    let inherited = rustix::process::getrlimit(rustix::process::Resource::Core).maximum;
+    let stats = setup.stats();
+    assert_eq!(stats["core_limit_soft"], 0);
+    assert_eq!(stats["core_limit_hard"], 0);
+}
+
+#[derive(Debug)]
+struct ObservedDirs {
+    cwd: PathBuf,
+    home: PathBuf,
+    db: PathBuf,
+}
+
+fn observed_dirs(setup: &RunSetup) -> ObservedDirs {
+    let env = setup.env();
+    ObservedDirs {
+        cwd: fs::read_to_string(setup.out.path().join("cwd.txt"))
+            .expect("cwd")
+            .into(),
+        home: env.get("HOME").expect("HOME").into(),
+        db: env.get("OPENCODE_DB").expect("OPENCODE_DB").into(),
+    }
+}
+
+/// Rejects a run that starts in its private directory, and one that shares its `HOME` or database.
+fn opencode_runs_share_one_working_directory() {
+    let mut observed = Vec::new();
+    for _ in 0..2 {
+        let setup = RunSetup::new();
+        let transcript = write_transcript(
+            setup.scratch.path(),
+            "success.ndjson",
+            &opencode_success_lines("hi"),
+        );
+        let backend = opencode_backend(
+            &setup,
+            &[(TRANSCRIPT_FILE_ENV, &transcript.to_string_lossy())],
+        );
+        let request = request(
+            setup.project.path(),
+            Harness::OpenCode,
+            "anthropic/claude",
+            Some(SYSTEM_SENTINEL),
+        );
+        let (terminal, _) = execute(&backend, request);
+        assert!(matches!(terminal, BackendTerminal::Completed { .. }));
+        observed.push(observed_dirs(&setup));
+    }
+    let [first, second] = observed.try_into().expect("two runs");
+    assert_eq!(first.cwd, second.cwd);
+    assert_ne!(first.home, second.home);
+    assert_ne!(first.db, second.db);
+}
+
+/// Each child waits for the other's record before it answers, so both are alive in the directory at once. Rejects a run that holds the directory for itself, and one that removes or empties it.
+fn opencode_runs_at_once_share_the_working_directory() {
+    let shared = state_root().path().join("cwd");
+    fs::create_dir_all(&shared).expect("the shared directory");
+    fs::set_permissions(&shared, fs::Permissions::from_mode(0o700)).expect("private");
+    fs::write(shared.join("standing"), "made up").expect("a standing file");
+    let setups = [RunSetup::new(), RunSetup::new()];
+    let backend = |own: &RunSetup, peer: &RunSetup| {
+        let transcript = write_transcript(
+            own.scratch.path(),
+            "success.ndjson",
+            &opencode_success_lines("hi"),
+        );
+        opencode_backend(
+            own,
+            &[
+                (TRANSCRIPT_FILE_ENV, &transcript.to_string_lossy()),
+                (BEHAVIOR_ENV, "meet_peer"),
+                (PEER_OUT_ENV, &peer.out.path().to_string_lossy()),
+            ],
+        )
+    };
+    let backends = [
+        backend(&setups[0], &setups[1]),
+        backend(&setups[1], &setups[0]),
+    ];
+    let run = |index: usize| {
+        let request = request(
+            setups[index].project.path(),
+            Harness::OpenCode,
+            "anthropic/claude",
+            Some(SYSTEM_SENTINEL),
+        );
+        backends[index].execute(request, collecting_sink().0, CancellationToken::new())
+    };
+    let (first, second) = rt().block_on(async { tokio::join!(run(0), run(1)) });
+    for terminal in [first, second] {
+        assert!(
+            matches!(terminal, BackendTerminal::Completed { .. }),
+            "{terminal:?}"
+        );
+    }
+    let [first, second] = setups.each_ref().map(observed_dirs);
+    assert_eq!([&first.cwd, &second.cwd], [&shared; 2]);
+    assert_ne!(first.home, second.home);
+    let left: Vec<_> = fs::read_dir(&shared)
+        .expect("the shared directory outlives both runs")
+        .map(|entry| entry.expect("entry").file_name())
+        .collect();
+    assert_eq!(left, ["standing"]);
+}
+
+/// Rejects a run that takes the shared path unchecked or makes its private directory first.
+fn opencode_refuses_a_working_directory_that_is_a_symlink() {
+    let data_dir = tempfile::tempdir().expect("data dir");
+    fs::set_permissions(data_dir.path(), fs::Permissions::from_mode(0o700))
+        .expect("private data dir");
+    let root = StateRoot::resolve(Some(data_dir.path())).expect("state root");
+    let elsewhere = tempfile::tempdir().expect("link target");
+    std::os::unix::fs::symlink(elsewhere.path(), root.path().join("cwd")).expect("planted link");
+
+    let setup = RunSetup::new();
+    let transcript = write_transcript(
+        setup.scratch.path(),
+        "success.ndjson",
+        &opencode_success_lines("hi"),
+    );
+    let backend = OpenCodeBackend::with_limits(
+        OpenCodeRuntime {
+            closure: fixture_closure(&setup, "opencode", &[]),
+            executable_node: "bin/runtime".to_owned(),
+        },
+        setup.snapshot(&[(TRANSCRIPT_FILE_ENV, &transcript.to_string_lossy())]),
+        root.clone(),
+        quick_limits(),
+    );
+    let request = request(
+        setup.project.path(),
+        Harness::OpenCode,
+        "anthropic/claude",
+        Some(SYSTEM_SENTINEL),
+    );
+    let (terminal, _) = execute(&backend, request);
+    let error = failed(&terminal);
+    assert_eq!(error.class, ErrorClass::Permanent);
+    assert!(
+        error.message.contains("could not start"),
+        "{}",
+        error.message
+    );
+    assert!(!setup.out.path().join("cwd.txt").exists());
+    assert!(!root.path().join("runs").exists());
+}
+
+/// The control for the zero limits that the contract cases read: rejects a fixture that reports a constant. A host whose own hard limit is zero cannot tell the two apart.
+fn a_child_that_asks_for_no_core_limit_reports_the_hosts() {
+    let setup = RunSetup::new();
+    let spec = SubprocessSpec {
+        executable: fixture_exe(),
+        args: Vec::new(),
+        env: vec![
+            (os(FIXTURE_MODE_ENV), os("harness")),
+            (os(OUT_ENV), setup.out.path().into()),
+        ],
+        working_dir: setup.scratch.path().to_path_buf(),
+        stdin: zeroize::Zeroizing::new(Vec::new()),
+        inherit_fds: Vec::new(),
+        state_root: state_root(),
+        rlimits: Vec::new(),
+    };
+    let ended = rt()
+        .block_on(subprocess::run(
+            spec,
+            &quick_limits(),
+            &CancellationToken::new(),
+            StdoutFilter::default(),
+        ))
+        .expect("the child starts");
+    assert_eq!(ended.end, SubprocessEnd::Exited(0));
+    let host = rustix::process::getrlimit(rustix::process::Resource::Core).maximum;
     assert_eq!(
-        setup.stats().get("core_limit_hard"),
-        Some(&serde_json::Value::from(inherited))
+        setup.stats()["core_limit_hard"],
+        serde_json::Value::from(host)
     );
 }
 

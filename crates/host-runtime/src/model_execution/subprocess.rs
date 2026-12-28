@@ -2824,7 +2824,7 @@ pub mod group_registry {
         Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
     }
 
-    /// `<managed eidnara dir>/model_execution`: the crash-ownership registry, the `runs/` root for per-run private directories, and `cwd/`, the working directory Pi runs share.
+    /// `<managed eidnara dir>/model_execution`: the crash-ownership registry, the `runs/` root for per-run private directories, and `cwd/`, the working directory Pi and OpenCode runs share.
     ///
     /// The directory is shared by every host incarnation configured with the same data root, so a successor finds its predecessor's records.
     /// The sweep kills groups named by registry files, so no other principal may write the directory or any ancestor; `resolve` enforces that through the hardened traversal.
@@ -2882,11 +2882,11 @@ pub mod group_registry {
             ))
         }
 
-        /// The working directory every Pi run starts in: `cwd/`, a directory created empty beside `runs/` that persists across runs and restarts.
+        /// The working directory every Pi and OpenCode run starts in: `cwd/`, a directory created empty beside `runs/` that persists across runs and restarts.
         ///
-        /// Pi ends the system prompt it sends with the current date and its working directory.
+        /// Each harness ends the system prompt it sends with the current date and its working directory.
         /// One path for all runs keeps a caller's system prompt byte-identical from run to run within a day, so a provider prompt cache serves it on the next run.
-        /// A run's hook, system prompt file, and `HOME` stay in its private run directory, and the run's zero core-file limit keeps a crash from writing here.
+        /// A run's hook, system prompt file, database, and `HOME` stay in its private run directory, and the run's zero core-file limit keeps a crash from writing here.
         pub(crate) fn work_dir(&self) -> io::Result<PathBuf> {
             let dir = self.registry_dir().map(|_| self.dir.join("cwd"))?;
             secure_dir(&dir)?;
