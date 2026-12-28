@@ -9,8 +9,9 @@
 //! `portable_gateway` tests share and whose in-memory half, the planted defects, stands there.
 //!
 //! The provider seeds through the launcher it is given, so these tests give it one that hands `gateway --seed` to the test
-//! seeder and every other call to the binary. The build identity is checked against that launcher's SHA-256 computed
-//! here with `sha2`, beside the provider's own `sha256sum`.
+//! seeder and every other call to the binary, and whose text holds the SHA-256 of the binary's bytes. The build identity
+//! is checked against that launcher's SHA-256, and the launcher's text against the binary's, each computed here with
+//! `sha2`, beside the provider's and the launcher's own `sha256sum`.
 
 #![cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #![forbid(unsafe_code)]
@@ -208,7 +209,8 @@ fn case_names(files: &[&str]) -> Vec<String> {
 /// list, and the cautions file and the two files that hide a memory, which need Find on the cautioned source it does not
 /// list; named here by their files, they are the report's whole not-served list. A case behind the outage passes on a
 /// store that is up again. The report names the contract version, the SHA-256 of the launcher the provider is given,
-/// whose text names the binary, and the host revision passed in, and is written beside the test's target files. No daemon is left behind the run.
+/// whose text names the binary by its path and by the SHA-256 of its bytes, so that the identity moves with the binary,
+/// and the host revision passed in, and is written beside the test's target files. No daemon is left behind the run.
 #[test]
 fn every_case_file_passes_on_a_real_build_but_the_cases_it_does_not_serve() {
     let cases = load_cases(&fixtures_dir()).expect("the case files load");
@@ -254,6 +256,9 @@ fn every_case_file_passes_on_a_real_build_but_the_cases_it_does_not_serve() {
     assert_eq!(report.contract_version, CONTRACT_VERSION);
     let launcher = std::fs::read_to_string(build.launcher()).expect("the launcher reads");
     assert!(launcher.contains(&shell_word(BIN)), "{launcher}");
+    let binary = std::fs::read(BIN).expect("the binary reads");
+    let binary = format!("sha256 {:x}\n", sha2::Sha256::digest(binary));
+    assert!(launcher.contains(&binary), "{launcher}");
     assert_eq!(
         report.build,
         format!("{:x}", sha2::Sha256::digest(launcher))

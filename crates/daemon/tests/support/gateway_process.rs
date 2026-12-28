@@ -326,12 +326,20 @@ pub fn shell_word(path: &str) -> String {
 }
 
 /// Makes a launcher in `directory` that hands `gateway --seed` to the test seeder and every other call to
-/// `eidnara-host`, and returns its path. The conformance crate's build provider seeds through the launcher it is given.
+/// `eidnara-host`, and returns its path. The conformance crate's build provider seeds through the launcher it is given
+/// and takes the SHA-256 of the launcher's bytes as the build's identity. So the launcher's text holds, beside the
+/// binary's path, the SHA-256 that `sha256sum` gives the binary's bytes: another build at that path is another launcher.
 pub fn seeding_launcher(directory: &Path) -> PathBuf {
     let seeder = shell_word(test_seeder().to_str().expect("a UTF-8 path"));
     let host = shell_word(BIN);
+    let binary = std::fs::File::open(BIN).expect("the binary opens");
+    let digest = Command::new("sha256sum").stdin(binary).output();
+    let digest = digest.expect("`sha256sum` runs");
+    assert!(digest.status.success(), "{digest:?}");
+    let digest = String::from_utf8(digest.stdout).expect("a digest in UTF-8");
+    let digest = digest.split_whitespace().next().expect("a digest");
     let text = format!(
-        "#!/bin/sh\nif [ \"$1 $2\" = 'gateway --seed' ]; then\n  exec {seeder} \"$@\"\nfi\nexec {host} \"$@\"\n"
+        "#!/bin/sh\n# eidnara-host: sha256 {digest}\nif [ \"$1 $2\" = 'gateway --seed' ]; then\n  exec {seeder} \"$@\"\nfi\nexec {host} \"$@\"\n"
     );
     let (written, launcher) = (
         directory.join("seeding-launcher.sh"),
