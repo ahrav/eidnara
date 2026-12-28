@@ -3106,6 +3106,8 @@ pub struct HandlerCore {
     tasks: TaskTracker,
     producer_factory: Arc<dyn HistorySummarizerProducerFactory>,
     native_capture: Arc<Mutex<memory_capture::NativeCaptureState>>,
+    /// The last sample of the capture queue, which `health()` serves; see [`memory_capture::CaptureQueueSampler`].
+    capture_queue: Arc<memory_capture::CaptureQueueHealth>,
     block_order: Arc<block_order::Judging>,
     capture_commit_gate: Arc<memory_capture::CommitGate>,
     capture_memo: Arc<Mutex<memory_capture::CaptureCheckpointMemo>>,
@@ -4374,6 +4376,7 @@ impl Handler {
             )),
             producer_factory,
             native_capture: Arc::new(Mutex::new(memory_capture::NativeCaptureState::default())),
+            capture_queue: Arc::default(),
             block_order: Arc::default(),
             capture_commit_gate: Arc::default(),
             source_capture: Arc::default(),
@@ -4506,6 +4509,14 @@ impl HandlerCore {
         }
     }
 
+    fn capture_queue_sampler(&self) -> memory_capture::CaptureQueueSampler {
+        memory_capture::CaptureQueueSampler {
+            native: Arc::clone(&self.native_capture),
+            health: Arc::clone(&self.capture_queue),
+            admission: self.admission(),
+        }
+    }
+
     fn spawn_tracked_task<F, T>(&self, future: F) -> Option<tokio::task::JoinHandle<T>>
     where
         F: Future<Output = T> + Send + 'static,
@@ -4565,6 +4576,7 @@ impl HandlerCore {
         let cancel = self.cancel.clone();
         let store_slot = Arc::clone(&self.store);
         let memory_reviewer_status = Arc::clone(&self.memory_reviewer_status);
+        let capture_queue_sampler = self.capture_queue_sampler();
         let verifier_counters = Arc::clone(&self.verifier_counters);
         let source_capture = Arc::clone(&self.source_capture);
         let contradiction_candidates = Arc::clone(&self.contradiction_candidates);
@@ -4610,9 +4622,12 @@ impl HandlerCore {
                 let opened =
                     Self::run_store_open(store, task_coordinator, &descriptor, cancel.clone())
                         .await;
-                // The MemoryReviewer sampler and cleanup start as soon as the store is installed; the Kernel joins its passes only while it is ready.
+                // The samplers of the capture queue and of the MemoryReviewer, and its cleanup, start as soon as the store is installed; the Kernel joins the MemoryReviewer's passes only while it is ready. A test alone turns the first one off, with the Kernel's own.
                 if opened && let Some(store) = store_slot.lock().expect("store slot mutex").clone()
                 {
+                    if kernel.background_sampler_enabled() {
+                        task_admission.spawn(capture_queue_sampler.run(Arc::clone(&store)));
+                    }
                     task_admission.spawn(memory_reviewer::lifecycle::run(
                         Arc::clone(&memory_reviewer_status),
                         store,
@@ -5018,6 +5033,7 @@ impl Handler {
             )),
             producer_factory: factory,
             native_capture: Arc::new(Mutex::new(memory_capture::NativeCaptureState::for_test())),
+            capture_queue: Arc::default(),
             block_order: Arc::default(),
             capture_commit_gate: Arc::default(),
             source_capture: Arc::default(),
@@ -15280,6 +15296,12 @@ impl CompositeComponent for Handler {
             self.source_capture
                 .report(self.cancel.is_cancelled(), now_ms()),
         );
+        // The sampler task alone reads the queue from the store, and a closed store has no queue.
+        if self.store().is_some()
+            && let Some(queue) = self.capture_queue.reported()
+        {
+            metrics.insert("memory_capture".to_owned(), queue);
+        }
         metrics.insert(
             "contradiction_candidates".to_owned(),
             self.contradiction_candidates.report(),
@@ -16123,9 +16145,21 @@ impl HandlerCore {
         self.kernel.sample(now_ms, &CancellationToken::new()).await;
     }
 
-    /// Disabling the background sampler lets tests control published snapshots.
+    /// Samples the capture queue instead of waiting for the sampler, again where a loaded host's read outlasts its bound.
+    #[cfg(any(test, feature = "test-support"))]
+    pub async fn sample_capture_queue_for_test(&self) {
+        let store = self.store().expect("an open store");
+        for _ in 0..30 {
+            if self.capture_queue_sampler().sample(&store).await {
+                return;
+            }
+        }
+        panic!("no read of the capture queue left a sample");
+    }
+
+    /// Disabling the background samplers of the kernel and of the capture queue lets tests control published snapshots.
     #[cfg(feature = "test-support")]
-    pub fn disable_kernel_sampler_for_test(&self) {
+    pub fn disable_background_samplers_for_test(&self) {
         self.kernel.disable_background_sampler();
     }
 
@@ -29001,6 +29035,11 @@ mod tests {
             .lock()
             .unwrap()
             .expire_ready_for_test();
+        // The lease stands until the next claim, and holds nothing.
+        handler.sample_capture_queue_for_test().await;
+        let queue = handler.health().await.metrics.unwrap()["memory_capture"].clone();
+        let counted = [&queue["leased"], &queue["retrying"]];
+        assert_eq!(counted, [&json!(0), &json!(1)], "{queue}");
         // By the time a 180 s lease has lapsed, the issued dispatch's retry
         // deadline (at most 128 s) has passed too; the clock does not run here.
         store
@@ -29233,6 +29272,11 @@ mod tests {
                 claimed = &mut claim => panic!("{case}: the claim is held, {claimed}"),
                 () = begun.notified() => {}
             }
+            // The lease that the held claim displaced can stand again, so its batch still counts as leased.
+            handler.sample_capture_queue_for_test().await;
+            let queue = handler.health().await.metrics.unwrap()["memory_capture"].clone();
+            let counted = [&queue["leased"], &queue["retrying"]];
+            assert_eq!(counted, [&json!(1), &json!(0)], "{case}: {queue}");
             let mut answer = Box::pin(capture_submit(&handler, 9, "ses", &left));
             let early = tokio::time::timeout(Duration::from_millis(100), &mut answer).await;
             assert!(early.is_err(), "{case}: the answer waits, {early:?}");
@@ -29258,6 +29302,51 @@ mod tests {
             let status = store.memory_capture_status(&capture_key(&project)).unwrap();
             assert_eq!((status.pending, status.completed), (0, 1), "{case}");
         }
+    }
+
+    /// Holds the store's one connection until the sender is dropped or sends.
+    pub(crate) fn hold_connection(
+        store: &Arc<MemoryStore>,
+    ) -> (std::sync::mpsc::Sender<()>, std::thread::JoinHandle<()>) {
+        let (release, released) = std::sync::mpsc::channel();
+        let (enter, entered) = std::sync::mpsc::channel();
+        let store = Arc::clone(store);
+        let holder = std::thread::spawn(move || {
+            store
+                .with_conn_for_test(|_| {
+                    enter.send(()).unwrap();
+                    let _ = released.recv();
+                    Ok(())
+                })
+                .unwrap();
+        });
+        entered.recv().unwrap();
+        (release, holder)
+    }
+
+    /// The report of the capture queue comes from the last sample. One that read the store would wait here for its
+    /// connection, which a thread holds until the report is there. A closed store has no queue.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn health_tells_the_capture_queue_while_the_connection_is_held() {
+        let (handler, store, _dir, _project) =
+            handler_with_store(Arc::default(), default_test_config());
+        let handler = Arc::new(handler);
+        let queue = async || {
+            let handler = Arc::clone(&handler);
+            let report = tokio::spawn(async move { handler.health().await.metrics.unwrap() });
+            let metrics = tokio::time::timeout(Duration::from_secs(30), report).await;
+            metrics.expect("health waits for no store").unwrap()["memory_capture"].clone()
+        };
+        assert_eq!(queue().await, Value::Null, "no sample was taken");
+        handler.sample_capture_queue_for_test().await;
+
+        let (release, holder) = hold_connection(&store);
+        assert_eq!(queue().await["waiting"], 0);
+        release.send(()).unwrap();
+        holder.join().unwrap();
+
+        *handler.store.lock().unwrap() = None;
+        assert_eq!(queue().await, Value::Null);
     }
 
     /// A lease goes to the next claim only where the route that made it is gone and its batch is still out. The end of
@@ -31631,6 +31720,9 @@ mod tests {
                     .await,
             );
             assert_eq!(answer, json!({"state":"pending","given_up":1}));
+            handler.sample_capture_queue_for_test().await;
+            let metrics = handler.health().await.metrics.unwrap();
+            assert_eq!(metrics["memory_capture"]["given_up"], 1, "{metrics}");
             let drained = tool_body(
                 handler
                     .handle_native_capture_next(test_route(7), &next)
