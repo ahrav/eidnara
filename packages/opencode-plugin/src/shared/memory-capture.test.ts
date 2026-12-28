@@ -103,7 +103,7 @@ describe("a configuration file that the daemon cannot read", () => {
         ]);
         // The last `disabled` does not say that the file was read.
         expect(counts).toEqual([0, 1, 1, 1, 1, 1, 2, 2, 2]);
-        expect(shown[0]).toContain("Run `eidnara doctor`");
+        expect(shown[0]).toContain("`eidnara doctor` says");
     });
 
     it("names the key that nobody knows, by the file as it stands", async () => {
@@ -573,7 +573,7 @@ describe("what is told of messages that were given up", () => {
     it("names those that waited elsewhere with what has the rest read, and setup only where no model answered", () => {
         const setup = "Run `eidnara setup`";
         const elsewhere =
-            "1 of 2 still waited after more than thirty days. What still waits is read once you open its project in its harness and send a message. ";
+            "1 of 2 still waited after more than thirty days. What still waits is read once you open its project in its harness, under the same `principal` or none, and send a message. ";
         const [plain, named] = [givenUpNotice(2), givenUpNotice(2, 0, 1)];
         expect(plain).not.toContain("thirty days");
         expect(named.replace(elsewhere, "")).toBe(plain);

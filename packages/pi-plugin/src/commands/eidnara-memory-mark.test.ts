@@ -686,10 +686,12 @@ describe("Pi /eidnara-memory-mark", () => {
         expect(h.transport.calls).toEqual([]);
     });
 
-    for (const [when, endsAt, reads] of [
-        ["during the read of the rows", 1, 1],
-        ["during the read of a contesting memory", 2, 2],
-        ["never", 0, 2],
+    const contestReads = ["kernel.read", "kernel.read", "kernel.chain"];
+    for (const [when, endsAt] of [
+        ["after the read of the page", 1],
+        ["after the read of the observation, before its mark check", 2],
+        ["after the mark check", 3],
+        ["never", 0],
     ] as const) {
         it(`asks and answers nothing more once the session's routes go: ${when}`, async () => {
             const h = harness();
@@ -719,7 +721,12 @@ describe("Pi /eidnara-memory-mark", () => {
                 return answer;
             };
             const logged = await loggedBy(() => h.run("list"));
-            expect(h.transport.methods()).toEqual(Array(reads).fill("kernel.read"));
+            expect(h.transport.methods()).toStrictEqual(
+                endsAt === 0 ? contestReads : contestReads.slice(0, endsAt),
+            );
+            if (endsAt === 0 || endsAt === 3) {
+                expect(h.transport.calls[2]?.body).toMatchObject({ ids: [observed] });
+            }
             expect(h.entries).toHaveLength(endsAt === 0 ? 1 : 0);
             expect(logged).toHaveLength(endsAt === 0 ? 1 : 0);
             expect(h.notified).toEqual([]);
@@ -727,9 +734,8 @@ describe("Pi /eidnara-memory-mark", () => {
     }
 
     it.each([
-        [2, ["kernel.commit", "kernel.read"]],
-        [0, ["kernel.commit", "kernel.read", "kernel.read", "kernel.commit"]],
-    ])("reads no contesting memory and asks nothing for a mark once the routes go in reply %i", async (endsAt, methods) => {
+        2, 3, 4, 0,
+    ])("the mark preview asks and writes nothing after routes go in reply %i", async (endsAt) => {
         const h = harness();
         const [rule, observed] = [`mem_${"a".repeat(32)}`, `mem_${"b".repeat(32)}`];
         for (const [object_id, contest] of [
@@ -755,9 +761,33 @@ describe("Pi /eidnara-memory-mark", () => {
             return answer;
         };
         await h.run(`mark_stale ${rule}`);
-        expect(h.transport.methods()).toEqual(methods);
+        const asked = ["kernel.commit", ...contestReads, "kernel.commit"];
+        expect(h.transport.methods()).toStrictEqual(endsAt === 0 ? asked : asked.slice(0, endsAt));
+        if (endsAt === 0 || endsAt === 4) {
+            expect(h.transport.calls[3]?.body).toMatchObject({ ids: [observed] });
+        }
         expect(h.confirmations).toHaveLength(endsAt === 0 ? 1 : 0);
         expect(h.entries).toHaveLength(endsAt === 0 ? 1 : 0);
+    });
+
+    it.each([
+        1, 2, 3,
+    ])("looks for no newest version and answers nowhere once the routes go in reply %i", async (endsAt) => {
+        const h = harness();
+        const [earlier, newest] = [`mem_${"a".repeat(32)}`, `mem_${"b".repeat(32)}`];
+        const rule = { decision_kind: "PROJECT_RULES", summary: "User stated: Use tabs." };
+        h.kernel.seedDecision({ ...rule, object_id: earlier });
+        h.kernel.seedCorrection(earlier, { ...rule, object_id: newest });
+        const reply = h.transport.call.bind(h.transport);
+        h.transport.call = async (args) => {
+            const answer = await reply(args);
+            if (h.transport.calls.length === endsAt) h.releaseRoutes();
+            return answer;
+        };
+        await h.run(`mark_stale ${earlier}`);
+        const asked = ["kernel.commit", "kernel.chain", "kernel.read"];
+        expect(h.transport.methods()).toEqual(asked.slice(0, endsAt));
+        expect(h.entries).toEqual([]);
     });
 
     it("commits nothing and answers nowhere when the routes go while the dialog is open", async () => {

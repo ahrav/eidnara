@@ -115,6 +115,47 @@ describe("plugin factory with a config file that holds an unknown key", () => {
             .filter((message) => message.includes("Eidnara is off"));
     }
 
+    test("the user's principal, and no project's, is the one the instance's routes name", async () => {
+        const principalSpy = spyOn(moduleTransport, "configurePrincipal");
+        try {
+            writeConfig(join(directory, ".eidnara", "eidnara.jsonc"), { principal: "mallory" });
+            const server = await freshPluginServer();
+            for (const user of [{ principal: "alice" }, {}]) {
+                writeConfig(join(configHome, "eidnara", "eidnara.jsonc"), user);
+                const hooks = await server({ directory, client: fakeClient().client });
+                await disposeInstance(hooks, directory);
+            }
+            expect(principalSpy.mock.calls).toEqual([["alice"], [undefined]]);
+
+            // An instance leaves the name of those that run as it is over a user file that is there and cannot be read.
+            const userFile = join(configHome, "eidnara", "eidnara.jsonc");
+            rmSync(userFile);
+            mkdirSync(userFile);
+            const hooks = await server({ directory, client: fakeClient().client });
+            await disposeInstance(hooks, directory);
+            rmSync(userFile, { recursive: true });
+            writeFileSync(userFile, "{");
+            const beside = await server({ directory, client: fakeClient().client });
+            await disposeInstance(beside, directory);
+            expect(principalSpy).toHaveBeenCalledTimes(2);
+
+            // So does a refused instance.
+            const configPath = writeConfig(join(configHome, "eidnara", "eidnara.jsonc"), {
+                principal: 7,
+            });
+            expect(await server({ directory, client: fakeClient().client })).toEqual({});
+            expect(principalSpy).toHaveBeenCalledTimes(2);
+            expect(refusalLogLines()).toEqual([
+                `[eidnara] Eidnara is off: The "principal" in ${configPath} cannot be read as a name of 1 to 256 bytes, or a {env:} or {file:} in it gave no value, or the file does not parse. ` +
+                    "Without the name, your statements would be stored as the project's. " +
+                    "Correct the file, or take the name out. Restart OpenCode after fixing the file.",
+            ]);
+        } finally {
+            principalSpy.mockRestore();
+            moduleTransport.configurePrincipal(undefined);
+        }
+    });
+
     test("a user config key gives empty hooks and an error log line, and the same server activates after repair", async () => {
         const configPath = writeConfig(join(configHome, "eidnara", "eidnara.jsonc"), {
             future_feature_flag: true,

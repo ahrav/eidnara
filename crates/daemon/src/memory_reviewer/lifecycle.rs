@@ -1309,15 +1309,18 @@ mod tests {
         assert_eq!(pass(now_ms + HOUR_MS + 5_000), (false, 0));
     }
 
-    /// A queue is a project and a harness. Those that a harness has asked for an hour expire at seven days, and the others
-    /// at 30. A queue that is asked for less than an hour is at work all the same, so its loss is none of elsewhere.
+    /// A queue is a project, a principal of it or none, and a harness. Those that a harness has asked for an hour expire at
+    /// seven days, and the others at 30. A queue that is asked for less than an hour is at work all the same, so its loss is
+    /// none of elsewhere.
     #[test]
     fn a_pass_keeps_each_queue_to_its_own_age() {
         let dir = tempfile::tempdir().unwrap();
         let store = open_store(dir.path());
         let queued_ms = crate::now_ms();
-        queue_message(&store, ("/asked", "pi"), "asked", queued_ms);
-        queue_message(&store, ("/asked", "opencode"), "harness", queued_ms);
+        queue_message(&store, ("/asked:alice", "pi"), "asked", queued_ms);
+        queue_message(&store, ("/asked:bob", "pi"), "bob", queued_ms);
+        queue_message(&store, ("/asked", "pi"), "nobody", queued_ms);
+        queue_message(&store, ("/asked:alice", "opencode"), "harness", queued_ms);
         queue_message(&store, ("/other", "pi"), "project", queued_ms);
         queue_message(&store, ("/other", "opencode"), "asked too", queued_ms);
         let pass = |at_ms| {
@@ -1330,11 +1333,13 @@ mod tests {
                 .pending_memory_captures(project, harness, at_ms)
                 .unwrap();
         };
-        ask(("/asked", "pi"), eight_days - HOUR_MS);
+        ask(("/asked:alice", "pi"), eight_days - HOUR_MS);
         ask(("/other", "opencode"), eight_days - HOUR_MS);
-        assert_eq!(pass(eight_days - HOUR_MS).1.len(), 4);
-        ask(("/asked", "opencode"), eight_days - HOUR_MS / 2);
-        let unasked = ["harness", "project"].map(str::to_owned).to_vec();
+        assert_eq!(pass(eight_days - HOUR_MS).1.len(), 6);
+        ask(("/asked:alice", "opencode"), eight_days - HOUR_MS / 2);
+        let unasked = ["bob", "harness", "nobody", "project"]
+            .map(str::to_owned)
+            .to_vec();
         assert_eq!(pass(eight_days), (true, unasked.clone()));
         let told = store.take_given_up_captures(eight_days, false).unwrap();
         assert_eq!((told.sources, told.elsewhere), (2, 0));
@@ -1342,13 +1347,13 @@ mod tests {
         let thirty_days = queued_ms + 30 * DAY_MS;
         assert_eq!(pass(thirty_days - HOUR_MS), (false, unasked.clone()));
         assert_eq!(pass(thirty_days), (false, unasked));
-        ask(("/asked", "opencode"), thirty_days + HOUR_MS / 2);
+        ask(("/asked:alice", "opencode"), thirty_days + HOUR_MS / 2);
         assert_eq!(pass(thirty_days + HOUR_MS), (true, Vec::new()));
         let told = store
             .take_given_up_captures(thirty_days + HOUR_MS, false)
             .unwrap();
-        assert_eq!((told.sources, told.elsewhere), (2, 1));
-        assert_eq!(captured_messages(&store, true).len(), 4);
+        assert_eq!((told.sources, told.elsewhere), (4, 3));
+        assert_eq!(captured_messages(&store, true).len(), 6);
     }
 
     /// A store that refuses the deletion of finished rows keeps the texts that the same prune expired, and counts none as

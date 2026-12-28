@@ -1,0 +1,1634 @@
+//! Capture and delivery on routes that name a principal: whose queue holds what a person types, whose sessions are
+//! served it, and what a person's statement does to a row that others read.
+
+use super::*;
+use kernel::DecisionAttribution;
+use memory_store::memory_capture::{CAPTURE_UNASKED_MAX_AGE_MS, CaptureEnqueue, CaptureSource};
+
+const RULE: &str = "Write my hand-off notes in French and address them to Alice.";
+const HOUR_MS: i64 = 3_600_000;
+
+/// The routes of the rig: a channel, its session and the principal it names.
+type Route = (u16, &'static str, Option<&'static str>);
+const ALICE: Route = (31, "alice-1", Some("alice"));
+const ALICE_LATER: Route = (32, "alice-2", Some("alice"));
+const ALICE_LAST: Route = (33, "alice-3", Some("alice"));
+const BOB: Route = (34, "bob-1", Some("bob"));
+const BOB_LATER: Route = (35, "bob-2", Some("bob"));
+const NOBODY: Route = (36, "plain-1", None);
+const NOBODY_LATER: Route = (37, "plain-2", None);
+const ROUTES: [Route; 7] = [
+    ALICE,
+    ALICE_LATER,
+    ALICE_LAST,
+    BOB,
+    BOB_LATER,
+    NOBODY,
+    NOBODY_LATER,
+];
+
+struct Rig {
+    handler: Handler,
+    store: Arc<MemoryStore>,
+    _dir: tempfile::TempDir,
+    project: PathBuf,
+}
+
+impl Rig {
+    async fn new() -> Self {
+        let (handler, store, dir, project) = delivery_handler(capture_config()).await;
+        let rig = Self {
+            handler,
+            store,
+            _dir: dir,
+            project,
+        };
+        for route in ROUTES {
+            rig.open(route);
+        }
+        rig
+    }
+
+    fn open(&self, route: Route) {
+        self.open_reading(route, false);
+    }
+
+    /// Opens `route` with the reading of statements on or off.
+    fn open_reading(&self, route: Route, enabled: bool) {
+        let config = DaemonConfig {
+            statement_reading: crate::config::StatementReadingConfig {
+                enabled,
+                ..Default::default()
+            },
+            ..capture_config()
+        };
+        self.open_with(route, config);
+    }
+
+    fn open_with(&self, (channel, session, principal): Route, config: DaemonConfig) {
+        let binding = SessionBinding {
+            config,
+            principal: principal.map(str::to_owned),
+            ..binding_with_harness(self.project.to_str().unwrap(), "pi", session)
+        };
+        self.handler.bind_route(test_route(channel), binding);
+    }
+
+    /// The project as `route` reads it.
+    fn reader(&self, (.., principal): Route) -> kernel_routes::ProjectBinding {
+        kernel_routes::ProjectBinding::new(&self.project).read_by(principal)
+    }
+
+    async fn offer(&self, (channel, session, _): Route, id: &str, text: &str) -> Value {
+        let message = json!({"id": id, "role": "user", "text": text});
+        let request =
+            json!({"method": "memory.capture", "session_id": session, "messages": [message]});
+        let answer = self
+            .handler
+            .handle_memory_capture(test_route(channel), &request);
+        body(answer.await)
+    }
+
+    async fn next(&self, (channel, session, _): Route) -> Value {
+        let request = json!({"method": "memory.capture.next", "session_id": session});
+        let answer = self
+            .handler
+            .handle_native_capture_next(test_route(channel), &request);
+        body(answer.await)
+    }
+
+    /// Queues a message of `route` as one that was offered at `at_ms`.
+    fn offered_at(&self, route: Route, id: &str, at_ms: i64) {
+        self.queued_at(&self.reader(route).reader_key(), route.1, id, at_ms);
+    }
+
+    fn queued_at(&self, project: &str, session_id: &str, message_id: &str, at_ms: i64) {
+        let source = CaptureSource {
+            project,
+            harness: "pi",
+            session_id,
+            message_id,
+            role: "user",
+            text: RULE,
+        };
+        let taken = self.store.enqueue_memory_capture(source, at_ms).unwrap();
+        assert!(matches!(taken, CaptureEnqueue::Accepted { .. }));
+    }
+
+    /// What `column` holds in the row of the message `id` that `route` queued.
+    fn stored<T: rusqlite::types::FromSql>(&self, route: Route, id: &str, column: &str) -> T {
+        let sql = format!(
+            "SELECT {column} FROM memory_capture_jobs WHERE project=?1 AND session_id=?2 AND message_id=?3"
+        );
+        let row = (self.reader(route).reader_key(), route.1, id);
+        let read =
+            (self.store).with_conn_for_test(|conn| conn.query_row(&sql, row, |row| row.get(0)));
+        read.unwrap()
+    }
+
+    /// `memory.capture.drop` on `route`: a count, or a drop that sends back the `through` of one.
+    async fn drops(
+        &self,
+        (channel, session, _): Route,
+        (all, preview): (bool, bool),
+        through: Option<&Value>,
+    ) -> Value {
+        let mut request = json!({"method": "memory.capture.drop", "session_id": session, "all": all, "preview": preview});
+        if let Some(through) = through {
+            request["through"] = through.clone();
+        }
+        let answer = self
+            .handler
+            .handle_memory_capture_drop(test_route(channel), &request);
+        body(answer.await)
+    }
+
+    fn status(&self, (channel, session, _): Route) -> Value {
+        let request = json!({"method": "memory.capture.status", "session_id": session});
+        let answer = self
+            .handler
+            .handle_memory_capture_status(test_route(channel), &request);
+        body(answer)
+    }
+
+    /// Queues `text` on `route` and answers its work item with what `extract` makes of the listed memories.
+    async fn state(
+        &self,
+        (channel, session, _): Route,
+        (id, role, text): (&str, &str, &str),
+        extract: impl Fn(&[Value]) -> Extracted,
+    ) {
+        let messages = [(id, role, text)];
+        capture(&self.handler, channel, session, &messages, |_, existing| {
+            vec![extract(existing)]
+        })
+        .await;
+    }
+
+    async fn block(&self, (channel, session, _): Route) -> Option<String> {
+        project_memory_block(&serve(&self.handler, channel, session).await)
+    }
+
+    async fn page(&self, (channel, session, _): Route) -> Vec<(String, String)> {
+        explicit_search(&self.handler, (channel, session), &self.project).await
+    }
+
+    /// Rejects the one live memory that holds `text`, as its user does on `route`.
+    async fn reject(&self, (channel, session, _): Route, text: &str) {
+        let kernel = self.handler.kernel.kernel_store().unwrap();
+        let tip = kernel.tip().unwrap();
+        let mut ids: Vec<String> = Vec::new();
+        for object in kernel.known_as_of(tip).unwrap().objects {
+            let id = [object.object_id];
+            let held = kernel.decisions_for_objects_as_of(&id, tip).unwrap();
+            let holds = |row: &kernel::DecisionRow| row.payload.summary.contains(text);
+            if object.domain_id == "memory" && held.first().is_some_and(holds) {
+                ids.extend(id);
+            }
+        }
+        assert_eq!(ids.len(), 1, "{ids:?}");
+        let operations = vec![disposition_of(&ids[0], "explicit_reject")];
+        let commit = kernel_route_fixtures::commit_request;
+        let mut request = commit(&self.project, session, "reject", operations, Vec::new());
+        request["source_kind"] = json!("user");
+        let route = test_route(channel);
+        let answer = body(self.handler.dispatch_value_for_test(route, request).await);
+        assert_eq!(answer["state"]["kind"], "available", "{answer}");
+    }
+
+    /// The rationale of each live decision of the store.
+    fn rationales(&self) -> Vec<String> {
+        let kernel = self.handler.kernel.kernel_store().unwrap();
+        let tip = kernel.tip().unwrap();
+        let ids = kernel.known_as_of(tip).unwrap().objects.into_iter();
+        let ids: Vec<_> = ids.map(|object| object.object_id).collect();
+        let rows = kernel.decisions_for_objects_as_of(&ids, tip).unwrap();
+        rows.into_iter().map(|row| row.payload.rationale).collect()
+    }
+
+    /// Of each live row that capture wrote with `text` in it: its domain, its scope and what it says of its writer
+    /// and of whom it applies to, by their order in the store's own list of objects.
+    fn rows_of(&self, text: &str) -> Vec<(String, String, DecisionAttribution)> {
+        let kernel = self.handler.kernel.kernel_store().unwrap();
+        let tip = kernel.tip().unwrap();
+        let live = kernel.known_as_of(tip).unwrap().objects.into_iter();
+        live.filter_map(|object| {
+            let id = [object.object_id];
+            let decision = kernel
+                .decisions_for_objects_as_of(&id, tip)
+                .unwrap()
+                .pop()?;
+            let mut said = kernel
+                .decision_attributions_as_of_for_test(&id, tip)
+                .unwrap();
+            decision.payload.summary.contains(text).then(|| {
+                let scope = decision.scope_id.unwrap();
+                (object.domain_id, scope, said.pop().unwrap().1)
+            })
+        })
+        .collect()
+    }
+}
+
+/// The attribution of each row that capture writes from what `name` typed.
+fn by(name: &str) -> DecisionAttribution {
+    let name = Some(name.to_owned());
+    DecisionAttribution {
+        author: name.clone(),
+        applies_to: name,
+    }
+}
+
+/// The id of the listed statement of `text` that the reading person may not change.
+fn theirs(existing: &[Value], text: &str) -> String {
+    let row = existing
+        .iter()
+        .find(|row| row["can_replace"] == false && row["content"] == stated(text));
+    row.expect("the workspace's row")["id"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+/// RM1. No route but alice's is offered what she typed, counts it, leases it or is sent a word of it, her later
+/// session can extract it, and what the extraction stores is delivered to her sessions alone. Each queue has its own
+/// batch out at the same time. A key that left the principal out, a write under the workspace's scope and a delivery
+/// by the project alone each fail here.
+#[tokio::test]
+async fn a_persons_statement_is_leased_by_and_delivered_to_that_persons_routes_alone() {
+    let rig = Rig::new().await;
+    assert_eq!(rig.offer(ALICE, "m1", RULE).await["state"], "accepted");
+    let empty = json!({"state": "ready", "pending": 0, "failed": 0, "completed": 0});
+    for other in [BOB, NOBODY] {
+        assert_eq!(rig.next(other).await, empty, "{other:?}");
+        assert_eq!(rig.status(other)["pending"], 0, "{other:?}");
+    }
+    assert_eq!(rig.status(ALICE_LATER)["pending"], 1);
+
+    for (route, text) in [(BOB, PNPM), (NOBODY, THURSDAY)] {
+        assert_eq!(rig.offer(route, "m1", text).await["state"], "accepted");
+    }
+    let mut held = Vec::new();
+    for (route, text) in [(BOB, PNPM), (ALICE_LATER, RULE), (NOBODY_LATER, THURSDAY)] {
+        let work = rig.next(route).await;
+        assert_eq!(work["state"], "work", "{route:?}: {work}");
+        let sent = work.to_string();
+        for typed in [RULE, PNPM, THURSDAY] {
+            assert_eq!(sent.contains(typed), typed == text, "{route:?}: {sent}");
+        }
+        held.push((route, text, work));
+    }
+    // A lease is its queue's: a route of the same session under another name, or under none, submits it in vain.
+    let (_, session, _) = ALICE_LATER;
+    for (at, principal) in [Some("bob"), None].into_iter().enumerate() {
+        let other = (44 + at as u16, session, principal);
+        rig.open(other);
+        let (lease, model) = (&held[1].2["lease"], &held[1].2["model"]);
+        let output = json!({"version": 1, "decisions": []}).to_string();
+        let submission = json!({"method": "memory.capture.submit", "session_id": session, "lease": lease, "model": model, "output": output});
+        let answer = (rig.handler).handle_native_capture_submit(test_route(other.0), &submission);
+        assert_eq!(body(answer.await)["state"], "stale", "{other:?}");
+    }
+    for ((channel, session, _), text, work) in held {
+        let memory = json!({
+            "category": "PROJECT_RULES", "content": "A fact.", "quote": text, "speaker": "user",
+        });
+        let decisions = json!([{"message_id": "source_1", "memories": [memory]}]);
+        let output = json!({"version": 1, "decisions": decisions}).to_string();
+        submit_capture(&rig.handler, channel, session, &work, output).await;
+    }
+
+    let block = rig.block(ALICE_LATER).await.expect("her later session");
+    assert!(block.contains(&stated(RULE)), "{block}");
+    let own = rig.block(ALICE).await.expect("what names nobody");
+    assert!(!own.contains(RULE), "it stands in the conversation: {own}");
+    for other in [BOB, BOB_LATER, NOBODY_LATER] {
+        let block = rig.block(other).await.expect("what names nobody");
+        assert!(block.contains(&stated(THURSDAY)), "{other:?}: {block}");
+        assert!(!block.contains(RULE), "{other:?}: {block}");
+        assert_eq!(
+            block.contains(PNPM),
+            other == BOB_LATER,
+            "{other:?}: {block}"
+        );
+    }
+
+    // The memory and the statement record that approves it, each under the person's scope.
+    let laid = |scope: String, said: DecisionAttribution| {
+        ["memory", "user-statements"].map(|domain| (domain.to_owned(), scope.clone(), said.clone()))
+    };
+    let mut hers = rig.rows_of(RULE);
+    hers.sort_by(|a, b| a.0.cmp(&b.0));
+    assert_eq!(hers, laid(rig.reader(ALICE).reader_id(), by("alice")));
+    let mut unnamed = rig.rows_of(THURSDAY);
+    unnamed.sort_by(|a, b| a.0.cmp(&b.0));
+    let scope = rig.reader(NOBODY).scope_id();
+    assert_eq!(unnamed, laid(scope, DecisionAttribution::default()));
+
+    // What a later extraction is offered: the workspace's statement on each route, and her rule on hers alone.
+    const LATER: &str = "Keep the hand-off notes of this repository short.";
+    for (route, lists_hers) in [(ALICE, true), (BOB, false), (NOBODY, false)] {
+        assert_eq!(rig.offer(route, "m2", LATER).await["state"], "accepted");
+        let sent = rig.next(route).await.to_string();
+        assert!(sent.contains(&stated(THURSDAY)), "{route:?}: {sent}");
+        assert_eq!(sent.contains(RULE), lists_hers, "{route:?}: {sent}");
+    }
+}
+
+/// The page that the search tool reads for a question of more than 16 words serves a named statement on a route of its
+/// name alone. The ranked search behind a shorter question is held by
+/// `the_ranked_search_returns_no_record_of_one_principal` in `tests/principal_records.rs`.
+#[tokio::test]
+async fn the_page_behind_a_long_question_serves_a_named_statement_on_its_names_routes_alone() {
+    let rig = Rig::new().await;
+    rig.state(ALICE, ("m1", "user", RULE), |_| fact(RULE)).await;
+    let hers = [(stated(RULE), "visible".to_owned())];
+    for route in [ALICE, ALICE_LATER] {
+        assert_eq!(rig.page(route).await, hers, "{route:?}");
+    }
+    for route in [BOB, NOBODY] {
+        assert_eq!(rig.page(route).await, [], "{route:?}");
+    }
+}
+
+/// What rewrites a person's statement stands where the statement stood: a contest by an assistant's report, and then
+/// her own correction. Nobody else is served any of it at any point.
+#[tokio::test]
+async fn each_rewrite_of_a_persons_statement_stands_under_that_persons_scope() {
+    const REPORT: &str = "The release workflow cuts branches from main every Tuesday.";
+    let rig = Rig::new().await;
+    let stands_with_her = |text: &str| {
+        let rows = rig.rows_of(text);
+        assert!(!rows.is_empty(), "{text}");
+        for (domain, scope, said) in rows {
+            assert_eq!(scope, rig.reader(ALICE).reader_id(), "{text} in {domain}");
+            assert_eq!(said, by("alice"), "{text} in {domain}");
+        }
+    };
+    rig.state(ALICE, ("m1", "user", THURSDAY), |_| {
+        classed(THURSDAY, "lasting")
+    })
+    .await;
+    stands_with_her(THURSDAY);
+
+    rig.state(ALICE_LATER, ("m2", "assistant", REPORT), |existing| {
+        let contests = ids_containing(existing, "Thursday");
+        assert_eq!(contests.len(), 1, "{existing:?}");
+        Extracted {
+            contests,
+            speaker: Voice::Absent,
+            ..fact(REPORT)
+        }
+    })
+    .await;
+    let block = rig.block(ALICE_LAST).await.expect("her statement");
+    assert!(block.contains("contested"), "{block}");
+    stands_with_her(THURSDAY);
+    stands_with_her(REPORT);
+
+    rig.state(ALICE_LATER, ("m3", "user", TUESDAY), |existing| {
+        let target = existing.iter().find(|row| row["user_statement"] == true);
+        replacing(TUESDAY, target.unwrap()["id"].as_str().unwrap())
+    })
+    .await;
+    let block = rig.block(ALICE_LAST).await.expect("her correction");
+    assert!(block.contains(&stated(TUESDAY)), "{block}");
+    assert!(!block.contains(&stated(THURSDAY)), "{block}");
+    stands_with_her(TUESDAY);
+    for other in [BOB, NOBODY] {
+        assert_eq!(rig.block(other).await, None, "{other:?}");
+        assert_eq!(rig.page(other).await, [], "{other:?}");
+    }
+}
+
+/// A statement of the workspace is listed to a named person's extractor as one that she cannot replace, and nothing she
+/// or her assistant says changes a byte of the workspace's rows or of what others are served: neither a repeat, nor a
+/// correction that would replace one statement and retire another, nor a contest. Her correction stands under her
+/// scope, is served to her beside theirs, and no source of hers is refused.
+#[tokio::test]
+async fn a_persons_correction_stands_beside_the_workspaces_statement_and_changes_it_for_nobody() {
+    let rig = Rig::new().await;
+    const AGAIN: &str = "Release branches are cut from main every Thursday morning.";
+    for (id, text) in [("m1", THURSDAY), ("m2", AGAIN)] {
+        rig.state(NOBODY, (id, "user", text), |_| classed(text, "lasting"))
+            .await;
+    }
+    let served = async || {
+        let kernel = rig.handler.kernel.kernel_store().unwrap();
+        let tip = kernel.tip().unwrap();
+        let objects = kernel.known_as_of(tip).unwrap().objects;
+        let ids: Vec<String> = objects.into_iter().map(|row| row.object_id).collect();
+        let mut rows = kernel.decisions_for_objects_as_of(&ids, tip).unwrap();
+        rows.retain(|row| row.scope_id == Some(rig.reader(NOBODY).scope_id()));
+        let mut rows: Vec<String> = rows.iter().map(|row| format!("{row:?}")).collect();
+        rows.sort();
+        let (bobs, plain) = (rig.block(BOB).await, rig.block(NOBODY_LATER).await);
+        let blocks = (bobs.expect("a block"), plain.expect("a block"));
+        (rows, blocks, rig.page(BOB).await)
+    };
+    let before = served().await;
+
+    rig.state(ALICE, ("m2", "user", TUESDAY), |existing| {
+        assert_eq!(existing.len(), 2, "{existing:?}");
+        for listed in existing {
+            let word = (&listed["user_statement"], &listed["can_replace"]);
+            assert_eq!(word, (&json!(true), &json!(false)));
+        }
+        Extracted {
+            replaces: ids_containing(existing, "Thursday"),
+            ..classed(TUESDAY, "lasting")
+        }
+    })
+    .await;
+    const REPORT: &str = "The release workflow cuts branches from main on Wednesday.";
+    rig.state(ALICE, ("m3", "assistant", REPORT), |existing| Extracted {
+        contests: ids_containing(existing, "every Thursday"),
+        speaker: Voice::Absent,
+        ..fact(REPORT)
+    })
+    .await;
+
+    let block = rig.block(ALICE_LATER).await.expect("both statements");
+    assert!(block.contains(&stated(TUESDAY)), "{block}");
+    for kept in [THURSDAY, AGAIN] {
+        assert!(block.contains(&stated(kept)), "{block}");
+    }
+    assert!(!block.contains("contested"), "{block}");
+    assert_eq!(served().await, before);
+    // Her repeat of a statement of theirs is hers as well, and is stored once.
+    for (id, linked) in [("m4", false), ("m5", true)] {
+        rig.state(ALICE, (id, "user", THURSDAY), |existing| Extracted {
+            duplicate_of: linked.then(|| theirs(existing, THURSDAY)),
+            ..classed(THURSDAY, "lasting")
+        })
+        .await;
+        let page = rig.page(ALICE).await;
+        let held = page.iter().filter(|(text, _)| *text == stated(THURSDAY));
+        assert_eq!(held.count(), 2, "{page:?}");
+        assert_eq!(served().await, before);
+    }
+    for (_, scope, said) in rig.rows_of(TUESDAY) {
+        assert_eq!((scope, said), (rig.reader(ALICE).reader_id(), by("alice")));
+    }
+    let status = rig.status(ALICE);
+    assert_eq!(
+        (&status["pending"], &status["failed"]),
+        (&json!(0), &json!(0))
+    );
+}
+
+/// What the workspace's row says of itself holds nothing of hers back: her repeat of a statement that a report contests,
+/// or that somebody rejected, is stored and delivered as hers, and so is her work in progress beside a statement that
+/// it contradicts. The workspace's rows stay as they are.
+#[tokio::test]
+async fn a_contested_or_rejected_row_of_the_workspace_keeps_no_statement_of_hers_out_of_her_block()
+{
+    const REPORT: &str = "The release workflow cuts branches from main every Tuesday.";
+    const WORK: &str = "I am moving the pnpm installs of this repository to bun right now.";
+    let rig = Rig::new().await;
+    for (id, text) in [("m1", THURSDAY), ("m2", PNPM), ("m3", RULE)] {
+        rig.state(NOBODY, (id, "user", text), |_| classed(text, "lasting"))
+            .await;
+    }
+    rig.state(NOBODY, ("m4", "assistant", REPORT), |existing| Extracted {
+        contests: ids_containing(existing, "every Thursday"),
+        speaker: Voice::Absent,
+        ..fact(REPORT)
+    })
+    .await;
+    rig.reject(NOBODY, RULE).await;
+    let before = (rig.block(BOB).await, rig.page(BOB).await);
+    assert!(before.0.as_ref().unwrap().contains("contested"));
+    assert!(!before.0.as_ref().unwrap().contains(RULE));
+
+    rig.state(ALICE, ("m1", "user", THURSDAY), |existing| Extracted {
+        duplicate_of: Some(theirs(existing, THURSDAY)),
+        ..classed(THURSDAY, "lasting")
+    })
+    .await;
+    rig.state(ALICE, ("m2", "user", RULE), |_| classed(RULE, "lasting"))
+        .await;
+    rig.state(ALICE, ("m3", "user", WORK), |existing| Extracted {
+        contests: ids_containing(existing, "pnpm"),
+        ..classed(WORK, "current_work")
+    })
+    .await;
+    let block = rig.block(ALICE_LATER).await.expect("her statements");
+    for text in [THURSDAY, RULE, WORK] {
+        let line = stated(text);
+        assert!(
+            block.lines().any(|held| held.ends_with(&line)),
+            "{text}: {block}"
+        );
+        let mine = rig.rows_of(text).into_iter();
+        let mine = mine.filter(|(.., said)| *said == by("alice")).count();
+        assert_eq!(mine, 2, "{text}: the memory and its approval");
+    }
+    assert_eq!((rig.block(BOB).await, rig.page(BOB).await), before);
+}
+
+/// An agent's note is the workspace's. The user's own statement beside it takes the note along when it is corrected,
+/// where nobody is named; a named person's leaves it.
+#[tokio::test]
+async fn a_persons_correction_of_her_own_statement_leaves_the_note_it_was_recorded_beside() {
+    const NOTE: &str = "Release branches are cut from main on Thursdays.";
+    for (first, second, kept) in [(NOBODY, NOBODY_LATER, false), (ALICE, ALICE_LATER, true)] {
+        let rig = Rig::new().await;
+        let note = json!({"op": "insert_decision", "spec": {
+            "decision_id": "dec-agent", "object_id": "mem-agent", "domain_id": "memory",
+            "decision_kind": "PROJECT_RULES", "payload": {"summary": NOTE, "rationale": ""},
+            "source_id": "eidnara_memory", "source_revision": 1,
+        }});
+        let commit = kernel_route_fixtures::commit_request;
+        let request = commit(&rig.project, first.1, "note", vec![note], Vec::new());
+        let route = test_route(first.0);
+        let written = body(rig.handler.dispatch_value_for_test(route, request).await);
+        assert_eq!(written["state"]["kind"], "available", "{written}");
+
+        rig.state(first, ("m1", "user", THURSDAY), |existing| Extracted {
+            duplicate_of: Some(offered_id(existing, NOTE, None)),
+            ..classed(THURSDAY, "lasting")
+        })
+        .await;
+        // The statement names the note that it was recorded beside, whoever stated it.
+        let names_the_note = |said: &String| said.contains(r#""restates":"mem-agent""#);
+        assert!(rig.rationales().iter().any(names_the_note), "{first:?}");
+        rig.state(second, ("m2", "user", TUESDAY), |existing| {
+            replacing(
+                TUESDAY,
+                &ids_containing(existing, &stated(THURSDAY)).remove(0),
+            )
+        })
+        .await;
+        for reader in [BOB, second] {
+            let page = rig.page(reader).await;
+            let holds = page.iter().any(|(text, _)| text == NOTE);
+            assert_eq!(holds, kept, "{reader:?}: {page:?}");
+        }
+        let page = rig.page(second).await;
+        assert!(
+            page.iter().any(|(text, _)| *text == stated(TUESDAY)),
+            "{page:?}"
+        );
+        assert!(
+            !page.iter().any(|(text, _)| *text == stated(THURSDAY)),
+            "{page:?}"
+        );
+    }
+}
+
+/// The lookup of what a person said before reads her own records: a rule that she rejected and types again stays out of
+/// her block, and one that she repeats is stored once.
+#[tokio::test]
+async fn a_persons_repeat_of_her_own_statement_is_judged_by_her_own_records() {
+    let rig = Rig::new().await;
+    for route in [ALICE, ALICE_LATER] {
+        rig.state(route, ("m1", "user", RULE), |_| classed(RULE, "lasting"))
+            .await;
+        assert_eq!(
+            rig.page(route).await,
+            [(stated(RULE), "visible".to_owned())]
+        );
+    }
+    rig.reject(ALICE, RULE).await;
+    rig.state(ALICE_LATER, ("m2", "user", RULE), |_| {
+        classed(RULE, "lasting")
+    })
+    .await;
+    assert_eq!(rig.block(ALICE_LAST).await, None);
+    let status = rig.status(ALICE);
+    assert_eq!(
+        (&status["pending"], &status["failed"]),
+        (&json!(0), &json!(0))
+    );
+}
+
+/// Where she corrects a statement of the workspace, the old value that she names in the same message or in an earlier
+/// one of the batch is no statement of hers, in whatever form the extractor or a reading quotes it. One that she goes
+/// back to in a later message is, and so is one that no lasting statement of her own contradicts: her assistant does, or
+/// a clause that says the opposite of its sentence, a question, words of others, or a request for one occasion. What her
+/// assistant repeats is no statement of hers.
+#[tokio::test]
+async fn the_old_value_that_a_person_corrects_is_stored_as_no_statement_of_hers() {
+    const OLD: &str = "Until this week the release branches were cut every Thursday.";
+    const CLIPPED: &str = "the release branches were cut every Thursday.";
+    const LEAD: &str = "Old release rule: cut release branches every Thursday.";
+    const TAIL: &str = "Send the branch to QA at noon.";
+    const JOINED: &str =
+        "Old release rule: cut release branches every Thursday. Send the branch to QA at noon.";
+    const REPORT: &str = "The release workflow cuts branches from main every Tuesday.";
+    let user = |text: &str| ("user", text.to_owned());
+    let correction = (TUESDAY, Voice::User, "lasting");
+    let mut cases = Vec::new();
+    for (old, quotes, read) in [
+        (THURSDAY, &[THURSDAY][..], None),
+        (THURSDAY, &[THURSDAY][..], Some(THURSDAY)),
+        (OLD, &[OLD][..], None),
+        (OLD, &[OLD][..], Some(OLD)),
+        (OLD, &[CLIPPED][..], None),
+        (OLD, &[CLIPPED][..], Some(OLD)),
+        (OLD, &[CLIPPED][..], Some(CLIPPED)),
+        (JOINED, &[JOINED][..], None),
+        (JOINED, &[LEAD, TAIL][..], None),
+        (JOINED, &[LEAD, TAIL][..], Some(LEAD)),
+    ] {
+        let both = format!("{old}\n\n{TUESDAY}");
+        for typed in [vec![user(old), user(TUESDAY)], vec![user(&both)]] {
+            cases.push((typed, quotes, read, correction, true, 0));
+        }
+    }
+    let thursday = &[THURSDAY][..];
+    let typed = vec![user(THURSDAY), user(TUESDAY)];
+    cases.push((typed.clone(), thursday, None, correction, false, 0));
+    cases.push((typed, thursday, Some(THURSDAY), correction, false, 0));
+    let typed = vec![user(TUESDAY), user(THURSDAY)];
+    cases.push((typed, thursday, None, correction, true, 2));
+    let typed = vec![("assistant", THURSDAY.to_owned())];
+    cases.push((typed, thursday, None, correction, true, 0));
+    // A label that she typed is part of her words: with it they repeat the row that holds it (the first case, where
+    // the workspace's statement is typed so too), and not the row without it.
+    let labeled = stated(THURSDAY);
+    let (typed, labeled) = (vec![user(&labeled), user(TUESDAY)], [&*labeled]);
+    cases.push((typed.clone(), &labeled[..], None, correction, false, 0));
+    cases.push((typed, &labeled[..], None, correction, false, 2));
+    let nobody = "Nobody asked whether we moved the release cut to Tuesday.";
+    let asked = "Should we move the release cut from Thursday to Tuesday?";
+    let fullwidth = "Should we move the release cut from Thursday to Tuesday\u{ff1f}";
+    let doubled = "Should we move the release cut from Thursday to Tuesday?!";
+    for (role, text, quote, voice, lifetime) in [
+        ("assistant", REPORT, REPORT, Voice::User, "lasting"),
+        (
+            "user",
+            nobody,
+            "we moved the release cut to Tuesday",
+            Voice::User,
+            "lasting",
+        ),
+        ("user", asked, asked, Voice::User, "lasting"),
+        ("user", fullwidth, fullwidth, Voice::User, "lasting"),
+        ("user", doubled, doubled, Voice::User, "lasting"),
+        ("user", TUESDAY, TUESDAY, Voice::Other, "lasting"),
+        ("user", TUESDAY, TUESDAY, Voice::User, "request"),
+    ] {
+        let typed = vec![user(THURSDAY), (role, text.to_owned())];
+        cases.push((typed, thursday, None, (quote, voice, lifetime), true, 2));
+    }
+
+    for (typed, quotes, read, (newer, speaker, lifetime), linked, kept) in cases {
+        let corrects = kept == 0;
+        let case = format!("{typed:?} as {quotes:?}, linked {linked}, read {read:?}, {lifetime}");
+        let rig = Rig::new().await;
+        let labeled = corrects && quotes[0].starts_with("User stated");
+        let held = if labeled { quotes[0] } else { THURSDAY };
+        rig.state(NOBODY, ("m1", "user", held), |_| classed(held, "lasting"))
+            .await;
+        rig.open_reading(ALICE, read.is_some());
+        let (channel, session, _) = ALICE;
+        let messages = ["m1", "m2"].iter().zip(&typed);
+        let messages: Vec<_> = messages
+            .map(|(id, (role, text))| (*id, *role, &**text))
+            .collect();
+        enqueue(&rig.handler, channel, session, &messages).await;
+        // Each row with a quotation in it counts, whatever it says of its writer.
+        let rows = || quotes.iter().map(|quote| rig.rows_of(quote).len());
+        let before: Vec<usize> = rows().collect();
+        let reads = |text: &str| {
+            let read = read.into_iter();
+            read.filter(|quote| text.contains(quote)).collect()
+        };
+        drain_read(
+            &rig.handler,
+            channel,
+            session,
+            &messages,
+            reads,
+            |text, rows| {
+                let target = theirs(rows, held);
+                let mut said = Vec::new();
+                for (index, quote) in quotes.iter().enumerate() {
+                    if text.contains(quote) {
+                        said.push(Extracted {
+                            duplicate_of: (linked && index == 0).then(|| target.clone()),
+                            ..classed(quote, "lasting")
+                        });
+                    }
+                }
+                if text.contains(newer) {
+                    said.push(Extracted {
+                        contests: vec![target],
+                        speaker,
+                        ..classed(newer, lifetime)
+                    });
+                }
+                said
+            },
+        )
+        .await;
+        let added = rows().zip(before).map(|(now, before)| now - before);
+        assert_eq!(added.max(), Some(kept), "{case}");
+        let status = rig.status(ALICE);
+        assert_eq!(
+            (&status["pending"], &status["failed"]),
+            (&json!(0), &json!(0)),
+            "{case}"
+        );
+        if corrects && typed[0].0 == "user" {
+            let block = rig.block(ALICE_LATER).await.expect("her correction");
+            assert!(block.contains(&stated(TUESDAY)), "{case}: {block}");
+        }
+    }
+}
+
+/// One paragraph that holds the old value of a statement of the workspace and her correction is one statement of hers,
+/// whether the extractor calls the correction a contest or a replacement.
+#[tokio::test]
+async fn a_paragraph_with_the_old_value_and_the_correction_is_stored_whole() {
+    const LEAD: &str = "Old release rule: cut release branches every Thursday.";
+    let joined = format!("{LEAD} {TUESDAY}");
+    for replaces in [false, true] {
+        let rig = Rig::new().await;
+        rig.state(NOBODY, ("m1", "user", THURSDAY), |_| {
+            classed(THURSDAY, "lasting")
+        })
+        .await;
+        let messages = [("m1", "user", &*joined)];
+        capture(&rig.handler, ALICE.0, ALICE.1, &messages, |_, rows| {
+            let target = theirs(rows, THURSDAY);
+            let repeat = Extracted {
+                duplicate_of: Some(target.clone()),
+                ..fact(LEAD)
+            };
+            let correction = Extracted {
+                contests: vec![target.clone()],
+                ..fact(TUESDAY)
+            };
+            let replacing = replacing(TUESDAY, &target);
+            vec![repeat, if replaces { replacing } else { correction }]
+        })
+        .await;
+        let block = rig.block(ALICE_LATER).await.expect("her correction");
+        assert!(block.contains(&stated(&joined)), "{replaces}: {block}");
+        let shared = rig.block(BOB).await.expect("the workspace's statement");
+        assert!(shared.contains(&stated(THURSDAY)) && !shared.contains("Tuesday"));
+    }
+}
+
+/// So it is of a row of the workspace that a report contests already, in other words than the row's, and of work in
+/// progress of the workspace that she reports to be done, in any class. A lasting rule of hers in the words of that
+/// work, which names no copy, is no repeat of the work and is stored, whether the extractor or a reading calls it one.
+#[tokio::test]
+async fn an_old_value_of_a_contested_row_or_of_finished_work_is_no_statement_of_hers() {
+    const OLD: &str = "Until this week the release branches were cut every Thursday.";
+    const REPORT: &str = "The release workflow cuts branches from main every Tuesday.";
+    const WORK: &str = "I am moving the pnpm installs of this repository to bun right now.";
+    const DONE: &str = "The move of the pnpm installs to bun is done.";
+    for (row, class, said, newer, newer_class, linked) in [
+        (THURSDAY, "lasting", OLD, TUESDAY, "lasting", Some(true)),
+        (WORK, "current_work", WORK, DONE, "status", Some(true)),
+        (WORK, "current_work", WORK, DONE, "status", Some(false)),
+        (WORK, "current_work", WORK, DONE, "status", None),
+    ] {
+        let rig = Rig::new().await;
+        rig.state(NOBODY, ("m1", "user", row), |_| classed(row, class))
+            .await;
+        if row == THURSDAY {
+            rig.state(NOBODY, ("m2", "assistant", REPORT), |rows| Extracted {
+                contests: ids_containing(rows, THURSDAY),
+                speaker: Voice::Absent,
+                ..fact(REPORT)
+            })
+            .await;
+        }
+        let messages = [("m1", "user", said), ("m2", "user", newer)];
+        let before = rig.rows_of(said);
+        // With no link a proposal of the extractor calls her words lasting; with none at all a reading does.
+        rig.open_reading(ALICE, linked.is_none());
+        let (channel, session, _) = ALICE;
+        enqueue(&rig.handler, channel, session, &messages).await;
+        let read = |text: &str| Vec::from_iter((linked.is_none() && text == said).then_some(said));
+        let extract = |text: &str, rows: &[Value]| {
+            let target = theirs(rows, row);
+            let newer = Extracted {
+                contests: vec![target.clone()],
+                ..classed(newer, newer_class)
+            };
+            let repeat = Extracted {
+                duplicate_of: Some(target),
+                ..classed(said, class)
+            };
+            match (text == said, linked) {
+                (false, _) => vec![newer],
+                (true, Some(true)) => vec![repeat],
+                (true, Some(false)) => vec![classed(said, "lasting")],
+                (true, None) => vec![],
+            }
+        };
+        drain_read(&rig.handler, channel, session, &messages, read, extract).await;
+        let mine = |text: &str| {
+            let rows = rig.rows_of(text).into_iter();
+            rows.filter(|(.., said)| *said == by("alice")).count()
+        };
+        assert_eq!(rig.rows_of(said) == before, linked == Some(true), "{said}");
+        // Her rule is stored with its record: a memory and the statement record that approves it.
+        let stored = if linked == Some(true) { 0 } else { 2 };
+        assert_eq!(mine(said), stored, "{said}: {linked:?}");
+        assert!(mine(newer) > 0, "{newer}");
+    }
+}
+
+/// Her rule that names the workspace's lasting row as its copy is no repeat of the workspace's work in the same words:
+/// it is stored when that work is reported done.
+#[tokio::test]
+async fn a_rule_linked_to_a_lasting_row_is_no_repeat_of_finished_work_in_the_same_words() {
+    const WORK: &str = "I am moving the pnpm installs of this repository to bun right now.";
+    const DONE: &str = "The move of the pnpm installs to bun is done.";
+    let rig = Rig::new().await;
+    for (id, class) in [("m1", "lasting"), ("m2", "current_work")] {
+        rig.state(NOBODY, (id, "user", WORK), |_| classed(WORK, class))
+            .await;
+    }
+    let messages = [("m1", "user", WORK), ("m2", "user", DONE)];
+    let before = rig.rows_of(WORK);
+    capture(&rig.handler, ALICE.0, ALICE.1, &messages, |text, rows| {
+        let held = |work: bool| {
+            let is = |row: &&Value| {
+                row["content"] == stated(WORK) && (row["current_work"] == true) == work
+            };
+            let row = rows.iter().find(is).expect("a row of each class");
+            row["id"].as_str().unwrap().to_owned()
+        };
+        vec![if text == WORK {
+            Extracted {
+                duplicate_of: Some(held(false)),
+                ..classed(WORK, "lasting")
+            }
+        } else {
+            Extracted {
+                contests: vec![held(true)],
+                ..classed(DONE, "status")
+            }
+        }]
+    })
+    .await;
+    let hers = rig.rows_of(WORK).into_iter();
+    let mut hers: Vec<_> = hers.filter(|row| !before.contains(row)).collect();
+    hers.sort_by(|a, b| a.0.cmp(&b.0));
+    let laid = ["memory", "user-statements"].map(str::to_owned);
+    let scope = rig.reader(ALICE).reader_id();
+    assert_eq!(
+        hers,
+        laid.map(|domain| (domain, scope.clone(), by("alice")))
+    );
+}
+
+/// A repeat of an old value stays where it is a change of its own: it replaces a row of hers, or contests one.
+#[tokio::test]
+async fn a_repeat_of_an_old_value_that_changes_a_row_of_her_own_is_stored() {
+    const FRIDAY: &str = "Release branches are cut from main every Friday.";
+    let mut kept = Vec::new();
+    for replaces in [true, false] {
+        let rig = Rig::new().await;
+        for (route, text) in [(NOBODY, THURSDAY), (ALICE, FRIDAY)] {
+            rig.state(route, ("m1", "user", text), |_| classed(text, "lasting"))
+                .await;
+        }
+        let messages = [("m2", "user", THURSDAY), ("m3", "user", TUESDAY)];
+        capture(&rig.handler, ALICE.0, ALICE.1, &messages, |text, rows| {
+            let own = ids_containing(rows, "Friday").remove(0);
+            let contesting = |row: String, text| Extracted {
+                contests: vec![row],
+                ..classed(text, "lasting")
+            };
+            vec![match (text == THURSDAY, replaces) {
+                (true, true) => replacing(THURSDAY, &own),
+                (true, false) => contesting(own, THURSDAY),
+                _ => contesting(theirs(rows, THURSDAY), TUESDAY),
+            }]
+        })
+        .await;
+        let rows = rig.rows_of(THURSDAY).into_iter();
+        kept.push(rows.filter(|(.., said)| *said == by("alice")).count() > 0);
+    }
+    assert_eq!(kept, [true, true]);
+}
+
+/// Her repeat of a statement of the workspace is hers in the class it has: one that asks for one occasion is labeled,
+/// and one that a reading of the statements judges to be lasting is approved. Behind two failures the extractor is
+/// offered no row, and the answer is the same.
+#[tokio::test]
+async fn a_persons_linked_repeat_is_stored_in_the_class_it_is_given() {
+    for (reads, failures, approved) in [(false, 0, 0), (true, 0, 1), (false, 2, 0), (true, 2, 1)] {
+        let rig = Rig::new().await;
+        rig.state(NOBODY, ("m1", "user", THURSDAY), |_| {
+            classed(THURSDAY, "lasting")
+        })
+        .await;
+        rig.open_reading(ALICE, reads);
+        let (channel, session, _) = ALICE;
+        let messages = [("m1", "user", THURSDAY)];
+        let jobs = enqueue(&rig.handler, channel, session, &messages).await;
+        let key = rig.reader(ALICE).reader_key();
+        let queued = rig.store.capture_row_for_test(&key, &jobs[0]);
+        for _ in 0..failures {
+            let failed = (rig.store).fail_memory_capture(queued, "model_failed", 0, true, now_ms());
+            failed.unwrap();
+        }
+        let read = |_: &str| vec![THURSDAY];
+        drain_read(
+            &rig.handler,
+            channel,
+            session,
+            &messages,
+            read,
+            |_, rows| {
+                assert_eq!(rows.is_empty(), failures == 2, "{rows:?}");
+                vec![Extracted {
+                    duplicate_of: (!rows.is_empty()).then(|| theirs(rows, THURSDAY)),
+                    ..classed(THURSDAY, "request")
+                }]
+            },
+        )
+        .await;
+        let mut domains: Vec<String> = Vec::new();
+        for (domain, _, said) in rig.rows_of(THURSDAY) {
+            if said == by("alice") {
+                domains.push(domain);
+            }
+        }
+        let count = |name: &str| domains.iter().filter(|domain| *domain == name).count();
+        assert_eq!(
+            (count("memory"), count("user-statements")),
+            (1, approved),
+            "{reads} behind {failures}"
+        );
+        // Her statement names no row of the workspace as its copy, also where a reading judged it.
+        let names_a_copy = |said: &String| said.contains("restates");
+        assert!(
+            !rig.rationales().iter().any(names_a_copy),
+            "{reads} behind {failures}"
+        );
+    }
+}
+
+/// PV2. A row that capture may replace on no route, one written by neither capture nor the memory tool, is no row
+/// of another reader to a route that names nobody: the old value that the user names beside a contest of it is
+/// stored as the user's statement, as before a route could name a person. On a route that names a person the row
+/// is the workspace's, and the old value is no statement of that person.
+#[tokio::test]
+async fn a_row_that_no_capture_replaces_is_no_row_of_another_reader_to_a_route_that_names_nobody() {
+    const NOTE: &str = "Release branches are cut from main on Thursdays.";
+    for (route, kept) in [(NOBODY, 2), (ALICE, 0)] {
+        let rig = Rig::new().await;
+        let row = json!({"op": "insert_decision", "spec": {
+            "decision_id": "dec-other", "object_id": "mem-other", "domain_id": "memory",
+            "decision_kind": "PROJECT_RULES", "payload": {"summary": NOTE, "rationale": ""},
+            "source_id": "another_writer", "source_revision": 1,
+        }});
+        let commit = kernel_route_fixtures::commit_request;
+        let request = commit(&rig.project, NOBODY.1, "row", vec![row], Vec::new());
+        let route_of_nobody = test_route(NOBODY.0);
+        let written = (rig.handler).dispatch_value_for_test(route_of_nobody, request);
+        let written = body(written.await);
+        assert_eq!(written["state"]["kind"], "available", "{written}");
+
+        let (channel, session, _) = route;
+        let messages = [("m1", "user", THURSDAY), ("m2", "user", TUESDAY)];
+        capture(&rig.handler, channel, session, &messages, |text, rows| {
+            let [listed] = rows else {
+                panic!("not one row: {rows:?}");
+            };
+            assert_eq!(listed["can_replace"], false, "{route:?}: {listed}");
+            let target = listed["id"].as_str().unwrap();
+            vec![if text == THURSDAY {
+                Extracted {
+                    duplicate_of: Some(target.to_owned()),
+                    ..classed(THURSDAY, "lasting")
+                }
+            } else {
+                contesting(TUESDAY, target)
+            }]
+        })
+        .await;
+        // A statement is two rows: the memory and the record that approves it.
+        let old = rig.rows_of(THURSDAY);
+        assert_eq!(old.len(), kept, "{route:?}: {old:?}");
+        assert_eq!(rig.rows_of(TUESDAY).len(), 2, "{route:?}");
+        assert_eq!(rig.status(route)["failed"], 0, "{route:?}");
+    }
+}
+
+/// What her agent answers stands in her queue as well, which a pass of Pi fills by itself. Until the answer is stored
+/// a claim of her queue waits for it, and a claim of no other queue does.
+#[tokio::test]
+async fn the_answers_a_persons_pass_leaves_stand_in_her_queue() {
+    let rig = Rig::new().await;
+    let route = test_route(ALICE.0);
+    let binding = rig.handler.bindings.lock().unwrap().by_route[&route]
+        .binding
+        .clone();
+    let said = [capture_ingress("a1", "assistant", ASSISTANT_NOTE, 1)];
+    let checkpoint = rig.handler.capture_checkpoint(
+        Arc::clone(&rig.store),
+        &binding,
+        &capture_transform_request(&said),
+        1,
+        &metered_decode::unbounded_reserve(),
+    );
+    let checkpoint = checkpoint.expect("an answer to queue");
+    for (route, state) in [(ALICE_LATER, "pending"), (BOB, "ready"), (NOBODY, "ready")] {
+        assert_eq!(rig.next(route).await["state"], state, "{route:?}");
+    }
+    checkpoint.run().await;
+    for (route, pending) in [(ALICE, 1), (BOB, 0), (NOBODY, 0)] {
+        assert_eq!(rig.status(route)["pending"], pending, "{route:?}");
+    }
+    assert_eq!(rig.next(ALICE_LATER).await["state"], "work");
+}
+
+/// The queue has lost a source of hers that the Kernel took in, and the message is offered again. The Kernel is asked
+/// for the receipt under her key, so the source ends behind one extraction more.
+#[tokio::test]
+async fn a_persons_source_that_the_kernel_took_in_before_is_extracted_once_more_and_not_again() {
+    let rig = Rig::new().await;
+    let (channel, session, _) = ALICE;
+    rig.state(ALICE, ("a1", "user", RULE), |_| fact(RULE)).await;
+    let rows = "DELETE FROM memory_capture_jobs";
+    rig.store.execute_tag_sql_for_test(rows).unwrap();
+    rig.handler.purge_session_state(session, "session_delete");
+    rig.offer(ALICE, "a1", RULE).await;
+    let work = rig.next(ALICE).await;
+    let prompt: Value = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();
+    let decision = json!({"message_id": prompt["messages"][0]["id"], "memories": []});
+    let output = json!({"version": 1, "decisions": [decision]}).to_string();
+    submit_capture(&rig.handler, channel, session, &work, output).await;
+    assert_eq!(rig.next(ALICE).await["state"], "ready");
+    assert_eq!(rig.status(ALICE)["completed"], 1);
+}
+
+/// Alice has three messages in this project and one in another. A drop of every project on bob's route, and on one that
+/// names nobody, neither counts nor takes them, and hers takes all four.
+#[tokio::test]
+async fn a_drop_of_every_project_counts_and_takes_the_callers_name_alone() {
+    let rig = Rig::new().await;
+    for id in ["a1", "a2", "a3"] {
+        rig.offer(ALICE, id, RULE).await;
+    }
+    rig.offer(BOB, "b1", PNPM).await;
+    rig.offer(NOBODY, "n1", PNPM).await;
+    let other = kernel_routes::ProjectBinding::new(&rig.project.join("other"));
+    let source = CaptureSource {
+        project: &other.read_by(Some("alice")).reader_key(),
+        harness: "pi",
+        session_id: "alice-elsewhere",
+        message_id: "a4",
+        role: "user",
+        text: RULE,
+    };
+    rig.store.enqueue_memory_capture(source, now_ms()).unwrap();
+    let ask = async |(channel, session, _): Route, all: bool, preview: bool| {
+        let request = json!({"method": "memory.capture.drop", "session_id": session, "all": all, "preview": preview});
+        let (handler, route) = (&rig.handler, test_route(channel));
+        let answer = body(handler.handle_memory_capture_drop(route, &request).await);
+        json!([answer["count"], answer["elsewhere"]])
+    };
+    for (route, one, every) in [(ALICE, [3, 1], 4), (BOB, [1, 0], 1), (NOBODY, [1, 0], 1)] {
+        assert_eq!(ask(route, false, true).await, json!(one), "{route:?}");
+        assert_eq!(ask(route, true, true).await, json!([every, 0]), "{route:?}");
+    }
+    for (route, taken, left) in [(BOB, 1, 3), (NOBODY, 1, 3), (ALICE, 4, 0)] {
+        assert_eq!(
+            ask(route, true, false).await,
+            json!([taken, 0]),
+            "{route:?}"
+        );
+        assert_eq!(rig.status(ALICE)["pending"], left, "{route:?}");
+    }
+}
+
+/// A session belongs to the queue that first took a source of it: under another name, or under none, it is told
+/// `project_mismatch`, and nothing of what it offers is stored.
+#[tokio::test]
+async fn a_session_with_a_retained_source_under_another_name_or_none_is_a_mismatch() {
+    let rig = Rig::new().await;
+    let mismatch = json!({"state": "project_mismatch", "accepted": []});
+    for (first, others) in [
+        (ALICE, [Some("bob"), None]),
+        (NOBODY, [Some("alice"), Some("bob")]),
+    ] {
+        assert_eq!(rig.offer(first, "m1", RULE).await["state"], "accepted");
+        for (at, principal) in others.into_iter().enumerate() {
+            let resumed = (41 + at as u16, first.1, principal);
+            rig.open(resumed);
+            for (id, text) in [("m1", RULE), ("m2", PNPM)] {
+                let answer = rig.offer(resumed, id, text).await;
+                assert_eq!(answer, mismatch, "{resumed:?}: {id}");
+            }
+        }
+        assert_eq!(rig.offer(first, "m2", PNPM).await["state"], "accepted");
+    }
+    assert_eq!(rig.status(BOB)["pending"], 0);
+}
+
+/// The lease of a route that is gone waits for a claim of its own queue. A claim of another name's queue, or of the one
+/// that names nobody, gets none of it.
+#[tokio::test]
+async fn a_gone_routes_lease_is_taken_by_a_claim_of_its_own_queue_alone() {
+    let rig = Rig::new().await;
+    assert_eq!(rig.offer(ALICE, "m1", RULE).await["state"], "accepted");
+    let left = rig.next(ALICE).await;
+    assert_eq!(left["state"], "work", "{left}");
+    end_backoffs(&rig.store);
+    rig.handler.unbind_route(test_route(ALICE.0));
+    for other in [BOB, NOBODY] {
+        assert_eq!(rig.next(other).await["state"], "ready", "{other:?}");
+    }
+    let taken = rig.next(ALICE_LATER).await;
+    assert_eq!(taken["state"], "work", "{taken}");
+    assert_ne!(taken["lease"], left["lease"]);
+}
+
+/// The bound of 1,024 pending sources counts the sources of each principal of a project apart, and those of the routes
+/// that name nobody.
+#[tokio::test]
+async fn a_full_queue_refuses_its_own_routes_and_no_other_queue_of_the_project() {
+    let rig = Rig::new().await;
+    let project = rig.reader(ALICE).reader_key();
+    for index in 0..1_024 {
+        let source = CaptureSource {
+            project: &project,
+            harness: "pi",
+            session_id: ALICE.1,
+            message_id: &format!("m{index}"),
+            role: "user",
+            text: RULE,
+        };
+        let taken = rig.store.enqueue_memory_capture(source, now_ms()).unwrap();
+        assert!(matches!(taken, CaptureEnqueue::Accepted { .. }));
+    }
+    let full = json!({"state": "queue_full", "accepted": []});
+    assert_eq!(rig.offer(ALICE_LATER, "m1", PNPM).await, full);
+    for other in [BOB, NOBODY] {
+        let taken = rig.offer(other, "m1", PNPM).await;
+        assert_eq!(taken["state"], "accepted", "{other:?}: {taken}");
+    }
+}
+
+/// With no route of its queue, a source that no model has read expires, though another queue's enqueue brings the prune.
+/// One with a frozen plan stays, and no other queue's claim publishes it. A claim of its own queue does, once a route
+/// of it opens, and the deletion of its session removes one that stands, on a route that names nobody.
+#[tokio::test]
+async fn a_queue_that_no_route_opens_keeps_its_frozen_plans_until_one_does_or_their_session_goes() {
+    for comes_back in [true, false] {
+        leave_a_frozen_plan(comes_back).await;
+    }
+}
+
+async fn leave_a_frozen_plan(comes_back: bool) {
+    let rig = Rig::new().await;
+    for (id, text) in [("m1", RULE), ("m2", PNPM)] {
+        assert_eq!(rig.offer(ALICE, id, text).await["state"], "accepted");
+    }
+    for (channel, ..) in [ALICE, ALICE_LATER, ALICE_LAST] {
+        rig.handler.unbind_route(test_route(channel));
+    }
+    let project = rig.reader(ALICE).reader_key();
+    let jobs = rig.store.pending_memory_captures(&project, "pi", now_ms());
+    let frozen = jobs.unwrap().remove(0);
+    assert_eq!(frozen.text, RULE);
+    let due = now_ms() + 1_000;
+    assert!(
+        rig.store
+            .begin_memory_capture_attempt(frozen.row(), due)
+            .unwrap()
+    );
+    let plan = statement_plan(RULE);
+    let kept = rig.store.prepare_memory_capture(frozen.row(), &plan);
+    assert!(kept.unwrap().is_some());
+
+    let bobs = rig.reader(BOB).reader_key();
+    let late = now_ms() + CAPTURE_UNASKED_MAX_AGE_MS;
+    // The first of the two only sets the reading that the second one's prune counts from.
+    for (id, hours) in [("m1", 1), ("m2", 2)] {
+        let source = CaptureSource {
+            project: &bobs,
+            harness: "pi",
+            session_id: BOB.1,
+            message_id: id,
+            role: "user",
+            text: PNPM,
+        };
+        let at = late + hours * 60 * 60 * 1_000;
+        rig.store.enqueue_memory_capture(source, at).unwrap();
+    }
+    let counts = || {
+        let status = rig.store.memory_capture_status(&project).unwrap();
+        (
+            status.pending,
+            status.prepared,
+            status.failed,
+            status.completed,
+        )
+    };
+    assert_eq!(counts(), (1, 1, 1, 0));
+    for other in [BOB, NOBODY] {
+        rig.next(other).await;
+        assert_eq!(counts(), (1, 1, 1, 0), "{other:?}");
+        assert_eq!(rig.rows_of(RULE), [], "{other:?}");
+    }
+    if comes_back {
+        rig.open(ALICE_LATER);
+        rig.next(ALICE_LATER).await;
+        assert_eq!(counts(), (0, 0, 1, 1));
+        // The plan's statement stands under her scope with her name, and under no other.
+        let hers = rig.reader(ALICE).reader_id();
+        let rows = rig.rows_of(RULE);
+        assert_eq!(rows.len(), 2, "{rows:?}");
+        for (_, scope, said) in rows {
+            assert_eq!((scope, said), (hers.clone(), by("alice")));
+        }
+        return;
+    }
+    let deleting = (43, ALICE.1, None);
+    rig.open(deleting);
+    let request = json!({"method": "session.delete", "session_id": ALICE.1});
+    let core = &rig.handler.core;
+    let deleted = core
+        .handle_session_delete_value(test_route(deleting.0), &request)
+        .await;
+    assert_eq!(body(deleted)["ok"], true);
+    assert_eq!(counts(), (0, 0, 0, 0));
+    assert_eq!(rig.rows_of(RULE), []);
+}
+
+/// The status of a session counts what waits in the queue of its route, and dates it.
+#[tokio::test]
+async fn a_status_counts_and_dates_what_waits_in_the_routes_own_queue() {
+    // Fails where the status counts by the project alone.
+    let rig = Rig::new().await;
+    for (route, id, at_ms) in [
+        (ALICE, "m1", 5),
+        (ALICE, "m2", 6),
+        (BOB, "m1", 7),
+        (NOBODY, "m1", 8),
+    ] {
+        rig.offered_at(route, id, at_ms);
+    }
+    for (route, waits) in [
+        (ALICE_LATER, json!({"count": 2, "oldest_at_ms": 5})),
+        (BOB_LATER, json!({"count": 1, "oldest_at_ms": 7})),
+        (NOBODY_LATER, json!({"count": 1, "oldest_at_ms": 8})),
+    ] {
+        let request = json!({"method": "session.status", "session_id": route.1});
+        let status = rig
+            .handler
+            .handle_session_status_value(test_route(route.0), &request);
+        assert_eq!(body(status.await)["waiting_messages"], waits, "{route:?}");
+    }
+}
+
+/// The seven days of a queue hold behind an hour of its own routes' asks, and not behind those of any other queue's.
+#[tokio::test]
+async fn an_hour_of_asks_on_another_names_routes_expires_nothing_of_hers() {
+    // Fails where the asks are kept by the project, or where an enqueue expires by its own seven days elsewhere.
+    let rig = Rig::new().await;
+    let now = now_ms();
+    rig.offered_at(ALICE, "old", now - 8 * DAY_MS);
+    for other in [BOB, NOBODY] {
+        assert_eq!(rig.next(other).await["state"], "ready", "{other:?}");
+    }
+    // An enqueue expires nothing behind a clock that jumped by days, so the first only gives the next its reading.
+    for (hours, route) in [(1, BOB), (2, BOB), (3, NOBODY), (4, ALICE_LATER)] {
+        rig.offered_at(route, &format!("at {hours}"), now + hours * HOUR_MS);
+        let given_up: Option<String> = rig.stored(ALICE, "old", "last_error");
+        assert_eq!(given_up, None, "{hours} hours on");
+    }
+    assert_eq!(rig.next(ALICE_LATER).await["state"], "work");
+    rig.offered_at(ALICE_LATER, "at 5", now + 5 * HOUR_MS);
+    let given_up: Option<String> = rig.stored(ALICE, "old", "last_error");
+    assert_eq!(given_up.as_deref(), Some("source_expired"));
+}
+
+/// Bob's message is past its 30 days in a project and a harness where alice's sessions alone asked for work within the day.
+/// An enqueue of hers and a pass of the daemon each end it, and her next answer counts it as one that waited elsewhere.
+#[tokio::test]
+async fn what_expires_in_another_names_queue_is_counted_as_elsewhere() {
+    for by_a_pass in [false, true] {
+        let rig = Rig::new().await;
+        let now = now_ms();
+        rig.offered_at(BOB, "old", now - 31 * DAY_MS);
+        assert_eq!(rig.next(ALICE).await["state"], "ready");
+        rig.offered_at(ALICE, "reading", now);
+        if by_a_pass {
+            let ended = rig.store.sweep_memory_captures(now + HOUR_MS);
+            assert_eq!(ended.unwrap(), 1);
+        } else {
+            rig.offered_at(ALICE, "an hour on", now + HOUR_MS);
+        }
+        let given_up: Option<String> = rig.stored(BOB, "old", "last_error");
+        assert_eq!(given_up.as_deref(), Some("source_expired"));
+        let answer = rig.next(ALICE_LATER).await;
+        assert_eq!(answer["given_up"], 1, "{answer}");
+        assert_eq!(answer["given_up_elsewhere"], 1, "{answer}");
+    }
+}
+
+/// A call that the route's own switch answers `disabled` is no ask that lets a source expire by its seven days.
+#[tokio::test]
+async fn an_hour_of_disabled_calls_expires_nothing_by_its_seven_days() {
+    // Fails where the ask is kept ahead of that switch.
+    let rig = Rig::new().await;
+    let now = now_ms();
+    let queues = [ALICE, BOB, NOBODY];
+    for route in queues {
+        rig.offered_at(route, "old", now - 8 * DAY_MS);
+        let off = DaemonConfig {
+            memory_auto_capture: false,
+            ..capture_config()
+        };
+        rig.open_with(route, off);
+        assert_eq!(rig.next(route).await["state"], "disabled", "{route:?}");
+    }
+    let mut at_ms = now + HOUR_MS;
+    rig.offered_at(ALICE, "reading", at_ms);
+    for asks in [false, true] {
+        for route in queues {
+            if asks {
+                rig.open(route);
+                assert_eq!(rig.next(route).await["state"], "work", "{route:?}");
+            }
+            at_ms += HOUR_MS;
+            rig.offered_at(route, &format!("asks {asks}"), at_ms);
+            let abandoned: Option<i64> = rig.stored(route, "old", "abandoned_at_ms");
+            assert_eq!(abandoned, asks.then_some(at_ms), "{route:?}, asks {asks}");
+        }
+    }
+}
+
+/// With no model to read it, what waits is dated by the oldest source of the route's own queue.
+#[tokio::test]
+async fn a_claim_with_no_chain_dates_the_oldest_source_of_its_own_queue() {
+    // Fails where the date is that of the project's oldest source.
+    let rig = Rig::new().await;
+    rig.offered_at(ALICE, "m1", 5);
+    rig.offered_at(BOB, "m1", 9);
+    for (route, state, oldest) in [
+        (ALICE, "pending", Some(5)),
+        (BOB, "pending", Some(9)),
+        (NOBODY, "ready", None),
+    ] {
+        let config = DaemonConfig {
+            model_chain: Vec::new(),
+            ..capture_config()
+        };
+        rig.open_with(route, config);
+        let answer = rig.next(route).await;
+        assert_eq!(answer["state"], state, "{route:?}: {answer}");
+        let told = answer.get("oldest_unread_at_ms").cloned();
+        assert_eq!(told, oldest.map(|at_ms| json!(at_ms)), "{route:?}");
+    }
+}
+
+/// The answer to an extraction that reached no model is dated so too, and not at all where nothing waits there any more.
+#[tokio::test]
+async fn a_call_that_reached_no_model_is_dated_by_what_still_waits_in_its_own_queue() {
+    // Fails where the date is that of the project's oldest source, or that of the batch that was out.
+    const UNREACHED: &str = "provider_unavailable";
+    let rig = Rig::new().await;
+    rig.offered_at(BOB, "m1", 5);
+    rig.offered_at(NOBODY, "m1", 6);
+    rig.offered_at(ALICE, "m1", 9);
+    let work = rig.next(ALICE).await;
+    let answer = end_without_answer(&rig.handler, ALICE.0, ALICE.1, &work, UNREACHED).await;
+    assert_eq!(answer["oldest_unread_at_ms"], 9, "{answer}");
+
+    end_backoffs(&rig.store);
+    let work = rig.next(ALICE).await;
+    let dropped = rig.drops(ALICE_LATER, (false, false), None).await;
+    assert_eq!(dropped["count"], 1, "{dropped}");
+    let answer = end_without_answer(&rig.handler, ALICE.0, ALICE.1, &work, UNREACHED).await;
+    assert_eq!(answer, json!({"state": "pending"}));
+}
+
+/// The yes to a count drops nothing on a route of another name, or on one that names nobody where the count named one.
+#[tokio::test]
+async fn a_yes_to_a_count_under_one_name_drops_nothing_under_another_or_none() {
+    // Fails where the count signs the project and the harness alone. Hers is queued last, so her count covers all three.
+    let rig = Rig::new().await;
+    for route in [BOB, NOBODY, ALICE] {
+        rig.offered_at(route, "m1", 5);
+    }
+    for (counted, all, others) in [
+        (ALICE, true, &[BOB, NOBODY][..]),
+        (ALICE, false, &[BOB, NOBODY]),
+        (NOBODY, false, &[ALICE]),
+    ] {
+        let count = rig.drops(counted, (all, true), None).await;
+        assert_eq!(count["count"], 1, "{counted:?}, all {all}");
+        for other in others {
+            let answer = rig
+                .drops(*other, (all, false), Some(&count["through"]))
+                .await;
+            assert_eq!(answer["state"], "outdated", "{counted:?} {all} {other:?}");
+        }
+    }
+    for route in [ALICE, BOB, NOBODY] {
+        assert_eq!(rig.status(route)["pending"], 1, "{route:?}");
+    }
+}
+
+/// A drop in one project says how much waits in the others that one with `all` would take too: what waits there under
+/// another name is no part of it.
+#[tokio::test]
+async fn a_drop_in_one_project_counts_elsewhere_what_waits_under_its_own_name() {
+    // Fails where the drop counts every other queue of the harness.
+    let rig = Rig::new().await;
+    let other = kernel_routes::ProjectBinding::new(&rig.project.join("other"));
+    let hers = other.read_by(Some("alice")).reader_key();
+    rig.queued_at(&hers, "alice-elsewhere", "m1", 5);
+    for (route, elsewhere) in [(BOB, 0), (NOBODY, 0), (ALICE, 1)] {
+        rig.offered_at(route, "m1", 6);
+        let dropped = rig.drops(route, (false, false), None).await;
+        assert_eq!(dropped["elsewhere"], elsewhere, "{route:?}: {dropped}");
+    }
+}
+
+/// A claim sets the far end of a pause in the queue of its own route alone. The ends of the other queues stand until a
+/// claim of theirs.
+#[tokio::test]
+async fn a_claim_sets_the_far_pause_of_the_sources_own_queue_alone() {
+    // Fails where the claim sets the pauses of the project and the harness.
+    let rig = Rig::new().await;
+    let far = now_ms() + 7 * HOUR_MS;
+    for route in [ALICE, BOB, NOBODY] {
+        rig.offered_at(route, "m1", 5);
+    }
+    let pause = format!("UPDATE memory_capture_jobs SET paused_until_ms={far}");
+    rig.store.execute_tag_sql_for_test(&pause).unwrap();
+    let ends =
+        || [BOB, NOBODY, ALICE].map(|route| rig.stored::<i64>(route, "m1", "paused_until_ms"));
+    let mut expected = [far; 3];
+    for (at, route) in [BOB, NOBODY, ALICE_LATER].into_iter().enumerate() {
+        let before = now_ms();
+        assert_eq!(rig.next(route).await["state"], "pending", "{route:?}");
+        let claimed = before..=now_ms();
+        expected[at] = ends()[at];
+        assert!(claimed.contains(&(expected[at] - 6 * HOUR_MS)), "{route:?}");
+        assert_eq!(ends(), expected, "{route:?}");
+    }
+}
+
+/// An operator's delete of the project's memory abandons what waits in the queue of each name and of nobody, on whatever
+/// route it comes, and nothing of a name's queue in another project.
+#[tokio::test]
+async fn a_projects_delete_abandons_what_waits_under_each_name() {
+    // Fails where the delete looks for the project's own key alone.
+    let rig = Rig::new().await;
+    let queues = [ALICE, BOB, NOBODY];
+    for route in queues {
+        rig.offered_at(route, "m1", 5);
+    }
+    let other = kernel_routes::ProjectBinding::new(&rig.project.join("other"));
+    let hers = other.read_by(Some("alice")).reader_key();
+    rig.queued_at(&hers, "alice-elsewhere", "m1", 5);
+    let root = rig.project.canonicalize().unwrap();
+    let delete = vec![json!({"op": "erase_project", "operator_id": "operator-1"})];
+    let request = kernel_route_fixtures::commit_request(&root, BOB.1, "delete", delete, vec![]);
+    let answer = rig
+        .handler
+        .dispatch_value_for_test(test_route(BOB.0), request);
+    let answer = body(answer.await);
+    assert_eq!(answer["state"]["kind"], "available", "{answer}");
+    for route in queues {
+        let ended: Option<String> = rig.stored(route, "m1", "last_error");
+        assert_eq!(ended.as_deref(), Some("project_deleted"), "{route:?}");
+        assert_eq!(rig.stored::<String>(route, "m1", "text"), "", "{route:?}");
+    }
+    let (left, _) = rig.store.unprepared_in_queue(&hers, "pi").unwrap();
+    assert_eq!(left, 1, "her queue in the other project");
+}
+
+/// `docs/host-wire-protocol.md` gives a capture work item 90 seconds.
+#[tokio::test]
+async fn a_capture_work_item_has_the_wire_documents_90_seconds() {
+    let rig = Rig::new().await;
+    assert_eq!(rig.offer(NOBODY, "m1", RULE).await["state"], "accepted");
+    let work = rig.next(NOBODY).await;
+    assert_eq!(work["max_duration_ms"], 90_000, "{work}");
+}
+
+/// A session of a route that names `principal`, or nobody, in a project whose owner recorded the authority for reviews and
+/// whose gate is open.
+async fn reviewed_session(
+    producer: &Arc<ProducerState>,
+    principal: Option<&str>,
+) -> (Handler, Arc<MemoryStore>, tempfile::TempDir) {
+    let (handler, store, dir, project) =
+        handler_with_store_and_kernel(Arc::clone(producer), default_test_config()).await;
+    let root = project.to_str().unwrap();
+    let mut bound = binding(root, "ses");
+    bound.principal = principal.map(str::to_owned);
+    handler.bind_route(test_route(7), bound);
+    activate_module_authority(&store, "ctx", "git:p", root, "memories");
+    let open = crate::memory_reviewer::lifecycle::ActivationState::Open;
+    handler.memory_reviewer_status.set_activation(open);
+    (handler, store, dir)
+}
+
+/// The History Summarizer hands the fact set of a session whose route names its person to no review of the project,
+/// where a pass fires the run and where a wrap-up does. Under an authority that the root's owner recorded and an open
+/// gate, it stages that of a session that names nobody. A run that awaited its answer when the daemon stopped goes by the
+/// route that takes it up again.
+#[tokio::test]
+async fn a_named_sessions_fact_set_is_handed_to_no_review_of_the_project() {
+    // Fails where one of the three places builds its target whatever the route names.
+    for (principal, staged) in [(None, 1), (Some("alice"), 0)] {
+        for starts in ["a pass", "a wrap-up", "a restart"] {
+            let case = format!("{starts}, {principal:?}");
+            let producer = Arc::new(ProducerState::default());
+            let (handler, store, _dir) = reviewed_session(&producer, principal).await;
+            let fact = "[s1:0-7] A rule of the session.";
+            *producer.next_fact.lock().unwrap() = Some(fact.to_owned());
+            if starts == "a wrap-up" {
+                cache_wrapup_messages(&handler, wrapup_messages(80, 800));
+                let wrapup = json!({"method": "session.wrapup", "session_id": "ses"});
+                let answer = body(handler.dispatch_value(test_route(7), wrapup).await);
+                assert_eq!(answer["disposition"], "completed", "{case}: {answer}");
+            } else {
+                if starts == "a restart" {
+                    let output = history_summarizer_output_with_fact(1, 3, fact);
+                    producer.outputs.lock().unwrap().push_back(output);
+                    seed_awaiting(&store, &big_messages());
+                }
+                call_transform(&handler, big_messages()).await;
+            }
+            first_segment_title(&store).await;
+            wait_for_idle(&store).await;
+            let jobs = store.ready_memory_reviewer_jobs("git:p", 8, now_ms());
+            let run = store.load("ses").unwrap().meta.history_summarizer;
+            let told = run.memory_reviewer_nonadmission.latest;
+            assert_eq!(jobs.unwrap().len(), staged, "{case}: {told:?}");
+        }
+    }
+}
+
+/// A run that has reserved its review job is settled on a route that names a person as on any other: it has the target by
+/// which its reservation is looked up. Here the job is gone, so the run ends.
+#[tokio::test]
+async fn a_run_that_reserved_its_review_is_settled_on_a_named_route() {
+    // Fails where the recovery of such a run goes by the route's name: the run then keeps its reservation for a day.
+    let (handler, store, _dir) = reviewed_session(&Arc::default(), Some("alice")).await;
+    seed_history_summarizer_phase(&store, HistorySummarizerPhase::Publishing);
+    seed_retained_reservation(&store);
+    let answer = call_transform(&handler, big_messages()).await;
+    assert_eq!(answer["history_summarizer"]["no_fire"], "recovering");
+    wait_for_reattach_to_finish(&handler).await;
+    let run = store.load("ses").unwrap().meta.history_summarizer;
+    assert_eq!(run.state, HistorySummarizerPhase::Idle, "{run:?}");
+}
+
+/// A pass on `route` of a window with one failed command, through the handler, which finds the binding of the route.
+async fn pass_with_a_failed_command(rig: &Rig, (channel, session, _): Route) {
+    use super::super::source_capture_tests::{pass_on, pi_request};
+    let window = command_window(session, &[failed_run("call-1", "cargo test -p api", 1_000)]);
+    let rows: Vec<Value> = (window.native_messages.unwrap().iter())
+        .map(|row| Value::clone(row))
+        .collect();
+    let mut request = pi_request(&rows, "base-1");
+    request["session_id"] = json!(session);
+    pass_on(&rig.handler, test_route(channel), request).await;
+    rig.handler.tasks.close();
+    rig.handler.tasks.wait().await;
+}
+
+/// A failed command of a session whose route names its person is recorded for nobody: the record would stand under the
+/// project, where another person's session finds it, as it finds that of a session that names nobody.
+#[tokio::test]
+async fn a_named_sessions_failed_command_is_no_fact_of_the_project() {
+    // Fails where the recorder asks the session's switches alone.
+    for (writes, found) in [(NOBODY, true), (ALICE, false)] {
+        let rig = Rig::new().await;
+        rig.open_with(writes, failure_config());
+        pass_with_a_failed_command(&rig, writes).await;
+        for reader in [BOB, writes] {
+            let page = rig.page(reader).await;
+            assert_eq!(!page.is_empty(), found, "{writes:?}, {reader:?}: {page:?}");
+        }
+    }
+}
+
+/// The route of the pass is asked, and no other route of the session: a pass under a name writes nothing and settles
+/// nothing while a route that names nobody is open too, so a pass on that one then writes the one fact of the same
+/// window, which another person's page holds.
+#[tokio::test]
+async fn a_later_pass_under_no_name_writes_the_failed_command_of_a_named_one() {
+    // Fails where the gate asks the session's first or newest route, or any of them, and where a named pass settles calls.
+    let rig = Rig::new().await;
+    let unnamed = (45, ALICE.1, None);
+    for route in [ALICE, unnamed] {
+        rig.open_with(route, failure_config());
+    }
+    for (route, held) in [(ALICE, 0), (unnamed, 1), (ALICE, 1)] {
+        pass_with_a_failed_command(&rig, route).await;
+        assert_eq!(rig.page(BOB).await.len(), held, "{route:?}");
+    }
+}

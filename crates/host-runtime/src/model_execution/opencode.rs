@@ -558,7 +558,8 @@ fn content_filter_stop() -> BackendTerminal {
 
 fn is_connection_lost(terminal: &BackendTerminal) -> bool {
     matches!(terminal, BackendTerminal::Failed(error)
-        if error.message == subprocess::connection_lost(Harness::OpenCode))
+        if backend::is_provider_unreached(&error.message)
+            || error.message == subprocess::connection_lost(Harness::OpenCode, ""))
 }
 
 /// Whether a 403 denies one model or inference profile and not the credential, as Bedrock's `AccessDeniedException` does. Bedrock names the exception in a response header; the message has it only where the body does.
@@ -646,7 +647,7 @@ fn error_terminal(value: &serde_json::Value) -> BackendTerminal {
         message: match status_code {
             Some(code) => format!("{OPENCODE_PROVIDER_ERROR_MESSAGE} (status {code})"),
             None if subprocess::names_lost_connection(message) => {
-                subprocess::connection_lost(Harness::OpenCode)
+                subprocess::connection_lost(Harness::OpenCode, message)
             }
             // OpenCode's name for a fault of its own, whose text is "Unexpected server error". It gives no reason, so this message, which the daemon logs, tells what is known.
             None if name == Some("UnknownError") => OPENCODE_OWN_FAULT_MESSAGE.to_owned(),
@@ -835,14 +836,18 @@ mod tests {
             assert!(backend::is_provider_stop(&told.message), "{lines:?}");
             assert!(backend::is_provider_answer(&told.message), "{lines:?}");
         }
-        let lost = [
-            text(),
-            step("content-filter"),
-            error("UnknownError", "read ECONNRESET"),
-        ];
-        let told = ended(subprocess::SubprocessEnd::Exited(1), &lost).expect("it is told");
-        assert!(!backend::is_provider_stop(&told.message), "{told:?}");
-        assert!(told.message.contains("connection"), "{told:?}");
+        for (cause, message) in [
+            ("read ECONNRESET", "connection to the provider failed"),
+            (
+                "connect ECONNREFUSED 127.0.0.1:9",
+                "could not reach the provider",
+            ),
+        ] {
+            let lost = [text(), step("content-filter"), error("UnknownError", cause)];
+            let told = ended(subprocess::SubprocessEnd::Exited(1), &lost).expect("it is told");
+            assert!(!backend::is_provider_stop(&told.message), "{told:?}");
+            assert!(told.message.contains(message), "{told:?}");
+        }
         for lines in [
             vec![step("other")],
             vec![step("content-filter"), error("APIError", "no")],
@@ -913,7 +918,15 @@ mod tests {
             );
             assert!(!backend::is_provider_answer(&error.message));
             assert!(!backend::is_provider_unavailable(&error.message));
+            assert!(!backend::is_provider_unreached(&error.message));
         }
+        // Bun's words for a name that it does not find and for a port that nobody listens on.
+        let unreached = failed(serde_json::json!({
+            "message": "Unable to connect. Is the computer able to access the url?"
+        }));
+        assert_eq!(unreached.message, "opencode could not reach the provider");
+        assert!(backend::is_provider_unreached(&unreached.message));
+        assert!(!backend::is_provider_answer(&unreached.message));
     }
 
     #[test]

@@ -36,7 +36,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde_json::{Value, json};
 use support::direct_host::request_json;
-use support::gateway_process::{GatewayProcess, bind, find as find_line, gateway_command, put};
+use support::gateway_process::{GatewayProcess, bind, find as find_line, put, seeding_command};
 use support::log_time::text_of;
 
 const BIN: &str = env!("CARGO_BIN_EXE_eidnara-host");
@@ -216,19 +216,18 @@ impl Host {
         leases.next().expect("a lease").expect("a lease").path()
     }
 
-    /// Commits one memory through the seeding mode.
+    /// Commits one memory through the test seeder.
     fn seed(&self, name: &str, text: &str) {
         self.try_seed(name, text).expect("a seeded memory");
     }
 
-    /// One statement through the seeding mode: the key it was given, or what the mode's standard error said.
+    /// One statement through the test seeder: the key it was given, or what the seeder's standard error said.
     fn try_seed(&self, name: &str, text: &str) -> Result<String, String> {
         let marker = self.data.join("eidnara/portable-seeding.marker");
         std::fs::write(marker, b"").expect("the seeding marker");
-        let output = gateway_command(&self.data, &["--seed", &put(WORKSPACE, name, text)])
-            .stdin(Stdio::null())
+        let output = seeding_command(&self.data, &put(WORKSPACE, name, text))
             .output()
-            .expect("the seeding mode runs");
+            .expect("the test seeder runs");
         if !output.status.success() {
             return Err(String::from_utf8_lossy(&output.stderr).trim().to_owned());
         }

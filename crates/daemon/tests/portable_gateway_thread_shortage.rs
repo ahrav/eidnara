@@ -1,6 +1,7 @@
 //! An outside seat's probe (h78, attack, faults): the shipped daemon, a bound gateway and an integration's route
 //! under an operating system that gives the daemon no new thread for a moment. Every party but the integration's
-//! client is a child process of this crate's own `eidnara-host` under a data root of the test's own.
+//! client and the test seeder, which writes a memory ahead of the shortage, is a child process of this crate's own
+//! `eidnara-host` under a data root of the test's own.
 //!
 //! The fault is the daemon's soft `RLIMIT_NPROC`, lowered from outside to 1 and raised back: every start of a
 //! thread fails with `EAGAIN` meanwhile, as it does for each process of a user, a container or a service slice
@@ -44,7 +45,7 @@ use std::time::{Duration, Instant};
 
 use rustix::process::{Pid, Resource, Rlimit, prlimit};
 use serde_json::{Value, json};
-use support::gateway_process::{GatewayProcess, bind, find, handle_of, read};
+use support::gateway_process::{GatewayProcess, bind, find, handle_of, read, seeding_command};
 use support::log_time::text_of;
 
 const BIN: &str = env!("CARGO_BIN_EXE_eidnara-host");
@@ -103,23 +104,22 @@ impl Build {
             .expect("a process id")
     }
 
-    /// Puts one memory through the seeding mode and returns the head it printed.
+    /// Puts one memory through the test seeder and returns the head it printed.
     fn seed(&self, name: &str) -> Value {
         let statement = json!({"workspace": WORKSPACE, "existing_project": false, "write": {"put": {
             "name": name,
             "memory": {"category": "DECISION", "summary": summary(name),
                 "rationale": format!("the seat's reason for {name}zq"), "source_kind": "user",
                 "lineage": name}}}});
-        let output = (self.command(&["gateway", "--seed", &statement.to_string()]))
-            .stdin(Stdio::null())
+        let output = seeding_command(&self.data_root(), &statement.to_string())
             .output()
-            .expect("the seeding mode runs");
+            .expect("the test seeder runs");
         assert!(
             output.status.success(),
             "the seeding statement was not written: {}",
             String::from_utf8_lossy(&output.stderr)
         );
-        serde_json::from_slice(&output.stdout).expect("the head the seeding mode printed")
+        serde_json::from_slice(&output.stdout).expect("the head the test seeder printed")
     }
 
     fn publication(&self) -> PathBuf {

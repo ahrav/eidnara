@@ -1,16 +1,18 @@
 //! An `eidnara-host gateway` process under a data root, driven by lines on its standard input, the request lines the
-//! gateway tests send it, and a run of the host's erase command.
+//! gateway tests send it, a run of the host's erase command, and the test seeder, which writes the tests' memories.
 
 use std::io::{BufRead, BufReader, Read as _, Seek as _, SeekFrom, Write as _};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, mpsc};
+use std::sync::{Arc, OnceLock, mpsc};
 use std::time::{Duration, Instant};
 
 use portable_contract::MAX_LINE_BYTES;
 use rustix::process::{Pid, Signal, kill_process};
 use serde_json::{Value, json};
+
+use super::cargo_build::example_of;
 
 const BIN: &str = env!("CARGO_BIN_EXE_eidnara-host");
 
@@ -302,12 +304,74 @@ fn workspace_command(data_root: &Path, act: &str, args: &[&str]) -> Command {
     command
 }
 
+/// The test seeder, the daemon crate's example `test_seeder`: the one that [`TEST_SEEDER_BIN`] names, which starts no
+/// cargo, or else one built once a process. The build takes the packages and features of the hosted run of the tests, so
+/// that it compiles no second daemon library there; behind a run of `-p daemon` alone the first one does.
+pub fn test_seeder() -> &'static Path {
+    static FOUND: OnceLock<PathBuf> = OnceLock::new();
+    FOUND.get_or_init(|| match std::env::var_os(TEST_SEEDER_BIN) {
+        Some(path) => std::fs::canonicalize(path).expect("the test seeder that is named"),
+        None => example_of(&["--workspace", "--all-features"], "test_seeder"),
+    })
+}
+
+/// Names a prebuilt test seeder, by which a test also hands the one it built to a child process of its own.
+pub const TEST_SEEDER_BIN: &str = "EIDNARA_TEST_SEEDER_BIN";
+
+/// The test seeder with `statement` under `data_root`, in an environment that holds nothing else.
+pub fn seeding_command(data_root: &Path, statement: &str) -> Command {
+    let mut command = Command::new(test_seeder());
+    command
+        .args(["gateway", "--seed", statement])
+        .env_clear()
+        .env("XDG_DATA_HOME", data_root);
+    command
+}
+
+/// `path` as one word of a shell's text.
+pub fn shell_word(path: &str) -> String {
+    format!("'{}'", path.replace('\'', r"'\''"))
+}
+
+/// Makes a launcher in `directory` that hands `gateway --seed` to the test seeder and every other call to
+/// `eidnara-host`, and returns its path. The conformance crate's build provider seeds through the launcher it is given
+/// and takes the SHA-256 of the launcher's bytes as the build's identity. So the launcher's text holds, beside the
+/// binary's path, the SHA-256 that `sha256sum` gives the binary's bytes: another build at that path is another launcher.
+pub fn seeding_launcher(directory: &Path) -> PathBuf {
+    let seeder = shell_word(test_seeder().to_str().expect("a UTF-8 path"));
+    let host = shell_word(BIN);
+    let binary = std::fs::File::open(BIN).expect("the binary opens");
+    let digest = Command::new("sha256sum").stdin(binary).output();
+    let digest = digest.expect("`sha256sum` runs");
+    assert!(digest.status.success(), "{digest:?}");
+    let digest = String::from_utf8(digest.stdout).expect("a digest in UTF-8");
+    let digest = digest.split_whitespace().next().expect("a digest");
+    let text = format!(
+        "#!/bin/sh\n# eidnara-host: sha256 {digest}\nif [ \"$1 $2\" = 'gateway --seed' ]; then\n  exec {seeder} \"$@\"\nfi\nexec {host} \"$@\"\n"
+    );
+    let (written, launcher) = (
+        directory.join("seeding-launcher.sh"),
+        directory.join("seeding-launcher"),
+    );
+    let staged = std::fs::File::create_new(&written);
+    let staged = staged.and_then(|mut file| file.write_all(text.as_bytes()));
+    staged.expect("the launcher's text");
+    // Another process makes the program. A child that another thread starts holds this process's open files until its own
+    // program runs, and a program that anyone holds open for writing does not start.
+    let made = (Command::new("install").args(["-T", "-m", "700"]))
+        .args([&written, &launcher])
+        .status();
+    assert!(made.expect("`install` runs").success());
+    launcher
+}
+
 /// Runs `command` to its end with no input: its status, standard output and standard error.
 pub fn ended(mut command: Command) -> (i32, String, String) {
     let output = command.stdin(Stdio::null()).output();
-    let output = output.expect("eidnara-host runs");
+    let program = command.get_program();
+    let output = output.unwrap_or_else(|error| panic!("{program:?}: {error}"));
     let status = output.status.code();
-    let status = status.unwrap_or_else(|| panic!("{command:?}: {output:?}"));
+    let status = status.unwrap_or_else(|| panic!("{program:?}: {output:?}"));
     let text = |bytes| String::from_utf8(bytes).expect("UTF-8 output");
     (status, text(output.stdout), text(output.stderr))
 }
