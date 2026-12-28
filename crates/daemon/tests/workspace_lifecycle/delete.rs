@@ -586,6 +586,48 @@ async fn a_message_that_could_not_be_abandoned_is_pending() {
     assert_eq!(rows_holding(&memory, said), []);
 }
 
+/// A live observation of the project that cites `evidence`.
+fn observe((at, evidence): (usize, &String)) -> Value {
+    json!({"op": "insert_observation", "spec": {
+        "observation_id": format!("saw-{at}"), "object_id": format!("saw-{at}"),
+        "domain_id": "memory", "evidence_id": evidence, "observation_kind": "code_present",
+        "payload": {"summary": "code present", "classification": "code_present"},
+        "observed_at": 1, "source_id": "lineage", "source_revision": 1,
+    }})
+}
+
+/// The citation of a live observation keeps the delete `pending` also where another project's record has the same
+/// words, so that other live evidence names the bytes.
+#[tokio::test]
+async fn a_citation_keeps_the_delete_pending_beside_the_same_words_of_another_project() {
+    let daemon = KernelDaemon::start().await;
+    let (root, store) = (daemon.data_home(), daemon.store());
+    ClaimMaterializer::register(&store, NOW).unwrap();
+    write(&daemon, "ours", vec![insert("ours", "same")]).await;
+    materialize(&store);
+    let cited = "SELECT evidence_id FROM evidence_meta LIMIT 1";
+    let cited: String = (kernel(root).query_row(cited, [], |row| row.get(0))).unwrap();
+    let elsewhere = tempfile::tempdir().unwrap();
+    let route = daemon.bind_root(9, elsewhere.path()).await;
+    let theirs = vec![insert("theirs", "same")];
+    let theirs = commit_request(elsewhere.path(), "theirs", "theirs", theirs);
+    daemon.call_on(route, theirs).await;
+    write(&daemon, "observe", vec![observe((0, &cited))]).await;
+    materialize(&store);
+    assert_eq!(live_evidence(root), 4);
+    write(&daemon, "delete", vec![delete()]).await;
+    materialize(&store);
+    let held = write(&daemon, "delete", vec![delete()]).await;
+    assert_eq!(held["erase"], pending("claim_artifacts"));
+    let retire = store.commit(intent("retire"), |envelope| {
+        envelope.retire_observation("saw-0")?;
+        Ok(String::new())
+    });
+    retire.unwrap();
+    let answer = write(&daemon, "delete", vec![delete()]).await;
+    assert_eq!((&answer["erase"], live_evidence(root)), (&done(), 2));
+}
+
 /// Evidence that a live observation of the project cites stays with its artifact, and the delete is `pending` with
 /// `claim_artifacts` until the observation is retired. Two records hold the bytes, and their claims are retired in two
 /// commits: neither takes the other's evidence for evidence that is not the project's.
@@ -607,14 +649,6 @@ async fn evidence_that_a_live_observation_cites_keeps_the_delete_pending() {
         ids.map(Result::unwrap).collect()
     };
     assert_eq!(cited.len(), 2);
-    let observe = |(at, evidence): (usize, &String)| {
-        json!({"op": "insert_observation", "spec": {
-            "observation_id": format!("saw-{at}"), "object_id": format!("saw-{at}"),
-            "domain_id": "memory", "evidence_id": evidence, "observation_kind": "code_present",
-            "payload": {"summary": "code present", "classification": "code_present"},
-            "observed_at": 1, "source_id": "lineage", "source_revision": 1,
-        }})
-    };
     let observations = cited.iter().enumerate().map(observe).collect();
     write(&daemon, "observe", observations).await;
     materialize(&store);

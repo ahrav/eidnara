@@ -219,10 +219,8 @@ pub(super) fn settle(
     let decisions: Vec<_> = (record.revisions.into_iter())
         .chain(record.copies)
         .collect();
-    // One commit for the record, whatever its length.
-    let width = usize::MAX;
     let until: Until = (deadline, &|| false);
-    let cause = left_outside(store, &decisions, width, commit_seq, data_home, until);
+    let cause = left_outside(store, &decisions, false, commit_seq, data_home, until);
     Ok(erase_member(cause, &record.joined))
 }
 
@@ -236,14 +234,14 @@ fn erase_member(cause: Option<&str>, joined: &BTreeSet<String>) -> Value {
 /// The deadline of the waits behind the commit, and whether to end between two of their steps.
 type Until<'a> = (Instant, &'a dyn Fn() -> bool);
 
-/// Clears what the overwritten `decisions` left outside their rows, the claims of `width` of them a commit, and names
+/// Clears what the overwritten `decisions` left outside their rows, those of one record or of a whole `project`, and names
 /// the first cause for which a file may still hold a text of theirs. `commit_seq` is the commit
 /// that the claim consumer must have passed and a projection's snapshot must hold. Where `stopped` says so, the claims'
 /// step ends early and no checkpoint runs.
 fn left_outside(
     store: &KernelStore,
     decisions: &[ObjectRow],
-    width: usize,
+    project: bool,
     commit_seq: i64,
     data_home: Option<&Path>,
     (deadline, stopped): Until,
@@ -261,7 +259,7 @@ fn left_outside(
     // The artifacts are asked ahead of the projection's files: a build whose snapshot holds one of them pins it until
     // its own files stand. The checkpoint comes behind the commits of this step.
     let (artifacts_gone, clean_from) =
-        clear_claims(store, decisions, width, commit_seq, (deadline, stopped))
+        clear_claims(store, decisions, project, commit_seq, (deadline, stopped))
             .unwrap_or((false, commit_seq));
     let log_is_empty = !stopped() && store.checkpoint_truncate(deadline) == Ok(true);
     let projection_is_clean = data_home
@@ -401,23 +399,28 @@ pub(super) fn erase_project(
             .filter_map(|row| row.invalidated_commit_seq);
         let ended = retired.chain(newest).fold(commit_seq, i64::max);
         let until: Until = (deadline, &|| budget.is_exhausted());
-        let width = CLAIMED_DECISIONS;
-        left_outside(store, &decisions, width, ended, data_home, until)
+        left_outside(store, &decisions, true, ended, data_home, until)
     };
     answer(outside.or((!log_is_truncated).then_some("write_ahead_log")))
 }
 
-/// Retires the source descriptors and the evidence that the claim materializer published from the decisions, those of
-/// `width` decisions a commit, and has the collector reclaim each artifact that evidence names. The flag it returns is
-/// set where each artifact that is left is named by other live evidence. The number is the first commit that a clean
-/// projection can be built from: the later of `commit_seq` and the last commit that ended a descriptor of theirs.
+/// Retires the source descriptors and the evidence that the claim materializer published from the decisions, those of a
+/// record in one commit and of a project in one for each [`CLAIMED_DECISIONS`], and has the collector reclaim each
+/// artifact that evidence names. The flag it returns is set where each artifact that is left is named by other live
+/// evidence and no live row cites the evidence of a project. The number is the first commit that a clean projection can
+/// be built from: the later of `commit_seq` and the last commit that ended a descriptor of theirs.
 fn clear_claims(
     store: &KernelStore,
     decisions: &[ObjectRow],
-    width: usize,
+    project: bool,
     commit_seq: i64,
     (deadline, stopped): Until,
 ) -> Result<(bool, i64), KernelError> {
+    let width = if project {
+        CLAIMED_DECISIONS
+    } else {
+        usize::MAX
+    };
     let mut digests = BTreeSet::new();
     for decisions in decisions.chunks(width) {
         if stopped() {
@@ -440,8 +443,10 @@ fn clear_claims(
         let mut stands = false;
         for id in &evidence {
             stands |= preview.evidence_standing(id)?.is_some_and(|standing| {
-                held.contains(&standing.artifact_digest)
-                    && standing.live_evidence.iter().all(|id| own.contains(id))
+                let live = &standing.live_evidence;
+                project && live.contains(id)
+                    || held.contains(&standing.artifact_digest)
+                        && live.iter().all(|id| own.contains(id))
             });
         }
         let mut end = commit_seq;
