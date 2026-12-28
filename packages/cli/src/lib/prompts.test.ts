@@ -3,9 +3,17 @@ import { PassThrough } from "node:stream";
 import { stripVTControlCharacters } from "node:util";
 import { confirm } from "./prompts";
 
-/** Asks each question behind the one before it, and types `keys` one at a time. A number is a rest, in milliseconds. */
-async function typed(keys: (string | number)[], questions: [string, boolean][]) {
+/**
+ * Asks each question behind the one before it, and types `keys` one at a time. A number is a rest, in milliseconds. `ahead`
+ * is typed before the first question stands.
+ */
+async function typed(keys: (string | number)[], questions: [string, boolean][], ahead = "") {
     const [input, output] = [new PassThrough(), new PassThrough()];
+    if (ahead !== "") {
+        // As a spinner leaves the input.
+        input.pause();
+        input.write(ahead);
+    }
     let screen = "";
     output.on("data", (drawn) => {
         screen += drawn;
@@ -56,6 +64,15 @@ describe("a question with Yes and No", () => {
         expect(answers).toEqual([false]);
         expect(screen).toContain("Fetch it?");
         expect(screen).toContain("● Yes / ○ No");
+    });
+
+    it("takes no key that was typed before it stood, and ends by a Ctrl-C among them", async () => {
+        for (const ahead of ["\r", "y", "y\r\r"]) {
+            const { answers, answered } = await typed([700, "n", "\r"], [["Go on?", true]], ahead);
+            expect(answers).toEqual([false]);
+            expect(answered).toEqual([0, 0, 1]);
+        }
+        await expect(typed([], [["Go on?", true]], "\r\u0003")).rejects.toThrow("Cancelled.");
     });
 
     it("answers with what it opened on by Enter alone, and by an arrow with the other", async () => {

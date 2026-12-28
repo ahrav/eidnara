@@ -85,12 +85,41 @@ export function isPromptCancelledError(error: unknown): error is PromptCancelled
     return error instanceof PromptCancelledError;
 }
 
-function handleCancel(value: unknown, cancelMessage = "Cancelled."): void {
-    if (isCancel(value)) {
-        clackCancel(cancelMessage);
-        // Prompt cancellation throws so callers can avoid later writes and close owned resources.
-        throw new PromptCancelledError(cancelMessage);
-    }
+function cancelPrompt(): never {
+    clackCancel("Cancelled.");
+    // Prompt cancellation throws so callers can avoid later writes and close owned resources.
+    throw new PromptCancelledError("Cancelled.");
+}
+
+function handleCancel(value: unknown): void {
+    if (isCancel(value)) cancelPrompt();
+}
+
+/** Long enough for the event loop to read what the terminal holds. */
+const DROP_MS = 10;
+
+/**
+ * Drops the keys that were typed before a question stands, as while setup waits for a harness to answer: the terminal
+ * holds them, and the question would take them for its answer. Ctrl-C among them still ends the command. Input that is no
+ * terminal is left as it is.
+ */
+async function dropKeysTypedAhead(input: Readable = process.stdin): Promise<void> {
+    const isOwn = input === process.stdin;
+    if (isOwn && !process.stdin.isTTY) return;
+    let isCancelled = false;
+    const drop = (keys: Buffer | string): void => {
+        isCancelled ||= keys.includes("\u0003");
+    };
+    // Without the raw mode the terminal gives a letter only behind an Enter.
+    if (isOwn) process.stdin.setRawMode(true);
+    input.on("data", drop);
+    // A question or a spinner that is over has paused the input, and a listener alone does not start it again.
+    input.resume();
+    await new Promise((resolve) => setTimeout(resolve, DROP_MS));
+    input.off("data", drop);
+    input.pause();
+    if (isOwn) process.stdin.setRawMode(false);
+    if (isCancelled) cancelPrompt();
 }
 
 export const log: PromptLog = {
@@ -167,6 +196,7 @@ export async function confirm(
     defaultYes = true,
     terminal: { input?: Readable; output?: Writable } = {},
 ): Promise<boolean> {
+    await dropKeysTypedAhead(terminal.input);
     const bar = `${styleText("gray", S_BAR)}  `;
     const result = await new YesOrNo({
         ...terminal,
@@ -204,6 +234,7 @@ export async function text(
         validate?: (value: string) => string | undefined;
     } = {},
 ): Promise<string> {
+    await dropKeysTypedAhead();
     const result = await clackText({
         message,
         placeholder: options.placeholder,
@@ -231,6 +262,7 @@ function toClackOption(opt: SelectOption): { label: string; value: string; hint?
 }
 
 export async function selectOne(message: string, options: SelectOption[]): Promise<string> {
+    await dropKeysTypedAhead();
     const result = await clackSelect<string>({
         message,
         options: options.map(toClackOption) as ClackOptionsArray,
@@ -244,6 +276,7 @@ export async function selectMany(
     options: SelectOption[],
     initial?: string[],
 ): Promise<string[]> {
+    await dropKeysTypedAhead();
     const result = await clackMultiselect<string>({
         message,
         options: options.map(toClackOption) as ClackOptionsArray,
@@ -264,6 +297,7 @@ export async function selectAutocomplete(
 ): Promise<string> {
     const { initialValue } = opts;
     const listed = initialValue === undefined ? [NONE, ...options] : options;
+    await dropKeysTypedAhead();
     const result = await clackAutocomplete<string>({
         message,
         options: listed.map(toClackOption) as ClackOptionsArray,
