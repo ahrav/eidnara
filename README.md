@@ -547,12 +547,15 @@ What a fresh install does:
   `/eidnara-memory-mark drop-waiting all` drops what waits in all projects of the harness you type it in. When you come
   back to a project and a model is set, what still waits there is read behind your next message: the seven days hold
   again only once it was in use for an hour. A run that a timer starts, as with `pi -p`, is such a turn too. It can drop
-  what waits in your other projects while you are away, and then it has the only notice of it, in its output or in the
-  log of the plugin. The status, `eidnara doctor` and setup say that turns wait, and name that key where it is the
+  what waits in your other projects while you are away. It says so in its output or in the log of the plugin, and the
+  next terminal that you open says it too, unless the daemon was started anew in between.
+  The status, `eidnara doctor` and setup say that turns wait, and name that key where it is the
   cause. A turn waits as long where the configured model gives no answer about it: with a refused key, where the model
   is too slow, or where the provider refuses that turn and names no reason. In both cases OpenCode and Pi with a UI say
   it unasked, once per process, when the oldest has waited four days. They also say how many were given up, for that
-  reason or because nine tries failed, once a day at most. With `memory.auto_capture` set to `false`, no turn is queued
+  reason or because nine tries failed, once a day at most. While no terminal that loads Eidnara is connected to
+  OpenCode, as with its desktop, its web page or an editor, both stand in the log of the plugin alone.
+  With `memory.auto_capture` set to `false`, no turn is queued
   and nothing is said unasked. What was queued before stays stored, also beyond these days, until you turn it on again
   or drop it. `/eidnara-status` says whether capture is on or off, how many messages wait and since when; a long one
   counts as several there. A later session of the same project and harness sends what waits, under the key or the
