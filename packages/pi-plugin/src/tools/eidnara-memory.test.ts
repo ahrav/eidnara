@@ -702,4 +702,11 @@ describe("Pi eidnara_memory on a refused rewrite of the user's own rule", () => 
         parseResult<CommitJson>(await tool.execute({ action, ...args }, "call-admitted"));
         expect([kernel.tip, kernel.receipts.size]).toEqual([tip + 1, 1]);
     });
+
+    it("the description says that such a memory takes no revise, archive or merge", () => {
+        // A Pi session is given no guidance (`docs/DECISIONS.md`, D9), so the description alone says it ahead of a call.
+        expect(harness().tool.description.split("\n")).toContain(
+            "A memory that rests on the user's own statement or approval takes no revise, archive or merge from this tool: the daemon refuses it and writes nothing.",
+        );
+    });
 });

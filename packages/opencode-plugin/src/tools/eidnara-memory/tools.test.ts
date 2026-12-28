@@ -2,7 +2,7 @@ import { describe, expect, setSystemTime, test } from "bun:test";
 import { CONTEXT_RESEARCHER_AGENT } from "../../agents/context-researcher";
 import { resolveSessionDirectory } from "../../hooks/context/session-directory";
 import { HostCallError } from "../../shared/host-client/errors";
-import { KernelClient, renderToolStateText, TokenCache } from "../../shared/kernel-client";
+import { KernelClient, TokenCache } from "../../shared/kernel-client";
 import { FakeKernel, FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
 import { parseMemoryMarkArgs } from "../../shared/memory-mark-command";
 import { createEidnaraMemoryTools } from "./tools";
@@ -625,8 +625,7 @@ describe("eidnara_memory lifecycle and merge", () => {
             { action: "archive", objectId: "mem_a", reason: "the user asked to forget it" },
             "call-archive-refused",
         );
-        expect(text).toStartWith("Error:");
-        expect(text).toContain("/eidnara-memory-mark");
+        expect(text).toBe(ONE_RULE("mem_a"));
     });
 
     test("a write that the admission policy refuses names a likely cause and the user's ways for a named memory alone", async () => {
@@ -640,7 +639,8 @@ describe("eidnara_memory lifecycle and merge", () => {
             return tool.execute(args, `call-${args.action}`);
         };
         const written = { category: "NAMING", content: "C." };
-        const state = `Error: ${renderToolStateText(refusal)}`;
+        const state =
+            "Error: Admission policy rejected the request and this delivery wrote nothing: either the policy refuses this content, or the daemon reads memory as off for this session (memory.enabled is false, or it could not read a configuration file whole; its log names the file), and then no retry can succeed.";
         expect(await refused({ action: "create", ...written })).toBe(state);
         for (const [args, rests, id] of [
             [{ action: "archive", objectId: "mem_a" }, "mem_a rests", "mem_a"],
@@ -2190,11 +2190,13 @@ describe("eidnara_memory on what serves a write", () => {
 /** What the daemon serves of a rule that capture approved for the block. */
 const CAPTURED_RULE = { source_id: "memory_capture", labeled: false } as const;
 
+/** The answer to a refused rewrite of one such rule, with the id as the list prints it. */
+const ONE_RULE = (id: string) =>
+    `Error: This memory rests on the user's own statement or on an approval, and this tool does not change or archive it; nothing was written. Tell the user the two ways, in a session opened at the root of this project: state the new rule in a message as a plain sentence, which normally replaces it while memory capture is on, or run /eidnara-memory-mark mark_stale ${id} to take it out. If memory was switched off for this session since this call read the memory, that is the cause instead.`;
+
 describe("eidnara_memory on a refused rewrite of the user's own rule", () => {
-    const ONE_RULE = (id: string) =>
-        `Error: This memory rests on the user's own statement or on an approval, and this tool does not change or archive it; nothing was written. Tell the user the two ways, in a session opened at the root of this project: state the new rule in a message as a plain sentence, which normally replaces it while memory capture is on, or run /eidnara-memory-mark mark_stale ${id} to take it out. If memory was switched off for this session since this call read the memory, that is the cause instead.`;
-    const TWO_RULES =
-        "Error: mem_a and --id=my%20rule rest on the user's own statement or on an approval, and this tool does not change or archive them; nothing was written. Tell the user the two ways, in a session opened at the root of this project: state the new rule in a message as a plain sentence, which normally replaces it while memory capture is on, or run /eidnara-memory-mark mark_stale with the id to take out. If memory was switched off for this session since this call read the memory, that is the cause instead.";
+    const SEVERAL_RULES = (ids: string) =>
+        `Error: ${ids} rest on the user's own statement or on an approval, and this tool does not change or archive them; nothing was written. Tell the user the two ways, in a session opened at the root of this project: state the new rule in a message as a plain sentence, which normally replaces it while memory capture is on, or run /eidnara-memory-mark mark_stale with the id to take out. If memory was switched off for this session since this call read the memory, that is the cause instead.`;
     const written = { category: "PROJECT_RULES", content: "Use tabs in Go." };
 
     function refusing() {
@@ -2202,6 +2204,7 @@ describe("eidnara_memory on a refused rewrite of the user's own rule", () => {
         for (const [object_id, labeled] of [
             ["mem_a", false],
             ["my rule", false],
+            ["mem_c", false],
             ["mem_labeled", true],
         ] as const)
             kernel.seedDecision({
@@ -2211,6 +2214,20 @@ describe("eidnara_memory on a refused rewrite of the user's own rule", () => {
                 ...CAPTURED_RULE,
                 labeled,
             });
+        // Capture files what the user states under each of the five categories, and the daemon protects them all.
+        kernel.seedDecision({
+            object_id: "mem_name",
+            decision_kind: "NAMING",
+            summary: "A name.",
+            ...CAPTURED_RULE,
+        });
+        kernel.seedDecision({
+            object_id: "mem_sensitive",
+            decision_kind: "PROJECT_RULES",
+            summary: "A sensitive rule.",
+            ...CAPTURED_RULE,
+            sensitivity: "sensitive",
+        });
         const tool = harness(kernel);
         const refused = (args: Record<string, unknown>) => {
             kernel.nextCommitState = { kind: "invalid", reason: "admission_policy" };
@@ -2222,9 +2239,25 @@ describe("eidnara_memory on a refused rewrite of the user's own rule", () => {
     test.each([
         ["revise", { objectId: "mem_a", ...written }, ONE_RULE("mem_a")],
         ["archive", { objectId: "my rule" }, ONE_RULE("--id=my%20rule")],
+        ["archive", { objectId: "mem_name" }, ONE_RULE("mem_name")],
         // The labeled target may be the user's too, which the tool cannot tell, so the answer names the other two.
-        ["merge", { objectIds: ["mem_a", "mem_labeled", "my rule"], ...written }, TWO_RULES],
-        ["merge", { objectIds: ["mem_labeled", "mem_a"], ...written }, ONE_RULE("mem_a")],
+        [
+            "merge",
+            { objectIds: ["mem_a", "mem_labeled", "my rule"], ...written },
+            SEVERAL_RULES("mem_a and --id=my%20rule"),
+        ],
+        // Each target is judged by itself: a labeled one and a sensitive one beside the rule are not named and do not take the answer from it.
+        [
+            "merge",
+            { objectIds: ["mem_labeled", "mem_sensitive", "mem_a"], ...written },
+            ONE_RULE("mem_a"),
+        ],
+        // Three are joined as two are and in the caller's order: an id can hold a comma.
+        [
+            "merge",
+            { objectIds: ["mem_c", "my rule", "mem_a"], ...written },
+            SEVERAL_RULES("mem_c and --id=my%20rule and mem_a"),
+        ],
     ])("a_refused_rewrite_of_the_users_rule_names_that_cause_first_and_the_two_ways: %s %#", async (action, args, answer) => {
         const { kernel, tool, refused } = refusing();
         const tip = kernel.tip;
@@ -2239,6 +2272,9 @@ describe("eidnara_memory on a refused rewrite of the user's own rule", () => {
     test.each([
         ["an attestation of the verifier", { source_kind: "verifier", source_id: "attested" }],
         ["a sensitive memory, which capture does not replace", { sensitivity: "sensitive" }],
+        // A row of capture has both capture's source id and its source kind (`isCaptureRow`).
+        ["a memory that this tool wrote", { source_id: "eidnara_memory" }],
+        ["a row under capture's source id of another source kind", { source_kind: "user" }],
     ] as const)("%s keeps the likely-cause answer, though it has no label", async (_, row) => {
         const { kernel, refused } = refusing();
         kernel.seedDecision({
@@ -2292,5 +2328,19 @@ describe("eidnara_memory on a refused rewrite of the user's own rule", () => {
         expect(await refused(archive)).toBe(
             "Error: The memory request was interrupted after it was sent and may have been applied; read the memory back to see whether it took effect.",
         );
+    });
+
+    test("memory that is off answers a rewrite in its own words, and nothing reaches the daemon", async () => {
+        const tool = harness(new FakeKernel(), false);
+        // A rewrite reads its targets ahead of the commit, and memory that is off answers that read.
+        for (const args of [
+            { action: "revise", objectId: "mem_a", ...written },
+            { action: "archive", objectId: "mem_a" },
+            { action: "merge", objectIds: ["mem_a", "mem_b"], ...written },
+        ])
+            expect(await tool.execute(args, "call-off")).toBe(
+                "Error: Memory is disabled by configuration (memory.enabled = false). The plugin read this when it was loaded. After a change of the setting, memory is back in a new session in Pi, and in OpenCode once the server is started anew.",
+            );
+        expect(tool.transport.calls).toHaveLength(0);
     });
 });
