@@ -14789,6 +14789,106 @@ async fn a_contest_shows_the_observation_only_while_the_kernel_serves_it() {
     );
 }
 
+/// A single stale mark removes only that observation's quote from the next block. A second,
+/// active labeled observation still contests its statement, and explicit search keeps the stale row.
+#[tokio::test]
+async fn a_stale_observation_is_not_quoted_but_an_active_labeled_one_is() {
+    const MANAGER_OBSERVED: &str = "The CI log shows this checkout ran npm instead of pnpm.";
+    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    capture(
+        &handler,
+        FIRST,
+        "s1",
+        &[("m1", "user", LIMIT_300), ("m2", "user", PNPM)],
+        |text, _| vec![fact(text)],
+    )
+    .await;
+    capture(
+        &handler,
+        SECOND,
+        "s2",
+        &[
+            ("m3", "assistant", LIMIT_OBSERVED),
+            ("m4", "assistant", MANAGER_OBSERVED),
+        ],
+        |text, existing| {
+            let target = if text == LIMIT_OBSERVED {
+                LIMIT_300
+            } else {
+                PNPM
+            };
+            vec![Extracted {
+                quote: text.to_owned(),
+                contests: ids_containing(existing, &stated(target)),
+                ..Extracted::default()
+            }]
+        },
+    )
+    .await;
+    let report = format!("Assistant reported: {LIMIT_OBSERVED}");
+    let observation = memory_id(&handler, &project, &report);
+    let ids = std::slice::from_ref(&observation);
+    let before = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
+    assert!(line_of(&before, &stated(LIMIT_300)).contains(LIMIT_OBSERVED));
+    assert!(line_of(&before, &stated(PNPM)).contains(MANAGER_OBSERVED));
+    let searched = explicit_search(&handler, (THIRD, "s3"), &project).await;
+    for text in [&report, &format!("Assistant reported: {MANAGER_OBSERVED}")] {
+        assert!(
+            searched
+                .iter()
+                .any(|(summary, visibility)| summary == text && visibility == "labeled"),
+            "both observations are active labeled rows before the mark: {searched:?}"
+        );
+    }
+    let kernel = handler.kernel.kernel_store().unwrap();
+    let before_mark = kernel.tip().unwrap();
+
+    let marked = body(
+        handler
+            .dispatch_value_for_test(
+                test_route(FIRST),
+                kernel_route_fixtures::commit_request(
+                    &project,
+                    "s1",
+                    "stale-observation",
+                    vec![json!({"op": "disposition", "object_id": observation, "event": "mark_stale"})],
+                    Vec::new(),
+                ),
+            )
+            .await,
+    );
+    assert_eq!(marked["state"]["kind"], "available", "{marked}");
+    assert!(
+        kernel
+            .stale_object_ids_as_of(before_mark, ids)
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(
+        kernel
+            .stale_object_ids_as_of(kernel.tip().unwrap(), ids)
+            .unwrap()
+            .as_slice(),
+        ids
+    );
+
+    let after = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
+    assert!(
+        !line_of(&after, &stated(LIMIT_300)).contains("contested"),
+        "{after}"
+    );
+    assert!(!after.contains(LIMIT_OBSERVED), "{after}");
+    assert!(
+        line_of(&after, &stated(PNPM)).contains(MANAGER_OBSERVED),
+        "{after}"
+    );
+    let searched = explicit_search(&handler, (THIRD, "s3"), &project).await;
+    assert!(
+        searched.contains(&(report, "labeled".to_string())),
+        "{searched:?}"
+    );
+}
+
 /// The user states the contested fact again. The extractor names the
 /// statement as the memory that already holds it, so nothing new is written,
 /// and the statement is shown without the contest: the user's own later

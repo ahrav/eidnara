@@ -3280,6 +3280,45 @@ impl KernelStore {
         DOMAIN_READS_BY_COMMITS.with(|count| count.replace(0))
     }
 
+    /// Of the named objects, returns those with a stale governing admission at `requested`.
+    /// The caller selects and authorizes the objects separately; this reads only their dispositions.
+    pub fn stale_object_ids_as_of(
+        &self,
+        requested: i64,
+        ids: &[String],
+    ) -> Result<Vec<String>, KernelError> {
+        if ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        static SQL: LazyLock<String> = LazyLock::new(|| {
+            format!(
+                "SELECT o.object_id FROM json_each(:ids) ids
+                 JOIN object_registry o ON o.object_id=ids.value
+                 LEFT JOIN admission_decisions d ON d.admission_decision_id={own}
+                 LEFT JOIN admission_decisions s ON s.admission_decision_id={lineage}
+                 WHERE d.disposition=:stale OR s.disposition=:stale",
+                own = served_own_decision_sql("own"),
+                lineage = served_lineage_decision_sql("lineage"),
+            )
+        });
+        let ids = serde_json::to_string(ids).map_err(|_| KernelError::InvalidInput)?;
+        self.read_snapshot(requested, |tx, _| {
+            tx.prepare_cached(&SQL)
+                .map_err(map_sqlite)?
+                .query_map(
+                    rusqlite::named_params! {
+                        ":ids": ids, ":governing_as_of": requested,
+                        ":stale": Disposition::Stale.as_str(),
+                    },
+                    |row| row.get(0),
+                )
+                .map_err(map_sqlite)?
+                .collect::<rusqlite::Result<Vec<_>>>()
+                .map_err(map_sqlite)
+        })
+        .map(|(_, stale)| stale)
+    }
+
     /// Serving reads must use this filtered view; `known_as_of` remains an audit/replay view.
     ///
     /// An object serves only after it has its own committed decision.
