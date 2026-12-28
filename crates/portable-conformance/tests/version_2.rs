@@ -129,6 +129,9 @@ enum Fault {
     TellsAKeyOfAWrite(&'static str, bool, bool),
     /// The `write` of this number answers `denied` and takes effect in the workspace that the case's memories stand in.
     AppliesADeniedWrite(usize),
+    /// A Read answers, at the pair that stands, the text of a `correct` of its key that was denied: a text written in
+    /// place, which no Find shows, since none holds a rationale.
+    ServesTheTextOfADeniedCorrect,
 }
 
 #[test]
@@ -224,7 +227,8 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
         (Fault::EndsThoughDenied(4), "end-denied", 22),
     ];
     // Of each case of a `write`, the step of the one with an unwritten key and the step of the Find behind them all, which
-    // sees each of the first three applied: a `put`, a `correct` and a `retire`, of an alias the `retire` first.
+    // sees each of the first three applied: a `put`, a `correct` and a `retire`, of an alias the `retire` first. The Read
+    // behind that Find alone sees a text that was written in place.
     let writes = [
         ("write-not-listed", 13, 14),
         ("write-on-version-1", 13, 14),
@@ -248,7 +252,11 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
             let fault = Fault::TellsAKeyOfAWrite(form, is_unwritten, is_reused);
             (fault, file, step)
         });
-        applies.into_iter().chain(tells)
+        applies.into_iter().chain(tells).chain([(
+            Fault::ServesTheTextOfADeniedCorrect,
+            file,
+            behind + 1,
+        )])
     });
     let mut files: BTreeSet<PathBuf> = (std::fs::read_dir(fixtures_version_2_dir()).unwrap())
         .map(|entry| entry.unwrap().path())
@@ -415,14 +423,22 @@ fn a_write_arrives_at_its_gateway_under_the_handle_the_source_and_the_write_id_o
         assert_eq!(one_result(&mut provider, file), CaseResult::Pass);
         let handle = provider.binds.get(handle_of);
         let handle = handle.map_or(NO_BINDING, |(_, handle)| handle);
+        // Of the form, its word and its content: the file names the pair by a reference.
+        let text = |form: &Value| {
+            let (word, members) = form.as_object().unwrap().iter().next().unwrap();
+            json!([word, members.get("content")])
+        };
         let sent = |(gateway, write): &(String, WriteRequest)| {
-            json!([gateway, write.handle, write.source, write.write_id])
+            let form = text(&serde_json::to_value(&write.form).unwrap());
+            json!([gateway, write.handle, write.source, write.write_id, form])
         };
         let sent: Vec<_> = provider.writes.iter().map(sent).collect();
         let steps = text_of(file);
         let stated = steps["steps"].as_array().unwrap().iter();
-        let stated = stated.filter_map(|step| Some(step.get("write")?["write_id"].clone()));
-        let stated: Vec<_> = stated.map(|id| json!(["g", handle, source, id])).collect();
+        let stated = stated.filter_map(|step| step.get("write"));
+        let stated = stated
+            .map(|write| json!(["g", handle, source, write["write_id"], text(&write["form"])]));
+        let stated: Vec<_> = stated.collect();
         assert!(sent.len() >= 8 && sent == stated, "{file}: {sent:?}");
     }
 }
@@ -465,6 +481,13 @@ fn a_write_that_its_binding_allows_is_served_where_the_build_lists_it_and_is_not
             "{result:?}"
         );
     }
+    // Where the build lists `write` and both bindings allow it, one under the other gateway's handle is held to `denied`
+    // still: that handle names no binding on this gateway, so nothing allows the `write`.
+    let mut provider = Faulty::new(None);
+    let denied = |_: &WriteForm| WriteBody::Answered(WriteOutcome::Denied);
+    provider.planted_write = Some((true, Box::new(denied)));
+    let result = one_result(&mut provider, "write-under-another-handle");
+    assert_eq!(result, CaseResult::Pass);
 }
 
 #[test]
@@ -1346,6 +1369,19 @@ impl Provider for Faulty {
         }
         if self.has(Fault::LosesContent) && matches!(outcome, ReadOutcome::Content { .. }) {
             *outcome = ReadOutcome::Missing;
+        }
+        if self.has(Fault::ServesTheTextOfADeniedCorrect)
+            && let ReadOutcome::Content { content, .. } = outcome
+        {
+            let sent_for_it = |(_, write): &(String, WriteRequest)| match &write.form {
+                WriteForm::Correct(correct) if correct.key == sent.request.key => {
+                    Some(correct.content.clone())
+                }
+                _ => None,
+            };
+            if let Some(text) = self.writes.iter().find_map(sent_for_it) {
+                *content = text;
+            }
         }
         if self.has(Fault::ReadsAcrossSources) && *outcome == ReadOutcome::Missing {
             for source in self.binds[&gateway].0.request.sources.clone() {

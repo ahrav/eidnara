@@ -122,6 +122,39 @@ fn ahead(of: &str) -> Vec<Value> {
             return [ahead("writes"), vec![afar]].concat();
         }
         "writes, sent in vain" => return [ahead("writes"), vec![write("missing")]].concat(),
+        "writes, written" | "writes, sent under another id" => {
+            let mut steps = ahead("writes, sent");
+            let put = &mut steps.last_mut().expect("the `put`")["write"];
+            match of {
+                "writes, written" => put["expect"] = "written".into(),
+                _ => put["write_id"] = "another-lamp".into(),
+            }
+            return steps;
+        }
+        // The `write_id` of `g`'s row spent on `h`: under another principal, in another workspace, or under `g`'s own two.
+        "writes, sent by q" | "writes, sent in b" | "writes, sent on h" => {
+            let mut other = bind("h", &[2], "find write", json!({"bound": {}}));
+            match of {
+                "writes, sent by q" => other["bind"]["principal"] = "q".into(),
+                "writes, sent in b" => other["bind"]["workspace"] = "b".into(),
+                _ => {}
+            }
+            let mut sent = ahead("writes, sent").pop().expect("the `put`");
+            sent["write"]["gateway"] = "h".into();
+            return [ahead("writes"), vec![other, sent]].concat();
+        }
+        // The same on two names of one existing project, which are one workspace identity.
+        "writes, sent in p again" => {
+            let mut steps = ahead("writes, sent on h");
+            steps[0]["bind"]["workspace"] = "p".into();
+            steps[1]["bind"]["workspace"] = "p-again".into();
+            return steps;
+        }
+        "writes, corrected" => {
+            let corrected =
+                json!({"correct": {"memory": "in-a", "summary": "delta", "rationale": "again"}});
+            return [ahead("writes"), vec![corrected]].concat();
+        }
         "1 or 3" => return on(&[1, 3], "find end write"),
         "writes, version 1" => return on(&[1], "find read write"),
         "writes, shown" => return on(&[1, 2], "find write"),
@@ -721,6 +754,7 @@ fn a_write_expects_only_a_word_that_some_build_answers_it_with() {
     let of_moved = "changed unavailable";
     let of_spent = "written unavailable write_id_reused";
     let later = json!({"retire": {"key": {"ahead": "in-a"}}});
+    let first = json!({"retire": {"key": {"first": "in-a"}}});
     let foreign = json!({"retire": {"key": {"latest": "in-b"}}});
     let of_later = "written changed unavailable write_id_reused";
     let of_gone = "written missing unavailable write_id_reused";
@@ -753,6 +787,26 @@ fn a_write_expects_only_a_word_that_some_build_answers_it_with() {
         ("writes, sent afar", "memory", &foreign, 1000, of_nobody),
         ("writes, sent in vain", "memory", &put, 1000, of_put),
         ("writes, sent in vain", "memory", &retire, 1000, of_pair),
+        // A `write` that the case holds as `written` spends its `write_id` as one whose answer was lost does: another `put`
+        // under it is refused with `write_id_reused`. The loader keeps no content of the first, so it takes `written` for
+        // this one too, which the contract gives the same `put` alone; that word leaves the row with the rule of #2079.
+        // One under another `write_id` is judged anew.
+        ("writes, written", "memory", &put, 1000, of_spent),
+        (
+            "writes, sent under another id",
+            "memory",
+            &put,
+            1000,
+            of_put,
+        ),
+        // A `write_id` is spent for its principal and its workspace identity alone, on whichever gateway of theirs.
+        ("writes, sent by q", "memory", &put, 1000, of_put),
+        ("writes, sent in b", "memory", &put, 1000, of_put),
+        ("writes, sent on h", "memory", &put, 1000, of_spent),
+        ("writes, sent in p again", "memory", &put, 1000, of_spent),
+        // The first pair of a memory is current until a statement corrects it: a Read of it then answers `changed`.
+        ("writes", "memory", &first, 1000, of_pair),
+        ("writes, corrected", "memory", &first, 1000, of_moved),
         ("writes, lost, sent", "memory", &put, 1000, ""),
         ("1 or 3", "memory", &put, 1000, "denied"),
         ("writes", "memory", &put, 0, "malformed_request"),

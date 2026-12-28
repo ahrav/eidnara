@@ -360,13 +360,18 @@ fn each_form_of_a_write_decodes_to_its_members_and_encodes_back() {
     }
 }
 
-/// A `write` holds one form. A second one, also the same one twice or one that is `null`, and none are refused.
+/// A `write` holds one form. A second one, also the same one twice or one that is `null`, and none are refused, and the
+/// fault of two forms names no member, whichever two they are.
 #[test]
 fn a_write_of_two_forms_or_of_none_is_refused() {
     let forms = write_forms();
     for (at, one) in forms.iter().enumerate() {
         for other in &forms {
-            refused_with_id(&write(&format!("{one},{other}")));
+            let two = write(&format!("{one},{other}"));
+            refused_with_id(&two);
+            if one != other {
+                faults(&two, "out_of_range", None);
+            }
         }
         let other = &forms[(at + 1) % 3];
         let (name, _) = other.split_once(':').unwrap();
@@ -375,7 +380,6 @@ fn a_write_of_two_forms_or_of_none_is_refused() {
     refused_with_id(&write(&forms.join(",")));
     let none = write("").replace(r#""deadline_ms":10,"#, r#""deadline_ms":10"#);
     faults(&none, "out_of_range", None);
-    faults(&write(&forms[..2].join(",")), "out_of_range", None);
 }
 
 /// No member of a `write`, of a form or of its content names an authority: each of these, in each of the three objects,
