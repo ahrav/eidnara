@@ -1022,6 +1022,14 @@ fn durable_state(store: &MemoryStore) -> (Option<u64>, Value, usize) {
 async fn session_lane_holds_one_waiter_refuses_a_third_and_runs_in_arrival_order() {
     let (handler, store, _dir, project) =
         handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+    // A stored row and segment, so that the refused pass has something to change.
+    let empty = store.load("ses").unwrap();
+    store
+        .commit("ses", empty.row_version, &empty.core, &empty.meta)
+        .unwrap();
+    store
+        .replace_history_segments("ses", &[stored_comp(1, 1, 1, "m1", "summary")])
+        .unwrap();
     let handler = Arc::new(handler);
     let runner = Arc::new(JoinedUnitRunner::default());
     let (mut gate, hook) = BlockingGate::new();
