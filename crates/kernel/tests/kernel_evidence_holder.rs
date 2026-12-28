@@ -124,11 +124,17 @@ impl Fixture {
         }
     }
 
-    /// The evidence rows, the receipts and the commits that stand.
-    fn counts(&self) -> [i64; 3] {
+    /// The evidence rows, the receipts, the commits and the reservations that stand.
+    fn counts(&self) -> [i64; 4] {
         let path = self.dir.path().join("kernel/kernel.sqlite");
         let db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
-        ["evidence_meta", "operation_receipts", "commit_log"].map(|table| {
+        [
+            "evidence_meta",
+            "operation_receipts",
+            "commit_log",
+            "artifact_ingestion_reservations",
+        ]
+        .map(|table| {
             let sql = format!("SELECT COUNT(*) FROM {table}");
             db.query_row(&sql, [], |row| row.get(0)).unwrap()
         })
@@ -211,6 +217,7 @@ fn a_held_ingest_the_store_cannot_read_back_commits_nothing() {
                 intent(key),
                 batch,
                 None,
+                &mut None,
                 |envelope, handles: &[ArtifactHandle]| match scope {
                     Some(_) => describe(envelope, &handles[1].evidence_id, "held", scope),
                     None => Ok(String::new()),
@@ -221,7 +228,7 @@ fn a_held_ingest_the_store_cannot_read_back_commits_nothing() {
         }
     }
 
-    // The refused key is free: its own project's ingest takes it, and repeats under the receipt that this one leaves.
+    // The refused key is free: its own project's ingest takes it, and an earlier build's repeats under one receipt with it.
     let theirs = ProjectScope::new(&fixture.theirs).unwrap();
     let taken = store.ingest_artifact_held_by(request(&their_key, "held"), &theirs);
     let taken = taken.unwrap();
@@ -229,6 +236,8 @@ fn a_held_ingest_the_store_cannot_read_back_commits_nothing() {
     let standing = fixture.counts();
     let again = store.ingest_artifact_held_by(request(&their_key, "held"), &theirs);
     assert_eq!(again.unwrap(), taken);
+    let earlier = store.ingest_artifact(request(&their_key, "held"));
+    assert_eq!(earlier.unwrap(), taken);
     assert_eq!(fixture.counts(), standing);
 }
 
@@ -255,14 +264,37 @@ fn only_a_writers_own_words_name_a_holder() {
         assert_eq!(&fixture.holder(id), holder, "{id}");
     }
 
+    // The key of the row's own commit comes first, whatever a descriptor says.
+    let described = store.commit(intent("source-descriptor:0"), |envelope| {
+        describe(envelope, "route", "route", Some("theirs"))
+    });
+    described.unwrap();
+    assert_eq!(fixture.holder("route"), held);
+
     let routes = format!("{}:commit:key", fixture.theirs);
     let by_route = [
         (Some("ours"), "source-descriptor:3"),
         (Some("theirs"), &routes),
     ];
     type Cited<'a> = &'a [(Option<&'a str>, &'a str)];
-    let cases: [(&str, Cited<'_>, &Option<String>); 9] = [
+    let cases: [(&str, Cited<'_>, &Option<String>); 11] = [
         ("uncited", &[], &None),
+        (
+            "beside-unscoped",
+            &[
+                (None, "source-descriptor:9"),
+                (Some("ours"), "source-descriptor:10"),
+            ],
+            &None,
+        ),
+        (
+            "twice",
+            &[
+                (Some("ours"), "source-descriptor:11"),
+                (Some("hers"), "source-descriptor:12"),
+            ],
+            &held,
+        ),
         ("one", &[(Some("ours"), "source-descriptor:1")], &held),
         ("principal", &[(Some("hers"), "source-descriptor:2")], &held),
         ("beside-a-route", &by_route, &held),

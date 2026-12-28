@@ -6,7 +6,6 @@
 
 use rusqlite::{OptionalExtension, Transaction, params};
 
-use crate::cas::is_artifact_digest;
 use crate::local_file::CAPTURE_ID_PREFIX;
 use crate::scope::load_scope_terms;
 use crate::source_descriptor::SOURCE_DESCRIPTOR_KIND;
@@ -14,14 +13,14 @@ use crate::{CachedSql, KernelError, KernelStore, ProjectScope, map_sqlite};
 
 /// The project whose digest `key` opens with, in a route's operation key or in the reviewer's, which is its capture's
 /// evidence id.
-fn project_of_key(key: &str) -> Option<&str> {
+fn project_of_key(key: &str) -> Option<ProjectScope> {
     let key = key.strip_prefix(CAPTURE_ID_PREFIX).unwrap_or(key);
     let (digest, _) = key.split_once(':')?;
-    is_artifact_digest(digest).then_some(digest)
+    ProjectScope::new(digest).ok()
 }
 
 /// [`KernelStore::evidence_holder`] in `tx`, whose own rows count too.
-fn holder_in(tx: &Transaction<'_>, id: &str) -> Result<Option<String>, KernelError> {
+fn holder_in(tx: &Transaction<'_>, id: &str) -> Result<Option<ProjectScope>, KernelError> {
     let key: Option<String> = tx
         .query_row_cached(
             "SELECT c.operation_key FROM evidence_meta e
@@ -35,12 +34,12 @@ fn holder_in(tx: &Transaction<'_>, id: &str) -> Result<Option<String>, KernelErr
         return Ok(None);
     };
     if let Some(project) = project_of_key(&key) {
-        return Ok(Some(project.to_owned()));
+        return Ok(Some(project));
     }
     // A retired descriptor counts: the row keeps its holder for as long as it stands.
     let mut statement = tx
         .prepare_cached(
-            "SELECT DISTINCT c.operation_key,b.scope_id FROM observations b
+            "SELECT c.operation_key,b.scope_id FROM observations b
              JOIN commit_log c ON c.commit_seq=b.created_commit_seq
              WHERE b.evidence_id=?1 AND b.observation_kind=?2",
         )
@@ -62,7 +61,7 @@ fn holder_in(tx: &Transaction<'_>, id: &str) -> Result<Option<String>, KernelErr
             holder = project;
         }
     }
-    Ok(holder.map(|project| project.digest().to_owned()))
+    Ok(holder)
 }
 
 /// Refuses the commit in work, `tx`, where the evidence row that it wrote does not read back as `holder`'s.
@@ -71,11 +70,12 @@ pub(crate) fn check_holder(
     evidence_id: &str,
     holder: Option<&ProjectScope>,
 ) -> Result<(), KernelError> {
-    match holder.map(ProjectScope::digest) {
-        Some(named) if holder_in(tx, evidence_id)?.as_deref() != Some(named) => {
-            Err(KernelError::Conflict)
-        }
-        _ => Ok(()),
+    let Some(holder) = holder else {
+        return Ok(());
+    };
+    match holder_in(tx, evidence_id)? {
+        Some(read) if read.digest() == holder.digest() => Ok(()),
+        _ => Err(KernelError::Conflict),
     }
 }
 
@@ -88,6 +88,6 @@ impl KernelStore {
     /// The store's read errors, [`KernelError::CorruptCanonicalRow`] for a damaged scope among them.
     pub fn evidence_holder(&self, evidence_id: &str) -> Result<Option<String>, KernelError> {
         let (_, holder) = self.read_snapshot(0, |tx, _| holder_in(tx, evidence_id))?;
-        Ok(holder)
+        Ok(holder.map(|project| project.digest().to_owned()))
     }
 }

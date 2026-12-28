@@ -1089,7 +1089,7 @@ impl SourcePublisher<'_> {
     ///
     /// # Errors
     ///
-    /// Returns the refusals of [`Self::publish_within`]. A refused call retains nothing; evidence of an earlier run is retired behind a permanent descriptor refusal, and only then named by the error.
+    /// Returns the refusals of [`Self::publish_within`]. A refused call retains nothing, but behind [`KernelError::Io`], where its commit can be durable; evidence of an earlier run is retired behind a permanent descriptor refusal, and only then named by the error. Where another writer commits the unit behind the preview, the call is a [`KernelError::Conflict`] and a repeat replays.
     pub(crate) fn publish_in_one_commit(
         &self,
         unit: &SourceUnit,
@@ -1097,8 +1097,11 @@ impl SourcePublisher<'_> {
         budget: Option<&kernel::applicability::EvalBudget>,
     ) -> Result<Published, PublishError> {
         let prepared = self.prepare(unit, observed_at)?;
-        let batch = [(self, unit)];
-        let refused = match publish_batch(self.kernel, Vec::new(), &batch, observed_at, budget) {
+        let (batch, one) = ([(self, unit)], std::slice::from_ref(&prepared));
+        let mut cause = None;
+        let to = Some(&mut cause);
+        let batch = publish_prepared(self.kernel, vec![], &batch, one, observed_at, budget, to);
+        let refused = match batch {
             Ok(mut published) => return Ok(published.remove(0)),
             Err(refused) => refused,
         };
@@ -1109,29 +1112,14 @@ impl SourcePublisher<'_> {
                 .filter(|evidence| evidence.retired != Some(Err(KernelError::NotFound)));
             return Err(PublishError::Descriptor { refusal, evidence });
         }
-        // A batch does not say why the store refused a request, so the refusals that no retry changes are asked for.
-        let asked = || {
-            self.kernel.preview(preview_deadline(budget), |preview| {
-                readmission_blocked(preview, self, &prepared)
-            })
-        };
-        Err(match refused.error {
+        let evidence = None;
+        Err(cause.unwrap_or(match refused.error {
             KernelError::Conflict if refused.unit.is_some() => PublishError::IdentityReused,
-            KernelError::Conflict if asked().is_ok_and(|(_, blocked)| blocked) => {
-                PublishError::Artifact(ArtifactErrorKind::ReAdmissionBlocked)
-            }
-            KernelError::InvalidInput if refused.unit.is_none() => {
-                let kind = kernel::exact_text_refusal(&unit.text);
-                PublishError::Artifact(kind.unwrap_or(ArtifactErrorKind::InvalidInput))
-            }
             KernelError::NotFound if prepared.rule.is_inherited() => {
-                PublishError::UnadmittedSource { evidence: None }
+                PublishError::UnadmittedSource { evidence }
             }
-            error => PublishError::Kernel {
-                error,
-                evidence: None,
-            },
-        })
+            error => PublishError::Kernel { error, evidence },
+        }))
     }
 
     /// Judges the unit's identity, revision, and scope binding before any byte is retained, so an oversized or malformed identity refuses without partial publication.
@@ -1225,8 +1213,10 @@ impl SourcePublisher<'_> {
         unit: &Prepared<'_>,
         envelope: &kernel::Envelope<'_>,
     ) -> Result<(), KernelError> {
-        self.check_scope_once(unit, envelope, &mut Vec::new())
-            .map(|_| ())
+        if unit.project.is_some() {
+            self.check_scope_once(unit, envelope, &mut Vec::new())?;
+        }
+        Ok(())
     }
 
     /// [`Self::check_scope`] that reads each scope's terms from `envelope` at most once, keeping them in `read` for later units of the same transaction, and answers the project that holds the unit's evidence: the one its identity names or, for a claim, whose identity names none, the one that the scope names. `None` where the scope names none either.
@@ -1598,10 +1588,10 @@ pub fn publish_batch(
                 })?,
         );
     }
-    publish_prepared(kernel, writes, units, &prepared, observed_at, budget)
+    publish_prepared(kernel, writes, units, &prepared, observed_at, budget, None)
 }
 
-/// [`publish_batch`] of `units` whose publishers already prepared them, in order, as `prepared`.
+/// [`publish_batch`] of `units` whose publishers already prepared them, in order, as `prepared`. `cause` is set to the refusal of the artifact store, or of the kernel inside a descriptor's publication, where that refused the batch.
 fn publish_prepared(
     kernel: &KernelStore,
     writes: Vec<KeyedWrite<'_>>,
@@ -1609,6 +1599,7 @@ fn publish_prepared(
     prepared: &[Prepared<'_>],
     observed_at: i64,
     budget: Option<&kernel::applicability::EvalBudget>,
+    cause: Option<&mut Option<PublishError>>,
 ) -> Result<Vec<Published>, BatchRefusal> {
     // Two units under one key with different requests would claim one receipt twice in this commit; the later one is the conflict.
     let mut digests = std::collections::HashMap::with_capacity(prepared.len());
@@ -1738,8 +1729,9 @@ fn publish_prepared(
     let main_is_write = !writes.is_empty();
     let mut published: Vec<Published> = Vec::with_capacity(pending.len());
     let mut culprit = None;
+    let (mut kind, mut inner) = (None, None);
     let receipt = kernel
-        .ingest_exact_artifacts_held_with(main, requests, budget, |envelope, handles| {
+        .ingest_exact_artifacts_held_with(main, requests, budget, &mut kind, |envelope, handles| {
             let mut main_result = None;
             for (position, write) in writes.into_iter().enumerate() {
                 let intent = write.intent;
@@ -1789,6 +1781,9 @@ fn publish_prepared(
                 };
                 // A conflict on the unit's own receipt is another writer's commit since the preview, possibly of these very bytes; the next attempt's preview tells a replay from a conflict.
                 let (descriptor, admission) = step().map_err(|(error, receipt)| {
+                    if let Some(Err(SourceDescriptorError::Kernel(error))) = refusal {
+                        inner = Some(error);
+                    }
                     if !(receipt && error == KernelError::Conflict) {
                         culprit = Some((
                             index,
@@ -1818,7 +1813,13 @@ fn publish_prepared(
             error,
             unit: culprit.map(|(index, _)| index),
             refusal: culprit.and_then(|(_, refusal)| refusal),
-        })?;
+        });
+    if let Some(cause) = cause {
+        let evidence = None;
+        let inner = inner.map(|error| PublishError::Kernel { error, evidence });
+        *cause = kind.map(PublishError::Artifact).or(inner);
+    }
+    let receipt = receipt?;
     // A receipt committed under the main key since the preview ran no operation.
     if receipt.replayed || published.len() != pending.len() {
         return Err(BatchRefusal {
@@ -2076,6 +2077,7 @@ pub(crate) fn publish_screened_between(
             &admitted_prepared,
             observed_at,
             budget,
+            None,
         ) {
             Ok(published) => {
                 for (index, published) in admitted.drain(..).zip(published) {

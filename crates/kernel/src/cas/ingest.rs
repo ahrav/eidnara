@@ -5,6 +5,7 @@
 //! Failed staging removes its temporary file best-effort: `StagedObject::drop` discards unlink and directory-sync errors, so an orphaned temporary entry can survive.
 //! Storage-integrity failures latch CAS ingestion closed.
 
+use std::cell::Cell;
 use std::collections::BTreeSet;
 use std::fs::File;
 use std::sync::{MutexGuard, PoisonError};
@@ -792,12 +793,16 @@ impl KernelStore {
             &[ArtifactHandle],
         ) -> Result<String, KernelError>,
     ) -> Result<crate::CommitReceipt, KernelError> {
-        let unheld = requests.into_iter().map(|request| (request, None));
-        self.ingest_exact_artifacts_held_with(intent, unheld.collect(), budget, operation)
+        let unheld = requests
+            .into_iter()
+            .map(|request| (request, None))
+            .collect();
+        self.ingest_exact_artifacts_held_with(intent, unheld, budget, &mut None, operation)
     }
 
     /// [`Self::ingest_exact_artifacts_with`] with the project that holds each request's row, or `None` for a request
     /// whose writer knows of none. The rows are read back behind `operation`, whose descriptors can name the holders.
+    /// `refused` is set to the kind that a single ingest would answer where the artifact store is what refused the batch.
     ///
     /// # Errors
     ///
@@ -812,6 +817,7 @@ impl KernelStore {
         intent: crate::CommitIntent,
         requests: Vec<(ArtifactIngestRequest, Option<ProjectScope>)>,
         budget: Option<&crate::applicability::EvalBudget>,
+        refused: &mut Option<ArtifactErrorKind>,
         operation: impl FnOnce(
             &mut crate::Envelope<'_>,
             &[ArtifactHandle],
@@ -840,15 +846,21 @@ impl KernelStore {
         })? {
             return Ok(receipt);
         }
+        let refused = Cell::from_mut(refused);
+        let refuse = |kind, error| {
+            refused.set(Some(kind));
+            error
+        };
+        let io = |kind| refuse(kind, KernelError::Io);
         if self.cas_is_failed() {
-            return Err(KernelError::Io);
+            return Err(io(ArtifactErrorKind::IngestionFailClosed));
         }
         let (requests, holders): (Vec<_>, Vec<_>) = requests.into_iter().unzip();
         let prepared = requests
             .into_iter()
             .map(|request| PreparedArtifact::new(request, PayloadFidelity::Exact))
             .collect::<Result<Vec<_>, _>>()
-            .map_err(|_| KernelError::InvalidInput)?;
+            .map_err(|error: ArtifactError| refuse(error.kind(), KernelError::InvalidInput))?;
         // The first request with each digest stages and publishes its object; later ones reference it.
         let mut first_with = std::collections::HashMap::new();
         let distinct: Vec<usize> = (0..prepared.len())
@@ -865,8 +877,8 @@ impl KernelStore {
         self.staged_artifacts
             .fetch_add(distinct.len(), std::sync::atomic::Ordering::SeqCst);
         let storage = |error| {
-            self.map_cas_storage_error(error, ArtifactErrorKind::IngestionFailClosed);
-            KernelError::Io
+            let error = self.map_cas_storage_error(error, ArtifactErrorKind::IngestionFailClosed);
+            io(error.kind())
         };
         let tmp = &self.tmp_directory;
         let objects = &self.objects_directory;
@@ -911,7 +923,7 @@ impl KernelStore {
             .map(|prepared| prepared.bytes.len() as u64)
             .fold(0_u64, u64::saturating_add);
         if usage.saturating_add(added) > self.artifact_cap {
-            return Err(KernelError::Io);
+            return Err(io(ArtifactErrorKind::Capacity));
         }
         let shards = self
             .shard_directories(
@@ -933,16 +945,20 @@ impl KernelStore {
                 )
             })
             .collect();
+        let unwritten = |error| io(self.refused_commit_kind(Noted::of(&error)));
         let reservation = writer
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(|_| KernelError::Io)?;
         check_fence(&reservation, self.lease_epoch())?;
         for (prepared, reservation_id) in prepared.iter().zip(&reservations) {
             // A digest under active reclamation, or one whose re-admission is blocked, must not be re-admitted.
-            if artifact_is_reclaiming(&reservation, &prepared.digest)?
-                || artifact_is_blocked(&reservation, &prepared.digest)?
-            {
-                return Err(KernelError::Conflict);
+            if artifact_is_reclaiming(&reservation, &prepared.digest)? {
+                let kind = ArtifactErrorKind::ReclaimInProgress;
+                return Err(refuse(kind, KernelError::Conflict));
+            }
+            if artifact_is_blocked(&reservation, &prepared.digest)? {
+                let kind = ArtifactErrorKind::ReAdmissionBlocked;
+                return Err(refuse(kind, KernelError::Conflict));
             }
             reservation
                 .execute_cached(
@@ -959,9 +975,9 @@ impl KernelStore {
                         now.saturating_add(RESERVATION_MS),
                     ],
                 )
-                .map_err(|_| KernelError::Io)?;
+                .map_err(unwritten)?;
         }
-        reservation.commit().map_err(|_| KernelError::Io)?;
+        reservation.commit().map_err(unwritten)?;
         // A panic of `operation` reaches no cleanup below.
         self.owe_reservations(&reservations);
 
@@ -972,6 +988,7 @@ impl KernelStore {
             &shards,
             &mut staged,
             &mut published_new,
+            storage,
         );
         let outcome = published.and_then(|()| {
             // Each shard that received an object and the temporary directory the objects left are synced once.
@@ -991,10 +1008,10 @@ impl KernelStore {
                 distinct_prepared.iter().zip(&shards).zip(&published_new)
             {
                 verify_object(shard, &prepared.digest[2..], prepared, *new)
-                    .map_err(|_| KernelError::Io)?;
+                    .map_err(|error| io(error.kind()))?;
             }
             if self.cas_is_failed() {
-                return Err(KernelError::Io);
+                return Err(io(ArtifactErrorKind::IngestionFailClosed));
             }
             let handles: Vec<ArtifactHandle> = prepared
                 .iter()
@@ -1009,8 +1026,10 @@ impl KernelStore {
                 intent,
                 |envelope| {
                     for (prepared, reservation_id) in prepared.iter().zip(&reservations) {
+                        let mut refusal = None;
                         let evidence_id =
-                            insert_reference(envelope, prepared, reservation_id, &mut None)?;
+                            insert_reference(envelope, prepared, reservation_id, &mut refusal)
+                                .inspect_err(|_| refused.set(refusal))?;
                         envelope.record_receipt(prepared.request.intent.clone(), &evidence_id)?;
                     }
                     let result = operation(envelope, &handles)?;
@@ -1057,12 +1076,9 @@ impl KernelStore {
         shards: &[std::sync::Arc<File>],
         staged: &mut [StagedObject<'_>],
         published_new: &mut [bool],
+        storage: impl Fn(StorageError) -> KernelError + Copy,
     ) -> Result<(), KernelError> {
         let tmp = &self.tmp_directory;
-        let storage = |error| {
-            self.map_cas_storage_error(error, ArtifactErrorKind::IngestionFailClosed);
-            KernelError::Io
-        };
         for (index, prepared) in prepared.iter().enumerate() {
             let byte_length = prepared.bytes.len() as u64;
             match self

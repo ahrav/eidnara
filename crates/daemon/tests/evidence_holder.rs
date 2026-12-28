@@ -11,16 +11,22 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use daemon::claim_sources::{ClaimMaterializer, ClaimSubject, MaterializationEnd, claim_units};
+use daemon::claim_sources::{
+    ClaimBlocked, ClaimExclusion, ClaimMaterializer, ClaimSubject, MaterializationEnd,
+    MaterializationReport, claim_units,
+};
 use daemon::dispatch::PreparedOutcome;
-use daemon::harness_sources::{SourcePublisher, set_before_descriptor_commit_for_test};
+use daemon::harness_sources::{
+    PublishError, SourcePublisher, set_before_descriptor_commit_for_test,
+};
 use daemon::kernel_route_fixtures as fixtures;
 use daemon::memory_reviewer::broker::{EvidenceBroker, QuestionTemplate, RunBinding};
 use daemon::memory_reviewer::project_text::{InspectionBinding, ProjectText, ProtectedLocations};
 use host_runtime::{BindOutcome, CompositeComponent as _, RouteHandle};
 use kernel::{
-    ArtifactDestination, DecisionSpec, EventKind, KernelStore, MemoryReviewerHoldBinding,
-    ProviderEgress, Sensitivity, SourceClass, TaintClass,
+    ArtifactDeletionIdentity, ArtifactDeletionKind, ArtifactDeletionRequest, ArtifactDestination,
+    ArtifactErrorKind, ArtifactStorageStep, DecisionSpec, EventKind, KernelStore,
+    MemoryReviewerHoldBinding, ProviderEgress, Sensitivity, SourceClass, TaintClass,
 };
 use rusqlite::{Connection, OpenFlags};
 use serde_json::{Value, json};
@@ -281,9 +287,13 @@ impl Fixture {
         }
     }
 
-    /// Commits a decision whose summary is [`TEXT`] for each of `objects`, which name their domains, under the scope of
-    /// `root`, all in one commit.
     fn decide(&self, root: &Path, objects: &[(&str, &str)]) {
+        self.decide_that(root, TEXT, objects);
+    }
+
+    /// Commits a decision whose summary is `text` for each of `objects`, which name their domains, under the scope of
+    /// `root`, all in one commit.
+    fn decide_that(&self, root: &Path, text: &str, objects: &[(&str, &str)]) {
         let decided = self
             .store()
             .commit(fixtures::intent(objects[0].0), |envelope| {
@@ -291,7 +301,7 @@ impl Fixture {
                 for (object, domain) in objects {
                     fixtures::ensure_domain(envelope, domain)?;
                     let spec =
-                        fixtures::memory_decision_spec(object, &scope, "PROJECT_RULES", TEXT);
+                        fixtures::memory_decision_spec(object, &scope, "PROJECT_RULES", text);
                     envelope.insert_decision(DecisionSpec {
                         domain_id: (*domain).to_owned(),
                         ..spec
@@ -309,11 +319,14 @@ impl Fixture {
         decided.unwrap();
     }
 
-    fn materialize(&self) {
-        let store = self.store();
-        let report = ClaimMaterializer::new(&store, ProviderEgress::LocalOnly)
+    fn run_episode(&self) -> MaterializationReport {
+        ClaimMaterializer::new(&self.store(), ProviderEgress::LocalOnly)
             .run_episode(commit_bounds(), NOW)
-            .unwrap();
+            .unwrap()
+    }
+
+    fn materialize(&self) {
+        let report = self.run_episode();
         let reached = matches!(report.end, MaterializationEnd::ReachedTarget);
         assert!(reached && report.published > 0, "{report:?}");
     }
@@ -480,12 +493,7 @@ async fn a_row_whose_holder_cannot_be_read_says_so() {
         let claim = claims[0].0;
         let publish = publisher_of(&store, claim);
         let before = fixture.daemon.tip();
-        // An earlier build's publication that ends between its two commits.
-        let ends = || panic!("the process ends between the two commits");
-        set_before_descriptor_commit_for_test(&store, Some(Arc::new(ends)));
-        let cut = std::panic::catch_unwind(std::panic::AssertUnwindSafe(&publish));
-        set_before_descriptor_commit_for_test(&store, None);
-        assert!(cut.is_err());
+        cut_short(&store, &publish);
         let rows = fixture.rows_behind(before);
         assert_eq!((rows.len(), rows[0].citers.len()), (1, 0), "{rows:?}");
         let retained = rows[0].evidence_id.clone();
@@ -496,11 +504,10 @@ async fn a_row_whose_holder_cannot_be_read_says_so() {
         // The claim has two units, and the first of them is the row that was retained alone.
         assert_eq!(rows.len(), 2, "{rows:?}");
         assert_eq!(rows[0].evidence_id, retained);
-        assert!(
-            rows[0]
-                .citers
-                .iter()
-                .all(|citer| citer.commit > rows[0].commit)
+        assert_eq!(rows[0].named_at(rows[0].commit), None);
+        assert_eq!(
+            rows[0].named_at(fixture.daemon.tip()).as_ref(),
+            Some(&project.digest)
         );
         for row in &rows {
             let holder = store.evidence_holder(&row.evidence_id).unwrap();
@@ -513,30 +520,47 @@ async fn a_row_whose_holder_cannot_be_read_says_so() {
     let before = fixture.daemon.tip();
     publisher_of(&store, "earlier")();
     let rows = fixture.rows_behind(before);
-    assert!(
-        rows[0]
-            .citers
-            .iter()
-            .all(|citer| citer.commit > rows[0].commit)
-    );
+    assert_eq!(rows[0].named_at(rows[0].commit), None);
     let holder = store.evidence_holder(&rows[0].evidence_id).unwrap();
     assert_eq!(holder.as_ref(), Some(&project.digest));
 }
 
+/// Runs `publish` as an earlier build whose process ends between the two commits of the first unit.
+fn cut_short(store: &Arc<KernelStore>, publish: impl Fn()) {
+    let ends = || panic!("the process ends between the two commits");
+    set_before_descriptor_commit_for_test(store, Some(Arc::new(ends)));
+    let cut = std::panic::catch_unwind(std::panic::AssertUnwindSafe(publish));
+    set_before_descriptor_commit_for_test(store, None);
+    assert!(cut.is_err());
+}
+
 /// Publishes the units of the decision `object` one at a time, each in two commits.
 fn publisher_of(store: &KernelStore, object: &str) -> impl Fn() {
+    publisher_as(store, object, ProviderEgress::LocalOnly, None)
+}
+
+/// [`publisher_of`] under another egress policy or revision, as another writer may have published them.
+fn publisher_as(
+    store: &KernelStore,
+    object: &str,
+    egress: ProviderEgress,
+    revision: Option<&str>,
+) -> impl Fn() {
     let ids = [object.to_owned()];
     let decisions = store.decisions_for_objects_as_of(&ids, store.tip().unwrap());
     let decision = decisions.unwrap().remove(0);
     let (_, states) = store.object_states(&ids).unwrap();
     let subject = ClaimSubject::from_object(&states[0].as_ref().unwrap().object).unwrap();
-    let units = claim_units(&subject, &decision).unwrap().units;
+    let mut units = claim_units(&subject, &decision).unwrap().units;
+    for unit in &mut units {
+        unit.revision = revision.map_or(unit.revision.clone(), str::to_owned);
+    }
     move || {
         let publisher = SourcePublisher {
             kernel: store,
             domain_id: &subject.domain_id,
             scope_id: decision.scope_id.as_deref(),
-            egress: ProviderEgress::LocalOnly,
+            egress,
             sensitivity: subject.sensitivity,
         };
         for unit in &units {
@@ -562,5 +586,132 @@ async fn a_route_whose_root_is_a_spelling_through_a_link_is_one_holder_with_its_
     for row in &rows {
         let holder = fixture.store().evidence_holder(&row.evidence_id).unwrap();
         assert_eq!(holder.as_ref(), Some(&project.digest), "{row:?}");
+    }
+}
+
+/// A claim that is refused for good is left out and the next one is published, whatever refused it. Rejects a refusal
+/// that the one commit answers as one to be tried again, behind which the consumer passes no later commit, and one that
+/// leaves the evidence of an earlier run alone for good.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_claim_refused_for_good_is_passed_and_leaves_no_evidence_alone() {
+    let fixture = Fixture::start().await;
+    let (store, root) = (fixture.store(), fixture.projects[0].root.as_path());
+    // Its bytes were purged.
+    let purged = "The harbour master has left.";
+    let standing = fixtures::ingest_request("earlier", purged.as_bytes(), Sensitivity::Normal);
+    let digest = store.ingest_artifact(standing).unwrap().digest;
+    let purge = ArtifactDeletionRequest {
+        intent: fixtures::intent("purge"),
+        identity: ArtifactDeletionIdentity::Digest(digest),
+        kind: ArtifactDeletionKind::Purge,
+        operator_id: Some("operator".to_owned()),
+        target_locator: Some("incident://harbour".to_owned()),
+        reason: Some("left".to_owned()),
+        deleted_at: now_ms(),
+    };
+    store.delete_artifact(purge).unwrap();
+    fixture.decide_that(root, purged, &[("purged", "memory")]);
+    // Its key holds another request's receipt.
+    fixture.decide(root, &[("reused", "memory")]);
+    publisher_as(&store, "reused", ProviderEgress::RemoteAllowed, None)();
+    // A newer revision of its lineage stands, and an earlier run retained its first unit alone.
+    fixture.decide(root, &[("overtaken", "memory")]);
+    publisher_as(&store, "overtaken", ProviderEgress::LocalOnly, Some("9"))();
+    let before = fixture.daemon.tip();
+    cut_short(&store, publisher_of(&store, "overtaken"));
+    let retained = fixture.rows_behind(before).remove(0).evidence_id;
+    fixture.decide(root, &[("next", "memory")]);
+
+    let report = fixture.run_episode();
+    assert!(
+        matches!(report.end, MaterializationEnd::ReachedTarget),
+        "{report:?}"
+    );
+    assert_eq!(report.published, 2, "{report:?}");
+    let left_out: Vec<&str> = (report.exclusions.iter())
+        .filter(|(_, why)| matches!(why, ClaimExclusion::PublicationRefused(_)))
+        .map(|(object, _)| object.as_str())
+        .collect();
+    let refused = ["purged", "reused", "overtaken"].map(|object| [object; 2]);
+    assert_eq!(left_out, refused.concat());
+    let live = "SELECT invalidated_commit_seq IS NULL FROM evidence_meta WHERE evidence_id=?1";
+    let live: bool = (fixture.db())
+        .query_row(live, [&retained], |row| row.get(0))
+        .unwrap();
+    assert!(!live, "{retained} stands with no descriptor");
+}
+
+/// A claim that the artifact store cannot take now is tried again, and the reason that the daemon's log and its status
+/// give is the store's own. Rejects one that names the batch's error, which is the same for each reason.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_claim_that_the_store_cannot_take_now_says_why_and_is_published_later() {
+    let fixture = Fixture::start().await;
+    let (store, project) = (fixture.store(), &fixture.projects[0]);
+    for (claim, errno, kind) in [
+        (
+            "no-descriptor",
+            rustix::io::Errno::MFILE,
+            ArtifactErrorKind::IngestionFailClosed,
+        ),
+        (
+            "no-room",
+            rustix::io::Errno::NOSPC,
+            ArtifactErrorKind::StorageExhausted,
+        ),
+    ] {
+        fixture.decide_that(&project.root, claim, &[(claim, "memory")]);
+        let errno = errno.raw_os_error();
+        store.on_storage_step_for_test(ArtifactStorageStep::TempCreate, move || Some(errno));
+        let before = fixture.daemon.tip();
+        let report = fixture.run_episode();
+        match &report.end {
+            MaterializationEnd::Blocked(ClaimBlocked::Publish {
+                error: PublishError::Artifact(refused),
+                ..
+            }) => assert_eq!(*refused, kind, "{claim}"),
+            end => panic!("{claim}: {end:?}"),
+        }
+        assert_eq!(fixture.daemon.tip(), before, "{claim}");
+        store.on_storage_step_for_test(ArtifactStorageStep::TempCreate, || None);
+        fixture.materialize();
+        let rows = fixture.rows_behind(before);
+        assert_eq!(rows.len(), 2, "{rows:?}");
+        for row in &rows {
+            assert_eq!(
+                row.named_at(row.commit).as_ref(),
+                Some(&project.digest),
+                "{row:?}"
+            );
+        }
+    }
+}
+
+/// Rejects a claim that is refused, or given a guessed holder, where its scope names no project.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_claim_whose_scope_names_no_project_is_published_and_has_no_readable_holder() {
+    let fixture = Fixture::start().await;
+    let store = fixture.store();
+    let placed = store.commit(fixtures::intent("branch"), |envelope| {
+        let mut scope = fixtures::project_scope_spec("a-branch", "main");
+        scope.terms[0].dimension = "branch".to_owned();
+        envelope.insert_scope(scope)?;
+        fixtures::ensure_domain(envelope, "memory")?;
+        let spec = fixtures::memory_decision_spec("branch", "a-branch", "PROJECT_RULES", TEXT);
+        envelope.insert_decision(spec)?;
+        let classes = (SourceClass::ExplicitUser, TaintClass::UserExplicit);
+        envelope.record_admission(fixtures::admission(
+            "branch",
+            EventKind::Other,
+            None,
+            classes,
+        ))?;
+        Ok(String::new())
+    });
+    placed.unwrap();
+    fixture.materialize();
+    let rows = fixture.rows_behind(0);
+    assert_eq!(rows.len(), 2, "{rows:?}");
+    for row in &rows {
+        assert_eq!(store.evidence_holder(&row.evidence_id).unwrap(), None);
     }
 }
