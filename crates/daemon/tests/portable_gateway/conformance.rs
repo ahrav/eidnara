@@ -1,5 +1,5 @@
 //! The conformance case files through the gateway library, in process, over the fixture daemon: a provider of
-//! the conformance crate's interface whose Bind, `reach`, Find and Read are the library's own, which seeds through the
+//! the conformance crate's interface whose Bind, `reach`, `end`, Find and Read are the library's own, which seeds through the
 //! library's seeding function and opens a fresh daemon for each case. Its Bind lists what the library lists, so
 //! the `stale` cases, the cautions file and the two files that hide a memory alone go unserved. The lane of draws (`draws.rs`) and the
 //! race (`race.rs`) drive the same provider: they state a caution, end the daemon and start another on its state,
@@ -17,9 +17,10 @@ use portable_conformance::{
     load_cases, run, run_dir,
 };
 use portable_contract::{
-    BindAnswer, BindBody, BindRequest, CONTRACT_VERSION, DEADLINE_MS, FindAnswer, FindBody,
-    FindRequest, Malformed, MemoryContent, Operation, ReachAnswer, ReachBody, ReachRequest,
-    ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Request, decode_request,
+    BindAnswer, BindBody, BindRequest, CONTRACT_VERSION, DEADLINE_MS, EndAnswer, EndBody,
+    EndRequest, FindAnswer, FindBody, FindRequest, Malformed, MemoryContent, Operation,
+    ReachAnswer, ReachBody, ReachRequest, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal,
+    Request, decode_request,
 };
 use portable_gateway::{
     Gateway, GatewayConfig, Received, SeedError, SeedMemory, SeedStatement, Written, seed,
@@ -566,6 +567,34 @@ impl Provider for Library {
         Ok(runtime.block_on(store.gateway(gateway).reach(&request)))
     }
 
+    fn end(
+        &mut self,
+        gateway: &str,
+        request: &Sent<EndRequest>,
+    ) -> Result<EndAnswer, ProviderError> {
+        let request = match decode_request(&request.line()) {
+            Ok(Request::End(request)) => request,
+            Ok(_) => {
+                return Err(ProviderError(
+                    "an `end` line decoded as another operation".to_owned(),
+                ));
+            }
+            Err(Malformed { request_id }) => {
+                let refusal = Refusal::MalformedRequest;
+                let body = EndBody::Refused { refusal };
+                return Ok(EndAnswer { request_id, body });
+            }
+        };
+        let (runtime, store) = self.parts()?;
+        let gateway = store.gateway(gateway);
+        if gateway.lost() {
+            return Err(ProviderError("the gateway takes no further line".into()));
+        }
+        let answer = gateway.end(&request);
+        runtime.block_on(gateway.close_ended());
+        Ok(answer)
+    }
+
     fn find(
         &mut self,
         gateway: &str,
@@ -727,7 +756,7 @@ fn every_case_file_runs_through_the_library() {
 fn every_case_of_version_2_passes_through_the_library() {
     let dir = fixtures_version_2_dir();
     let report = run_dir(&mut Library::new(), &dir, "gateway-library").expect("the cases load");
-    assert_eq!(report.cases.len(), 10);
+    assert_eq!(report.cases.len(), 14);
     for case in &report.cases {
         assert_eq!(case.result, CaseResult::Pass, "{}", case.name);
     }
@@ -746,7 +775,7 @@ fn a_restart_of_the_store_starts_another_daemon() {
 
 /// A store a case states unavailable twice stays unavailable: before the statements a bound gateway reads a stored
 /// memory's content, and behind each of them the same Read answers `unavailable` and a fresh Bind is refused with
-/// `daemon_unreachable`.
+/// `daemon_unreachable`. An `end` on the gateway that found its daemon lost has no answer.
 #[test]
 fn a_store_stated_unavailable_twice_stays_unavailable() {
     let mut library = Library::new();
@@ -773,7 +802,8 @@ fn a_store_stated_unavailable_twice_stays_unavailable() {
     };
     let stored = (library.seed(&put).expect("a put")).expect("a stored memory");
     let bind = |library: &mut Library, gateway: &str| {
-        let request = bind_request("b-1", &[1], "w", "p-1");
+        let mut request = bind_request("b-1", &[2], "w", "p-1");
+        request.operations.push("end".to_owned());
         (library.bind(gateway, &sent(request)).expect("a Bind")).body
     };
     let BindBody::Bound { handle, .. } = bind(&mut library, "g") else {
@@ -815,4 +845,11 @@ fn a_store_stated_unavailable_twice_stays_unavailable() {
             "behind {statement}: {refused:?}"
         );
     }
+    let request = EndRequest {
+        request_id: "e-1".to_owned(),
+        handle: handle.clone(),
+        source: None,
+    };
+    let refused = library.end("g", &sent(request)).expect_err("no answer");
+    assert!(refused.0.contains("no further line"), "{refused:?}");
 }
