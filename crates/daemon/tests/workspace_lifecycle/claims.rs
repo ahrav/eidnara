@@ -21,7 +21,7 @@ use super::scene::*;
 use super::support::kernel_daemon::{KernelDaemon, commit_request, retire_decision};
 use super::support::query_route::commit_bounds;
 
-const OBJECTS: &str = "eidnara/context/kernel/artifacts/objects";
+pub const OBJECTS: &str = "eidnara/context/kernel/artifacts/objects";
 pub const NOW: i64 = 1_700_000_000_000;
 
 /// The daemon with the claim consumer registered ahead of every record.

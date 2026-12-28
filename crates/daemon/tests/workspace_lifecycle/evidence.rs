@@ -19,7 +19,7 @@ use kernel::{
 use rusqlite::{Connection, OpenFlags};
 use serde_json::json;
 
-use super::claims::{NOW, cite, evidence_of, materialize, object, published};
+use super::claims::{NOW, OBJECTS, cite, evidence_of, materialize, object, published};
 use super::projection::{FAMILIES, REPLACEMENT, SEEDS, rebuild, start_as};
 use super::route::write;
 use super::scene::*;
@@ -122,9 +122,14 @@ fn assert_projected(root: &Path, needle: &str) {
     }
 }
 
-/// Asserts that no file and no cell of the data home `root` holds `needle`.
+/// Asserts that no file and no cell of the data home `root` holds `needle`. The same search finds the kept capture's
+/// text in its object of the artifact store, so that it could find the needle in one.
 fn assert_nowhere(root: &Path, needle: &str) {
-    assert_eq!(holding(root, &[needle]), [Vec::<String>::new()]);
+    let kept = sha256_hex(prose(KEPT, 12).as_bytes());
+    let kept = format!("{OBJECTS}/{}/{}", &kept[..2], &kept[2..]);
+    let mut files = holding(root, &[&prose(KEPT, 12), needle]);
+    assert_eq!(files.pop(), Some(Vec::new()), "{needle}");
+    assert!(files[0].contains(&kept), "{kept} in {files:?}");
     let mut stores = databases(root);
     stores.extend([KERNEL_STORE, "eidnara/context/store.db"].map(str::to_owned));
     assert_eq!(cells(root, stores, needle), []);
@@ -205,13 +210,20 @@ fn assert_cells_without(root: &Path, ended: &str) -> String {
 }
 
 /// [`assert_cells_without`] of a home whose daemon has ended, and `ended` stands in no file of its projection. The files
-/// with the digest are the pages of the one table, in the family's database or still in its log.
+/// with the digest are the pages of the one table, in the family's database or still in its log. The same search finds
+/// those pages and the citing memory's text, so that it could find `ended`.
 fn assert_family_without(root: &Path, ended: &str) {
     let family = assert_cells_without(root, ended);
+    let citer = projection_files(root, &prose("citer", 12));
+    for place in [FAMILIES, SEEDS] {
+        let found = citer.iter().any(|file| file.starts_with(place));
+        assert!(found, "the citing memory's text in {citer:?}");
+    }
     assert_eq!(projection_files(root, ended), Vec::<String>::new());
     let pages = [format!("{family}-wal"), family];
     let files = projection_files(root, &sha256_hex(ended.as_bytes()));
-    assert!(files.iter().all(|file| pages.contains(file)), "{files:?}");
+    let of_the_table = files.iter().all(|file| pages.contains(file));
+    assert!(of_the_table && !files.is_empty(), "{files:?}");
 }
 
 /// The Kernel of `copy`, which reads the capture `kept` that a live memory cites.
@@ -257,8 +269,10 @@ async fn a_rebuild_and_a_copy_behind_an_erase_hold_nothing_of_its_text() {
 }
 
 /// Behind an expiry, a rebuild and the collector's run, no family holds the expired capture's text, a later copy holds no
-/// byte of it, and the capture that expired beside it with a citation is read there. It rejects a rebuild that reads an
-/// ended row, and an expiry that leaves its object for a copy to take along.
+/// byte of it, and the capture that expired beside it with a citation is read there. The cited capture ended too: the
+/// citation keeps its evidence and not its descriptor, so no family holds its text either. It rejects a rebuild that
+/// reads an ended row, an expiry that leaves its object for a copy to take along, and a sweep that leaves a cited
+/// capture in every later family.
 ///
 /// The collector runs on the store of the ended daemon: a run at a time to come would cost a daemon at work the hold of
 /// its projection, which it then rebuilds once more.
@@ -282,12 +296,14 @@ async fn a_rebuild_and_a_copy_behind_an_expiry_hold_nothing_of_its_text() {
     assert_eq!(collected.unwrap().artifact_gc.reclaimed_objects, 1);
     let copy = copied(home.path());
     assert_family_without(copy.path(), &ended);
+    assert_family_without(copy.path(), &prose(KEPT, 12));
     assert_nowhere(copy.path(), &ended);
     opened_with_kept(copy.path(), &scene.kept);
 }
 
-/// Behind the delete of a session and a rebuild, no family holds the session's captured text, and the capture that a live
-/// memory cites is read in a later copy. It rejects a rebuild that reads an ended row.
+/// Behind the delete of a session and a rebuild, no family holds the session's captured text, cited or not, and the
+/// capture that a live memory cites is read in a later copy. It rejects a rebuild that reads an ended row, and a delete
+/// that leaves the descriptor of a cited capture.
 ///
 /// What stands today: the delete ends the captures' descriptors and not their evidence, so the copy still reads the
 /// text. The ticket "A deleted session's captured evidence ends with the session" (#2026) turns the last assertion:
@@ -307,6 +323,7 @@ async fn a_rebuild_behind_a_session_delete_holds_nothing_of_its_text() {
     let home = scene.daemon.shutdown_keeping_data().await;
     let copy = copied(home.path());
     assert_family_without(copy.path(), &ended);
+    assert_family_without(copy.path(), &prose(KEPT, 12));
     let read = opened_with_kept(copy.path(), &scene.kept).read_artifact(&evidence);
     assert_eq!(read.expect("today's answer"), ended.as_bytes());
 }
@@ -392,9 +409,17 @@ async fn an_erase_leaves_one_digest_of_the_erased_text() {
             named.collect()
         };
         let mut files = holding(root, &[&digest]).remove(0);
+        let cells: Vec<String> = (rows_holding(&store, &digest).into_iter())
+            .flat_map(named)
+            .collect();
+        // The Kernel's file holds what its cells hold. A search of files that finds no digest there, where a cell
+        // holds one, sees none, and the list names it.
+        let found = files.len();
         files.retain(|file| file != KERNEL_STORE);
-        let cells = rows_holding(&store, &digest).into_iter().flat_map(named);
-        cells.chain(files).collect()
+        if files.len() == found && !cells.is_empty() {
+            files.push(format!("no digest found in {KERNEL_STORE}"));
+        }
+        cells.into_iter().chain(files).collect()
     };
     let home = left(daemon.data_home());
     let stopped = daemon.shutdown_keeping_data().await;

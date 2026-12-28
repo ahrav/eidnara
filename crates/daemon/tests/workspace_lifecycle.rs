@@ -9,7 +9,8 @@
 //! and a handler in the test's process where a test needs the daemon's open Kernel store. One test runs the command
 //! against a host of its own that answers as told. A needle is a piece of the stored text as its row holds it ahead of
 //! the erase. In `files` and `projection` each scan that must find nothing stands behind one that found the needles;
-//! in `evidence` each search of a family's or a seed's cells does.
+//! in `evidence` each search of a family's or a seed's cells does, and each search of files stands beside a text or a
+//! digest that the same search finds.
 //!
 //! `cargo +1.98 nextest run --profile ci -p daemon --all-features --locked --test workspace_lifecycle`
 //!
