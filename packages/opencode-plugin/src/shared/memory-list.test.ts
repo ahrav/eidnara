@@ -395,6 +395,28 @@ describe("renderMemoryList", () => {
         expect(unread).not.toContain("memory tool");
     });
 
+    test("gives no reason below a checkout's root, where the session's search goes by the checkout", async () => {
+        const tree = checkoutTree();
+        try {
+            const found = " (written with the memory tool; a search finds it)";
+            for (const [root, reason] of [
+                [tree.first, found],
+                [tree.plain, found],
+                [tree.below, ""],
+            ] as const) {
+                const h = harness(true, root);
+                h.byTool(1, "Use tabs.");
+                const row = `- ${id(1)}\n  not in block${reason}: Use tabs.`;
+                expect(await listedMemory(h.client, id(1))).toBe(row);
+                const page = await h.list();
+                expect(page).toContain(`${row}\n`);
+                expect(page.includes("memory tool is kept for search")).toBe(reason === found);
+            }
+        } finally {
+            tree.remove();
+        }
+    });
+
     test("says that no session is given the block's rows where the plugin loaded auto_inject as off", async () => {
         const h = harness();
         h.capture(1, "User stated: Always run clippy.", false);

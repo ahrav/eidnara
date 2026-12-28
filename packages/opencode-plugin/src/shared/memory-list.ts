@@ -22,7 +22,7 @@ import {
 } from "./kernel-client";
 import { ANTI_MEMORY_CATEGORY } from "./kernel-client/anti-memory";
 import { MEMORY_MARK_COMMAND, markableId } from "./memory-mark-command";
-import { ownProjectLines } from "./memory-project";
+import { memoryRoots, ownProjectLines } from "./memory-project";
 import type { SidebarSnapshot } from "./rpc-types";
 
 const MEMORY_LIST_TITLE = "Eidnara Memory";
@@ -82,8 +82,9 @@ function entersBlock(row: ReadRow): boolean {
 
 /**
  * Which of `rows` the memory tool wrote for the search alone. A captured memory that the tool revised keeps capture's
- * lineage, so it is none of them. A row that is marked stale is left out, as the ranked search leaves it out, and where
- * the marks cannot be read the set is empty.
+ * lineage, so it is none of them. A row that is marked stale is left out, as the ranked search leaves it out. The set is
+ * empty where the marks cannot be read, and below a checkout's root, where a session of OpenCode searches the memories of
+ * the checkout and not these.
  */
 async function keptForSearchByTool(
     client: KernelClient,
@@ -93,7 +94,7 @@ async function keptForSearchByTool(
     const written = rows.filter(
         (row) => row.labeled && row.object.source_id === EIDNARA_MEMORY_SOURCE_ID,
     );
-    if (written.length === 0) return new Set();
+    if (written.length === 0 || memoryRoots(client.projectRoot).checkout) return new Set();
     const objectIds = written.map((row) => row.object.object_id);
     const marks = await client.staleMarks({ objectIds, ...(signal ? { signal } : {}) });
     if (!isAvailable(marks)) return new Set();
