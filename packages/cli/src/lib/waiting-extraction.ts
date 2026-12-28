@@ -137,7 +137,7 @@ export function unlistedModelNotice(
 }
 
 /**
- * Ends setup with `line`, behind what {@link keylessModelNotice} and {@link unlistedModelNotice} say. Where `document`, the user's file as setup leaves
+ * Ends setup with `line`, behind what {@link keylessModelNotice}, {@link uncallableModelWarning} and {@link unlistedModelNotice} say. Where `document`, the user's file as setup leaves
  * it, has no model that Eidnara asks, that is what is still missing, and it is the last line.
  */
 export function endSetup(
@@ -150,8 +150,12 @@ export function endSetup(
         document.enabled === false ? undefined : emptyChainCause(document.history_summarizer);
     if (cause === undefined) {
         // The text as it stands: each switch counts as off for `false` alone, whatever else is written there.
-        const keyless = keylessModelNotice(document as Parameters<typeof keylessModelNotice>[0]);
-        if (keyless !== undefined) prompts.log.warn(keyless);
+        const written = document as Parameters<typeof keylessModelNotice>[0];
+        for (const missing of [
+            keylessModelNotice(written, process.env, listed.harness),
+            uncallableModelWarning(written, listed.harness),
+        ])
+            if (missing !== undefined) prompts.log.warn(missing);
         const unlisted = unlistedModelNotice(document as Partial<Settings>, listed);
         if (unlisted !== undefined) prompts.log.warn(unlisted);
         prompts.outro(line);
