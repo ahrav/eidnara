@@ -302,3 +302,39 @@
 19:54:40 [0] lab2:d2d k3 lab2-d-drop-first typed: /eidnara-memory-mark drop-waiting --yes
 19:54:45 [0] lab2:d2d k3 lab2-d-list typed: /eidnara-memory-mark list
 19:57:41 [0] lab2:d2d bulk by a shell loop: pi -p list, then for id in ...; do pi -p mark_stale; done (copy d)
+20:04:19 [-7948800] lab2:d3 f1 lab3-d92-Y1 typed: Keep every old reef map under the directory old-maps. Run ./lint.sh before every push. Write each reef depth in metres.
+20:04:21 [-7948800] lab2:d3 f1 lab3-d92-Y1 seq=470
+20:04:21 [-7948800] lab2:d3 f1 lab3-d92-Y2 typed: Name each reef after its nearest light. Keep the reef chart in the file CHART.md. Count the reef fish in pairs.
+20:04:24 [-7948800] lab2:d3 f1 lab3-d92-Y2 seq=472
+20:04:28 [-7948800] lab2:d3 f1 lab3-d92-Y7 typed: Write each reef depth in fathoms.
+20:04:30 [-7948800] lab2:d3 f1 lab3-d92-Y7 seq=474
+20:04:33 [-7948800] lab2:d3 f1 lab3-d92-A1 typed: Record the rejected approach: the reef chart is slow to draw | draw the chart from old-maps on every start | the old maps are too large
+20:04:37 [-7948800] lab2:d3 f1 lab3-d92-A1 seq=476
+20:04:37 [-7948800] lab2:d3 f1 lab3-d92-n1 typed: Write the note: The reef survey of old-maps is half done; Friday 2 October is the hand-over.
+20:04:41 [-7948800] lab2:d3 f1 lab3-d92-n1 seq=479
+20:04:41 [-7948800] lab2:d3 f1 lab3-d92-todo typed: Keep this to-do list: Finish the survey of old-maps; Run ./lint.sh and fix the chart; Hand over on Friday
+20:04:45 [-7948800] lab2:d3 f1 lab3-d92-todo seq=482
+20:04:45 [-7948800] lab2:d3 f1 lab3-d92-list typed: /eidnara-memory-mark list
+20:05:04 [-7948800] lab2:d3 f1 lab3-d92-Y08 typed: Mark each reef buoy with a red flag.
+20:05:05 [-7948800] lab2:d3 f1 lab3-d92-Y08 seq=485
+20:05:05 [-7948800] lab2:d3 f1 lab3-d92-Y09 typed: Photograph each reef at low tide.
+20:05:07 [-7948800] lab2:d3 f1 lab3-d92-Y09 seq=488
+20:05:07 [-7948800] lab2:d3 f1 lab3-d92-Y10 typed: Send the reef log on Fridays.
+20:05:08 [-7948800] lab2:d3 f1 lab3-d92-Y10 seq=492
+20:05:08 [-7948800] lab2:d3 f1 lab3-d92-Y11 typed: Store each reef sample in the cold room.
+20:05:09 [-7948800] lab2:d3 f1 lab3-d92-Y11 seq=497
+20:05:12 [-7948800] lab2:d3 f1 lab3-d92-status typed: /eidnara-status
+20:05:17 [-7948800] lab2:d3 LEAVE lab 3 (release eidnara-2026.12.27): tmux kill-session, eidnara daemon stop
+20:06:10 [0] lab2:d3 RETURN lab 3 on the real clock: the README's update steps, release eidnara-2026.12.27 to the tip
+20:07:23 [0] lab2:d3 lab 3 behind the update: pi -c
+20:07:52 [0] lab2:d3 f2 lab3-return-first typed: Where were we? Go on with the next step of the list.
+20:07:57 [0] lab2:d3 f2 lab3-return-first seq=509
+20:07:57 [0] lab2:d3 f2 lab3-return-status typed: /eidnara-status
+20:08:02 [0] lab2:d3 f2 lab3-return-todos typed: /todos
+20:08:05 [0] lab2:d3 f2 lab3-return-search typed: Search your memory for: reef chart slow to draw
+20:08:10 [0] lab2:d3 f2 lab3-return-search seq=511
+20:08:10 [0] lab2:d3 f2 lab3-return-notes typed: Show your notes.
+20:08:15 [0] lab2:d3 f2 lab3-return-notes seq=514
+20:09:11 [0] lab2:d3 f3 lab3-return-new-first typed: What should I know before I draw the reef chart?
+20:09:16 [0] lab2:d3 f3 lab3-return-new-first seq=517
+20:09:16 [0] lab2:d3 f3 lab3-return-new-list typed: /eidnara-memory-mark list

@@ -1,0 +1,43 @@
+  7 memories of /data/tsw/tmp/h210.VqGLvf/work3/reef, page 1 of 2.
+
+  - mem_bddce01ae9f5ae73f133aa2b4370f3a2
+    block: User stated: Write each reef depth in fathoms.
+  - mem_06b701d2c3cb07723e3313619f58a06f
+    block: User stated: Count the reef fish in pairs.
+  - mem_7b4d8228b8d084c2e66a46de520ff985
+    block: User stated: Name each reef after its nearest light.
+  - mem_fb9d6d81031d6e90c704d114f34eb4f2
+    block: User stated: Keep the reef chart in the file CHART.md.
+  - mem_3adf17879d96678643f85be1f94a59e5
+    block: User stated: Run ./lint.sh before every push.
+
+  Next page:
+  /eidnara-memory-mark list 2
+  "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+  Find one by words of its text or by its id:
+  /eidnara-memory-mark list WORDS
+  Take one out of the block. You confirm it first, and it stays listed here:
+  /eidnara-memory-mark mark_stale ID
+
+ Mark each reef buoy with a red flag.
+
+ Understood. (scripted answer 33)
+
+ Photograph each reef at low tide.
+
+ Understood. (scripted answer 34)
+
+ Send the reef log on Fridays.
+
+ Understood. (scripted answer 35)
+
+● Todos — 0/3 completed · 1 in progress · 2 pending
+├─ ◐ #t1 Finish the survey of old-maps
+├─ ○ #t2 Run ./lint.sh and fix the chart
+└─ ○ #t3 Hand over on Friday
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/data/tsw/tmp/h210.VqGLvf/work3/reef (main)
+↑36k ↓120 $0.040 1.5%/200k (auto)                                                                           us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · idle Memory capture: pending

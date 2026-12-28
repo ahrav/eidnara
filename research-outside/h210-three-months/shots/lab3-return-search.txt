@@ -1,0 +1,41 @@
+ Send the reef log on Fridays.
+
+ Understood. (scripted answer 35)
+
+ Store each reef sample in the cold room.
+
+ Understood. (scripted answer 36)
+
+ Warning: tmux extended-keys is off. Modified Enter keys may not work. Add `set -g extended-keys on` to ~/.tmux.conf and restart tmux.
+
+ Where were we? Go on with the next step of the list.
+
+ Understood. (scripted answer 37)
+
+ No todos yet.
+
+ Search your memory for: reef chart slow to draw
+
+ eidnara_search query="reef chart slow to draw"
+ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.
+
+ Found 9 results for "reef chart slow to draw":
+
+ [1] [memory] score=0.40 id=mem_62e8e10805ee893de751db969e0bf00d category=PROJECT_RULES match=lexical
+ User stated: Store each reef sample in the cold room.
+ {"anchor":"anchored","citation":"cited","citation_block":"block","citation_blocks":[0],"citation_evidence":["srcev:697bf26de66a16b188580b380b227eeb1bf5343c397
+ b022b16418fd7c0624af9"],"message":"f20d4061","model":"amazon-bedrock/amazon.nova-lite-v1:0","quote":"Store each reef sample in the cold
+ room.","session":"01a0e477-cc56-754b-a668-b36f02781c2e","source":"memory_capture","speaker":"user"}
+
+ [2] [memory] score=0.40 id=mem_7cddaa06417efc275d1cdf7079313ac3 category=PROJECT_RULES match=lexical
+ User stated: Photograph each reef at low tide.
+ ... (29 more lines, ctrl+o to expand)
+
+ Understood. (scripted answer 39)
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/data/tsw/tmp/h210.VqGLvf/work3/reef (main)
+↑48k ↓160 $0.054 1.5%/200k (auto)                                                                           us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on

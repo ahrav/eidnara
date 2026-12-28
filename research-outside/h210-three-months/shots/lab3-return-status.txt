@@ -1,0 +1,47 @@
+
+ Understood. (scripted answer 32)
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory
+
+  The answer was shown when the command ran. It is not kept in the session, whose exports and shares would carry the memories in it. To see them again, run
+  /eidnara-memory-mark list.
+                                         ╭────────────────────────────────────────────────────────────────────────────╮
+                                         │ ⚡ Eidnara Status   v0.1.0                                                 │
+                                         │                                                                            │
+ Mark each reef buoy with a red flag.    │ Context  2.0% · 3K / 150K tokens                                           │
+                                         │ Window 200k − 50k output reserve [shared_upfront]                          │
+                                         │ Hygiene 11.4% · 73 / 638 tok                                               │
+ Understood. (scripted answer 33)        │ ██████████████████████████████████████████████████████████████████████████ │
+                                         │ System   498 (16.6%)                                                       │
+                                         │ HistorySegments (0)   5 (0.2%)                                             │
+ Photograph each reef at low tide.       │ Tool Defs   2.5K (83.2%)                                                   │
+                                         │ * With reasoning and memory, not counted apart; hygiene excludes reasoning │
+                                         │                                                                            │
+ Understood. (scripted answer 34)        │ Counts: 0 history_segments · memories 10                                   │
+                                         │ Memory of /data/tsw/tmp/h210.VqGLvf/work3/reef                             │
+                                         │ This checkout was made today. Memory is kept by path: anything that was    │
+ Send the reef log on Fridays.           │ stated at this path before then is listed by /eidnara-memory-mark list and │
+                                         │ can be given to the agent. /eidnara-memory-mark mark_stale ID takes one    │
+                                         │ out of the block.                                                          │
+ Understood. (scripted answer 35)        │ HistorySummarizer: idle                                                    │
+                                         │ Pending drops: 0                                                           │
+                                         │ AWS credentials: environment ready                                         │
+ Store each reef sample in the cold room.│ Capture is on: Eidnara takes in what you say in this session for memory.   │
+                                         │                                                                            │
+                                         │ Context                                                                    │
+ Understood. (scripted answer 36)        │ Execute threshold 65%                                                      │
+                                         │ Protected tags 20 · Subagent no · History block ~5 tok                     │
+ Warning: tmux extended-keys is off. Modi│ History compression budget ~14.6K tok (0% used)                            │d restart tmux.
+                                         │                                                                            │
+                                         │ Press Escape to close                                                      │
+ Where were we? Go on with the next step ╰────────────────────────────────────────────────────────────────────────────╯
+
+ Understood. (scripted answer 37)
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/data/tsw/tmp/h210.VqGLvf/work3/reef (main)
+↑42k ↓140 $0.047 1.5%/200k (auto)                                                                           us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on

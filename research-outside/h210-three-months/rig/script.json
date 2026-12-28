@@ -542,6 +542,51 @@
     {
       "id": "X08",
       "quote": "Archive the kelp surveys every spring."
+    },
+    {
+      "id": "Y01",
+      "quote": "Keep every old reef map under the directory old-maps."
+    },
+    {
+      "id": "Y02",
+      "quote": "Run ./lint.sh before every push."
+    },
+    {
+      "id": "Y03",
+      "quote": "Write each reef depth in metres."
+    },
+    {
+      "id": "Y04",
+      "quote": "Name each reef after its nearest light."
+    },
+    {
+      "id": "Y05",
+      "quote": "Keep the reef chart in the file CHART.md."
+    },
+    {
+      "id": "Y06",
+      "quote": "Count the reef fish in pairs."
+    },
+    {
+      "id": "Y07",
+      "quote": "Write each reef depth in fathoms.",
+      "replacesKey": "reef depth in metres"
+    },
+    {
+      "id": "Y08",
+      "quote": "Mark each reef buoy with a red flag."
+    },
+    {
+      "id": "Y09",
+      "quote": "Photograph each reef at low tide."
+    },
+    {
+      "id": "Y10",
+      "quote": "Send the reef log on Fridays."
+    },
+    {
+      "id": "Y11",
+      "quote": "Store each reef sample in the cold room."
     }
   ]
 }

@@ -1,0 +1,50 @@
+  - mem_7b4d8228b8d084c2e66a46de520ff985
+    block: User stated: Name each reef after its nearest light.
+  - mem_fb9d6d81031d6e90c704d114f34eb4f2
+    block: User stated: Keep the reef chart in the file CHART.md.
+  - mem_3adf17879d96678643f85be1f94a59e5
+    block: User stated: Run ./lint.sh before every push.
+
+  Next page:
+  /eidnara-memory-mark list 2
+  "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+  Find one by words of its text or by its id:
+  /eidnara-memory-mark list WORDS
+  Take one out of the block. You confirm it first, and it stays listed here:
+  /eidnara-memory-mark mark_stale ID     ╭────────────────────────────────────────────────────────────────────────────╮
+                                         │ ⚡ Eidnara Status   v0.1.0                                                 │
+                                         │                                                                            │
+                                         │ Context  2.0% · 3K / 150K tokens                                           │
+ Mark each reef buoy with a red flag.    │ Window 200k − 50k output reserve [shared_upfront]                          │
+                                         │ Hygiene 0.0% · 0 / 28 tok                                                  │
+                                         │ ██████████████████████████████████████████████████████████████████████████ │
+ Understood. (scripted answer 33)        │ System   491 (16.4%)                                                       │
+                                         │ HistorySegments (0)   5 (0.2%)                                             │
+                                         │ Tool Defs   2.5K (83.5%)                                                   │
+ Photograph each reef at low tide.       │ * With reasoning and memory, not counted apart; hygiene excludes reasoning │
+                                         │                                                                            │
+                                         │ Counts: 0 history_segments · memories 7                                    │
+ Understood. (scripted answer 34)        │ HistorySummarizer: idle                                                    │
+                                         │ Pending drops: 0                                                           │
+                                         │ AWS credentials: environment ready                                         │
+ Send the reef log on Fridays.           │                                                                            │
+                                         │ Context                                                                    │
+                                         │ Execute threshold 65%                                                      │
+ Understood. (scripted answer 35)        │ Protected tags 20 · Subagent no · History block ~5 tok                     │
+                                         │ History compression budget ~14.6K tok (0% used)                            │
+                                         │                                                                            │
+ Store each reef sample in the cold room.│ Press Escape to close                                                      │
+                                         ╰────────────────────────────────────────────────────────────────────────────╯
+
+ Understood. (scripted answer 36)
+
+● Todos — 0/3 completed · 1 in progress · 2 pending
+├─ ◐ #t1 Finish the survey of old-maps
+├─ ○ #t2 Run ./lint.sh and fix the chart
+└─ ○ #t3 Hand over on Friday
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/data/tsw/tmp/h210.VqGLvf/work3/reef (main)
+↑39k ↓130 $0.044 1.5%/200k (auto)                                                                           us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · idle Memory capture: pending

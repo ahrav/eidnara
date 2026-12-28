@@ -1,0 +1,36 @@
+
+ ▀▀█  v1.10.0
+ █▀ █ escape interrupt · ctrl+c/ctrl+d clear/exit · / commands · ! bash · ctrl+o more
+ Press ctrl+o to show full startup help and loaded resources.
+
+ Pi can explain its own features and look up its docs. Ask it how to use or extend Pi.
+
+[Extensions]
+  dist
+
+ Warning: tmux extended-keys is off. Modified Enter keys may not work. Add `set -g extended-keys on` to ~/.tmux.conf and restart tmux.
+
+ Warning: Eidnara's daemon makes its model calls for Pi with Pi 1.10.0 or 1.11.0 under Node.js 24.24.0 alone. It has no copy to run and gets none from this
+ installation (node_modules/@earendil-works/pi-coding-agent/node_modules/@silvia-odwyer/photon-node is missing or linked), so it cannot fold history or sort
+ memories for this session. Install it with `npm install -g @earendil-works/pi-coding-agent@1.11.0`, and let Pi's launcher run Node.js 24.24.0 from nodejs.org
+ (where it finds node on PATH, put that one first), or let Pi compact by itself: set `compaction.enabled` to `false` in eidnara.jsonc. Then start again. Run
+ `eidnara doctor` for details.
+
+ Keep every old reef map under the directory old-maps. Run ./lint.sh before every push. Write each reef depth in metres.
+
+ Understood. (scripted answer 24)
+
+ Name each reef after its nearest light. Keep the reef chart in the file CHART.md. Count the reef fish in pairs.
+
+ Understood. (scripted answer 25)
+
+ Write each reef depth in fathoms.
+
+ Understood. (scripted answer 26)
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/data/tsw/tmp/h210.VqGLvf/work3/reef (main)
+↑9.0k ↓30 $0.010 1.5%/200k (auto)                                                                           us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · idle

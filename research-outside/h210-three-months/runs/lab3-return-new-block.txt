@@ -1,0 +1,15 @@
+<project-memory>
+<PROJECT_RULES>
+mem_06b701d2c3cb07723e3313619f58a06f: User stated: Count the reef fish in pairs.
+mem_1b6ceb306ae3633d1fbe46ac1f1d0151: User stated: Mark each reef buoy with a red flag.
+mem_3adf17879d96678643f85be1f94a59e5: User stated: Run ./lint.sh before every push.
+mem_62e8e10805ee893de751db969e0bf00d: User stated: Store each reef sample in the cold room.
+mem_7b4d8228b8d084c2e66a46de520ff985: User stated: Name each reef after its nearest light.
+mem_7cddaa06417efc275d1cdf7079313ac3: User stated: Photograph each reef at low tide.
+mem_a1f703e1db870552d973771021a67701: User stated: Send the reef log on Fridays.
+mem_bddce01ae9f5ae73f133aa2b4370f3a2: User stated: Write each reef depth in fathoms.
+mem_f23a765079cb35ff9b24c741628756e6: User stated: Keep every old reef map under the directory old-maps.
+mem_fb9d6d81031d6e90c704d114f34eb4f2: User stated: Keep the reef chart in the file CHART.md.
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>

@@ -1,0 +1,38 @@
+ Understood. (scripted answer 32)
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory
+
+  The answer was shown when the command ran. It is not kept in the session, whose exports and shares would carry the memories in it. To see them again, run
+  /eidnara-memory-mark list.
+
+ Mark each reef buoy with a red flag.
+
+ Understood. (scripted answer 33)
+
+ Photograph each reef at low tide.
+
+ Understood. (scripted answer 34)
+
+ Send the reef log on Fridays.
+
+ Understood. (scripted answer 35)
+
+ Store each reef sample in the cold room.
+
+ Understood. (scripted answer 36)
+
+ Warning: tmux extended-keys is off. Modified Enter keys may not work. Add `set -g extended-keys on` to ~/.tmux.conf and restart tmux.
+
+ Where were we? Go on with the next step of the list.
+
+ Understood. (scripted answer 37)
+
+ No todos yet.
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/data/tsw/tmp/h210.VqGLvf/work3/reef (main)
+↑42k ↓140 $0.047 1.5%/200k (auto)                                                                           us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on

@@ -1,0 +1,50 @@
+◇  HistorySummarizer ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│                                                                                                                                                         │
+│  The daemon uses this chain to fold history and sort stored statements under its own credentials.                                                       │
+│  When automatic capture is on, the harness uses the chain to read captured messages and replies                                                         │
+│  after turns, to keep rules for later sessions. A small, inexpensive model works well here.                                                             │
+│  A new choice is written to history_summarizer.model.                                                                                                   │
+│                                                                                                                                                         │
+│  Pi also tries text that is already queued and due when a TUI or RPC session opens, without waiting for it.                                             │
+│  For OpenAI capture, Pi uses its ChatGPT login if the model is available there with that login, otherwise its OpenAI key where the model is listed; a   │
+│  refused request does not switch accounts.                                                                                                              │
+│  An Antigravity choice is saved as google/... and needs a Google credential, not an Antigravity login.                                                  │
+│                                                                                                                                                         │
+├─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+│
+◇  History summarizer
+│  Keep the existing summarizer chain (amazon-bedrock/amazon.nova-lite-v1:0) (recommended)
+│
+│  Pasted blocks: memory.pasted_text.enabled is off in /data/tsw/tmp/h210.VqGLvf/h3/.config/eidnara/eidnara.jsonc, and setup leaves it so. `eidnara doctor` says
+ whether they can be kept.
+│
+◇  Enable context_researcher for /eidnara-aug?
+│  No
+│
+◆  @eidnara/pi is already registered at /data/tsw/tmp/h210.VqGLvf/inst3/node_modules/@eidnara/pi in /data/tsw/tmp/h210.VqGLvf/h3/.pi/agent/settings.json.
+│
+●  /data/tsw/tmp/h210.VqGLvf/h3/.config/eidnara/eidnara.jsonc holds your answers already and stays as it is.
+│
+◇  Configuration ──────────────────────────────────────────────────────────────╮
+│                                                                              │
+│  Pi plugin: /data/tsw/tmp/h210.VqGLvf/h3/.pi/agent/settings.json             │
+│  Eidnara config: /data/tsw/tmp/h210.VqGLvf/h3/.config/eidnara/eidnara.jsonc  │
+│  HistorySummarizer: existing chain kept                                      │
+│  ContextResearcher: disabled                                                 │
+│                                                                              │
+├──────────────────────────────────────────────────────────────────────────────╯
+│
+└  Start a Pi session
+
+│
+◇  Next steps ──────────────────────────────────────────╮
+│                                                       │
+│  Restart your Pi session so the extension registers.  │
+│  Verify with: eidnara doctor --harness pi             │
+│                                                       │
+├───────────────────────────────────────────────────────╯
+│
+└  Done.
+
+[tsw@ip-10-143-2-204 inst3]$
+[tsw@ip-10-143-2-204 inst3]$

@@ -1,4 +1,4 @@
-OUTSIDE use: table, part 2 of 2: "I have not touched this project for three months", tasks 5 to 8, the counts, the limits
+OUTSIDE use: table, part 2 of 3: "I have not touched this project for three months", tasks 5 to 8, the counts, the limits
 
 ## What I need
 
@@ -29,4 +29,4 @@ Seat h210 (use, usability); the build, the run and the form of a cell are in par
 
 **Limits.** One host, one run of each cell. The model is a script: it shows what reached each request and what a literal reader of a rule does, not what a real model does. Time passed by a preloaded library over the wall-clock calls of my own processes while the project was laid, and by file times set back; the return ran on the real clock with no preload. A birth time cannot be set back, so the product also said `This checkout was made today …` at the old path, which a real return would not get. While the project was laid the daemon ran through five steps of my clock and wrote five lines `the clock moved N minutes since the last prune of captured turns; this one expires none`. Times are the driver's.
 
-**Not walked.** A new OpenCode session at the old and at the new path; the search of task 3 in OpenCode; the delete of the old path's memory; a second turn an hour behind the first (the queue's own prune; seat h187 walked it); a refused key or a slow model as the provider's fault at the return; a real model. The two updates of the product: see the result note.
+**Not walked.** A new OpenCode session at the old and at the new path; the search of task 3 in OpenCode; the delete of the old path's memory; a second turn an hour behind the first (the queue's own prune; seat h187 walked it); a refused key or a slow model as the provider's fault at the return; a real model. Of the product's two updates one was walked, on a third small project (`OUTSIDE-use-table-3`); two in a row were not.

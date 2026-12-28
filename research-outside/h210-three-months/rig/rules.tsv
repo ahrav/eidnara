@@ -131,3 +131,14 @@ X05	Name each kelp plot after its buoy.
 X06	Send the kelp report on Mondays.
 X07	Round each kelp depth to half a metre.
 X08	Archive the kelp surveys every spring.
+Y01	Keep every old reef map under the directory old-maps.
+Y02	Run ./lint.sh before every push.
+Y03	Write each reef depth in metres.
+Y04	Name each reef after its nearest light.
+Y05	Keep the reef chart in the file CHART.md.
+Y06	Count the reef fish in pairs.
+Y07	Write each reef depth in fathoms.	reef depth in metres
+Y08	Mark each reef buoy with a red flag.
+Y09	Photograph each reef at low tide.
+Y10	Send the reef log on Fridays.
+Y11	Store each reef sample in the cold room.

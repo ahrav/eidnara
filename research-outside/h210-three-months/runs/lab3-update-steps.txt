@@ -1,0 +1,81 @@
+# lab 3, 2026-12-28T20:06:10Z: the README's steps 'To update Eidnara, Pi or OpenCode', from release eidnara-2026.12.27 (9bf1e8da9) to the default branch's tip (61e637ee4); project reef, laid 92 days back by the seat's clock
+
+$ eidnara daemon stop    # step 3, the old build
+Daemon stop: stopped (already_stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+$ eidnara daemon status
+Daemon status: stopped (not_running)
+Remediation: run_daemon_start
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+
+$ rm -rf node_modules package-lock.json; (package.json now names the new tarballs); npm install    # step 4
+npm warn install-scripts   msgpackr-extract@3.0.7 (install: node-gyp-build-optional-packages)
+npm warn install-scripts
+npm warn install-scripts Run `npm install-scripts ls` to review, or `npm install-scripts approve <pkg>` to allow.
+$ sha256sum node_modules/@eidnara/host-linux-x64-gnu/payload-manifest.json
+05fa94f51beaf6fb5605cc6eb601244a1950e9b48def335d7a65ed92c413aa82  node_modules/@eidnara/host-linux-x64-gnu/payload-manifest.json
+
+$ eidnara daemon stop    # step 5, the new build
+Daemon stop: stopped (already_stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+$ eidnara daemon status
+Daemon status: stopped (not_running)
+Remediation: run_daemon_start
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+
+$ pi install "$PWD/node_modules/@eidnara/pi"    # step 6
+Installing /data/tsw/tmp/h210.VqGLvf/inst3/node_modules/@eidnara/pi...
+Installed /data/tsw/tmp/h210.VqGLvf/inst3/node_modules/@eidnara/pi
+$ eidnara doctor --harness pi --force
+◇  Running doctor for Pi…
+┌  Eidnara for Pi Doctor
+◆  PASS Pi 1.10.0 detected at /home/tsw/.local/bin/pi
+◆  PASS Pi version meets minimum 1.8.0 requirement
+◆  PASS Pi 1.10.0 has its packages where the daemon's own Pi calls need them, each at its release. The daemon compares the files as it copies them
+◆  PASS Pi runs on Node.js 24.24.0, the release that the daemon's own Pi calls need. The daemon compares the file with the one from nodejs.org as it copies it
+●  INFO Eidnara for Pi CLI v0.1.0 (eidnara-host SHA-256 f06995e9e569a513c57ecfddcf1ca258a8c316d83984ac9eb2c138f8c5856ee6)
+◆  PASS Pi settings found at /data/tsw/tmp/h210.VqGLvf/h3/.pi/agent/settings.json
+◆  PASS @eidnara/pi is registered at /data/tsw/tmp/h210.VqGLvf/inst3/node_modules/@eidnara/pi
+◆  PASS user eidnara.jsonc is valid JSONC: /data/tsw/tmp/h210.VqGLvf/h3/.config/eidnara/eidnara.jsonc
+●  INFO No project Eidnara config found at /data/tsw/tmp/h210.VqGLvf/work3/reef/.eidnara/eidnara.jsonc
+◆  PASS Pi Eidnara config loads successfully
+●  INFO Project: /data/tsw/tmp/h210.VqGLvf/work3/reef. Memory is kept under this path; another worktree or clone has its own.
+●  INFO Pasted blocks, by the files that doctor reads: no new one is kept. With memory.pasted_text.enabled: true in your user configuration, fenced blocks of new messages can be kept for search. One that was kept before stays.
+◆  PASS No conflicting Eidnara entries in Pi packages[]
+●  INFO No other Pi extensions listed in settings.json
+●  INFO Log file: /data/tsw/tmp/h210.VqGLvf/t3/eidnara-1001/pi/eidnara.log (38 KB)
+●  INFO Last plugin log line: [2026-09-27T20:05:17.536Z] fact connection_let_go {"how":"release"}
+●  INFO Daemon stopped (not_running). A harness starts it when a session needs it. Where one said that it did not start, its notice names the reason.
+
+│  Summary: PASS 9 / WARN 0 / FAIL 0
+
+│  Repair attempted; 0 item(s) changed. Re-running health checks.
+◆  PASS Pi 1.10.0 detected at /home/tsw/.local/bin/pi
+◆  PASS Pi version meets minimum 1.8.0 requirement
+◆  PASS Pi 1.10.0 has its packages where the daemon's own Pi calls need them, each at its release. The daemon compares the files as it copies them
+◆  PASS Pi runs on Node.js 24.24.0, the release that the daemon's own Pi calls need. The daemon compares the file with the one from nodejs.org as it copies it
+●  INFO Eidnara for Pi CLI v0.1.0 (eidnara-host SHA-256 f06995e9e569a513c57ecfddcf1ca258a8c316d83984ac9eb2c138f8c5856ee6)
+◆  PASS Pi settings found at /data/tsw/tmp/h210.VqGLvf/h3/.pi/agent/settings.json
+◆  PASS @eidnara/pi is registered at /data/tsw/tmp/h210.VqGLvf/inst3/node_modules/@eidnara/pi
+◆  PASS user eidnara.jsonc is valid JSONC: /data/tsw/tmp/h210.VqGLvf/h3/.config/eidnara/eidnara.jsonc
+●  INFO No project Eidnara config found at /data/tsw/tmp/h210.VqGLvf/work3/reef/.eidnara/eidnara.jsonc
+◆  PASS Pi Eidnara config loads successfully
+●  INFO Project: /data/tsw/tmp/h210.VqGLvf/work3/reef. Memory is kept under this path; another worktree or clone has its own.
+●  INFO Pasted blocks, by the files that doctor reads: no new one is kept. With memory.pasted_text.enabled: true in your user configuration, fenced blocks of new messages can be kept for search. One that was kept before stays.
+◆  PASS No conflicting Eidnara entries in Pi packages[]
+●  INFO No other Pi extensions listed in settings.json
+●  INFO Log file: /data/tsw/tmp/h210.VqGLvf/t3/eidnara-1001/pi/eidnara.log (38 KB)
+●  INFO Last plugin log line: [2026-09-27T20:05:17.536Z] fact connection_let_go {"how":"release"}
+●  INFO Daemon stopped (not_running). A harness starts it when a session needs it. Where one said that it did not start, its notice names the reason.
+
+│  Summary: PASS 9 / WARN 0 / FAIL 0
+└  Doctor repair complete
+
