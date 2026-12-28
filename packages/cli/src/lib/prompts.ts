@@ -1,7 +1,9 @@
+import type { Readable, Writable } from "node:stream";
+import { styleText } from "node:util";
+import { ConfirmPrompt, wrapTextWithPrefix } from "@clack/core";
 import {
     autocomplete as clackAutocomplete,
     cancel as clackCancel,
-    confirm as clackConfirm,
     intro as clackIntro,
     log as clackLog,
     multiselect as clackMultiselect,
@@ -11,6 +13,11 @@ import {
     spinner as clackSpinner,
     text as clackText,
     isCancel,
+    S_BAR,
+    S_BAR_END,
+    S_RADIO_ACTIVE,
+    S_RADIO_INACTIVE,
+    symbol,
 } from "@clack/prompts";
 
 export interface SelectOption {
@@ -134,8 +141,57 @@ export function spinner(): PromptSpinner {
     };
 }
 
-export async function confirm(message: string, defaultYes = true): Promise<boolean> {
-    const result = await clackConfirm({ message, initialValue: defaultYes });
+/** How long an Enter behind a letter still belongs to the letter. Chosen, and measured on nobody. */
+const LETTER_MS = 500;
+
+/**
+ * Clack's own question takes `y` or `n` for the answer at once. Who types Enter behind the letter, as other programs want
+ * it, then answers the next question unseen. Here the letter waits for that Enter, and answers without one after `LETTER_MS`.
+ */
+class YesOrNo extends ConfirmPrompt {
+    #waiting: NodeJS.Timeout | undefined;
+
+    override emit: ConfirmPrompt["emit"] = (event, ...data) => {
+        // Another choice, an answer and a break end the wait, so that no Enter comes to a later question.
+        if (event === "confirm" || event === "cursor" || event === "finalize")
+            clearTimeout(this.#waiting);
+        if (event !== "confirm") return super.emit(event, ...data);
+        this.value = data[0] === true;
+        const enter = { sequence: "\r", name: "return", ctrl: false, meta: false, shift: false };
+        this.#waiting = setTimeout(() => this.input.emit("keypress", "\r", enter), LETTER_MS);
+    };
+}
+
+export async function confirm(
+    message: string,
+    defaultYes = true,
+    terminal: { input?: Readable; output?: Writable } = {},
+): Promise<boolean> {
+    const bar = `${styleText("gray", S_BAR)}  `;
+    const result = await new YesOrNo({
+        ...terminal,
+        active: "Yes",
+        inactive: "No",
+        initialValue: defaultYes,
+        render() {
+            const lead = `${styleText("gray", S_BAR)}\n`;
+            const asked = `${lead}${wrapTextWithPrefix(terminal.output, message, bar, `${symbol(this.state)}  `)}\n`;
+            const answer = this.value ? "Yes" : "No";
+            if (this.state === "submit") return `${asked}${bar}${styleText("dim", answer)}`;
+            if (this.state === "cancel")
+                return `${asked}${bar}${styleText(["strikethrough", "dim"], answer)}\n${styleText("gray", S_BAR)}`;
+            const choices = ["Yes", "No"].map((choice) =>
+                choice === answer
+                    ? `${styleText("green", S_RADIO_ACTIVE)} ${choice}`
+                    : styleText("dim", `${S_RADIO_INACTIVE} ${choice}`),
+            );
+            return [
+                `${asked}${styleText("cyan", S_BAR)}  ${choices.join(styleText("dim", " / "))}`,
+                styleText("cyan", S_BAR_END),
+                "",
+            ].join("\n");
+        },
+    }).prompt();
     handleCancel(result);
     return result as boolean;
 }
