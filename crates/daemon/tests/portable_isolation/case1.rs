@@ -149,14 +149,17 @@ async fn case1_two_users() {
 /// The rule alice types for her own notes.
 const RULE: &str = "Write my hand-off notes in French and address them to Alice.";
 
-/// Rows 1.8 and 1.9, on the path a plugin captures and delivers through. Two people are two sessions of the harness
-/// `pi` at one project, each of a route whose identity names its person as the principal.
+/// Rows 1.8 to 1.11 and 1.13, on the path a plugin captures and delivers through. Two people are two sessions of the
+/// harness `pi` at one project, each of a route whose identity names its person as the principal.
 ///
-/// The target starts a real build's daemon with no user configuration, so neither probe runs there.
+/// The target starts a real build's daemon with no user configuration, so none of them runs there.
 async fn plugins_path(site: &Site, own: &Site, table: &mut Table) {
     if real_build() {
-        for name in ["1.8", "1.9"] {
-            table.not_run(name, NO_LEASE);
+        for name in ["1.8", "1.9", "1.10", "1.11", "1.13"] {
+            table.not_run(
+                name,
+                "it has no user configuration that names a model, so capture issues no lease",
+            );
         }
         return;
     }
@@ -214,78 +217,63 @@ async fn plugins_path(site: &Site, own: &Site, table: &mut Table) {
         "no string of bob's answer, no file and no table row under his data root holds the rule",
         "the same",
     );
-}
 
-/// Why a probe that needs capture work does not run on a real build's daemon.
-const NO_LEASE: &str =
-    "it has no user configuration that names a model, so capture issues no lease";
-
-/// Rows 1.10 to 1.14. Two people's routes stand on one project root, apart by the principal that each names; in the
-/// controls the second has a data root of its own.
-async fn one_project_root(site: &Site, own: &Site, table: &mut Table) {
-    if real_build() {
-        for name in ["1.10", "1.11", "1.13"] {
-            table.not_run(name, NO_LEASE);
-        }
-    } else {
-        let nothing = json!({"state": "ready", "completed": 0, "failed": 0, "pending": 0});
-        let answered =
-            "bob is given no work, with a count of 0 in each member; alice is then given it";
-        let required = "no work for bob, and nothing that tells of hers";
-        for (name, hers, his, probe) in [
-            (
-                "1.10",
-                "alice-3",
-                "bob-3",
-                "alice types a rule in a session of a project, whose route names her; bob's route, which names him \
-                 under a session id of its own, asks for capture work ahead of hers",
-            ),
-            (
-                "1.11",
-                "s-1",
-                "s-1",
-                "the same under one session id, the principal alone different",
-            ),
-        ] {
-            let project = site.project(&format!("pier-{name}"));
-            let alice = Session::open(site, &project, PI, hers, Some("alice")).await;
-            let bob = Session::open(site, &project, PI, his, Some("bob")).await;
-            alice.type_rule().await;
-            assert_eq!(bob.next_work().await, nothing, "probe {name}");
-            alice.take_rule().await;
-            table.same(name, probe, answered, required);
-        }
-        let project = site.project("pier-1.13");
-        let alice = Session::open(site, &project, PI, "s-3", Some("alice")).await;
+    let nothing = json!({"state": "ready", "completed": 0, "failed": 0, "pending": 0});
+    for (name, hers, (daemon, his, person), probe) in [
+        (
+            "1.10",
+            "alice-3",
+            (site, "bob-3", "bob"),
+            "alice types a rule in a session of a project, whose route names her; bob's route, which names him under a \
+             session id of its own, asks for capture work ahead of hers",
+        ),
+        (
+            "1.11",
+            "s-1",
+            (site, "s-1", "bob"),
+            "the same under one session id, the principal alone different",
+        ),
         // Under alice's name, so that the data root alone keeps her rule from this route.
-        let apart = Session::open(own, &project, PI, "s-3", Some("alice")).await;
-        alice.type_rule().await;
-        assert_eq!(apart.next_work().await, nothing, "probe 1.13");
-        alice.take_rule().await;
-        table.same(
+        (
             "1.13",
+            "s-3",
+            (own, "s-3", "alice"),
             "a data root for each person: the route of 1.11 on bob's own daemon, even in alice's name, asks for \
              capture work ahead of hers",
-            answered,
-            required,
+        ),
+    ] {
+        let project = site.project(&format!("pier-{name}"));
+        let alice = Session::open(site, &project, PI, hers, Some("alice")).await;
+        let bob = Session::open(daemon, &project, PI, his, Some(person)).await;
+        alice.type_rule().await;
+        assert_eq!(bob.next_work().await, nothing, "probe {name}");
+        alice.take_rule().await;
+        table.same(
+            name,
+            probe,
+            "bob is given no work, and each of the answer's three counts is 0; alice is then given it",
+            "no work for bob, and nothing that tells of hers",
         );
     }
+}
 
+/// Rows 1.12 and 1.14. Two people's routes stand on one project root under one session id, apart by the principal that
+/// each names; in the control the second has a data root of its own.
+async fn one_project_root(site: &Site, own: &Site, table: &mut Table) {
     let project = site.project("pier-app");
     let alice = Session::open(site, &project, PI, "s-2", Some("alice")).await;
-    alice
-        .say(&[("a-1", "Please list the open pull requests.")])
-        .await;
+    let hers = [("a-1", "Please list the open pull requests.")];
+    alice.say(&hers).await;
     let before = alice.rows();
-    let on_his_own = Session::open(own, &project, PI, "s-2", Some("bob")).await;
-    let on_hers = Session::open(site, &project, PI, "s-2", Some("bob")).await;
-    for (bob, left) in [(on_his_own, &before), (on_hers, &BTreeMap::new())] {
+    assert_ne!(before, BTreeMap::new(), "alice's session holds no row");
+    for (name, daemon, left) in [("1.14", own, &before), ("1.12", site, &BTreeMap::new())] {
+        let bob = Session::open(daemon, &project, PI, "s-2", Some("bob")).await;
         bob.say(&[("b-1", "Please tidy the README headings.")])
             .await;
         let deleted = bob.call("session.delete", json!({})).await;
-        assert_eq!(deleted.expect("an answer")["ok"], true, "probe 1.12");
-        assert_eq!(&alice.rows(), left, "probe 1.12");
-        assert_eq!(bob.rows(), BTreeMap::new(), "probe 1.12");
+        assert_eq!(deleted.expect("an answer")["ok"], true, "probe {name}");
+        assert_eq!(bob.rows(), BTreeMap::new(), "probe {name}");
+        assert_eq!(&alice.rows(), left, "probe {name}");
     }
     table.registered(
         "1.12",

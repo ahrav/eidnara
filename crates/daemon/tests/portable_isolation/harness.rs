@@ -14,14 +14,16 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant, SystemTime};
 
 use daemon::kernel_route_fixtures::{commit_request, read_request, route_identity, sha256_hex};
-use host_runtime::{Client, ClientRoute, RouteTarget, TargetKind};
+use host_runtime::{CallError, Client, ClientRoute, RouteTarget, TargetKind};
 use portable_contract::BindRequest;
 use portable_gateway::{GatewayConfig, SeedError, SeedMemory, SeedStatement, Written, seed};
 use serde_json::{Value, json};
 
 use super::cited::ruling;
 use super::support::data_files::{self, files_holding, listing};
-use super::support::direct_host::{Launch, request_json, try_request_json, wait_for_store};
+use super::support::direct_host::{
+    Launch, request_json, try_request_json, wait_for_store, write_summarizer_user_tier,
+};
 use super::support::gateway_process::{
     GatewayProcess as Process, ended as run, erase_command, find, handle_of, private_dir, read,
 };
@@ -97,7 +99,7 @@ async fn open_route(
 }
 
 /// The values of a session's rows, by their table.
-pub type SessionRows = BTreeMap<String, Vec<Vec<String>>>;
+pub type SessionRows = BTreeMap<String, Vec<Vec<rusqlite::types::Value>>>;
 
 /// One session of a plugin: a route of the site's client, with the serializer profile of its passes.
 pub struct Session<'a> {
@@ -127,14 +129,17 @@ impl<'a> Session<'a> {
         }
     }
 
-    /// The daemon's answer to `body`, or the code of its refusal.
-    pub async fn send(&self, body: Value) -> Result<Value, String> {
+    /// The daemon's answer to `body`, or its refusal. An error of the client's own, such as a timeout, fails.
+    pub async fn send(&self, body: Value) -> Result<Value, CallError> {
         let answer = try_request_json(&self.site.client, self.route, body).await;
-        answer.map_err(|error| error.code().to_owned())
+        if let Err(error) = &answer {
+            assert!(error.code().starts_with("host."), "{error}");
+        }
+        answer
     }
 
     /// `send` of `method` under the session's id, with the further members of `body`.
-    pub async fn call(&self, method: &str, mut body: Value) -> Result<Value, String> {
+    pub async fn call(&self, method: &str, mut body: Value) -> Result<Value, CallError> {
         body["method"] = json!(method);
         body["session_id"] = json!(self.id);
         self.send(body).await
@@ -201,8 +206,9 @@ impl<'a> Session<'a> {
                 statement.column_count()
             };
             let rows = statement.query_map([&self.id], |row| {
-                let values = (0..columns).map(|column| Ok(format!("{:?}", row.get_ref(column)?)));
-                values.collect::<rusqlite::Result<Vec<_>>>()
+                (0..columns)
+                    .map(|column| row.get(column))
+                    .collect::<rusqlite::Result<Vec<_>>>()
             });
             let rows: rusqlite::Result<Vec<_>> = rows.expect("the session's rows").collect();
             let rows = rows.expect("the session's rows");
@@ -245,8 +251,6 @@ pub struct Site {
     root: PathBuf,
     connection_file: PathBuf,
     pub client: Client,
-    /// Where the fixture daemon reads its user tier; a real build's daemon gets none.
-    pub config_home: PathBuf,
     scratch: tempfile::TempDir,
 }
 
@@ -267,7 +271,6 @@ impl Site {
             root,
             connection_file,
             client,
-            config_home,
             scratch,
         };
         let project = site.project("readiness-project");
@@ -279,10 +282,7 @@ impl Site {
     /// Names a model in the site's user tier. Capture issues no lease and the daemon folds no session without one, and
     /// nothing the probes send calls it. A real build's daemon does not read the tier.
     pub fn name_a_model(&self) {
-        let tier = self.config_home.join("eidnara");
-        std::fs::create_dir(&tier).expect("the user tier's directory");
-        let config = json!({"history_summarizer": {"model": "test/model"}});
-        std::fs::write(tier.join("eidnara.jsonc"), config.to_string()).expect("the user tier");
+        write_summarizer_user_tier(self.scratch.path());
     }
 
     pub fn config(&self) -> GatewayConfig {
@@ -692,7 +692,7 @@ fn findings() -> Vec<Finding> {
 }
 
 /// The rows of a registry's `text`, in its order. A row fails that has not six fields, whose verdict is none of
-/// [`VERDICTS`], whose unit is no `U`, `T` or `#` and a number in digits alone, or whose answer is empty.
+/// [`VERDICTS`], whose unit is no `U`, `T` or `#` and a number in digits with no zero ahead, or whose answer is empty.
 fn registry(text: &'static str) -> Vec<Finding> {
     let lines = text.lines();
     lines
@@ -1243,20 +1243,25 @@ fn a_probe_that_did_not_run_is_a_fault_but_for_five_on_a_real_build() {
     }
 }
 
-/// The registry's reader takes a row that an issue closes, by its number. It fails on a number that is none, which a
-/// reader that takes any text behind `#` or `U` would pass, and on a signed one, which a parse of an integer takes.
+/// The registry's reader takes the closer of each form: a unit or a ticket by its number, and an issue by its own. It
+/// fails where no such number follows the letter, which a reader that takes any text behind `#` or `U` would pass, on a
+/// signed one, which a parse of an integer takes, and on another letter.
 #[test]
 fn a_row_whose_closer_has_no_number_in_digits_fails_the_reader() {
-    let [row] = &registry("9.1\t9\tDIFFERS\tnone\t#1926\tan answer")[..] else {
-        panic!("not one row");
-    };
-    assert_eq!(row.unit, "#1926");
+    for closed in [
+        "9.1\t9\tDIFFERS\tnone\t#1926\tan answer",
+        "9.1\t9\tDIFFERS\tnone\tT3\tan answer",
+        "9.1\t9\tDIFFERS\tnone\tU1\tan answer",
+    ] {
+        assert_eq!(registry(closed).len(), 1);
+    }
     for other in [
         "9.1\t9\tDIFFERS\tnone\t#\tan answer",
         "9.1\t9\tDIFFERS\tnone\t#0\tan answer",
         "9.1\t9\tDIFFERS\tnone\t#12a\tan answer",
         "9.1\t9\tDIFFERS\tnone\t#+5\tan answer",
         "9.1\t9\tDIFFERS\tnone\tU+5\tan answer",
+        "9.1\t9\tDIFFERS\tnone\tT\tan answer",
         "9.1\t9\tDIFFERS\tnone\tX1\tan answer",
         "9.1\t9\tDIFFERS\tnone\t\tan answer",
     ] {
@@ -1268,22 +1273,9 @@ fn a_row_whose_closer_has_no_number_in_digits_fails_the_reader() {
 }
 
 /// The registry's reader takes a row with one of its two verdict words, and fails on the same row with `host alone`, a
-/// word that no row holds. It takes a unit of issue #1622 and a ticket of issue #2021, and fails on a unit of neither.
+/// word that no row holds.
 #[test]
 fn a_row_with_a_verdict_of_neither_word_fails_the_reader() {
-    let [row] = &registry("9.1\t9\tDIFFERS\tnone\tT3\tan answer")[..] else {
-        panic!("not one row");
-    };
-    assert_eq!(row.unit, "T3");
-    for other in [
-        "9.1\t9\tDIFFERS\tnone\tT\tan answer",
-        "9.1\t9\tDIFFERS\tnone\tX3\tan answer",
-    ] {
-        let refused = failure(|| {
-            registry(other);
-        });
-        assert!(refused.contains("its unit no U, T or #"), "{refused}");
-    }
     let [row] = &registry("9.1\t9\tno way to say\tnone\tU1\tan answer")[..] else {
         panic!("not one row");
     };

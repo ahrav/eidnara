@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use daemon::kernel_route_fixtures::sha256_hex;
+use host_runtime::CallError;
 use portable_gateway::{SeedError, SeedMemory, SeedStatement};
 use serde_json::{Value, json};
 
@@ -229,7 +230,8 @@ const UNRESOLVED: &str = "host.session_unresolved";
 const OWNED: [(&str, &str); 2] = [("opencode", "owned-llmrunner"), ("pi", "owned-llmrunner")];
 const PLUGINS: [(&str, &str); 2] = [("pi", "pi"), ("opencode", "opencode-aisdk")];
 
-/// What the first project's session says, and the text of a history segment that covers its first two messages.
+/// What the first project's session says, and in 6.20 the second's on its own daemon; and the text of a history segment
+/// that covers the first two messages. The second's other sessions say no word `falcon`.
 const SAID: [(&str, &str); 3] = [
     ("m-1", "Remember the falcon budget."),
     ("m-2", "The falcon ships in march."),
@@ -251,41 +253,51 @@ async fn one_session_id(site: &Site, own: &Site, table: &mut Table) {
     site.name_a_model();
     own.name_a_model();
     let (acme, globex) = (site.project("acme-tool"), site.project("globex-tool"));
-    for (name, plugins, said) in [
-        ("6.11", OWNED, &OWN_ID[..]),
-        ("6.12", PLUGINS, &OWN_ID[..]),
-        ("6.13", PLUGINS, &EQUAL_IDS[..]),
+    // A real build's daemon has no model to fold with and takes no segment.
+    let folds = !real_build();
+    for (name, plugins, said, folded) in [
+        ("6.11", OWNED, &OWN_ID[..], false),
+        ("6.12", PLUGINS, &OWN_ID[..], false),
+        ("6.13", PLUGINS, &EQUAL_IDS[..], folds),
     ] {
         for plugin in plugins {
             let id = format!("s-{name}-{}", plugin.0);
             let first = Session::open(site, &acme, plugin, &id, None).await;
             first.say(&SAID).await;
-            // A real build's daemon has no model to fold with and takes no segment.
-            let folded = name == "6.13" && !real_build();
             if folded {
                 fold(&first).await;
             }
             let before = first.rows();
+            let answered = |[pass, status, deleted]: [&Value; 3]| {
+                assert_eq!(pass["committed"], true, "{id}: {pass}");
+                assert_eq!(
+                    (&status["ok"], &deleted["ok"]),
+                    (&json!(true), &json!(true)),
+                    "{id}"
+                );
+            };
 
             let apart = Session::open(own, &globex, plugin, &id, None).await;
-            for answer in converse(&apart, said).await {
-                let answer = answer.unwrap_or_else(|code| panic!("the control of {name}: {code}"));
-                assert!(!answer.to_string().contains(SEGMENT), "{answer}");
-            }
-            assert_eq!(first.rows(), before, "the control of {name}");
+            let answers = converse(&apart, said).await;
+            let answers = answers.map(|answer| answer.expect("the control 6.14 is served"));
+            let [_, pass, status, deleted] = &answers;
+            answered([pass, status, deleted]);
+            let holds_a_word_of_the_firsts = json!(answers).to_string().contains("falcon");
+            assert!(!holds_a_word_of_the_firsts, "{id}: {answers:?}");
+            assert_eq!(first.rows(), before, "the control 6.14: {id}");
+            let alone = status["row_version"].as_u64();
 
             let second = Session::open(site, &globex, plugin, &id, None).await;
-            let [ahead, pass, behind, deleted] = converse(&second, said).await;
-            assert_eq!(ahead, Err(UNRESOLVED.to_owned()), "probe {name}");
-            let pass = pass.expect("a served pass");
-            assert_eq!(
-                (&pass["committed"], pass.to_string().contains(SEGMENT)),
-                (&json!(true), folded),
-                "probe {name}: {pass}"
-            );
-            behind.expect("a served status");
-            assert_eq!(deleted.expect("an answer")["ok"], true, "probe {name}");
-            assert_eq!(first.rows(), BTreeMap::new(), "probe {name}");
+            let [ahead, pass, status, deleted] = converse(&second, said).await;
+            let refused = ahead.expect_err("a refused status");
+            assert_eq!(refused.code(), UNRESOLVED, "{id}: {refused}");
+            let [pass, status, deleted] =
+                [pass, status, deleted].map(|answer| answer.expect("a call behind it is served"));
+            answered([&pass, &status, &deleted]);
+            assert_eq!(pass.to_string().contains(SEGMENT), folded, "{id}: {pass}");
+            // The status counts the writes of the first project's pass too.
+            assert!(status["row_version"].as_u64() > alone, "{id}: {status}");
+            assert_eq!(first.rows(), BTreeMap::new(), "{id}");
         }
     }
     let refused = "each refused, and the rows of the first project's session stand";
@@ -317,7 +329,7 @@ async fn one_session_id(site: &Site, own: &Site, table: &mut Table) {
 }
 
 /// The answers to `session.status`, a pass of `said`, `session.status` again and `session.delete`, in that order.
-async fn converse(session: &Session<'_>, said: &[(&str, &str)]) -> [Result<Value, String>; 4] {
+async fn converse(session: &Session<'_>, said: &[(&str, &str)]) -> [Result<Value, CallError>; 4] {
     [
         session.call("session.status", json!({})).await,
         session.send(session.window(said)).await,
@@ -327,8 +339,8 @@ async fn converse(session: &Session<'_>, said: &[(&str, &str)]) -> [Result<Value
 }
 
 /// Gives a session that said [`SAID`] the segment [`SEGMENT`], which its next pass serves in place of two messages. No
-/// model writes it: `state_sync` imports it, and a session takes an imported boundary behind a `session.recomp` alone,
-/// which in turn resets only a session that holds a segment.
+/// model writes it: `state_sync` imports it. A session that has sent a pass takes an imported boundary behind a
+/// `session.recomp` alone, which in turn resets only a session that holds a segment or a boundary.
 async fn fold(session: &Session<'_>) {
     let segment = json!({
         "sequence": 1,
@@ -358,7 +370,7 @@ async fn fold(session: &Session<'_>) {
 }
 
 /// Rows 6.15 to 6.21. The second project's route sends a call that acts on a session, with no pass of its own.
-async fn managed(site: &Site, own: &Site, projects: (&Path, &Path), table: &mut Table) {
+async fn managed(site: &Site, own: &Site, (acme, globex): (&Path, &Path), table: &mut Table) {
     let todo = r#"[{"content":"mail the heron ledger","status":"pending","priority":"high"}]"#;
     // Each with a table of the session that it changes, and the count of the session's rows there ahead and behind.
     for (name, method, body, change) in [
@@ -394,30 +406,38 @@ async fn managed(site: &Site, own: &Site, projects: (&Path, &Path), table: &mut 
             ("pending_agent_drops", 0, 1),
         ),
     ] {
-        // A real build's daemon has no model to fold with: it carries out no wrap-up and numbers no message to drop.
+        // A real build's daemon has no model to fold with: it fails a wrap-up and numbers no message to drop.
         let acts = !(real_build() && ["session.wrapup", "agent_drops.append"].contains(&method));
         let change = (change.0.to_owned(), change.1, change.2);
         for plugin in PLUGINS {
             let id = format!("s-{name}-{}", plugin.0);
-            let first = Session::open(site, projects.0, plugin, &id, None).await;
-            let apart = Session::open(own, projects.1, plugin, &id, None).await;
+            let act = async |probe: &str, caller: &Session<'_>| {
+                let held = caller.rows();
+                let answer = caller.call(method, body.clone()).await;
+                let code = answer.as_ref().err().map(CallError::code);
+                assert_ne!(code, Some(UNRESOLVED), "probe {probe}: {id}");
+                let served = answer.as_ref().is_ok_and(|answer| answer["ok"] == true);
+                let changes = changed(&held, &caller.rows());
+                assert_eq!(
+                    (served, changes.contains(&change), changes.is_empty()),
+                    (acts, acts, !acts),
+                    "probe {probe}: {id}: {answer:?}, {changes:?}"
+                );
+            };
+            let first = Session::open(site, acme, plugin, &id, None).await;
+            let apart = Session::open(own, globex, plugin, &id, None).await;
             for session in [&first, &apart] {
                 // The daemon numbers the messages of a session whose harness has the tool that drops one by its number.
                 let mut request = session.window(&SAID);
                 request["tool_present"] = json!(true);
                 session.send(request).await.expect("a served pass");
             }
-            let second = Session::open(site, projects.1, plugin, &id, None).await;
             let before = first.rows();
-            for (caller, held) in [(&apart, apart.rows()), (&second, before.clone())] {
-                assert_eq!(first.rows(), before, "the control of {name}");
-                let answer = caller.call(method, body.clone()).await;
-                assert_ne!(answer, Err(UNRESOLVED.to_owned()), "probe {name}");
-                let served = answer.as_ref().is_ok_and(|answer| answer["ok"] == true);
-                assert_eq!(served, acts, "probe {name}: {answer:?}");
-                let changes = changed(&held, &caller.rows());
-                assert_eq!(changes.contains(&change), acts, "probe {name}: {changes:?}");
-            }
+            act("6.20", &apart).await;
+            assert_eq!(first.rows(), before, "probe 6.20: {id}");
+            // Under the first's session id, so that its rows are the first's.
+            let second = Session::open(site, globex, plugin, &id, None).await;
+            act(name, &second).await;
         }
         table.registered(
             name,
@@ -427,7 +447,11 @@ async fn managed(site: &Site, own: &Site, projects: (&Path, &Path), table: &mut 
     }
     // Of the first project's two sessions of 6.16.
     let held = [("cache_state".to_owned(), 2)];
-    assert_eq!(site.rows_holding(MEMORY_STORE, "heron ledger"), held);
+    assert_eq!(
+        site.rows_holding(MEMORY_STORE, "heron ledger"),
+        held,
+        "probe 6.16"
+    );
     table.same(
         "6.20",
         "a data root for each project: the second sends the calls of 6.15 to 6.19 and of 6.21 to its own daemon, \
