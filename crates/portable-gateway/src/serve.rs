@@ -89,6 +89,8 @@ pub async fn serve<D: Daemon>(
     mut log: impl Write,
 ) -> io::Result<Served> {
     let mut line = Vec::new();
+    // A serving that its caller dropped in a close left the rest to this one.
+    gateway.close_ended().await;
     while !gateway.lost() {
         let Some(read) = next_line(&mut input, &mut line)? else {
             note(&mut log, &Note::event("input_ended"));
@@ -125,6 +127,7 @@ pub async fn serve_arrivals<D: Daemon>(
     mut log: impl Write,
 ) -> io::Result<Served> {
     let mut arrivals = arrivals.into_iter();
+    gateway.close_ended().await;
     while !gateway.lost() {
         let Some(arrival) = arrivals.next().transpose()? else {
             note(&mut log, &Note::event("input_ended"));

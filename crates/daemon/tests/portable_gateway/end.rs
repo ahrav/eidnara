@@ -145,10 +145,15 @@ impl Write for Witness {
 
 /// EN2: the answer to an `end` is written and flushed ahead of the first close, also where that close never returns: a
 /// gateway that closed first would answer nothing here. The next line waits for the close. A serving that is dropped in it
-/// leaves the routes to the next one.
+/// leaves the routes to the next one, which closes them ahead of its first answer.
 #[tokio::test]
 async fn the_answer_to_an_end_stands_ahead_of_the_close() {
-    for (source, left) in [(Some("a"), vec!["ws-own", "w-b"]), (None, vec![])] {
+    let left = vec!["ws-own", "w-b"];
+    for (source, left, arrives) in [
+        (Some("a"), left, false),
+        (None, vec![], false),
+        (None, vec![], true),
+    ] {
         let double = Workspaces::default();
         let mut bound = reached(&double, &[("a", "w-a"), ("b", "w-b")]).await;
         double.store().at_close = Some(AtClose::Pend);
@@ -169,7 +174,25 @@ async fn the_answer_to_an_end_stands_ahead_of_the_close() {
         assert!(dropped.is_err(), "the close pends");
         assert_eq!(json_lines(witness.output), [answered("ended")]);
         assert_eq!(witness.stood, [3]);
-        bound.gateway.close_ended().await;
+        let mut witness = Witness {
+            double: double.clone(),
+            output: Vec::new(),
+            stood: Vec::new(),
+        };
+        let input = lines(&[end("another-handle", None)]);
+        let served = if arrives {
+            let line = Some(input.into_bytes());
+            let arrivals = [Ok(Arrival {
+                line,
+                at: bound.began,
+            })];
+            serve_arrivals(&mut bound.gateway, arrivals, &mut witness, io::sink()).await
+        } else {
+            let input = input.as_bytes();
+            serve(&mut bound.gateway, input, &mut witness, io::sink()).await
+        };
+        assert_eq!(served.unwrap(), Served::Ended);
+        assert_eq!(witness.stood, [left.len()], "{source:?}, {arrives}");
         assert_eq!(open(&double), roots(&left), "{source:?}");
     }
 }
