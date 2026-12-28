@@ -726,7 +726,13 @@ async fn evidence_that_a_live_observation_cites_keeps_the_delete_pending() {
     let (root, store) = (daemon.data_home(), daemon.store());
     ClaimMaterializer::register(&store, NOW).unwrap();
     write(&daemon, "one", vec![insert("one", "same")]).await;
-    fill(&daemon, 0..80).await;
+    // A record of this kind publishes six objects, the most that one does.
+    let widest = (0..80).map(|row| {
+        let mut rule = insert(&format!("row-{row}"), &format!("fill{row}x"));
+        rule["spec"]["decision_kind"] = json!("PROJECT_RULES");
+        rule
+    });
+    write(&daemon, "widest", widest.collect()).await;
     write(&daemon, "two", vec![insert("two", "same")]).await;
     materialize(&store);
     let same = sha256_hex(prose("same", 12).as_bytes());
@@ -773,7 +779,7 @@ async fn evidence_that_a_live_observation_cites_keeps_the_delete_pending() {
          WHERE c.producer='{DAEMON}' AND e.change_kind<>'operator_remediation'
            AND e.change_kind<>'decision_retire' GROUP BY c.commit_seq)"
     );
-    assert!((1..=256).contains(&count(root, &widest)));
+    assert!((200..=256).contains(&count(root, &widest)));
 }
 
 /// Each refusal of the request's shape writes nothing and is given ahead of the receipt, also under a key that a
