@@ -359,6 +359,25 @@ it("says nothing of a request that has the memory in the fold of an earlier vers
     }
 });
 
+it("a pass that the daemon served goes out, also where a fold of the branch has no text for its summary", async () => {
+    const serves = (input: Call) =>
+        input.method === "transform" ? servedBody(input.body as Json) : passes(input);
+    for (const summary of [undefined, { parts: ["\n</project-memory>"] }]) {
+        await withDaemon(false, serves, async () => {
+            const { session, sessionManager, requests } = await openSession();
+            const kept = sessionManager.appendMessage({
+                role: "user",
+                content: "an earlier prompt",
+                timestamp: 1_000,
+            });
+            // Pi's codec reads such a summary as an empty one.
+            sessionManager.appendCompaction(summary as never, kept, 10);
+            await session.prompt("go on");
+            expect(JSON.stringify(requests[0]?.messages)).toContain("mem-1: Deliver it.");
+        });
+    }
+});
+
 it("a subagent's process tells of no request without memory", async () => {
     process.env[EIDNARA_PI_SUBAGENT_ENV] = "1";
     await withDaemon(false, waitsForTheStart, async () => {
