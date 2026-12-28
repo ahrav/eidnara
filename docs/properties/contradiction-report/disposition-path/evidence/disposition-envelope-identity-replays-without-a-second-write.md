@@ -22,22 +22,22 @@ per report.
   (`shared/kernel-client/client.ts:314-320`); `request_digest = sha256(
   stable(operations, source_kind, asserted classes))` (`:302-311`). The
   daemon prefixes the key with the project and `RECEIPT_FAMILY = "commit"`
-  (`project.rs:78-83`, `:152-163`; `commit.rs:87`).
+  (`project.rs:78-83`, `:152-163`; `crates/daemon/src/kernel_routes/commit.rs#RECEIPT_FAMILY`).
 - `commit_prepared_with_writer` opens the writer transaction, checks the
-  fence, then `stored_receipt` (`crates/kernel/src/envelope.rs:1606-1614`):
+  fence, then `stored_receipt` (`crates/kernel/src/envelope.rs:1884-1902`):
   a `Some` returns the stored receipt without running the operation;
-  `Conflict` when the digest differs (`:1426-1456`).
+  `Conflict` when the digest differs (`crates/kernel/src/envelope.rs#stored_receipt`).
 - `operation_receipts` is `UNIQUE(producer, operation_key)` with no-delete
   and identity-immutable triggers (`schema.rs:42`); `commit_log` has
   `idx_commit_operation UNIQUE(producer, operation_key)` (`:26`).
 - The route maps a `Conflict` before entering the operation to
-  `OperationKeyReused` (`commit.rs:1084-1089`) and reports
-  `invalid/operation_key_reused` (`:489`).
+  `OperationKeyReused` (`commit.rs:1412`) and reports
+  `invalid/operation_key_reused` (`commit.rs:514`).
 - The replayed receipt's `result` is the original `CommitResult` JSON;
   the route re-derives `tokens` from `touched` with `known_as_of =
-  receipt.commit_seq` and copies `dispositions` (`:1224-1240`), so a
+  receipt.commit_seq` and copies `dispositions` (`crates/daemon/src/kernel_routes/commit.rs#commit_response`), so a
   replay reports the original verdict even if the subject has since moved.
-- Preview honors the same identity (`:890-892`).
+- Preview honors the same identity (`crates/daemon/src/kernel_routes/commit.rs#preview`).
 - Exception behind an erase (issue #2062): the route answers
   `operation_key_reused` in place of a replay where
   `Envelope::wrote_remediated_decision` finds an `operator_remediation` event,
