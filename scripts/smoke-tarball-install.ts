@@ -151,8 +151,13 @@ const TARBALL_RULES: Record<string, TarballRule> = {
         omits: [TEST_FILE],
     },
     "@eidnara/cli": {
-        allows: [NPM_ALWAYS, "package/package.json", "package/dist/index.js"],
-        ships: ["package/dist/index.js"],
+        allows: [
+            NPM_ALWAYS,
+            "package/package.json",
+            "package/dist/index.js",
+            "package/dist/dispatch.js",
+        ],
+        ships: ["package/dist/index.js", "package/dist/dispatch.js"],
         omits: [TEST_FILE],
     },
     "@eidnara/shm-native": {

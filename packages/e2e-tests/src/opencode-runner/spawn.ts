@@ -59,6 +59,7 @@ export interface SpawnedOpencode {
     url: string;
     port: number;
     env: IsolatedEnv;
+    pid: number | undefined;
     kill: () => Promise<void>;
     stdout: () => string;
     stderr: () => string;
@@ -85,6 +86,8 @@ export interface SpawnOptions {
     mockApiKey?: string;
     /** Reuse an isolated env so direct host starts before OpenCode and survives serve restarts. */
     existingEnv?: IsolatedEnv;
+    /** Starts OpenCode over the files that `writeConfigs` and a step since have left in `existingEnv`, and writes none. */
+    keepsConfigs?: boolean;
     /** User-tier host connection file. When set, the user config carries `host.connection_file`. */
     userHostConnectionFile?: string;
     /**
@@ -113,9 +116,10 @@ export interface SpawnOptions {
      * `bedrock` makes `amazon-bedrock` the only credentialed provider: it is pointed at
      * `baseURL`, the built-in `anthropic` provider at `anthropicSentinelURL`, the mock Anthropic
      * provider is left out, and the child gets no `ANTHROPIC_API_KEY`. Its AWS credentials
-     * travel in `extraEnv`.
+     * travel in `extraEnv`. Without an address the config names none, and OpenCode calls the
+     * provider's own.
      */
-    bedrock?: { baseURL: string; region: string; model: string; anthropicSentinelURL: string };
+    bedrock?: { baseURL?: string; region: string; model: string; anthropicSentinelURL?: string };
 }
 
 /**
@@ -184,7 +188,7 @@ export function userEidnaraConfigPath(env: IsolatedEnv): string {
  * Writes `opencode.json`, the user-tier `eidnara.jsonc`, and the project `.eidnara/eidnara.jsonc`.
  * The eidnara defaults use small thresholds so tests reach the transform's execute path quickly.
  */
-function writeConfigs(env: IsolatedEnv, mockProviderURL: string, opts: SpawnOptions): void {
+export function writeConfigs(env: IsolatedEnv, mockProviderURL: string, opts: SpawnOptions): void {
     const pluginSpec = `file://${opts.pluginEntry ?? pluginEntryPath()}`;
     /** Every caller-supplied config channel is written to disk beside the others, and all three are `Record<string, unknown>` — an easy mix-up — so each is guarded rather than only the one an unauthenticated serve reads. */
     const extra = canonicalConfig(opts.openCodeConfigExtra, "openCodeConfigExtra") ?? {};
@@ -203,10 +207,15 @@ function writeConfigs(env: IsolatedEnv, mockProviderURL: string, opts: SpawnOpti
     const harnessProviders: Record<string, unknown> = opts.bedrock
         ? {
               "amazon-bedrock": {
-                  options: { baseURL: opts.bedrock.baseURL, region: opts.bedrock.region },
+                  options: {
+                      ...(opts.bedrock.baseURL ? { baseURL: opts.bedrock.baseURL } : {}),
+                      region: opts.bedrock.region,
+                  },
                   models: { [opts.bedrock.model]: { limit } },
               },
-              anthropic: { options: { baseURL: opts.bedrock.anthropicSentinelURL } },
+              ...(opts.bedrock.anthropicSentinelURL
+                  ? { anthropic: { options: { baseURL: opts.bedrock.anthropicSentinelURL } } }
+                  : {}),
           }
         : {
               "mock-anthropic": {
@@ -662,7 +671,8 @@ async function spawnOpencodeWithProvision(
         const env = resolvedOpts.existingEnv ?? createIsolatedEnv();
         const port = resolvedOpts.port ?? (await pickFreePort());
 
-        writeConfigs(env, resolvedOpts.mockProviderURL, resolvedOpts);
+        if (!resolvedOpts.keepsConfigs)
+            writeConfigs(env, resolvedOpts.mockProviderURL, resolvedOpts);
 
         const childEnv = openCodeChildEnv(env, {
             fixtureKey: !resolvedOpts.bedrock,
@@ -698,6 +708,7 @@ async function spawnOpencodeWithProvision(
             url,
             port,
             env,
+            pid: child.pid,
             stdout: () => stdoutBuf,
             stderr: () => stderrBuf,
             hostStack: resources?.host,

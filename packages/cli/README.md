@@ -20,10 +20,13 @@ eidnara --version
 eidnara --help
 ```
 
-`doctor` targets every installed harness by default. `setup` configures one
-harness per run: it uses the only installed harness, or asks which one when
-several are installed. Add `--harness opencode` or `--harness pi` to either
-command to name the harness yourself.
+`doctor` checks the only installed harness, or asks which ones when several are
+installed. Where it has to ask and has no terminal, it checks nothing and fails.
+`doctor --issue` asks for the title of its report, so without a terminal it
+writes none and fails, also with `--harness`.
+`setup` configures one harness per run: it uses the only installed harness, or
+asks which one when several are installed. Add `--harness opencode` or
+`--harness pi` to either command to name the harness yourself.
 
 ## Setup
 
@@ -34,15 +37,21 @@ writes:
   URL of the `@eidnara/opencode` package installed beside the CLI. OpenCode
   loads the server and TUI plugins from that directory; a bare package name
   would send OpenCode to the npm registry, where the package is not published,
-  so setup replaces one it finds. When Eidnara compaction is on (the default),
-  setup also turns
-  off OpenCode's native `compaction.auto` and `compaction.prune`. When
+  so setup replaces one it finds. With `OPENCODE_CONFIG_DIR` set, setup writes
+  these entries to the directory it names; take a bare package name out of a
+  file in your own configuration directory by hand. A conflict fix that you
+  accept here, with `doctor --force` or in OpenCode's dialog can edit a file
+  in your own directory too, such as one that lists `@tarquinen/opencode-dcp`.
+  When Eidnara compaction is on (the default), setup also turns off OpenCode's
+  native `compaction.auto` and `compaction.prune`. When
   Eidnara compaction is off (no summarizer model, `history_summarizer.disable`
   is `true`, or `compaction.enabled` is `false` in `eidnara.jsonc`), setup sets
   `compaction.auto` to `true` and leaves `compaction.prune` as it is. On an
   existing setup, declining a
   conflict fix that includes a compaction conflict leaves both fields as they
-  are. With `enabled: false`, setup leaves both fields as they are;
+  are. Where a fix takes opencode-dcp out or turns off hooks of oh-my-opencode,
+  Enter means no, and Eidnara stays off in OpenCode until that conflict is
+  gone. With `enabled: false`, setup leaves both fields as they are;
   [Turning Eidnara off](../../README.md#turning-eidnara-off) lists the
   settings Eidnara changes.
 - Pi: the package entry in `settings.json`: the path of the `@eidnara/pi`
@@ -136,13 +145,16 @@ the directory itself. No project is named where a session has none.
 - OpenCode: applies the conflict fixes it reports (native compaction, DCP,
   OMO hooks). A missing plugin entry in `opencode.jsonc` or `tui.jsonc`, a
   plugin entry by package name, and a missing `eidnara.jsonc` are reported;
-  run `setup` to write them. A reported OpenCode version other than the
-  release the harness closure pins
+  run `setup` to write them (with `OPENCODE_CONFIG_DIR` set, see [Setup](#setup)
+  for a file in your own configuration directory). A reported OpenCode version
+  other than the release the harness closure pins
   ([Supported harnesses](../../README.md#supported-harnesses-and-platform))
-  fails. OpenCode Desktop, an unreadable version, a release below the plugin
-  minimum, an off-pin release, and a missing local server plugin entry each
-  make `--force` withhold the repairs that turn off native compaction, remove
-  DCP, or disable OMO hooks; turning `compaction.auto` back on under native
+  fails, unless the daemon has its copy of the pinned release from before.
+  OpenCode Desktop, an unreadable version, a release below the plugin
+  minimum, an off-pin release without that copy, a missing local server plugin
+  entry, and, with `OPENCODE_CONFIG_DIR` set, a user OpenCode file that cannot
+  be parsed each make `--force` withhold the repairs that turn off native
+  compaction, remove DCP, or disable OMO hooks; turning `compaction.auto` back on under native
   folds still runs. With `enabled: false`, doctor runs no conflict detection
   and `--force` changes none of these settings.
 - Pi: registers the installed `@eidnara/pi` package as setup does, where no
@@ -222,14 +234,26 @@ summaries, and a summary that was being written begins anew a minute later and
 is paid for again. Nothing that is stored is lost, and open sessions connect
 again by themselves.
 
-A `start` that meets a daemon which is not confirmed as this install's, as
-behind an upgrade, names two commands in its text output. Close every harness
-first. After an update of Eidnara alone run `eidnara daemon restart` with the
-`HOME`, `XDG_DATA_HOME`, `XDG_CONFIG_HOME`, API keys, AWS variables and proxy and
-certificate variables that the harness has; it keeps the harness release that the
-daemon was started with. After an update of Pi or OpenCode, or where the restart
-answers `harness_unavailable`, run `eidnara daemon stop` instead, with the same
-`HOME` and `XDG_DATA_HOME`. Then open the harness.
+A `start`, a `status` or a `doctor` that meets a daemon which is not confirmed as
+this install's, as behind an upgrade, fails and names two commands in its text
+output. Close every harness first. After an update of Eidnara alone run
+`eidnara daemon restart` with the `HOME`, `XDG_DATA_HOME`, `XDG_CONFIG_HOME`, API
+keys, AWS variables and proxy and certificate variables that the harness has; it
+keeps the harness release that the daemon was started with. After an update of Pi or
+OpenCode, or where the restart answers `harness_unavailable`, run
+`eidnara daemon stop` instead, with the same `HOME` and `XDG_DATA_HOME`. Then open
+the harness.
+
+A build that has not started or stopped a daemon there yet cannot look: its
+`status` and `doctor` say so and name the stop alone, which holds after each update.
+The JSON object has the state `wedged` and the reason `native_probe_unavailable`
+then.
+
+The first `start` of a release copies the daemon's files. It answers after a minute
+at the latest. Where the copy is not done by then, as on a slow disk, it answers
+`startup_timeout`, the text output says that the copy is not finished, and it goes
+on for up to ten minutes. A `start` behind it finds the files. Meanwhile `status`
+reads `starting`, and another `start` can answer `lifecycle_busy`.
 
 Where one of Eidnara's directories keeps the daemon from starting, the text
 output names the directory, how it is right and a command that shows how it is.

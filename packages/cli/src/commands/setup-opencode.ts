@@ -58,6 +58,7 @@ import { getAvailableModels, getOpenCodeVersion } from "../lib/opencode-helpers"
 import { askPastedText, setPastedText } from "../lib/pasted-text";
 import { type ConfigPaths, detectConfigPaths, getSharedUserConfigPath } from "../lib/paths";
 import { log, type PromptIO, type PromptLog, promptIO } from "../lib/prompts";
+import { copiedRelease } from "../lib/runner-copy";
 import { keepResearcher, pickResearcher, standingResearcher } from "../lib/standing-researcher";
 import {
     assertUserConfigUnchanged,
@@ -76,6 +77,10 @@ const DCP_PLUGIN_NAME = "@tarquinen/opencode-dcp";
 export const OPENCODE_MINIMUM_VERSION = "1.15.0";
 /** The OpenCode release whose binary the daemon's harness closure pins. */
 export const QUALIFIED_OPENCODE_VERSION: string = productionInputs.harnesses.opencode.version;
+
+/** What setup and doctor say of an OpenCode `version` other than the pinned release where the daemon has its copy of one. */
+export const goesOnWithCopy = (version: string, copied: string): string =>
+    `This is OpenCode ${version}. The daemon makes its own OpenCode model calls with its copy of OpenCode ${copied} from before.`;
 
 /** Doctor's failure and setup's warning for an OpenCode `version` other than the pinned release. */
 export function unpinnedOpenCodeMessage(version: string): string {
@@ -127,7 +132,7 @@ export function addPluginToOpenCodeConfig(
     const registeredElsewhere = effectiveElsewhere.some((plugin) => isDevPathPluginEntry(plugin));
     if (registeredElsewhere) {
         log.info(
-            "Eidnara is already registered by a project OpenCode config; not adding it globally.",
+            `Eidnara is already registered in another OpenCode config file; not adding it to ${configPath}.`,
         );
     }
     if (!existsAtCommit) {
@@ -291,13 +296,31 @@ async function resolveDcpConflictBeforeSetup(
     log.warn(`Found conflicting plugin: ${pluginEntryName(plugins[dcpIndexes[0]])}`);
     log.message(
         "opencode-dcp (Dynamic Context Pruning) and Eidnara both manage context.\n" +
-            "Running both simultaneously will cause unpredictable behavior.",
+            "Eidnara stays off in OpenCode while opencode-dcp is loaded.",
     );
-    const shouldRemove = await confirm("Remove opencode-dcp from your config?", true);
+    const shouldRemove = await confirm("Remove opencode-dcp from your config?", false);
     if (!shouldRemove) {
-        log.warn("Skipped — you may experience context management conflicts");
+        log.warn("Skipped: Eidnara stays off in OpenCode while opencode-dcp is loaded");
     }
     return shouldRemove ? "remove" : "keep";
+}
+
+/** Whether the fixes edit what belongs to another plugin. Enter gives no consent to that. */
+function editsAnotherPlugin(
+    { conflicts }: ConflictResult,
+    dcp: DcpDecision,
+    opencodeConfig: string,
+): boolean {
+    // A yes to the file that was named is none to another one, which the fixes would edit as well.
+    const isAgreed =
+        dcp === "remove" &&
+        findDcpPluginIndexes(pluginEntriesOutside(process.cwd(), opencodeConfig)).length === 0;
+    return (
+        (conflicts.dcpPlugin && !isAgreed) ||
+        conflicts.omoPreemptiveCompaction ||
+        conflicts.omoContextWindowMonitor ||
+        conflicts.omoAnthropicRecovery
+    );
 }
 
 /**
@@ -586,12 +609,21 @@ export async function runSetup(
                 ? "OpenCode detected (its version could not be read)"
                 : `OpenCode ${version} detected`,
         );
+        const host = user.document.host;
+        const isOtherRelease =
+            version !== null &&
+            version !== QUALIFIED_OPENCODE_VERSION &&
+            compareVersionStrings(version, OPENCODE_MINIMUM_VERSION) >= 0;
+        const copied = isOtherRelease
+            ? copiedRelease("opencode", isRecord(host) ? host.connection_file : undefined)
+            : undefined;
+        if (version !== null && copied !== undefined) log.info(goesOnWithCopy(version, copied));
         const versionWarning =
             version === null
                 ? `The OpenCode version could not be read, so setup cannot check it against OpenCode ${QUALIFIED_OPENCODE_VERSION}, the release the daemon's harness closure pins.`
                 : compareVersionStrings(version, OPENCODE_MINIMUM_VERSION) < 0
                   ? `OpenCode ${version} is older than the required ${OPENCODE_MINIMUM_VERSION}; the plugin may fail to load.`
-                  : version !== QUALIFIED_OPENCODE_VERSION
+                  : isOtherRelease && copied === undefined
                     ? unpinnedOpenCodeMessage(version)
                     : undefined;
         if (versionWarning !== undefined) {
@@ -611,7 +643,7 @@ export async function runSetup(
     s.start("Fetching available models");
 
     // OpenCode fetches a plugin that it is given by package name ahead of its answer, so while an entry
-    // names ours so, it is asked without its plugins. The entry itself is replaced further down.
+    // names ours so, it is asked without its plugins. An entry in the file that setup writes is replaced further down.
     const namesPackage = pluginEntriesOutside(process.cwd()).some((plugin) =>
         matchesPluginEntry(plugin, PLUGIN_NAME),
     );
@@ -783,7 +815,7 @@ export async function runSetup(
             } else if (
                 await confirm(
                     "Apply automatic conflict fixes to your OpenCode and OMO config files?",
-                    true,
+                    !editsAnotherPlugin(conflicts, dcpDecision, paths.opencodeConfig),
                 )
             ) {
                 conflictFix = conflicts;
@@ -815,7 +847,7 @@ export async function runSetup(
     if (firstTimeOmoRepair) {
         log.warn(`Found oh-my-opencode config: ${omoConfigs.join(", ")}`);
         log.message(
-            "These hooks may conflict:\n" +
+            "Eidnara stays off in OpenCode while oh-my-opencode runs one of these hooks:\n" +
                 "  • context-window-monitor\n" +
                 "  • preemptive-compaction\n" +
                 "  • anthropic-context-window-limit-recovery",
@@ -823,10 +855,12 @@ export async function runSetup(
 
         if (dryRun) {
             log.message("[dry-run] would offer to disable conflicting oh-my-opencode hooks");
-        } else if (await confirm("Disable these hooks in oh-my-opencode?", true)) {
+        } else if (await confirm("Disable these hooks in oh-my-opencode?", false)) {
             disableOmoHooks = true;
         } else {
-            log.warn("Skipped — you may experience context management conflicts");
+            log.warn(
+                "Skipped: Eidnara stays off in OpenCode while oh-my-opencode runs one of them",
+            );
         }
     }
 
@@ -874,7 +908,7 @@ export async function runSetup(
                         pluginEntriesOutside(process.cwd(), paths.opencodeConfig),
                     ),
                 );
-                log.success(`Plugin added to ${paths.opencodeConfig}`);
+                log.success(`OpenCode config is in place: ${paths.opencodeConfig}`);
                 if (removeDcp) log.success("Removed opencode-dcp from plugin list");
                 log.info(describeCompactionWrite(hostCompaction));
 
@@ -987,9 +1021,11 @@ export async function runSetup(
     ].join("\n");
 
     io.note(summary, dryRun ? "Configuration (dry run — not written)" : "Configuration");
+    // A list without the models of other plugins says nothing of a model that is not on it.
+    const listed = { harness: "OpenCode", models: namesPackage ? [] : allModels } as const;
 
     if (dryRun) {
-        endSetup(io, user.document, "Dry run complete — nothing was written.");
+        endSetup(io, user.document, "Dry run complete — nothing was written.", listed);
         return 0;
     }
 
@@ -998,10 +1034,11 @@ export async function runSetup(
             io,
             user.document,
             "Setup finished with warnings — resolve the remaining conflicts, then restart OpenCode.",
+            listed,
         );
         return 1;
     }
-    endSetup(io, user.document, "Written; restart OpenCode to apply the changes.");
+    endSetup(io, user.document, "Written; restart OpenCode to apply the changes.", listed);
 
     return 0;
 }

@@ -1,7 +1,9 @@
 import { describe, expect, it } from "bun:test";
-
+import daemonFixture from "../../../../crates/daemon/tests/fixtures/injected-blocks.json";
+import fixture from "./__fixtures__/injected-blocks.json";
 import {
     isSystemDirective,
+    removeInjectedBlocks,
     removeSystemInjections,
     removeSystemReminders,
 } from "./system-directive";
@@ -150,6 +152,30 @@ describe("removeSystemInjections", () => {
         const started = performance.now();
         expect(removeSystemInjections(text)).toBe("keep\n\ntail");
         // 20,000 blocks distinguish a linear pass from one that copies the tail per block.
+        expect(performance.now() - started).toBeLessThan(500);
+    });
+});
+
+describe("removeInjectedBlocks", () => {
+    it("reads the blocks the daemon reads", () => {
+        expect(fixture).toEqual(daemonFixture);
+    });
+
+    it.each(fixture.cases)("takes the plugins' blocks alone out of $name", ({ text, kept }) => {
+        expect(removeInjectedBlocks(text)).toBe(kept);
+    });
+
+    it("reads many markers that open no line and many unclosed reminders in linear time", () => {
+        const text = `${"see [task CALL FAILED ".repeat(20_000)}\n${"<system-reminder>\n".repeat(20_000)}`;
+        const started = performance.now();
+        expect(removeInjectedBlocks(text)).toBe(text);
+        expect(performance.now() - started).toBeLessThan(500);
+    });
+
+    it("reads a long run of blank lines behind a directive once", () => {
+        const text = `[SYSTEM DIRECTIVE: X]${"\n".repeat(200_000)}- one\n\nUse tabs.`;
+        const started = performance.now();
+        expect(removeInjectedBlocks(text)).toBe("Use tabs.");
         expect(performance.now() - started).toBeLessThan(500);
     });
 });

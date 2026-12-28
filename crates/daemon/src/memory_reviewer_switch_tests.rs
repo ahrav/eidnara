@@ -25,6 +25,9 @@ use crate::memory_reviewer::worker::{
     MemoryReviewerHost, SwitchedReview, Worker, memory_by_root, module_projects,
 };
 
+#[path = "who_is_asked_tests.rs"]
+mod who_is_asked_tests;
+
 const FIRST: u16 = 31;
 const SECOND: u16 = 32;
 const THIRD: u16 = 33;
@@ -75,7 +78,7 @@ fn classified_config(apply: ReviewApply, classifier: Option<&str>) -> DaemonConf
 }
 
 /// The supervisor a host-routed run leaves idle: the host's own model execution runs the request.
-struct IdleBackend;
+pub(super) struct IdleBackend;
 
 impl host_runtime::model_execution::backend::LlmExecutionBackend for IdleBackend {
     fn execute(
@@ -387,23 +390,29 @@ impl Rig {
             let text = work["request"].as_str().unwrap();
             assert!(text.starts_with(r#"{"state":{"memory":{"text":"#), "{text}");
             let request: Value = serde_json::from_str(text).unwrap();
-            let strongest = request["state"]["later"][0]["id"].clone();
-            let submitted = self
-                .call(json!({
-                    "method": SUBMIT, "session_id": "s1", "classifier": CLASSIFIER,
-                    "lease": work["lease"],
-                    "answers": {
-                        "changes": { "type": "bool", "probability": changes },
-                        "relation": { "type": "choice", "choice": "replaces", "probabilities": {}, "confidence": 1.0 },
-                        "work_ended": { "type": "bool", "probability": 0.0 },
-                        "strongest": { "type": "choice", "choice": strongest, "probabilities": {}, "confidence": 1.0 },
-                    },
-                }))
-                .await;
-            assert_eq!(submitted, json!({"state": "processed"}));
+            self.answer_classifier(&work, changes).await;
             requests.push(request);
         }
         (drain.await.unwrap(), requests)
+    }
+
+    /// Answers the classifier request `work` as a harness does, with `changes` as the probability of a change.
+    async fn answer_classifier(&self, work: &Value, changes: f64) {
+        let request: Value = serde_json::from_str(work["request"].as_str().unwrap()).unwrap();
+        let strongest = &request["state"]["later"][0]["id"];
+        let submitted = self
+            .call(json!({
+                "method": SUBMIT, "session_id": "s1", "classifier": CLASSIFIER,
+                "lease": work["lease"],
+                "answers": {
+                    "changes": { "type": "bool", "probability": changes },
+                    "relation": { "type": "choice", "choice": "replaces", "probabilities": {}, "confidence": 1.0 },
+                    "work_ended": { "type": "bool", "probability": 0.0 },
+                    "strongest": { "type": "choice", "choice": strongest, "probabilities": {}, "confidence": 1.0 },
+                },
+            }))
+            .await;
+        assert_eq!(submitted, json!({"state": "processed"}));
     }
 
     fn active_review_holds(&self) -> usize {
@@ -483,6 +492,107 @@ async fn memory_id(rig: &Rig, summary: &str) -> String {
 /// A message time `after_ms` past the daemon's clock, for a message written after a memory the store has just recorded.
 fn later_than_now(after_ms: i64) -> u64 {
     u64::try_from(crate::now_ms() + after_ms).expect("a time after the epoch")
+}
+
+/// The worker's listing where the look at the user's file does not end, as on a file system that is away. Rejects a listing
+/// that waits for the look, one that takes a missing answer for the tier's defaults, which lists the root of a project that
+/// was reviewed before, one that starts a second look beside it, one that keeps no answer behind the look's end, and one
+/// that goes by the settings of the route's bind. A child holds the test, so the parent reads the daemon's lines.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_listing_that_does_not_return_ends_the_pass_with_a_line() {
+    const CHILD: &str = "EIDNARA_REVIEW_LISTING_TEST_CHILD";
+    const END: &str = "end of the child's reports";
+    if std::env::var_os(CHILD).is_some() {
+        // The bound of the child: its parent reads until the last report below or the end of the child.
+        std::thread::spawn(|| {
+            std::thread::sleep(Duration::from_secs(60));
+            std::process::exit(1);
+        });
+        let mut rig = Rig::open(ReviewApply::Contest).await;
+        let (lets_go, let_go) = std::sync::mpsc::channel::<()>();
+        let let_go = Mutex::new(let_go);
+        let bindings = Arc::clone(&rig.handler.bindings);
+        // A listing takes the authority for a root that it lists for review, and a root with none is in no listing.
+        assert_eq!(
+            module_projects(&rig.store, &bindings, Some(&rig.config)).len(),
+            1
+        );
+        let mut config = rig.config.clone();
+        config.memory_reviewer.model = Some("test/of-the-users-file".to_owned());
+        let config = Arc::new(config);
+        let looks = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let begun = Arc::clone(&looks);
+        let listing = reviewed_projects(
+            Arc::clone(&rig.store),
+            bindings,
+            move |_, xdg_config_home, home| {
+                let named = (
+                    xdg_config_home.map(std::ffi::OsStr::to_owned),
+                    home.map(std::ffi::OsStr::to_owned),
+                );
+                assert_eq!(named, config_home());
+                begun.fetch_add(1, Ordering::SeqCst);
+                let _ = let_go.lock().unwrap().recv();
+                Arc::clone(&config)
+            },
+        );
+        let listed = Arc::new(Mutex::new(Vec::new()));
+        let heard = Arc::clone(&listed);
+        Arc::get_mut(&mut rig.worker).unwrap().projects = Arc::new(move || {
+            let projects = listing();
+            heard.lock().unwrap().push(projects.clone());
+            projects
+        });
+        rig.status.set_switched_review(true);
+        for _ in 0..2 {
+            rig.worker.pass(&CancellationToken::new()).await;
+        }
+        assert_eq!(*listed.lock().unwrap(), [vec![], vec![]]);
+        assert_eq!(looks.load(Ordering::SeqCst), 1);
+        // The state of the owner's record, as with the switch off: the line alone tells the two apart.
+        let state = rig.status.activation_state();
+        assert_eq!(state, ActivationState::Closed("missing"));
+        // Each look ends at once from here on.
+        drop(lets_go);
+        rig.worker.pass(&CancellationToken::new()).await;
+        let projects = listed.lock().unwrap().pop().unwrap();
+        assert_eq!(projects.len(), 1);
+        assert_eq!(projects[0].roots[0].project_root, rig.project);
+        let review = projects[0].review.as_ref().unwrap();
+        assert_eq!(review.model_ref, "test/of-the-users-file");
+        // The process stays until the parent has read this line: an exit drops what is still queued.
+        reportln!("{END}");
+        std::io::stdin().read_line(&mut String::new()).unwrap();
+        return;
+    }
+    // libtest names tests without the crate segment that `module_path!` includes.
+    let (_, module) = module_path!().split_once("::").unwrap();
+    let name = stringify!(a_listing_that_does_not_return_ends_the_pass_with_a_line);
+    let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", &format!("{module}::{name}"), "--nocapture"])
+        .env(CHILD, "1")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut log = std::io::BufReader::new(child.stderr.take().unwrap());
+    let mut logged = String::new();
+    while !logged.ends_with(&format!("{END}\n")) {
+        if std::io::BufRead::read_line(&mut log, &mut logged).unwrap() == 0 {
+            break;
+        }
+    }
+    // `wait_with_output` closes the child's standard input first.
+    let child = child.wait_with_output().unwrap();
+    let stdout = String::from_utf8_lossy(&child.stdout);
+    assert!(
+        child.status.success() && stdout.contains("1 passed"),
+        "{stdout}\n{logged}"
+    );
+    let line =
+        "daemon: memory_reviewer skipped a pass: the user's configuration did not load within 2s\n";
+    assert_eq!(logged.matches(line).count(), 2, "{logged}");
 }
 
 fn new_worker(

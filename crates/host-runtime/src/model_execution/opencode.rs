@@ -131,10 +131,16 @@ impl LlmExecutionBackend for OpenCodeBackend {
         }
         self.runtime
             .closure
-            .revalidate()
-            .and_then(|fresh| fresh.resolve_node_descriptor(&self.runtime.executable_node))
+            .revalidate_resolving(&[self.runtime.executable_node.as_str()])
             .is_err()
             .then_some("closure_incomplete")
+    }
+
+    fn standing_reason(&self, harness: Harness) -> Option<&'static str> {
+        if harness == Harness::OpenCode && self.runtime.closure.stands() {
+            return None;
+        }
+        self.unavailable_reason(harness)
     }
 }
 
@@ -208,6 +214,11 @@ async fn run_opencode(
         state_root,
         config_content,
     } = launch;
+    // This timeout is added to a clock ahead of `subprocess::run`, which refuses it past the same cap.
+    if limits.run_timeout > crate::config::MAX_CONFIG_DURATION {
+        let refused = std::io::ErrorKind::InvalidInput.into();
+        return subprocess::spawn_failure(Harness::OpenCode, &refused);
+    }
     // One deadline, anchored after the backend permit, covers credential acquisition,
     // setup, and execution.
     let setup_deadline = tokio::time::Instant::now() + limits.run_timeout;
@@ -229,10 +240,11 @@ async fn run_opencode(
     // Resolution opens and stats the node, so it runs on the blocking pool rather than on a runtime worker.
     let closure = Arc::clone(&runtime.closure);
     let executable = runtime.executable_node.clone();
-    // The whole closure is re-verified immediately before launch and the executable resolved from that fresh handle; see `ValidatedHarnessClosure::revalidate`.
+    // The whole closure is verified again right ahead of the launch, and the executable resolved from that same pass;
+    // see `ValidatedHarnessClosure::revalidate_resolving`.
     let mut resolve = std::pin::pin!(subprocess::off_runtime(move || {
-        let fresh = closure.revalidate().ok()?;
-        fresh.resolve_node_descriptor(&executable).ok()
+        let (_, mut nodes) = closure.revalidate_resolving(&[executable.as_str()]).ok()?;
+        nodes.pop()
     }));
     // An abandoned resolution only reads the closure store, so it leaves no residue.
     let executable_node = match subprocess::race_setup(&cancel, setup_deadline, &mut resolve).await

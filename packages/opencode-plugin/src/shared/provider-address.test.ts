@@ -3,10 +3,12 @@ import productionInputs from "../../../../release/production-inputs.lock.json";
 import {
     _resetAddressesForTesting,
     askAddresses,
+    listedInPi,
     movedAddresses,
     openCodeAddresses,
     openCodeAddressSource,
     piAddresses,
+    statedAddresses,
     watchAddresses,
 } from "./provider-address";
 import { pinnedReleases } from "./runner-notice";
@@ -279,6 +281,112 @@ describe("the models in Pi's list that count", () => {
         const held = { ...publicOf("openai", "a"), baseUrl: GATEWAY };
         expect(piAddresses([...list, held], {}, ["openai/a"])).toEqual({ openai: GATEWAY });
         expect(piAddresses([...list, { ...held, id: "c" }], {}, ["openai/a"])).toEqual({});
+    });
+});
+
+describe("what a route states of the addresses of its harness", () => {
+    beforeEach(_resetAddressesForTesting);
+    const NOT_MOVED = "not_moved";
+    const stated = (directory: string, source?: Parameters<typeof movedAddresses>[1]) =>
+        statedAddresses(directory, source, movedAddresses(directory, source));
+
+    it("is each provider that OpenCode lists and calls at its own address, and nothing ahead of its answer", () => {
+        const source = openCodeAddressSource(async () => {}, { ...REGION });
+        expect(stated("/a", source)).toEqual({});
+        source.found(untouched(), 1);
+        expect(stated("/a", source)).toEqual({
+            anthropic: NOT_MOVED,
+            google: NOT_MOVED,
+            openai: NOT_MOVED,
+            "amazon-bedrock": NOT_MOVED,
+        });
+        const answer = withOptions("anthropic", { baseURL: GATEWAY });
+        source.found(answer, 2);
+        expect(stated("/a", source)).toEqual({
+            google: NOT_MOVED,
+            openai: NOT_MOVED,
+            "amazon-bedrock": NOT_MOVED,
+        });
+        // An early answer can lack a provider, of which nobody knows then where OpenCode calls it.
+        source.found(
+            untouched().filter(({ id }) => id === "google" || id === "gateway"),
+            3,
+        );
+        expect(stated("/a", source)).toEqual({ google: NOT_MOVED });
+    });
+
+    it("is nothing of a provider that OpenCode describes in a form in which nobody would find an address", () => {
+        const api = { url: "", npm: "@ai-sdk/google" };
+        const google = { id: "google", options: {}, models: { a: { api } } };
+        const statedOf = (entry: unknown) => {
+            const source = openCodeAddressSource(async () => {}, {});
+            source.found([entry, untouched()[0]], 1);
+            return stated("/a", source);
+        };
+        expect(statedOf(google)).toEqual({ anthropic: NOT_MOVED, google: NOT_MOVED });
+        for (const over of [
+            { id: undefined, providerID: "google" },
+            { options: undefined, settings: { baseURL: GATEWAY } },
+            { options: [{ baseURL: GATEWAY }] },
+            { options: { baseURL: { url: GATEWAY } } },
+            { options: { endpoint: [GATEWAY] } },
+            { options: { region: { name: "us-east-1" } } },
+            { models: undefined },
+            { models: [] },
+            { models: { a: { api }, b: { endpoint: GATEWAY } } },
+            { models: { a: { api: { ...api, url: { href: GATEWAY } } } } },
+            { models: { a: { api: { url: "" } } } },
+        ])
+            expect([over, statedOf({ ...google, ...over })]).toEqual([
+                over,
+                { anthropic: NOT_MOVED },
+            ]);
+    });
+
+    it("is each provider of which Pi's list has a model at an address", () => {
+        const models = [
+            { provider: "openai-codex", id: "a", baseUrl: "https://chatgpt.com/backend-api" },
+            { provider: "google", id: "b", baseUrl: "https://generativelanguage.googleapis.com" },
+            { provider: "anthropic", id: "c", baseUrl: " " },
+            { provider: "toString", id: "d", baseUrl: GATEWAY },
+            undefined,
+        ];
+        let extension = "";
+        const source = {
+            current: () => piAddresses(models, {}),
+            listed: () => listedInPi(models, (name) => name === extension),
+        };
+        expect(stated("/a", source)).toEqual({ google: NOT_MOVED, openai: NOT_MOVED });
+        for (extension of ["openai", "openai-codex"])
+            expect(stated("/a", source)).toEqual({ google: NOT_MOVED });
+        extension = "";
+        models.push({ provider: "openai", id: "e", baseUrl: GATEWAY });
+        expect(stated("/a", source)).toEqual({ google: NOT_MOVED });
+        // Nobody knows where Pi calls this one.
+        models.push({ provider: "google", id: "f", baseUrl: "" });
+        expect(stated("/a", source)).toEqual({});
+    });
+
+    it("is what every instance knows, where nobody knows whose session it is", () => {
+        const knows = (listed: ("anthropic" | "openai")[], moved = {}) => ({
+            current: () => moved,
+            listed: () => listed,
+        });
+        watchAddresses("/repo", knows(["anthropic", "openai"]));
+        expect(stated("/repo")).toEqual({ anthropic: NOT_MOVED, openai: NOT_MOVED });
+        const nested = watchAddresses("/repo/a", knows(["anthropic", "openai"], { openai: "x" }));
+        expect(stated("/repo")).toEqual({ anthropic: NOT_MOVED });
+        nested();
+        const beside = watchAddresses("/repo/b", knows(["openai"]));
+        expect(stated("/repo")).toEqual({ openai: NOT_MOVED });
+        beside();
+        // One that has no list knows it of none, and one that has not said knows nothing.
+        const silent = watchAddresses("/repo/c", { current: () => ({}) });
+        expect(stated("/repo")).toEqual({});
+        silent();
+        expect(statedAddresses("/repo", undefined, undefined)).toEqual({});
+        _resetAddressesForTesting();
+        expect(statedAddresses("/repo", undefined, {})).toEqual({});
     });
 });
 

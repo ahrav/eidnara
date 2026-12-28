@@ -2,8 +2,8 @@ import type { PluginContext } from "../../plugin/types";
 import { getErrorMessage } from "../../shared/error-message";
 import { KERNEL_NOTICES, type KernelStoreRefusal } from "../../shared/host-lifecycle/start-notice";
 import { log, sessionLog } from "../../shared/logger";
-import { TYPED_AT } from "../../shared/memory-capture";
 import { resolvedSdkError } from "../../shared/model-suggestion-retry";
+import { holdScreen, inTurn, type Turn } from "../../shared/notice-turn";
 import {
     broadcastLiveNotification,
     isTuiConnected,
@@ -92,38 +92,45 @@ export interface TuiToast {
 /**
  * Shows `toast` through OpenCode's own API, which also reaches the TUI of a directory that has no
  * Eidnara RPC server. Answers `false` when the host refused it, and never rejects. A call that
- * takes too long can still show its toast, so it counts as taken.
+ * takes too long can still show its toast, so it counts as taken. With a `turn` it comes once and waits for it, and one
+ * that is a function is made then.
  */
 export async function showHostToast(
     client: PluginContext["client"],
-    toast: TuiToast,
+    toast: TuiToast | (() => TuiToast),
+    turn?: Turn,
 ): Promise<boolean> {
+    if (turn !== undefined) return inTurn(client, turn, () => showHostToast(client, toast));
+    const body = typeof toast === "function" ? toast() : toast;
     try {
         // `.then` turns a synchronous throw from a disposed client into a rejection.
         const answer = await withTimeout(
-            Promise.resolve().then(() => client.tui.showToast({ body: toast })),
+            Promise.resolve().then(() => client.tui.showToast({ body })),
             HOST_SDK_READ_TIMEOUT_MS,
             "host toast timed out",
         );
-        return resolvedSdkError(answer) === undefined;
+        return resolvedSdkError(answer) === undefined && holdScreen(body.duration);
     } catch (error) {
-        return error instanceof TimeoutError;
+        return error instanceof TimeoutError && holdScreen(body.duration);
     }
 }
 
-/** Tells the user that this session has no project memory. The text is long, so it stays four times OpenCode's default. */
+/** Tells the user that this session has no project memory, where that `holds` at its turn. The text is long, so it stays
+ * four times OpenCode's default. */
 export function showKernelRefusal(
     client: PluginContext["client"],
     refusal: KernelStoreRefusal,
+    holds: () => boolean,
 ): Promise<boolean> {
     const message = KERNEL_NOTICES[refusal];
     log.error(`[eidnara] ${message}`);
-    return showHostToast(client, {
+    const toast: TuiToast = {
         title: "Eidnara memory",
         message,
         variant: "warning",
         duration: 20_000,
-    });
+    };
+    return showHostToast(client, toast, { isAhead: true, holds });
 }
 
 /** With no `sessionId` the toast reaches only the TUIs connected at the call, through `broadcastLiveNotification`. */
@@ -490,8 +497,8 @@ function isClientError(result: unknown): boolean {
  * input can report the loss. An `augmentation` goes in a second text part marked `synthetic`:
  * OpenCode 1.19.6 sends it to the model and hides it in the TUI transcript and in the input undo
  * restores; the plugin's `sourceTextPart` (`shared/memory-capture.ts`) and the daemon's `own_text`
- * (`harness_sources.rs`) leave it out of the user's text. The first part's metadata keeps `typedAt`,
- * when the user typed the text, since OpenCode dates the message by this send.
+ * (`harness_sources.rs`) leave it out of the user's text. The first part takes `metadata`, by
+ * which a reader of the stored message knows what the user typed of it, and when.
  */
 export async function sendUserPrompt(
     client: unknown,
@@ -499,7 +506,7 @@ export async function sendUserPrompt(
     text: string,
     promptContext: NotificationParams = {},
     augmentation?: string,
-    typedAt?: number,
+    metadata?: Record<string, unknown>,
 ): Promise<void> {
     if (!hasNotificationSessionClient(client)) {
         throw new PromptRefusedError("session prompt API unavailable for user prompt");
@@ -517,11 +524,7 @@ export async function sendUserPrompt(
             ...(model ? { model } : {}),
             ...(promptContext.variant ? { variant: promptContext.variant } : {}),
             parts: [
-                {
-                    type: "text",
-                    text,
-                    ...(typedAt === undefined ? {} : { metadata: { [TYPED_AT]: typedAt } }),
-                },
+                { type: "text", text, ...(metadata ? { metadata } : {}) },
                 ...(augmentation ? [{ type: "text", text: augmentation, synthetic: true }] : []),
             ],
         },

@@ -23,13 +23,14 @@ use crate::fold_authority::{self, AppliedFoldAuthority, FoldAuthorityIntent, Fol
 use crate::healing::{self, SerializerProfile, quirk_residual};
 use crate::history_segment_coverage::{M0ContentEpoch, fold_m0_content_epoch};
 use crate::injection::{
-    InjectionOutcome, advance_injection_from_meta, capture_todo_state_on_bust,
-    injection_pending_after_capture, is_synthetic_todo_id,
+    ArrayView, InjectionOutcome, TodoOwner, advance_injection_from_meta,
+    capture_todo_state_on_bust, id_digest, injection_pending_after_capture, is_synthetic_todo_id,
+    note_the_place_of_the_list,
 };
 use crate::m0_compose::{compose_m0, scannable_m0, trim_user_profile_to_budget};
 use crate::m1_compose::{
     M1RevisionReadTimings, M1RevisionSignal, claim_and_render_notes, compose_m1, m1_ahead_of_notes,
-    m1_revision_signal_timed, note_block,
+    m1_revision_signal_timed, mark_undone_notes, note_block,
 };
 use crate::memory_render::{
     M0Inputs, M1_PLACEHOLDER, render_delivered_memory_block_with, render_m0,
@@ -1952,6 +1953,9 @@ pub struct TransformWithProjection {
     pub reasoning_watermark: u64,
     pub mutation_exempt_mid: Option<String>,
     pub lineage_anchor_mid: Option<String>,
+    /// The blocks of the window that the agent's request could drop as this pass began; `None` where the pass asked for
+    /// no selection.
+    pub(crate) droppable_block_ids: Option<HashSet<String>>,
     /// The window the pass served when a retry re-resolved it to another cut or a descent pass
     /// rebased it to the durable ordinal base; `None` when it served the request it was given.
     pub served_request: Option<Box<TransformRequest>>,
@@ -3548,6 +3552,7 @@ fn lineage_protocol_passthrough(
         reasoning_watermark: 0,
         mutation_exempt_mid: None,
         lineage_anchor_mid: None,
+        droppable_block_ids: None,
         served_request: None,
         fold_authority: AppliedFoldAuthority::default(),
         derived: None,
@@ -4187,6 +4192,7 @@ fn apply_additive_only(
             .max(meta.reasoning_cleared_through_ordinal),
         mutation_exempt_mid: None,
         lineage_anchor_mid: None,
+        droppable_block_ids: None,
         served_request: None,
         fold_authority: AppliedFoldAuthority::default(),
         derived: None,
@@ -4392,6 +4398,12 @@ fn apply_once(
         .collect();
     let transform_snapshot =
         store.load_transform_snapshot(&req.session_id, &projection_block_ids, &identity_mids)?;
+    let last_known = (req.projection.live_messages().rev())
+        .find(|message| {
+            let stored = &transform_snapshot.block_identities;
+            stored.contains_key(&message.mid)
+        })
+        .map(|message| message.mid.as_str());
     let mut window_identities = WindowIdentities::new(transform_snapshot.block_identities);
     let stored_covered_systems = transform_snapshot.covered_system_messages;
     let mut covered_systems = stored_covered_systems.clone();
@@ -4840,7 +4852,10 @@ fn apply_once(
     }
     let planning_started_at = Instant::now();
     let pending_drops_started_at = Instant::now();
-    let pending_agent_drops = store.load_pending_agent_drops(&req.session_id)?;
+    let (refused_agent_drops, pending_agent_drops) = split_user_text_drops(
+        store.load_pending_agent_drops(&req.session_id)?,
+        &projection,
+    );
     timings.pending_drops = elapsed_ms(pending_drops_started_at);
 
     let mut m1_signal = revision_signal_for_context(
@@ -5036,12 +5051,46 @@ fn apply_once(
         tail_sel_items(&live, loaded.meta.coverage_ordinal, &tag_tokens_by_block);
     // The newest to-do list, and the anchor of a frozen pair, can stand behind the window.
     let todo_active = tail_reclaim_enabled && !req.suffix_follows;
+    // A session that says that it was switched, or whose lineage anchor fails its check, can show the array of another
+    // conversation. That tells of no undo, as it removes no fold.
+    let array = ArrayView {
+        messages: &req.projection,
+        live: &live,
+        first_seen: loaded.meta.first_message_digest.as_deref(),
+        newest_seen: loaded.meta.newest_live_block_id.as_deref(),
+        last_known,
+        begins_behind_a_fold: matches!(req.boundary, Some(Some(_))),
+    };
+    let todo_owner_under = |meta: &ModuleMeta, coverage: Option<u64>| {
+        if todo_active && may_remove_folds {
+            TodoOwner::of(meta, array, coverage)
+        } else {
+            TodoOwner::Unchanged
+        }
+    };
+    // Ahead of the plan, since a list that waits asks for a rebuild. The stored state stays as it is until the pass
+    // writes its own, by which the commit sees the change.
+    let todo_owner = todo_owner_under(&loaded.meta, loaded.meta.coverage_ordinal);
+    let without_undone = (todo_owner == TodoOwner::Undone).then(|| {
+        let mut meta = loaded.meta.clone();
+        TodoOwner::Undone.note(&mut meta);
+        meta
+    });
+    let todo_meta = without_undone.as_ref().unwrap_or(&loaded.meta);
+    // Ahead of the render, which can hand such a note out. It costs no pass: the note stays without the word then.
+    if may_remove_folds
+        && !req.suffix_follows
+        && array.ends_in_a_new_prompt()
+        && let Err(error) = mark_undone_notes(store, ctx.note_project_path, &req.session_id, array)
+    {
+        reportln!("daemon: a note of a turn that was taken back does not say so: {error}");
+    }
     let todo_injection_pending = todo_active
         && !req.is_subagent
         && injection_pending_after_capture(
-            &loaded.meta,
+            todo_meta,
             &tail_for_selection,
-            loaded.meta.synthetic_todo.as_ref(),
+            todo_meta.synthetic_todo.as_ref(),
             todo_synthesis_verdict(req),
         );
     let tag_window_protected_block_ids = if tagging_surface_requested {
@@ -5077,6 +5126,9 @@ fn apply_once(
         .cloned()
         .collect::<HashSet<_>>();
     let selection_started_at = Instant::now();
+    let frozen = frozen_red_targets(&loaded.core);
+    let droppable_block_ids =
+        crate::selection::droppable_block_ids(&tail_for_selection, &frozen, &protected_block_ids);
     let ceiling_tokens =
         context_limit_tokens * ctx.execute_threshold_percentage.clamp(1.0, 100.0) / 100.0;
     if scheduler_outcome.pass == scheduler::PassDecision::Emergency95 {
@@ -5088,7 +5140,6 @@ fn apply_once(
         }
     }
     let selection_outcome = if producer_gate {
-        let frozen = frozen_red_targets(&loaded.core);
         let agent_drop_ids = pending_agent_drops
             .iter()
             .map(|drop| drop.target_id.clone())
@@ -5245,6 +5296,7 @@ fn apply_once(
     let mut core = loaded.core.clone();
     log_reasoning_drop_seed_skips(&core, &live, &req.session_id);
     let mut meta = loaded.meta.clone();
+    todo_owner.note(&mut meta);
     timings.state_clone = elapsed_ms(state_clone_started_at);
     let state_evolution_started_at = Instant::now();
     if !identity_observed && coordinator_identity {
@@ -5844,6 +5896,12 @@ fn apply_once(
                     coverage_shrank(loaded.meta.coverage_ordinal, comp.coverage_ordinal);
                 if coverage_shrunk_on_bust && todo_active {
                     let todo_started_at = Instant::now();
+                    // What the old coverage held can be taken back as well. A message that is only missing can stand ahead of
+                    // the window, which began behind the old coverage.
+                    let owner = todo_owner_under(&meta, comp.coverage_ordinal);
+                    if owner != TodoOwner::Lost {
+                        owner.note(&mut meta);
+                    }
                     let post_truncate_tail =
                         tail_sel_items(&live, comp.coverage_ordinal, &tag_tokens_by_block);
                     capture_todo_state_on_bust(
@@ -6373,6 +6431,9 @@ fn apply_once(
     {
         meta.synthetic_todo = None;
     }
+    if todo_active {
+        note_the_place_of_the_list(&mut meta, &req.projection);
+    }
 
     timings.state_evolution = elapsed_ms(state_evolution_started_at);
     let build_output_started_at = Instant::now();
@@ -6520,13 +6581,14 @@ fn apply_once(
         &mut meta,
     );
 
-    let consumed_drop_ids = consumed_pending_drop_ids(
+    let mut consumed_drop_ids = consumed_pending_drop_ids(
         &pending_agent_drops,
         &loaded.core,
         &core,
         &projection,
         meta.coverage_ordinal,
     );
+    consumed_drop_ids.extend(refused_agent_drops.iter().map(|drop| drop.id));
     let first_applied_command_ids =
         first_applied_pending_command_ids(&pending_agent_drops, &loaded.core, &core);
     let frozen_reductions_before = frozen_red_targets(&loaded.core);
@@ -6696,6 +6758,7 @@ fn apply_once(
             channel2_directive: channel2_output.channel2_directive,
             note_deliveries: (!note_deliveries.is_empty()).then_some(note_deliveries),
         },
+        droppable_block_ids: Some(droppable_block_ids),
         served_request: rebased_req.map(Box::new),
         fold_authority: AppliedFoldAuthority::default(),
         derived: Some(derived),
@@ -7090,6 +7153,12 @@ fn apply_ingress_scalars(
             .filter(|block| !block.synthetic)
             .max_by_key(|block| block.ordinal);
         meta.newest_live_block_id = newest_live.map(|block| block.id.clone());
+        // A window that begins behind a fold does not show where the array begins.
+        if meta.first_message_digest.is_none() || !matches!(req.boundary, Some(Some(_))) {
+            let live = projection.blocks.iter().filter(|block| !block.synthetic);
+            let first_live = live.min_by_key(|block| block.ordinal);
+            meta.first_message_digest = first_live.map(|block| id_digest(&block.mid));
+        }
         meta.newest_live_ordinal =
             newest_live.map_or(meta.newest_live_ordinal, |block| block.ordinal);
     }
@@ -8132,6 +8201,32 @@ fn first_applied_pending_command_ids(
         .collect()
 }
 
+/// Splits off the requests to drop text of a message that is not the assistant's, which the daemon
+/// refuses. What a harness wrote beside a user's words reads the same here, so it stays with them.
+/// The refusal is about an agent's request alone: the strip of host reminders, terse text compression
+/// where it is on, and a seed can still change the text a user's message is served with. A transform
+/// that commits takes a refused request out of the queue, and the request never reaches the selector,
+/// where it would let a held drop ride along.
+pub(crate) fn split_user_text_drops(
+    pending: Vec<PendingAgentDrop>,
+    projection: &FlatProjection,
+) -> (Vec<PendingAgentDrop>, Vec<PendingAgentDrop>) {
+    if pending.is_empty() {
+        return (Vec::new(), pending);
+    }
+    let user_text = projection
+        .blocks
+        .iter()
+        .filter(|block| {
+            block.role != "assistant" && matches!(block.wire.kind(), wire::BlockKind::Text { .. })
+        })
+        .map(FlatBlock::id)
+        .collect::<HashSet<_>>();
+    pending
+        .into_iter()
+        .partition(|drop| user_text.contains(drop.target_id.as_str()))
+}
+
 fn consumed_pending_drop_ids(
     pending: &[PendingAgentDrop],
     loaded_core: &CoreState,
@@ -8661,6 +8756,7 @@ fn pending_passthrough_result(args: PendingPassthroughArgs) -> TransformWithProj
         reasoning_watermark,
         mutation_exempt_mid,
         lineage_anchor_mid: None,
+        droppable_block_ids: None,
         served_request: None,
         fold_authority: AppliedFoldAuthority::default(),
         derived,
@@ -11897,15 +11993,19 @@ const SYSTEM_INJECTION_MARKERS: &[&str] = &[
     "**THE SUBAGENT JUST CLAIMED THIS TASK IS DONE.",
 ];
 
-pub(crate) fn is_system_injected_text(text: &str) -> bool {
-    let text = tag_stripped_text(text);
-    text == "<!-- OMO_INTERNAL_INITIATOR -->"
-        || (text.starts_with("<system-reminder>") && text.ends_with("</system-reminder>"))
-        || text.starts_with("[SYSTEM DIRECTIVE:")
+/// Whether `text` opens with the marker of a block that a plugin injects, a reminder's tag aside.
+pub(crate) fn opens_with_injection_marker(text: &str) -> bool {
+    text.starts_with("[SYSTEM DIRECTIVE:")
         || text.starts_with("[task CALL FAILED")
         || SYSTEM_INJECTION_MARKERS
             .iter()
             .any(|marker| text.starts_with(marker))
+}
+
+pub(crate) fn is_system_injected_text(text: &str) -> bool {
+    let text = tag_stripped_text(text);
+    (text.starts_with("<system-reminder>") && text.ends_with("</system-reminder>"))
+        || opens_with_injection_marker(text)
 }
 
 fn system_reminder_regex() -> &'static regex::Regex {
@@ -19906,7 +20006,11 @@ pub(crate) mod tests {
     fn agent_drop_ids_freeze_add_only_through_flat_ids() {
         let dir = tempfile::tempdir().unwrap();
         let s = store(dir.path());
-        let request = active_cc_req("agent-drop", "cfg0", vec![item("a", 1, "drop me")]);
+        let request = active_cc_req(
+            "agent-drop",
+            "cfg0",
+            vec![assistant_form("a", 1, &["drop me"])],
+        );
         s.append_pending_agent_drops("agent-drop", &["a#0".to_string()], 1)
             .unwrap();
         let r = run(&s, &request, &spine());
@@ -20032,7 +20136,10 @@ pub(crate) mod tests {
     fn cached_m1_missing_hard_advisory_drains_pending_drop_on_defer() {
         let dir = tempfile::tempdir().unwrap();
         let s = store(dir.path());
-        let messages = vec![item("a", 1, "raw"), item("tail", 2, "pending drop")];
+        let messages = vec![
+            item("a", 1, "raw"),
+            assistant_form("tail", 2, &["pending drop"]),
+        ];
         s.replace_history_segments("ses", &[comp(1, 1, 1, "a", "SUMMARY")])
             .unwrap();
         run(&s, &req("ses", "cfg0", messages.clone()), &spine());
@@ -24589,6 +24696,9 @@ pub(crate) mod tests {
 
     /// A folding subagent's block is of the reader it was composed for as well: a pass for another reader of the session
     /// serves the block of its own read at once, also where that read shows each line of the stored one, and keeps it.
+    /// Where that read is withheld or holds no memory, the pass serves no block. A read that its caps cut proves no memory
+    /// gone, so there the reader alone takes the block out, and that arm fails with `return false;` as the first statement of
+    /// [`disown_foreign_memory`].
     #[test]
     fn a_folding_subagents_block_is_composed_anew_for_another_reader() {
         let owner = Some("principal:hers");
@@ -24609,12 +24719,33 @@ pub(crate) mod tests {
                     assert!(!stored.project_memory_epoch_pending, "{case}");
                 }
             }
+
+            let withheld =
+                CanonicalMemoryRead::Withheld(crate::kernel_routes::KernelOutcome::unavailable(
+                    crate::kernel_routes::UnavailableReason::StoreStarting,
+                ));
+            let cut = crate::canonical_memory::CanonicalMemorySnapshot::new(5, true, vec![]);
+            let cut = Some(CanonicalMemoryRead::Available(cut));
+            let none = canonical_read(5, &[]);
+            for (read, reports) in [(cut, false), (none, false), (Some(withheld), true)] {
+                let dir = tempfile::tempdir().unwrap();
+                let s = store(dir.path());
+                let hers = transform(&s, &request, &read_by(owner)).unwrap();
+                assert_eq!(hers.messages().len(), 2, "{used} {reports}");
+                let mut ctx = read_by(Some("principal:his"));
+                ctx.project_memory = read;
+                let served = transform(&s, &request, &ctx).unwrap();
+                assert_eq!(served.messages().len(), 1, "{used} {reports}");
+                assert_eq!(text_of(&served.messages()[0]), "live prompt");
+                assert_eq!(served.project_memory.is_some(), reports, "{used}");
+            }
         }
     }
 
     /// A pass that says that its session was switched defers a revert, so it serves the frozen m0 again. Frozen for another
     /// reader of the session, that m0 goes out without its memory block, and the record of its read goes with it; the pass
-    /// behind it composes the reader's own. The reader it was frozen for keeps its block over the same revert.
+    /// behind it composes the reader's own. The reader it was frozen for keeps its block over the same revert, and gets none
+    /// of it behind such a pass of another reader until a pass rebuilds m0.
     #[test]
     fn a_deferred_revert_serves_no_memory_of_another_reader() {
         let [shared, hers] = SHARED_AND_HERS;
@@ -24636,14 +24767,28 @@ pub(crate) mod tests {
             assert!(served_bytes(&boot).contains(hers.2));
             let deferred = switched(req("ses", "cfg0", reverted.clone()));
             let deferred = transform(&s, &deferred, &read_by(reader)).unwrap();
-            assert_eq!(deferred.action, "SOFT+", "{reader:?}");
+            assert_eq!(
+                (&*deferred.action, deferred.committed),
+                ("SOFT+", true),
+                "{reader:?}"
+            );
             let own = reader == Some("principal:hers");
             assert_eq!(served_bytes(&deferred).contains(hers.2), own, "{reader:?}");
             assert_eq!(deferred.project_memory.is_some(), own, "{reader:?}");
             assert!(served_bytes(&deferred).contains("S1"), "the history stays");
+            // A pass on her route that defers as well meets the m0 that the committed one left.
+            let again = switched(req("ses", "cfg0", reverted.clone()));
+            let again = transform(&s, &again, &read_by(Some("principal:hers"))).unwrap();
+            assert_eq!(again.action, "SOFT+", "{reader:?}");
+            for line in [shared.2, hers.2] {
+                assert_eq!(served_bytes(&again).contains(line), own, "{reader:?}");
+            }
+            assert_eq!(again.project_memory.is_some(), own, "{reader:?}");
             // Her own next pass, on the window as it was, is owed the block that a deferred pass took out.
             let back = pass(&full, Some("principal:hers"));
             assert!(served_bytes(&back).contains(hers.2), "{reader:?}");
+            let read = read_by(Some("principal:hers")).project_memory_composition();
+            assert_eq!(back.project_memory, read, "{reader:?}");
             let next = pass(&reverted, reader);
             assert!(served_bytes(&next).contains(shared.2), "{reader:?}");
             assert_eq!(served_bytes(&next).contains(hers.2), own, "{reader:?}");
@@ -24651,11 +24796,20 @@ pub(crate) mod tests {
     }
 
     /// The two raw passes of a pending rewrite, which answer with the record of the frozen m0's read, and a pass whose
-    /// lineage anchor fails, which serves the frozen m0, tell another reader nothing of the read it was frozen from.
+    /// lineage anchor fails, which serves the frozen m0, tell another reader nothing of the read it was frozen from. The
+    /// raw pass that arms the rewrite commits, so one of another reader takes the record out for the owner too; behind one
+    /// that the owner armed, another reader's pass commits nothing, and the owner's next one answers with the record.
     #[test]
     fn a_pending_rewrite_and_a_failed_anchor_tell_no_memory_of_another_reader() {
         let owner = Some("principal:hers");
-        for reader in [owner, Some("principal:his"), None] {
+        let his = Some("principal:his");
+        for (armed_by, reader) in [
+            (owner, owner),
+            (his, his),
+            (None, None),
+            (owner, his),
+            (owner, None),
+        ] {
             let dir = tempfile::tempdir().unwrap();
             let s = store(dir.path());
             let pass = |request: &TransformRequest, reader| {
@@ -24668,12 +24822,17 @@ pub(crate) mod tests {
             s.replace_history_segments("ses", &[comp(1, 1, 2, "t2", "S0")])
                 .unwrap();
             let live = vec![item("t2", 2, "turn two"), item("t3", 3, "tail")];
-            assert_eq!(tells(&pass(&req("ses", "cfg0", live), owner)), (true, true));
+            let boot = pass(&req("ses", "cfg0", live), owner);
+            assert_eq!(tells(&boot), (true, true));
             let absent = vec![item("t9", 1, "post-revert")];
-            for arms in [true, false] {
-                let raw = pass(&switched(req("ses", "cfg0", absent.clone())), reader);
+            for (asks, arms) in [(armed_by, true), (reader, false), (owner, false)] {
+                let case = format!("{armed_by:?} {reader:?} {asks:?} {arms}");
+                let raw = pass(&switched(req("ses", "cfg0", absent.clone())), asks);
                 assert_eq!((&*raw.action, raw.committed), ("PASSTHROUGH", arms));
-                assert_eq!(tells(&raw), (false, reader == owner), "{reader:?}");
+                assert!(!tells(&raw).0, "{case}");
+                let stands = armed_by == owner && asks == owner;
+                let record = boot.project_memory.as_ref().filter(|_| stands);
+                assert_eq!(raw.project_memory.as_ref(), record, "{case}");
             }
 
             seed_fake_compaction_prior(&s, "A");
@@ -26586,6 +26745,598 @@ pub(crate) mod tests {
             "{stored}"
         );
         assert!(memory_store::synthetic_todo_pair_within_bounds(&pair));
+    }
+
+    fn sends_a_todo_call(response: &TransformResponse) -> bool {
+        response.messages().iter().any(|message| {
+            message.meta.synthetic
+                && message.content().iter().any(|block| {
+                    matches!(block.kind(), wire::BlockKind::ToolCall { name, .. } if name == "todowrite")
+                })
+        })
+    }
+
+    /// The user takes back the turn in which the agent wrote its to-do list. The list goes with it, whichever way its
+    /// message is known: Pi's by the pass that captured it from there, OpenCode's by the call that its hook names, once a
+    /// pass has found it. Kept, it would be sent again as an open plan of the agent's own.
+    #[test]
+    fn a_to_do_list_goes_with_the_turn_that_the_user_takes_back() {
+        let state = single_active_todo_state("Replace the parser");
+        for (case, by_call, seen_under) in [
+            ("captured from its message", false, 70),
+            ("named by its call", true, 10),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let s = store(dir.path());
+            let ask = |messages: Vec<IngressMessage>, used| {
+                let request = req("taken-back", "cfg0", messages);
+                run(&s, &with_usage(request, used, 100), &spine())
+            };
+            let owner = || {
+                let meta = s.load("taken-back").unwrap().meta;
+                let ordinal = meta.last_todo_state_place.map(|place| place.ordinal);
+                (meta.last_todo_state_owner_message_id, ordinal)
+            };
+            let before = || {
+                vec![
+                    item("m1", 1, "a prompt"),
+                    assistant_form("m2", 2, &["an answer"]),
+                ]
+            };
+            let mut turn = before();
+            turn.push(item("m3", 3, "another prompt"));
+            ask(turn.clone(), 10);
+            if by_call {
+                let hash = wire::fingerprint(&state);
+                s.set_todo_state("taken-back", &state, "call_m4", &hash)
+                    .unwrap();
+                assert_eq!(owner(), (Some("call_m4".to_owned()), None), "{case}");
+            }
+            turn.push(todowrite_call(
+                "m4",
+                4,
+                serde_json::from_str(&state).unwrap(),
+            ));
+            ask(turn, seen_under);
+            assert_eq!(owner(), (Some("m4".to_owned()), Some(4)), "{case}");
+            let kept = s.load("taken-back").unwrap().meta.last_todo_state;
+            assert_eq!(kept.as_deref(), Some(state.as_str()), "{case}");
+
+            let mut undone = before();
+            undone.push(item("m5", 3, "do something else"));
+            undone.push(assistant_tool_call("m6", 4, "call_m4"));
+            undone.push(tool_result("r6", 5, "call_m4", "the file"));
+            assert!(!sends_a_todo_call(&ask(undone.clone(), 70)), "{case}");
+            assert_eq!(
+                s.load("taken-back").unwrap().meta.last_todo_state,
+                None,
+                "{case}"
+            );
+            undone.push(assistant_form("m7", 6, &["done"]));
+            undone.push(item("m8", 7, "go on"));
+            assert!(!sends_a_todo_call(&ask(undone, 70)), "{case}");
+        }
+    }
+
+    /// The hook of a call can come late, behind passes that did not see the call because an edit had hidden it by then. It
+    /// does not say of which turn it is, so an undo of a later turn takes nothing. One that leaves nothing of all that was
+    /// seen has taken that turn too.
+    #[test]
+    fn a_to_do_list_that_no_pass_has_placed_stays_behind_an_undo_of_a_later_turn() {
+        let state = single_active_todo_state("Replace the parser");
+        let array = |names: &str| -> Vec<IngressMessage> {
+            let message = |(ordinal, name): (u64, &str)| {
+                if name.starts_with('a') {
+                    assistant_form(name, ordinal, &[name])
+                } else {
+                    item(name, ordinal, name)
+                }
+            };
+            (1..).zip(names.split(' ')).map(message).collect()
+        };
+        for (view, stays) in [("p0 a0 p1 p2 a2 n", true), ("n", false)] {
+            let dir = tempfile::tempdir().unwrap();
+            let s = store(dir.path());
+            let ask = |names: &str| {
+                let request = with_usage(req("late", "cfg0", array(names)), 10, 100);
+                run(&s, &request, &spine());
+            };
+            ask("p0 a0 p1 p2 a2 p3 a3");
+            let hash = wire::fingerprint(&state);
+            s.set_todo_state("late", &state, "call_t1", &hash).unwrap();
+            ask(view);
+            let meta = s.load("late").unwrap().meta;
+            assert_eq!(meta.last_todo_state, stays.then(|| state.clone()), "{view}");
+            assert_eq!(meta.last_todo_state_owner_message_id, None, "{view}");
+        }
+    }
+
+    /// An id of a call can come again within one array: in another tool's call, and in a to-do call that wrote another list.
+    /// The newest call that wrote this one owns it. OpenCode's codec shows a call whose id stood before by its result
+    /// alone, and nobody can tell what that wrote. A message that has the id is the owner, also one without a block.
+    #[test]
+    fn a_to_do_list_is_owned_by_the_newest_call_that_wrote_it() {
+        let read = || {
+            [
+                assistant_tool_call("m2", 2, "call_m4"),
+                tool_result("r2", 3, "call_m4", "the file"),
+            ]
+        };
+        let list = single_active_todo_state("Replace the parser");
+        let call = |mid: &str, ordinal, list: &str| {
+            let mut message = todowrite_call("m4", ordinal, serde_json::from_str(list).unwrap());
+            message.mid = mid.to_owned();
+            message
+        };
+        let other = || call("m3", 3, "[]");
+        let mut result = call("m5", 5, &list);
+        result.ck.content_mut().remove(0);
+        let within = |mid: &str| TodoOwner::In(mid.to_owned());
+        for (messages, is_covered, owner) in [
+            (read().to_vec(), false, TodoOwner::Lost),
+            (vec![other()], false, TodoOwner::Lost),
+            (
+                [read().to_vec(), vec![call("m4", 4, &list)]].concat(),
+                false,
+                within("m4"),
+            ),
+            (
+                vec![call("m4", 4, &list), call("m6", 6, "[]")],
+                false,
+                within("m4"),
+            ),
+            (
+                vec![other(), call("m4", 4, &list), call("m6", 6, &list)],
+                false,
+                within("m6"),
+            ),
+            (vec![result], true, TodoOwner::Unchanged),
+            (
+                vec![call("m4", 4, "[]"), assistant_form("call_m4", 5, &[])],
+                false,
+                TodoOwner::Unchanged,
+            ),
+        ] {
+            let messages: Vec<_> = messages.into_iter().map(Arc::new).collect();
+            let mut projection = wire::MessageProjection::new(&messages);
+            if is_covered {
+                projection = projection.with_covered_head();
+            }
+            let blocks = projection.project().unwrap().blocks;
+            let live: Vec<_> = blocks.iter().collect();
+            let view = ArrayView {
+                messages: &projection,
+                live: &live,
+                first_seen: None,
+                newest_seen: None,
+                last_known: None,
+                begins_behind_a_fold: false,
+            };
+            let meta = ModuleMeta {
+                last_todo_state_owner_message_id: Some("call_m4".to_owned()),
+                last_todo_state_hash: Some(wire::fingerprint(&list)),
+                ..ModuleMeta::default()
+            };
+            assert_eq!(TodoOwner::of(&meta, view, None), owner, "{messages:?}");
+        }
+    }
+
+    /// The agent writes a note, and the message behind which it did so is gone or stands at the last pass. The note
+    /// says that its turn was taken back where an undo took that message, to whichever session it comes. An edit that
+    /// hides the message says nothing of an undo, also where the user undoes a later turn in the same moment. A note
+    /// that the agent has rewritten since is of the turn in which it did.
+    #[test]
+    fn a_note_says_that_the_user_took_its_turn_back() {
+        const WORD: &str = "The user has taken back the turn in which this note was written";
+        let array = |names: &str| -> Vec<IngressMessage> {
+            let message = |(ordinal, name): (u64, &str)| {
+                if name.starts_with('a') {
+                    assistant_form(name, ordinal, &[name])
+                } else {
+                    item(name, ordinal, name)
+                }
+            };
+            (1..).zip(names.split(' ')).map(message).collect()
+        };
+        for (case, at, since, view, says_it) in [
+            ("its turn", "p0 a0 p1", "p0 a0 p1 a1", "p0 a0 n", true),
+            ("no pass since", "p0 a0 p1", "p0 a0 p1", "p0 a0 n", true),
+            (
+                "one ahead of it too",
+                "p0 a0 p1 a1 p2",
+                "p0 a0 p1 a1 p2",
+                "p0 a0 n",
+                true,
+            ),
+            ("every turn", "p0", "p0 a0 p1", "n", true),
+            (
+                "a later turn",
+                "p0 a0 p1",
+                "p0 a0 p1 a1 p2",
+                "p0 a0 p1 a1 n",
+                false,
+            ),
+            (
+                "a later turn, and written behind an answer",
+                "p0 a0 p1 a1",
+                "p0 a0 p1 a1 p2",
+                "p0 a0 p1 a1 n",
+                false,
+            ),
+            (
+                "no undo",
+                "p0 a0 p1",
+                "p0 a0 p1 a1 p2",
+                "p0 a0 p1 a1 p2 a2 n",
+                false,
+            ),
+            (
+                "an edit of the newest",
+                "p0 a0 p1",
+                "p0 a0 p1",
+                "p0 a0 a1 p2",
+                false,
+            ),
+            (
+                "an edit",
+                "p0 a0 p1",
+                "p0 a0 p1 a1 p2",
+                "p0 a0 a1 p2 a2 n",
+                false,
+            ),
+            (
+                "an edit, and an undo",
+                "p0 a0 p1",
+                "p0 a0 p1 a1 p2 a2 p3",
+                "p0 a0 a1 p2 a2 n",
+                false,
+            ),
+            (
+                "a compaction",
+                "p0 a0 p1",
+                "p0 a0 p1 a1 p2",
+                "c a1 p2 a2 n",
+                false,
+            ),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let s = store(dir.path());
+            let ask = |names: &str| {
+                let request = with_usage(req("writes", "cfg0", array(names)), 10, 100);
+                run(&s, &request, &spine());
+            };
+            ask(at);
+            let newest = s.load("writes").unwrap().meta.newest_live_block_id;
+            let note = s
+                .insert_project_note(memory_store::NoteWriteInput {
+                    project_path: "git:proj",
+                    route_project_root: None,
+                    session_id: Some("writes"),
+                    content: "Go on with the parser.",
+                    surface_condition: Some("when the build is green"),
+                    anchor_block_id: newest.as_deref(),
+                    anchor_ordinal: None,
+                    compiled_provider: None,
+                    compiled_config: None,
+                    compiled_at: None,
+                    compile_status: None,
+                    now_ms: 1,
+                })
+                .unwrap();
+            ask(since);
+            ask(view);
+            let stored = || {
+                s.get_note_by_id("git:proj", "writes", note.id)
+                    .unwrap()
+                    .unwrap()
+            };
+            let read = crate::render_notes(Vec::new(), vec![stored()], 0, 1, 0, true);
+            assert_eq!(read.contains(WORD), says_it, "{case}: {read}");
+            assert_eq!(stored().status_version, note.status_version, "{case}");
+
+            s.with_fenced_conn_for_test(|conn| {
+                conn.execute("UPDATE notes SET status = 'ready' WHERE id = ?1", [note.id])
+            })
+            .unwrap();
+            let (shown, _) =
+                claim_and_render_notes(&s, "git:proj", "another", "f", "p", 2).unwrap();
+            assert!(shown.contains("Go on with the parser."), "{case}: {shown}");
+            assert_eq!(shown.contains(WORD), says_it, "{case}: {shown}");
+
+            let now = stored();
+            let content = Some("Go on with the lexer.");
+            s.update_note_cas(
+                "git:proj",
+                now.id,
+                &now.status,
+                now.status_version,
+                content,
+                None,
+                None,
+                3,
+            )
+            .unwrap();
+            let rewritten = stored();
+            assert_eq!(rewritten.content, "Go on with the lexer.", "{case}");
+            assert!(!rewritten.is_undone(), "{case}");
+            let kept = (!says_it).then_some(newest).flatten();
+            assert_eq!(rewritten.anchor_block_id, kept, "{case}");
+        }
+    }
+
+    /// The message that wrote the list is gone in each of these. The list goes where the user has taken its turn back, with
+    /// all that stood behind it, and in no other case. A context edit can hide what it wants, and the user can undo a later
+    /// turn before the next pass: the newest message is gone then as well. A list that stays forgets its message, and no
+    /// undo behind that takes it.
+    #[test]
+    fn a_to_do_list_goes_where_its_own_turn_was_taken_back_alone() {
+        let state = single_active_todo_state("Replace the parser");
+        let array = |names: &str| -> Vec<IngressMessage> {
+            let message = |(ordinal, name): (u64, &str)| match name.split_at(1) {
+                ("p" | "n" | "c", _) => item(name, ordinal, name),
+                ("e", _) => item(&format!("eidnara:{name}"), ordinal, name),
+                ("s", _) => {
+                    let mut summary = item(name, ordinal, name);
+                    summary.ck.meta.summary = true;
+                    summary
+                }
+                ("t", _) => todowrite_call(name, ordinal, serde_json::from_str(&state).unwrap()),
+                _ => assistant_form(name, ordinal, &[name]),
+            };
+            (1..).zip(names.split(' ')).map(message).collect()
+        };
+        let seen = "p0 a0 p1 a1 p2 t2 p3 a3 p4 a4";
+        for (case, seen, view, goes) in [
+            ("its turn", seen, "p0 a0 p1 a1 n", true),
+            ("its turn and one ahead of it", seen, "p0 a0 n", true),
+            ("every turn", seen, "n", true),
+            ("its turn, the last one", "p1 a1 p2 t2", "p1 a1 n", true),
+            ("an edit", seen, "p0 a0 p1 a1 p2 p3 a3 p4 a4 n", false),
+            ("an edit of the middle", seen, "p0 a0 a4 n", false),
+            (
+                "the middle of its turn",
+                "p1 a1 p2 b2 t2",
+                "p1 a1 p2 n",
+                false,
+            ),
+            (
+                "an edit up to its prompt, and an undo",
+                seen,
+                "p0 a0 p1 p2 n",
+                false,
+            ),
+            (
+                "an edit up to the next prompt, and an undo",
+                seen,
+                "p0 a0 p1 p3 a3 n",
+                false,
+            ),
+            (
+                "an edit, and an undo",
+                seen,
+                "p0 a0 p1 a1 p2 p3 a3 n",
+                false,
+            ),
+            (
+                "an edit of the turn, and an undo",
+                seen,
+                "p0 a0 p1 a1 p3 a3 n",
+                false,
+            ),
+            (
+                "an edit of more, and an undo",
+                seen,
+                "p0 a0 p1 a1 a3 n",
+                false,
+            ),
+            (
+                "an edit of the newest",
+                "p1 a1 p2 t2",
+                "p1 a1 p2 a2 n",
+                false,
+            ),
+            (
+                "an edit of the newest turn",
+                "p1 a1 p2 t2",
+                "p1 a1 a2 n",
+                false,
+            ),
+            ("a compaction", seen, "c p4 a4 n", false),
+            ("a compaction, and an undo", seen, "c a3 n", false),
+            ("a compaction of all", seen, "c n", false),
+            ("a marked summary alone", seen, "s", false),
+            ("a row of Pi's own alone", seen, "e", false),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let s = store(dir.path());
+            let ask = |names: &str| {
+                let request = with_usage(req("cut", "cfg0", array(names)), 70, 100);
+                run(&s, &request, &spine());
+                let meta = s.load("cut").unwrap().meta;
+                let owner = meta.last_todo_state_owner_message_id;
+                (meta.last_todo_state, owner, meta.last_todo_state_place)
+            };
+            assert_eq!(ask(seen).1.as_deref(), Some("t2"), "{case}");
+            let kept = (!goes).then(|| state.clone());
+            assert_eq!(ask(view), (kept.clone(), None, None), "{case}");
+            ask(&format!("{view} a8 p9 a9"));
+            assert_eq!(ask(&format!("{view} a8 n9")), (kept, None, None), "{case}");
+        }
+    }
+
+    /// The array of a session that says that it was switched can be another conversation's, so a call that is not in it
+    /// was not taken back. The same array of a session that says nothing is an undo.
+    #[test]
+    fn a_to_do_list_stays_where_the_session_says_that_it_was_switched() {
+        for is_switched in [true, false] {
+            let dir = tempfile::tempdir().unwrap();
+            let s = store(dir.path());
+            let state = single_active_todo_state("Replace the parser");
+            let before = || {
+                vec![
+                    item("m1", 1, "a prompt"),
+                    assistant_form("m2", 2, &["an answer"]),
+                ]
+            };
+            let mut turn = before();
+            turn.push(item("m3", 3, "another prompt"));
+            turn.push(todowrite_call(
+                "m4",
+                4,
+                serde_json::from_str(&state).unwrap(),
+            ));
+            let request = req("switched", "cfg0", turn);
+            run(&s, &with_usage(request, 70, 100), &spine());
+            let kept = || s.load("switched").unwrap().meta.last_todo_state;
+            assert_eq!(kept(), Some(state.clone()));
+
+            let mut turn = before();
+            turn.push(item("m9", 3, "do something else"));
+            let mut request = with_usage(req("switched", "cfg0", turn), 70, 100);
+            if is_switched {
+                request = switched(request);
+            }
+            run(&s, &request, &spine());
+            assert_eq!(kept(), is_switched.then_some(state));
+        }
+    }
+
+    /// A fold takes the call out of the window as well, and there the list is what tells the agent of its open plan.
+    #[test]
+    fn a_to_do_list_stays_behind_the_fold_of_its_call() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = store(dir.path());
+        s.replace_history_segments("folded", &[comp(1, 1, 1, "m1", "SUMMARY-1")])
+            .unwrap();
+        let state = single_active_todo_state("Replace the parser");
+        let all = vec![
+            item("m1", 1, "a prompt"),
+            todowrite_call("m2", 2, serde_json::from_str(&state).unwrap()),
+            assistant_form("m3", 3, &["an answer"]),
+        ];
+        let first = run(&s, &req("folded", "cfg0", all.clone()), &spine());
+        let call_id = synthetic_todo_call_id(&first);
+
+        s.replace_history_segments(
+            "folded",
+            &[
+                comp(1, 1, 1, "m1", "SUMMARY-1"),
+                comp(2, 2, 3, "m3", "SUMMARY-2"),
+            ],
+        )
+        .unwrap();
+        s.arm_soft_refresh("folded").unwrap();
+        let mut request = req("folded", "cfg0", all);
+        request.messages.push(item("m4", 4, "the next prompt"));
+        run(&s, &request, &spine());
+        assert_eq!(
+            s.load("folded").unwrap().meta.coverage_ordinal,
+            Some(3),
+            "the call is folded"
+        );
+
+        // From now on the window begins with the message that the fold ends on.
+        request.messages.drain(..2);
+        let folds_end = IngressMessage::clone(&request.messages[0]);
+        let later = run(&s, &with_usage(request, 70, 100), &spine());
+        assert_eq!(synthetic_todo_call_id(&later), call_id);
+        let placed = s.load("folded").unwrap().meta;
+        assert_eq!(placed.last_todo_state.as_ref(), Some(&state));
+
+        // The hook of the call comes late. A pass has placed the list already, so an undo of the later turn leaves it.
+        let hash = placed.last_todo_state_hash.unwrap();
+        s.set_todo_state("folded", &state, "call_m2", &hash)
+            .unwrap();
+        let mut undone = req("folded", "cfg0", vec![folds_end.clone()]);
+        undone.messages.push(item("m5", 4, "do something else"));
+        let undone = run(&s, &with_usage(undone, 70, 100), &spine());
+        assert_eq!(synthetic_todo_call_id(&undone), call_id);
+        let meta = s.load("folded").unwrap().meta;
+        assert_eq!(meta.last_todo_state, Some(state));
+        let place = meta.last_todo_state_place.unwrap();
+        assert_eq!((place.mid, place.ordinal), (id_digest("m2"), 2));
+        assert_eq!(meta.last_todo_state_owner_message_id, Some("m2".into()));
+    }
+
+    /// The list was folded with all that the request had, so its pair stands behind the summaries and names no
+    /// message. An undo that takes the fold away takes the pair as well, also where the store has masked the list
+    /// behind it. A list that a later, undone one was to replace stays.
+    #[test]
+    fn a_to_do_pair_behind_the_summaries_goes_with_its_own_turn_alone() {
+        let value = "hunter-two";
+        let masked = ["Rotate password", "=", value].concat();
+        let later = single_active_todo_state("Write the release notes");
+        for (task, undoes_the_fold) in [
+            ("Replace the parser", true),
+            ("Replace the parser", false),
+            (masked.as_str(), true),
+            (masked.as_str(), false),
+        ] {
+            let own = single_active_todo_state(task);
+            let dir = tempfile::tempdir().unwrap();
+            let s = store(dir.path());
+            let ask =
+                |messages: Vec<IngressMessage>| run(&s, &req("behind", "cfg0", messages), &spine());
+            let call = |mid: &str, ordinal, state: &str| {
+                todowrite_call(mid, ordinal, serde_json::from_str(state).unwrap())
+            };
+            let folded = || {
+                vec![
+                    item("m1", 1, "a prompt"),
+                    item("m2", 2, "the prompt of the list"),
+                    call("m3", 3, &own),
+                ]
+            };
+            s.replace_history_segments(
+                "behind",
+                &[
+                    comp(1, 1, 1, "m1", "SUMMARY-1"),
+                    comp(2, 2, 3, "m3", "SUMMARY-2"),
+                ],
+            )
+            .unwrap();
+            let call_id = synthetic_todo_call_id(&ask(folded()));
+            let meta = s.load("behind").unwrap().meta;
+            let pair = meta.synthetic_todo.unwrap();
+            assert_eq!((&pair.call_id, pair.anchor_mid), (&call_id, None));
+            assert_eq!(meta.last_todo_state.as_ref() != Some(&own), task == masked);
+
+            if undoes_the_fold {
+                let loaded = s.load("behind").unwrap();
+                let mut core = loaded.core;
+                core.reconcile_pending = true;
+                let version = s
+                    .commit("behind", loaded.row_version, &core, &loaded.meta)
+                    .unwrap();
+                s.truncate_history_segments_for_revert("behind", 1, Some(version))
+                    .unwrap();
+                let undone = vec![
+                    item("m1", 1, "a prompt"),
+                    item("m6", 2, "do something else"),
+                ];
+                let answer = ask(undone);
+                assert_eq!(answer.boundary_id, "m1#0", "the fold is gone");
+                assert!(!sends_a_todo_call(&answer));
+                let meta = s.load("behind").unwrap().meta;
+                assert_eq!((meta.synthetic_todo, meta.last_todo_state), (None, None));
+                continue;
+            }
+            let hash = wire::fingerprint(&later);
+            s.set_todo_state("behind", &later, "call_m5", &hash)
+                .unwrap();
+            let mut turn = folded();
+            turn.push(item("m4", 4, "another prompt"));
+            turn.push(call("m5", 5, &later));
+            ask(turn);
+            let meta = s.load("behind").unwrap().meta;
+            let place = meta.last_todo_state_place.unwrap();
+            assert_eq!((place.mid, place.ordinal), (id_digest("m5"), 5));
+            assert_eq!(meta.last_todo_state_owner_message_id, Some("m5".into()));
+            let mut undone = folded();
+            undone.push(item("m6", 4, "do something else"));
+            assert_eq!(synthetic_todo_call_id(&ask(undone)), call_id);
+            assert_eq!(s.load("behind").unwrap().meta.last_todo_state, None);
+        }
     }
 
     #[test]
@@ -28758,6 +29509,79 @@ pub(crate) mod tests {
         });
     }
 
+    /// A release ahead of the refusal of such drops could freeze the drop of a user's text, and it stands until a fold.
+    /// The turn stays where it is, with a placeholder for the text, so that no two messages of the assistant meet. The
+    /// picture beside the text and the signed thinking of the latest answer stay as they were.
+    #[test]
+    fn a_users_turn_keeps_its_place_and_its_picture_where_an_earlier_release_dropped_its_text() {
+        let answer = |mid: &str, ordinal: u64| {
+            let mut message = assistant_form(mid, ordinal, &["an answer"]);
+            message.ck.content_mut().insert(
+                0,
+                WireBlock::bare(wire::BlockKind::Reasoning {
+                    text: format!("thinking of {mid}"),
+                    signature: Some(format!("sig-{mid}")),
+                }),
+            );
+            message
+        };
+        let picture = WireBlock::bare(wire::BlockKind::Media(wire::MediaBlock {
+            kind: wire::MediaKind::Image,
+            media_type: "image/png".to_string(),
+            filename: None,
+            source: json!({"type": "data_base64", "data": "iVBORw0KGgo="}),
+        }));
+        let mut pasted = item("pasted", 4, "Here is a log of the failing session.");
+        pasted.ck.content_mut().push(picture.clone());
+        let messages = vec![
+            item("covered", 1, "covered"),
+            item("asked", 2, "how does the drop work?"),
+            answer("a1", 3),
+            pasted,
+            answer("a2", 5),
+            item("last", 6, "go on"),
+        ];
+        for provider in [None, Some("anthropic")] {
+            let dir = tempfile::tempdir().unwrap();
+            let s = store(dir.path());
+            s.replace_history_segments("old-drop", &[comp(1, 1, 1, "covered", "SUMMARY")])
+                .unwrap();
+            let mut request = active_cc_req("old-drop", "cfg0", messages.clone());
+            request.provider_id = provider.map(str::to_string);
+            run(&s, &request, &spine());
+            let before = run(&s, &request, &spine());
+            let drops = with_reductions(vec![reduce("pasted#0", "drop", "[dropped]")]);
+            let dropped = run(&s, &request, &drops);
+            assert!(frozen_red_targets(&s.load("old-drop").unwrap().core).contains("pasted#0"));
+            request.render_config = "cfg1".to_string();
+            let anew = run(&s, &request, &spine());
+            assert_eq!(anew.action, "HARD", "{provider:?}");
+
+            let live = |served: &TransformResponse| -> Vec<Value> {
+                let messages = served.messages().iter();
+                messages
+                    .filter(|message| !message.meta.synthetic)
+                    .map(|message| serde_json::to_value(message).unwrap())
+                    .collect()
+            };
+            let latest_answer = live(&before)[3].clone();
+            for served in [&dropped, &anew] {
+                let text = tail_bytes(served, "pasted");
+                assert!(text.starts_with("[dropped"), "{provider:?}: {text}");
+                let messages = live(served);
+                let roles: Vec<_> = messages.iter().map(|message| &message["role"]).collect();
+                assert_eq!(
+                    roles,
+                    ["user", "assistant", "user", "assistant", "user"],
+                    "{provider:?}"
+                );
+                let beside = &messages[2]["content"][1];
+                assert_eq!(*beside, json!(picture), "{provider:?}");
+                assert_eq!(messages[3], latest_answer, "{provider:?}");
+            }
+        }
+    }
+
     #[test]
     fn channel1_hygiene_ratio_nudge_replays_and_suppresses_refire() {
         run_active_surface_test(|| {
@@ -29264,8 +30088,8 @@ pub(crate) mod tests {
         let initial_store = store(dir.path());
         let messages = vec![
             item("covered", 0, "covered"),
-            item("first", 1, "first"),
-            item("held", 2, "held"),
+            assistant_form("first", 1, &["first"]),
+            assistant_form("held", 2, &["held"]),
         ];
         initial_store
             .replace_history_segments("held-output", &[comp(1, 0, 0, "covered", "summary")])
@@ -29331,15 +30155,20 @@ pub(crate) mod tests {
         }
     }
 
-    #[test]
-    fn another_command_rides_held_remainder_in_one_full_array_bust() {
-        let dir = tempfile::tempdir().unwrap();
-        let store = store(dir.path());
+    /// A session whose command A was applied once and holds `a-held`, and whose command B names
+    /// `beside`, the only fresh drop. Returns its store, its request and the messages served
+    /// before either command.
+    fn held_remainder_beside(
+        dir: &std::path::Path,
+        beside: IngressMessage,
+    ) -> (MemoryStore, TransformRequest, Vec<u8>) {
+        let store = store(dir);
+        let fresh_target = format!("{}#0", beside.mid);
         let mut messages = vec![
             item("covered", 1, "covered"),
-            item("a-held", 2, "a held"),
-            item("b-first", 3, "b first"),
-            item("a-first", 4, "a first"),
+            assistant_form("a-held", 2, &["a held"]),
+            beside,
+            assistant_form("a-first", 4, &["a first"]),
         ];
         store
             .replace_history_segments("ride-output", &[comp(1, 1, 1, "covered", "summary")])
@@ -29351,7 +30180,7 @@ pub(crate) mod tests {
                 &format!("filler {ordinal}"),
             )
         }));
-        let stable_request = active_cc_req("ride-output", "cfg0", messages.clone());
+        let stable_request = active_cc_req("ride-output", "cfg0", messages);
         run(&store, &stable_request, &spine());
         let baseline = run(&store, &stable_request, &spine());
         let baseline_bytes = serde_json::to_vec(&baseline.messages).unwrap();
@@ -29389,17 +30218,22 @@ pub(crate) mod tests {
             .append_pending_agent_drops_with_command(
                 "ride-output",
                 Some("command-b"),
-                &["b-first#0".to_string()],
+                &[fresh_target],
                 2,
                 false,
             )
             .unwrap();
+        (store, stable_request, baseline_bytes)
+    }
 
-        let ride = run(
-            &store,
-            &with_usage(stable_request.clone(), 70, 100),
-            &spine(),
-        );
+    #[test]
+    fn another_command_rides_held_remainder_in_one_full_array_bust() {
+        let dir = tempfile::tempdir().unwrap();
+        let (store, request, baseline_bytes) =
+            held_remainder_beside(dir.path(), assistant_form("b-first", 3, &["b first"]));
+        let request = with_usage(request, 70, 100);
+
+        let ride = run(&store, &request, &spine());
         assert_eq!(ride.action, "SOFT", "ride response: {ride:?}");
         let ride_bytes = serde_json::to_vec(&ride.messages).unwrap();
         assert_ne!(
@@ -29410,7 +30244,7 @@ pub(crate) mod tests {
         assert!(frozen_red_payload(&frozen, "a-held#0").is_some());
         assert!(frozen_red_payload(&frozen, "b-first#0").is_some());
 
-        let replay = run(&store, &with_usage(stable_request, 70, 100), &spine());
+        let replay = run(&store, &request, &spine());
         let replay_bytes = serde_json::to_vec(&replay.messages).unwrap();
         assert_eq!(replay_bytes, ride_bytes);
         let distinct_byte_changing_passes = [baseline_bytes, ride_bytes, replay_bytes]
@@ -29421,6 +30255,99 @@ pub(crate) mod tests {
             distinct_byte_changing_passes <= 2,
             "two commands may cause at most two self-caused busts"
         );
+    }
+
+    #[test]
+    fn a_held_remainder_rides_a_fresh_drop_of_assistant_text_and_no_refused_one() {
+        let besides = [
+            (assistant_form("b", 3, &["b words"]), true),
+            (item("b", 3, "b words"), false),
+        ];
+        for (beside, rides) in besides {
+            let dir = tempfile::tempdir().unwrap();
+            let (store, request, _) = held_remainder_beside(dir.path(), beside);
+            let request = with_usage(request, 10, 100);
+            for pass in 0..2 {
+                // A core without its m1 makes a deferred pass select, and nothing else about the
+                // pass lets a held drop ride.
+                let loaded = store.load("ride-output").unwrap();
+                let mut core = loaded.core.clone();
+                core.frozen_units.retain(|unit| unit.key != "m1");
+                store
+                    .commit("ride-output", loaded.row_version, &core, &loaded.meta)
+                    .unwrap();
+                let ctx = pctx("git:proj", "/nonexistent-docs", 0);
+                let served = transform_with_projection(&store, &request, &ctx).unwrap();
+                assert_eq!(served.scheduler_pass, scheduler::PassDecision::Defer);
+                assert_eq!(served.response.action, "HARD", "rides {rides}, pass {pass}");
+                let frozen = frozen_red_targets(&store.load("ride-output").unwrap().core);
+                for target in ["a-held#0", "b#0"] {
+                    assert_eq!(frozen.contains(target), rides, "{target}, pass {pass}");
+                }
+                let pending = store.load_pending_agent_drops("ride-output").unwrap();
+                let waiting: Vec<_> = pending.iter().map(|row| row.target_id.as_str()).collect();
+                let expected: &[&str] = if rides { &[] } else { &["a-held#0"] };
+                assert_eq!(waiting, expected, "rides {rides}, pass {pass}");
+            }
+        }
+    }
+
+    #[test]
+    fn an_agent_drop_of_user_text_is_refused_and_leaves_the_queue() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = store(dir.path());
+        let pasted = "thread 'main' panicked at src/db.rs:12\nUse staging for this, never prod.";
+        let mut messages = vec![
+            item("pasted", 1, pasted),
+            assistant_form("said", 2, &["an old finding"]),
+            assistant_tool_call("call", 3, "call_old"),
+            tool_result("result", 4, "call_old", "old tool output"),
+        ];
+        messages.extend((5..=23).map(|n| item(&format!("m{n}"), n, &format!("text {n}"))));
+        messages.push(assistant_form("fresh", 24, &["a new finding"]));
+        messages.push(item("last", 25, "go on"));
+        let request = |cfg: &str| active_cc_req("user-text", cfg, messages.clone());
+        // The second pass serves the tags the first one minted, so the newest 20 are protected.
+        run(&store, &request("cfg0"), &spine());
+        let warm = run(&store, &request("cfg0"), &spine());
+
+        // On a pass that changes nothing else the refusal is the whole commit.
+        store
+            .append_pending_agent_drops("user-text", &["pasted#0".to_string()], 1)
+            .unwrap();
+        let quiet = run(&store, &request("cfg0"), &spine());
+        assert_eq!((quiet.action.as_str(), quiet.committed), ("SOFT+", true));
+        assert_eq!(
+            serde_json::to_vec(&quiet.messages).unwrap(),
+            serde_json::to_vec(&warm.messages).unwrap()
+        );
+        assert!(frozen_red_targets(&store.load("user-text").unwrap().core).is_empty());
+        assert!(
+            store
+                .load_pending_agent_drops("user-text")
+                .unwrap()
+                .is_empty()
+        );
+
+        let targets = ["pasted#0", "said#0", "result#0", "fresh#0", "last#0"];
+        store
+            .append_pending_agent_drops("user-text", &targets.map(str::to_string), 1)
+            .unwrap();
+
+        for cfg in ["cfg1", "cfg2"] {
+            let served = run(&store, &request(cfg), &spine());
+            assert_eq!(served.action, "HARD", "{cfg}");
+            assert!(tail_bytes(&served, "pasted").ends_with(pasted), "{cfg}");
+            assert!(tail_bytes(&served, "last").ends_with("go on"), "{cfg}");
+            let frozen = frozen_red_targets(&store.load("user-text").unwrap().core);
+            for (target, dropped) in targets.iter().zip([false, true, true, false, false]) {
+                assert_eq!(frozen.contains(*target), dropped, "{cfg}: {target}");
+            }
+            // The protected target waits for its turn; a refused one does not, protected or not.
+            let pending = store.load_pending_agent_drops("user-text").unwrap();
+            let waiting: Vec<_> = pending.iter().map(|row| row.target_id.as_str()).collect();
+            assert_eq!(waiting, ["fresh#0"], "{cfg}");
+        }
     }
 
     #[test]
@@ -29436,7 +30363,10 @@ pub(crate) mod tests {
         let mut messages = (1..=24)
             .map(|ordinal| item(&format!("m{ordinal}"), ordinal, &format!("text {ordinal}")))
             .collect::<Vec<_>>();
-        messages[23] = two_block_item("m24", 24, "text 24", "attachment 24");
+        // An agent's drop applies to assistant text; the other rows hold their tags as user text.
+        messages[3] = assistant_form("m4", 4, &["text 4"]);
+        messages[4] = assistant_form("m5", 5, &["text 5"]);
+        messages[23] = assistant_form("m24", 24, &["text 24", "attachment 24"]);
         messages.push(item("m25", 25, "minted tail"));
 
         let mut tags = (1..=24)
@@ -29531,9 +30461,12 @@ pub(crate) mod tests {
         // m21#0 is already frozen, so the 20 ACTIVE blocks m1#0 through m20#0 fit the protected window and retain m1#0's pending drop.
         // If frozen rows consumed slots, m21 would displace m1 from the protected set.
         // If frozen rows consumed slots, m1 would fall to rank 21 and its drop would apply.
-        let messages = (1..=21)
-            .map(|ordinal| item(&format!("m{ordinal}"), ordinal, &format!("text {ordinal}")))
-            .collect::<Vec<_>>();
+        let messages =
+            std::iter::once(assistant_form("m1", 1, &["text 1"]))
+                .chain((2..=21).map(|ordinal| {
+                    item(&format!("m{ordinal}"), ordinal, &format!("text {ordinal}"))
+                }))
+                .collect::<Vec<_>>();
         let tags = (1..=21)
             .map(|ordinal| TagMintInput {
                 block_id: format!("m{ordinal}#0"),
@@ -29545,7 +30478,7 @@ pub(crate) mod tests {
         store.seed_tags_for_test("slot-free", &tags, 1).unwrap();
 
         // Seed the freeze directly because selection cannot reduce a protected newest tag.
-        let request = active_cc_req("slot-free", "cfg0", messages);
+        let request = active_cc_req("slot-free", "cfg0", messages.clone());
         run(&store, &request, &spine());
         let seeded = store.load("slot-free").unwrap();
         let mut core = seeded.core.clone();
@@ -29564,13 +30497,7 @@ pub(crate) mod tests {
         store
             .append_pending_agent_drops("slot-free", &["m1#0".to_string()], 99)
             .unwrap();
-        let producing = active_cc_req(
-            "slot-free",
-            "cfg1",
-            (1..=21)
-                .map(|ordinal| item(&format!("m{ordinal}"), ordinal, &format!("text {ordinal}")))
-                .collect::<Vec<_>>(),
-        );
+        let producing = active_cc_req("slot-free", "cfg1", messages);
         let tested = run(&store, &producing, &spine());
         assert_eq!(tested.action, "HARD", "tested pass must produce");
         let loaded = store.load("slot-free").unwrap();
@@ -29586,7 +30513,7 @@ pub(crate) mod tests {
         // forced HARD applies the drop itself; the active pass then finds nothing pending.
         let dir = tempfile::tempdir().unwrap();
         let store = store(dir.path());
-        let messages = vec![item("a", 1, "drop me")];
+        let messages = vec![assistant_form("a", 1, &["drop me"])];
         let inactive = cc_req("dormant-hard", "cfg0", messages.clone());
         run(&store, &inactive, &spine());
         store
@@ -29638,7 +30565,10 @@ pub(crate) mod tests {
         let request = cc_req(
             "consume-only",
             "cfg0",
-            vec![item("gone", 1, "folded away"), item("live", 2, "hello")],
+            vec![
+                assistant_form("gone", 1, &["folded away"]),
+                item("live", 2, "hello"),
+            ],
         );
         run(&store, &request, &spine());
         store
@@ -29671,11 +30601,15 @@ pub(crate) mod tests {
         let full = active_cc_req(
             "subset-safety",
             "cfg0",
-            vec![item("a", 1, "first"), item("m9", 9, "drop me")],
+            vec![
+                item("a", 1, "first"),
+                item("u5", 5, "my words"),
+                assistant_form("m9", 9, &["drop me"]),
+            ],
         );
         run(&store, &full, &spine());
         store
-            .append_pending_agent_drops("subset-safety", &["m9#0".to_string()], 1)
+            .append_pending_agent_drops("subset-safety", &["m9#0", "u5#0"].map(str::to_string), 1)
             .unwrap();
 
         // An interactive side-request must be a subset of the session.
@@ -29683,10 +30617,15 @@ pub(crate) mod tests {
         let subset = active_cc_req("subset-safety", "cfg0", vec![item("a", 1, "first")]);
         run(&store, &subset, &spine());
         let survived = store.load_pending_agent_drops("subset-safety").unwrap();
-        assert_eq!(survived.len(), 1, "absent-target row must not be consumed");
-        assert_eq!(survived[0].target_id, "m9#0");
+        let targets: Vec<_> = survived.iter().map(|row| row.target_id.as_str()).collect();
+        assert_eq!(
+            targets,
+            ["m9#0", "u5#0"],
+            "no row with an absent target is consumed"
+        );
 
-        // The row remains queued until a producing pass applies the drop.
+        // The row remains queued until a producing pass applies the drop. The user's text is known for
+        // one when it is back, and its row leaves.
         run(&store, &full, &spine());
         let requeued = store.load_pending_agent_drops("subset-safety").unwrap();
         assert_eq!(requeued.len(), 1);
@@ -29701,7 +30640,7 @@ pub(crate) mod tests {
         let request = req(
             "owned-drain",
             "cfg0",
-            vec![item("a", 1, "first"), item("m2", 2, "drop me")],
+            vec![item("a", 1, "first"), assistant_form("m2", 2, &["drop me"])],
         );
         run(&store, &request, &spine());
         store
@@ -29711,7 +30650,7 @@ pub(crate) mod tests {
         let producing = req(
             "owned-drain",
             "cfg1",
-            vec![item("a", 1, "first"), item("m2", 2, "drop me")],
+            vec![item("a", 1, "first"), assistant_form("m2", 2, &["drop me"])],
         );
         let response = run(&store, &producing, &spine());
         assert_eq!(tail_bytes(&response, "m2"), "[dropped]");
@@ -34138,11 +35077,12 @@ pub(crate) mod tests {
         // The active window contains enough tagged blocks for the two oldest to fall outside the newest-20 protection set, so their drops consume.
         let messages: Vec<IngressMessage> = (1..=25)
             .map(|n| {
-                item(
-                    Box::leak(format!("u{n}").into_boxed_str()),
-                    n,
-                    "droppable content",
-                )
+                let mid = format!("u{n}");
+                if n <= 2 {
+                    assistant_form(&mid, n, &["droppable content"])
+                } else {
+                    item(&mid, n, "droppable content")
+                }
             })
             .collect();
         let active = active_cc_req("rig-b", "cfg0", messages.clone());

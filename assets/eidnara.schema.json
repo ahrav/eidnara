@@ -485,15 +485,16 @@
     },
     "protected_tags": {
       "description": "Number of recent tags to protect from dropping (min: 1, max: 100, default: 20)",
-      "type": "number",
+      "type": "integer",
       "minimum": 1,
       "maximum": 100
     },
     "clear_reasoning_age": {
       "default": 50,
       "description": "Clear reasoning/thinking blocks older than N tags (default: 50)",
-      "type": "number",
-      "minimum": 10
+      "type": "integer",
+      "minimum": 10,
+      "maximum": 9007199254740991
     },
     "history_budget_percentage": {
       "default": 0.15,
@@ -819,13 +820,13 @@
       "properties": {
         "enabled": {
           "default": false,
-          "description": "Apply deterministic terse_text_compression-style text compression to old conversation text. Active for primary sessions when enabled; never for subagents. Compresses user/assistant text in oldest-first tiers: ultra (oldest 20%), full, lite, untouched (newest 40%).",
+          "description": "Apply deterministic terse_text_compression-style text compression to old conversation text. Active for primary sessions when enabled; never for subagents. Compresses user/assistant text in oldest-first tiers: ultra (oldest 20%), full, lite, untouched (newest 40%). A project value may only turn it off: a project true is ignored with a warning unless the user config turns it on.",
           "type": "boolean"
         },
         "min_chars": {
           "default": 500,
-          "description": "Text parts shorter than this (characters) stay untouched. Min 100, max 10000. Default: 500.",
-          "type": "number",
+          "description": "Text parts shorter than this (characters) stay untouched. Min 100, max 10000. Default: 500. A project value may only raise it: a lower one is ignored with a warning.",
+          "type": "integer",
           "minimum": 100,
           "maximum": 10000
         }
@@ -965,7 +966,7 @@
             "min_prompt_chars": {
               "default": 20,
               "description": "Skip hint when user message is shorter than this (min: 5, max: 500, default: 20)",
-              "type": "number",
+              "type": "integer",
               "minimum": 5,
               "maximum": 500
             }

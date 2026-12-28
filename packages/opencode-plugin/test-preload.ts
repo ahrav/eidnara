@@ -29,6 +29,9 @@ delete process.env.OPENCODE_DB;
 // OPENCODE_CONFIG_DIR to exercise the XDG fallback.
 process.env.XDG_CONFIG_HOME = isolatedConfigHome;
 process.env.OPENCODE_CONFIG_DIR = join(isolatedConfigHome, "opencode");
+// The conflict check reads what these name as further layers of OpenCode's configuration.
+delete process.env.OPENCODE_CONFIG;
+delete process.env.OPENCODE_CONFIG_CONTENT;
 delete process.env.AWS_PROFILE;
 delete process.env.AWS_CONFIG_FILE;
 delete process.env.AWS_SHARED_CREDENTIALS_FILE;

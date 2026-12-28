@@ -368,6 +368,11 @@ export class PiRpcProcess {
         );
     }
 
+    /** Ends the child at once, with no step of its own. */
+    kill(): void {
+        this.child.kill("SIGKILL");
+    }
+
     async shutdown(timeoutMs = 2_000): Promise<void> {
         const child = this.child;
         this.stopReadingStdout();
@@ -411,6 +416,11 @@ export class PiRpcClient {
         this.options = { ...options, env: this.env };
     }
 
+    /** Ends Pi at once, with no step of its own. */
+    kill(): void {
+        this.process?.kill();
+    }
+
     async start(): Promise<void> {
         if (this.process) throw new Error("Pi RPC client already started");
         if (PI_CLI === null) {
@@ -434,6 +444,7 @@ export class PiRpcClient {
                 ...(this.options.bedrock
                     ? ["--model", `amazon-bedrock/${this.options.bedrock.model}`]
                     : ["--model", "anthropic/claude-haiku-4-5", "--api-key", "test-key-not-real"]),
+                ...(this.options.sessionFile ? ["--session", this.options.sessionFile] : []),
             ],
             {
                 cwd: this.env.workdir,
