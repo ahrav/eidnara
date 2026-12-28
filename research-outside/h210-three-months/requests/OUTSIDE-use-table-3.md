@@ -8,7 +8,7 @@ Nothing. This is an outside seat's result table for the lead.
 
 Seat h210 (use, usability); the build and the form are in `OUTSIDE-use-table-1`. Three small projects beside the large one, each laid on one day that the seat's clock read as 27 September 2026 and opened again on the real clock on 28 December.
 
-**A. Project `kelp`: 2 rules, 6 typed lines waiting (12 messages by the product's count), eight copies of one stopped data root** (the tip `61e637ee4` throughout):
+**A. Project `kelp`: 2 rules, 6 typed lines waiting (12 messages by the product's count), nine copies of one stopped data root** (the tip `61e637ee4` throughout):
 
 | what a returning person does first | typed | capture requests that left | what came |
 |---|---|---|---|
@@ -16,6 +16,7 @@ Seat h210 (use, usability); the build and the form are in `OUTSIDE-use-table-1`.
 | drops what waited, from a shell | `pi -p --model … '/eidnara-memory-mark drop-waiting --yes'` | 0 | `12 messages of this project in Pi ("…/kelp") dropped.` exit 0, with a daemon started by hand and with none |
 | opens the session and drops as the first line | `pi -c`, then `/eidnara-memory-mark drop-waiting --yes` 6 s later | 7 | `Nothing Waits`; the list holds 8 where it held 2 |
 | opens the session while the provider still answers capture with a sentence | `pi -c`, `/eidnara-status`, two typed lines in 95 s | 7, 9, 9 | footer `Memory capture: pending`; status `12 messages wait … the oldest since Sep 27, 2026, 7:49 PM`; no notice unasked |
+| opens the session with a key that ran out (another AWS secret) | `pi -c` | 2, refused with 403 | at the open, unasked: `Warning: Eidnara gets no answer from amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 about what it should make memories of. The oldest message has waited 92 days; after seven it is not kept. Check your key or sign-in for that model, …`; status `12 messages wait … the oldest since Sep 27, 2026`; the 12 stand in the queue |
 | retires two rules from a shell | `pi -p … '/eidnara-memory-mark list'`, then a loop of `pi -p … "/eidnara-memory-mark mark_stale $id --yes"` | 0 | a page of five; `Applied … Receipt #31.`, `#32.`, 1 s |
 | was away while a timer ran Pi in another project of the same data home | two runs of `pi -p …` in `…/work2/other`, 61 minutes of the seat's clock apart; then, in `kelp`, `pi -c`, `/eidnara-status`, a typed line, the list, `drop-waiting`, `eidnara doctor` | 0 | the second run prints `[eidnara] Eidnara gave up on 12 messages or parts of long ones: … 12 of 12 waited thirty days in another project …`; in `kelp` behind a restart of the daemon: no word in six places, and `eidnara daemon status` counts `given up 12 that the store still holds`; with the daemon still up, the warning shows once at the open (`OUTSIDE-use-timer-gives-up-what-waited-elsewhere`) |
 | had dropped what waited before leaving (`pi -p … '/eidnara-memory-mark drop-waiting --yes'` on the day the clock read 27 September) | `pi --session 01a0e469 …`, the session whose 12 messages were dropped | 1, carrying one reply of a later turn | the 12 are not offered again at 92 days; the list holds the 2 rules it held (right: the drop holds past the README's "within 30 days") |

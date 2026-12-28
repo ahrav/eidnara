@@ -721,3 +721,10 @@
 {"at":"2026-12-28T20:32:47.318Z","line":"CONNECT registry.npmjs.org:443 HTTP/1.1","verdict":"refused 403"}
 {"at":"2026-12-28T20:32:47.648Z","line":"CONNECT registry.npmjs.org:443 HTTP/1.1","verdict":"refused 403"}
 {"at":"2026-12-28T20:32:48.547Z","line":"CONNECT registry.npmjs.org:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T20:34:58.274Z","line":"proxy listening on 127.0.0.1:18210","verdict":"start","tlsPort":43421,"pid":105679}
+{"at":"2026-12-28T20:35:02.046Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T20:35:02.052Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T20:35:02.053Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T20:35:02.055Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-28T20:35:05.585Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-28T20:35:05.645Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}

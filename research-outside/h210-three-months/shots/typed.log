@@ -386,3 +386,5 @@
 20:32:30 [0] lab2:d4 z2 lab4-return-list-after typed: /eidnara-memory-mark list
 20:32:43 [0] lab2:d4b lab 4 copy b (OpenCode): opencode, then as the first act /eidnara-memory-mark drop-waiting --yes
 20:32:55 [0] lab2:d4b z3 lab4b-return-drop typed: /eidnara-memory-mark drop-waiting --yes
+20:35:01 [0] lab2:d2i copy i: the returning session's AWS secret is another one (a key that ran out): pi -c
+20:35:37 [0] lab2:d2i i1 lab2-i-status typed: /eidnara-status

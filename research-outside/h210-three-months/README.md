@@ -49,7 +49,7 @@ files alone.
 delete `docs/STYLE.md`, replace `tools/check.sh` by `make verify`). 60 rules, ten corrections, five rejected
 approaches, notes, two to-do lists and 37 waiting typed lines were laid on six days of the seat's clock (150, 148,
 146, 120, 100 and 92 days back). `kelp`: one commit, two rules, six waiting typed lines, laid 92 days back; its data
-root's `context` directory was copied eight times while stopped (copies a to h; `labX-*` are the timer runs on
+root's `context` directory was copied nine times while stopped (copies a to i; `labX-*` are the timer runs on
 copies e and f, with a second made-up project `other`). `reef`: two commits, six rules, one rejected
 approach, one note, a to-do list and four waiting typed lines, laid 92 days back with the older release. `dune`:
 two commits, three rules and four waiting typed lines laid in OpenCode 92 days back (`lab4-*`, two copies).
