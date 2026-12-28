@@ -107,7 +107,7 @@ describe("summarizerNotice", () => {
 
     it("names the access to a model beside its name where the call was refused", () => {
         expect(text("OpenCode", ["amazon-bedrock/a", "refused"])).toContain(
-            "Check the model's name in eidnara.jsonc, which is written `provider/model`, and that your account has access to it.",
+            "Check the model's name in eidnara.jsonc, which is written `provider/model`, that your account has access to it, and that it has credit left and is under its spending limit.",
         );
     });
 
@@ -133,7 +133,7 @@ describe("summarizerNotice", () => {
         );
         expect(harness).not.toContain("Or choose another model");
         expect(text("OpenCode", ["openrouter/a", "provider_unsupported"])).toEndWith(
-            "Choose a model of one of these with `eidnara setup`.",
+            "Choose a model of one of these with `eidnara setup`. If history_summarizer.fallback_models names this one, take it out of there by hand.",
         );
     });
 

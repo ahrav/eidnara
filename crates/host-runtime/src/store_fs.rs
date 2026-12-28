@@ -476,6 +476,38 @@ pub(crate) fn hash_copy_from(
     hash_copy_with(source, destination, cap, hasher, total, &mut buffer)
 }
 
+/// Which side of a copy failed. A source that grows past its cap is a failed read, with `InvalidData`.
+#[derive(Debug)]
+pub(crate) enum CopyError {
+    Read(io::Error),
+    Write(io::Error),
+}
+
+impl From<CopyError> for io::Error {
+    fn from(error: CopyError) -> Self {
+        match error {
+            CopyError::Read(error) | CopyError::Write(error) => error,
+        }
+    }
+}
+
+/// [`hash_copy`] into `destination`, for a caller that has to know which of the two files is at fault.
+pub(crate) fn hash_copy_by_side(
+    source: &OwnedFd,
+    destination: &OwnedFd,
+    cap: u64,
+) -> Result<(u64, String), CopyError> {
+    let mut buffer = vec![0u8; hash_buffer_len(cap, 0)];
+    copy_loop(
+        source,
+        Some(destination),
+        cap,
+        sha2::Sha256::new(),
+        0,
+        &mut buffer,
+    )
+}
+
 /// The extra byte lets the copy detect data beyond `cap` when the remaining allowance is smaller than [`HASH_BUFFER_BYTES`].
 fn hash_buffer_len(cap: u64, total: u64) -> usize {
     let remaining = cap.saturating_sub(total).saturating_add(1);
@@ -560,14 +592,25 @@ pub(crate) fn hash_copy_with(
     source: &OwnedFd,
     destination: Option<&OwnedFd>,
     cap: u64,
+    hasher: sha2::Sha256,
+    total: u64,
+    buffer: &mut [u8],
+) -> io::Result<(u64, String)> {
+    copy_loop(source, destination, cap, hasher, total, buffer).map_err(io::Error::from)
+}
+
+fn copy_loop(
+    source: &OwnedFd,
+    destination: Option<&OwnedFd>,
+    cap: u64,
     mut hasher: sha2::Sha256,
     mut total: u64,
     buffer: &mut [u8],
-) -> io::Result<(u64, String)> {
+) -> Result<(u64, String), CopyError> {
     loop {
         let count = match rustix::io::read(source, &mut *buffer) {
             Err(rustix::io::Errno::INTR) => continue,
-            result => result?,
+            result => result.map_err(|errno| CopyError::Read(errno.into()))?,
         };
         if count == 0 {
             break;
@@ -576,11 +619,12 @@ pub(crate) fn hash_copy_with(
             .checked_add(count as u64)
             .filter(|total| *total <= cap)
             .ok_or_else(|| {
-                io::Error::new(io::ErrorKind::InvalidData, "source grew past its cap")
+                let kind = io::ErrorKind::InvalidData;
+                CopyError::Read(io::Error::new(kind, "source grew past its cap"))
             })?;
         hasher.update(&buffer[..count]);
         if let Some(destination) = destination {
-            write_all_fd(destination, &buffer[..count])?;
+            write_all_fd(destination, &buffer[..count]).map_err(CopyError::Write)?;
         }
     }
     Ok((total, hex(&hasher.finalize())))

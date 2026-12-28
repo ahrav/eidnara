@@ -1569,11 +1569,11 @@ in a message of that session, a rule they had rejected or quarantined, and the c
 (below). Each id is that memory's and not the repeat's. It does not matter which session's drain did the work, nor
 whether the commit came with a submission or with a later `next`. The daemon holds the ids in memory, by project, harness
 and session, at most 64 in all, and drops the oldest past that; one that waits already for the session is held once. The
-answer that carries them ends their wait: one that does not arrive is not repeated, and a rule stated once more after it
-is named once more. A replayed receipt adds none, and a restart of the daemon or the deletion of the session drops what
-waits. A client shows them to the user in the session it asked for and in no other, with the way back: `mark_stale` on
-the id, which the Kernel accepts while the approval of that memory's statement record is valid, and then the rule stated
-again. A client that does not know the member passes over it.
+answer that carries them ends their wait, but for a call that is `unattended` (below): one that does not arrive is not
+repeated, and a rule stated once more after it is named once more. A replayed receipt adds none, and a restart of the
+daemon or the deletion of the session drops what waits. A client shows them to the user in the session it asked for and
+in no other, with the way back: `mark_stale` on the id, which the Kernel accepts while the approval of that memory's
+statement record is valid, and then the rule stated again. A client that does not know the member passes over it.
 
 A `next` call that finds the queue drained, the `ready` reply with `pending`
 0, also starts the judging of the project's unjudged lasting memories (the
@@ -1950,7 +1950,7 @@ the key is on at the time its extraction answer is submitted. The two
 moments are samples: a commit already under way when the file changes is not
 undone, and turning the key off erases nothing. A plan the Kernel already
 committed stays as committed, and a stored pasted block stays stored. The
-value is read from the user tier alone (the user's `eidnara.jsonc`): no user
+value is read from the daemon's user tier alone (below, at `memory.capture.status`): no user
 file gives the default; a user file the daemon cannot read or parse, or one
 it rejects, gives off, and not the value of the last file it admitted. The
 daemon memoizes the tier by the identity of its file, so asking costs file
@@ -2118,7 +2118,7 @@ marks; a whole user statement eligible for approval is marked a duplicate of liv
 and unavailable native auth do not consume that allowance. Dispatch counts
 survive restart and drive exponential retry delay from one second to 128
 seconds; issued work carries its deadline, so a lease lost to a restart is
-retried after that delay, not at once. A retry deadline that stands more than 128 seconds ahead of the host's clock, or a pause's end more than six hours ahead of it, holds nothing while it stands so far ahead, since only a clock that read later can have stored it; a nearer one holds the source until that clock reaches it, also after the clock was set back. A new store owner clears pauses only for
+retried after that delay, not at once. A retry deadline that stands more than 128 seconds ahead of the host's clock holds nothing while it stands so far ahead, since only a clock that read later can have stored it; a nearer one, or a pause's end, holds the source until that clock reaches it, also after the clock was set back. A claim of the source's project and harness that finds a pause's end more than six hours ahead of the host's clock sets it to six hours ahead of that clock, whether or not the source's retry deadline has passed. A new store owner clears pauses only for
 unfinished, unprepared sources while preserving failure counts, dispatch counts and deadlines.
 A store refusal of a frozen plan is a recorded model/output failure of that
 source alone; other sources in the batch still commit. A source whose prompt
@@ -2171,14 +2171,19 @@ plan the allowance does not reach stays frozen for the next call. An
 abandoned source keeps
 its replay identity and its last error, releases its text and frozen plan, no longer counts
 toward the pending quota or the `pending` status count, is never returned as
-work, and is not revived by a new store owner. The answer to `memory.capture.next`
-or `memory.capture.submit` can carry `given_up`, a whole number above zero: how
-many sources, of any project and harness, were abandoned or expired since the
-last answer that carried it. A part of a split message is one source. The host
-gives out each number once, and one in 24 hours at most; what is given up in
-between counts toward the next. It keeps the count in the memory of its process,
-so a restart forgets what no answer has carried, and an error carries none.
-`given_up_unopened` stands beside it with how many of these expired while they
+work, and is not revived by a new store owner.
+
+The answer to `memory.capture.next` or `memory.capture.submit` can carry `given_up`, a whole number above zero: how many
+sources, of any project and harness, were abandoned or expired. A part of a split message is one source. The host keeps
+two such counts, one for each audience: the users who see an answer, and the log of a call that is `unattended` (below).
+A source that is given up counts in both. An answer carries the count of its own audience, which begins anew behind it.
+One to a call without `unattended` begins the count of the log anew as well, since what a user was told needs no log.
+One to an unattended call leaves the count of the users as it is, so they are still told of the same sources. Each
+audience gets a number once in 24 hours at most, by an interval of its own, and what is given up in between stays in its
+count. An error carries no number and leaves both counts. Both counts and both intervals are in the memory of the host's
+process, and a restart forgets them. What no answer has carried is told to nobody then. What an unattended answer alone
+has carried stands in that log, and no user is told of it any more. The next number can come at once.
+`given_up_unopened` stands beside `given_up` with how many of its sources expired while they
 waited for their own session: they waited when the daemon was started, a session
 of their harness asked for work that does not get those of others
 (`in_other_sessions` of `session.status`), and the daemon saw no such request of
@@ -2186,16 +2191,37 @@ their own. It keeps the first 256 sessions that ask so and sees no session that
 only opens, so the number is no word on what the user opened. `given_up_elsewhere`
 stands beside the two with how many others expired by an enqueue of another
 project or of the other harness, behind their 30 days. It names no project. Each
-of the two is absent where there is none. The harness tells its user of
-each number: OpenCode in a toast, Pi in a notification where it has a UI and on
-stderr in print and JSON mode, and both in the plugin log. The native drain processes at
-most 160 work items per invocation, readings and extraction batches alike. No reading or extraction runs in the daemon after a
-harness exits; unfinished sources await a later connected harness or expire (`memory.capture`, above). Where capture is
-on and a summarizer model is configured, Pi tries the queue a quarter of a second and two and a half seconds after a
-TUI or RPC session opens, without waiting for the reads to finish. Print and JSON runs skip only these opening attempts.
-The normal drains at each prompt and after each run still apply. A judging run that a drained
-`next` started (above) is the daemon's own and can outlive the harness that
-called.
+of the two is absent where there is none.
+
+Both methods take the optional boolean `unattended`, absent for false. A client sends it as true where nobody sees a
+notice: in `opencode run`; in an OpenCode server while no terminal of Eidnara's plugin is connected to it, be it that of
+`opencode serve` or `web`, to which a run can attach, an editor's or the desktop's; in Pi's print and JSON mode; and in a
+call that it makes behind the close of its drain. It decides that anew for each call. Such an answer carries `given_up` by
+the count of the unattended calls (above), and each id of `rejected_repeats` that no unattended answer has carried since
+the rule was last stated. It takes none of them from what a call without the member is still answered with. What an answer
+to a call without it has carried comes in no unattended one. Any other value of the member is `invalid_params`.
+
+The client names the audience as it sends the call. A call that is on its way when the drain closes, when the last
+terminal leaves an OpenCode server or when the user of Pi goes on to another session counts as one with a user. Its
+answer takes `given_up` and `rejected_repeats` along, though nobody may see them any more, and no later call is answered
+with them. So the host gives each of them to one call with a user at most, and does not know whether the user was shown
+it. A client that still reads such an answer writes the number to its log, and drops the ids of an answer that comes
+behind the close without a line.
+
+The harness tells its user of each number: OpenCode in a toast, Pi in a notification where it has a UI and on stderr in
+print and JSON mode, and both in the plugin log. What an unattended call of OpenCode's was answered with goes to that
+log alone, and its list of memories still names a rule stated again.
+
+The native drain processes at most 160 work items per
+invocation, readings and extraction batches alike. No reading or extraction runs
+in the daemon after a harness exits; unfinished sources await a later connected
+harness or expire (`memory.capture`, above). Where capture is on and a
+summarizer model is configured, Pi tries the queue a quarter of a second and two
+and a half seconds after a TUI or RPC session opens, without waiting for the
+reads to finish. Print and JSON runs skip only these opening attempts. The
+normal drains at each prompt and after each run still apply. A judging run that
+a drained `next` started (above) is the daemon's own and can outlive the harness
+that called.
 
 `memory.capture.drop` drops, at the wish of the user, the pending sources that
 hold no frozen plan: those that `waiting_messages` of `session.status` counts,
@@ -2240,7 +2266,11 @@ is `store_failed`. No model tool sends this call; both plugins send it for
 counts, or `store_failed`. On a route whose memory is off (Section 7.12) it reads no store and returns `available` with
 `0` for each count, whatever the project's queue holds. Abandoned sources count as `failed`, not `pending`, but for
 those that the user dropped, which count as neither. Completed sources may contain zero facts. `memory.auto_capture`
-defaults to true. `memory.auto_capture`, `memory.enabled`, and `memory.auto_promote` must all permit capture. A project
+defaults to true. `memory.auto_capture`, `memory.enabled`, and `memory.auto_promote` must all permit capture. Each
+process finds the user tier by its own environment: `eidnara/eidnara.jsonc`, or `eidnara/eidnara.json` where no `.jsonc`
+is there, under an absolute `XDG_CONFIG_HOME`, else under `.config` of an absolute `HOME`, else there is none and the
+defaults hold. The daemon goes by the environment in which it was started, so a route that joins it leaves its user tier
+as it is, and what this document calls the user's own file is that one wherever the daemon asks. A project
 tier may only turn `memory.enabled`, `memory.auto_promote` or `memory.auto_capture` off: over a user-tier `false`, the
 daemon and each plugin ignore a project `true` with a warning. The same goes for `terse_text_compression.enabled`, which
 is off by default, so a project `true` counts only over a user-tier `true`, and a project may only raise
@@ -2290,28 +2320,33 @@ that time, a yes takes nothing: `memory.capture` answers `store_failed` with an 
 no that the store did not take is lost where the daemon ends ahead of the next look. Where the clock is set back while
 capture is off, a message that bears a later time than the last look can be taken. A tier file that is there and gives
 no JSON object (it does not parse, is no UTF-8, is over 1 MiB, is no regular file, is a link that its tier does not
-follow, or is or lies below a link without a target), or whose path or link's target cannot be looked up, turns
-`memory.enabled` and `memory.auto_promote` off for every route that binds before it reads, with a warning, unless this
-daemon holds the object that an earlier load admitted from that same file; an object admitted from the tier's other
-filename, `eidnara.json` beside `eidnara.jsonc`, does not stand in. The tier's file is `eidnara.jsonc` where anything
-stands at that path, and `eidnara.json` otherwise. Where the daemon refuses a file for another of its settings and an
-object that it admitted earlier stands in for it, a `false` that the refused file holds for one of the three still
-holds. The daemon also reads as `memory.enabled` set to `false` a value that is `false` or no boolean under each of
-these keys of either tier, also beside a nested literal `true`: the product's switch `enabled` at the top level,
+follow, is or lies below a link without a target, or holds at any depth an object with the key
+`$serde_json::private::RawValue`, which this daemon refuses), or whose path or link's target cannot be looked up, turns
+`memory.enabled`, `memory.auto_promote` and `memory.auto_capture` off for every route that binds before it reads, with a
+warning, unless this daemon holds the object that an earlier load admitted from that same file; an object admitted from
+the tier's other filename, `eidnara.json` beside `eidnara.jsonc`, does not stand in. The tier's file is `eidnara.jsonc`
+where anything stands at that path, and `eidnara.json` otherwise. Where the daemon refuses a file for another of its
+settings and an object that it admitted earlier stands in for it, a `false` that the refused file holds for one of the
+three still holds. The daemon also reads as `memory.enabled` set to `false` a value that is `false` or no boolean under
+each of these keys of either tier, also beside a nested literal `true`: the product's switch `enabled` at the top level,
 `memory.enabled` written as one key at the top level, and `enabled` inside a top-level `memory`. The names are compared
 without letter case, and `enabled` with or without its last letter. A `true` sets nothing under any of them but
 `memory.enabled` itself, and undoes no `false`. A top-level `memory` in other letters that holds anything but an object,
 `true` among them, counts as `memory.enabled` set to `false` too; of an object there the daemon reads the switch alone,
-also beside a block `memory`. A top-level key `memory.auto_promote` turns `memory.auto_promote` off where it is `false`,
-and else sets nothing, and in a project's file `memory.auto_capture` does so for `memory.auto_capture`. A project's
-value reaches no other project, but for a route below a checkout's root, as given behind this. The daemon warns of each
-such key that the schema does not hold, of a top-level `enabled` that is no boolean, and of a project's that is `false`.
-It warns of every other key at the top level or inside `memory` that the schema does not hold, and changes nothing for
-it, but can turn capture off for one in the user's own file. Each plugin refuses to start over a switch in another
-spelling or place, follows the user's `enabled`, reads one that is no boolean as `true` with a warning, and ignores a
-project's with a warning. The pinned build of the portable contract's release 1 follows `memory.enabled` alone. Where a
-route's project root holds no entry `.git` and a directory above it does, the project tier of the nearest such
-directory, the checkout's root, gives the route its `memory.enabled` and `memory.auto_capture` opt-outs and nothing
+also beside a block `memory`. Inside `memory`, an `auto_promote` or an `auto_capture` that is no boolean counts as
+`false` in either tier, with a warning, and where `memory` is no object each of the three does. A top-level key
+`memory.auto_promote`, in exactly these letters, turns `memory.auto_promote` off where it is `false` or no boolean, and
+in a project's file a top-level key `memory.auto_capture`, in exactly these letters, turns `memory.auto_capture` off
+where it is `false` or no boolean, each also beside a nested literal `true`. A `true` sets nothing under either key, and
+undoes no `false`. A project's value reaches no other project, but for a route below a checkout's root, as given behind
+this. The daemon warns of each such key that the schema does not hold, of a top-level `enabled` that is no boolean, and
+of a project's that is `false`. It warns of every other key at the top level or inside `memory` that the schema does not
+hold, and changes nothing for it, but can turn capture off for one in the user's own file. Each plugin refuses to start
+over a switch in another spelling or place, follows the user's `enabled`, reads one that is no boolean as `true` with a
+warning, and ignores a project's with a warning. The pinned build of the portable contract's release 1 follows
+`memory.enabled` alone. Where a route's project root holds no entry `.git` and a directory above it does, the project
+tier of the nearest such directory, the checkout's root, gives the route its `memory.enabled` and `memory.auto_capture`
+opt-outs and nothing
 else: where that tier turns `memory.enabled` off, or its file gives no JSON object or cannot be looked up, the route's
 memory is off, and where it turns `memory.auto_capture` off, the route's capture is, with a warning, whatever the
 route's own project tier says, and no earlier object stands in for that file. `memory.statement_reading.enabled`,
@@ -3881,7 +3916,7 @@ When `system_prompt_injection.enabled` is false, the text contains a nonempty `s
 
 Other Pi extensions. A Pi extension runs in the plugin's process with the plugin's privileges and can read and write everything the plugin can. The plugin's guarantee toward another extension covers a `context` handler that edits messages before the plugin's handler runs, and a context edit an extension persists: the comparison of the `native_messages` row recognises a message that differs from its entry's, its row carries no entry `type`, and the row yields no failed-command fact and no retained source span. The guarantee ends there. An extension whose code runs inside the plugin's pass, or that changes an object the pass reads while the pass runs, is outside this contract: for example an accessor on a field the pass reads as an ordinary property, a value whose raw-JSON brand or prototype changes after the comparison, a buffer over shared memory, or a handler's array that changes length during the pass. The content rechecks of a row decline the pass for the in-place changes they observe; they are a safeguard, and this contract states no outcome for such an extension. An extension that writes an `eidnara-typed` record is outside the guarantee too, in one direction for a whole row: a record that holds another text than the entry's stored text, or none, takes a row out of the user's words (for the lift evidence alone, one whose nonempty start of the stored text opens the row's first text block takes out only what stands behind that start), and no record puts one back (for the lift evidence alone, a later record that holds such a start puts back that start and nothing behind it), since a record that holds the stored text hides no earlier record. While the process that paired the entry holds the pairing (the latest 1,024 pairings of a session, until its runtime shuts down or reloads) the pairing outranks every record, and a unit the daemon admitted keeps its class.
 
-Native derivation. For `pi` and `opencode-aisdk` the daemon derives the pass's CK window from `native_messages` after the boundary, profile, window-shape, and `base_revision` checks and before any projection or effect of the pass, through the profile's codec: the Pi codec turns each row into one CK message whose `mid` and `meta.harness_id` are the row's `id`; the OpenCode codec turns each message, OpenCode's own compaction summary message included when it is the first or second value of the submitted `native_messages`, into one CK message whose `mid` is its `info.id` (else its own `id`, else a hash of the message), leaving out only a message whose `info` holds `summary: true` and `finish: "stop"` and that is the third or a later value of the submitted `native_messages`, counted from one at the window's first message whether `boundary` is `null` or declared (an older compaction's summary message inside the tail OpenCode kept), and keeping every other message's host position, which names its synthetic tool-call ids. Every later rule of this section reads the derived window as `messages`. The derivation's bounded allocation is charged to the pass's resident reservation before it runs, so a window the pass cannot fund answers before any effect: `invalid_params` ("request body needs more resident bytes than this host can hold") when the host can never hold it, or `queue_full` while other requests hold the pool.
+Native derivation. For `pi` and `opencode-aisdk` the daemon derives the pass's CK window from `native_messages` after the boundary, profile, window-shape, and `base_revision` checks and before any projection or effect of the pass, through the profile's codec: the Pi codec turns each row into one CK message whose `mid` and `meta.harness_id` are the row's `id`; the OpenCode codec turns each message, OpenCode's own compaction summary message included when it is the first or second value of the submitted `native_messages`, into one CK message whose `mid` is its `info.id` (else its own `id`, else a hash of the message), leaving out only a message whose `info` holds `summary: true` and `finish: "stop"` and that is the third or a later value of the submitted `native_messages`, counted from one at the window's first message whether `boundary` is `null` or declared (an older compaction's summary message inside the tail OpenCode kept), and keeping every other message's host position, which names its synthetic tool-call ids. A failed tool call whose `state.metadata.interrupted` is `true` (one that the user stopped) has one error text as its result, as OpenCode sends it: `state.metadata.output` where that is a string, an empty one too, else `state.error`; no other output or attachment that the part still holds is read, and an edited result goes into the field it was read from. Every later rule of this section reads the derived window as `messages`. The derivation's bounded allocation is charged to the pass's resident reservation before it runs, so a window the pass cannot fund answers before any effect: `invalid_params` ("request body needs more resident bytes than this host can hold") when the host can never hold it, or `queue_full` while other requests hold the pool.
 
 No field carries an ordinal. A message's ordinal is the daemon's: the head of a window with a resolved non-null `boundary` takes the declared segment's end ordinal even if that head is synthetic. Only this ordinal and the matching end identity are proved, not the synthetic message's content; each later non-synthetic message takes the next integer; with `null`, the first non-synthetic message is 1, or the session's lineage continuation base plus 1. A synthetic message followed by a non-synthetic one takes the ordinal before it (0, or the anchor's, when none precedes it); a trailing run of synthetic messages continues the numbering. An `ordinal` member of an ingress message or of its CK `meta` is ignored and never echoed.
 
@@ -4734,7 +4769,7 @@ otherwise healthy and runs another payload is `native_payload_invalid` with the 
 stands beside that.
 The production inputs lock governs whether a missing runner can be added after admission; it does not replace the payload check.
 
-The active selection has one shape: the optional `opencode`, `pi`, `credential_identities`, and `aws_source` members and no others. A selection of any other shape is invalid, and so is a link at its name, which nothing follows: a fresh start replaces it, `stop` removes it, and a join to a running host is refused with `harness_unavailable`. A join that supplies a harness descriptor for a harness the committed selection lacks adds that harness if the running generation records the launcher's own production inputs lock and the join shows each of the selection's `credential_identities`, and its `aws_source` where it has one: the launcher copies and validates its closure and writes its digest down under the lifecycle transaction lock. It synchronizes neither to the disk, and a fresh start synchronizes its selection and not the copy, since a session waits for the start: a power failure can tear a copy and ends the host too, and the next start hashes each file of a copy before it selects one, and copies a torn one again. It writes it beside the selection, which stays as the start of the host wrote it, in a file `joined-harnesses-<daemon ID>.json` of the closure root: a JSON object with the optional members `opencode` and `pi`, which holds what every join has brought the daemon that the launcher authenticated, as 32 lowercase hexadecimal characters in the name. A host reads the file with its own ID alone, so one that a late join writes for a daemon that is gone by then changes nothing for the daemon that has the root. A later join and a restart read it too and go by the selection and that file together; below, a harness that the selection names is one that either names. Both leave out what their own build does not qualify. A restart leaves out a copy that does not validate, and a join one that is gone, so that a start with its files copies it again. Each start removes the files of other daemons, and `stop` removes all. A launcher of an earlier release knows only the selection. The running host only reads that file, and only once it has written its own selection. It reads it again at each question for a harness it lacks and opens a closure its own build qualifies. Until it has, a model call for that harness is refused with `harness_unavailable`, and the subreason tells three cases apart. Where that file does not name the harness, or does not read as such an object, it is the reason of the host's start: `descriptor_absent` where that start supplied no descriptor for the harness, else why the supplied one could not be used, such as `closure_incomplete`. Where the closure that it names does not open, it is the reason of that failure, and the next call tries again. Where the opening outlasts the availability budget, it is `closure_unverified`; that opening goes on, and a later call uses it if it succeeds. A harness whose closure cannot be copied, or that the launcher may not add, is left out of the selection, and the join is admitted without it. The result of such a join carries the check `artifact.harness_copy` with the status `warn` where the session can do something about it: `harness_copy_unwritable` where the store could not take the copy or the file that names it, `harness_credentials_differ` where the join does not show the API keys or the AWS profile of the selection, and `harness_inputs_differ` where the running generation records another production inputs lock. A fresh start whose store cannot take the copy goes on without the harness and carries the first of the three. Static AWS keys are not in the selection, so the launcher cannot tell that a session lacks those of the host. A join that names another digest for a selected harness is admitted without it as well: the launcher copies nothing, and the running host serves that harness from the closure that its selection names until a fresh start selects the other one. A harness descriptor whose `source_roots` is empty names the digest alone, for an install that does not hold the pinned files. A fresh start then selects the copy of that digest that the launcher's store has, else the copy of the newest other digest that the release qualifies for the harness, and with none of these goes on as if no descriptor had been supplied. A join that may add the harness takes a copy by the same rule. The launcher measures and hashes each file of a copy again before it selects one. Every other join and a restart drop such a descriptor ahead of any copy, so the selection of a running host stays as it is, also where it lacks that harness. The store keeps the copies that the release qualifies through every start. A join whose credentials or `aws_source` are not the selection's is admitted, and the selection keeps its own; a restart that would change them is refused, though not one with other static AWS keys, which the selection does not hold and which the new host then has. A join does not read the closures that the selection names: the running host verifies a closure before each launch, so a damaged one fails that host's model calls with `closure_incomplete` and not the join. A restart does read those that the start of the host selected, and is refused with `harness_unavailable` while one is damaged; `stop` and a start that supplies the harness copy the closure again.
+The active selection has one shape: the optional `opencode`, `pi`, `credential_identities`, and `aws_source` members and no others. A selection of any other shape is invalid, and so is a link at its name, which nothing follows: a fresh start replaces it, `stop` removes it, and a join to a running host is refused with `harness_unavailable`. A join that supplies a harness descriptor for a harness the committed selection lacks adds that harness if the running generation records the launcher's own production inputs lock and the join shows each of the selection's `credential_identities`, and its `aws_source` where it has one: the launcher copies and validates its closure and writes its digest down under the lifecycle transaction lock. It synchronizes neither to the disk, and a fresh start synchronizes its selection and not the copy, since a session waits for the start: a power failure can tear a copy and ends the host too, and the next start hashes each file of a copy before it selects one, and copies a torn one again. It writes it beside the selection, which stays as the start of the host wrote it, in a file `joined-harnesses-<daemon ID>.json` of the closure root: a JSON object with the optional members `opencode` and `pi`, which holds what every join has brought the daemon that the launcher authenticated, as 32 lowercase hexadecimal characters in the name. A host reads the file with its own ID alone, so one that a late join writes for a daemon that is gone by then changes nothing for the daemon that has the root. A later join and a restart read it too and go by the selection and that file together; below, a harness that the selection names is one that either names. Both leave out what their own build does not qualify. A restart leaves out a copy that does not validate, and a join one that is gone, so that a start with its files copies it again. Each start removes the files of other daemons, and `stop` removes all. A launcher of an earlier release knows only the selection. The running host only reads that file, and only once it has written its own selection. It reads it again at each question for a harness it lacks and opens a closure its own build qualifies. Until it has, a model call for that harness is refused with `harness_unavailable`, and the subreason tells three cases apart. Where that file does not name the harness, or does not read as such an object, it is the reason of the host's start: `descriptor_absent` where that start supplied no descriptor for the harness, else why the supplied one could not be used, such as `closure_incomplete`. Where the closure that it names does not open, it is the reason of that failure, and the next call tries again. Where the opening outlasts the availability budget, it is `closure_unverified`; that opening goes on, and a later call uses it if it succeeds. A harness for which the launcher gets no copy, or that it may not add, is left out of the selection, and the join is admitted without it. The result of such a join carries the check `artifact.harness_copy` with the status `warn` where the session can do something about it: `harness_copy_unwritable` where the store could not take the copy or the file that names it, `harness_credentials_differ` where the join does not show the API keys or the AWS profile of the selection, and `harness_inputs_differ` where the running generation records another production inputs lock. A fresh start whose store cannot take the copy goes on without the harness and carries the first of the three. Static AWS keys are not in the selection, so the launcher cannot tell that a session lacks those of the host. A join that names another digest for a selected harness is admitted without it as well: the launcher copies nothing, and the running host serves that harness from the closure that its selection names until a fresh start selects the other one. A harness descriptor whose `source_roots` is empty names the digest alone, for an install that does not hold the pinned files. A fresh start then selects the copy of that digest that the launcher's store has, else the copy of the newest other digest that the release qualifies for the harness, and with none of these goes on as if no descriptor had been supplied. A join that may add the harness takes a copy by the same rule. The launcher measures and hashes each file of a copy again before it selects one. Every other join and a restart drop such a descriptor ahead of any copy, so the selection of a running host stays as it is, also where it lacks that harness. The copy of an install in which one file is not the pinned one, or cannot be read, fails. A fresh start, and a join that may add the harness, then selects the copy of the newest other digest that the store has, by the same rule, and none where the store and not the install is at fault. The store keeps the copies that the release qualifies through every start. A join whose credentials or `aws_source` are not the selection's is admitted, and the selection keeps its own; a restart that would change them is refused, though not one with other static AWS keys, which the selection does not hold and which the new host then has. A join does not read the closures that the selection names: the running host verifies a closure before each launch, so a damaged one fails that host's model calls with `closure_incomplete` and not the join. A restart does read those that the start of the host selected, and is refused with `harness_unavailable` while one is damaged; `stop` and a start that supplies the harness copy the closure again.
 
 Such an owner's routes carry its own claims (section 7.2), and the host compares them at each model call, for the provider that the call names. Where the claims of that provider are not the host's, the call is refused as `credential_unavailable` with `credential_snapshot_mismatch`; where the host has no credential for it, with the reason for that, such as `credential_missing`; this check refuses no call of any other provider. The context module binds a route with what the host found when it compared: where a provider that the module's configuration asks reads `differs`, no text of the route's session goes into the capture queue, the source descriptors, the named files or the failed commands, `memory.capture`, `memory.capture.next` and `memory.review.classify.next` answer `disabled`, and the route's memory and passes are those of any other. The providers asked are those of the summarizer chain, and of the memory reviewer's and the statement reading's models where these are on. `absent_on_route` and `absent_on_host` change nothing there, but for one thing: a claim does not outlive the host, so where the provider of a model of the summarizer chain, or of the statement reading's where that is on, reads `absent_on_host`, `memory.capture.next` gives the route, of the sources that waited when the store was opened, those of its own session alone. The others answer `pending` there until their own session asks or they expire.
 

@@ -62,10 +62,11 @@ Review-panel rounds of the MVP run, priced from the `usage.cost` field of each r
 | 2026-12-24 | All rounds of the day | 20 | 773 |
 | 2026-12-25 | All rounds of the day. Three more ended without a report and have no price | 45 | 1,383 |
 | 2026-12-26 | All rounds of the day. One more ended without a price | 52 | 1,756 |
+| 2026-12-27 | All rounds of the day. One more ended without a price | 40 | 1,192 |
 
 The review-panel rounds of the two earlier runs stay unpriced in this file.
 
-**Recorded total of the recorded runs: about 23,700 USD** (4,040 + 12,000 + 2,838 of evaluator runs and feeds + 4,788
+**Recorded total of the recorded runs: about 24,900 USD** (4,040 + 12,000 + 2,838 of evaluator runs and feeds + 5,980
 of review rounds).
 
 ## Campaign rsw-mem1 (running)
