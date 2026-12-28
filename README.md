@@ -1251,11 +1251,12 @@ shows object ids for the records it lists; the list is not exhaustive; one that 
 prefix percent-encoded, and `--key` takes it without the prefix, decoded, as one quoted argument. For a memory of a
 project that a harness works in, add `--directory` with a directory of that project and give any id for `--workspace`:
 the directory alone then names the project, as in a Bind with `existing_project` set to `true`, so a project that has
-moved or was deleted is named by its old path once a directory stands there again; an empty one is enough. The project
-is the Git worktree root that holds the directory, or the directory itself outside a repository. So the command does
-not reach what OpenCode captured in a session started below a checkout's root, or the memory of a home directory.
-`--operator` names who ordered the erase, in 1 to 512 bytes; it is stored with the erase, nothing checks it and no
-erase removes it, so put no text of the memory there.
+moved or was deleted is named by its old path once a directory stands there again; an empty one is enough, and where a
+directory above it holds a `.git`, one that holds an empty `.git` of its own. The project is the Git worktree root
+that holds the directory, or the directory itself outside a repository. So the command does not reach what OpenCode
+captured in a session started below a checkout's root, or the memory of a home directory. `--operator` names who
+ordered the erase, in 1 to 512 bytes; it is stored with the erase, nothing checks it and no erase removes it, so put
+no text of the memory there.
 
 For a rule that you stated in a project of yours, with its id from the list and a harness open, from the directory in
 which you installed Eidnara:
