@@ -752,11 +752,19 @@ export function memoryOffSources(
  */
 export function memoryOptOutTier(
     tier: MemoryOptOutTier["tier"],
-    loaded: { path: string; unreadPath?: string; config: Record<string, unknown> },
+    loaded: {
+        path: string;
+        unread?: boolean;
+        unreadPath?: string;
+        config: Record<string, unknown>;
+    },
     outcome: LoadOutcome,
 ): MemoryOptOutTier {
     const { path, unreadPath, config } = loaded;
-    const unread = outcome === "project-file-parse-error" || outcome === "project-file-io-error";
+    const unread =
+        loaded.unread ||
+        outcome === "project-file-parse-error" ||
+        outcome === "project-file-io-error";
     const memory = isPlainObject(config.memory) ? { ...config.memory } : config.memory;
     return { tier, raw: { enabled: config.enabled, memory }, path, unread, unreadPath };
 }

@@ -108,6 +108,8 @@ interface LoadedConfigFileDetailed extends LoadedConfigFile, ConfigKeySource {
      */
     substitutionFailures: SubstituteFailure[];
     authorityRejections: string[];
+    /** Whether the file is no JSONC as it is written, where `config` was read behind the replacement of its tokens. */
+    unread?: boolean;
     /** The file whose read failed, where `path` is that of the `eidnara.json` beside it. */
     unreadPath?: string;
 }
@@ -195,6 +197,7 @@ function loadConfigTextDetailed(
             path: configPath,
             writtenText: rawText,
             tokensSubstituted: source === "user",
+            unread: screen.unread,
             config,
             warnings: [
                 ...substitutionWarnings,

@@ -1170,14 +1170,18 @@ describe("tier readers name the refused file and key path", () => {
         });
     });
 
-    // Rejects a load that drops a comment that nothing closes, with whatever stands in it, and reads the rest.
-    it("a text with a block comment that nothing closes gives no object, and a closed one is dropped", () => {
+    // Rejects a load that drops a comment that nothing closes, with whatever stands in it, and reads the rest, and one that
+    // reads the switches behind the replacement of a token.
+    it("a text with a block comment that nothing closes, or a token in a switch's place, gives no object, and a closed comment is dropped", () => {
         withTierDir((dir) => {
             const path = join(dir, "eidnara.jsonc");
+            writeFileSync(join(dir, "on"), "true");
             for (const [text, on] of [
                 ['{ "memory": { "enabled": true } } /* "memory": { "enabled": false }', false],
                 ['{ "memory": { "enabled": true /* "/*" } } */ } }', true],
                 ['{ "memory": { "enabled": true } } // "/*', true],
+                // The daemon replaces no token, so it reads no object in what parses behind the replacement alone.
+                ['{ "memory": { "enabled": {file:./on} } }', false],
             ] as const) {
                 writeFileSync(path, text);
                 for (const { config, admission } of [

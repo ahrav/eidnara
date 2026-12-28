@@ -45,10 +45,13 @@ describe("the user's configuration as setup takes it", () => {
         ["a property that stands twice", '{ "language": "fr", "language": "de" }'],
         ["a number that parsing rounds", '{ "language": 12345678901234567890 }'],
         ["text that is no JSONC", "{"],
+        ["a {file:} token in a switch's place", '{ "memory": { "enabled": {file:./on} } }'],
         ["a setting behind U+2028 in a comment", '{ "a": 1 // no\u2028, "language": "de"\n}'],
     ])("refuses what the writer refuses: %s", (_what, text) => {
+        writeFileSync(join(root, "on"), "true");
         writeFileSync(path, text);
         expect(() => takeUserConfig(path)).toThrow("Refusing to overwrite");
+        expect(readFileSync(path, "utf8")).toBe(text);
     });
 
     // No reader reads a file under such a home. The write makes the directory of its file, so behind `missing` it would write

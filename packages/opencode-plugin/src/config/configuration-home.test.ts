@@ -77,11 +77,13 @@ function expectUnread(sentence: string): void {
     expect(warnings.join("\n")).not.toContain(dir);
 }
 
-/** The guidance that a user's file names as `path`. */
-function guidance(path: string): string | undefined {
-    const warn = (message: string) => {
+/** The guidance that a user's file names as `path`. A warning throws, unless `warn` takes it. */
+function guidance(
+    path: string,
+    warn = (message: string): void => {
         throw new Error(message);
-    };
+    },
+): string | undefined {
     const config = { default: "full", guidance_override_path: path } as const;
     return createPromptSurfaceRuntime({ warn }).resolveGuidance(config, undefined).primaryOverride;
 }
@@ -177,8 +179,13 @@ test("a `..` that stands behind no link keeps the spelling of the home", () => {
     writeFileSync(join(dir, "alias", "cfg", "eidnara", "guide.md"), "## Eidnara\n\nIts own.\n");
     process.env.XDG_CONFIG_HOME = `${dir}/alias/plain/../cfg`;
     expect(resolveEidnaraUserConfigPath()).toBe(file);
-    // The configured path is folded, so a directory in it that is not there takes nothing away.
-    expect(guidance("missing/../guide.md")).toContain("Its own.");
+    expect(guidance("guide.md")).toContain("Its own.");
+    // The system follows the configured path, as for the daemon (`guidance_override_invalid_and_missing_files_warn_and_fall_back`
+    // in `crates/daemon/src/config.rs`), so a directory in it that is not there ends it.
+    const warnings: string[] = [];
+    const warn = (message: string) => void warnings.push(message);
+    expect(guidance("missing/../guide.md", warn)).toBeUndefined();
+    expect(warnings).toEqual([expect.stringContaining("could not be read (ENOENT")]);
 });
 
 // The system finds nothing behind such a `..`, and so no file for the daemon. Rejects a loader that reads the file at the
@@ -323,8 +330,10 @@ test("a `..` behind a link in the home parts no file from the guidance that it n
 });
 
 // A linked `eidnara` directory in a home without `..` keeps the reading it had: `{file:../x}` stands beside the link.
-// Rejects a path in which the `..` of the token is followed too.
-test("a file that a linked eidnara directory names upwards stands beside the link", () => {
+// Rejects a path in which the `..` of the token is followed too. The system follows the one of a guidance path, as for the
+// daemon (`guidance_override_path_resolves_relative_to_user_config_directory` in `crates/daemon/src/config.rs`). Rejects a
+// guidance path that is folded by its text.
+test("a {file:} that a linked eidnara directory names upwards stands beside the link, and a guidance beside its target", () => {
     mkdirSync(join(dir, "home"));
     place(
         join(dir, "dotfiles", "eidnara"),
@@ -334,12 +343,12 @@ test("a file that a linked eidnara directory names upwards stands beside the lin
     writeFileSync(join(dir, "home", "model.txt"), "the/one-beside-the-link");
     writeFileSync(join(dir, "dotfiles", "model.txt"), "the/other-one");
     writeFileSync(join(dir, "home", "guide.md"), "## Eidnara\n\nThe one beside the link.\n");
-    writeFileSync(join(dir, "dotfiles", "guide.md"), "## Eidnara\n\nThe other one.\n");
+    writeFileSync(join(dir, "dotfiles", "guide.md"), "## Eidnara\n\nThe one beside the target.\n");
     process.env.XDG_CONFIG_HOME = join(dir, "home");
     expect(loadPluginConfigDetailed(project).config.context_researcher?.model).toBe(
         "the/one-beside-the-link",
     );
-    expect(guidance("../guide.md")).toContain("The one beside the link.");
+    expect(guidance("../guide.md")).toContain("The one beside the target.");
 });
 
 // The refused file stands in "a link is refused in the place of a project's file alone" of `index.test.ts`. For the daemon,

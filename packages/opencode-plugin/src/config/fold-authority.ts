@@ -245,7 +245,7 @@ function repeatedKeyWarnings(rawText: string): string[] {
 
 /** Throws where the text is no JSONC, as its parse behind this does. */
 export function screenProjectTier(rawText: string): ReturnType<typeof screenUserTier> {
-    return { text: rawText, rejections: [], warnings: repeatedKeyWarnings(rawText) };
+    return { text: rawText, unread: false, rejections: [], warnings: repeatedKeyWarnings(rawText) };
 }
 
 /** What the daemon's JSON reader takes. Its own test and the loaders' go by `__fixtures__/tier-nesting.json`. */
@@ -270,6 +270,8 @@ export function checkNesting(tierText: string, tokenBraces = 0): void {
 
 export function screenUserTier(rawText: string): {
     text: string;
+    /** Whether `rawText` is no JSONC as it is written. The daemon replaces no token, so it reads nothing of such a file. */
+    unread: boolean;
     rejections: string[];
     warnings: string[];
 } {
@@ -279,6 +281,7 @@ export function screenUserTier(rawText: string): {
     } catch {
         return {
             text: rawText,
+            unread: true,
             rejections: ["the user tier is not valid JSONC before variable substitution"],
             warnings: [],
         };
@@ -289,7 +292,7 @@ export function screenUserTier(rawText: string): {
         text = `${text.slice(0, offset)}${JSON.stringify(replacement)}${text.slice(offset + length)}`;
         warnings.push(warning);
     }
-    return { text, rejections: writtenTierRejections(written), warnings };
+    return { text, unread: false, rejections: writtenTierRejections(written), warnings };
 }
 
 export function rejectedAuthorityKeys(paths: readonly (readonly PropertyKey[])[]): string[] {
