@@ -1,0 +1,19 @@
+=== lab u, root r20, 12:27:19 UTC
+ses_d43619309ffenyTT9Ah8D7fJZw 2026-12-28T12:27:19.488Z 
+**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 6 messages wait to be read for memory, the oldest since Dec 28, 2026, 11:26 AM. A long one counts as several. Memory extraction waits for a summarizer model. Messages that wait can expire after seven days; memories already saved are unaffected. Run `eidnara setup` and answer `Choose a summarizer model`. Restart for a new session.
+--- queue rows, daemon running
+opencode|user||0|source_expired|2026-12-28 12:27:08|2026-12-07 11:26:11
+opencode|assistant||0|source_expired|2026-12-28 12:27:08|2026-12-07 11:26:12
+opencode|user||0|source_expired|2026-12-28 12:27:08|2026-12-07 11:26:17
+opencode|assistant||0|source_expired|2026-12-28 12:27:08|2026-12-07 11:26:17
+opencode|user|h187unreadlateroc000 a note for today: the wexley client was s|0|-|-|2026-12-28 11:26:57
+opencode|assistant|bedrock peer answer|0|-|-|2026-12-28 11:26:58
+opencode|user|h187unreadlateroc001 another note: the wexley client is fine a|0|-|-|2026-12-28 12:27:08
+opencode|assistant|bedrock peer answer|0|-|-|2026-12-28 12:27:09
+opencode|user|h187unreadlateroc002 and one more: the harlow gateway was rest|0|-|-|2026-12-28 12:27:14
+opencode|assistant|bedrock peer answer|0|-|-|2026-12-28 12:27:14
+memory-store: 4 captured turns waited more than seven days for extraction; their text is dropped
+[2026-12-28T12:27:09.411Z] [eidnara][ses_d43619309ffenyTT9Ah8D7fJZw] memory capture: Eidnara gave up on 4 messages or parts of long ones: saving memories from them failed nine times, or they waited for more than seven days. Capture saved no memory from them. Run `eidnara setup` to choose the model that reads them.
+{ "ok": true, "result": {  "piTalkA": "ok",  "piTalkB": "ok",  "gracefulShutdown": "ok",  
+
+--- stopped copy: raw copies of h187unreadoc00[01] in store.db: 0; rows with text: 0; tags rows: 0
