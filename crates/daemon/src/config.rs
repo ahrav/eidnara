@@ -8795,7 +8795,7 @@ mod memory_switch {
         ]
     }
 
-    /// A value that no reader can read turns its own switch off in either tier, and the one warning names the key and the file and not the value. A loader that leaves such a switch on fails here, and so does a warning that names the tier alone.
+    /// A value that no reader can read turns its own switch off in either tier, and the one warning names the key and the file and not the value. A loader that leaves such a switch on fails here, and so does a warning that names the tier alone. An arm that takes a `1` or the text `"true"` for a yes fails here too, and one that takes an object in a switch's place for a key left out.
     #[test]
     fn a_wrong_form_names_its_key_and_its_file() {
         const OFF: &str = "memory is off";
@@ -8835,7 +8835,20 @@ mod memory_switch {
         ];
         for (tier, user_tier) in [("user", true), ("project", false)] {
             for (block, key, follows, reads) in rows {
-                for value in [r#""value-of-the-file""#, "null", "0", "[true]"] {
+                // In a block's place an object is a block, which names no switch.
+                let leaf = key.rsplit('/').next().unwrap();
+                let object = block
+                    .contains(&format!(r#""{leaf}": @"#))
+                    .then_some(r#"{ "value-of-the-file": false }"#);
+                let values = [
+                    r#""value-of-the-file""#,
+                    "null",
+                    "0",
+                    "1",
+                    r#""true""#,
+                    "[true]",
+                ];
+                for value in values.into_iter().chain(object) {
                     let text = format!(r#"{{ "memory": {} }}"#, block.replace('@', value));
                     let home = tempfile::tempdir().unwrap();
                     let project = tempfile::tempdir().unwrap();
@@ -8920,29 +8933,35 @@ mod memory_switch {
         assert!(warnings.iter().any(|told| told.starts_with(&cut)));
     }
 
-    /// An earlier version that stands in for a refused file is named as one, since the file by now can hold a literal `true`. A warning that gives the file itself for the stand-in's form fails here.
+    /// An earlier version that stands in for a refused file is named as one, since the file by now can hold a literal `true`. A warning that gives the file itself for the stand-in's form fails here, and so does a load that tells of the stand-in of the user's file alone.
     #[test]
     fn a_wrong_form_of_a_stand_in_is_told_of_the_earlier_version() {
-        let home = tempfile::tempdir().unwrap();
-        let project = tempfile::tempdir().unwrap();
-        let dir = home.path().join("eidnara");
-        // The version that stands in can be one of the tier's other file name.
-        for name in ["eidnara.jsonc", "eidnara.json"] {
-            let mut cache = ConfigCache::default();
-            let mut load = || cache.effective_for_env(home.path().to_str(), None, project.path());
-            let _ = std::fs::remove_dir_all(&dir);
-            std::fs::create_dir_all(&dir).unwrap();
-            std::fs::write(dir.join(name), STRING).unwrap();
-            load();
-            write_tier(dir.clone(), Some(ON_REJECTED), 2_000);
-            let (config, warnings) = load();
-            assert!(!config.memory_enabled, "{name}");
-            let told = format!(
-                "{USER_NOT_BOOLEAN} (an earlier version of config file {})",
-                dir.join(name).display()
-            );
-            let of_the_switch = (warnings.iter()).filter(|told| told.contains("/memory/enabled"));
-            assert_eq!(of_the_switch.collect::<Vec<_>>(), [&told]);
+        for (user_tier, not_boolean) in [(true, USER_NOT_BOOLEAN), (false, PROJECT_NOT_BOOLEAN)] {
+            let home = tempfile::tempdir().unwrap();
+            let project = tempfile::tempdir().unwrap();
+            let dir = tier_dir(user_tier, home.path(), project.path());
+            // The version that stands in can be one of the tier's other file name.
+            for name in ["eidnara.jsonc", "eidnara.json"] {
+                let mut cache = ConfigCache::default();
+                let mut load =
+                    || cache.effective_for_env(home.path().to_str(), None, project.path());
+                let _ = std::fs::remove_dir_all(&dir);
+                std::fs::create_dir_all(&dir).unwrap();
+                std::fs::write(dir.join(name), STRING).unwrap();
+                load();
+                write_tier(dir.clone(), Some(ON_REJECTED), 2_000);
+                let (config, warnings) = load();
+                assert!(!config.memory_enabled, "{name}");
+                let file = if user_tier {
+                    dir.join(name).display().to_string()
+                } else {
+                    format!(".eidnara/{name} of the bound project")
+                };
+                let told = format!("{not_boolean} (an earlier version of config file {file})");
+                let of_the_switch =
+                    (warnings.iter()).filter(|told| told.contains("/memory/enabled"));
+                assert_eq!(of_the_switch.collect::<Vec<_>>(), [&told], "{name}");
+            }
         }
     }
 

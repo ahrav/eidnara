@@ -1555,14 +1555,21 @@ describe("what a file turns off stays off in both loaders", () => {
             config.memory.auto_capture,
             config.memory.auto_search.enabled,
         ];
+        // An array is an object to `typeof`. A reader that takes a null for a key left out, an object for a block that
+        // names no switch, or a 1 or a "true" for a yes fails here too.
+        const values = [
+            '"value-of-the-file"',
+            '["value-of-the-file"]',
+            "null",
+            "1",
+            '"true"',
+            '{"value-of-the-file": false}',
+        ];
+        const cases = (["user", "project"] as const).flatMap((tier) =>
+            values.map((value) => [tier, value] as const),
+        );
         for (const [loader, load] of Object.entries(loaders)) {
-            // An array is an object to `typeof`.
-            for (const [tier, value] of [
-                ["user", '"value-of-the-file"'],
-                ["user", '["value-of-the-file"]'],
-                ["project", '"value-of-the-file"'],
-                ["project", '["value-of-the-file"]'],
-            ] as const) {
+            for (const [tier, value] of cases) {
                 for (const [block, key, reads] of [
                     ['{"enabled": @}', "enabled", [false, true, true, true]],
                     ['{"auto_promote": @}', "auto_promote", [true, false, true, true]],
@@ -1575,6 +1582,8 @@ describe("what a file turns off stays off in both loaders", () => {
                     ['{"auto_search": @}', "auto_search.enabled", [true, true, true, false]],
                     ["@", "enabled", [false, false, false, false]],
                 ] as const) {
+                    // In a block's place an object is a block, whose one key the schema does not hold.
+                    if (value.startsWith("{") && ["@", '{"auto_search": @}'].includes(block)) continue;
                     const cwd = makeTempRoot("eidnara-pi-cwd-");
                     const home = makeTempRoot("eidnara-pi-home-");
                     withHome(home);
