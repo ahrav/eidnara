@@ -19,7 +19,9 @@ use kernel::{
 use rusqlite::{Connection, OpenFlags};
 use serde_json::json;
 
-use super::claims::{NOW, OBJECTS, cite, evidence_of, materialize, object, published};
+use super::claims::{
+    NOW, OBJECTS, cite, erased_record, evidence_of, materialize, object, published,
+};
 use super::projection::{FAMILIES, REPLACEMENT, SEEDS, rebuild, start_as};
 use super::route::write;
 use super::scene::*;
@@ -163,9 +165,9 @@ struct Scene {
 const KEPT: &str = "kept";
 
 /// The one table of a rebuilt family that holds the digest of an ended text: the receipt of the removal of the family
-/// ahead of it lists every source of the Kernel's census, the ended ones too, by digest. The erase milestone's work on
-/// the digests that an erase leaves turns it to none: in the census (`consumer_obligations.rs` of the Kernel) and in
-/// `record_receipt` (`retirement.rs` of `retrieval`), whose rows `verify_receipt` compares with the census.
+/// ahead of it lists every source of the Kernel's census, the ended ones too, by digest. The `done` of an erase overwrites
+/// the digest in the census (`consumer_obligations.rs` of the Kernel) and not in a receipt that stands (`record_receipt`,
+/// `retirement.rs` of `retrieval`), so the current family keeps it until the next rebuild.
 const DIGEST_IN_FAMILY: &str = "retirement_dispositions";
 
 impl Scene {
@@ -232,14 +234,6 @@ fn opened_with_kept(copy: &Path, kept: &ArtifactHandle) -> KernelStore {
     let read = store.read_artifact(kept).expect("the cited capture");
     assert_eq!(read, prose(KEPT, 12).as_bytes());
     store
-}
-
-/// Erases the record `object_id` and runs the claim consumer past the erase, until the erase answers `done`.
-async fn erased_record(daemon: &KernelDaemon, object_id: &str) {
-    write(daemon, "erase", vec![erase(object_id)]).await;
-    materialize(&daemon.store());
-    let answer = write(daemon, "erase", vec![erase(object_id)]).await;
-    assert_eq!(answer["erase"], done());
 }
 
 /// Behind an erase and a rebuild, no family holds the erased text, a later copy of the data home holds no byte of it,
@@ -334,98 +328,31 @@ async fn delete_session(daemon: &KernelDaemon) {
     assert_eq!(deleted["ok"], true, "{deleted}");
 }
 
-/// The columns that hold `needle` in the retired row of `table` whose column `id` is `of`.
-fn columns_holding(
-    store: &Connection,
-    table: &str,
-    id: &str,
-    of: &str,
-    needle: &str,
-) -> Vec<String> {
-    let columns = "SELECT name FROM pragma_table_info(?1)";
-    let mut columns = store.prepare(columns).unwrap();
-    let columns = columns.query_map([table], |row| row.get(0)).unwrap();
-    let mut columns: Vec<String> = columns.map(Result::unwrap).collect();
-    columns.retain(|column| {
-        let holds = format!(
-            "SELECT COUNT(*) FROM {table} WHERE {id}=?2 AND invalidated_commit_seq IS NOT NULL
-             AND instr(CAST({column} AS TEXT), ?1) > 0"
-        );
-        let rows: i64 = store
-            .query_row(&holds, [needle, of], |row| row.get(0))
-            .unwrap();
-        rows == 1
-    });
-    columns
-}
-
-/// Where the digest of an erased text stands in the Kernel's store behind the erase, in two retired rows: the
-/// evidence, and its descriptor, whose detail holds it as `payload_id` and as `artifact_digest`. The evidence's row holds
-/// it once more in `artifact_reference`, split by a `/` behind its first two characters, which a search for the whole
-/// digest does not see.
-const DIGEST_LEFT: [&str; 2] = [
-    "evidence_meta.artifact_digest",
-    "observations.observation_payload",
-];
-
-/// Behind the erase's `done`, the hex SHA-256 of the erased text stands in the data home, and in a copy, at the places
-/// of [`DIGEST_LEFT`] and at no other. This home has no search projection, where it would stand in
-/// [`DIGEST_IN_FAMILY`] too. It rejects an end that leaves the digest in another row or file, or in a copy
-/// alone. The erase milestone's work on the digests that an erase leaves turns the list to empty, and has to overwrite
-/// both rows for it, the split form too.
+/// Behind the erase's `done`, the hex SHA-256 of the erased text stands in no file and in no cell of a store of the data
+/// home, nor in a copy of it, whole or split by a `/` behind its first two digits as an artifact's reference splits it.
+/// This home has no search projection, where it would stand in [`DIGEST_IN_FAMILY`]. Ahead of the erase the same search
+/// finds both forms. It rejects an end that leaves the digest in a row or file, or in a copy alone.
 #[tokio::test]
-async fn an_erase_leaves_one_digest_of_the_erased_text() {
+async fn an_erase_leaves_no_digest_of_the_erased_text() {
     let daemon = super::claims::start().await;
     let text = prose("erased", 12);
     let note = json!({"op": "insert_decision", "spec": spec("note", 1, &text, "")});
     write(&daemon, "note", vec![note]).await;
     materialize(&daemon.store());
-    let evidence = evidence_of(daemon.data_home(), &text);
-    let descriptor = "SELECT object_id FROM observations WHERE evidence_id=?1
-                      GROUP BY evidence_id HAVING COUNT(*)=1";
-    let descriptor =
-        kernel(daemon.data_home()).query_row(descriptor, [&evidence], |row| row.get(0));
-    let descriptor: String = descriptor.expect("the evidence's one descriptor");
+    let digest = sha256_hex(text.as_bytes());
+    let split = format!("{}/{}", &digest[..2], &digest[2..]);
+    let places = |root: &Path| holding(root, &[&digest, &split]);
+    let stood = places(daemon.data_home());
+    let in_the_store = |files: &Vec<String>| files.iter().any(|file| file == KERNEL_STORE);
+    assert!(stood.iter().all(in_the_store), "{stood:?}");
     erased_record(&daemon, "note").await;
 
-    let digest = sha256_hex(text.as_bytes());
-    let left = |root: &Path| -> Vec<String> {
-        let store = kernel(root);
-        // A place is a column of one of the two retired rows, or else the table with the count of its rows.
-        let named = |(table, rows): (String, i64)| -> Vec<String> {
-            let columns = match table.as_str() {
-                "evidence_meta" if rows == 1 => {
-                    columns_holding(&store, &table, "evidence_id", &evidence, &digest)
-                }
-                "observations" if rows == 1 => {
-                    columns_holding(&store, &table, "object_id", &descriptor, &digest)
-                }
-                _ => Vec::new(),
-            };
-            if columns.is_empty() {
-                return vec![format!("{table}: {rows} rows")];
-            }
-            let named = columns.iter().map(|column| format!("{table}.{column}"));
-            named.collect()
-        };
-        let mut files = holding(root, &[&digest]).remove(0);
-        let cells: Vec<String> = (rows_holding(&store, &digest).into_iter())
-            .flat_map(named)
-            .collect();
-        // The Kernel's file holds what its cells hold. A search of files that finds no digest there, where a cell
-        // holds one, sees none, and the list names it.
-        let found = files.len();
-        files.retain(|file| file != KERNEL_STORE);
-        if files.len() == found && !cells.is_empty() {
-            files.push(format!("no digest found in {KERNEL_STORE}"));
-        }
-        cells.into_iter().chain(files).collect()
-    };
-    let home = left(daemon.data_home());
+    let home = places(daemon.data_home());
     let stopped = daemon.shutdown_keeping_data().await;
     let copy = copied(stopped.path());
     let _store = opened(copy.path());
-    assert_eq!([home, left(copy.path())], [DIGEST_LEFT, DIGEST_LEFT]);
+    let nowhere = vec![Vec::<String>::new(); 2];
+    assert_eq!([home, places(copy.path())], [nowhere.clone(), nowhere]);
 }
 
 /// The live descriptor of the captured message whose evidence `handle` names, as the Kernel's readers find it.

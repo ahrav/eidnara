@@ -1,24 +1,26 @@
 //! The files that the claim materializer published from a record. The daemon of these tests runs no claim maintenance;
 //! each test runs the production materializer on the daemon's store, as the search lifecycle's owner does.
 
+use std::collections::BTreeSet;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use aho_corasick::AhoCorasick;
 use daemon::claim_sources::{
     CLAIM_CONSUMER, ClaimMaterializer, ClaimSubject, MaterializationEnd, claim_units,
 };
 use daemon::harness_sources::SourcePublisher;
-use daemon::kernel_route_fixtures::{ingest_request, intent, sha256_hex};
+use daemon::kernel_route_fixtures::{egress_request, ingest_request, intent, sha256_hex};
 use kernel::{
-    ArtifactIngestRequest, ArtifactStorageStep, CommitPageBounds, DecisionEventPayload,
-    DecisionEventSpec, KernelStore, ProviderEgress, Sensitivity,
+    ArtifactErrorKind, ArtifactIngestRequest, ArtifactStorageStep, CommitIntent, CommitPageBounds,
+    DecisionEventPayload, DecisionEventSpec, KernelStore, ProviderEgress, Sensitivity,
 };
 use serde_json::json;
 
 use super::route::write;
 use super::scene::*;
-use super::support::kernel_daemon::{KernelDaemon, commit_request, retire_decision};
+use super::support::kernel_daemon::{KernelDaemon, SESSION, commit_request, retire_decision};
 use super::support::query_route::commit_bounds;
 
 pub const OBJECTS: &str = "eidnara/context/kernel/artifacts/objects";
@@ -63,6 +65,27 @@ pub fn published(daemon: &KernelDaemon, text: &str) -> bool {
     std::fs::read(object(daemon, text)).is_ok_and(|bytes| bytes == text.as_bytes())
 }
 
+/// What the Kernel store under `root` still tells of the deleted `texts`: how many retired rows of evidence hold the
+/// SHA-256 or the byte length of one, and how often the digits of such a digest stand in the store's file and its log,
+/// also behind the `/` that splits the first two off in an artifact's reference.
+pub fn traces(root: &Path, texts: &[&str]) -> (i64, usize) {
+    let digests: Vec<String> = (texts.iter())
+        .map(|text| sha256_hex(text.as_bytes()))
+        .collect();
+    let store = kernel(root);
+    let sql = "SELECT COUNT(*) FROM evidence_meta
+               WHERE invalidated_commit_seq IS NOT NULL AND (artifact_digest=?1 OR byte_length=?2)";
+    let rows = digests.iter().zip(texts).map(|(digest, text)| -> i64 {
+        let row = rusqlite::params![digest, text.len() as i64];
+        store.query_row(sql, row, |row| row.get(0)).unwrap()
+    });
+    let digits = AhoCorasick::new(digests.iter().map(|digest| &digest[2..])).unwrap();
+    let files = [KERNEL_STORE, KERNEL_LOG].map(|file| root.join(file));
+    let files = files.iter().filter(|file| file.exists());
+    let found = files.map(|file| digits.find_iter(&std::fs::read(file).unwrap()).count());
+    (rows.sum(), found.sum())
+}
+
 /// Reads the units of `object_id` now, as a materializer does ahead of its publication, and publishes them when called.
 pub fn late_publisher(daemon: &KernelDaemon, object_id: &str) -> impl FnOnce() + use<> {
     let store = daemon.store();
@@ -86,6 +109,14 @@ pub fn late_publisher(daemon: &KernelDaemon, object_id: &str) -> impl FnOnce() +
             publisher.publish(unit, NOW).unwrap();
         }
     }
+}
+
+/// Erases the record `object_id` and runs the claim consumer past the erase, until the erase answers `done`.
+pub async fn erased_record(daemon: &KernelDaemon, object_id: &str) {
+    write(daemon, "erase", vec![erase(object_id)]).await;
+    materialize(&daemon.store());
+    let answer = write(daemon, "erase", vec![erase(object_id)]).await;
+    assert_eq!(answer["erase"], done());
 }
 
 /// The one evidence that the materializer published for the bytes `text`.
@@ -183,6 +214,116 @@ async fn an_erase_removes_what_the_claim_materializer_published() {
         .await;
     let summary = &served["rows"][0]["decision"]["payload"]["summary"];
     assert_eq!(summary, &json!(prose("note", 12)));
+}
+
+/// Behind an erase's `done` the Kernel's store holds nothing made from the text that tests a guess of it: no retired row
+/// of evidence holds its SHA-256 or its length, and the digest's digits stand neither in the store's file nor in its log,
+/// with the daemon at work and in a store opened again. The record is of a kind whose summary two evidence rows hold. It
+/// rejects an overwrite that leaves the reference, the length or a descriptor's payload, and a `done` while the log holds
+/// the rows as they were.
+#[tokio::test]
+async fn behind_done_no_retired_row_holds_the_address_or_the_length_of_an_erased_text() {
+    let daemon = start().await;
+    let (root, store) = (daemon.data_home(), daemon.store());
+    let texts = [
+        "The staging gateway listens on port 48213.",
+        "Another service took the old port in May.",
+    ];
+    let mut note = json!({"op": "insert_decision", "spec": spec("note", 1, texts[0], texts[1])});
+    note["spec"]["decision_kind"] = json!("PROJECT_RULES");
+    write(&daemon, "note", vec![note]).await;
+    materialize(&store);
+    let (retired, found) = traces(root, &texts);
+    assert!(retired == 0 && found > 0, "{retired} rows, {found} times");
+    erased_record(&daemon, "note").await;
+    assert_eq!(traces(root, &texts), (0, 0));
+    drop(store);
+    let data = daemon.shutdown_keeping_data().await;
+    let _again = KernelStore::open(data.path().join("eidnara/context/kernel")).unwrap();
+    assert_eq!(traces(data.path(), &texts), (0, 0));
+}
+
+/// A publication of an erased revision, sent again behind `done`: the whole one is answered from its receipt, and row and
+/// descriptor still agree for that. The ingest of its bytes under its own receipt, as a publication that lost its
+/// descriptor's commit sends it, is refused, and the object that it published is gone. Neither leaves a file of the bytes
+/// or a row with their address. It rejects an ingest that answers a handle by the receipt alone, and an overwrite of the
+/// evidence's row alone. `kernel_cas.rs` holds the same of a row that an earlier build wrote.
+#[tokio::test]
+async fn a_publication_sent_again_behind_done_leaves_no_file_and_no_address() {
+    let daemon = start().await;
+    let (root, store) = (daemon.data_home(), daemon.store());
+    write(&daemon, "note", vec![insert("note", "note")]).await;
+    let publish = late_publisher(&daemon, "note");
+    materialize(&store);
+    let texts = [prose("note", 12), prose("notewhy", 12)];
+    let requests = texts.each_ref().map(|text| {
+        let evidence_id = evidence_of(root, text);
+        let sql = "SELECT producer,operation_key,request_digest FROM operation_receipts
+                   WHERE CAST(result_payload AS TEXT)=?1";
+        let sent = kernel(root).query_row(sql, [&evidence_id], |row| {
+            Ok(CommitIntent {
+                producer: row.get(0)?,
+                operation_key: row.get(1)?,
+                request_digest: row.get(2)?,
+                ..intent("again")
+            })
+        });
+        let request = ArtifactIngestRequest {
+            intent: sent.unwrap(),
+            ..ingest_request("again", text.as_bytes(), Sensitivity::Sensitive)
+        };
+        let replayed = store.ingest_exact_artifact(request.clone()).unwrap();
+        assert_eq!(replayed.evidence_id, evidence_id);
+        request
+    });
+    erased_record(&daemon, "note").await;
+
+    publish();
+    for request in requests {
+        let refused = store.ingest_exact_artifact(request).unwrap_err();
+        assert_eq!(refused.kind(), ArtifactErrorKind::InvalidInput);
+    }
+    assert!(texts.iter().all(|text| !object(&daemon, text).exists()));
+    let texts = texts.each_ref().map(String::as_str);
+    assert_eq!(traces(root, &texts).0, 0);
+    // Each refused ingest wrote a reservation and removed it, which the log can hold until the next checkpoint.
+    let answer = write(&daemon, "erase", vec![erase("note")]).await;
+    assert_eq!(answer["erase"], done());
+    assert_eq!(traces(root, &texts), (0, 0));
+}
+
+/// Behind `done` an ingest of the erased bytes for another object takes no class from the ended evidence, so the answer of
+/// `kernel.egress.decide` no longer tells a right guess from a wrong one. It rejects the class that a retired row folds
+/// into the next reference to its bytes.
+#[tokio::test]
+async fn behind_done_the_class_of_an_erased_text_tells_no_guess_from_another() {
+    let daemon = start().await;
+    let store = daemon.store();
+    write(&daemon, "note", vec![insert("note", "note")]).await;
+    materialize(&store);
+    erased_record(&daemon, "note").await;
+    let mut answers = Vec::new();
+    for (key, guess) in [("right", prose("note", 12)), ("wrong", prose("other", 12))] {
+        let request = ArtifactIngestRequest {
+            domain_id: "memory".to_string(),
+            ..ingest_request(key, guess.as_bytes(), Sensitivity::Normal)
+        };
+        store.ingest_artifact(request).unwrap();
+        for destination in ["local", "remote"] {
+            let digest = sha256_hex(guess.as_bytes());
+            let ask = egress_request(
+                daemon.project(),
+                SESSION,
+                &digest,
+                destination,
+                "normal",
+                "note",
+            );
+            answers.push(daemon.call(ask).await["decision"].clone());
+        }
+    }
+    let refused = json!({"refused": "wrong_scope"});
+    assert_eq!(answers, vec![refused; 4]);
 }
 
 /// An erase waits for no consumer where none is registered. One that left behind its publication leaves an artifact
@@ -348,7 +489,48 @@ async fn a_claims_commit_that_failed_is_pending() {
     assert_eq!(again["erase"], done());
 }
 
-/// Another record's live evidence that names the same bytes keeps the artifact, and the erase is done.
+/// The overwrite's own commit is refused, its operation key spent by a direct writer, behind the four facts: the answer
+/// names the claims, and the address stands. At a later tip the repeat overwrites it, and a reader whose snapshot began
+/// behind the first checkpoint and ahead of that commit holds the log: the answer names the log. The next repeat clears
+/// both. It rejects a cause of its own for the overwrite, and a `done` without the second checkpoint.
+#[tokio::test]
+async fn an_overwrite_that_failed_and_a_log_that_holds_it_are_pending() {
+    let daemon = start().await;
+    let (root, store) = (daemon.data_home(), daemon.store());
+    write(&daemon, "note", vec![insert("note", "note")]).await;
+    materialize(&store);
+    let first = write(&daemon, "erase", vec![erase("note")]).await;
+    materialize(&store);
+    let erased_at = &first["receipt"]["commit_seq"];
+    let mut spent = intent(&format!("addresses:{erased_at}@{}", daemon.tip() + 1));
+    spent.producer = "eidnara-daemon/kernel-erase".to_string();
+    store.commit(spent, |_| Ok(String::new())).unwrap();
+    let refused = write(&daemon, "erase", vec![erase("note")]).await;
+    assert_eq!(refused["erase"], pending("claim_artifacts"));
+    let texts = [prose("note", 12), prose("notewhy", 12)];
+    let texts = texts.each_ref().map(String::as_str);
+    assert_eq!(traces(root, &texts).0, 2);
+    assert!(texts.iter().all(|text| !object(&daemon, text).exists()));
+
+    write(&daemon, "next", vec![insert("next", "next")]).await;
+    let wait = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    assert_eq!(store.checkpoint_truncate(wait), Ok(true));
+    let reader = kernel(root);
+    let snapshot = "BEGIN; SELECT COUNT(*) FROM commit_log;";
+    reader.execute_batch(snapshot).unwrap();
+    let held = write(&daemon, "erase", vec![erase("note")]).await;
+    assert_eq!(held["erase"], pending("write_ahead_log"));
+    let (retired, found) = traces(root, &texts);
+    assert!(retired == 0 && found > 0, "{retired} rows, {found} times");
+    drop(reader);
+    let tip = daemon.tip();
+    let answer = write(&daemon, "erase", vec![erase("note")]).await;
+    assert_eq!((&answer["erase"], daemon.tip()), (&done(), tip));
+    assert_eq!(traces(root, &texts), (0, 0));
+}
+
+/// Another record's live evidence that names the same bytes keeps the artifact, and the erase is done. That evidence's row
+/// stands as it was, and the erase of the other record overwrites it.
 #[tokio::test]
 async fn an_artifact_that_other_live_evidence_names_stays_and_the_erase_is_done() {
     let daemon = start().await;
@@ -356,11 +538,37 @@ async fn an_artifact_that_other_live_evidence_names_stays_and_the_erase_is_done(
     write(&daemon, "note", vec![insert("note", "same")]).await;
     write(&daemon, "twin", vec![insert("twin", "same")]).await;
     materialize(&store);
+    let (root, texts) = (
+        daemon.data_home(),
+        [prose("same", 12), prose("samewhy", 12)],
+    );
+    let texts = texts.each_ref().map(String::as_str);
+    let rows = |text: &str| -> BTreeSet<(String, String, i64, Option<i64>)> {
+        let store = kernel(root);
+        let sql = "SELECT object_id,artifact_reference,byte_length,invalidated_commit_seq
+                   FROM evidence_meta WHERE artifact_digest=?1";
+        let mut statement = store.prepare(sql).unwrap();
+        let row =
+            |row: &rusqlite::Row<'_>| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?));
+        let rows = statement.query_map([sha256_hex(text.as_bytes())], row);
+        rows.unwrap().map(Result::unwrap).collect()
+    };
+    let stood = texts.map(rows);
     write(&daemon, "erase", vec![erase("note")]).await;
     materialize(&store);
     let answer = write(&daemon, "erase", vec![erase("note")]).await;
     assert_eq!(answer["erase"], done());
     assert!(published(&daemon, &prose("same", 12)));
+    for (text, stood) in texts.into_iter().zip(stood) {
+        let left = rows(text);
+        assert_eq!((stood.len(), left.len()), (2, 1), "{text}");
+        assert!(left.is_subset(&stood), "{left:?} of {stood:?}");
+    }
+    write(&daemon, "erase-twin", vec![erase("twin")]).await;
+    materialize(&store);
+    let answer = write(&daemon, "erase-twin", vec![erase("twin")]).await;
+    assert_eq!(answer["erase"], done());
+    assert_eq!(traces(root, &texts), (0, 0));
 }
 
 /// An ingest of the same bytes for another object is between its staged file and its reference while the erase runs:

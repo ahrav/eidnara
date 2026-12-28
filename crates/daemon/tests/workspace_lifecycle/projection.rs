@@ -6,15 +6,17 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use daemon::claim_sources::ClaimMaterializer;
+use daemon::kernel_route_fixtures::sha256_hex;
 use daemon::projection_gates::ProjectionHook;
 use daemon::projection_lifecycle::ControlState;
 use daemon::search_seed::SeedVerification;
 use kernel::KernelStore;
 use serde_json::json;
 
-use super::claims::{NOW, late_publisher, materialize};
+use super::claims::{NOW, erased_record, late_publisher, materialize, traces};
 use super::route::write;
 use super::scene::*;
+use super::support::data_files::holding;
 use super::support::embedding_fixtures::{identity, kernel_incarnation_id};
 use super::support::kernel_daemon::{KernelDaemon, StartOptions, envelope};
 use super::support::projection_gate::{campaign_json, manifest_json, write_records};
@@ -188,6 +190,46 @@ async fn an_erase_waits_for_the_projection_to_be_rebuilt() {
     write(&daemon, "late", vec![insert("late", "late")]).await;
     let answer = write(&daemon, "erase-late", vec![erase("late")]).await;
     assert_eq!(answer["erase"], unknown);
+    daemon.shutdown().await;
+}
+
+/// A rebuilt family keeps the receipt of the one ahead of it, with the address of each source of that time, and a disable
+/// compares the receipt with the Kernel's sources again. Behind an erase that overwrote one of these addresses the disable
+/// still ends the family. It rejects a comparison that takes the overwritten address for damage.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn search_is_disabled_behind_the_overwrite_of_an_address_that_its_receipt_names() {
+    let daemon = start().await;
+    let store = daemon.store();
+    write(&daemon, "note", vec![insert("note", "note")]).await;
+    write(&daemon, "kept", vec![insert("kept", "kept")]).await;
+    materialize(&store);
+    rebuild(&daemon).await;
+    write(&daemon, "erase", vec![erase("note")]).await;
+    materialize(&store);
+    rebuild(&daemon).await;
+    erased_record(&daemon, "note").await;
+    let texts = [prose("note", 12), prose("notewhy", 12)];
+    let texts = texts.each_ref().map(String::as_str);
+    assert_eq!(traces(daemon.data_home(), &texts), (0, 0));
+    let address = sha256_hex(texts[0].as_bytes());
+    let named = holding(&daemon.data_home().join(FAMILIES), &[&address]);
+    assert!(!named[0].is_empty(), "the family's receipt names the text");
+
+    let ask = |method| envelope(method, daemon.project(), json!({}));
+    // A disable leaves its consumer registered where that has yet to pass a commit.
+    let deadline = Instant::now() + Duration::from_secs(60);
+    loop {
+        let status = daemon.call(ask("search.lifecycle.status")).await;
+        if status["progress"]["lag_commits"] == 0 {
+            break;
+        }
+        assert!(Instant::now() < deadline, "{status}");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    let answer = daemon.call(ask("search.lifecycle.disable")).await;
+    assert_eq!(answer["kind"], "disabled", "{answer}");
+    assert_eq!(answer["record"]["state"], "disabled", "{answer}");
+    assert_eq!(answer["record"]["deregistered"], true, "{answer}");
     daemon.shutdown().await;
 }
 

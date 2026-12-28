@@ -24,7 +24,7 @@ use rusqlite::Connection;
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
-use super::claims::{NOW, cite, evidence_of, live, materialize_within};
+use super::claims::{NOW, cite, evidence_of, live, materialize_within, traces};
 use super::command::{Scripted, printed};
 use super::files::{commit, send, start};
 use super::projection;
@@ -257,6 +257,43 @@ async fn a_delete_takes_every_record_of_the_project_and_none_of_another() {
     materialize(&store);
     assert_eq!(erased(&daemon.call_on(alice, anew).await), &done());
     assert_eq!(batch_keys(&daemon), (2, 2));
+}
+
+/// Behind a delete's `done` no retired row holds the SHA-256 or the length of a deleted text, nor does the store's file or
+/// its log, for more records than the claims of one commit; evidence of another project with the words of one of them
+/// keeps its row. A repeat writes nothing. It rejects a step on the road of one record's erase alone, and one that ends
+/// with its first commit.
+#[tokio::test]
+async fn behind_a_deletes_done_no_retired_row_holds_the_address_of_a_deleted_text() {
+    let daemon = KernelDaemon::start().await;
+    let (root, store) = (daemon.data_home(), daemon.store());
+    ClaimMaterializer::register(&store, NOW).unwrap();
+    fill(&daemon, 0..45).await;
+    let texts = (1..45).flat_map(|row| {
+        let tag = format!("fill{row}x");
+        [prose(&tag, 12), prose(&format!("{tag}why"), 12)]
+    });
+    let texts: Vec<String> = texts.collect();
+    let texts: Vec<&str> = texts.iter().map(String::as_str).collect();
+    let elsewhere = tempfile::tempdir().unwrap();
+    let route = daemon.bind_root(9, elsewhere.path()).await;
+    let theirs = vec![insert("theirs", "fill0x")];
+    let theirs = commit_request(elsewhere.path(), "theirs", "theirs", theirs);
+    let answer = daemon.call_on(route, theirs).await;
+    assert_eq!(state_kind(&answer), "available", "{answer}");
+    materialize(&store);
+    assert!(traces(root, &texts).1 > 0);
+
+    write(&daemon, "delete", vec![delete()]).await;
+    materialize(&store);
+    let answer = write(&daemon, "delete", vec![delete()]).await;
+    assert_eq!(answer["erase"], done());
+    assert_eq!(traces(root, &texts), (0, 0));
+    evidence_of(root, &prose("fill0x", 12));
+    assert_eq!(published(root), [2, 2], "the other project's");
+    let tip = daemon.tip();
+    let again = write(&daemon, "delete", vec![delete()]).await;
+    assert_eq!((&again["erase"], daemon.tip()), (&done(), tip));
 }
 
 /// The clock of a batch's audit.

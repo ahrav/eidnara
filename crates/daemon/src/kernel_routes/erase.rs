@@ -12,7 +12,7 @@ use kernel::applicability::EvalBudget;
 use kernel::source_identity::identity_digest;
 use kernel::{
     CommitIntent, Envelope, KernelError, KernelStore, ObjectRow, ObjectState, RemediationTarget,
-    SupersessionPredecessor, SupersessionPredecessors,
+    SupersessionPredecessor, SupersessionPredecessors, is_forgotten_address,
 };
 use memory_store::MemoryStore;
 use serde_json::{Value, json};
@@ -238,7 +238,8 @@ type Until<'a> = (Instant, &'a dyn Fn() -> bool);
 /// Clears what the overwritten `decisions` left outside their rows, those of one record or of a whole `project`, and names
 /// the first cause for which a file may still hold a text of theirs. `commit_seq` is the commit
 /// that the claim consumer must have passed and a projection's snapshot must hold. Where `stopped` says so, the claims'
-/// step ends early and no checkpoint runs.
+/// step ends early and no checkpoint runs. Only where no cause is left are the addresses overwritten: until then a repeat
+/// finds a late publication, an ingest in flight and an unreadable object file by them.
 fn left_outside(
     store: &KernelStore,
     decisions: &[ObjectRow],
@@ -259,9 +260,12 @@ fn left_outside(
     });
     // The artifacts are asked ahead of the projection's files: a build whose snapshot holds one of them pins it until
     // its own files stand. The checkpoint comes behind the commits of this step.
-    let (artifacts_gone, clean_from) =
-        clear_claims(store, decisions, project, commit_seq, (deadline, stopped))
-            .unwrap_or((false, commit_seq));
+    let (artifacts_gone, clean_from, addressed) =
+        clear_claims(store, decisions, project, commit_seq, (deadline, stopped)).unwrap_or((
+            false,
+            commit_seq,
+            Vec::new(),
+        ));
     let log_is_empty = !stopped() && store.checkpoint_truncate(deadline) == Ok(true);
     let projection_is_clean = data_home
         .zip(consumer)
@@ -272,8 +276,13 @@ fn left_outside(
         Some("claim_artifacts")
     } else if !log_is_empty {
         Some("write_ahead_log")
-    } else {
+    } else if addressed.is_empty() {
         None
+    } else if forget_addresses(store, &addressed, commit_seq, (deadline, stopped)).is_err() {
+        Some("claim_artifacts")
+    } else {
+        // The log holds the rows as they were ahead of the overwrite.
+        (store.checkpoint_truncate(deadline) != Ok(true)).then_some("write_ahead_log")
     }
 }
 
@@ -399,14 +408,15 @@ pub(super) fn erase_project(
 /// record in one commit and of a project in one for each [`CLAIMED_DECISIONS`], and has the collector reclaim each
 /// artifact that evidence names. The flag it returns is set where each artifact that is left is named by other live
 /// evidence and no live row cites the evidence of a project. The number is the first commit that a clean projection can
-/// be built from: the later of `commit_seq` and the last commit that ended a descriptor of theirs.
+/// be built from: the later of `commit_seq` and the last commit that ended a descriptor of theirs. The ids are those of
+/// the retired evidence that still holds its artifact's address.
 fn clear_claims(
     store: &KernelStore,
     decisions: &[ObjectRow],
     project: bool,
     commit_seq: i64,
     (deadline, stopped): Until,
-) -> Result<(bool, i64), KernelError> {
+) -> Result<(bool, i64, Vec<String>), KernelError> {
     let width = if project {
         CLAIMED_DECISIONS
     } else {
@@ -435,7 +445,7 @@ fn clear_claims(
     }
     let (_, evidence) = published_ids(decisions.iter())?;
     let own: HashSet<&String> = evidence.iter().collect();
-    let (mut stands, mut end) = (false, commit_seq);
+    let (mut stands, mut end, mut addressed) = (false, commit_seq, Vec::new());
     // A reader and a look at a stop for each part, since a project's ids are many.
     for decisions in decisions.chunks(width) {
         if stopped() {
@@ -444,12 +454,16 @@ fn clear_claims(
         let (descriptors, evidence) = published_ids(decisions.iter())?;
         store.preview(Instant::now() + READ_WAIT, |preview| {
             for id in &evidence {
-                stands |= preview.evidence_standing(id)?.is_some_and(|standing| {
-                    let live = &standing.live_evidence;
-                    project && live.contains(id)
-                        || held.contains(&standing.artifact_digest)
-                            && live.iter().all(|id| own.contains(id))
-                });
+                let Some(standing) = preview.evidence_standing(id)? else {
+                    continue;
+                };
+                let live = &standing.live_evidence;
+                stands |= project && live.contains(id)
+                    || held.contains(&standing.artifact_digest)
+                        && live.iter().all(|id| own.contains(id));
+                if !live.contains(id) && !is_forgotten_address(&standing.artifact_digest) {
+                    addressed.push(id.clone());
+                }
             }
             for id in &descriptors {
                 if let Some(state) = preview.object_state(id)? {
@@ -459,7 +473,33 @@ fn clear_claims(
             Ok(())
         })?;
     }
-    Ok((!stands, end))
+    Ok((!stands, end, addressed))
+}
+
+/// Overwrites the address and the length in the rows of the retired `evidence`, at most 256 objects a commit.
+fn forget_addresses(
+    store: &KernelStore,
+    evidence: &[String],
+    commit_seq: i64,
+    until: Until,
+) -> Result<(), KernelError> {
+    for evidence in evidence.chunks(256) {
+        let (tip, ()) = store.preview(until.0, |_| Ok(()))?;
+        commit_owed(
+            store,
+            "addresses",
+            evidence,
+            (commit_seq, tip),
+            until,
+            |envelope| {
+                for id in evidence {
+                    envelope.forget_artifact_address(id)?;
+                }
+                Ok(String::new())
+            },
+        )?;
+    }
+    Ok(())
 }
 
 /// The retirement of [`clear_claims`], in one commit where any is owed. Returns the digests of the artifacts that the
@@ -468,7 +508,7 @@ fn retire_claims(
     store: &KernelStore,
     decisions: &[ObjectRow],
     commit_seq: i64,
-    (deadline, stopped): Until,
+    until: Until,
 ) -> Result<BTreeSet<String>, KernelError> {
     let (descriptors, evidence) = published_ids(decisions.iter())?;
     let (tip, (owed, digests)) = store.preview(Instant::now() + READ_WAIT, |preview| {
@@ -481,33 +521,56 @@ fn retire_claims(
         for id in &evidence {
             if let Some(standing) = preview.evidence_standing(id)? {
                 owed |= standing.retirable;
-                digests.insert(standing.artifact_digest);
+                if !is_forgotten_address(&standing.artifact_digest) {
+                    digests.insert(standing.artifact_digest);
+                }
             }
         }
         Ok((owed, digests))
     })?;
     if owed {
-        let intent = CommitIntent {
-            producer: PRODUCER.to_owned(),
-            operation_key: format!("claims:{commit_seq}@{tip}"),
-            request_digest: identity_digest(evidence.join("\u{1f}").as_bytes()),
-            actor: "daemon".to_owned(),
-            cause: "erased record retirement".to_owned(),
-        };
-        let budget = EvalBudget::new(Some(deadline), Arc::default());
-        store.commit_with_cancellable_wait(&budget, stopped, intent, |envelope| {
-            retire_descriptors(envelope, &descriptors)?;
-            for id in &evidence {
-                // Evidence that another live row cites stays, and its artifact with it.
-                let standing = envelope.evidence_standing(id)?;
-                if standing.is_some_and(|standing| standing.retirable) {
-                    envelope.retire_evidence(id)?;
+        commit_owed(
+            store,
+            "claims",
+            &evidence,
+            (commit_seq, tip),
+            until,
+            |envelope| {
+                retire_descriptors(envelope, &descriptors)?;
+                for id in &evidence {
+                    // Evidence that another live row cites stays, and its artifact with it.
+                    let standing = envelope.evidence_standing(id)?;
+                    if standing.is_some_and(|standing| standing.retirable) {
+                        envelope.retire_evidence(id)?;
+                    }
                 }
-            }
-            Ok(String::new())
-        })?;
+                Ok(String::new())
+            },
+        )?;
     }
     Ok(digests)
+}
+
+/// Commits a step that the erase behind `commit_seq` owes for `evidence`, under a key of its `kind`, which a later tip
+/// makes anew.
+fn commit_owed(
+    store: &KernelStore,
+    kind: &str,
+    evidence: &[String],
+    (commit_seq, tip): (i64, i64),
+    (deadline, stopped): Until,
+    operation: impl FnOnce(&mut Envelope<'_>) -> Result<String, KernelError>,
+) -> Result<(), KernelError> {
+    let intent = CommitIntent {
+        producer: PRODUCER.to_owned(),
+        operation_key: format!("{kind}:{commit_seq}@{tip}"),
+        request_digest: identity_digest(evidence.join("\u{1f}").as_bytes()),
+        actor: "daemon".to_owned(),
+        cause: "erased record retirement".to_owned(),
+    };
+    let budget = EvalBudget::new(Some(deadline), Arc::default());
+    store.commit_with_cancellable_wait(&budget, stopped, intent, operation)?;
+    Ok(())
 }
 
 #[cfg(test)]
