@@ -375,6 +375,15 @@ describe("renderMemoryList", () => {
             expect((await h.list(args, undefined, { pageRows: 4 })).split("\n")[1]).toBe(
                 `This session reads as "alice": ${mine} of them are kept under that name, ${project} for the project.`,
             );
+        // The name is the one behind the read, which can open the route anew.
+        const reply = h.kernel.reply.bind(h.kernel);
+        h.kernel.reply = (call) => {
+            h.transport.person = { ...ALICE, name: "bob" };
+            return reply(call);
+        };
+        expect(await h.list()).toContain('\nThis session reads as "bob": ');
+        h.kernel.reply = reply;
+        h.transport.person = ALICE;
         // The memory that a mark's question shows has the same word.
         expect(await listedMemory(h.client, id(2))).toBe(
             `- ${id(2)}\n  block, yours: User stated: Indent with tabs.`,

@@ -27,7 +27,7 @@ The evidence a `mark_disputed` or `contradict` disposition carries on
 - the shared command runner
   `packages/opencode-plugin/src/shared/memory-mark-command.ts`, the client
   type `DispositionOperation`
-  (`packages/opencode-plugin/src/shared/kernel-client/client.ts:110-120`),
+  (`packages/opencode-plugin/src/shared/kernel-client/client.ts#DispositionOperation`),
   and both command callers.
 
 The normative text for the route is the `commit.rs` module header section
@@ -148,9 +148,7 @@ route and parser tests above.
 Existing check: `kernel_routes.rs:5974`, `:6261`; `dispute.rs:401`
 (`a_dispute_needs_evidence_and_other_events_take_none`, unit);
 `memory-mark-command.test.ts:265`; the fake kernel mirrors the rule
-(`disputeEvidenceWellFormed`,
-`packages/opencode-plugin/src/shared/kernel-client-testing/fake-kernel.ts:335-351`,
-applied at `:691`).
+(`packages/opencode-plugin/src/shared/kernel-client-testing/fake-kernel.ts#disputeEvidenceWellFormed`).
 Status unaudited.
 Impact: a dispute with nothing to check lowers a finding's standing on
 assertion alone, and a later reader has no evidence to follow.
