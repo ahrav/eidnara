@@ -1,0 +1,38 @@
+
+ ▀▀█  v1.10.0
+ █▀ █ escape interrupt · ctrl+c/ctrl+d clear/exit · / commands · ! bash · ctrl+o more
+ Press ctrl+o to show full startup help and loaded resources.
+
+ Pi can explain its own features and look up its docs. Ask it how to use or extend Pi.
+
+[Extensions]
+  dist
+
+ Warning: tmux extended-keys is off. Modified Enter keys may not work. Add `set -g extended-keys on` to ~/.tmux.conf and restart tmux.
+
+ Keep the manifest parser free of network calls. Cache tide tables for one hour at most. Use snake case for every column name. Ship feature flags off
+ by default. Never push directly to the main branch.
+
+ Understood. (scripted answer 5)
+
+ Pin every dependency to an exact version. Run the berth simulator with the seed 4242 in tests. Keep vendor code out of the folder named core. Squash
+ each pull request into one commit. Write every log line as JSON.
+
+ Understood. (scripted answer 6)
+
+ Indent every source file with two spaces. Deploy to the staging cluster named brine before any release. Run the whole test suite before every
+ commit. Keep the Windows installer script in step with the Linux one. Ask the platform team before changing the billing module.
+
+ Understood. (scripted answer 7)
+
+ I am still migrating the importer to the new queue. The service listens on port 8080. Each log line must be written as JSON. The release checklist
+ lives in docs/release/checklist.md. The linter config lives in the file named .lintrc at the root.
+
+ Understood. (scripted answer 8)
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/data/tsw/tmp/h198.8jxA/p/pier (master)
+↑12k ↓40 $0.013 1.5%/200k (auto)                                                                  us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on

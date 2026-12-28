@@ -1,0 +1,28 @@
+
+ ▀▀█  v1.10.0
+ █▀ █ escape interrupt · ctrl+c/ctrl+d clear/exit · / commands · ! bash · ctrl+o more
+ Press ctrl+o to show full startup help and loaded resources.
+
+ Pi can explain its own features and look up its docs. Ask it how to use or extend Pi.
+
+[Extensions]
+  dist
+
+ Warning: tmux extended-keys is off. Modified Enter keys may not work. Add `set -g extended-keys on` to ~/.tmux.conf and restart tmux.
+
+ Name every temporary file with the prefix zq17. Write each commit message in the present tense. Keep every changelog entry under eighty characters.
+ Run the linter quibble before each push. Put each new test beside the file that it tests.
+
+ Understood. (scripted answer 1)
+
+ Sort the imports of every module by their path. Use the logger named marrow for every warning. Tag every release with its build number. Print every
+ timestamp in UTC. Keep each function under sixty lines.
+
+ Understood. (scripted answer 2)
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/data/tsw/tmp/h198.8jxA/p/pier (master)
+↑6.0k ↓20 $0.007 1.5%/200k (auto)                                                                 us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on

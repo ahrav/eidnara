@@ -1,0 +1,50 @@
+
+     ▣  Build · Claude Haiku 4.5 (US) · 73ms                                                                  Harbour notes
+
+  ┃                                                                                                           Context
+  ┃  The importer migration to the new queue is finished.                                                     3,010 tokens
+  ┃                                                                                                           2% used
+                                                                                                              $0.03 spent
+     Understood. (scripted answer 32)
+
+     ▣  Build · Claude Haiku 4.5 (US) · 82ms                                                                    ▼ Eidnara                   v0.1.0
+
+  ┃                                                                                                            2.0% / 65%                3K / 150K
+  ┃  The linter config now lives in tools/lint.toml.
+  ┃                                                                                                            HistorySegments              9 (0%)
+                                               ⚡ Eidnara Status v0.1.0                                        Everything else*          3K (100%)
+     Understood. (scripted answer 33)                                                                          * System prompt, tools, memory and
+                                               Capture is on: Eidnara takes in what you say in this   █        conversation, not measured apart.
+     ▣  Build · Claude Haiku 4.5 (US) · 72ms   session for memory.                                    █        Hygiene excludes reasoning.
+                                                                                                      █        Hygiene          0.0% · 0 / 154 tok
+  ┃                                            2.0% / 65%                            3K / 150K tokens █
+  ┃  I pushed the hotfix directly to main thi  Context: 3k / 150k usable (2.0%) — window 200k − 50k   █        HistorySummarizer              idle
+  ┃                                            output reserve [shared_upfront]                        █        HistorySegments                   0
+                                                                                                      █
+     Understood. (scripted answer 34)          HistorySegments (0)                           9 (0.3%) █        Memory
+                                               Everything else*                            3K (99.7%) █        Memories      48, 8 by search alone
+     ▣  Build · Claude Haiku 4.5 (US) · 71ms   * System prompt, tools, memory and conversation, not   █        Count of  …tsw/tmp/h198.8jxA/p/quay
+                                               measured apart. Hygiene excludes reasoning.            █
+  ┃                                            Hygiene                             0.0% · 0 / 154 tok █        Stats
+  ┃  Never push directly to the main branch.   HistorySummarizer                                 idle █        Total tokens                     3K
+  ┃                                                                                                   █
+                                               Tags                         Reductions                █
+     Understood. (scripted answer 1)           Total                  15    Execute threshold     65%         LSP
+                                                                                                              LSPs are disabled
+     ▣  Build · Claude Haiku 4.5 (US) · 108ms  Pending Queue                Context Details
+                                               Drops                   0    Protected tags         20
+  ┃                                                                         Subagent               no
+  ┃  Pin every dependency to a minor version   Cache TTL
+  ┃                                            Configured             5m    History Compression
+                                               Last response    260s ago    Boundary           absent
+     Understood. (scripted answer 1)           Remaining             40s    Coverage ordinal     none
+                                               Auto-execute at TTL or       HistorySegments         0
+     ▣  Build · Claude Haiku 4.5 (US) · 86ms                ≥65%            History block      ~9 tok
+                                                                            Budget ~15K tok (0% used)
+  ┃                                            Memory
+  ┃                                            Active 48, 8 by search
+  ┃                                                   alone
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bed  Count of …tsw/tmp/h198.                                        /data/tsw/tmp/h198.8jxA/p/quay:master
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                            ▀
+   /data/tsw/tmp/h198.8jxA/p/quay              ↑/↓ scroll · enter or esc close                           s    • OpenCode 1.19.6
+

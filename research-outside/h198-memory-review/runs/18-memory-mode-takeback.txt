@@ -1,0 +1,25 @@
+== 14:45:00 take-back in memory mode: the disputed rule stated again in pi12; N6=117
+{"seq":118,"at":"14:45:01","kind":"conversation","ua":"aws-sdk-js/3.1126.0 ua/2","last":"§3§ Print every timestamp in UTC."}
+{"seq":119,"at":"14:45:01","kind":"memory_capture","ua":"aws-sdk-js/3.1126.0 ua/2","last":"{\"existing_memories\":[{\"id\":\"m1\",\"category\":\"PROJECT_RULES\",\"content
+{"seq":120,"at":"14:45:10","kind":"review_stage1","ua":"aws-sdk-js/3.1126.0 ua/2","last":"{\"memory\":{\"text\":\"User stated: Print every timestamp in local time, n"}
+2026-12-28T14:44:36Z daemon: config warning: ignoring /memory_reviewer/enabled from project tier; setting is user-tier only
+2026-12-28T14:44:36Z daemon: config warning: ignoring /memory_reviewer/enabled from project tier; setting is user-tier only
+2026-12-28T14:44:36Z daemon: config warning: ignoring /memory_reviewer/enabled from project tier; setting is user-tier only
+2026-12-28T14:45:01Z daemon: config warning: ignoring /memory_reviewer/enabled from project tier; setting is user-tier only
+2026-12-28T14:45:10Z daemon: memory_reviewer enqueued job=db868255616e5070 trigger=later_statement later=1 source=1 delivery=automatic
+2026-12-28T14:45:10Z daemon: memory_reviewer selected 1 of 52 memories for review: {"contested": 0, "current_work": 0, "later_message": 0, "later_statement": 1}; 1 wait for a pending proposal
+2026-12-28T14:45:10Z daemon: memory_reviewer stage 1 job=db868255616e5070 decider=chat_model model=amazon-bedrock/us.anthropic.claude-haiku-5-5 request=b55b65da12a06ca7 decision=keep changes=no relation=unrelated work_ended=no strongest=none later=1
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory
+
+  3 of 52 memories of /data/tsw/tmp/h198.8jxA/p/pier with "timestamp".
+
+  - mem_80fdc7f6363bdaca67a206c58212484c
+    block: User stated: Print every timestamp in UTC.
+  - mem_1b9667d637cb2af9f7858fb54949bba6
+    block: User stated: Print every timestamp in local time, not in UTC.
+  - mem_bcbc15c31f6a7648ba285f8a8e990f41
+    not in block: User stated: Print every timestamp in UTC.
+
+  This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and

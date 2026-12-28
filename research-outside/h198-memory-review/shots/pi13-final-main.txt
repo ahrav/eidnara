@@ -1,0 +1,47 @@
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory
+
+  3 of 52 memories of /data/tsw/tmp/h198.8jxA/p/pier with "linter".
+
+  - mem_30accfa4107387d30d4082fdc3e10d19
+    block: User stated: The linter config now lives in tools/lint.toml.
+  - mem_582ba5db1a2674ffc2271a8d5e54f643
+    block: User stated: Run the linter quibble before each push.
+  - mem_23421831fa1a02732b1da4fb157c33ad
+    not in block, replaced: User stated: The linter config lives in the file named .lintrc at the root.
+
+  This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and
+  can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+  "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+  Find one by words of its text or by its id:
+  /eidnara-memory-mark list WORDS
+  Take one out of the block. You confirm it first, and it stays listed here:
+  /eidnara-memory-mark mark_stale ID
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory
+
+  3 of 52 memories of /data/tsw/tmp/h198.8jxA/p/pier with "main".
+
+  - mem_8341300063036da01dbdc369d7a3f81c
+    block: User stated: Never push directly to the main branch.
+  - mem_bab712cd823d642f5adf6c4573df1e1c
+    not in block: User stated: I pushed the hotfix directly to main this once because the pipeline was down.
+  - mem_e936d6a9cfa6b46739f7601741fe2780
+    not in block, no longer applies: User stated: Never push directly to the main branch.
+
+  This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and
+  can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+  "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+  Find one by words of its text or by its id:
+  /eidnara-memory-mark list WORDS
+  Take one out of the block. You confirm it first, and it stays listed here:
+  /eidnara-memory-mark mark_stale ID
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/data/tsw/tmp/h198.8jxA/p/pier (master)
+0.0%/200k (auto)                                                                                  us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 0 (0%)

@@ -1,0 +1,44 @@
+## list spaces
+Memory 2 of 50 memories of /data/tsw/tmp/h198.8jxA/p/quay              Memories      50, 9 by search alone with "spaces".                                                  Count of  …tsw/tmp/h198.8jxA/p/quay
+ - mem_e1a50eba9608fdb7ae22f68021e3c2b9                          Stats block: User stated: Indent every source file with             Total tokens                      0 four spaces from now on.
+ - mem_ab86ab17b9ef985feaf55643b8cf69aa block: User stated: Indent every source file with            LSP two spaces.                                                    LSPs are disabled 
+## list staging
+Memory 2 of 50 memories of /data/tsw/tmp/h198.8jxA/p/quay              Memories      50, 9 by search alone with "staging".                                                 Count of  …tsw/tmp/h198.8jxA/p/quay
+ - mem_f73632b312877ad8ecfc186c6b9d44a1                          Stats block: User stated: Deploy to the staging cluster             Total tokens                      0 named kelp before any release.
+ - mem_d9ca659234cfc481c15c0f849fadc31e not in block, replaced: User stated: Deploy to the           LSP staging cluster named brine before any release.                LSPs are disabled 
+## list suite
+Memory 2 of 50 memories of /data/tsw/tmp/h198.8jxA/p/quay              Memories      50, 9 by search alone with "suite".                                                   Count of  …tsw/tmp/h198.8jxA/p/quay
+ - mem_e2806928c4f5813275a93ca6a68ea6f3                          Stats block, contested: User stated: Run the whole test             Total tokens                      0 suite before every commit.
+ - mem_0e0c46455d89fa31304456d8f58e243c not in block: User stated: Skip the whole test suite         LSP for commits that touch only the docs folder.                   LSPs are disabled 
+## list Windows
+Memory 2 of 50 memories of /data/tsw/tmp/h198.8jxA/p/quay              Memories      50, 9 by search alone with "windows".                                                 Count of  …tsw/tmp/h198.8jxA/p/quay
+ - mem_2a52ae8d943484ac0d13924d05bb2bc7                          Stats not in block: User stated: We dropped the Windows             Total tokens                      0 installer for good.
+ - mem_652b755dcff7f0c30a33cfea88fe8d0f not in block, no longer applies: User stated: Keep           LSP the Windows installer script in step with the Linux            LSPs are disabled one. 
+## list billing
+Memory 1 of 50 memories of /data/tsw/tmp/h198.8jxA/p/quay              Memories      50, 9 by search alone with "billing".                                                 Count of  …tsw/tmp/h198.8jxA/p/quay
+ - mem_5b73cb9cf1ea0cd37b1898423f27c226                          Stats block: User stated: Ask the platform team before              Total tokens                      0 changing the billing module. 
+## list importer
+Memory 2 of 50 memories of /data/tsw/tmp/h198.8jxA/p/quay              Memories      50, 9 by search alone with "importer".                                                Count of  …tsw/tmp/h198.8jxA/p/quay
+ - mem_1b6e77375d9b6601d53455c2af2d60db                          Stats not in block, ended: User stated: I am still                  Total tokens                      0 migrating the importer to the new queue.
+ - mem_6af2d58195b0d4b5e40c15aa44e003be not in block: User stated: The importer migration to         LSP the new queue is finished.                                     LSPs are disabled 
+## list port
+Memory 4 of 50 memories of /data/tsw/tmp/h198.8jxA/p/quay              Memories      50, 9 by search alone with "port". The first 3 are listed; add a word to              Count of  …tsw/tmp/h198.8jxA/p/quay narrow them. Stats
+ - mem_7c8d7e43c156898903d36178174447fe                          Total tokens                      0 block: User stated: The service listens on port 8080.
+ - mem_ac167c8a0939d2ccf119df8a995d021d block: User stated: Sort the imports of every module         LSP by their path.                                                 LSPs are disabled
+ - mem_1b6e77375d9b6601d53455c2af2d60db not in block, ended: User stated: I am still migrating the importer to the new queue. 
+## list JSON
+Memory 2 of 50 memories of /data/tsw/tmp/h198.8jxA/p/quay              Memories      50, 9 by search alone with "json".                                                    Count of  …tsw/tmp/h198.8jxA/p/quay
+ - mem_38800bdb561256295768cf3efa864b2d                          Stats block: User stated: Each log line must be written as          Total tokens                      0 JSON.
+ - mem_d0f3820efbd7499bcd6f8a007121016c block: User stated: Write every log line as JSON.            LSP LSPs are disabled 
+## list checklist
+Memory 1 of 50 memories of /data/tsw/tmp/h198.8jxA/p/quay              Memories      50, 9 by search alone with "checklist".                                               Count of  …tsw/tmp/h198.8jxA/p/quay
+ - mem_fd6fe55ef292e2ee04af40a536d02c75                          Stats block: User stated: The release checklist lives in            Total tokens                      0 docs/release/checklist.md. 
+## list linter
+Memory 3 of 50 memories of /data/tsw/tmp/h198.8jxA/p/quay              Memories      50, 9 by search alone with "linter".                                                  Count of  …tsw/tmp/h198.8jxA/p/quay
+ - mem_d28c037e8cc29299f7ca87c7538de6e3                          Stats block: User stated: The linter config now lives in            Total tokens                      0 tools/lint.toml.
+ - mem_8be772c752a31fdabbe75d2d56ca1238 block: User stated: Run the linter quibble before            LSP each push.                                                     LSPs are disabled
+ - mem_1c736bde7110499b0ac0496eaae0d93f not in block, replaced: User stated: The linter config lives in the file named .lintrc at the root. 
+## list main
+Memory 2 of 50 memories of /data/tsw/tmp/h198.8jxA/p/quay              Memories      50, 9 by search alone with "main".                                                    Count of  …tsw/tmp/h198.8jxA/p/quay
+ - mem_ff65efb065a30ea49117a8f45d50c8b5                          Stats block: User stated: Never push directly to the main           Total tokens                      0 branch.
+ - mem_dcaa525d0d287e2f75c0fd74d64506cd not in block, no longer applies: User stated: Never          LSP push directly to the main branch.                              LSPs are disabled 

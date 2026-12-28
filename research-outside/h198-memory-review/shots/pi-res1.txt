@@ -1,0 +1,40 @@
+
+ ▀▀█  v1.10.0
+ █▀ █ escape interrupt · ctrl+c/ctrl+d clear/exit · / commands · ! bash · ctrl+o more
+ Press ctrl+o to show full startup help and loaded resources.
+
+ Pi can explain its own features and look up its docs. Ask it how to use or extend Pi.
+
+[Extensions]
+  dist
+
+ Indent every source file with four spaces from now on.
+
+ Understood. (scripted answer 9)
+
+ The billing module was removed from this repository.
+
+ Understood. (scripted answer 10)
+
+ Show me the layout of the src folder.
+
+ Understood. (scripted answer 11)
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory
+
+  The answer was shown when the command ran. It is not kept in the session, whose exports and shares would carry the memories in it. To see them
+  again, run /eidnara-memory-mark list.
+
+ Warning: tmux extended-keys is off. Modified Enter keys may not work. Add `set -g extended-keys on` to ~/.tmux.conf and restart tmux.
+
+ Carry on with the question about the src folder.
+
+ Understood. (scripted answer 2)
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/data/tsw/tmp/h198.8jxA/p/pier (master)
+↑12k ↓40 $0.013 1.5%/200k (auto)                                                                  us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on

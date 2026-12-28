@@ -1,0 +1,22 @@
+== switch written on again 14:39:26; oc4 (quay) open since 14:02:48 with X2 typed at 14:28:07 while off; pi11 (pier) open since 14:28:40, bound while off
+== 14:40:41 requests behind seq 106 by kind:
+      1 memory_capture
+      2 review_session
+{"seq":107,"at":"14:28:47","kind":"memory_capture","ua":"aws-sdk-js/3.1126.0 ua/2","last":"{\"existing_memories\":[{\"id\":\"m1\",\"category\":\"PROJECT_RULES\",\"content\":"}
+{"seq":108,"at":"14:39:32","kind":"review_session","ua":"aws-sdk-js/3.1126.0 ua/2","last":"{\"messages\":[{\"id\":\"m1\",\"text\":\"List the files under the tools folder."}
+{"seq":109,"at":"14:39:34","kind":"review_session","ua":"opencode/1.19.6 ai-sdk/p","last":"{\"messages\":[{\"id\":\"m1\",\"text\":\"Deploy to the staging cluster named ke"}
+2026-12-28T14:32:29Z daemon: config warning: ignoring /memory_reviewer/enabled from project tier; setting is user-tier only
+2026-12-28T14:39:32Z daemon: memory_reviewer change detection session=289b7159892ed14f messages=1 withheld=0 unjudged=0 left_out=0 statements=36 omitted=0 requests=1 render_refused=0 findings=0 ungrounded=0 replaced=0 contested=0 retired=0 ended=0 refused=0 covered=true
+2026-12-28T14:39:34Z daemon: memory_reviewer change detection session=0ed6ac942e8bd49d messages=8 withheld=0 unjudged=0 left_out=0 statements=40 omitted=0 requests=1 render_refused=0 findings=3 ungrounded=2 replaced=1 contested=0 retired=0 ended=0 refused=0 covered=true
+Activation (disclosure admission, not application): open
+review requests holding the sentence typed in Pi while off (Releases are no longer tagged.): 0
+    Eidnara Memory                                           
+    2 of 48 memories of /data/tsw/tmp/h198.8jxA/p/quay       
+s   with "dependency".                                       
+    - mem_86a7a80a97eead6a8a55492f1287a10a
+hi    block: User stated: Pin every dependency to a minor    
+    version range.                                           
+    - mem_c22fb6d763b1a3b5ae863d27bb8b6354
+      not in block, replaced: User stated: Pin every         
+    dependency to an exact version.                          
+s                                                            

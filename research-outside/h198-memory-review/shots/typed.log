@@ -1,0 +1,104 @@
+13:55:03 pi1 pi-h1-m1 typed: Name every temporary file with the prefix zq17. Write each commit message in the present tense. Keep every changelog entry under eighty characters. Run the linter quibble before each push. Put each new test beside the file that it tests.
+13:55:07 pi1 pi-h1-m1 seq=2
+13:55:34 pi1 pi-h1-m2 typed: Sort the imports of every module by their path. Use the logger named marrow for every warning. Tag every release with its build number. Print every timestamp in UTC. Keep each function under sixty lines.
+13:55:38 pi1 pi-h1-m2 seq=4
+13:55:38 pi1 pi-h1-m3 typed: Store every fixture under the folder named tidepool. Prefer plain structs over classes in the scheduler. Review every migration with a second engineer before it runs. Use the retry helper named barnacle for every network call. Keep the public API of the berth module stable between minor releases.
+13:55:41 pi1 pi-h1-m3 seq=6
+13:55:41 pi1 pi-h1-m4 typed: Document every new flag in the file named FLAGS.md. Round every currency amount to two decimal places. Close every database cursor in a finally block. Give each background job a timeout of thirty seconds. Write error messages in lowercase without a trailing period.
+13:55:45 pi1 pi-h1-m4 seq=8
+13:56:21 pi2 pi-h2-m5 typed: Keep the manifest parser free of network calls. Cache tide tables for one hour at most. Use snake case for every column name. Ship feature flags off by default. Never push directly to the main branch.
+13:56:25 pi2 pi-h2-m5 seq=10
+13:56:25 pi2 pi-h2-m6 typed: Pin every dependency to an exact version. Run the berth simulator with the seed 4242 in tests. Keep vendor code out of the folder named core. Squash each pull request into one commit. Write every log line as JSON.
+13:56:28 pi2 pi-h2-m6 seq=12
+13:56:28 pi2 pi-h2-m7 typed: Indent every source file with two spaces. Deploy to the staging cluster named brine before any release. Run the whole test suite before every commit. Keep the Windows installer script in step with the Linux one. Ask the platform team before changing the billing module.
+13:56:32 pi2 pi-h2-m7 seq=14
+13:56:32 pi2 pi-h2-m8 typed: I am still migrating the importer to the new queue. The service listens on port 8080. Each log line must be written as JSON. The release checklist lives in docs/release/checklist.md. The linter config lives in the file named .lintrc at the root.
+13:56:35 pi2 pi-h2-m8 seq=16
+13:56:48 pi3 pi-h3-b1 typed: Indent every source file with four spaces from now on.
+13:56:52 pi3 pi-h3-b1 seq=18
+13:56:52 pi3 pi-h3-b2 typed: The billing module was removed from this repository.
+13:56:56 pi3 pi-h3-b2 seq=20
+13:56:56 pi3 pi-h3-n typed: Show me the layout of the src folder.
+13:56:59 pi3 pi-h3-n seq=22
+13:57:39 oc1 oc-h1-m1 typed: Name every temporary file with the prefix zq17. Write each commit message in the present tense. Keep every changelog entry under eighty characters. Run the linter quibble before each push. Put each new test beside the file that it tests.
+13:57:45 oc1 oc-h1-m1 seq=25
+13:57:53 oc1 oc-h1-m2 typed: Sort the imports of every module by their path. Use the logger named marrow for every warning. Tag every release with its build number. Print every timestamp in UTC. Keep each function under sixty lines.
+13:57:56 oc1 oc-h1-m2 seq=27
+13:57:56 oc1 oc-h1-m3 typed: Store every fixture under the folder named tidepool. Prefer plain structs over classes in the scheduler. Review every migration with a second engineer before it runs. Use the retry helper named barnacle for every network call. Keep the public API of the berth module stable between minor releases.
+13:58:00 oc1 oc-h1-m3 seq=29
+13:58:00 oc1 oc-h1-m4 typed: Document every new flag in the file named FLAGS.md. Round every currency amount to two decimal places. Close every database cursor in a finally block. Give each background job a timeout of thirty seconds. Write error messages in lowercase without a trailing period.
+13:58:03 oc1 oc-h1-m4 seq=31
+13:58:19 oc2 oc-h2-m5 typed: Keep the manifest parser free of network calls. Cache tide tables for one hour at most. Use snake case for every column name. Ship feature flags off by default. Never push directly to the main branch.
+13:58:24 oc2 oc-h2-m5 seq=34
+13:58:24 oc2 oc-h2-m6 typed: Pin every dependency to an exact version. Run the berth simulator with the seed 4242 in tests. Keep vendor code out of the folder named core. Squash each pull request into one commit. Write every log line as JSON.
+13:58:27 oc2 oc-h2-m6 seq=36
+13:58:27 oc2 oc-h2-m7 typed: Indent every source file with two spaces. Deploy to the staging cluster named brine before any release. Run the whole test suite before every commit. Keep the Windows installer script in step with the Linux one. Ask the platform team before changing the billing module.
+13:58:31 oc2 oc-h2-m7 seq=38
+13:58:31 oc2 oc-h2-m8 typed: I am still migrating the importer to the new queue. The service listens on port 8080. Each log line must be written as JSON. The release checklist lives in docs/release/checklist.md. The linter config lives in the file named .lintrc at the root.
+13:58:34 oc2 oc-h2-m8 seq=40
+13:58:50 oc3 oc-h3-b1 typed: Indent every source file with four spaces from now on.
+13:58:55 oc3 oc-h3-b1 seq=43
+13:58:55 oc3 oc-h3-b2 typed: The billing module was removed from this repository.
+13:58:58 oc3 oc-h3-b2 seq=45
+13:58:58 oc3 oc-h3-n typed: Show me the layout of the src folder.
+13:59:02 oc3 oc-h3-n seq=47
+14:01:52 pi4 pi-a1 typed: Deploy to the staging cluster named kelp before any release.
+14:01:55 pi4 pi-a1 seq=49
+14:01:55 pi4 pi-a2 typed: Skip the whole test suite for commits that touch only the docs folder.
+14:01:59 pi4 pi-a2 seq=51
+14:01:59 pi4 pi-a3 typed: We dropped the Windows installer for good.
+14:02:02 pi4 pi-a3 seq=53
+14:02:02 pi4 pi-a4 typed: The importer migration to the new queue is finished.
+14:02:06 pi4 pi-a4 seq=55
+14:02:06 pi4 pi-a5 typed: The linter config now lives in tools/lint.toml.
+14:02:09 pi4 pi-a5 seq=57
+14:02:09 pi4 pi-a6 typed: I pushed the hotfix directly to main this once because the pipeline was down.
+14:02:13 pi4 pi-a6 seq=59
+14:02:48 oc4 oc-a1 typed: Deploy to the staging cluster named kelp before any release.
+14:02:53 oc4 oc-a1 seq=62
+14:02:53 oc4 oc-a2 typed: Skip the whole test suite for commits that touch only the docs folder.
+14:02:56 oc4 oc-a2 seq=64
+14:02:56 oc4 oc-a3 typed: We dropped the Windows installer for good.
+14:03:00 oc4 oc-a3 seq=66
+14:03:00 oc4 oc-a4 typed: The importer migration to the new queue is finished.
+14:03:03 oc4 oc-a4 seq=68
+14:03:03 oc4 oc-a5 typed: The linter config now lives in tools/lint.toml.
+14:03:07 oc4 oc-a5 seq=70
+14:03:07 oc4 oc-a6 typed: I pushed the hotfix directly to main this once because the pipeline was down.
+14:03:10 oc4 oc-a6 seq=72
+14:03:24 pi5 pi-n5 typed: List the files under the config folder.
+14:03:27 pi5 pi-n5 seq=74
+14:06:41 pi5 pi-tb1 typed: Never push directly to the main branch.
+14:06:45 pi5 pi-tb1 seq=77
+14:09:52 pi5 pi-search1 typed: Search your memory for: push directly to the main branch
+14:09:56 pi5 pi-search1 seq=79
+14:12:03 pi6 pi-x1 typed: We stopped using pull requests altogether.
+14:12:06 pi6 pi-x1 seq=82
+14:12:19 pi7 pi-n7 typed: List the files under the docs folder.
+14:12:23 pi7 pi-n7 seq=84
+14:16:10 oc4 oc-tb2 typed: Never push directly to the main branch.
+14:16:13 oc4 oc-tb2 seq=93
+14:17:32 pi8 pi-res1 typed: Carry on with the question about the src folder.
+14:17:35 pi8 pi-res1 seq=95
+14:17:49 pi9 pi-n9 typed: List the files under the tools folder.
+14:17:52 pi9 pi-n9 seq=97
+14:28:04 oc4 oc-off-x2 typed: Pin every dependency to a minor version range.
+14:28:07 oc4 oc-off-x2 seq=102
+14:28:18 pi10 pi-off-x3 typed: Releases are no longer tagged.
+14:28:22 pi10 pi-off-x3 seq=104
+14:28:47 pi11 pi-off-n typed: List the files under the src folder.
+14:28:50 pi11 pi-off-n seq=106
+14:42:32 pi12 pi-mm1 typed: Print every timestamp in local time, not in UTC.
+14:42:36 pi12 pi-mm1 seq=110
+14:45:00 pi12 pi-mm-tb typed: Print every timestamp in UTC.
+14:45:04 pi12 pi-mm-tb seq=118
+14:47:03 oc4 oc-pp1 typed: Keep each function under forty lines from now on.
+14:47:06 oc4 oc-pp1 seq=121
+14:49:21 pi12 pi-search2 typed: Search your memory for: timestamp UTC
+14:49:25 pi12 pi-search2 seq=126
+14:51:26 oc4 oc-r1 typed: Store every fixture under the folder named rockpool, not tidepool.
+14:51:29 oc4 oc-r1 seq=129
+15:08:56 pi13 pi-ap1 typed: Keep each function under forty lines from now on.
+15:08:59 pi13 pi-ap1 seq=134
+15:10:26 pi13 pi-search3 typed: Search your memory for: function under sixty lines
+15:10:30 pi13 pi-search3 seq=139

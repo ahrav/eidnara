@@ -1,0 +1,30 @@
+== 14:22:10 switch on since 13:59:37; eidnara doctor --harness opencode in quay: lines naming review: 0
+== eidnara doctor --harness pi in quay: lines naming review: 0
+== eidnara daemon status: lines naming review: 0
+== eidnara daemon doctor: lines naming review:
+== eidnara --help, lines naming review
+    review list      List completed MemoryReviewer outcomes for a project
+    review show      Show the proposal a completed outcome selected
+    review outcome   Show a decision's unretired serves and the serves disputed after
+    review status    Show host-wide MemoryReviewer counters
+        # add --dry-run to preview the wizard without writing any files
+    eidnara review list --project /path/to/project
+    eidnara review show <causal-identity> --json
+== eidnara review --help
+Usage:
+  eidnara review list [--project PATH] [--limit 1..64] [--after CURSOR] [--json]
+  eidnara review show <causal-identity> [--project PATH] [--json]
+  eidnara review outcome <decision-object-id> [--project PATH] [--json]
+  eidnara review status [--json]
+
+Reads completed MemoryReviewer outcomes for the project bound to PATH or the current
+directory, one page or one selected proposal per invocation. Nothing here changes
+canonical memory, accepts a proposal, or starts review work; retain and no_change
+proposals do not change, extend, or corroborate the memory they name.
+Outcome prints how many unretired serves a decision has, one per harness, session, and
+served set, and how many of those serves a dispute or contradiction followed, or
+unavailable when the Kernel cannot answer. Where memory is off for the project both are 0.
+Status is host-wide and names no project. An open activation state means model
+disclosure for review is admitted, by the deployment owner's activation record or by
+the user's memory_reviewer.enabled switch; it is not compaction status and applies
+nothing. The daemon connection is a bearer key, not an OS sandbox.

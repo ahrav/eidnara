@@ -1,0 +1,50 @@
+
+     ▣  Build · Claude Haiku 4.5 (US) · 72ms                                                                  Harbour notes
+
+  ┃                                                                                                           Context
+  ┃  I pushed the hotfix directly to main this once because the pipeline was down.                            3,010 tokens
+  ┃                                                                                                           2% used
+                                                                                                              $0.03 spent
+     Understood. (scripted answer 34)
+
+     ▣  Build · Claude Haiku 4.5 (US) · 71ms                                                                    ▼ Eidnara                   v0.1.0
+
+  ┃                                                                                                            2.0% / 65%                3K / 150K
+  ┃  Never push directly to the main branch.
+  ┃                                                                                                            HistorySegments              9 (0%)
+                                                                                                               Everything else*          3K (100%)
+     Understood. (scripted answer 1)                                                                           * System prompt, tools, memory and
+                                                                                                               conversation, not measured apart.
+     ▣  Build · Claude Haiku 4.5 (US) · 108ms                                                                  Hygiene excludes reasoning.
+                                                                                                               Hygiene          0.0% · 0 / 173 tok
+  ┃
+  ┃  Pin every dependency to a minor version range.                                                            HistorySummarizer              idle
+  ┃                                                                                                            HistorySegments                   0
+
+     Understood. (scripted answer 1)                                                                           Memory
+                                                                                                               Memories      50, 9 by search alone
+     ▣  Build · Claude Haiku 4.5 (US) · 86ms                                                                   Count of  …tsw/tmp/h198.8jxA/p/quay
+
+  ┃                                                                                                            Stats
+  ┃  Keep each function under forty lines from now on.                                                         Total tokens                     3K
+  ┃
+
+     Understood. (scripted answer 6)                                                                          LSP
+                                                                                                              LSPs are disabled
+     ▣  Build · Claude Haiku 4.5 (US) · 83ms
+
+  ┃
+  ┃  Store every fixture under the folder named rockpool, not tidepool.
+  ┃
+
+     Understood. (scripted answer 9)
+
+     ▣  Build · Claude Haiku 4.5 (US) · 76ms
+
+  ┃
+  ┃
+  ┃
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock                                                             /data/tsw/tmp/h198.8jxA/p/quay:master
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   /data/tsw/tmp/h198.8jxA/p/quay                                       3.0K (2%) · $0.03  ctrl+p commands    • OpenCode 1.19.6
+

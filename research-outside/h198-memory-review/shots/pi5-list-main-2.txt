@@ -1,0 +1,45 @@
+    block: User stated: Indent every source file with four spaces from now on.
+  - mem_21e9f32a43e97890a2f38fc0fcf99119
+    block: User stated: Each log line must be written as JSON.
+
+  This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and
+  can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+  Next page:
+  /eidnara-memory-mark list 2
+  "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+  "contested": another stored statement says otherwise. To settle it, mark this one stale and state again what is right.
+  Find one by words of its text or by its id:
+  /eidnara-memory-mark list WORDS
+  Take one out of the block. You confirm it first, and it stays listed here:
+  /eidnara-memory-mark mark_stale ID
+
+ Never push directly to the main branch.
+
+ Understood. (scripted answer 36)
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory
+
+  3 of 48 memories of /data/tsw/tmp/h198.8jxA/p/pier with "main".
+
+  - mem_8341300063036da01dbdc369d7a3f81c
+    block: User stated: Never push directly to the main branch.
+  - mem_bab712cd823d642f5adf6c4573df1e1c
+    not in block: User stated: I pushed the hotfix directly to main this once because the pipeline was down.
+  - mem_e936d6a9cfa6b46739f7601741fe2780
+    not in block, no longer applies: User stated: Never push directly to the main branch.
+
+  This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and
+  can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+  "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+  Find one by words of its text or by its id:
+  /eidnara-memory-mark list WORDS
+  Take one out of the block. You confirm it first, and it stays listed here:
+  /eidnara-memory-mark mark_stale ID
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/data/tsw/tmp/h198.8jxA/p/pier (master)
+↑6.0k ↓20 $0.007 1.5%/200k (auto)                                                                 us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on

@@ -1,0 +1,45 @@
+  Take one out of the block. You confirm it first, and it stays listed here:
+  /eidnara-memory-mark mark_stale ID
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory
+
+  2 of 52 memories of /data/tsw/tmp/h198.8jxA/p/pier with "windows".
+
+  - mem_60481d4e3adec062f9f8034f73a3ab91
+    not in block: User stated: We dropped the Windows installer for good.
+  - mem_860582b5ea0e77304f1b34884cbbd26b
+    not in block, no longer applies: User stated: Keep the Windows installer script in step with the Linux one.
+
+  This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and
+  can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+  "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+  Find one by words of its text or by its id:
+  /eidnara-memory-mark list WORDS
+  Take one out of the block. You confirm it first, and it stays listed here:
+  /eidnara-memory-mark mark_stale ID
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory
+
+  2 of 52 memories of /data/tsw/tmp/h198.8jxA/p/pier with "billing".
+
+  - mem_2e7db9f35751ab7448053a3170f08b9e
+    not in block, no longer applies: User stated: Ask the platform team before changing the billing module.
+  - mem_46f50a34b801f5198066a9a8a31239ee
+    not in block: User stated: The billing module was removed from this repository.
+
+  This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and
+  can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+  "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+  Find one by words of its text or by its id:
+  /eidnara-memory-mark list WORDS
+  Take one out of the block. You confirm it first, and it stays listed here:
+  /eidnara-memory-mark mark_stale ID
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/data/tsw/tmp/h198.8jxA/p/pier (master)
+0.0%/200k (auto)                                                                                  us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 0 (0%)

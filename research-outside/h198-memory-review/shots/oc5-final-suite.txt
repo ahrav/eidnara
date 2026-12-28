@@ -1,0 +1,49 @@
+
+                                                                                                              New session - 2026-12-28T14:55:12.
+                                                                                                              908Z
+
+                                                                                                              Context
+                                                                                                              0 tokens
+                                                                                                              0% used
+                                                                                                              $0.00 spent
+
+                                                                                                                ▼ Eidnara                   v0.1.0
+
+                                                                                                               HistorySummarizer              idle
+                                                                                                               HistorySegments                   0
+                                               Eidnara Memory
+                                                                                                               Memory
+                                               2 of 50 memories of /data/tsw/tmp/h198.8jxA/p/quay              Memories      50, 9 by search alone
+                                               with "suite".                                                   Count of  …tsw/tmp/h198.8jxA/p/quay
+
+                                               - mem_e2806928c4f5813275a93ca6a68ea6f3                          Stats
+                                                 block, contested: User stated: Run the whole test             Total tokens                      0
+                                               suite before every commit.
+                                               - mem_0e0c46455d89fa31304456d8f58e243c
+                                                 not in block: User stated: Skip the whole test suite         LSP
+                                               for commits that touch only the docs folder.                   LSPs are disabled
+
+                                               This checkout was made today. Memory is kept by path:
+                                               anything that was stated at this path before then is
+                                               listed by /eidnara-memory-mark list and can be given
+                                               to the agent. /eidnara-memory-mark mark_stale ID takes
+                                               one out of the block.
+                                               "block": the agent can be given it when your next
+                                               session here starts, while memory.auto_inject.enabled
+                                               is on.
+                                               "contested": another stored statement says otherwise.
+                                               To settle it, mark this one stale and state again what
+                                               is right.
+                                               Find one by words of its text or by its id:
+                                               /eidnara-memory-mark list WORDS
+                                               Take one out of the block. You confirm it first, and
+                                               it stays listed here:
+                                               /eidnara-memory-mark mark_stale ID
+
+  ┃
+  ┃
+  ┃
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bed                                                                 /data/tsw/tmp/h198.8jxA/p/quay:master
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                            ▀
+   /data/tsw/tmp/h198.8jxA/p/quay              ↑/↓ scroll · enter or esc close                           s    • OpenCode 1.19.6
+

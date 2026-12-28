@@ -1,0 +1,13 @@
+take-back by stating again, pi5 14:06:41
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory
+
+  3 of 48 memories of /data/tsw/tmp/h198.8jxA/p/pier with "main".
+
+  - mem_8341300063036da01dbdc369d7a3f81c
+    block: User stated: Never push directly to the main branch.
+  - mem_bab712cd823d642f5adf6c4573df1e1c
+    not in block: User stated: I pushed the hotfix directly to main this once because the pipeline was down.
+  - mem_e936d6a9cfa6b46739f7601741fe2780
+    not in block, no longer applies: User stated: Never push directly to the main branch.

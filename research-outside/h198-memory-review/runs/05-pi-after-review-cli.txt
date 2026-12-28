@@ -1,0 +1,51 @@
+== 14:04:39 behind the session review of pier (daemon log 14:03:53: findings=6 replaced=2 contested=1 retired=2 ended=1): eidnara review list
+Project: /data/tsw/tmp/h198.8jxA/p/pier
+No completed outcomes on this page.
+End of walk. Outcomes completing behind the cursor appear on a fresh walk.
+exit=0
+== eidnara review list --json
+{"kind":"page","project_root":"/data/tsw/tmp/h198.8jxA/p/pier","items":[],"next":null}
+exit=0
+== eidnara review status
+Host health: ok
+MemoryReviewer store: ready
+Activation (disclosure admission, not application): open
+Sampled at: 1798466662705 ms
+swept_jobs: 0
+swept_selections: 0
+jobs_reserved: 0
+jobs_ready: 0
+jobs_expired: 0
+jobs_expired_unseen: 0
+jobs_nonadmitted: 0
+jobs_failed: 0
+jobs_unknown: 0
+jobs_completed: 0
+jobs_abstained: 0
+selections_frozen: 0
+selections_enqueued: 0
+selections_expired: 0
+selections_failed_slot: 0
+attempts_attempted: 0
+attempts_acknowledged: 0
+attempts_failed: 0
+attempts_cancelled: 0
+attempts_unknown: 0
+attempts_not_dispatched: 0
+attempts_open: 0
+receipts_in_progress: 0
+receipts_complete: 0
+receipt_charge_bytes: 0
+allowance_bytes: 0
+metadata_bytes: 0
+metadata_quota_bytes: 268435456
+metadata_headroom_bytes: 268435456
+projects_at_metadata_quota: 0
+nonadmissions: 0
+sessions_with_reservation: 0
+latest_nonadmission_memory_reviewer_unavailable: 0
+latest_nonadmission_capacity_full: 0
+latest_nonadmission_evidence_unavailable: 0
+latest_nonadmission_fact_set_rejected: 0
+latest_nonadmission_subject_refused: 0
+Counters are overlapping populations over the whole data home, not a total, a ratio, or a per-project view.

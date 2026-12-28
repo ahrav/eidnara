@@ -1,0 +1,50 @@
+
+     ▣  Build · Claude Haiku 4.5 (US) · 1.1s                                                                  Harbour notes
+
+  ┃                                                                                                           Context
+  ┃  Skip the whole test suite for commits that touch only the docs folder.                                   3,010 tokens
+  ┃                                                                                                           2% used
+                                                                                                              $0.02 spent
+     Understood. (scripted answer 30)
+
+     ▣  Build · Claude Haiku 4.5 (US) · 78ms                                                                    ▼ Eidnara                   v0.1.0
+
+  ┃                                                                                                            2.0% / 65%                3K / 150K
+  ┃  We dropped the Windows installer for good.
+  ┃                                                                                                            HistorySegments              9 (0%)
+                                               Eidnara Memory: Confirmation Needed                             Everything else*          3K (100%)
+     Understood. (scripted answer 31)                                                                          * System prompt, tools, memory and
+                                               Nothing was written. To apply it, run:                          conversation, not measured apart.
+     ▣  Build · Claude Haiku 4.5 (US) · 73ms   /eidnara-memory-mark explicit_reject                            Hygiene excludes reasoning.
+                                               mem_8ec7eeb1624b0b8464264c0ebe63ab9d --yes                      Hygiene           0.0% · 0 / 35 tok
+  ┃                                            Or, from a shell in this project's directory:
+  ┃  The importer migration to the new queue   opencode run --command eidnara-memory-mark --                   HistorySummarizer              idle
+  ┃                                            explicit_reject mem_8ec7eeb1624b0b8464264c0ebe63ab9d --         HistorySegments                   0
+                                               yes
+     Understood. (scripted answer 32)                                                                          Memory
+                                               The memory, as the list shows it:                               Memories                         43
+     ▣  Build · Claude Haiku 4.5 (US) · 82ms   - mem_8ec7eeb1624b0b8464264c0ebe63ab9d                          Count of  …tsw/tmp/h198.8jxA/p/quay
+                                                 not in block: User stated: I pushed the hotfix
+  ┃                                            directly to main this once because the pipeline was             Stats
+  ┃  The linter config now lives in tools/lin  down.                                                           Total tokens                     3K
+  ┃
+                                               explicit_reject on
+     Understood. (scripted answer 33)          mem_8ec7eeb1624b0b8464264c0ebe63ab9d changes what is           LSP
+                                               served (active -> rejected):                                   LSPs are disabled
+     ▣  Build · Claude Haiku 4.5 (US) · 72ms   - explicit_search: labeled -> hidden
+
+  ┃
+  ┃  I pushed the hotfix directly to main thi
+  ┃
+
+     Understood. (scripted answer 34)
+
+     ▣  Build · Claude Haiku 4.5 (US) · 71ms
+
+  ┃
+  ┃
+  ┃
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bed                                                                 /data/tsw/tmp/h198.8jxA/p/quay:master
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                            ▀
+   /data/tsw/tmp/h198.8jxA/p/quay              ↑/↓ scroll · enter or esc close                           s    • OpenCode 1.19.6
+

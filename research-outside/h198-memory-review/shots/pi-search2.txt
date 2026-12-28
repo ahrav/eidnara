@@ -1,0 +1,45 @@
+  [/eidnara-memory-mark]
+  ## Eidnara Memory
+
+  3 of 52 memories of /data/tsw/tmp/h198.8jxA/p/pier with "timestamp".
+
+  - mem_80fdc7f6363bdaca67a206c58212484c
+    block: User stated: Print every timestamp in UTC.
+  - mem_1b9667d637cb2af9f7858fb54949bba6
+    block: User stated: Print every timestamp in local time, not in UTC.
+  - mem_bcbc15c31f6a7648ba285f8a8e990f41
+    not in block: User stated: Print every timestamp in UTC.
+
+  This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and
+  can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+  "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+  Find one by words of its text or by its id:
+  /eidnara-memory-mark list WORDS
+  Take one out of the block. You confirm it first, and it stays listed here:
+  /eidnara-memory-mark mark_stale ID
+
+ Search your memory for: timestamp UTC
+
+ eidnara_search query="timestamp UTC"
+ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.
+
+ Found 3 results for "timestamp UTC":
+
+ [1] [memory] score=1.00 id=mem_80fdc7f6363bdaca67a206c58212484c category=PROJECT_RULES match=lexical
+ User stated: Print every timestamp in UTC.
+ {"anchor":"anchored","citation":"cited","citation_block":"block","citation_blocks":[0],"citation_evidence":["srcev:0fb7acf0b7937206823f51e29ce94fbc5
+ a271cadb75b31edbac84222f9af5af9"],"message":"1c6747f7","model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","quote":"Print every
+ timestamp in UTC.","session":"01a2bd1a-446e-72cc-94c3-930aa8af727d","source":"memory_capture","speaker":"user"}
+
+ [2] [memory] score=1.00 id=mem_1b9667d637cb2af9f7858fb54949bba6 category=PROJECT_RULES match=lexical
+ User stated: Print every timestamp in local time, not in UTC.
+ ... (5 more lines, ctrl+o to expand)
+
+ Understood. (scripted answer 8)
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/data/tsw/tmp/h198.8jxA/p/pier (master)
+↑12k ↓40 $0.013 1.5%/200k (auto)                                                                  us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on

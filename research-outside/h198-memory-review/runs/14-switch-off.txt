@@ -1,0 +1,33 @@
+== switch written off 14:27:11; a Pi session of pier (pi9) and an OpenCode session of quay (oc4) are open
+== 2 s later: eidnara review status (first 3 lines)
+Host health: ok
+MemoryReviewer store: ready
+Activation (disclosure admission, not application): open
+== 14:27:51: eidnara review status (first 3 lines)
+Host health: ok
+MemoryReviewer store: ready
+Activation (disclosure admission, not application): open
+== eidnara review list (pier)
+Project: /data/tsw/tmp/h198.8jxA/p/pier
+No completed outcomes on this page.
+End of walk. Outcomes completing behind the cursor appear on a fresh walk.
+exit=0
+== doctor lines naming review (pi, in pier): ▲  WARN [project config] Ignoring memory_reviewer from project config (security: sending memories and conversation text to a model for review, and applying its proposals, requires user-level consent).
+N4=101
+oc4 (open since 14:02:48, before the off) typed X2 at 14:28:07
+pi10 (opened after the off) typed X3 at 14:28:22
+== 14:28:22: eidnara review status (first 3 lines)
+Host health: ok
+MemoryReviewer store: ready
+Activation (disclosure admission, not application): missing
+pi11 first message 14:28:50
+requests behind the off (N4=101) by kind at 14:29:35:
+      3 conversation
+      3 memory_capture
+== 14:38:55: requests behind the off (seq > 101) by kind:
+      3 conversation
+      3 memory_capture
+== eidnara review status (first 3 lines)
+Host health: ok
+MemoryReviewer store: ready
+Activation (disclosure admission, not application): missing

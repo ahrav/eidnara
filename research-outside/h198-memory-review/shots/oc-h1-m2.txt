@@ -1,0 +1,40 @@
+
+  ┃                                                                                                           Harbour notes
+  ┃  Name every temporary file with the prefix zq17. Write each commit message in the present tense. Keep
+  ┃  every changelog entry under eighty characters. Run the linter quibble before each push. Put each new     Context
+  ┃  test beside the file that it tests.                                                                      3,010 tokens
+  ┃                                                                                                           2% used
+                                                                                                              $0.01 spent
+     Understood. (scripted answer 12)
+
+     ▣  Build · Claude Haiku 4.5 (US) · 1.8s                                                                    ▼ Eidnara                   v0.1.0
+
+  ┃                                                                                                            2.0% / 65%                3K / 150K
+  ┃  Sort the imports of every module by their path. Use the logger named marrow for every warning. Tag
+  ┃  every release with its build number. Print every timestamp in UTC. Keep each function under sixty         HistorySegments              9 (0%)
+  ┃  lines.                                                                                                    Everything else*          3K (100%)
+  ┃                                                                                                            * System prompt, tools, memory and
+                                                                                                               conversation, not measured apart.
+     Understood. (scripted answer 13)                                                                          Hygiene excludes reasoning.
+                                                                                                               Hygiene           0.0% · 0 / 99 tok
+     ▣  Build · Claude Haiku 4.5 (US) · 73ms
+                                                                                                               HistorySummarizer              idle
+                                                                                                               HistorySegments                   0
+
+                                                                                                               Memory
+                                                                                                               Memories                         10
+                                                                                                               Count of  …tsw/tmp/h198.8jxA/p/quay
+
+                                                                                                               Stats
+                                                                                                               Total tokens                     3K
+
+                                                                                                              LSP
+                                                                                                              LSPs are disabled
+
+  ┃
+  ┃
+  ┃
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock                                                             /data/tsw/tmp/h198.8jxA/p/quay:master
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   /data/tsw/tmp/h198.8jxA/p/quay                                       3.0K (2%) · $0.01  ctrl+p commands    • OpenCode 1.19.6
+

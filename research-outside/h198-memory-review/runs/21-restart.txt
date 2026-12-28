@@ -1,0 +1,30 @@
+== user file back to enabled true alone 14:51:26
+oc4 typed at 14:51:29, then closed
+== 14:51:38 eidnara daemon restart (every harness closed)
+Daemon restart: running (started)
+Effects: stop_committed=true start_committed=true
+Check artifact.current_generation: pass (healthy)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: pass (healthy)
+Versions: release=0.1.0 proof=current daemon=eidnara-host/0.1.0 wire=40f8a5332e8e2ff6c5f5cd8365b7e06918202849c4b7d6e05818970721126cd9 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+exit=0
+== 14:51:40 eidnara review status (line 3)
+Activation (disclosure admission, not application): missing
+== 14:52:25 eidnara review status (line 3)
+Activation (disclosure admission, not application): missing
+== eidnara review list (quay)
+Project: /data/tsw/tmp/h198.8jxA/p/quay
+342c61e4ccca9b178761b8dee0087f23f270e90516f12c7c5aa4da8a204af2d2 gen 1 abstained (owner_sensitive)
+b8c136e450c6a519bf07bdd53d76b07433c23d9fdc898fa5bada6689e443e9bc gen 1 complete selected
+requests behind seq 128 by kind:
+      1 conversation
+      1 memory_capture
+== 14:53:52, no harness open since 14:51:36: Activation (disclosure admission, not application): missing
+pi13 opened 14:54:00
+oc5 opened 14:55:12
+== 14:56:21 behind the restart: pi13 (pier) opened 14:54:00, oc5 (quay) opened 14:55:12, no message typed in either
+Activation (disclosure admission, not application): open
+requests behind seq  by kind:
+      1 conversation
+      1 memory_capture
+2026-12-28T14:51:40Z daemon: memory_reviewer activation gate closed: no activation record

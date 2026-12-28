@@ -1,0 +1,25 @@
+== 14:08:19 eidnara review outcome mem_e936d6a9cfa6b46739f7601741fe2780 (the rule the review retired)
+Project: /data/tsw/tmp/h198.8jxA/p/pier
+Decision: mem_e936d6a9cfa6b46739f7601741fe2780
+Unretired serves: 0
+Disputed after serve: 0
+Counts cover the project's unretired serves; a serve is counted disputed when a dispute or contradiction committed after it. Where memory is off for the project both are 0.
+exit=0
+== eidnara review outcome mem_202b983f237cac6343a21dddbb2de9c8 (the rule the review contested)
+Project: /data/tsw/tmp/h198.8jxA/p/pier
+Decision: mem_202b983f237cac6343a21dddbb2de9c8
+Unretired serves: 1
+Disputed after serve: 0
+Counts cover the project's unretired serves; a serve is counted disputed when a dispute or contradiction committed after it. Where memory is off for the project both are 0.
+exit=0
+== eidnara review show mem_e936d6a9cfa6b46739f7601741fe2780
+review show requires one lower-hex sha256 causal identity
+exit=2
+== counters of eidnara review status that are not 0
+Host health: ok
+MemoryReviewer store: ready
+Activation (disclosure admission, not application): open
+Sampled at: 1798466872788 ms
+metadata_quota_bytes: 268435456
+metadata_headroom_bytes: 268435456
+Counters are overlapping populations over the whole data home, not a total, a ratio, or a per-project view.

@@ -1,0 +1,9 @@
+project file of pier written 14:11:34
+== 14:12:02 eidnara doctor --harness pi in pier, lines naming review or the project file
+◆  PASS project eidnara.jsonc is valid JSONC: /data/tsw/tmp/h198.8jxA/p/pier/.eidnara/eidnara.jsonc
+▲  WARN [project config] Ignoring memory_reviewer from project config (security: sending memories and conversation text to a model for review, and applying its proposals, requires user-level consent).
+== plugin log lines naming memory_reviewer
+[2026-12-28T14:11:35.382Z] [eidnara][pi] WARN config: [project config] Ignoring memory_reviewer from project config (security: sending memories and conversation text to a model for review, and applying its proposals, requires user-level consent).
+== daemon log lines naming a config warning
+2026-12-28T14:11:35Z daemon: config warning: ignoring /memory_reviewer/enabled from project tier; setting is user-tier only
+pi7 first message 14:12:23; N2=81

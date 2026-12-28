@@ -1,0 +1,17 @@
+== user file with a misspelled key inside memory_reviewer (aply) written 14:58:30; pi13 and oc5 open
+== 14:59:15 eidnara review status line 3: Activation (disclosure admission, not application): open
+== eidnara doctor --harness pi, lines naming aply or review or FAIL/WARN:
+FAIL Pi Eidnara config does not load: Unknown Eidnara configuration key "memory_reviewer.aply" in /data/tsw/tmp/h198.8jxA/h/.config/eidnara/eidnara.jsonc. Remove or rename the key, or update Eidnara to a version that recognizes it.
+│  Summary: PASS 10 / WARN 0 / FAIL 1
+└  Doctor found failures
+== daemon log:
+== 15:02:56: the quay session's last message was 14:51:29 (ten minutes were up at 15:01:29); review requests behind seq 128: 0
+eidnara review status line 3: Activation (disclosure admission, not application): open
+2026-12-28T15:01:40Z daemon: memory_reviewer change detection session=0ed6ac942e8bd49d messages=10 withheld=0 unjudged=0 left_out=0 statements=41 omitted=0 requests=1 render_refused=0 findings=0 ungrounded=0 replaced=0 contested=0 retired=0 ended=0 refused=0 covered=false
+2026-12-28T15:02:40Z daemon: memory_reviewer change detection held a request back at the handoff: the user's consent to capture or to this review changed or could not be read since the read
+2026-12-28T15:02:40Z daemon: memory_reviewer change detection session=b238741a516b71d7 messages=3 withheld=0 unjudged=0 left_out=0 statements=37 omitted=0 requests=1 render_refused=0 findings=0 ungrounded=0 replaced=0 contested=0 retired=0 ended=0 refused=0 covered=false
+2026-12-28T15:02:40Z daemon: memory_reviewer change detection held a request back at the handoff: the user's consent to capture or to this review changed or could not be read since the read
+2026-12-28T15:02:40Z daemon: memory_reviewer change detection session=0ed6ac942e8bd49d messages=10 withheld=0 unjudged=0 left_out=0 statements=41 omitted=0 requests=1 render_refused=0 findings=0 ungrounded=0 replaced=0 contested=0 retired=0 ended=0 refused=0 covered=false
+== misspelled key taken out 15:03:23
+== 15:05:03 review requests behind seq 128: 1
+2026-12-28T15:04:42Z daemon: memory_reviewer change detection session=0ed6ac942e8bd49d messages=10 withheld=0 unjudged=0 left_out=0 statements=41 omitted=0 requests=1 render_refused=0 findings=4 ungrounded=2 replaced=2 contested=0 retired=0 ended=0 refused=0 covered=true

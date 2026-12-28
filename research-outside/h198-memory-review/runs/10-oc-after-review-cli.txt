@@ -1,0 +1,13 @@
+== 14:14:27 quay, behind its session review (daemon log 14:13:26 session=0ed6ac942e8bd49d findings=6 replaced=2 contested=1 retired=2 ended=1; oc4's last message 14:03:10): eidnara review list
+Project: /data/tsw/tmp/h198.8jxA/p/quay
+No completed outcomes on this page.
+End of walk. Outcomes completing behind the cursor appear on a fresh walk.
+exit=0
+== counters of eidnara review status that are not 0
+Host health: ok
+MemoryReviewer store: ready
+Activation (disclosure admission, not application): open
+Sampled at: 1798467262948 ms
+metadata_quota_bytes: 268435456
+metadata_headroom_bytes: 268435456
+Counters are overlapping populations over the whole data home, not a total, a ratio, or a per-project view.

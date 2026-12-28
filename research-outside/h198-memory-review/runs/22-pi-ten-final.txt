@@ -1,0 +1,36 @@
+## list spaces
+ - mem_7166475bfd406b61355f6fe5781dc880	 block: User stated: Indent every source file with four spaces from now on.
+ - mem_95da800dc3e70bff21f8ce9b327f7f5b	 not in block, replaced: User stated: Indent every source file with two spaces.
+## list staging
+ - mem_0f26f67b1bd0efd8a2a042b80dbc6e4e	 block: User stated: Deploy to the staging cluster named kelp before any release.
+ - mem_ddf5857591c1f5c608567c47c7437269	 not in block, replaced: User stated: Deploy to the staging cluster named brine before any release.
+## list suite
+ - mem_202b983f237cac6343a21dddbb2de9c8	 block, contested: User stated: Run the whole test suite before every commit.
+ - mem_20454ff75b7e11f6e52987897e69e55d	 not in block: User stated: Skip the whole test suite for commits that touch only the docs folder.
+## list Windows
+ - mem_60481d4e3adec062f9f8034f73a3ab91	 not in block: User stated: We dropped the Windows installer for good.
+ - mem_860582b5ea0e77304f1b34884cbbd26b	 not in block, no longer applies: User stated: Keep the Windows installer script in step with the Linux one.
+## list billing
+ - mem_2e7db9f35751ab7448053a3170f08b9e	 not in block, no longer applies: User stated: Ask the platform team before changing the billing module.
+ - mem_46f50a34b801f5198066a9a8a31239ee	 not in block: User stated: The billing module was removed from this repository.
+## list importer
+ - mem_30807717a7ff73dff9786725cdba0271	 not in block: User stated: The importer migration to the new queue is finished.
+ - mem_9f6449953c4dabb0c4d3ec3ab82897f8	 not in block, ended: User stated: I am still migrating the importer to the new queue.
+## list port
+ - mem_bdb77ba19344c6302990f3f88e23a54f	 block: User stated: The service listens on port 8080.
+ - mem_7ea56ce62b994629571369da5f104d65	 block: User stated: Sort the imports of every module by their path.
+ - mem_30807717a7ff73dff9786725cdba0271	 not in block: User stated: The importer migration to the new queue is finished.
+ - mem_9f6449953c4dabb0c4d3ec3ab82897f8	 not in block, ended: User stated: I am still migrating the importer to the new queue.
+## list JSON
+ - mem_21e9f32a43e97890a2f38fc0fcf99119	 block: User stated: Each log line must be written as JSON.
+ - mem_293d9efe531087a4028aefefe2d6b728	 block: User stated: Write every log line as JSON.
+## list checklist
+ - mem_bdfd49816657a98a7395b99a63599116	 block: User stated: The release checklist lives in docs/release/checklist.md.
+## list linter
+ - mem_30accfa4107387d30d4082fdc3e10d19	 block: User stated: The linter config now lives in tools/lint.toml.
+ - mem_582ba5db1a2674ffc2271a8d5e54f643	 block: User stated: Run the linter quibble before each push.
+ - mem_23421831fa1a02732b1da4fb157c33ad	 not in block, replaced: User stated: The linter config lives in the file named .lintrc at the root.
+## list main
+ - mem_8341300063036da01dbdc369d7a3f81c	 block: User stated: Never push directly to the main branch.
+ - mem_bab712cd823d642f5adf6c4573df1e1c	 not in block: User stated: I pushed the hotfix directly to main this once because the pipeline was down.
+ - mem_e936d6a9cfa6b46739f7601741fe2780	 not in block, no longer applies: User stated: Never push directly to the main branch.

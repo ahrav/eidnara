@@ -1,0 +1,47 @@
+== user file: review memory, model amazon-bedrock/us.anthropic.claude-sonnet-5-5, written 14:42:21
+N5=109
+pi12 typed the later statement at 14:42:36
+== 14:43:54 daemon log, memory_reviewer lines since 14:42:21
+2026-12-28T14:42:25Z daemon: config warning: ignoring /memory_reviewer/enabled from project tier; setting is user-tier only
+2026-12-28T14:42:33Z daemon: config warning: ignoring /memory_reviewer/enabled from project tier; setting is user-tier only
+2026-12-28T14:42:34Z daemon: memory_reviewer enqueued job=d620bd2bd3b563f8 trigger=later_statement later=1 source=0 delivery=automatic
+2026-12-28T14:42:34Z daemon: memory_reviewer enqueued job=96af59f2d84a63e7 trigger=later_message later=1 source=1 delivery=automatic
+2026-12-28T14:42:34Z daemon: memory_reviewer enqueued job=8d34f9666915d7e5 trigger=later_statement later=2 source=0 delivery=search
+2026-12-28T14:42:34Z daemon: memory_reviewer enqueued job=3cbf61df06ff3e24 trigger=later_statement later=1 source=0 delivery=search
+2026-12-28T14:42:34Z daemon: memory_reviewer selected 4 of 51 memories for review: {"contested": 0, "current_work": 0, "later_message": 1, "later_statement": 3}; 0 wait for a pending proposal
+2026-12-28T14:42:35Z daemon: memory_reviewer stage 1 job=d620bd2bd3b563f8 decider=chat_model model=amazon-bedrock/us.anthropic.claude-haiku-5-5 request=b0b7c6dec103d783 decision=flagged changes=yes relation=replaces work_ended=no strongest=ref-2 later=1
+2026-12-28T14:42:35Z daemon: memory_reviewer applied a proposal: job=d620bd2bd3b563f8 disputed
+2026-12-28T14:42:36Z daemon: memory_reviewer stage 1 job=96af59f2d84a63e7 decider=chat_model model=amazon-bedrock/us.anthropic.claude-haiku-5-5 request=975406e92be4ed6f decision=keep changes=no relation=unrelated work_ended=no strongest=none later=1
+2026-12-28T14:42:37Z daemon: memory_reviewer stage 1 job=8d34f9666915d7e5 decider=chat_model model=amazon-bedrock/us.anthropic.claude-haiku-5-5 request=db14036edd221641 decision=keep changes=no relation=unrelated work_ended=no strongest=none later=2
+2026-12-28T14:42:37Z daemon: memory_reviewer stage 1 job=3cbf61df06ff3e24 decider=chat_model model=amazon-bedrock/us.anthropic.claude-haiku-5-5 request=5fb2961f0b278b42 decision=keep changes=no relation=unrelated work_ended=no strongest=none later=1
+2026-12-28T14:42:37Z daemon: memory_reviewer enqueued job=342c61e4ccca9b17 trigger=later_statement later=1 source=0 delivery=search
+2026-12-28T14:42:37Z daemon: memory_reviewer enqueued job=b8c136e450c6a519 trigger=later_statement later=1 source=0 delivery=search
+2026-12-28T14:42:37Z daemon: memory_reviewer selected 2 of 49 memories for review: {"contested": 0, "current_work": 0, "later_message": 0, "later_statement": 2}; 0 wait for a pending proposal
+2026-12-28T14:42:40Z daemon: memory_reviewer stage 1 job=b8c136e450c6a519 decider=chat_model model=amazon-bedrock/us.anthropic.claude-haiku-5-5 request=aef4ff6e49a648d5 decision=keep changes=no relation=unrelated work_ended=no strongest=none later=1
+== proxy: review requests behind seq 109 by kind and model
+      1 review_stage1	us.anthropic.claude-haiku-5-5	opencode
+      4 review_stage1	us.anthropic.claude-haiku-5-5	pi
+      1 review_stage2	us.anthropic.claude-sonnet-5-5	pi
+== eidnara review list (pier)
+Project: /data/tsw/tmp/h198.8jxA/p/pier
+3cbf61df06ff3e24aa9e80e25dd817215dcb88c26af45abe68164e66d76dc6ab gen 1 complete selected
+8d34f9666915d7e5a5455dbdcdd11fee4d34c0570b5a99d14c01052c7a3a2803 gen 1 complete selected
+96af59f2d84a63e7d1a6aa396a4272e12474b092d78918343034fdb2909aa865 gen 1 complete selected
+d620bd2bd3b563f8f3bc0e1ab7e32875fa6cc70af8f1ebd4704d374b6891f9ae gen 1 complete selected
+End of walk. Outcomes completing behind the cursor appear on a fresh walk.
+exit=0
+== counters of eidnara review status that are not 0
+Host health: ok
+MemoryReviewer store: ready
+Activation (disclosure admission, not application): open
+Sampled at: 1798469003690 ms
+jobs_completed: 5
+jobs_abstained: 1
+attempts_attempted: 6
+attempts_acknowledged: 6
+receipts_complete: 6
+receipt_charge_bytes: 196608
+metadata_bytes: 196608
+metadata_quota_bytes: 268435456
+metadata_headroom_bytes: 268238848
+Counters are overlapping populations over the whole data home, not a total, a ratio, or a per-project view.

@@ -1,0 +1,43 @@
+
+                                                                                                              New session - 2026-12-28T14:55:12.
+                                                                                                              908Z
+
+                                                                                                              Context
+                                                                                                              0 tokens
+                                                                                                              0% used
+                                                                                                              $0.00 spent
+
+                                                                                                                ▼ Eidnara                   v0.1.0
+
+                                                                                                               HistorySummarizer              idle
+                                                                                                               HistorySegments                   0
+                                               Eidnara Memory
+                                                                                                               Memory
+                                               1 of 50 memories of /data/tsw/tmp/h198.8jxA/p/quay              Memories      50, 9 by search alone
+                                               with "billing".                                                 Count of  …tsw/tmp/h198.8jxA/p/quay
+
+                                               - mem_5b73cb9cf1ea0cd37b1898423f27c226                          Stats
+                                                 block: User stated: Ask the platform team before              Total tokens                      0
+                                               changing the billing module.
+
+                                               This checkout was made today. Memory is kept by path:          LSP
+                                               anything that was stated at this path before then is           LSPs are disabled
+                                               listed by /eidnara-memory-mark list and can be given
+                                               to the agent. /eidnara-memory-mark mark_stale ID takes
+                                               one out of the block.
+                                               "block": the agent can be given it when your next
+                                               session here starts, while memory.auto_inject.enabled
+                                               is on.
+                                               Find one by words of its text or by its id:
+                                               /eidnara-memory-mark list WORDS
+                                               Take one out of the block. You confirm it first, and
+                                               it stays listed here:
+                                               /eidnara-memory-mark mark_stale ID
+
+  ┃
+  ┃
+  ┃
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bed                                                                 /data/tsw/tmp/h198.8jxA/p/quay:master
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                            ▀
+   /data/tsw/tmp/h198.8jxA/p/quay              ↑/↓ scroll · enter or esc close                           s    • OpenCode 1.19.6
+

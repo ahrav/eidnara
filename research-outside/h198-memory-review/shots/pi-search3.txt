@@ -1,0 +1,43 @@
+
+  - mem_d38c3a3657e2112bd1981104ba5d83d4
+    block: User stated: Keep each function under forty lines from now on.
+
+  This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and
+  can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+  "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+  Find one by words of its text or by its id:
+  /eidnara-memory-mark list WORDS
+  Take one out of the block. You confirm it first, and it stays listed here:
+  /eidnara-memory-mark mark_stale ID
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory
+
+  No memory of /data/tsw/tmp/h198.8jxA/p/pier has "mem_057ff5b90bb25233a0af557b97b07784". A rejected memory is not listed, and one that a correction
+  replaced can be missing as well.
+
+ Search your memory for: function under sixty lines
+
+ eidnara_search query="function under sixty lines"
+ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.
+
+ Found 3 results for "function under sixty lines":
+
+ [1] [memory] score=0.75 id=mem_d38c3a3657e2112bd1981104ba5d83d4 category=PROJECT_RULES match=lexical
+ User stated: Keep each function under forty lines from now on.
+ {"anchor":"anchored","citation":"cited","citation_block":"block","citation_blocks":[0],"citation_evidence":["srcev:646ef7e51ea95996ae2444dcede15c457
+ 4680a58afa93c434ee59f52d745d247"],"message":"6ba72f2d","model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","quote":"Keep each
+ function under forty lines from now on.","session":"01a2bd24-c45f-7046-9924-47a923b0d0a6","source":"memory_capture","speaker":"user"}
+
+ [2] [memory] score=0.25 id=mem_a37d59fc61b5ceb9d7fcfb20e19ecb27 category=PROJECT_RULES match=lexical
+ User stated: Store every fixture under the folder named tidepool.
+ ... (5 more lines, ctrl+o to expand)
+
+ Understood. (scripted answer 12)
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/data/tsw/tmp/h198.8jxA/p/pier (master)
+↑9.0k ↓30 $0.010 1.5%/200k (auto)                                                                 us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on

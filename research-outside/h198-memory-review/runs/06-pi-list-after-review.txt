@@ -1,0 +1,94 @@
+  - mem_202b983f237cac6343a21dddbb2de9c8
+    block, contested: User stated: Run the whole test suite before every commit.
+  - mem_30accfa4107387d30d4082fdc3e10d19
+    block: User stated: The linter config now lives in tools/lint.toml.
+  - mem_0f26f67b1bd0efd8a2a042b80dbc6e4e
+    block: User stated: Deploy to the staging cluster named kelp before any release.
+  - mem_7166475bfd406b61355f6fe5781dc880
+    block: User stated: Indent every source file with four spaces from now on.
+  - mem_21e9f32a43e97890a2f38fc0fcf99119
+    block: User stated: Each log line must be written as JSON.
+  - mem_bdb77ba19344c6302990f3f88e23a54f
+    block: User stated: The service listens on port 8080.
+  - mem_bdfd49816657a98a7395b99a63599116
+    block: User stated: The release checklist lives in docs/release/checklist.md.
+  - mem_a8e3ad6f1c333509059ed1555eb42954
+    block: User stated: Ask the platform team before changing the billing module.
+  - mem_c1d66b05e809b3bd6d67d7ad48a0a72b
+    block: User stated: Indent every source file with two spaces.
+  - mem_0558629e9ef016a633525547f100b06e
+    block: User stated: Run the berth simulator with the seed 4242 in tests.
+  - mem_1626d2badcd4057184b389bc8a5d3b1d
+    block: User stated: Squash each pull request into one commit.
+  - mem_293d9efe531087a4028aefefe2d6b728
+    block: User stated: Write every log line as JSON.
+  - mem_a299384b6ab2d3a7e7149bba50c1efce
+    block: User stated: Pin every dependency to an exact version.
+  - mem_e2b3a3272a2b9a0dfba322e63cf07877
+    block: User stated: Keep vendor code out of the folder named core.
+  - mem_5600dbe09ce95d74dc70b2b909b1ce07
+    block: User stated: Ship feature flags off by default.
+  - mem_a4bad4482f5a292c4d0a2d04c5cd4d02
+    block: User stated: Keep the manifest parser free of network calls.
+  - mem_e0b93e8c9cfe4bf1a0148e02b3fdbced
+    block: User stated: Use snake case for every column name.
+  - mem_f1ab5e1337b4de4dc93a2479524074ca
+    block: User stated: Cache tide tables for one hour at most.
+  - mem_1c3f4e4b86c6ad76ed93ad392f771286
+    block: User stated: Close every database cursor in a finally block.
+  - mem_2bc160d05271bf555fe3f93657a4fb7f
+    block: User stated: Round every currency amount to two decimal places.
+  - mem_6ad00fb102a2c817ca19d3d4a92dc577
+    block: User stated: Write error messages in lowercase without a trailing period.
+  - mem_efa963cd320527ccdcc34f2def0ed05d
+    block: User stated: Give each background job a timeout of thirty seconds.
+  - mem_f4a89b78121d2dee552286d5d63d3df9
+    block: User stated: Document every new flag in the file named FLAGS.md.
+  - mem_165ac659d53cc2d9dad38a2ed20cdddb
+    block: User stated: Use the retry helper named barnacle for every network call.
+  - mem_17ea346e07c0a849b4a2b7c117e2fa67
+    block: User stated: Keep the public API of the berth module stable between minor releases.
+  - mem_3bb0519168b05b104174a9c48e873cb4
+    block: User stated: Review every migration with a second engineer before it runs.
+  - mem_6da654012983db157af57a586e887a23
+    block: User stated: Prefer plain structs over classes in the scheduler.
+  - mem_a37d59fc61b5ceb9d7fcfb20e19ecb27
+    block: User stated: Store every fixture under the folder named tidepool.
+  - mem_057ff5b90bb25233a0af557b97b07784
+    block: User stated: Keep each function under sixty lines.
+  - mem_7243a253dd31517e9ca03196d3b025ce
+    block: User stated: Use the logger named marrow for every warning.
+  - mem_7ea56ce62b994629571369da5f104d65
+    block: User stated: Sort the imports of every module by their path.
+  - mem_bcbc15c31f6a7648ba285f8a8e990f41
+    block: User stated: Print every timestamp in UTC.
+  - mem_d4bc76d504b1b697d6c2021a3edb8f05
+    block: User stated: Tag every release with its build number.
+  - mem_049cffd3775159c85dcdc22bba4db8b1
+    block: User stated: Put each new test beside the file that it tests.
+  - mem_04c1a44da05eb075e37c0b69c16bdcc4
+    block: User stated: Keep every changelog entry under eighty characters.
+  - mem_3848c0bfd1a9de54459754429b5ba72e
+    block: User stated: Name every temporary file with the prefix zq17.
+  - mem_582ba5db1a2674ffc2271a8d5e54f643
+    block: User stated: Run the linter quibble before each push.
+  - mem_fe1bee13af37ba9047ce63cafc76351f
+    block: User stated: Write each commit message in the present tense.
+  - mem_ddf5857591c1f5c608567c47c7437269
+    not in block, replaced: User stated: Deploy to the staging cluster named brine before any release.
+  - mem_20454ff75b7e11f6e52987897e69e55d
+    not in block: User stated: Skip the whole test suite for commits that touch only the docs folder.
+  - mem_60481d4e3adec062f9f8034f73a3ab91
+    not in block: User stated: We dropped the Windows installer for good.
+  - mem_860582b5ea0e77304f1b34884cbbd26b
+    not in block, no longer applies: User stated: Keep the Windows installer script in step with the Linux one.
+  - mem_30807717a7ff73dff9786725cdba0271
+    not in block: User stated: The importer migration to the new queue is finished.
+  - mem_9f6449953c4dabb0c4d3ec3ab82897f8
+    not in block, ended: User stated: I am still migrating the importer to the new queue.
+  - mem_23421831fa1a02732b1da4fb157c33ad
+    not in block, replaced: User stated: The linter config lives in the file named .lintrc at the root.
+  - mem_bab712cd823d642f5adf6c4573df1e1c
+    not in block: User stated: I pushed the hotfix directly to main this once because the pipeline was down.
+  - mem_e936d6a9cfa6b46739f7601741fe2780
+    not in block, no longer applies: User stated: Never push directly to the main branch.

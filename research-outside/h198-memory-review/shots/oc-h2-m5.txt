@@ -1,0 +1,40 @@
+
+  ┃                                                                                                           Harbour notes
+  ┃  Keep the manifest parser free of network calls. Cache tide tables for one hour at most. Use snake
+  ┃  case for every column name. Ship feature flags off by default. Never push directly to the main           Context
+  ┃  branch.                                                                                                  3,010 tokens
+  ┃                                                                                                           2% used
+                                                                                                              $0.00 spent
+     Understood. (scripted answer 16)
+
+     ▣  Build · Claude Haiku 4.5 (US) · 1.1s                                                                    ▼ Eidnara                   v0.1.0
+
+                                                                                                               2.0% / 65%                3K / 150K
+
+                                                                                                               HistorySegments              9 (0%)
+                                                                                                               Everything else*          3K (100%)
+                                                                                                               * System prompt, tools, memory and
+                                                                                                               conversation, not measured apart.
+                                                                                                               Hygiene excludes reasoning.
+                                                                                                               Hygiene           0.0% · 0 / 41 tok
+
+                                                                                                               HistorySummarizer              idle
+                                                                                                               HistorySegments                   0
+
+                                                                                                               Memory
+                                                                                                               Memories                         20
+                                                                                                               Count of  …tsw/tmp/h198.8jxA/p/quay
+
+                                                                                                               Stats
+                                                                                                               Total tokens                     3K
+
+                                                                                                              LSP
+                                                                                                              LSPs are disabled
+
+  ┃
+  ┃
+  ┃
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock                                                             /data/tsw/tmp/h198.8jxA/p/quay:master
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   /data/tsw/tmp/h198.8jxA/p/quay                                       3.0K (2%) · $0.00  ctrl+p commands    • OpenCode 1.19.6
+

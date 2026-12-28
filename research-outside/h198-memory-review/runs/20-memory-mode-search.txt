@@ -1,0 +1,9 @@
+[1] [memory] score=1.00 id=mem_80fdc7f6363bdaca67a206c58212484c category=PROJECT_RULES match=lexical
+User stated: Print every timestamp in UTC.
+{"anchor":"anchored","citation":"cited","citation_block":"block","citation_blocks":[0],"citation_evidence":["srcev:0fb7acf0b7937206823f51e29ce94fbc5a271cadb75b31edbac84222f9af5af9"],"message":"1c6747f7","model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","quote":"Print every timestamp in UTC.","session":"01a2bd1a-446e-72cc-94c3-930aa8af727d","source":"memory_capture","speaker":"user"}
+
+[2] [memory] score=1.00 id=mem_1b9667d637cb2af9f7858fb54949bba6 category=PROJECT_RULES match=lexical
+--
+[3] [memory] score=1.00 id=mem_bcbc15c31f6a7648ba285f8a8e990f41 category=PROJECT_RULES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+User stated: Print every timestamp in UTC.
+{"anchor":"anchored","citation":"source_capture_off","message":"7fffd6c2","model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","quote":"Print every timestamp in UTC.","session":"01a2bcee-b00b-724a-85c5-412d7ad27554","source":"memory_capture","speaker":"user"}

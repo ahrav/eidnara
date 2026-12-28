@@ -1,0 +1,22 @@
+switch written 13:59:37
+== 14:00:22 45 s behind the switch, no session open: eidnara review status (first 4 lines)
+Host health: ok
+MemoryReviewer store: ready
+Activation (disclosure admission, not application): missing
+Sampled at: 1798466392612 ms
+== eidnara review list (pier)
+Review access is disabled: no review store is installed, or this bound root has no active MODULE memories authority, including no authority-route binding, or memory is off for this project. The daemon does not identify which cause applies.
+exit=1
+== eidnara doctor --harness pi (lines that name review)
+doctor lines naming review: 0
+pi4 opened 14:00:41
+== 14:01:29 a Pi session of pier open since 14:00:41 (no message typed): eidnara review status (first 4 lines)
+Host health: ok
+MemoryReviewer store: ready
+Activation (disclosure admission, not application): open
+Sampled at: 1798466482640 ms
+== eidnara review list (pier)
+Project: /data/tsw/tmp/h198.8jxA/p/pier
+No completed outcomes on this page.
+End of walk. Outcomes completing behind the cursor appear on a fresh walk.
+exit=0

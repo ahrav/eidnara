@@ -1,0 +1,237 @@
+{
+  "rules": [
+    {
+      "quote": "Name every temporary file with the prefix zq17."
+    },
+    {
+      "quote": "Write each commit message in the present tense."
+    },
+    {
+      "quote": "Keep every changelog entry under eighty characters."
+    },
+    {
+      "quote": "Run the linter quibble before each push."
+    },
+    {
+      "quote": "Put each new test beside the file that it tests."
+    },
+    {
+      "quote": "Sort the imports of every module by their path."
+    },
+    {
+      "quote": "Use the logger named marrow for every warning."
+    },
+    {
+      "quote": "Tag every release with its build number."
+    },
+    {
+      "quote": "Print every timestamp in UTC."
+    },
+    {
+      "quote": "Keep each function under sixty lines."
+    },
+    {
+      "quote": "Store every fixture under the folder named tidepool."
+    },
+    {
+      "quote": "Prefer plain structs over classes in the scheduler.",
+      "category": "ARCHITECTURE"
+    },
+    {
+      "quote": "Review every migration with a second engineer before it runs."
+    },
+    {
+      "quote": "Use the retry helper named barnacle for every network call."
+    },
+    {
+      "quote": "Keep the public API of the berth module stable between minor releases.",
+      "category": "CONSTRAINTS"
+    },
+    {
+      "quote": "Document every new flag in the file named FLAGS.md."
+    },
+    {
+      "quote": "Round every currency amount to two decimal places."
+    },
+    {
+      "quote": "Close every database cursor in a finally block."
+    },
+    {
+      "quote": "Give each background job a timeout of thirty seconds.",
+      "category": "CONFIG_VALUES"
+    },
+    {
+      "quote": "Write error messages in lowercase without a trailing period."
+    },
+    {
+      "quote": "Keep the manifest parser free of network calls.",
+      "category": "CONSTRAINTS"
+    },
+    {
+      "quote": "Cache tide tables for one hour at most.",
+      "category": "CONFIG_VALUES"
+    },
+    {
+      "quote": "Use snake case for every column name.",
+      "category": "NAMING"
+    },
+    {
+      "quote": "Ship feature flags off by default."
+    },
+    {
+      "quote": "Never push directly to the main branch."
+    },
+    {
+      "quote": "Pin every dependency to an exact version."
+    },
+    {
+      "quote": "Run the berth simulator with the seed 4242 in tests.",
+      "category": "CONFIG_VALUES"
+    },
+    {
+      "quote": "Keep vendor code out of the folder named core."
+    },
+    {
+      "quote": "Squash each pull request into one commit."
+    },
+    {
+      "quote": "Write every log line as JSON."
+    },
+    {
+      "quote": "Indent every source file with two spaces."
+    },
+    {
+      "quote": "Deploy to the staging cluster named brine before any release.",
+      "category": "CONFIG_VALUES"
+    },
+    {
+      "quote": "Run the whole test suite before every commit."
+    },
+    {
+      "quote": "Keep the Windows installer script in step with the Linux one."
+    },
+    {
+      "quote": "Ask the platform team before changing the billing module."
+    },
+    {
+      "quote": "I am still migrating the importer to the new queue.",
+      "category": "CONSTRAINTS",
+      "lifetime": "current_work"
+    },
+    {
+      "quote": "The service listens on port 8080.",
+      "category": "CONFIG_VALUES"
+    },
+    {
+      "quote": "Each log line must be written as JSON."
+    },
+    {
+      "quote": "The release checklist lives in docs/release/checklist.md.",
+      "category": "ARCHITECTURE"
+    },
+    {
+      "quote": "The linter config lives in the file named .lintrc at the root.",
+      "category": "ARCHITECTURE"
+    },
+    {
+      "quote": "Indent every source file with four spaces from now on."
+    },
+    {
+      "quote": "Deploy to the staging cluster named kelp before any release.",
+      "category": "CONFIG_VALUES"
+    },
+    {
+      "quote": "The linter config now lives in tools/lint.toml.",
+      "category": "ARCHITECTURE"
+    },
+    {
+      "quote": "Pin every dependency to a minor version range."
+    },
+    {
+      "quote": "Print every timestamp in local time, not in UTC."
+    },
+    {
+      "quote": "Keep each function under forty lines from now on."
+    },
+    {
+      "quote": "Store every fixture under the folder named rockpool, not tidepool."
+    }
+  ],
+  "reviews": [
+    {
+      "statement": "Indent every source file with two spaces.",
+      "effect": "replaced",
+      "sentence": "Indent every source file with four spaces from now on."
+    },
+    {
+      "statement": "Deploy to the staging cluster named brine before any release.",
+      "effect": "replaced",
+      "sentence": "Deploy to the staging cluster named kelp before any release."
+    },
+    {
+      "statement": "Run the whole test suite before every commit.",
+      "effect": "narrowed",
+      "sentence": "Skip the whole test suite for commits that touch only the docs folder."
+    },
+    {
+      "statement": "Keep the Windows installer script in step with the Linux one.",
+      "effect": "moot",
+      "sentence": "We dropped the Windows installer for good."
+    },
+    {
+      "statement": "Ask the platform team before changing the billing module.",
+      "effect": "moot",
+      "sentence": "The billing module was removed from this repository."
+    },
+    {
+      "statement": "I am still migrating the importer to the new queue.",
+      "effect": "ended",
+      "sentence": "The importer migration to the new queue is finished."
+    },
+    {
+      "statement": "The linter config lives in the file named .lintrc at the root.",
+      "effect": "replaced",
+      "sentence": "The linter config now lives in tools/lint.toml."
+    },
+    {
+      "statement": "Never push directly to the main branch.",
+      "effect": "moot",
+      "sentence": "I pushed the hotfix directly to main this once because the pipeline was down."
+    },
+    {
+      "statement": "Squash each pull request into one commit.",
+      "effect": "moot",
+      "sentence": "We stopped using pull requests altogether."
+    },
+    {
+      "statement": "Pin every dependency to an exact version.",
+      "effect": "replaced",
+      "sentence": "Pin every dependency to a minor version range."
+    },
+    {
+      "statement": "Tag every release with its build number.",
+      "effect": "moot",
+      "sentence": "Releases are no longer tagged."
+    },
+    {
+      "statement": "Print every timestamp in UTC.",
+      "effect": "moot",
+      "sentence": "Timestamps are gone from the output."
+    },
+    {
+      "statement": "Print every timestamp in UTC.",
+      "effect": "replaced",
+      "sentence": "Print every timestamp in local time, not in UTC."
+    },
+    {
+      "statement": "Keep each function under sixty lines.",
+      "effect": "replaced",
+      "sentence": "Keep each function under forty lines from now on."
+    },
+    {
+      "statement": "Store every fixture under the folder named tidepool.",
+      "effect": "replaced",
+      "sentence": "Store every fixture under the folder named rockpool, not tidepool."
+    }
+  ]
+}

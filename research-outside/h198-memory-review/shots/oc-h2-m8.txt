@@ -1,0 +1,48 @@
+
+  ┃                                                                                                           Harbour notes
+  ┃  Keep the manifest parser free of network calls. Cache tide tables for one hour at most. Use snake
+  ┃  case for every column name. Ship feature flags off by default. Never push directly to the main           Context
+  ┃  branch.                                                                                                  3,010 tokens
+  ┃                                                                                                           2% used
+                                                                                                              $0.01 spent
+     Understood. (scripted answer 16)
+
+     ▣  Build · Claude Haiku 4.5 (US) · 1.1s                                                                    ▼ Eidnara                   v0.1.0
+
+  ┃                                                                                                            2.0% / 65%                3K / 150K
+  ┃  Pin every dependency to an exact version. Run the berth simulator with the seed 4242 in tests. Keep
+  ┃  vendor code out of the folder named core. Squash each pull request into one commit. Write every log       HistorySegments              9 (0%)
+  ┃  line as JSON.                                                                                             Everything else*          3K (100%)
+  ┃                                                                                                            * System prompt, tools, memory and
+                                                                                                               conversation, not measured apart.
+     Understood. (scripted answer 17)                                                                          Hygiene excludes reasoning.
+                                                                                                               Hygiene           0.0% · 0 / 97 tok
+     ▣  Build · Claude Haiku 4.5 (US) · 71ms
+                                                                                                               HistorySummarizer              idle
+  ┃                                                                                                            HistorySegments                   0
+  ┃  Indent every source file with two spaces. Deploy to the staging cluster named brine before any
+  ┃  release. Run the whole test suite before every commit. Keep the Windows installer script in step          Memory
+  ┃  with the Linux one. Ask the platform team before changing the billing module.                             Memories                         40
+  ┃                                                                                                            Count of  …tsw/tmp/h198.8jxA/p/quay
+
+     Understood. (scripted answer 18)                                                                          Stats
+                                                                                                               Total tokens                     3K
+     ▣  Build · Claude Haiku 4.5 (US) · 70ms
+
+  ┃                                                                                                           LSP
+  ┃  I am still migrating the importer to the new queue. The service listens on port 8080. Each log line      LSPs are disabled
+  ┃  must be written as JSON. The release checklist lives in docs/release/checklist.md. The linter config
+  ┃  lives in the file named .lintrc at the root.
+  ┃
+
+     Understood. (scripted answer 19)
+
+     ▣  Build · Claude Haiku 4.5 (US) · 70ms
+
+  ┃
+  ┃
+  ┃
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock                                                             /data/tsw/tmp/h198.8jxA/p/quay:master
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   /data/tsw/tmp/h198.8jxA/p/quay                                       3.0K (2%) · $0.01  ctrl+p commands    • OpenCode 1.19.6
+

@@ -1,0 +1,50 @@
+
+     ▣  Build · Claude Haiku 4.5 (US) · 78ms                                                                  Harbour notes
+
+  ┃                                                                                                           Context
+  ┃  We dropped the Windows installer for good.                                                               3,010 tokens
+  ┃                                                                                                           2% used
+                                                                                                              $0.02 spent
+     Understood. (scripted answer 31)
+
+     ▣  Build · Claude Haiku 4.5 (US) · 73ms                                                                    ▼ Eidnara                   v0.1.0
+
+  ┃                                                                                                            2.0% / 65%                3K / 150K
+  ┃  The importer migration to the new queue is finished.
+  ┃                                                                                                            HistorySegments              9 (0%)
+                                                                                                               Everything else*          3K (100%)
+     Understood. (scripted answer 32)                                                                          * System prompt, tools, memory and
+                                                                                                               conversation, not measured apart.
+     ▣  Build · Claude Haiku 4.5 (US) · 82ms                                                                   Hygiene excludes reasoning.
+                                                                                                               Hygiene          0.0% · 0 / 136 tok
+  ┃
+  ┃  The linter config now lives in tools/lint.toml.                                                           HistorySummarizer              idle
+  ┃                                                                                                            HistorySegments                   0
+
+     Understood. (scripted answer 33)                                                                          Memory
+                                                                                                               Memories      47, 8 by search alone
+     ▣  Build · Claude Haiku 4.5 (US) · 72ms                                                                   Count of  …tsw/tmp/h198.8jxA/p/quay
+
+  ┃                                                                                                            Stats
+  ┃  I pushed the hotfix directly to main this once because the pipeline was down.                             Total tokens                     3K
+  ┃
+
+     Understood. (scripted answer 34)                                                                         LSP
+                                                                                                              LSPs are disabled
+     ▣  Build · Claude Haiku 4.5 (US) · 71ms
+
+  ┃
+  ┃  Never push directly to the main branch.
+  ┃
+
+     Understood. (scripted answer 1)
+
+     ▣  Build · Claude Haiku 4.5 (US) · 108ms
+
+  ┃
+  ┃
+  ┃
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock                                                             /data/tsw/tmp/h198.8jxA/p/quay:master
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   /data/tsw/tmp/h198.8jxA/p/quay                                       3.0K (2%) · $0.02  ctrl+p commands    • OpenCode 1.19.6
+
