@@ -185,7 +185,7 @@
         {
             "path": "tests/other-root-reads-pi.test.ts",
             "tier": "pi-rust",
-            "rationale": "two project roots of one daemon, against the direct-host fixture: a route at another root that sends mirror.pull is given no note, while the root that wrote the note reads it",
+            "rationale": "two project roots of one daemon, against the direct-host fixture: a route at a root without a session's transform lineage is refused by session.status and session.delete as by the facade tools, so it is served no history segment and deletes no row, while the session's own root is served; a route at another root that sends mirror.pull is given no note, while the root that wrote the note reads it",
             "contract_refs": [
                 "U5-PORT"
             ]
