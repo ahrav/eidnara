@@ -300,6 +300,9 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     // Sessions deleted in this process; a detached write that resolves after the deletion must not recreate daemon state for them.
     const deletedSessions = deps.liveSessionState?.deletedSessions ?? new Set<string>();
     const modelLimits = deps.liveSessionState?.modelLimits ?? createModelLimits(deps.directory);
+    const standingNotices =
+        deps.liveSessionState?.standingNotices ??
+        new BoundedSessionMap<string>(MAX_LIVE_USAGE_SESSIONS);
     // One resolver serves the transform, the commands, the todo snapshots, and the ContextResearcher child, so every daemon call for a session shares one route root.
     const sessionDirectoryDeps = {
         client: deps.client,
@@ -1183,7 +1186,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             title: "Eidnara memory",
             message,
             variant: "warning",
-            // It comes once, no status shows it again, and it has some fifty words.
+            // It comes once, and it has some fifty words.
             duration: 20_000,
         };
         const turn: Turn = { isAhead, holds: () => isNoted() && holds() };
@@ -1345,8 +1348,11 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         if (deletedSessions.has(sessionId)) return;
         // A pass that was overtaken or not admitted says nothing of the session.
         if (outcome === undefined) return;
-        if (outcome.kind === "applied") {
+        // A daemon that refused the pass is no matter of a request that has its last answer once more.
+        if (outcome.kind === "applied" || outcome.servedLastApplied) {
             declined.delete(sessionId);
+            standingNotices.delete(sessionId);
+            if (outcome.kind !== "applied") return;
             if (outcome.hasProjectMemory) withoutMemory.delete(sessionId);
             if (outcome.kernelStoreRefused)
                 noticeKernelRefusal(sessionId, outcome.kernelStoreRefused);
@@ -1359,6 +1365,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             message: string,
         ) => {
             if (!outcome[reason]) return;
+            standingNotices.set(sessionId, message);
             const holds = () => declined.peek(sessionId)?.[reason] === true;
             noticeOnce(noticed, sessionId, message, false, holds);
         };
@@ -1407,6 +1414,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             noHistoryNoticedElsewhere.delete(sessionId);
             noHistory.delete(sessionId);
             withoutMemory.delete(sessionId);
+            standingNotices.delete(sessionId);
             refusalNoticed.delete(sessionId);
             commandLifetimes.end(sessionId);
             dropWaitingAnswers(sessionId);
@@ -1433,6 +1441,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         memoryNotice: memoryExtractionNotice(deps.config, deps.admission),
         autoInject: deps.config.memory?.auto_inject?.enabled,
         offersCapture: () => !captureDisabled(),
+        standingNotice: (sessionId) => standingNotices.get(sessionId),
         rejectedRepeats: (sessionId) => rejectedRepeats.get(sessionId),
         resolveProjectRoot: projectRootForCommand,
         namedProjectRoot,

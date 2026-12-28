@@ -4750,9 +4750,9 @@ describe("eidnara hook", () => {
         const limit = spyOn(eventResolvers, "resolveTrustedContextLimit").mockReturnValue(1_000);
         const client = createClientMock();
         const liveSessionState = createLiveSessionState();
-        let fails = false;
+        let failure: Error | undefined;
         const fake = createFakeModuleClient(({ body }) => {
-            if (fails) throw new HostCallError("terminal", "refused", "transform_failed");
+            if (failure) throw failure;
             const { native_messages: window } = body as { native_messages: unknown[] };
             const parts = [{ type: "text", text: "m".repeat(10_000) }];
             return recipeResponse(body, [{ info: { id: "m0", role: "user" }, parts }, ...window]);
@@ -4795,6 +4795,44 @@ describe("eidnara hook", () => {
                     duration: 20_000,
                 },
             });
+            // A status says it until a request goes out with the block, and not of a session that is gone.
+            const stands = (sessionId: string) => liveSessionState.standingNotices.get(sessionId);
+            expect(stands("ses-over-limit")).toBe(OVER_LIMIT_NOTICE);
+            const deleted = `ses-over-limit-${MAX_LIVE_USAGE_SESSIONS - 1}`;
+            expect(stands(deleted)).toBeUndefined();
+            const status = await answerOf(
+                hook["command.execute.before"](
+                    { command: "eidnara-status", sessionID: "ses-over-limit", arguments: "" },
+                    { parts: [{ type: "text", text: "" }] },
+                    {},
+                ),
+            );
+            expect(status).toContain(`**Memory:** ${OVER_LIMIT_NOTICE}`);
+            const served = async (): Promise<void> => {
+                limit.mockReturnValue(1_000_000);
+                const output = { messages: installOneRawMessage("ses-over-limit") };
+                Object.assign(output.messages[0]!.info!, { model });
+                await hook["experimental.chat.messages.transform"]({}, output);
+                expect(output.messages[0]?.info?.id).toBe("m0");
+                expect(stands("ses-over-limit")).toBeUndefined();
+            };
+            await served();
+            // The daemon's last answer goes out again while the daemon is away, and where it knows the session no more.
+            const told = client.tui.showToast.mock.calls.length;
+            for (const away of [
+                new Error("the daemon is away"),
+                new HostCallError("terminal", "refused", "session_state_unsupported"),
+            ]) {
+                limit.mockReturnValue(1_000);
+                await declines("ses-over-limit", told);
+                expect(stands("ses-over-limit")).toBe(OVER_LIMIT_NOTICE);
+                failure = away;
+                await served();
+                failure = undefined;
+            }
+            await inTurn(client, LAST, () => true);
+            expect(client.tui.showToast).toHaveBeenCalledTimes(told);
+            limit.mockReturnValue(1_000);
             const first = screenHeld(client);
             await declines("ses-over-limit-held", 0);
             expect(await first.leave()).toEqual([0, 1]);
@@ -4808,9 +4846,10 @@ describe("eidnara hook", () => {
                 const held = screenHeld(client);
                 const sessionId = `ses-over-limit-${then}`;
                 limit.mockReturnValue(1_000);
-                fails = false;
+                failure = undefined;
                 await declines(sessionId, 0);
-                fails = then === "lost";
+                if (then === "lost")
+                    failure = new HostCallError("terminal", "refused", "transform_failed");
                 limit.mockReturnValue(200_000);
                 const admit = spyOn(defaultTransformCaptureAdmission, "admit");
                 if (then === "not begun") admit.mockReturnValue({ declined: "pass_count" });
@@ -4818,6 +4857,8 @@ describe("eidnara hook", () => {
                 await hook["experimental.chat.messages.transform"]({}, { messages });
                 admit.mockRestore();
                 expect([then, await held.leave()]).toEqual([then, [0, times]]);
+                // The status says it on, since no request has gone out with the block.
+                expect(stands(sessionId)).toBe(then === "whole" ? undefined : OVER_LIMIT_NOTICE);
             }
         } finally {
             limit.mockRestore();
@@ -4873,6 +4914,7 @@ describe("eidnara hook", () => {
                 duration: 20_000,
             },
         });
+        expect(liveSessionState.standingNotices.get("ses-bare")).toBe(BARE_NOTICE);
     });
 
     it("sends its own messages for a history that no scan could read, and the daemon's answer where the model does not take them, with a word of it", async () => {
@@ -5094,7 +5136,7 @@ describe("eidnara hook", () => {
                 await hook["experimental.chat.messages.transform"]({}, output as never);
                 expect(output.messages).toHaveLength(2);
             }
-            expect(told).toEqual([]);
+            expect(told).toStrictEqual([]);
             before.resolve(true);
             // Behind the first one stands what a notice that was dropped would still bring.
             for (const _turn of [1, 2]) await inTurn(client, LAST, () => true);
@@ -7200,6 +7242,8 @@ describe("eidnara hook", () => {
                 duration: 20_000,
             },
         });
+        const said = liveSessionState.standingNotices.get("ses-a");
+        expect(said).toBe(SESSION_STATE_UNSUPPORTED_NOTICE);
     });
 
     it("clears the transform session and prompt state on session.deleted", async () => {

@@ -612,6 +612,8 @@ interface CommandHandlerDeps extends ReplyDeps {
     memoryNotice?: string;
     /** The `memory.auto_inject.enabled` that this instance loaded. */
     autoInject?: boolean;
+    /** What a notice said of the session's requests, as long as it holds. */
+    standingNotice?: (sessionId: string) => string | undefined;
     /** Whether this instance hands in what is said in its sessions, its subagents aside. */
     offersCapture?: () => boolean;
     /** The rejected memories whose rules the session's user stated again. */
@@ -880,6 +882,7 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                 const offers =
                     deps.offersCapture?.() === true && !(await deps.isSubagentSession(sessionId));
                 const memory = [
+                    deps.standingNotice?.(sessionId),
                     captureStatusText(rustStatus, offers),
                     memoryStatusText(rustStatus, deps.memoryNotice),
                 ].filter((text) => text !== undefined);
