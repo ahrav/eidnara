@@ -4,6 +4,7 @@ import {
     isMemoryDecisionRow,
     parseChainHeads,
     parseCommitResponse,
+    parseContestMarks,
     parseKernelResponse,
     parsePreviewResponse,
     parseQueryResponse,
@@ -113,6 +114,20 @@ describe("parseReadResponse", () => {
         expect(parsed.payload?.rows[0]?.token).toEqual({ object_id: "o1", known_as_of: 7 });
         expect(parsed.payload?.truncated).toBe(false);
         expect(parseReadResponse({ ...good, truncated: true }).payload?.truncated).toBe(true);
+    });
+
+    test("a page that names one object twice is refused whole", () => {
+        const twice = (id: string) =>
+            parseReadResponse({
+                ...good,
+                rows: [
+                    { ...readRow("o1", 7), labeled: true },
+                    { ...readRow(id, 7), labeled: false, visibility: "visible" },
+                ],
+            });
+        expect(twice("o2").payload?.rows.map((row) => row.labeled)).toEqual([true, false]);
+        expect(twice("o1").payload).toBeNull();
+        expect(twice("o1").state.kind).not.toBe("available");
     });
 
     test("a decision row is typed and a non-decision object carries no decision", () => {
@@ -249,7 +264,8 @@ describe("parseStaleMarks", () => {
             // The caution is the one of the memory that replaced this one.
             resolved("successor", "outdated"),
             resolved("plain"),
-            { state: "absent" },
+            // An id that is absent has no caution, whatever stands beside it.
+            { state: "absent", head_id: "gone", caution: "outdated" },
         ];
         const ids = ["disputed", "stale", "inferred", "replaced", "plain", "gone"];
         const state = { kind: "available" };
@@ -264,12 +280,54 @@ describe("parseStaleMarks", () => {
             [...chains.slice(1), null],
             // The daemon ran out of a bound, and says nothing of this one.
             [...chains.slice(1), { state: "unresolved" }],
+            [...chains.slice(1), {}],
+            [...chains.slice(1), { state: "later", head_id: "gone" }],
+            [...chains.slice(1), { state: "resolved" }],
+            [...chains.slice(1), resolved("gone", "loud")],
         ]) {
             expect(parseStaleMarks({ state, chains: wrong }, ids)).toEqual({
                 state: UNRECOGNIZED,
                 payload: null,
             });
         }
+    });
+});
+
+test("only the same live head answers the contest-mark check", () => {
+    const resolved = (head_id: string, caution?: string, head_live = true) => ({
+        state: "resolved",
+        head_id,
+        head_live,
+        caution,
+    });
+    const ids = [
+        "stale",
+        "disputed",
+        "active",
+        "visible",
+        "moved",
+        "retired",
+        "absent",
+        "unread",
+        "unknown",
+    ];
+    const chains = [
+        resolved("stale", "outdated"),
+        resolved("disputed", "disputed"),
+        resolved("active", "inferred"),
+        resolved("visible"),
+        resolved("successor"),
+        resolved("retired", undefined, false),
+        { state: "absent" },
+        { state: "unresolved" },
+        resolved("unknown", "another-caution"),
+    ];
+    expect(parseContestMarks({ state: { kind: "available" }, chains }, ids)).toStrictEqual({
+        state: { kind: "available" },
+        payload: {
+            marked: ["stale", "disputed"],
+            unread: ["moved", "retired", "absent", "unread", "unknown"],
+        },
     });
 });
 

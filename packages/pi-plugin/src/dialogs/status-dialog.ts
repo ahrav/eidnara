@@ -28,7 +28,6 @@ import {
     type KernelClientResolver,
     type KernelMemorySnapshot,
     readSearchMemorySnapshot,
-    type StateKey,
     stateKey,
 } from "@eidnara/opencode/shared/kernel-client";
 import { captureStatusText, memoryStatusText } from "@eidnara/opencode/shared/memory-capture";
@@ -106,20 +105,12 @@ export interface StatusDialogDeps {
     isNamedDaemon?: boolean | undefined;
 }
 
-interface StatusDialogDetail {
+interface StatusDialogDetail extends ReturnType<typeof memoryCounts> {
     sessionId: string;
     usagePercentage: number;
     inputTokens: number;
     systemPromptTokens: number | null;
     history_segmentCount: number;
-    /** Rows the kernel serves this project on the `explicit_search` surface. */
-    memoryCount: number;
-    /** True when the read behind `memoryCount` was truncated by the daemon's per-read bounds, making the count a lower bound. */
-    memoryTruncated?: boolean;
-    /** How many of `memoryCount` cannot enter a block: the agent finds them by a search. The room of a block can leave out more. */
-    memoryBySearchAlone?: number;
-    /** The kernel's state for that read, such as `available` or `unavailable:daemon_absent`. */
-    memoryState: StateKey;
     /** The root that the read behind `memoryCount` goes by, and what is said of it; absent for a session without a project. */
     memoryProject?: { root: string; notes: string[] };
     pendingOpsCount: number;
@@ -235,7 +226,7 @@ function memoryCounts(
     now = Date.now(),
 ) {
     return {
-        ...countMemories(memory.rows, now, beginsWithMemories),
+        ...countMemories(memory, now, beginsWithMemories),
         ...(memory.truncated === true ? { memoryTruncated: true } : {}),
         memoryState: stateKey(memory.state),
     };

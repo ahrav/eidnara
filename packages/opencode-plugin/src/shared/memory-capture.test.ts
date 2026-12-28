@@ -105,7 +105,7 @@ describe("a configuration file that the daemon cannot read", () => {
         ]);
         // The last `disabled` does not say that the file was read.
         expect(counts).toEqual([0, 1, 1, 1, 1, 1, 2, 2, 2]);
-        expect(shown[0]).toContain("Run `eidnara doctor`");
+        expect(shown[0]).toContain("`eidnara doctor` says");
     });
 
     it("names the key that nobody knows, by the file as it stands", async () => {

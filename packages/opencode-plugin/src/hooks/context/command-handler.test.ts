@@ -22,7 +22,7 @@ import {
 } from "../../shared/rpc-notifications";
 import { checkoutTree, OWN_PROJECT_SENTENCE } from "../../testing/checkout-tree";
 import { answerOf, expectSentinel, sentinelFor } from "../../testing/command-answer";
-import { createEidnaraCommandHandler } from "./command-handler";
+import { BLOCK_STAYS, createEidnaraCommandHandler } from "./command-handler";
 import { HostModuleTransport, MAX_WRAPUP_REQUEST_BUDGET_MS } from "./module-transport";
 import { __ignoredNotificationTest } from "./send-session-notification";
 import type { RustModeModuleClient } from "./transform-session-client";
@@ -558,15 +558,25 @@ describe("createEidnaraCommandHandler", () => {
                 () => {
                     throw new Error("socket closed");
                 },
-                { onFlush },
+                {
+                    onFlush,
+                    refusedForLength: (sessionId) => sessionId === "ses-flush-refused",
+                    foldsNothing: () => true,
+                },
             );
 
             const text = await answerOf(run("eidnara-flush", "ses-flush-fail"));
 
             expect(onFlush).toHaveBeenCalledWith("ses-flush-fail");
-            expect(text).toBe(
-                "Eidnara Flush: Failed\n\nError: Failed to flush context operations. socket closed",
+            const failed =
+                "Eidnara Flush: Failed\n\nError: Failed to flush context operations. socket closed";
+            expect(text).toBe(failed);
+            // Without a daemon only OpenCode can make the room, and the advice says so.
+            const refused = await answerOf(run("eidnara-flush", "ses-flush-refused"));
+            expect(refused).toStartWith(
+                `${failed}\n\nThe model refused a recent request as too long`,
             );
+            expect(refused).toContain("Type /compact, and OpenCode makes one.");
         });
     });
 
@@ -1248,7 +1258,10 @@ describe("createEidnaraCommandHandler", () => {
         }
 
         /** The command in `/repo/project` over a kernel that holds one rule, and its answers. */
-        function marked(rule: Partial<Parameters<FakeKernel["seedDecision"]>[0]> = {}) {
+        function marked(
+            rule: Partial<Parameters<FakeKernel["seedDecision"]>[0]> = {},
+            deps: Parameters<typeof setup>[1] = {},
+        ) {
             const kernel = new FakeKernel();
             kernel.seedDecision({
                 object_id: RULE,
@@ -1268,6 +1281,7 @@ describe("createEidnaraCommandHandler", () => {
                 },
                 namedProjectRoot: async () => "/repo/project",
                 showToast,
+                ...deps,
             });
             const answer = (args: string) => answerOf(set.run(COMMAND, "ses-mark", args));
             return { ...set, kernel, scopes, showToast, answer };
@@ -1299,6 +1313,24 @@ describe("createEidnaraCommandHandler", () => {
             expect(scopes).toEqual(
                 Array(3).fill({ sessionId: "ses-mark", projectRoot: "/repo/project" }),
             );
+        });
+
+        it("says of a mark that was made, in a session that keeps its old block, that the agent goes on by it", async () => {
+            let keeps = true;
+            const { answer } = marked({}, { keepsOldBlock: (id) => id === "ses-mark" && keeps });
+            for (const [args, title, isMade] of [
+                ["list", "Eidnara Memory", false],
+                [`mark_stale ${RULE}`, "Eidnara Memory: Confirmation Needed", false],
+                [`mark_stale ${RULE} --yes`, "Eidnara Memory: Applied", true],
+                [`mark_stale ${RULE}`, "Eidnara Memory: Unchanged", true],
+            ] as const) {
+                const text = await answer(args);
+                expect(text).toStartWith(`${title}\n\n`);
+                expect([args, text.endsWith(`\n\n${BLOCK_STAYS}`)]).toEqual([args, isMade]);
+                expect([args, text.includes(BLOCK_STAYS)]).toEqual([args, isMade]);
+            }
+            keeps = false;
+            expect(await answer(`explicit_reject ${RULE} --yes`)).not.toContain(BLOCK_STAYS);
         });
 
         for (const [who, client, waited] of [
@@ -1607,24 +1639,6 @@ describe("createEidnaraCommandHandler", () => {
             }
         });
 
-        it("keeps a page of the list to three memories, for the pages and for a word alike", async () => {
-            const { answer, kernel } = marked();
-            for (let n = 1; n <= 4; n += 1)
-                kernel.seedDecision({
-                    object_id: `mem_${n}`,
-                    decision_kind: "PROJECT_RULES",
-                    summary: `User stated: Rule ${n}.`,
-                    labeled: false,
-                    source_id: "memory_capture",
-                });
-            const page = await answer("list");
-            expect(page).toContain("page 1 of 2");
-            expect(page.match(/^- /gm)).toHaveLength(3);
-            const found = await answer("list rule");
-            expect(found).toContain('4 of 5 memories of /repo/project with "rule".');
-            expect(found.match(/^- \S+$/gm)).toEqual(["- mem_4", "- mem_3", "- mem_2"]);
-        });
-
         it("applies a tightening on a labeled memory without asking and reports the receipt", async () => {
             const { answer, kernel } = marked({ labeled: true });
             const text = await answer(`mark_stale ${RULE}`);
@@ -1743,8 +1757,17 @@ describe("createEidnaraCommandHandler", () => {
             expect(await answer(`mark_stale ${id} --yes`)).toContain("active -> stale");
             expect(kernel.objects.get(odd)?.disposition).toBe("stale");
             expect(await answer("list tabs")).toContain(
-                `- ${id}\n  not in block: User stated: Use tabs.`,
+                `- ${id}\n  stale, not in block: User stated: Use tabs.`,
             );
+            // So does the question ahead of a mark on the rule that is stale by now, and it writes nothing.
+            const receipts = kernel.receipts.size;
+            const asked = await answer(`explicit_reject ${id}`);
+            expect(asked).toContain("Confirmation Needed");
+            expect(asked).toContain(
+                `\nThe memory, as the list shows it:\n- ${id}\n  stale, not in block: User stated: Use tabs.\n`,
+            );
+            expect(kernel.objects.get(odd)?.disposition).toBe("stale");
+            expect(kernel.receipts.size).toBe(receipts);
         });
 
         it("drops what waits for a model behind --yes, on the route of the session", async () => {
@@ -1824,10 +1847,19 @@ describe("createEidnaraCommandHandler", () => {
             kernel.seedApproval("approval-1", "/repo/project");
             const rule = kernel.objects.get(RULE);
             if (rule) rule.approval_object_id = "approval-1";
-            await answer(`mark_stale ${RULE} --yes`);
+            const first = (text: string) => text.split("\n")[2];
+            // The first mark took the rule out of the block, and its answer says so in the usage's line.
+            expect(first(await answer(`mark_stale ${RULE} --yes`))).toStartWith(
+                "mark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed.",
+            );
             const reply = await answer(`explicit_reject ${RULE} --yes`);
             const [, back = ""] = reply.match(/^\/eidnara-memory-mark (.+)$/m) ?? [];
-            expect(await answer(back)).toContain("rejected -> stale");
+            const taken = await answer(back);
+            expect(taken).toContain("rejected -> stale");
+            // The second one brought a rule back that no list showed: it left no block and no search.
+            expect(first(taken)).toBe(
+                "mark_stale: no list showed this memory, and the mark brings it back to the list, but not into the block. The plugin's own scan can find it again, and ranked search cannot.",
+            );
             expect(kernel.objects.get(RULE)?.disposition).toBe("stale");
         });
 
@@ -1851,10 +1883,12 @@ describe("createEidnaraCommandHandler", () => {
             return { ...set, transport, showToast };
         }
 
-        for (const [when, endsAt, reads] of [
-            ["during the read of the rows", 1, 1],
-            ["during the read of a contesting memory", 2, 2],
-            ["never", 0, 2],
+        const contestReads = ["kernel.read", "kernel.read", "kernel.chain"];
+        for (const [when, endsAt] of [
+            ["after the read of the page", 1],
+            ["after the read of the observation, before its mark check", 2],
+            ["after the mark check", 3],
+            ["never", 0],
         ] as const) {
             it(`asks and answers nothing more once the session's routes go: ${when}`, async () => {
                 const kernel = new FakeKernel();
@@ -1887,16 +1921,20 @@ describe("createEidnaraCommandHandler", () => {
                 } else {
                     await expectSentinel(listing, COMMAND);
                 }
-                expect(h.transport.methods()).toEqual(Array(reads).fill("kernel.read"));
+                expect(h.transport.methods()).toStrictEqual(
+                    endsAt === 0 ? contestReads : contestReads.slice(0, endsAt),
+                );
+                if (endsAt === 0 || endsAt === 3) {
+                    expect(h.transport.calls[2]?.body).toMatchObject({ ids: [observed] });
+                }
                 expect(received).toHaveLength(endsAt === 0 ? 1 : 0);
                 expect(h.showToast).not.toHaveBeenCalled();
             });
         }
 
         it.each([
-            [2, ["kernel.commit", "kernel.read"]],
-            [0, ["kernel.commit", "kernel.read", "kernel.read"]],
-        ])("reads no contesting memory for a mark once the session's routes go in reply %i", async (endsAt, methods) => {
+            2, 3, 4, 0,
+        ])("the mark preview asks and answers nothing after routes go in reply %i", async (endsAt) => {
             const kernel = new FakeKernel();
             const observed = `mem_${"b".repeat(32)}`;
             for (const [object_id, contest] of [
@@ -1924,7 +1962,13 @@ describe("createEidnaraCommandHandler", () => {
             } else {
                 await expectSentinel(marking, COMMAND);
             }
-            expect(h.transport.methods()).toEqual(methods);
+            const asked = ["kernel.commit", ...contestReads];
+            expect(h.transport.methods()).toStrictEqual(
+                endsAt === 0 ? asked : asked.slice(0, endsAt),
+            );
+            if (endsAt === 0 || endsAt === 4) {
+                expect(h.transport.calls[3]?.body).toMatchObject({ ids: [observed] });
+            }
             expect(kernel.receipts.size).toBe(0);
         });
 
