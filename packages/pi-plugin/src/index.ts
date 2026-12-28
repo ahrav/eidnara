@@ -2427,7 +2427,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             }
         } catch (error) {
             // Pi drops the answer of a hook that throws and compacts by itself.
-            warnFailed(sessionId, "no notice about /compact:", error);
+            warnFailed(sessionId, "/compact notice not shown:", error);
         }
         return answer;
     });
