@@ -483,10 +483,14 @@ Ranked by the gap between what the code decides and what any check proves.
 7. **The one panic site has no test.** `:3661`, `panic!("store open worker
    failed")` on a `JoinError`. Six tests cover store open; none constructs a
    worker panic or cancellation that reaches this line.
-8. **`discard_state_sync_seed` and `pending_seed_count` are unobserved.** 9 and 4
-   occurrences respectively, zero in the test modules. The seed discard path is
-   called from the seed handler's own error arms and from `unbind_route`, and no
-   test reads either the discard or the counter that is never incremented.
+8. **`pending_seed_count` is unobserved, and one test observes a seed discard.**
+   `discard_state_sync_seed` and `pending_seed_count` have 9 and 4 occurrences
+   respectively, zero in the test modules. The seed discard path is called from
+   the seed handler's own error arms and from `unbind_route`. This survey found no
+   test that reads the discard. #1926 added
+   `crates/daemon/src/lib.rs#a_refused_state_sync_that_does_not_decode_discards_no_pending_seed`,
+   which reads one arm of it, the seed batch that does not decode, by the answer
+   to the seed's last batch. No test reads the counter that is never incremented.
 9. **Three integration tests exercise 4c against a real handler and run
    nowhere.** `direct_host.rs:67`, `direct_host.rs:149` and `host_adapter.rs:102`
    are genuine end-to-end checks, one of them across a process restart, and CI
