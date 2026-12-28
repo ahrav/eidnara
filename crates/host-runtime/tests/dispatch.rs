@@ -1183,7 +1183,8 @@ async fn owe_answers_unread(
         corrs.push(corr);
     }
     // Both waits below share this bound, and the second takes nearly all the time. Beside the file's other tests on one
-    // CPU they take 5.3 to 7.2 s at eight test threads and 10.3 to 11.2 s at sixteen.
+    // CPU they take 5.3 to 7.2 s at eight test threads and 10.3 to 11.2 s at sixteen. The test of a client that pauses has
+    // a tighter limit, its stall bound of 8 s from the release, which it asserts itself.
     let deadline = tokio::time::Instant::now() + 3 * BUDGET;
     while host.handler.output_reservation_count() < 10 {
         assert!(
