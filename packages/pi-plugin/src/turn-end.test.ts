@@ -345,6 +345,27 @@ it("a_second_turn_starts_no_second_checkpoint", async () => {
     expect(pi.footer()?.[1]).toBeUndefined();
 });
 
+it("a_turn_that_waits_behind_a_running_checkpoint_pairs_what_was_typed_as_it_ends", async () => {
+    const pi = await openPi();
+    const checkpoints = heldCheckpoints(true);
+    // Both runs are stopped, and behind a stopped run Pi waits this long for the checkpoint.
+    pi.endWait.forMs = 20;
+    const stopped = { ...pi.ctx, signal: AbortSignal.abort() };
+    await pi.emit("agent_end", {}, stopped);
+    expect(checkpoints.map(({ ids }) => ids)).toEqual([["first"]]);
+
+    // A template's message, which Pi stores by its body, is stopped ahead of its model call.
+    await pi.emit("input", { text: "/release v2", source: "interactive" });
+    await pi.emit("agent_start");
+    pi.branch.push(entry("second", "user", "Cut the release branch from main."));
+    await pi.emit("agent_end", {}, stopped);
+    // Pi's settle drops what the plugin knows of the typing, while the first checkpoint still runs.
+    await pi.emit("agent_settled");
+    checkpoints[0]?.end.resolve({ state: "accepted" });
+    await eventually(() => checkpoints.length === 2);
+    expect(checkpoints[1]).toMatchObject({ ids: ["second"], texts: ["/release v2"] });
+});
+
 it("a_later_turn_returns_too_while_the_first_checkpoint_waits_for_the_start", async () => {
     const pi = await openPi();
     await pi.emit("agent_end");

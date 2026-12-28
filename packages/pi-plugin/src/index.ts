@@ -2116,6 +2116,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         const begunAt = switches;
         const stop = () => isEnding || switches !== begunAt;
         const run = async () => {
+            // Pi's settle drops the typing events, and a turn's waits can outlast its handler.
+            pairTypedSafely(sessionId, ctx.sessionManager);
             const previous = turnCheckpoints.get(sessionId);
             const isNext = async () => {
                 await previous;
