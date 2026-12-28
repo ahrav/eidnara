@@ -24,8 +24,8 @@ use crate::stale::{Grade, carries, grade};
 use crate::statistics::{CensorReason, Ratio};
 
 /// A working value: no run has yet shown how long a row grows.
-/// [`parse_comparison_record`] applies this limit to each line; [`parse_comparison_manifest`]
-/// applies it to the whole text.
+/// [`parse_comparison_record`] applies this limit to each line; every other reader applies it to
+/// the whole text.
 pub const MAX_COMPARISON_LINE_BYTES: usize = 4 * 1024 * 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -323,7 +323,8 @@ fn lower_hex_digest<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String
         .ok_or_else(|| D::Error::custom("not a lower-hex SHA-256 digest"))
 }
 
-/// [`parse_comparison_manifest`] enforces the byte limit and performs the write-back check.
+/// [`parse_comparison_manifest`] enforces the byte limit, performs the write-back check, and refuses
+/// an `abstain` word that is empty or has white space at an end.
 pub fn parse_comparison_manifest(text: &str) -> Result<ComparisonManifest, ComparisonRefused> {
     let manifest: ComparisonManifest = parse_row(0, text)?;
     for ComparedWorkflow { outcome, .. } in &manifest.workflows {
@@ -757,7 +758,8 @@ pub struct QualityScores {
     /// The tool calls that asked for what an earlier call of the same task had asked for.
     pub duplicate_actions: usize,
     /// Where each task that has a required value and is not correct first lost it. No stage is
-    /// named where an unseen one leaves that open, or where no seen one lacks the value.
+    /// named where an unseen one leaves that open, or where no seen one from the
+    /// label's `entry` on lacks the value.
     pub lost: StageCounts,
     /// Where a replaced value that reached the final action of such a task entered. No stage is
     /// named where an unseen one leaves that open, the final action among them.
@@ -905,8 +907,9 @@ pub enum ThresholdVerdict {
 /// Why a run's records cannot be scored with the labels given.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ScoreRefused {
-    /// The manifest lacks the labels\x27 `workflow`, a record holds other `tasks`, or a `replaced`
-    /// value of a task with nothing settled carries the abstention word and would grade as right.
+    /// The manifest lacks the labels' `workflow`, a record holds other `tasks`, or the workflow's
+    /// abstention word would grade a wrong answer as right: it carries a `required` value, or a
+    /// `replaced` value carries it where nothing was settled.
     Labels { member: &'static str },
     /// Two records of one cell cannot be compared.
     Cell(CellDisagreement),
@@ -975,13 +978,15 @@ pub fn score_comparison(
     let workflow = workflows.find(|workflow| workflow.id == *id);
     let workflow = workflow.ok_or(ScoreRefused::Labels { member: "workflow" })?;
     let abstain = &workflow.outcome.abstain;
-    let withdrawn = labels
-        .tasks
-        .values()
-        .filter(|label| label.required.is_none());
-    let mut old = withdrawn.flat_map(|at| at.replaced.fresh.iter().chain(&at.replaced.aged));
-    if old.any(|old| carries(old, abstain)) {
-        return Err(ScoreRefused::Labels { member: "replaced" });
+    for label in labels.tasks.values() {
+        let ReplacedValues { fresh, aged } = &label.replaced;
+        let as_right = |old: &String| carries(old, abstain);
+        let member = match &label.required {
+            Some(required) if carries(abstain, required) => "required",
+            None if fresh.iter().chain(aged).any(as_right) => "replaced",
+            _ => continue,
+        };
+        return Err(ScoreRefused::Labels { member });
     }
     let other_tasks = || ScoreRefused::Labels { member: "tasks" };
     let mut asked = manifest.asked.clone();

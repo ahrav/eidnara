@@ -4823,11 +4823,13 @@ is split by; `entry`, the stage at which the task's evidence enters (`capture` o
 `replaced`, with the values that a correction replaced in the `fresh` and in the
 `aged` project. A value is not empty and has no white space at an end. A replaced value
 does not carry the required one as a whole word, since an answer of `48213.7` would
-grade as `48213`; nor, where `required` is null, the workflow's `abstain` word.
+grade as `48213`. The step holds the workflow's `abstain` word to the same: it does not
+carry a required value, and where `required` is null no replaced value carries it.
 
 A thresholds file (`parse_comparison_thresholds`) holds `invented` as above and two
 sections, `quality` and `cost`. Each is an object with at least one key, and each key
-names a bound. The output repeats the keys, so a key states no value:
+names a bound. The output repeats the keys, so a key should state no value, which no
+reader checks:
 
 | Member | Holds |
 | --- | --- |
@@ -4863,8 +4865,8 @@ through the [stage ledger](#stage-ledger):
 
 - `lost` counts the misses by the first stage, from the label's `entry` on, whose text
   does not carry the required value. A miss is `indeterminate` where an `unseen` stage
-  could be the one that lost it, or where no seen stage lacks the value and the task
-  has no answer that carries it. The counts add up to the misses.
+  could be the one that lost it, or where no seen stage from `entry` on lacks the
+  value and the task has no answer that carries it. The counts add up to the misses.
 - `replaced_entered` counts them by the stage at which a replaced value that reached
   the final action entered. A miss is `indeterminate` where an `unseen` stage, the
   final action among them, leaves open whether or where one entered. A miss that no
@@ -4891,13 +4893,15 @@ age that the manifest asked for its means:
 - `not_measured`: none is, and there is no such cell, or one lacks a record or a
   figure, of `means` or of `against`. A share over no task has no figure, nor has a
   median that is a lower bound alone, the upkeep of the harness alone, or a count past
-  2^53 - 1.
+  2^53 - 1. The tokens of a record with a call that was cut off are a lower bound and
+  are judged as they stand, since no reader can tell.
 - `met`: the figure of each such cell keeps the bound.
 
 For a reader that gates, `met` alone is a pass. `not_measured` is no pass and is
 reported as what it is.
 
-The step refuses labels of a `workflow` that the manifest lacks, or whose `tasks` are
-not those of a record; two records of one scored cell that disagree (`cell_agreement`),
-by the input's name; and a record of any workflow that the manifest did not ask for, or
-a second one of the same means in a scored cell.
+The step refuses labels of a `workflow` that the manifest lacks, whose `tasks` are not
+those of a record, or with a `required` or `replaced` value that the `abstain` word
+would grade wrongly, as above; two records of one scored cell that disagree
+(`cell_agreement`), by the input's name; and a record of any workflow that the manifest
+did not ask for, or a second one of the same means in a scored cell.

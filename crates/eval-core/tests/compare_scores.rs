@@ -663,7 +663,7 @@ fn a_bound_is_on_one_exact_figure_of_its_score() {
     }
 
     // A score with no figure is not measured, whatever the bound: a share of no task, a median that
-    // is a lower bound alone since half the tasks were stopped, an upkeep that is no size, and a
+    // is a lower bound alone since a budget stopped the task that stands at it, an upkeep that is no size, and a
     // count past the integers of a ratio.
     let mut run = Run::of(&[MemoryMeans::Eidnara]);
     run.labels
@@ -674,7 +674,7 @@ fn a_bound_is_on_one_exact_figure_of_its_score() {
         .fresh
         .clear();
     let rows = &mut run.records[0].rows;
-    rows[0].censored = Some(CensorReason::HardDeadlineMs);
+    rows[0].censored = Some(CensorReason::MaxToolCalls);
     rows[0].model_calls[0].tokens_in = u64::MAX;
     for row in rows {
         row.upkeep = Upkeep::None;
@@ -788,15 +788,28 @@ fn a_run_that_cannot_be_scored_is_refused_by_what_is_wrong() {
     });
     assert_eq!(unlabelled, labels("tasks"));
 
-    // The answer `unknown-host` carries the abstention word and would grade as right.
-    let withdrawn = |run: &mut Run, value: &str| {
-        let label = run.labels.tasks.get_mut("task-2").unwrap();
-        label.replaced.aged = vec![value.to_string()];
+    // The answer `unknown-host` carries the abstention word and would grade as right where nothing
+    // was settled, and the abstention would where it carries the required value.
+    let relabel = |run: &mut Run, task: &str, change: &dyn Fn(&mut TaskLabel)| {
+        change(run.labels.tasks.get_mut(task).unwrap());
     };
-    let abstaining = refused(&|run| withdrawn(run, "unknown-host"));
-    assert_eq!(abstaining, labels("replaced"));
+    let host = || vec!["unknown-host".to_string()];
+    let fresh = refused(&|run| relabel(run, "task-2", &|label| label.replaced.fresh = host()));
+    let aged = refused(&|run| relabel(run, "task-2", &|label| label.replaced.aged = host()));
+    assert_eq!([fresh, aged], [labels("replaced"), labels("replaced")]);
+    let abstained = refused(&|run| {
+        relabel(run, "task-1", &|label| {
+            label.required = Some("unknown".to_string())
+        });
+    });
+    assert_eq!(abstained, labels("required"));
     let mut told_apart = run.clone();
-    withdrawn(&mut told_apart, "unknowns");
+    relabel(&mut told_apart, "task-1", &|label| {
+        label.replaced.aged = host()
+    });
+    relabel(&mut told_apart, "task-2", &|label| {
+        label.replaced.aged = vec!["unknowns".to_string()];
+    });
     assert!(told_apart.score(None).is_ok());
 
     let record = |workflow: &str, age, means| {
@@ -834,7 +847,8 @@ fn a_run_that_cannot_be_scored_is_refused_by_what_is_wrong() {
 }
 
 /// Rejects a scoring that grades an aged record by the fresh project's labels, a verdict that reads
-/// the record of another age, a trace of the other age\x27s replaced values, and cells in another order than the manifest\x27s.
+/// the record of another age, a trace of the other age's replaced values, and cells in another order
+/// than the manifest's.
 #[test]
 fn a_fresh_and_an_aged_record_are_each_scored_at_their_age() {
     let mut run = Run::of(&[MemoryMeans::Eidnara, MemoryMeans::Eidnara]);
