@@ -101,7 +101,7 @@ covers the send-time check in
 `CredentialVerifier::verify` (`crates/host-runtime/src/model_execution/mod.rs#verify`): a route without a fingerprint
 gets `credential_unavailable` and `backend.starts() == 0`, and so does one with
 the claim of another key; a route with the correct fingerprint that also states
-the provider's address and `not_moved` refuses a provider the host has no row for
+`not_moved` for the provider refuses a provider the host has no row for
 in the same way, and then admits and starts one backend.
 
 ## Failure scenario

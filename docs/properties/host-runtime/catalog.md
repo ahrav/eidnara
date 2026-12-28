@@ -8592,8 +8592,8 @@ pins that the other categories deliberately escalate.
 Guarantee: A child panic is contained exactly where the composite can still
 serve the host without that child, and escalates to the runtime's fatal cell
 everywhere else; the set of contained call sites is closed.
-Check: `always` - a panic in an optional child's `health` yields a `Failing`
-report for that child and the primary's report still decides the aggregate; a
+Check: `always` - a panic in a child's `health`, the primary's among them, yields a `Failing`
+report for that child beside the reports of the others; a
 panic in any child's `shutdown` still drains every remaining child; and a panic
 in any other child callback reaches the runtime.
 Fault/timing angle: `catch_child_panic` wraps each individual poll
@@ -8601,10 +8601,12 @@ Fault/timing angle: `catch_child_panic` wraps each individual poll
 `shutdown` collects notes and re-raises one aggregate panic only after all three
 drains [`crates/host-runtime/src/composite.rs#shutdown`], which is what keeps the instance fence held until
 every child's background work has stopped.
-Required faults and enabling state: a panicking child in each of the nine
-uncontained positions listed in O17, plus the two contained ones. At HEAD
-`crates/host-runtime/src/composite.rs#health` contains the primary's `health` as it does the others', so the asymmetry
-that a test was to pin there is gone.
+Required faults and enabling state: a panicking child in each of the ten
+uncontained positions (the first eight below, `harness_unavailable` and `route_differences`), plus the contained ones. O17 and the carry-time enumeration below
+count the primary's `health` as a ninth; at HEAD
+`crates/host-runtime/src/composite.rs#health` contains it as it does the others', and
+`crates/host-runtime/src/composite.rs#a_primary_health_panic_at_either_stage_is_a_failing_report_with_healthy_siblings`
+holds that. The record's name keeps the older set.
 Confidence: high - [evidence](evidence/composite-panic-containment-covers-only-optional-health-and-shutdown.md).
 Enumerated every child call in the file and checked each for a
 `catch_child_panic` wrapper. This is deliberately a *containment* property and
