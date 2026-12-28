@@ -206,8 +206,11 @@ describe("what a fixture ends and removes", () => {
         const stat = readFileSync(`/proc/${child.pid}/stat`, "utf8").split(" ");
         expect(processStartTicks(child.pid as number)).toBe(Number(stat[21]));
         // And of a line whose second field holds a space and a parenthesis: the fields behind the name given here.
+        // The program is a script, since a `cat` that is one program of many names ends at a name it does not know.
         const named = join(directory(), "a) b");
-        symlinkSync(Bun.which("cat") as string, named);
+        writeFileSync(named, '#!/bin/sh\nwhile read -r line; do echo "$line"; done\n', {
+            mode: 0o700,
+        });
         const odd = liveChild(named);
         expect(await answers(odd)).toBe(true);
         const behind = readFileSync(`/proc/${odd.pid}/stat`, "utf8").split(`${odd.pid} (a) b) `);
