@@ -214,6 +214,11 @@ async fn run_opencode(
         state_root,
         config_content,
     } = launch;
+    // This timeout is added to a clock ahead of `subprocess::run`, which refuses it past the same cap.
+    if limits.run_timeout > crate::config::MAX_CONFIG_DURATION {
+        let refused = std::io::ErrorKind::InvalidInput.into();
+        return subprocess::spawn_failure(Harness::OpenCode, &refused);
+    }
     // One deadline, anchored after the backend permit, covers credential acquisition,
     // setup, and execution.
     let setup_deadline = tokio::time::Instant::now() + limits.run_timeout;
