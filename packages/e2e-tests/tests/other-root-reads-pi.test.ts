@@ -1,11 +1,16 @@
 /**
- * What a route bound at one project root is given of a note that another root on the same daemon holds.
+ * What a route bound at one project root is given of what another root on the same daemon holds: of a session whose
+ * transform lineage is there, and of a note.
  *
- * A Pi session runs at a first root and writes a note there. A route bound at a second root, under a session id of its
- * own, sends `mirror.pull`. An answer that holds the note's text fails the test, as that of a daemon which answers the
- * name with a page of the notes changefeed does; a call that is refused or that fails passes it. That the daemon
- * answers the name as an unknown method is the check of its unit test
- * `mirror_pull_is_answered_as_an_unknown_method_and_gives_no_note`.
+ * A Pi session with folded history runs at a first root and writes a note there. A route bound at a second root under
+ * the same session id is refused by the facade tools (Section 7.2 of `docs/host-wire-protocol.md`). `session.status`
+ * and `session.delete` answer the same refusal there: the page of the session's history segments is not served, and its
+ * rows stay. A daemon that asks only whether the route names its own session id fails both of these tests.
+ *
+ * In the third test a route bound at the second root, under a session id of its own, sends `mirror.pull`. An answer
+ * that holds the note's text fails the test, as that of a daemon which answers the name with a page of the notes
+ * changefeed does; a call that is refused or that fails passes it. That the daemon answers the name as an unknown
+ * method is the check of its unit test `mirror_pull_is_answered_as_an_unknown_method_and_gives_no_note`.
  */
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { mkdirSync, rmSync } from "node:fs";
@@ -80,6 +85,55 @@ describe.skipIf(!active)("a route of one project root and what another root hold
     afterAll(() => {
         for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
     });
+
+    it("is given no history segment of a session whose lineage is on the other root", async () => {
+        const { stack, rootA, rootB, close } = await firstRootWithNote();
+        try {
+            const page = {
+                method: "session.status",
+                session_id: SESSION,
+                include_history_segments_after_seq: -1,
+            };
+            // The control: the first root's own route is given the session's segments.
+            const own = await stack.contextRequest(
+                { project_root: rootA, harness: "pi", session: SESSION },
+                page,
+            );
+            expect(own.history_segments).toContainEqual(
+                expect.objectContaining({ sequence: 1, content: expect.any(String) }),
+            );
+            await expect(
+                stack.contextRequest(
+                    { project_root: rootB, harness: "pi", session: SESSION },
+                    page,
+                ),
+            ).rejects.toMatchObject(REFUSAL);
+        } finally {
+            await close();
+        }
+    }, 300_000);
+
+    it("deletes no session whose lineage is on the other root", async () => {
+        const { stack, rootA, rootB, note, close } = await firstRootWithNote();
+        try {
+            const own = { project_root: rootA, harness: "pi", session: SESSION };
+            const segments = async () =>
+                (await stack.contextRequest(own, { method: "session.status", session_id: SESSION }))
+                    .history_segment_count;
+            const before = await segments();
+            expect(before).toBeGreaterThan(0);
+            await expect(
+                stack.contextRequest(
+                    { project_root: rootB, harness: "pi", session: SESSION },
+                    { method: "session.delete", session_id: SESSION },
+                ),
+            ).rejects.toMatchObject(REFUSAL);
+            expect(await segments()).toBe(before);
+            expect(await note()).toContain(NOTE);
+        } finally {
+            await close();
+        }
+    }, 300_000);
 
     it("is given no note of the other root through mirror.pull", async () => {
         const { stack, rootB, close } = await firstRootWithNote();

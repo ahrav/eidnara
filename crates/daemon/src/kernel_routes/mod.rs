@@ -480,7 +480,10 @@ async fn open_once(root: PathBuf) -> Result<KernelStore, KernelError> {
     match tokio::task::spawn_blocking(move || KernelStore::open(&root)).await {
         Ok(result) => result,
         Err(error) => {
-            reportln!("daemon: kernel store open worker failed: {error}");
+            reportln!(
+                "daemon: kernel store open worker failed: {}",
+                crate::panic_words::how_it_ended(&error)
+            );
             Err(KernelError::Fault)
         }
     }
@@ -575,7 +578,7 @@ impl HandlerCore {
         Ok(RouteScope {
             store,
             scope_lists,
-            project: binding.kernel_project,
+            project: binding.reader(),
             project_root: binding.project_root,
             harness: binding.harness,
             context_capabilities: binding.context_capabilities,
@@ -681,13 +684,14 @@ pub async fn store_jobs_ended() {
 }
 
 /// Runs kernel work off the async workers; a panic inside the store closure is
-/// reported as an unavailable store rather than taking the handler down.
+/// reported as an unavailable store rather than taking the handler down. Its message can quote what
+/// the closure works on, a user's text among it, so the log says no more than that there was one.
 /// An abandoned result releases its token after its value.
 pub(crate) async fn blocking<T: Send + 'static>(
     work: impl FnOnce() -> T + Send + 'static,
 ) -> Result<T, KernelOutcome> {
     let token = STORE_JOBS.token();
-    tokio::task::spawn_blocking(move || (work(), token))
+    tokio::task::spawn_blocking(move || (host_runtime::redact_panics(work), token))
         .await
         .map(|(value, _)| value)
         .map_err(|_| KernelOutcome::unavailable(UnavailableReason::StoreUnavailable))

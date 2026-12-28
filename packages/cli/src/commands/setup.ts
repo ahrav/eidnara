@@ -55,7 +55,7 @@ export async function runSetup(argv: string[]): Promise<number> {
         try {
             code = await dispatchSetup(adapter, dryRun);
         } catch (error) {
-            // The dispatcher maps a cancellation to exit 0; the outro still tells the user what happened.
+            // The dispatcher maps a cancellation to exit 1; the outro tells the user what happened.
             if (isPromptCancelledError(error)) {
                 outro("Setup cancelled — nothing further was changed.");
                 throw error;
@@ -80,7 +80,7 @@ export async function runSetup(argv: string[]): Promise<number> {
 }
 
 /**
- * Without a terminal the first question can end the process with status 0, so setup stops ahead of it. OpenCode reads
+ * Without a terminal the first question ends as a cancelled one, so setup stops ahead of it. OpenCode reads
  * the file that the message names, whatever harness the run is for, so the message says what OpenCode needs. The stop
  * reads no file, so the message says on conditions what else in that file decides on the summarizer.
  */
