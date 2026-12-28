@@ -1245,7 +1245,8 @@ async fn the_command_deletes_a_mapped_project_whose_memory_is_off() {
 /// the root's is another. The command refuses it and writes nothing, also where a link leads there. The line has the
 /// directory as it was given and the root, with `?` for a control character. A second worktree and a directory outside a
 /// repository are roots of their own, and lose their own memory alone. So does the checkout's root, by its path and by a
-/// link to it.
+/// link to it. A path with `..` behind a link names one directory to a Bind and another one to every other program: it is
+/// refused too.
 #[tokio::test]
 async fn a_directory_below_a_checkouts_root_is_refused_and_each_root_loses_its_own_memory() {
     let state = tempfile::tempdir().expect("a state root");
@@ -1261,6 +1262,7 @@ async fn a_directory_below_a_checkouts_root_is_refused_and_each_root_loses_its_o
     std::fs::write(worktree.join(".git"), "gitdir: elsewhere").unwrap();
     std::os::unix::fs::symlink(&checkout, &to_root).unwrap();
     std::os::unix::fs::symlink(&below, &to_below).unwrap();
+    std::os::unix::fs::symlink(&below, plain.join("link")).unwrap();
     let daemon = start(&root);
     for (project, id) in [
         (&checkout, "of-root"),
@@ -1291,6 +1293,15 @@ async fn a_directory_below_a_checkouts_root_is_refused_and_each_root_loses_its_o
         assert_eq!(named(directory), (1, Value::Null, refusal));
         assert_eq!((commits(), stand(ids)), (before, [true; 4]));
     }
+    // The link leads into the checkout, whose root is then the parent of its target.
+    let turned = plain.join("link/..");
+    let refusal = format!(
+        "eidnara-host workspace: delete refused: {} does not lead to {}, whose memory the delete would take; give the folder by its own path, without a link or ..; nothing was written\n",
+        turned.display(),
+        plain.display()
+    );
+    assert_eq!(named(&turned), (1, Value::Null, refusal));
+    assert_eq!((commits(), stand(ids)), (before, [true; 4]));
 
     let taken = (0, done(), DONE.to_owned());
     assert_eq!(named(&worktree), taken);

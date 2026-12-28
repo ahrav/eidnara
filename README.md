@@ -1318,7 +1318,8 @@ the statements and the waiting messages that are kept under a name, whatever the
 that section says, and for the memory of a project that a harness works in add `--directory` with the project's root:
 the folder that holds `.git`, or outside a repository the folder itself. The directory alone then says whose memory is
 deleted, and the id is not read, so check the directory before you run it. A folder below such a root is refused, with
-nothing deleted, and the line names both folders. No command deletes what OpenCode keeps for a session that you started
+nothing deleted, and the line names both folders. So is a path that has a link with `..` behind it and leads to another
+folder than its spelling says. No command deletes what OpenCode keeps for a session that you started
 in a folder below the root, other than deleting all, as [Removing what Eidnara stored](#removing-what-eidnara-stored)
 says. A second worktree and a folder that was moved are projects of their own, and one for which nothing is stored
 prints `done` as well. The delete also removes the messages that it finds waiting to be read for new memories. Close the
