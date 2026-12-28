@@ -574,7 +574,10 @@ pub(crate) async fn run(
                 }
                 Ok((None, _)) => return,
                 Err(error) => {
-                    reportln!("daemon: memory_reviewer sampler worker failed: {error}");
+                    reportln!(
+                        "daemon: memory_reviewer sampler worker failed: {}",
+                        crate::panic_words::how_it_ended(&error)
+                    );
                     Pass {
                         block: MemoryReviewerHealthBlock::unavailable(last_sampled_at_ms),
                         advanced: false,
@@ -1328,7 +1331,7 @@ mod tests {
         assert_eq!(pass(eight_days - HOUR_MS).1.len(), 4);
         let unasked = ["harness", "project"].map(str::to_owned).to_vec();
         assert_eq!(pass(eight_days), (true, unasked.clone()));
-        let told = store.take_given_up_captures(eight_days).unwrap();
+        let told = store.take_given_up_captures(eight_days, false).unwrap();
         assert_eq!((told.sources, told.elsewhere), (2, 0));
 
         let thirty_days = queued_ms + 30 * DAY_MS;
@@ -1336,7 +1339,9 @@ mod tests {
         assert_eq!(pass(thirty_days), (false, unasked));
         ask(("/asked", "opencode"), thirty_days + HOUR_MS / 2);
         assert_eq!(pass(thirty_days + HOUR_MS), (true, Vec::new()));
-        let told = store.take_given_up_captures(thirty_days + HOUR_MS).unwrap();
+        let told = store
+            .take_given_up_captures(thirty_days + HOUR_MS, false)
+            .unwrap();
         assert_eq!((told.sources, told.elsewhere), (2, 1));
     }
 
@@ -1366,7 +1371,7 @@ mod tests {
         sql("CREATE TRIGGER kept BEFORE DELETE ON memory_capture_jobs
              BEGIN SELECT RAISE(ABORT, 'kept'); END");
         assert_eq!(pass(now_ms + HOUR_MS), (true, false, 1));
-        assert_eq!(store.take_given_up_captures(now_ms + HOUR_MS), None);
+        assert_eq!(store.take_given_up_captures(now_ms + HOUR_MS, false), None);
         sql("DROP TRIGGER kept");
         assert_eq!(pass(now_ms + HOUR_MS + 30_000), (true, false, 1));
         assert_eq!(pass(now_ms + 2 * HOUR_MS), (true, true, 0));
