@@ -850,6 +850,11 @@ served the same statements. What was captured before you set it, and what the ag
 belongs to the project. A project's `.eidnara/eidnara.jsonc` cannot set it. With no name set, new captures belong to the
 project as before.
 
+OpenCode reads the name when its server starts: restart the server after you add, change or remove it. Statements
+captured before keep the name, or none, that they were captured under. A name that cannot be read turns Eidnara off in
+that harness until you correct the file and, in OpenCode, restart its server, and it says so. A session that was
+captured under one name, or under none, is not captured under another while what was captured of it is kept.
+
 Named statements are not indexed for ranked `eidnara_search`, but its direct reads may still find them. So a statement
 that is kept for search alone, such as a rule in a list, is mostly not found. Eligible statements can appear in a later
 matching session's memory block. These statements get no background memory review or contradiction candidate. A plugin
