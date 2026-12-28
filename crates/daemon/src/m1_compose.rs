@@ -41,7 +41,8 @@ pub struct M1RevisionSignal {
     pub revision: u64,
     pub external_revision: u64,
     pub max_history_segment_seq: i64,
-    pub note_status_version: i64,
+    /// `None` where the project holds no note, which the digests count as 0.
+    pub note_status_version: Option<i64>,
     pub user_profile_version: u64,
 }
 
@@ -54,7 +55,7 @@ impl M1RevisionSignal {
         "eidnara-m1-claim-in-session-v1".hash(&mut in_session);
         memory_revision.hash(&mut in_session);
         self.max_history_segment_seq.hash(&mut in_session);
-        self.note_status_version.hash(&mut in_session);
+        self.note_status_version.unwrap_or(0).hash(&mut in_session);
         self.user_profile_version.hash(&mut in_session);
         in_session.finish() | 1
     }
@@ -165,19 +166,32 @@ pub fn claim_and_render_notes(
     ))
 }
 
-/// Marks the notes of a session whose turn the user took back, where `array` shows the pass behind the undo. A note
-/// names the newest block of the pass ahead of it, which goes with its turn.
-pub(crate) fn mark_undone_notes(
+/// Settles the notes of a session whose message is not in `array`. A note names the newest block of the pass ahead of it,
+/// which goes with its turn. Where the array shows the pass behind an undo, the notes of the turns that the user took back
+/// are marked. On any other pass nothing shows an undo, and the note forgets its message, or a later undo would find it
+/// nowhere and take the note for one of its own turns. With a `fold_ahead` of the window the message can stand all the
+/// same, so such a pass takes none from a note. That holds as well where the daemon has cut the window at the fold itself,
+/// which [`ArrayView::begins_behind_a_fold`] does not show.
+pub(crate) fn settle_note_anchors(
     store: &MemoryStore,
     project_path: &str,
     session_id: &str,
     array: ArrayView<'_, '_>,
+    fold_ahead: bool,
 ) -> Result<(), MemoryStoreError> {
+    let shows_an_undo = array.ends_in_a_new_prompt();
+    if fold_ahead && !shows_an_undo {
+        return Ok(());
+    }
     for (note, block) in store.anchored_notes(project_path, session_id)? {
         if let Some((mid, _)) = split_block_id(&block)
             && !array.has(mid)
         {
-            store.mark_undone_note(project_path, session_id, note, mid, array.last_known)?;
+            if shows_an_undo {
+                store.mark_undone_note(project_path, session_id, note, mid, array.last_known)?;
+            } else {
+                store.forget_note_anchor(project_path, session_id, note, &block)?;
+            }
         }
     }
     Ok(())
@@ -353,6 +367,17 @@ pub fn compose_m1(
 mod tests {
     use super::*;
     use crate::decay_render::DecayRenderHistorySegment;
+
+    /// A session stores its digest, and one of another value has its m1 composed anew. The value is the one that a build
+    /// gave whose snapshot had 0 for a project with no note.
+    #[test]
+    fn the_digest_of_a_project_with_no_note_is_that_of_earlier_builds() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open_for_test(dir.path(), "digest");
+        let signal =
+            m1_revision_signal_timed(&store, "git:proj", "writes", 3, true, None, None).unwrap();
+        assert_eq!(signal.revision, 16_678_026_218_380_975_601);
+    }
 
     #[test]
     fn the_notes_of_a_stored_m1_are_its_note_block_or_the_placeholder() {
