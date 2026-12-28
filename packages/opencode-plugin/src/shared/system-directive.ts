@@ -158,19 +158,33 @@ function reminderEnd(text: string, start: number): number | null {
 }
 
 /**
- * `text` with a blank in the place of each sign of its reminders, for those that open no line and so stand in it still. One
- * with an opening tag too many inside ends at the first closing one, as in the daemon's `reminder_ranges`.
+ * `text` with a blank in the place of each sign of its reminders, for those that open no line and so stand in it still.
+ * One with an opening tag too many inside ends at the first closing one, as in the daemon's `reminder_ranges`. Each tag
+ * is paired once ahead of that, so a text of many such reminders is not read anew for each.
  */
 function blankReminders(text: string): string {
+    const tags = [...text.matchAll(createSystemReminderTagPattern())];
+    const isClosing = (at: number) => tags[at]?.[1] === "/";
+    const closedBy = new Map<number, number>();
+    const open: number[] = [];
+    for (const at of tags.keys()) {
+        const opened = isClosing(at) ? open.pop() : undefined;
+        if (opened !== undefined) closedBy.set(opened, at);
+        else if (!isClosing(at)) open.push(at);
+    }
     let blanked = "";
     let from = 0;
-    for (let start = nextReminder(text, 0); start !== -1; start = nextReminder(text, from)) {
-        const close = /<\/system-reminder>/gi;
-        close.lastIndex = start;
-        const end = reminderEnd(text, start) ?? (close.test(text) ? close.lastIndex : null);
-        if (end === null) break;
+    for (let at = 0; at < tags.length; at += 1) {
+        if (isClosing(at)) continue;
+        const start = tags[at]?.index ?? 0;
+        let close = closedBy.get(at) ?? at;
+        while (close < tags.length && !isClosing(close)) close += 1;
+        const last = tags[close];
+        if (last === undefined) break;
+        const end = last.index + last[0].length;
         blanked += text.slice(from, start) + " ".repeat(end - start);
         from = end;
+        at = close;
     }
     return blanked + text.slice(from);
 }
