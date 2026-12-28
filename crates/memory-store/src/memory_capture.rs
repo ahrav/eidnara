@@ -1795,26 +1795,35 @@ mod tests {
                 .unwrap(),
         );
         let row = store.capture_row_for_test("/project", &id);
-        // Whether the job is handed out at each edge of a wait of `longest_ms`.
-        let offered = |store: &MemoryStore, longest_ms: i64| {
+        // Whether the job of `row` is handed out at each edge of a wait of `longest_ms`.
+        let offered = |store: &MemoryStore, row: CaptureRow<'_>, longest_ms: i64| {
             [-1, 0, longest_ms - 1, longest_ms].map(|since_now_ms| {
                 let jobs = store
                     .pending_memory_captures("/project", "pi", NOW + since_now_ms)
                     .unwrap();
-                jobs.len() == 1
+                jobs.iter().any(|job| job.rowid == row.rowid)
             })
         };
         let held_between = [true, false, false, true];
-        // Three confirmed failures at `failed_at_ms`, which pause the source from then on. The
-        // count starts from none each time, since the ninth of all would abandon the source.
-        let pause = |store: &MemoryStore, retry_at_ms: i64, failed_at_ms: i64| {
-            store
-                .execute_tag_sql_for_test("UPDATE memory_capture_jobs SET failures=0")
-                .unwrap();
-            for _ in 0..MAX_CAPTURE_FAILURES {
+        // Confirmed failures at `failed_at_ms` until the count is a multiple of three, which
+        // pauses the source from then on.
+        let pause = |store: &MemoryStore, row: CaptureRow<'_>, retry_at_ms, failed_at_ms| {
+            loop {
                 store
                     .fail_memory_capture(row, "extraction_failed", retry_at_ms, true, failed_at_ms)
                     .unwrap();
+                let failures: u32 = store
+                    .with_conn_for_test(|conn| {
+                        conn.query_row(
+                            "SELECT failures FROM memory_capture_jobs WHERE rowid=?1",
+                            [row.rowid],
+                            |row| row.get(0),
+                        )
+                    })
+                    .unwrap();
+                if failures.is_multiple_of(MAX_CAPTURE_FAILURES) {
+                    break;
+                }
             }
         };
 
@@ -1824,7 +1833,11 @@ mod tests {
         // A retry deadline holds in the store's next opening too.
         drop(store);
         let store = MemoryStore::open_for_test(dir.path(), "capture");
-        assert_eq!(offered(&store, RETRY_MS), held_between, "a source's retry");
+        assert_eq!(
+            offered(&store, row, RETRY_MS),
+            held_between,
+            "a source's retry"
+        );
 
         // So does that of a source whose dispatch failed: an open keeps the count of its
         // failures and the deadline. The count is read a millisecond behind `NOW`, where the
@@ -1843,43 +1856,53 @@ mod tests {
         let store = MemoryStore::open_for_test(dir.path(), "capture");
         assert_eq!(failures(&store), 1, "an open keeps the count");
         assert_eq!(
-            offered(&store, RETRY_MS),
+            offered(&store, row, RETRY_MS),
             held_between,
             "a failed source's retry"
         );
 
-        pause(&store, 0, NOW);
-        assert_eq!(offered(&store, PAUSE_MS), held_between, "a source's pause");
+        pause(&store, row, 0, NOW);
+        assert_eq!(
+            offered(&store, row, PAUSE_MS),
+            held_between,
+            "a source's pause"
+        );
 
+        // A second source takes the later pauses, since the ninth failure of one abandons it.
+        let second = numbered_source(2, "The build uses cargo.");
+        let second = accepted(store.enqueue_memory_capture(second, NOW).unwrap());
+        let second = store.capture_row_for_test("/project", &second);
         // A millisecond behind `NOW` one of the two stands too far ahead and the other runs.
-        for (running, retry_at_ms, failed_at_ms) in [
-            ("the retry", NOW + 4_000, NOW),
-            ("the pause", NOW + RETRY_MS, NOW - 2_000),
+        for (running, row, retry_at_ms, failed_at_ms) in [
+            ("the retry", row, NOW + 4_000, NOW),
+            ("the pause", second, NOW + RETRY_MS, NOW - 2_000),
         ] {
-            pause(&store, retry_at_ms, failed_at_ms);
-            assert!(!offered(&store, RETRY_MS)[0], "{running} holds the source");
+            pause(&store, row, retry_at_ms, failed_at_ms);
+            let offered = offered(&store, row, RETRY_MS);
+            assert!(!offered[0], "{running} holds the source");
         }
 
         // An open clears that pause and leaves the deadline that stands beside it.
         drop(store);
         let store = MemoryStore::open_for_test(dir.path(), "capture");
         assert_eq!(
-            offered(&store, RETRY_MS),
+            offered(&store, second, RETRY_MS),
             held_between,
             "a paused source's retry"
         );
 
         // The plan is frozen on a row whose pause runs again, which its window does not read.
-        pause(&store, NOW + RETRY_MS, NOW - 2_000);
-        assert!(!offered(&store, RETRY_MS)[0], "the pause holds again");
-        store.prepare_memory_capture(row, "[]").unwrap();
+        pause(&store, second, NOW + RETRY_MS, NOW - 2_000);
+        let again = offered(&store, second, RETRY_MS);
+        assert!(!again[0], "the pause holds again");
+        store.prepare_memory_capture(second, "[]").unwrap();
         store
-            .fail_memory_capture(row, "kernel_write_failed", NOW + RETRY_MS, false, NOW)
+            .fail_memory_capture(second, "kernel_write_failed", NOW + RETRY_MS, false, NOW)
             .unwrap();
         drop(store);
         let store = MemoryStore::open_for_test(dir.path(), "capture");
         assert_eq!(
-            offered(&store, RETRY_MS),
+            offered(&store, second, RETRY_MS),
             held_between,
             "a frozen plan's retry"
         );
