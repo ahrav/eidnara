@@ -58,6 +58,8 @@ mod sequences;
 mod settled;
 #[path = "portable_gateway/tools.rs"]
 mod tools;
+#[path = "portable_gateway/write.rs"]
+mod write;
 
 use std::collections::BTreeSet;
 use std::os::unix::ffi::OsStrExt as _;

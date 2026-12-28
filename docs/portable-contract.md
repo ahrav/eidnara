@@ -3,7 +3,9 @@
 This document states version 1 of the portable contract: Bind, Find and Read over the memory this repository's daemon
 keeps, and Find over the records that a host sends with it. Beside version 1, it states version 2, which adds `reach`,
 by which a host gives one binding the memory of further workspaces, and `end`, by which a host ends a binding or one
-source of it. What this document says with no version, or of version 1, holds for version 2 too, unless a sentence on
+source of it. Version 2 also defines `write`, by which a caller adds a record to the memory of its binding's own
+workspace, corrects a record there or retires one. What this document says with no version, or of version 1, holds for
+version 2 too, unless a sentence on
 version 2 says otherwise. It is normative. A client and a provider that keep every rule here work together, and the
 crate `portable-contract` holds the same messages as Rust types.
 
@@ -21,18 +23,21 @@ Three parties take part.
 - The **gateway** is trusted code of this product. It reads requests, works them against the daemon and writes
   answers. It holds the daemon's key, and no message of the contract carries that key. Bind, which the host
   alone sends, carries the grant, and so does `reach` in version 2, which the host alone sends too; a Find or a Read
-  carries no authority beyond the handle, which names the binding.
+  carries no authority beyond the handle, which names the binding. In version 2 a `write` carries no authority beyond
+  the handle either: what it may do is the binding's, and no member of it names a workspace, a principal, a project, a
+  harness, a writer, a source kind or a class.
 - The **host** is the trusted parent process that starts the gateway and holds its standard input and output.
   The host alone sends Bind. In version 2 the host alone sends `reach` and `end` as well.
 - A **tool caller** is code the host serves, such as an agent's tool. Its Find and Read carry a handle and no
   field that names a project, a user, a harness or any other authority. The host forwards them; it never hands
-  the gateway's channel to a tool caller.
+  the gateway's channel to a tool caller. In version 2 its `write` carries no such field either, and the host forwards
+  one only under a binding whose Bind listed `write`.
 
 The gateway cannot tell who wrote a line. In version 1 the roles stay apart by the shape of the messages and by
 the host's own forwarding code: a tool caller's request names no authority, so it can do no more than its
 handle allows. In version 2 the shape does not suffice: a tool caller holds the handle, and a `reach` or an `end` that
 names it takes effect whoever wrote it. So a host that binds version 2 forwards no line that it has not read as a Find
-or a Read.
+or a Read or, under a binding whose Bind listed `write`, as a `write`.
 
 Framing:
 
@@ -42,7 +47,8 @@ Framing:
 - The gateway writes answers alone on standard output and its log on standard error. It does not wait for its log:
   where the host leaves standard error unread, the gateway drops log lines, counts them in the log and goes on
   answering, so a host that wants every line reads the stream. It exits at the end of its input. A provider writes no
-  daemon key, handle, query, memory text or workspace id to its diagnostics. A program other than a host, such as a
+  daemon key, handle, query, memory text or workspace id to its diagnostics. Under version 2 it writes no `write_id` and
+  no key of a `write` there either. A program other than a host, such as a
   client's test driver, may stand at a gateway's pipes in the host's place, where it starts the gateway and keeps the
   host's rules.
 - The gateway works one request at a time. A client pairs each answer with its request by the request id and
@@ -59,7 +65,7 @@ Framing:
 ## JSON form
 
 - A request line is an object with exactly one member. The member's name is the operation, `bind`, `find` or
-  `read`, or `reach` or `end`, which version 2 defines, and its value is the request object:
+  `read`, or `reach`, `end` or `write`, which version 2 defines, and its value is the request object:
 
   ```json
   {"read":{"request_id":"r-7","handle":"9c1f…","source":"memory","key":"k-1","revision":4,"deadline_ms":500}}
@@ -88,7 +94,7 @@ A provider checks every request in one order and answers the first failure:
 2. **Ranges.** Each value lies within its bounds. Nothing is clamped: a limit of 33 is refused, never read as 32.
    A Find's `candidates` passes only where the section on records the host owns allows it; the build's
    capabilities are the same for every binding, so this check needs no handle.
-3. **Handle.** Find, Read, `reach` and `end` name the handle of the binding this gateway holds.
+3. **Handle.** Find, Read, `reach`, `end` and `write` name the handle of the binding this gateway holds.
 4. **Binding.** The binding allows the operation. A Read's source fails this step where Bind's `sources` does
    not list it, the build does not serve it, or the build serves it for another operation than Read. A Find weighs
    each requested source alone: a source that Bind's `sources` does not list, that the build does not serve, or
@@ -98,7 +104,10 @@ A provider checks every request in one order and answers the first failure:
    step on a binding of version 2 whose Bind listed `reach` among its `operations`, which no `reach` has mapped, and
    whose Bind's `sources` lists the `source` of each entry. An alias that an `end` has ended counts here as one that the
    build does not serve, for the binding's life, and a `reach` whose entry names it fails this step. An `end` passes this
-   step on a binding of version 2 whose Bind listed `end` among its `operations`, whatever its `source`.
+   step on a binding of version 2 whose Bind listed `end` among its `operations`, whatever its `source`. A `write`
+   passes this step only on a binding of version 2 whose Bind listed `write` among its `operations`, where the build's
+   capability for `memory` lists `write`, and where the request names `memory` and Bind's `sources` lists it; no alias,
+   mapped or not, and no other source passes this step for a `write`.
 
 A failure of the shape or the ranges is refused with `malformed_request`. A failure of the handle or the binding
 answers `denied`, decided before any record is read. A Find answers `denied` as a whole only for an unknown
@@ -115,6 +124,13 @@ and it does not name the entry.
 For a Find and a Read, `denied` is decided from the binding, the operation and the source's name alone, so it is the
 same answer for a key that was written, one that was retired and one that never was.
 
+A `write` answers `denied` for an unknown handle, for a `write` before Bind and where step 4 fails. That answer is
+decided from the binding, the operation and the source's name alone, before any record is read and before the provider
+looks whether the `write_id` was sent before, and the line takes no effect. So it is the same answer, but for the
+request id, for a key that was written, one that was retired and one that never was, and for a `write_id` that was sent
+before and one that never was. The section on Write gives one further `denied`, for a binding made while memory is
+turned off.
+
 The refusal echoes the request id when the line yielded one: the line parses as one object with one member,
 whatever its name, that member's value is an object, the member names of both objects are text, and the value
 holds `request_id` once, as a string of 1 to 128 bytes. A line of an operation that a later build defines,
@@ -128,8 +144,8 @@ no client can pair it:
 
 A request id is 1 to 128 bytes and is never reused by a client within one gateway process; a client that reuses
 one is at fault, and the provider answers that request as any other. The answer carries the decoded id byte for
-byte, though its escaping on the line may differ. It pairs answers and nothing else: it is no idempotency key,
-and the contract defines no write for one to guard.
+byte, though its escaping on the line may differ. It pairs answers and nothing else: it is no idempotency key. Version 1
+defines no write for one to guard, and a `write` of version 2 carries an identity of its own, `write_id`.
 
 A deadline is a budget of work in milliseconds. The provider's budget starts when it takes the request's line up,
 read to its end, the line feed or the end of input, and decoding and the checks spend it; the client's clock starts
@@ -174,8 +190,9 @@ contract defines two sources by name: `memory`, the memory of Bind's own workspa
 nothing; a build serves `host_records` only where its capabilities list it, as the section on records the host owns
 gives. Under version 2 every other source name in Bind's `sources` is an alias: a name the host chooses, from which a
 provider derives nothing, which Bind does not check against any workspace, and which is a source of memory once a
-`reach` has mapped it to one. Version 1 defines the operations `find` and `read`. Version 2 defines `reach` and `end`
-as well; a host that will send either lists it in Bind's `operations`.
+`reach` has mapped it to one. Version 1 defines the operations `find` and `read`. Version 2 defines `reach`, `end` and
+`write` as well; a host that will send a `reach` or an `end`, or send or forward a `write`, lists the word in Bind's
+`operations`.
 
 - `versions` lists the contract versions the host supports.
 - `workspace` is a stable id the host chooses for the workspace. Two Binds with one workspace id and no statement
@@ -319,7 +336,9 @@ the request and the capabilities list, and answers `denied` to the rest, as step
 makes two exceptions. No capability lists an alias: the binding serves a mapped alias for each of `find` and `read`
 that Bind's `operations` lists and the build's capability for `memory` lists, whether or not Bind's `sources` lists
 `memory`. No capability lists `reach` or `end`: a build that binds version 2 serves each to a binding whose
-`operations` lists it.
+`operations` lists it, and a build that serves `write` lists it among the operations of `memory` for every binding, even
+one of version 1; as a further exception to what a binding serves, a binding serves `write` only under version 2, where
+Bind's `operations` lists `write` and its `sources` lists `memory`, and never for an alias.
 
 The binding's `scope` is an object that names the workspace and the principal; the `scope` of a record's
 provenance, under Read, is a word. The two share a name and nothing else.
@@ -841,6 +860,76 @@ row, the provider looks the key up once more: a record that moved is answered fr
 record reads `missing`. A Read whose record moves at each of its lookups may answer `unavailable`, which the
 section on what no answer reveals names among its exceptions.
 
+## Write
+
+`write` is version 2's request by which a caller adds a record to `memory`, corrects one or retires one. The host sends
+it, or forwards it for a tool caller, on a binding of version 2 whose Bind listed `write` among its `operations`.
+
+### Write's request
+
+| Field | Type | Bounds | Required |
+| --- | --- | --- | --- |
+| `request_id` | string | 1 to 128 bytes | yes |
+| `handle` | string | 1 to 128 bytes | yes |
+| `source` | string | a source name; every name but `memory` answers `denied` | yes |
+| `write_id` | string | 1 to 128 bytes: the caller's name for this write | yes |
+| `deadline_ms` | integer | 1 to 5,000 | yes |
+| `put` | object | `content` | exactly one of the three |
+| `correct` | object | `key`, `revision` and `content` | exactly one of the three |
+| `retire` | object | `key` and `revision` | exactly one of the three |
+
+Each member of a form is required. `key` and `revision` have Read's bounds and are the pair the caller read. `content`
+is an object of the three strings that Read's `content` holds: `category` of 1 to 256 bytes, `summary` of at least 1
+byte, and `rationale`, which may be empty; the three together hold at most 131,072 bytes. A `write` holds no field for a
+workspace, a principal, a project, a harness, a writer, a source kind or a class. A body that holds one, two forms, no
+form, or any other field these sentences do not list, is refused with `malformed_request`.
+
+### Write's answer
+
+Every answer holds `request_id`, when the line yielded one, and either `outcome`, which is `written`, `changed`,
+`missing`, `denied` or `unavailable`, or `refusal`, which is `malformed_request`, `write_id_reused` or
+`record_protected`. `written` names a `key` and a `revision`: for a `put` a new key and its first revision, for a
+`correct` the same key and the new revision, for a `retire` the pair it retired. For a `correct` and a `retire`,
+`changed`, with the `key` and the `revision` that Read's names, and `missing` are the answers that a Read of the pair
+would give, and the write wrote nothing; a `put` names no pair and answers neither. The provider, and no field of the
+write, chooses the source kind and the lineage of the record that a `put` starts, and a `correct` keeps the source kind
+and the lineage of the record it corrects: no `write` makes a record approved as the user's own statement. A provider
+may protect records from a `write`: a `correct` or a `retire` of a protected record is refused with `record_protected`
+and takes no effect. So is a `correct` of a pair at revision 2^53-1, which has no next revision. Only a pair that a Read
+of the binding answers `content` is so refused; for every other pair the write answers as the Read does.
+
+### A write sent again
+
+A write sent again is still subject to the checks and deadline rules. For as long as the store stands, a write sent
+again under the same workspace identity, principal and `write_id` takes no further effect if it took effect before, even
+after a restart of the host, the gateway or the daemon, and from any host session. On a binding that allows the write,
+if the provider can answer for that earlier effect, it answers `written` with the first write's key and revision where
+the form, pair and content, as applicable, are unchanged, except after an erase as below. That answer says what the
+first write did and nothing of the record's present state, so it may name a pair whose record has since been corrected
+or retired. After an erase of a record's text, an otherwise allowed `write` under the same workspace identity, principal
+and `write_id` as a `put` or a `correct` that wrote any revision of that record is refused with `write_id_reused`,
+whatever form, pair or content it sends; the write takes no effect and the refusal tells no text. A caller that knows of
+no other write under the `write_id` reads from it that its write took effect and that the record's text has since been
+erased. It does not send that text again, under this `write_id` or a new one: a new one would store the text anew. A
+`retire` sent again with the same members is not refused on account of that erase. An otherwise allowed `write` under
+the same workspace identity, principal and `write_id` as an earlier write that took effect, but with a different form,
+pair or content, is refused with `write_id_reused` and takes no further effect. A write that took no effect does not
+spend a new `write_id`; where no write took effect under that identity, a later send is judged anew. Two principals that
+send one `write_id` under one workspace name different writes. In a store that never held a write under that identity,
+the write is a first write. A caller chooses a `write_id` it will not choose twice by accident, such as 128 random bits.
+
+### When memory is off, and the deadline
+
+A binding made while memory is turned off, or while the daemon cannot read an existing configuration file whole and
+holds no whole version of it, as the section on Bind gives, writes nothing. A `write` under it answers `denied`,
+whatever key or `write_id` it names, that of a write that took effect among them, unless a check, the deadline rules or
+a lost daemon answers first. The answer does not say which of the two causes it was, and it tells nothing of what the
+project or the store holds.
+
+The deadline ends the provider's work ahead of the write and its wait for the write, and it takes back no write that has
+begun. So an `unavailable`, the provider's or the client's own, leaves open whether the write took effect or still will.
+The same `write_id` settles it.
+
 ## Keys and revisions
 
 A key names one record of one source. It is an opaque string of 1 to 512 bytes, and it survives corrections: a
@@ -880,6 +969,8 @@ Read gives:
   answers `missing`, before and after a restart, unless an existing merge or fold leads to a survivor that Read
   serves, in which case Read answers `changed` with that survivor's key and revision. Records directly merged or
   folded into this record, and the record it was directly merged or folded into, keep their text.
+- **A `write`** of version 2 that answers `written` has made one of three changes and no other: a `put` starts a new
+  key, a `correct` is a correction and a `retire` is a retirement, each as this section gives.
 
 The key follows the stored link between a record and the record that replaced it, and only to a record the binding
 may see, as the section on Read gives. A writer that retires a memory
@@ -899,25 +990,28 @@ and writes a new one in its place starts a new key, since no link joins the two.
 | `stale` | freshness | The source is behind its records that the binding may see: confirm with Read before relying on a result. |
 | an unknown freshness | freshness | Read it as not current, as `stale`. |
 | `content` | Read | Use the content; it is current at the revision asked for. |
-| `changed` | Read | Read again with the key and revision it names, within the client rules' bound on follows. |
-| `missing` | Read | Drop the key stored for that source; the record is gone, never was that source's, or is hidden from the binding. |
+| `changed` | Read, `write` | Read again with the key and revision it names, within the client rules' bound on follows. For a `write`: this send changed nothing; read the current pair it names, decide again, and use a new `write_id` if you make a new write. |
+| `missing` | Read, `write` | Drop the key stored for that source; the record is gone, never was that source's, or is hidden from the binding. For a `write`: this send changed nothing; drop the saved key for that source, and use a new `write_id` if you decide to make a new write. |
 | `reached` | `reach` | Each alias that the `reach` named is a source of memory, and one that it left out stays `denied` for the binding's life. Send no second `reach` on this binding. |
+| `written` | `write` | The write took effect, now or when it was first sent. For a `put` and a `correct`, keep the key and the revision, and confirm with Read before relying on the pair as current; for a `retire`, drop the key. |
 | `ended` | `end` | The source, or without `source` the binding, is ended for the gateway's life. Keep the rule on what the host holds under an ended source. Send no `reach` that names the source; to grant again, start a new gateway. |
-| `denied` | Find, Read, `reach`, `end` | Do not resend; the binding does not allow the request. Bind this gateway first if no Bind has bound it, or bind a new gateway if the binding should allow the request. On a binding of version 2 one case differs: where the source is an alias that Bind's `sources` lists, Bind's `operations` lists `reach`, the binding has answered no `reached` and the host has sent no `end` for that alias or for the whole binding, the host sends a `reach` that names the alias and, once it answers `reached`, the request is sent again. For a `reach`: the same line is denied again. Where this binding has answered `reached`, go on with the map it has. Where an entry named a source that Bind's `sources` does not list, or that an `end` has ended, and other entries are left, send a `reach` without it. Otherwise bind a new gateway with version 2 and with `reach` among `operations`. For an `end`: it ended nothing. Where the binding it was to end still stands, end that binding's gateway. |
-| `unavailable` | Find, Read | Resend a bounded number of times, each once the earlier line has its answer or on a new gateway, since a line the client gave up still occupies the gateway; an outcome that stays at a deadline long enough for the store may be a provider that is down or no longer serves the binding's project, or the bound on corrections under keys and revisions, among other causes; an `unavailable` the client made at its own cutoff says nothing of the provider. After the gateway's output ends, start a new gateway and bind again, and, where the binding had a map and the new one is of version 2, send its `reach` again without each source that the host has ended, where an entry is left, unless the client rule on `version` says to stop or the host has sent an `end` for the whole binding. |
-| an unknown outcome | Find, Read, `reach`, `end` | For a Find and a Read, read it as `unavailable`. For a `reach`: take no alias as mapped, end the gateway and bind a new one. For an `end`: keep the rule on what the host holds under an ended source, and end the gateway. |
+| `denied` | Find, Read, `reach`, `end`, `write` | Do not resend; the binding does not allow the request. Bind this gateway first if no Bind has bound it, or bind a new gateway if the binding should allow the request. On a binding of version 2 one case differs: where the source is an alias that Bind's `sources` lists, Bind's `operations` lists `reach`, the binding has answered no `reached` and the host has sent no `end` for that alias or for the whole binding, the host sends a `reach` that names the alias and, once it answers `reached`, the request is sent again. For a `reach`: the same line is denied again. Where this binding has answered `reached`, go on with the map it has. Where an entry named a source that Bind's `sources` does not list, or that an `end` has ended, and other entries are left, send a `reach` without it. Otherwise bind a new gateway with version 2 and with `reach` among `operations`. For an `end`: it ended nothing. Where the binding it was to end still stands, end that binding's gateway. For a `write`: the binding does not allow this write of this source, or was made while memory was off; no `reach` makes the write allowed. |
+| `unavailable` | Find, Read, `write` | Resend a bounded number of times, each once the earlier line has its answer or on a new gateway, since a line the client gave up still occupies the gateway; an outcome that stays at a deadline long enough for the store may be a provider that is down or no longer serves the binding's project, or the bound on corrections under keys and revisions, among other causes; an `unavailable` the client made at its own cutoff says nothing of the provider. After the gateway's output ends, start a new gateway and bind again, and, where the binding had a map and the new one is of version 2, send its `reach` again without each source that the host has ended, where an entry is left, unless the client rule on `version` says to stop or the host has sent an `end` for the whole binding. For a `write`: its outcome is unknown; send it again a bounded number of times, each under a new request id but with the same `write_id`, form, pair and content, as applicable. A caller that stops at `unavailable` may leave a write that stands. |
+| an unknown outcome | Find, Read, `reach`, `end`, `write` | For a Find and a Read, read it as `unavailable`. For a `reach`: take no alias as mapped, end the gateway and bind a new one. For an `end`: keep the rule on what the host holds under an ended source, and end the gateway. For a `write`, read it as `unavailable`. |
 | `inferred` | label | No verification or approval stands behind the record in the store now. Use it as a claim: show the caution with it, and check what it says before an act rests on it. |
 | `outdated` | label | The store holds the record as stale: what it says may have held once and may hold no longer. Use it as history, and look for the current fact before relying on it. |
 | `disputed` | label | The store holds the record as disputed, or the build could not tell its caution. Treat it with the most caution: rely on it only where another source confirms it, and do not take the word as proof of a dispute. |
 | an unknown label | label | Read it as `disputed`. |
 | `unsupported_version` | Bind | Bind again with a version from the answer's `versions` that the host supports, or stop. |
-| `malformed_request` | Bind, Find, Read, `reach`, `end` | Fix the request; the same line is refused again. For a `reach` that is well formed, look for two source names that reach one memory. For an `end` that is well formed, the build does not serve `end`: end the gateway instead. |
+| `malformed_request` | Bind, Find, Read, `reach`, `end`, `write` | Fix the request; the same line is refused again. For a `reach` that is well formed, look for two source names that reach one memory. For an `end` that is well formed, the build does not serve `end`: end the gateway instead. |
 | `directory_unresolved` | Bind, `reach` | Fix the directory: bind one that resolves to a directory whose real path is UTF-8 and is not the home directory's real path, and whose project root is not the home directory; where the directory did not stand still while Bind resolved it, bind again once it stands still; or bind without the statement, unmapped, under the workspace's own identity. For a `reach`, do the same for the workspace of the entry at fault, then send a `reach` on the same binding. |
 | `reserved_path_present` | Bind, `reach` | The machine has no process file system at `/proc`: mount it, or map an existing project. For a `reach`, do the same for the workspace of the entry at fault, then send a `reach` on the same binding. |
 | `daemon_unreachable` | Bind, `reach` | Where no daemon runs, start the daemon, then bind again; where one runs, start no daemon and bind again; retryable. Where one runs and the host command's `status`, run from the gateway's build, answers the reason `incompatible_daemon`, the daemon is of another build than the gateway: bind again only once that daemon is stopped and a daemon of the gateway's build is started, or bind through a gateway of the daemon's build. Where the host command answers the state `unavailable` with the reason `no_data_dir`, `data_dir_too_long` or `data_dir_insecure`, starting or binding again does not help until the data root is named as an absolute path or changed, as Deployment says, and the gateway is started anew with it, or until the root is made safe. The same gateway then serves it, except where the repair changes which links on the way to the root are followed: then the gateway is started anew too. For a `reach`, send it again on the same binding; where the daemon has ended since Bind, start a new gateway and bind again. |
 | `already_bound` | Bind | Use the first binding, or start a new gateway for another. |
 | `daemon_busy` | Bind, `reach` | Start no daemon: end a gateway that is no longer needed, or bind again later; retryable. For a `reach`, send it again on the same binding; where the daemon has ended since Bind, start a new gateway and bind again. |
-| an unknown refusal | Bind, Find, Read, `reach`, `end` | Read it as not retryable. |
+| `write_id_reused` | `write` | Not retryable: do not send it again under this `write_id`, and do not use a new `write_id` to settle the earlier write. |
+| `record_protected` | `write` | Not retryable: this change is not allowed for the requested pair. |
+| an unknown refusal | Bind, Find, Read, `reach`, `end`, `write` | Read it as not retryable. |
 
 A word of `scope` that the client does not know reads as a scope no wider than the binding: the client shares
 the record no further than the binding it came through. Where a row says to resend a bounded number of times, or
@@ -931,7 +1025,8 @@ that Bind checks, is not retryable, also where an act of the host may clear that
 `reserved_path_present`, and also where the request may succeed later in some of the cases the word's row in
 Bind's refusal table names, and not in others, since the word does not tell those cases apart: a Bind refused with
 `directory_unresolved` because its directory did not stand still may bind once the directory stands still, and the
-same word refuses a directory that never resolves. The same holds of a `reach`.
+same word refuses a directory that never resolves. The same holds of a `reach`. Neither `write_id_reused` nor
+`record_protected` is retryable.
 
 ## Client rules
 
@@ -960,7 +1055,9 @@ A client keeps these rules whatever the provider does:
   deadline.
 - It sends a field or an operation that a later build defines only where Bind's capabilities list it. `reach` and
   `end` are the two exceptions, since no capability lists them: a host sends either only where Bind's answer holds
-  version 2 and its own `operations` listed it.
+  version 2 and its own `operations` listed it. A `write` needs more than the capability: a client sends it only where
+  Bind's answer holds version 2, its capabilities list `write` for `memory`, and its own Bind listed `write` among
+  `operations` and `memory` among `sources`.
 - It takes a bound answer only where `version` is one of the versions its Bind offered. Otherwise the Bind returns
   the client's own outcome that the build chose a version it did not offer, and the client ends that gateway, which
   holds the binding; a second Bind to it would answer `already_bound`. A new gateway of the same build answers the
@@ -981,6 +1078,13 @@ A client keeps these rules whatever the provider does:
   gateway gave no answer, since none of Bind's seven refusal words says so. It reports the end once for each gateway
   process and, unless the rule on `version` above says to stop or the host has sent an `end` for the whole binding,
   starts a new gateway and sends a new Bind. The old handle is gone with the old process.
+- A `written` answer fits where it names a key and a revision within their bounds, and a `changed` answer fits only for
+  a `correct` or a `retire` and only where it names another key or another revision than the request. Every other answer
+  of a `write` that decodes fits. At a `write`'s deadline plus the same grace, measured as for a Read, the client
+  answers a still pending `write` that holds no answer `unavailable` itself and drops a later answer. When the gateway's
+  output has ended, it answers `unavailable` for every pending `write` that no line delivered under the output-end rule
+  answers, and for every later `write` to that gateway. The client's own `unavailable` leaves open whether a write it
+  sent took effect.
 - It may end its gateway by closing the gateway's input, behind which the gateway finishes a line it had taken
   and exits; a gateway whose later answer's write fails ends there.
 - Under version 2 it keeps the rule on what the host holds under an ended source, as the section on End gives.
@@ -995,13 +1099,14 @@ A client keeps these rules whatever the provider does:
 Requests are closed and answers are open.
 
 - **Closed requests.** A provider refuses a request field or word that the build does not define with
-  `malformed_request`, so a client learns at once that a build does not serve what it sent. Seven places take any word
-  of the name form and hold no such word: Bind's `sources` and `operations`, a Find's `sources`, a candidate's
-  `source`, which names one of its Find's `sources`, a Read's `source`, and the `source` of an entry of `reach` and of
-  an `end`, each of which is neither `memory` nor `host_records`. Every well-formed word there that the build does not
+  `malformed_request`, so a client learns at once that a build does not serve what it sent. Eight places take any word
+  of the name form and hold no such word: Bind's `sources` and `operations`, a Find's `sources`, a candidate's `source`,
+  which names one of its Find's `sources`, a Read's `source`, a `write`'s `source`, and the `source` of an entry of
+  `reach` and of an `end`, each of which is neither `memory` nor `host_records`. Every well-formed word there that the
+  build does not
   serve, other than, under version 2, an alias that a `reach` has mapped, is served nowhere: a Read of such a source
   answers `denied`, a Find reports `denied` for it, and a Find that carries `candidates` for it is refused at the ranges
-  step.
+  step. A `write` of any source but `memory` answers `denied`, a mapped alias and `host_records` among them.
 - **Open answers.** A client ignores answer fields and capabilities it does not know, and reads each unknown word
   as its fallback: an unknown outcome as `unavailable`, an unknown gap as partial coverage, an unknown freshness
   as not current, an unknown label as `disputed`, an unknown scope as no wider than the binding, an unknown
@@ -1012,7 +1117,9 @@ Requests are closed and answers are open.
   `null` among them, is no word: where the answer's outcome carries that word, for a held `refusal`, and for a
   `label` of a found answer's result or of a `content` answer's provenance, the line is undecodable and the client
   discards it. A refusal word of Bind's other than `malformed_request` on a Find, Read or `end` answer is an
-  unknown refusal there, and so is `already_bound` or `unsupported_version` on a `reach` answer.
+  unknown refusal there, and so is `already_bound` or `unsupported_version` on a `reach` answer. On a `write` answer
+  every refusal word but `malformed_request`, `write_id_reused` and `record_protected` is an unknown refusal, and those
+  last two are unknown refusals on every other answer.
 - **The JSON form of an answer.** A client ignores an unknown member at any depth whatever its value holds, so an
   answer field a later build adds never makes the line undecodable. An object or a list where the contract defines
   another JSON type is no value of its field, as `null` is. A capability entry that is no object, that lacks `source`
@@ -1047,7 +1154,8 @@ takes a new version.
 Version 2 stands beside version 1, and a build that serves both binds the highest version that both lists hold, as
 Bind's answer gives. A version 1 binding on such a build answers release 1's fixtures as release 1 does, reports each
 alias `denied`, and answers a `reach` or an `end` `denied`, where a build that serves version 1 alone refuses the line
-with `malformed_request` and the request id the line yields. Within version 2 no build adds a further source by name,
+with `malformed_request` and the request id the line yields. It answers a `write` `denied` too, where a build that does
+not define `write` refuses the line in that way. Within version 2 no build adds a further source by name,
 since every source name but `memory` and `host_records` is the host's. In neither version does a member of a Find or a
 Read change what a binding reaches: a source name selects within it.
 
@@ -1104,6 +1212,10 @@ a source can report `unavailable` if too little of the shared budget remains to 
 answer alone. Timing can reflect the work needed for the binding's own sources; the shared deadline does not remove the
 timing limits and disclosures described above for other workspaces in the same store.
 
+The contract promises no bound on the time of a `write`. It can wait while the store takes another write, of this
+workspace or of another, or while the provider does work of its own on the store, and that wait can pass the deadline.
+So its time can tell that the store is busy, and it tells nothing of what is written.
+
 ## What no answer reveals
 
 What a caller may not see is every record outside the binding and every record the store hides from the binding
@@ -1114,7 +1226,9 @@ freshness is defined against the records visible to the binding alone, so a chan
 hidden from it in both states changes no word. A record or a key that the binding may not see never produces
 `read_interrupted` or `unavailable` by its own state, and it answers as an unwritten one: a key of memory the
 binding does not reach, a key whose record is hidden from the binding, and a key never written all answer
-`missing`, equal in every field but the request id, and no outcome tells a caller that a hidden key exists. There
+`missing`, equal in every field but the request id, and no outcome tells a caller that a hidden key exists. A `correct`
+or a `retire` of such a key answers `missing` as well, under the exceptions below that hold for a Read.
+`write_id_reused` tells of a write of the same principal and workspace alone. There
 are seven exceptions. One is time: how long the work takes, and so whether the deadline ends it, or a later line is
 shed for its wait, can depend on such
 records, as the section on timing states. Another is a result of the state a Find searched that is hidden from the
@@ -1162,7 +1276,9 @@ gives, and no more. The principal is required at Bind and returned in the bindin
 scope, and the gateway's session with the daemon differs for each principal, but every principal bound to one
 workspace reads that workspace's whole memory, apart from a binding made while memory is turned off, or while the
 daemon cannot read an existing configuration file whole and holds no whole version of it, as the
-section on Bind gives: one principal finds and reads what another's session wrote. A host that must keep two
+section on Bind gives: one principal finds and reads what another's session wrote. Under version 2 one principal also
+corrects and retires what another's session wrote, as far as the section on Write allows any `write` of the record. A
+host that must keep two
 principals' memory apart binds them to different workspaces that no statement maps to one project, and sends for
 neither a `reach` that maps memory the other reaches. A later version that keeps principals apart does so under a
 new version number, with a scope word of its own.
@@ -1185,12 +1301,17 @@ host's own key, and not a name to trust.
 
 Version 1 defines no write. Bind, `reach`, `end`, Find and Read change no record, so the contract retains nothing a
 caller sends beyond the binding's life, and no request has an effect that a retry, a replay or a recovery could repeat.
-A request id is correlation alone.
+A request id is correlation alone. Version 2 defines `write`, and what the sentence ahead of the last says holds of
+version 2 for every request but a `write`. What a `write` that took effect sends is kept in the store, behind a
+correction and a retirement of its record too. Only an operator's erase replaces its summary and its rationale, and
+Deployment says what an erase does not reach. What tells a `write` sent again is kept for as long as the store stands. A
+host sends no `write` of content that the store may not keep.
 
 A later version adds writes, further scopes such as one per principal, and retention classes that say how long
 what a write sends is kept. Each comes as an operation or a field with a capability of its own, and where it
 changes a rule of version 1, under a new version number. The version 2 requests `reach` and `end` are not gated by a
-capability; the rules above on the bound version and Bind's `operations` gate them.
+capability; the rules above on the bound version and Bind's `operations` gate them. Version 2 adds the write, as the
+operation `write` with a capability word of its own; it adds no further scope and no retention class.
 
 ## What a build of release 1 serves
 
@@ -1453,6 +1574,8 @@ says so.
   its `versions` holds 2, and `unsupported_version` lists `[1,2]`. A `reach` takes no further connection of the daemon:
   its aliases share the one that Bind took. The scan bound holds for each source of memory alone, so a Find over
   several of them can count up to the bound in each.
+- No `write` yet: the capability of `memory` lists no `write`, and a `write` that passes shape and ranges answers
+  `denied`.
 - The host command's `start` and `restart` name on standard error the cause of each refusal with the reason
   `native_payload_invalid`. Where they name no payload and, for `start`, no daemon runs, under a data root whose
   current payload is whole and was staged by a build whose `release/host-release.json` or locked inputs are not the
@@ -1489,9 +1612,11 @@ says so.
   free where it stops the daemon by command, and two where it restarts it by command.
 - A start of the daemon reads the whole kernel database at most once for each try of its open, to check its structure,
   before the store is ready. Until then a Bind is bound, and each Find and Read that reads the store answers
+  `unavailable`. On a build that serves `write`, a `write` that needs the store before it is ready answers
   `unavailable`. The time grows with the size of the database, and where its file is not in the machine's memory, as
   after a reboot, it can be minutes.
-- A daemon whose store is not open answers `unavailable` to each Find and Read that reads the store. While it waits on
+- A daemon whose store is not open answers `unavailable` to each Find and Read that reads the store. A `write` that
+  needs the store while it is not open answers `unavailable` as well. While it waits on
   a lease of the store that another process holds, or tries again an open that failed for a cause that may pass, it
   may still open the store; once it no longer tries, it answers so until it is started again. It tries each of its two
   stores, one after the other, for about 60 seconds from the first attempt at that store, and an attempt that has

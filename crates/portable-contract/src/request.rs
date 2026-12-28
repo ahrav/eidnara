@@ -1,6 +1,6 @@
 //! Requests are closed: a line decodes only when it holds exactly the fields the contract defines, each within
-//! its bounds. Bind's `sources` and `operations`, a Find's `sources` and a Read's `source` take any word of the
-//! name form, a candidate's source is one of its Find's sources, the source of an entry of `reach` is any such
+//! its bounds. Bind's `sources` and `operations`, a Find's `sources`, a Read's `source` and a `write`'s take any word of
+//! the name form, a candidate's source is one of its Find's sources, the source of an entry of `reach` is any such
 //! word but `memory` and `host_records`, and so is the source of an `end`.
 //!
 //! For a provider's log, a line of 64 KiB or less that holds an object at its root and that the decode has refused,
@@ -18,11 +18,13 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 use serde_json::error::Category;
 
+use crate::answer::MemoryContent;
 use crate::json::{Reader, text};
 use crate::{
-    DEADLINE_MS, HANDLE_BYTES, HOST_RECORDS_SOURCE, KEY_BYTES, LIMIT, MAX_CANDIDATE_FIELDS,
-    MAX_CANDIDATE_FIELDS_TOTAL_BYTES, MAX_CANDIDATES, MAX_DIRECTORY_BYTES, MAX_LINE_BYTES,
-    MAX_LIST_ENTRIES, MAX_QUERY_BYTES, MAX_REVISION, NAME_BYTES, REQUEST_ID_BYTES, WORD_BYTES,
+    CATEGORY_BYTES, DEADLINE_MS, HANDLE_BYTES, HOST_RECORDS_SOURCE, KEY_BYTES, LIMIT,
+    MAX_CANDIDATE_FIELDS, MAX_CANDIDATE_FIELDS_TOTAL_BYTES, MAX_CANDIDATES, MAX_DIRECTORY_BYTES,
+    MAX_LINE_BYTES, MAX_LIST_ENTRIES, MAX_QUERY_BYTES, MAX_REVISION, MAX_WRITE_CONTENT_BYTES,
+    NAME_BYTES, REQUEST_ID_BYTES, WORD_BYTES, WRITE_ID_BYTES,
 };
 
 /// One request line: a JSON object with one member, named for the operation, whose value is its request.
@@ -32,7 +34,7 @@ use crate::{
 /// these types checks field names, JSON types and that no list the contract bounds holds more entries than its
 /// bound, but no other range, and it also reads a struct from a JSON array, so a provider decodes request lines
 /// through `decode_request`. The derived `Debug` of a request and of a candidate prints the handle, the query, the
-/// workspace id and the fields it holds, so a provider keeps it out of its log.
+/// workspace id, the fields and the text it holds, so a provider keeps it out of its log.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Request {
@@ -40,10 +42,13 @@ pub enum Request {
     Find(FindRequest),
     Read(ReadRequest),
     /// Defined by version 2 and sent by the host alone, so a host forwards a tool caller's line only where it decodes as
-    /// a Find or a Read. A build that serves version 1 alone refuses the line.
+    /// a Find or a Read or, under a binding whose Bind listed `write`, as a `write`. A build that serves version 1 alone
+    /// refuses the line.
     Reach(ReachRequest),
     /// Defined by version 2 and the host's alone, as `reach` is.
     End(EndRequest),
+    /// Defined by version 2. The host sends it or forwards it for a tool caller.
+    Write(WriteRequest),
 }
 
 /// The trusted host's request for a binding. Its fields stay the same in every version.
@@ -87,6 +92,7 @@ pub struct BindRequest {
 pub enum Operation {
     Find,
     Read,
+    Write,
 }
 
 impl Operation {
@@ -95,6 +101,7 @@ impl Operation {
         match self {
             Self::Find => "find",
             Self::Read => "read",
+            Self::Write => "write",
         }
     }
 }
@@ -203,6 +210,107 @@ pub struct EndRequest {
     pub source: Option<String>,
 }
 
+/// A request that adds a record to `memory`, corrects one or retires one. No member of it names a workspace, a principal,
+/// a project, a harness, a writer, a source kind or a class: what it may do is the binding's.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "WriteMembers")]
+pub struct WriteRequest {
+    pub request_id: String,
+    pub handle: String,
+    /// A source name. Every one but `memory` is denied.
+    pub source: String,
+    /// The caller's name for this write, by which a write sent again is told. The request id is no such name.
+    pub write_id: String,
+    pub deadline_ms: u32,
+    #[serde(flatten)]
+    pub form: WriteForm,
+}
+
+/// What a `write` does: its line holds one member of these names and no second.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WriteForm {
+    Put(PutForm),
+    Correct(CorrectForm),
+    Retire(RetireForm),
+}
+
+/// A new record with this text.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PutForm {
+    #[serde(deserialize_with = "ClosedContent::deserialize")]
+    pub content: MemoryContent,
+}
+
+/// This text for the record of the pair the caller read.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CorrectForm {
+    pub key: String,
+    pub revision: u64,
+    #[serde(deserialize_with = "ClosedContent::deserialize")]
+    pub content: MemoryContent,
+}
+
+/// The retirement of the record of the pair the caller read.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RetireForm {
+    pub key: String,
+    pub revision: u64,
+}
+
+/// [`MemoryContent`] as a request holds it, closed as every object of a request is.
+#[derive(Deserialize)]
+#[serde(remote = "MemoryContent", deny_unknown_fields)]
+struct ClosedContent {
+    category: String,
+    summary: String,
+    rationale: String,
+}
+
+/// The members of a `write` as its line may hold them, ahead of the count of its forms.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WriteMembers {
+    request_id: String,
+    handle: String,
+    source: String,
+    write_id: String,
+    deadline_ms: u32,
+    #[serde(default, deserialize_with = "present")]
+    put: Option<PutForm>,
+    #[serde(default, deserialize_with = "present")]
+    correct: Option<CorrectForm>,
+    #[serde(default, deserialize_with = "present")]
+    retire: Option<RetireForm>,
+}
+
+/// The error of a `write` that holds no form or more than one.
+const NOT_ONE_FORM: &str = "a write of no form or of more than one";
+
+impl TryFrom<WriteMembers> for WriteRequest {
+    type Error = &'static str;
+
+    fn try_from(members: WriteMembers) -> Result<Self, Self::Error> {
+        let form = match (members.put, members.correct, members.retire) {
+            (Some(put), None, None) => WriteForm::Put(put),
+            (None, Some(correct), None) => WriteForm::Correct(correct),
+            (None, None, Some(retire)) => WriteForm::Retire(retire),
+            _ => return Err(NOT_ONE_FORM),
+        };
+        Ok(Self {
+            request_id: members.request_id,
+            handle: members.handle,
+            source: members.source,
+            write_id: members.write_id,
+            deadline_ms: members.deadline_ms,
+            form,
+        })
+    }
+}
+
 /// A refused request line. The refusal word is `malformed_request`, and the request id is the line's own
 /// when the line yielded a valid one.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -219,13 +327,13 @@ pub struct Malformed {
 /// refused at its first entry past the bound, so the decode keeps no more of it than the bound.
 ///
 /// A line that decodes is a request of the contract and no more. It does not say who wrote it: Bind, `reach` and `end`
-/// are the host's alone, so a host forwards a tool caller's line only where it decodes as a Find or a Read. And a
-/// provider still refuses with `malformed_request`:
+/// are the host's alone, so a host forwards a tool caller's line only where it decodes as a Find or a Read or, under a
+/// binding whose Bind listed `write`, as a `write`. And a provider still refuses with `malformed_request`:
 ///
 /// - a present `candidates`, an empty list among them, where an entry's source or every requested source lacks
 ///   `candidates: true`, before it weighs the handle;
-/// - each [`Request::Reach`] and [`Request::End`], where it serves version 1 alone; where it serves version 2 too, one on
-///   a version 1 binding is `denied`;
+/// - each [`Request::Reach`], [`Request::End`] and [`Request::Write`], where it serves version 1 alone; where it serves
+///   version 2 too, one on a version 1 binding is `denied`;
 /// - a `reach` two of whose source names reach one memory, behind the checks that answer `denied`, as
 ///   [`ReachRequest`] states.
 pub fn decode_request(line: &[u8]) -> Result<Request, Malformed> {
@@ -256,7 +364,8 @@ enum Refused {
     Undecoded(serde_json::Error),
     OutOfRange(&'static str),
     /// An entry of a list of objects, or the request itself, is written as a list of its values, which the derived
-    /// decode also reads. It holds the member of the request's list of objects, `None` for a request that has none.
+    /// decode also reads, or the form of a `write` or its content is. It holds the member of the request's list of objects
+    /// or its form, `None` for a request that has neither.
     Listed(Option<&'static str>),
 }
 
@@ -288,6 +397,7 @@ fn checked(line: &[u8]) -> Result<Request, Refused> {
         return Err(Refused::Listed(match request {
             Request::Find(_) => Some("candidates"),
             Request::Reach(_) => Some("sources"),
+            Request::Write(write) => Some(write.form.word()),
             Request::Bind(_) | Request::Read(_) | Request::End(_) => None,
         }));
     }
@@ -328,8 +438,8 @@ pub enum Rule {
     Unread,
     /// The line is no JSON text, or a string of it holds an escape that stands for no character.
     NotJson,
-    /// The line is JSON of another outer form than one object with the one member `bind`, `find`, `read`, `reach` or
-    /// `end`, whose value is an object.
+    /// The line is JSON of another outer form than one object with the one member `bind`, `find`, `read`, `reach`, `end`
+    /// or `write`, whose value is an object.
     NoOperation,
     /// An object holds a member its table does not list.
     UnknownMember,
@@ -342,8 +452,8 @@ pub enum Rule {
     /// A value of the right type is outside its bounds. Also outside them are a word that `versions`, `sources` or
     /// `operations` holds twice, `existing_project` with no `directory`, a candidate that names a source the Find
     /// does not ask or repeats another's source and key, an entry of `reach` or an `end` that names `memory` or
-    /// `host_records`, an entry of `reach` that repeats another's source, and, which a provider finds behind the decoder,
-    /// one that reaches a memory another name of the binding reaches.
+    /// `host_records`, an entry of `reach` that repeats another's source, a `write` that holds no form or more than one,
+    /// and, which a provider finds behind the decoder, an entry that reaches a memory another name of the binding reaches.
     OutOfRange,
     /// The line carries what the build does not serve: `candidates` its capabilities do not list. The decoder does not
     /// know the build, so a provider finds this fault behind it.
@@ -365,8 +475,8 @@ impl Fault {
     }
 }
 
-/// The members of the five request tables.
-const MEMBERS: [&str; 17] = [
+/// The members of the six request tables.
+const MEMBERS: [&str; 21] = [
     "request_id",
     "versions",
     "workspace",
@@ -384,6 +494,10 @@ const MEMBERS: [&str; 17] = [
     "source",
     "key",
     "revision",
+    "write_id",
+    "put",
+    "correct",
+    "retire",
 ];
 
 /// The most bytes of a refused line that [`request_fault`] reads a second time for its member.
@@ -393,7 +507,8 @@ const REREAD_BYTES: usize = 64 * 1024;
 /// decodes. The line is decoded for it; a provider that also wants the refusal takes both from
 /// [`decode_request_or_fault`].
 ///
-/// A line with several faults names one. A fault inside a list's entry names the list or no member. An integer past
+/// A line with several faults names one. A fault inside a list's entry or a `write`'s form names the list or the form, or
+/// no member. An integer past
 /// 64 bits is `wrong_type`. A line over 64 KiB is not read for its member: it names one only for a value out of its
 /// range in a request that the decode read whole. A list past its entry bound ends the decode, so there it is
 /// `out_of_range` with no member, where a shorter line names the list. There an integer that its type cannot hold and
@@ -436,6 +551,10 @@ fn undecoded_fault(line: &[u8], short: bool, error: &serde_json::Error) -> Fault
     if syntax && (message.contains("escape") || serde_json::from_slice::<IgnoredAny>(line).is_err())
     {
         return Fault::of(Rule::NotJson, None);
+    }
+    // The error has no place of its own, and no one member is at fault.
+    if message.starts_with(NOT_ONE_FORM) {
+        return Fault::of(Rule::OutOfRange, None);
     }
     let past_its_type = if short {
         Rule::OutOfRange
@@ -498,7 +617,8 @@ enum Stop {
 fn stopped(line: &[u8], at: usize) -> Stop {
     let mut stop = Stop::NoObject;
     if let Some(line) = text(line) {
-        Reader::new(line).object(&["bind", "find", "read", "reach", "end"], |line, _| {
+        let operations = ["bind", "find", "read", "reach", "end", "write"];
+        Reader::new(line).object(&operations, |line, _| {
             if line.peek()? != b'{' {
                 return None;
             }
@@ -524,6 +644,7 @@ impl Request {
             Self::Read(read) => &read.request_id,
             Self::Reach(reach) => &reach.request_id,
             Self::End(end) => &end.request_id,
+            Self::Write(write) => &write.request_id,
         }
     }
 
@@ -542,6 +663,7 @@ impl Request {
             Self::Read(read) => read.out_of_range(),
             Self::Reach(reach) => reach.out_of_range(),
             Self::End(end) => end.out_of_range(),
+            Self::Write(write) => write.out_of_range(),
         }
     }
 }
@@ -676,6 +798,55 @@ impl EndRequest {
             None
         }
     }
+}
+
+impl WriteRequest {
+    fn out_of_range(&self) -> Option<&'static str> {
+        if !bytes_within(&self.handle, HANDLE_BYTES) {
+            Some("handle")
+        } else if !word_ok(&self.source) {
+            Some("source")
+        } else if !bytes_within(&self.write_id, WRITE_ID_BYTES) {
+            Some("write_id")
+        } else if !(DEADLINE_MS.0..=DEADLINE_MS.1).contains(&self.deadline_ms) {
+            Some("deadline_ms")
+        } else if !self.form.in_range() {
+            Some(self.form.word())
+        } else {
+            None
+        }
+    }
+}
+
+impl WriteForm {
+    /// The form's member on the line.
+    fn word(&self) -> &'static str {
+        match self {
+            Self::Put(_) => "put",
+            Self::Correct(_) => "correct",
+            Self::Retire(_) => "retire",
+        }
+    }
+
+    fn in_range(&self) -> bool {
+        let pair_ok =
+            |key: &str, revision: u64| bytes_within(key, KEY_BYTES) && revision <= MAX_REVISION;
+        match self {
+            Self::Put(put) => content_ok(&put.content),
+            Self::Correct(correct) => {
+                pair_ok(&correct.key, correct.revision) && content_ok(&correct.content)
+            }
+            Self::Retire(retire) => pair_ok(&retire.key, retire.revision),
+        }
+    }
+}
+
+/// Whether the three texts lie within a `write`'s bounds. A rationale may be empty.
+fn content_ok(content: &MemoryContent) -> bool {
+    let texts = [&content.category, &content.summary, &content.rationale];
+    bytes_within(&content.category, CATEGORY_BYTES)
+        && !content.summary.is_empty()
+        && texts.into_iter().map(String::len).sum::<usize>() <= MAX_WRITE_CONTENT_BYTES
 }
 
 /// Decodes an optional member only from a value of its own type, so an explicit `null` is refused.

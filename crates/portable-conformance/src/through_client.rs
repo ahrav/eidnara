@@ -20,7 +20,7 @@
 //!
 //! The adapter hands the client each request with an empty request id, and the client sets its own. The writer the
 //! adapter hands the client counts each line the client writes and keeps the request id of the last line, `None`
-//! for a line that fails to decode and for a `reach` or an `end`, which the adapter carries for no step. The adapter restores the
+//! for a line that fails to decode and for a `reach`, an `end` or a `write`, which the adapter carries for no step. The adapter restores the
 //! case's request id on an answer that carries the id of the line the client wrote for that step; it does not check that
 //! a line which decodes is of the step's operation. On the client's own refusal that carries an id within
 //! `REQUEST_ID_BYTES`, the adapter sets the id the case's line yields at the interface, `None` for a line of
@@ -58,7 +58,7 @@
 //! where it lands, in the gateway's next step or outside any step. The adapter closes a gateway on the wrapped
 //! provider only where a call of the provider reached that gateway.
 //!
-//! The far end speaks version 1 alone: it refuses a `reach` or an `end` by itself, as a build that serves version 1 alone does. So
+//! The far end speaks version 1 alone: it refuses a `reach`, an `end` or a `write` by itself, as a build that serves version 1 alone does. So
 //! a wrapped provider that binds another version its Bind offered has failed the step.
 //!
 //! With a client between, the check a provider over a process makes on each answer line no longer stands between
@@ -612,8 +612,8 @@ fn decoys(request: &Request, vary: &[Variation]) -> Vec<Decoy> {
             let key = Value::from(&*read.key).to_string();
             (DECOYS_OF_READ, values.to_vec(), ("KEY", key))
         }
-        // The far end refuses a `reach` or an `end` by itself, and no row of these three variations is for one.
-        Request::Reach(_) | Request::End(_) => return Vec::new(),
+        // The far end refuses each of these by itself, and no row of these three variations is for one.
+        Request::Reach(_) | Request::End(_) | Request::Write(_) => return Vec::new(),
     };
     let id = Value::from(request.request_id());
     let put = |text: String, (name, value): &(&str, String)| text.replace(name, value);
@@ -634,7 +634,7 @@ fn decoys(request: &Request, vary: &[Variation]) -> Vec<Decoy> {
 }
 
 /// The far end of one client's pipes: reads each line the client wrote, gives its request to the wrapped provider
-/// on `gateway` and writes the answer's line. A line the contract refuses, a `reach` and an `end`, it answers by itself as a
+/// on `gateway` and writes the answer's line. A line the contract refuses, a `reach`, an `end` and a `write`, it answers by itself as a
 /// provider of version 1 answers it.
 /// Where the provider fails a call or panics in it, the far end keeps the failure in `seen` and leaves, so the
 /// client sees its gateway end. Once `seen` is retired, a line the far end reads reaches no provider: the check
@@ -677,7 +677,7 @@ pub(crate) fn serve<P: Provider>(
             Ok(Request::Read(request)) => forwarded(inner, seen, |provider| {
                 encoded(provider.read(gateway, &plain(request)))
             }),
-            Ok(request @ (Request::Reach(_) | Request::End(_))) => {
+            Ok(request @ (Request::Reach(_) | Request::End(_) | Request::Write(_))) => {
                 Some(malformed(Some(request.request_id().to_owned())))
             }
             Err(refused) => Some(malformed(refused.request_id)),
@@ -834,9 +834,9 @@ impl Write for Counting {
             let room = (MAX_LINE_BYTES + 1).saturating_sub(self.line.len());
             self.line.extend_from_slice(&part[..part.len().min(room)]);
             if part.ends_with(b"\n") {
-                // The far end refuses a `reach` or an `end` by itself, so its id pairs no answer with a step.
+                // The far end refuses each of the three by itself, so its id pairs no answer with a step.
                 let id = match decode_request(&self.line) {
-                    Ok(Request::Reach(_) | Request::End(_)) | Err(_) => None,
+                    Ok(Request::Reach(_) | Request::End(_) | Request::Write(_)) | Err(_) => None,
                     Ok(request) => Some(request.request_id().to_owned()),
                 };
                 let mut written = held(&self.seen.written);

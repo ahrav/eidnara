@@ -3,7 +3,7 @@
 
 use portable_contract::{
     Answer, BindAnswer, BindBody, EndAnswer, FindAnswer, ReachAnswer, ReadAnswer, ReadBody,
-    ReadOutcome, decode_answer,
+    ReadOutcome, WriteAnswer, decode_answer,
 };
 use serde::de::IgnoredAny;
 use serde_json::Value;
@@ -15,6 +15,8 @@ const FIND: &str = r#"{"request_id":"r-1","results":[{"source":"memory","key":"a
 const READ: &str = r#"{"request_id":"r-1","outcome":"content","revision":7,"content":{"category":"c","summary":"s \"quoted\"","rationale":"r\\"},"provenance":{"source_kind":"k","lineage":"l","label":"outdated","scope":"workspace"},"later":{"x":0,"y":[1,2]}}"#;
 const REACH: &str = r#"{"request_id":"h-1","outcome":"reached","later":[-1,"\u00e9"]}"#;
 const END: &str = r#"{"request_id":"h-2","outcome":"ended","later":{"x":"\u00e9"}}"#;
+const WRITE: &str =
+    r#"{"request_id":"w-1","outcome":"written","key":"k\u00e9","revision":7,"later":[null]}"#;
 
 fn decoded<T: Answer>(line: &[u8]) -> Option<T> {
     decode_answer(line)
@@ -62,12 +64,13 @@ fn check_edit<T: Answer + PartialEq + std::fmt::Debug>(original: &str, line: &[u
 fn a_line_with_one_byte_changed_decodes_only_where_it_is_still_json_on_one_line() {
     // White space of each kind, the bytes JSON gives a meaning, and bytes no JSON text holds outside a string.
     let bytes = b" \t\r\n\"\\,:{}[]01-+.eEux\x01\x1f\x7f\xc3";
-    for original in [BIND, FIND, READ, REACH, END] {
+    for original in [BIND, FIND, READ, REACH, END, WRITE] {
         assert!(decoded::<BindAnswer>(BIND.as_bytes()).is_some());
         assert!(decoded::<FindAnswer>(FIND.as_bytes()).is_some());
         assert!(decoded::<ReadAnswer>(READ.as_bytes()).is_some());
         assert!(decoded::<ReachAnswer>(REACH.as_bytes()).is_some());
         assert!(decoded::<EndAnswer>(END.as_bytes()).is_some());
+        assert!(decoded::<WriteAnswer>(WRITE.as_bytes()).is_some());
         for at in 0..=original.len() {
             let (ahead, behind) = original.as_bytes().split_at(at);
             let mut edits = vec![[ahead, behind.get(1..).unwrap_or_default()].concat()];
@@ -81,6 +84,7 @@ fn a_line_with_one_byte_changed_decodes_only_where_it_is_still_json_on_one_line(
                 check_edit::<ReadAnswer>(original, &line);
                 check_edit::<ReachAnswer>(original, &line);
                 check_edit::<EndAnswer>(original, &line);
+                check_edit::<WriteAnswer>(original, &line);
             }
         }
     }

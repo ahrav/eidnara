@@ -5,7 +5,8 @@ use portable_contract::{
     Answer, BindAnswer, BindBody, BindingScope, Capability, Coverage, EndAnswer, EndBody,
     EndOutcome, FindAnswer, FindBody, FindResult, Freshness, Gap, Label, MemoryContent, Operation,
     Provenance, ReachAnswer, ReachBody, ReachOutcome, ReadAnswer, ReadBody, ReadOutcome, Refusal,
-    Request, Scope, SourceReport, choose_version, decode_answer,
+    Request, Scope, SourceReport, WriteAnswer, WriteBody, WriteOutcome, choose_version,
+    decode_answer,
 };
 use serde::Serialize;
 use serde_json::Value;
@@ -269,7 +270,7 @@ fn read_answers_decode_and_encode_back() {
 fn unknown_fields_and_capabilities_are_ignored() {
     // `reach` is an unknown word here too: no capability lists it, so `Operation` holds no such word.
     let bound: BindAnswer = decoded(
-        r#"{"request_id":"b-1","version":1,"handle":"h","later":{"x":1},"capabilities":[{"source":"memory","operations":["find","write","reach","read"],"ttl":3},{"tool":"anything"},"plain",{"source":"notes","operations":["summarize"]}],"scope":{"workspace":"ws","principal":"p","tier":"gold"}}"#,
+        r#"{"request_id":"b-1","version":1,"handle":"h","later":{"x":1},"capabilities":[{"source":"memory","operations":["find","erase","reach","read"],"ttl":3},{"tool":"anything"},"plain",{"source":"notes","operations":["summarize"]}],"scope":{"workspace":"ws","principal":"p","tier":"gold"}}"#,
     );
     let BindBody::Bound { capabilities, .. } = bound.body else {
         panic!("a bound answer decodes as bound")
@@ -682,6 +683,130 @@ fn end_answers_decode_and_encode_back_and_every_other_word_reads_as_unknown() {
     }
 }
 
+/// `write` answers its five outcomes, two of them with a pair, and three refusals, each written out here from the
+/// document. An unknown outcome reads `unavailable`, and every other refusal, each word of Bind's among them, reads as
+/// unknown. None is retryable.
+#[test]
+fn write_answers_decode_and_encode_back_and_every_other_word_reads_as_the_document_gives_it() {
+    let (key, revision) = ("k".to_owned(), 7);
+    let pair = r#","key":"k","revision":7"#;
+    let answered = |outcome| WriteAnswer {
+        request_id: Some("w-1".to_owned()),
+        body: WriteBody::Answered(outcome),
+    };
+    let written = WriteOutcome::Written {
+        key: key.clone(),
+        revision,
+    };
+    for (word, members, outcome) in [
+        ("written", pair, written),
+        ("changed", pair, WriteOutcome::Changed { key, revision }),
+        ("missing", "", WriteOutcome::Missing),
+        ("denied", "", WriteOutcome::Denied),
+        ("unavailable", "", WriteOutcome::Unavailable),
+    ] {
+        let line = format!(r#"{{"request_id":"w-1","outcome":"{word}"{members}}}"#);
+        assert_eq!(
+            round_trip::<WriteAnswer>(&line),
+            answered(outcome),
+            "{line}"
+        );
+        let derived: WriteAnswer = serde_json::from_str(&line).unwrap();
+        assert_eq!(derived, decoded(&line), "{line}");
+        // A pair is whole or the line is no answer, and both of its values keep their bounds.
+        for (from, to) in [
+            (r#""key":"k""#, r#""kei":"k""#),
+            (r#""revision":7"#, r#""version":7"#),
+            (r#""key":"k""#, r#""key":"""#),
+            (r#""revision":7"#, r#""revision":9007199254740992"#),
+        ] {
+            if line.contains(from) {
+                let line = line.replace(from, to);
+                assert_eq!(
+                    decode_answer::<WriteAnswer>(line.as_bytes()),
+                    None,
+                    "{line}"
+                );
+            }
+        }
+    }
+    for outcome in [r#""stored""#, r#""content""#, r#""ended""#, "0", "null"] {
+        let line = format!(r#"{{"request_id":"w-1","outcome":{outcome}{pair}}}"#);
+        let unknown = answered(WriteOutcome::Unavailable);
+        assert_eq!(decoded::<WriteAnswer>(&line), unknown, "{line}");
+        let derived: WriteAnswer = serde_json::from_str(&line).unwrap();
+        assert_eq!(derived, unknown, "{line}");
+    }
+    let refused = |refusal| WriteBody::Refused { refusal };
+    for (word, refusal) in [
+        ("malformed_request", Refusal::MalformedRequest),
+        ("write_id_reused", Refusal::WriteIdReused),
+        ("record_protected", Refusal::RecordProtected),
+    ] {
+        for id in [r#""request_id":"w-1","#, ""] {
+            let answer: WriteAnswer = round_trip(&format!(r#"{{{id}"refusal":"{word}"}}"#));
+            assert_eq!(answer.request_id.is_some(), !id.is_empty());
+            assert_eq!(answer.body, refused(refusal), "{word}");
+        }
+        assert!(!refusal.retryable(), "{word}");
+    }
+    for (word, refusal) in [
+        ("already_bound", Refusal::AlreadyBound),
+        ("unsupported_version", Refusal::UnsupportedVersion),
+        ("directory_unresolved", Refusal::DirectoryUnresolved),
+        ("reserved_path_present", Refusal::ReservedPathPresent),
+        ("daemon_unreachable", Refusal::DaemonUnreachable),
+        ("daemon_busy", Refusal::DaemonBusy),
+        ("quota", Refusal::Unrecognized),
+    ] {
+        // Its outcome beside it is passed over. A provider that answers a `write` with the word writes no line.
+        let line = format!(r#"{{"request_id":"w-1","outcome":"denied","refusal":"{word}"}}"#);
+        let answer: WriteAnswer = decoded(&line);
+        assert_eq!(answer.body, refused(Refusal::Unrecognized), "{line}");
+        let derived: WriteAnswer = serde_json::from_str(&line).unwrap();
+        assert_eq!(derived, answer, "{line}");
+        assert!(serde_json::to_string(&refused(refusal)).is_err(), "{word}");
+    }
+    assert!(!Refusal::Unrecognized.retryable());
+    for line in [
+        r#"{"request_id":"w-1"}"#,
+        r#"{"outcome":"denied"}"#,
+        r#"{"request_id":"w-1","outcome":"denied","key":"a","key":"a"}"#,
+        r#"{"request_id":"w-1","outcome":"denied"} x"#,
+    ] {
+        assert_eq!(
+            decode_answer::<WriteAnswer>(line.as_bytes()),
+            None,
+            "{line}"
+        );
+    }
+}
+
+/// The two refusal words of a `write` are read on its answer alone: on the answer of each other operation they are
+/// unknown.
+#[test]
+fn a_refusal_word_of_a_write_reads_as_unknown_on_every_other_answer() {
+    let unknown = Refusal::Unrecognized;
+    for word in ["write_id_reused", "record_protected"] {
+        let line = format!(r#"{{"request_id":"r-1","refusal":"{word}"}}"#);
+        let bind = BindBody::Refused {
+            refusal: unknown,
+            versions: None,
+        };
+        assert_eq!(decoded::<BindAnswer>(&line).body, bind, "{word}");
+        let derived: BindAnswer = serde_json::from_str(&line).unwrap();
+        assert_eq!(derived.body, bind, "{word}");
+        let find = FindBody::Refused { refusal: unknown };
+        assert_eq!(decoded::<FindAnswer>(&line).body, find, "{word}");
+        let read = ReadBody::Refused { refusal: unknown };
+        assert_eq!(decoded::<ReadAnswer>(&line).body, read, "{word}");
+        let reach = ReachBody::Refused { refusal: unknown };
+        assert_eq!(decoded::<ReachAnswer>(&line).body, reach, "{word}");
+        let end = EndBody::Refused { refusal: unknown };
+        assert_eq!(decoded::<EndAnswer>(&line).body, end, "{word}");
+    }
+}
+
 #[test]
 fn a_word_that_is_not_a_string_is_no_word() {
     let scope: Option<ReadAnswer> = decode_answer(
@@ -996,6 +1121,7 @@ fn each_example_line_of_the_document_decodes() {
             let read: ReadAnswer = decoded(line);
             let reach: ReachAnswer = decoded(line);
             let end: EndAnswer = decoded(line);
+            let write: WriteAnswer = decoded(line);
             let word = Refusal::MalformedRequest;
             assert_eq!(
                 bind.body,
@@ -1013,6 +1139,8 @@ fn each_example_line_of_the_document_decodes() {
             assert_eq!(reach.request_id, bind.request_id, "{line}");
             assert_eq!(end.body, EndBody::Refused { refusal: word }, "{line}");
             assert_eq!(end.request_id, bind.request_id, "{line}");
+            assert_eq!(write.body, WriteBody::Refused { refusal: word }, "{line}");
+            assert_eq!(write.request_id, bind.request_id, "{line}");
             if bind.request_id.is_some() {
                 let read = matches!(&asked, Some(Request::Read(read)) if bind.request_id.as_ref() == Some(&read.request_id));
                 assert!(read, "{line} refuses the Read example");

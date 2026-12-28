@@ -75,8 +75,8 @@ pub(crate) fn decode_noted<T: Answer>(line: &[u8]) -> Option<(T, u32)> {
     Some((answer, unsearched))
 }
 
-/// One of the five answer types, `BindAnswer`, `FindAnswer`, `ReadAnswer`, `ReachAnswer` and `EndAnswer`; no other
-/// crate implements it.
+/// One of the six answer types, `BindAnswer`, `FindAnswer`, `ReadAnswer`, `ReachAnswer`, `EndAnswer` and
+/// `WriteAnswer`; no other crate implements it.
 /// A line's own bytes decode to one through [`decode_answer`], the one entry point for answers.
 pub trait Answer: DeserializeOwned + Sealed {}
 
@@ -85,6 +85,7 @@ impl Answer for FindAnswer {}
 impl Answer for ReadAnswer {}
 impl Answer for ReachAnswer {}
 impl Answer for EndAnswer {}
+impl Answer for WriteAnswer {}
 
 pub trait Sealed: Sized {
     /// Reads a whole line with no `refusal` as the type's body; it reads the members the type's `Deserialize`
@@ -269,6 +270,7 @@ impl Sealed for BindAnswer {
     }
 
     fn refused(request_id: Option<String>, refusal: Refusal, versions: Option<&str>) -> Self {
+        let refusal = of_bind(refusal);
         // A list with an entry that is no version, or with none or too many, gives no version at all. The read ends
         // at the first entry past the bound.
         let mut read = 0;
@@ -541,6 +543,53 @@ impl Sealed for EndAnswer {
     }
 }
 
+impl Sealed for WriteAnswer {
+    fn body(line: &mut Reader, _: &mut u32) -> Option<Self> {
+        let (mut request_id, mut outcome, mut key, mut revision) = (None, None, None, None);
+        let members = ["request_id", "outcome", "key", "revision", "refusal"];
+        line.object(&members, |line, member| {
+            match member {
+                0 => request_id = line.string()?,
+                1 => outcome = Some(line.string()?),
+                2 => key = line.string()?.filter(|key| key.within(KEY_BYTES)),
+                3 => revision = self::revision(line)?,
+                _ => return None,
+            }
+            Some(())
+        })?;
+        let request_id = request_id?;
+        line.ended().then_some(())?;
+        // As in a Read's answer, an outcome that is no string reads as an unknown word, and the pair is weighed only
+        // under an outcome that carries it.
+        let mut spelled = [0; WORD_BYTES.1];
+        let outcome = match outcome?.map(|outcome| outcome.word(&mut spelled)) {
+            Some("written") => WriteOutcome::Written {
+                revision: revision?,
+                key: key?.into_string(),
+            },
+            Some("changed") => WriteOutcome::Changed {
+                revision: revision?,
+                key: key?.into_string(),
+            },
+            Some("missing") => WriteOutcome::Missing,
+            Some("denied") => WriteOutcome::Denied,
+            _ => WriteOutcome::Unavailable,
+        };
+        Some(Self {
+            request_id: Some(request_id.into_string()),
+            body: WriteBody::Answered(outcome),
+        })
+    }
+
+    fn refused(request_id: Option<String>, refusal: Refusal, _: Option<&str>) -> Self {
+        let refusal = of_write(refusal);
+        Self {
+            request_id,
+            body: WriteBody::Refused { refusal },
+        }
+    }
+}
+
 /// A refusal word. A provider sends the defined words alone.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -557,9 +606,15 @@ pub enum Refusal {
     /// connection the daemon granted, unless that setup runs past the time limit of the connect, which answers
     /// `daemon_unreachable`.
     DaemonBusy,
-    /// Decoded from a refusal word this crate does not know, on Find, Read and `end` from every word but
-    /// `malformed_request`, and on `reach` from `already_bound` and `unsupported_version`, which it does not answer;
-    /// a client reads it as not retryable. It is never encoded.
+    /// On a `write` alone: an earlier write under its `write_id` took effect, and this one is another, or the text of the
+    /// record that the earlier one wrote has been erased. This one takes no effect.
+    WriteIdReused,
+    /// On a `write` alone: the provider protects the record from this change, or its revision has no next one.
+    RecordProtected,
+    /// Decoded from a refusal word this crate does not know, and from a known one that the answer's operation does not
+    /// answer: on Find, Read and `end` every word but `malformed_request`; on Bind the two words of a `write`; on
+    /// `reach` those two, `already_bound` and `unsupported_version`; and on `write` every word but `malformed_request` and
+    /// its own two. A client reads it as not retryable. It is never encoded.
     #[serde(other, skip_serializing)]
     Unrecognized,
 }
@@ -585,7 +640,7 @@ pub enum BindBody {
     /// A refused Bind. `refusal`, its word `unsupported_version` and `versions` keep their names, types and
     /// meanings in every version, so a host of any version learns from them which versions a build serves.
     Refused {
-        #[serde(deserialize_with = "word")]
+        #[serde(deserialize_with = "bind_refusal")]
         refusal: Refusal,
         /// With `unsupported_version`, the versions the build serves.
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -898,8 +953,51 @@ pub enum EndOutcome {
     Unrecognized,
 }
 
-/// A memory's text as the provider answers it: words of whoever wrote the memory, and so untrusted. The derived
-/// `Debug` prints it, so a provider keeps it out of its log.
+/// The answer to a `write`. A line's own bytes decode to it through [`decode_answer`] alone. The derived `Debug` prints
+/// the key it names, so a provider keeps it out of its log.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WriteAnswer {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_id: Option<String>,
+    #[serde(flatten, deserialize_with = "outcome_word")]
+    pub body: WriteBody,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum WriteBody {
+    /// The `write` takes no effect. A word that a `write` never answers does not encode.
+    Refused {
+        #[serde(
+            deserialize_with = "write_refusal",
+            serialize_with = "known_write_refusal"
+        )]
+        refusal: Refusal,
+    },
+    Answered(WriteOutcome),
+}
+
+/// The outcome word of a `write`, carried in `outcome`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "outcome", rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum WriteOutcome {
+    /// The write took effect, now or when it was first sent: the new record's first pair, the corrected record's new
+    /// pair or the pair that was retired.
+    Written { key: String, revision: u64 },
+    /// A `correct` or a `retire` wrote nothing: the record is current under this key and revision.
+    Changed { key: String, revision: u64 },
+    /// A `correct` or a `retire` wrote nothing: a Read of its pair answers `missing`.
+    Missing,
+    /// The binding does not allow this `write`, or was made while memory was off.
+    Denied,
+    /// Whether the write took effect is open. Decoded also from an outcome word this crate does not know.
+    #[serde(other)]
+    Unavailable,
+}
+
+/// A memory's text as the provider answers it and as a `write` sends it: words of whoever wrote the memory, and so
+/// untrusted. The derived `Debug` prints it, so a provider keeps it out of its log.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MemoryContent {
     pub category: String,
@@ -954,6 +1052,10 @@ fn word<'de, D: Deserializer<'de>, T: DeserializeOwned>(deserializer: D) -> Resu
     serde_json::from_value(Value::String(word)).map_err(D::Error::custom)
 }
 
+fn bind_refusal<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Refusal, D::Error> {
+    word(deserializer).map(of_bind)
+}
+
 fn request_refusal<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Refusal, D::Error> {
     word(deserializer).map(of_request)
 }
@@ -962,8 +1064,29 @@ fn reach_refusal<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Refusal, 
     word(deserializer).map(of_reach)
 }
 
-/// A refusal word as `reach` reads it: the two words of Bind that a `reach` never answers read as one this crate does
-/// not know. A word added to [`Refusal`] does not build here until it is placed.
+fn write_refusal<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Refusal, D::Error> {
+    word(deserializer).map(of_write)
+}
+
+/// A refusal word as Bind reads it: the two words of a `write` read as one this crate does not know.
+fn of_bind(refusal: Refusal) -> Refusal {
+    match refusal {
+        Refusal::WriteIdReused | Refusal::RecordProtected => Refusal::Unrecognized,
+        _ => refusal,
+    }
+}
+
+/// A refusal word as `write` reads it: `malformed_request` and its own two, and every other as one this crate does not
+/// know.
+fn of_write(refusal: Refusal) -> Refusal {
+    match refusal {
+        Refusal::MalformedRequest | Refusal::WriteIdReused | Refusal::RecordProtected => refusal,
+        _ => Refusal::Unrecognized,
+    }
+}
+
+/// A refusal word as `reach` reads it: the two words of Bind that a `reach` never answers, and those of a `write`, read
+/// as one this crate does not know. A word added to [`Refusal`] does not build here until it is placed.
 fn of_reach(refusal: Refusal) -> Refusal {
     match refusal {
         Refusal::MalformedRequest
@@ -971,9 +1094,11 @@ fn of_reach(refusal: Refusal) -> Refusal {
         | Refusal::ReservedPathPresent
         | Refusal::DaemonUnreachable
         | Refusal::DaemonBusy => refusal,
-        Refusal::AlreadyBound | Refusal::UnsupportedVersion | Refusal::Unrecognized => {
-            Refusal::Unrecognized
-        }
+        Refusal::AlreadyBound
+        | Refusal::UnsupportedVersion
+        | Refusal::WriteIdReused
+        | Refusal::RecordProtected
+        | Refusal::Unrecognized => Refusal::Unrecognized,
     }
 }
 
@@ -988,6 +1113,11 @@ fn known_request_refusal<S: Serializer>(
     serializer: S,
 ) -> Result<S::Ok, S::Error> {
     of_request(*refusal).serialize(serializer)
+}
+
+/// Encodes a refusal word that a `write` answers, and fails for every other as [`known_reach_refusal`] does.
+fn known_write_refusal<S: Serializer>(refusal: &Refusal, serializer: S) -> Result<S::Ok, S::Error> {
+    of_write(*refusal).serialize(serializer)
 }
 
 /// A refusal word as Find, Read and `end` read it: every word but `malformed_request` reads as one this crate does not
@@ -1012,7 +1142,7 @@ fn known_words<'de, D: Deserializer<'de>, T: DeserializeOwned>(
 }
 
 /// Decodes an object tagged by `outcome` after reading an `outcome` that is not a string as `unavailable`: serde
-/// would read a number as the index of a variant of [`Coverage`] or [`ReadOutcome`], and refuse it for
+/// would read a number as the index of a variant of [`Coverage`], [`ReadOutcome`] or [`WriteOutcome`], and refuse it for
 /// [`ReachOutcome`] and [`EndOutcome`]. Those define no `unavailable`, so there it reads as their `Unrecognized`.
 fn outcome_word<'de, D: Deserializer<'de>, T: DeserializeOwned>(
     deserializer: D,

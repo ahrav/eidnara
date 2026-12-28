@@ -12,7 +12,8 @@ use std::time::{Duration, Instant};
 
 use portable_contract::{
     BindBody, CLIENT_GRACE_MS, Coverage, EndBody, Fault, FindBody, MAX_LINE_BYTES, Malformed,
-    ReachBody, ReadBody, ReadOutcome, Refusal, Request, SourceReport, decode_request_or_fault,
+    ReachBody, ReadBody, ReadOutcome, Refusal, Request, SourceReport, WriteBody,
+    decode_request_or_fault,
 };
 use serde::Serialize;
 
@@ -55,9 +56,9 @@ pub const ANOTHER_BUILD: &str =
 /// the line yielded one, `outcome`, `duration_us`, which measures microseconds from receipt through completion of
 /// `output.flush()`, and `wait_us`, the microseconds the line waited from its arrival to its receipt, which is 0
 /// here, since `serve` reads a line as it takes it up. The outcome is `bound` or the refusal word for a Bind; `reached`,
-/// `denied` or the refusal word for a `reach`; `ended`, `denied` or the refusal word for an `end`; the
-/// refusal word, or the least coverage word among the reports of the sources it searched (`unavailable`, `partial`,
-/// `complete`), for a Find, `denied` where it searched none; the refusal word, `content` or the outcome word for a Read;
+/// `denied` or the refusal word for a `reach`; `ended`, `denied` or the refusal word for an `end`; `denied` or the
+/// refusal word for a `write`; the refusal word, or the least coverage word among the reports of the sources it searched
+/// (`unavailable`, `partial`, `complete`), for a Find, `denied` where it searched none; the refusal word, `content` or the outcome word for a Read;
 /// and `malformed_request` for a line that decodes as no request. Where `serve` returns `Ok`,
 /// it logs a final `input_ended` or `daemon_lost` event. Each `answered` line contains only `event`, `outcome`,
 /// `duration_us`, `wait_us`, `request_id` when available, and the cause of two refusals, which holds no value of the
@@ -118,7 +119,7 @@ pub async fn serve<D: Daemon>(
 /// is no later than the arrival, so it has given that line up. A shed line is decoded and checked as every line is,
 /// so a malformed or denied one answers as it would; it then reads no record, calls no daemon and answers
 /// `unavailable`, as a request whose budget is spent. A wait of exactly the deadline and the grace is not shed, a
-/// Bind, a `reach` and an `end` never are, and every other line is answered as [`serve`] answers it.
+/// Bind, a `reach`, an `end` and a `write`, which is denied, never are, and every other line is answered as [`serve`] answers it.
 ///
 /// The log is [`serve`]'s, and an `answered` line's `wait_us` holds the line's wait from its arrival to its take-up.
 /// A wait for the next arrival blocks as a read of [`serve`]'s input does.
@@ -499,6 +500,14 @@ pub(crate) async fn answer<D: Daemon>(
             let outcome = match &answer.body {
                 EndBody::Refused { refusal } => word(refusal),
                 EndBody::Answered { outcome } => word(outcome),
+            };
+            Answered::of(&answer, answer.request_id.clone(), outcome)
+        }
+        Ok(Request::Write(request)) => {
+            let answer = gateway.write(&request);
+            let outcome = match &answer.body {
+                WriteBody::Refused { refusal } => word(refusal),
+                WriteBody::Answered(outcome) => word(outcome),
             };
             Answered::of(&answer, answer.request_id.clone(), outcome)
         }
