@@ -7067,6 +7067,172 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
+    describe("a fork whose start does not name it one", () => {
+        const PARENT = ["Deploys run on Tuesday.", "The API key rotates monthly."];
+        const user = (text: string) => ({
+            role: "user" as const,
+            content: [{ type: "text" as const, text }],
+            timestamp: Date.now(),
+        });
+
+        /** A parent of two messages, the first labelled behind the second, as Pi stores it. */
+        function parentSession() {
+            const root = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-fork-start-")));
+            tempRoots.push(root);
+            const [own, other, sessions] = ["own", "other", "sessions"].map((name) => {
+                mkdirSync(join(root, name));
+                return join(root, name);
+            }) as [string, string, string];
+            const parent = SessionManager.create(own, sessions);
+            const [first] = PARENT.map((text) => parent.appendMessage(user(text)));
+            parent.appendLabelChange(first as string, "start here");
+            return { parent, file: parent.getSessionFile() as string, own, other, sessions };
+        }
+
+        /** The requests of `memory.capture`, in order; the daemon fails to store the text `refused`. */
+        function captureRequests(refused?: string) {
+            const requests: { projectRoot: string; texts: string[]; state: string }[] = [];
+            const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+                async (input) => {
+                    if (input.method !== "memory.capture") return { state: "ready" };
+                    const texts = offeredIn(input.body).map(({ text }) => text);
+                    const fails = refused !== undefined && texts.includes(refused);
+                    const state = fails ? "store_failed" : "accepted";
+                    requests.push({ projectRoot: input.projectRoot, texts, state });
+                    return { state };
+                },
+            );
+            return { requests, call };
+        }
+
+        /** Starts `manager`'s session in a newly loaded extension, with no `previousSessionFile`. */
+        async function started(manager: SessionManager, reason: string) {
+            const { registrations, shutdown } = await registeredHandlers();
+            const ctx = {
+                ...captureContext({ model: { provider: "openai", id: "test" } }),
+                cwd: manager.getCwd(),
+                sessionManager: manager,
+            };
+            await handlerOf(registrations, "session_start")({ reason }, ctx);
+            const endRun = async () => {
+                await handlerOf(registrations, "agent_end")({}, ctx);
+                await __test.settleMemoryCapture();
+            };
+            const type = async (text: string) => {
+                manager.appendMessage(user(text));
+                await endRun();
+            };
+            return { type, endRun, quit: () => shutdown({ reason: "quit" }, ctx) };
+        }
+
+        it.each([
+            "own",
+            "other",
+        ] as const)("offers what is typed in it alone, in the parent's project or another: %s", async (folder) => {
+            const { requests, call } = captureRequests();
+            try {
+                const session = parentSession();
+                const projectRoot = session[folder];
+                const fork = SessionManager.forkFrom(session.file, projectRoot, session.sessions);
+                const { type } = await started(fork, "startup");
+                await type("Releases need two reviews.");
+                expect(requests).toEqual([
+                    { projectRoot, texts: ["Releases need two reviews."], state: "accepted" },
+                ]);
+            } finally {
+                call.mockRestore();
+            }
+        });
+
+        // Pi writes the parent's label again behind the inherited entries of a fork made inside it,
+        // under an id that the parent's file does not hold.
+        it.each([
+            ["forkFrom", "startup", "startup"],
+            ["createBranchedSession", "fork", "resume"],
+        ] as const)("offers its own messages again at a later start, a refused one among them: %s", async (made, first, later) => {
+            const [stored, refused] = ["Releases need two reviews.", "Staging uses port 4321."];
+            const { requests, call } = captureRequests(refused);
+            try {
+                const { parent, file, own, sessions } = parentSession();
+                let fork: SessionManager;
+                if (made === "forkFrom") fork = SessionManager.forkFrom(file, own, sessions);
+                else {
+                    fork = SessionManager.open(file, sessions);
+                    fork.createBranchedSession(parent.getLeafId() as string);
+                }
+                const labels = fork.getEntries().filter(({ type }) => type === "label");
+                expect(labels.map(({ id }) => parent.getEntry(id) !== undefined)).toEqual([
+                    made === "forkFrom",
+                ]);
+                const run = await started(fork, first);
+                await run.type(stored);
+                await run.type(refused);
+                await run.quit();
+                expect(requests).toContainEqual({
+                    projectRoot: own,
+                    texts: [refused],
+                    state: "store_failed",
+                });
+                requests.length = 0;
+                const reopened = SessionManager.open(fork.getSessionFile() as string, sessions);
+                await (await started(reopened, later)).endRun();
+                expect(requests.map(({ texts }) => texts)).toEqual([[stored, refused]]);
+            } finally {
+                call.mockRestore();
+            }
+        });
+
+        it.each([
+            ["names a parent it inherited nothing of", true],
+            ["names no parent", false],
+        ])("offers a session's own messages at a later start where its header %s", async (_name, named) => {
+            const { requests, call } = captureRequests();
+            try {
+                const { file, own, sessions } = parentSession();
+                const session = SessionManager.create(own, sessions, {
+                    ...(named ? { parentSession: file } : {}),
+                });
+                session.appendMessage(user("Releases need two reviews."));
+                const reopened = SessionManager.open(session.getSessionFile() as string, sessions);
+                expect(reopened.getHeader()?.parentSession).toBe(named ? file : undefined);
+                await (await started(reopened, "startup")).endRun();
+                expect(requests.map(({ texts }) => texts)).toEqual([
+                    ["Releases need two reviews."],
+                ]);
+            } finally {
+                call.mockRestore();
+            }
+        });
+
+        it("offers no inherited message where the parent's file is gone, and warns once", async () => {
+            const { requests, call } = captureRequests();
+            const failed = spyOn(loggerModule.sessionLog, "info");
+            try {
+                const { file, own, sessions } = parentSession();
+                const fork = SessionManager.forkFrom(file, own, sessions);
+                rmSync(file);
+                const run = await started(fork, "startup");
+                const warned = failed.mock.calls.filter(([, line]) => line.includes("WARN"));
+                expect(warned).toEqual([
+                    [
+                        fork.getSessionId(),
+                        expect.stringContaining("parent"),
+                        expect.objectContaining({ code: "ENOENT" }),
+                    ],
+                ]);
+                await run.endRun();
+                expect(requests).toEqual([]);
+                await run.type("Releases need two reviews.");
+                expect(requests.map(({ texts }) => texts)).toEqual([
+                    ["Releases need two reviews."],
+                ]);
+            } finally {
+                call.mockRestore();
+                failed.mockRestore();
+            }
+        });
+    });
+
     it("takes no value from Pi's package, its parser of session entries among them", () => {
         // The sources the adapter ships, the OpenCode plugin's among them, that name `specifier` or
         // a subpath outside a type-only import or export and the one resolution of the manifest's path.

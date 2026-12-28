@@ -1429,53 +1429,89 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     const checkpointedLeafBySession = new Map<string, string>();
     // A fork inherits the parent's branch under a new session id. The parent offered those
     // entries, possibly under another project, and keeps any the daemon refused for its own
-    // retry, so the fork starts past the fork point. A resumed or reloaded session keeps no
-    // leaf: entries its last checkpoint could not store must stay available for retry, and
-    // the daemon replays the rest as no-ops.
+    // retry, so the fork starts past the fork point. Pi gives that start the reason `fork` only
+    // for a fork made inside a session; at every other start `noteInherited` finds the point. A
+    // resumed or reloaded session keeps no other leaf: its own entries that its last checkpoint
+    // could not store must stay available for retry, and the daemon replays the rest as no-ops.
     pi.on("session_start", async (event, ctx) => {
         contextInUse = ctx;
         // A session that is open answers classifier work from its start, before its first prompt.
         answerReviewClassifierFor(ctx);
         drainMemoryAfterOpening(ctx);
-        if (event.reason !== "fork") return;
+        if (event.reason !== "fork") {
+            noteInherited(ctx.sessionManager);
+            return;
+        }
         const sessionId = ctx.sessionManager.getSessionId();
         const leaf = ctx.sessionManager.getLeafId();
         if (sessionId && leaf) checkpointedLeafBySession.set(sessionId, leaf);
         if (sessionId) carryTypedRecords(event.previousSessionFile, sessionId, ctx.sessionManager);
     });
+    const MAX_PARENT_BYTES = 128 * 1024 * 1024;
+    /**
+     * The entries of a fork's parent file, which Pi writes one JSON entry a line and which is read
+     * and never written; a line that does not parse is skipped. Throws where the file cannot be read
+     * or is past the bound of bytes. The adapter parses the file itself: Pi's package is an optional
+     * peer the built adapter imports no value from.
+     */
+    function* parentEntries(parentFile: string): Generator<unknown> {
+        const { size } = statSync(parentFile);
+        if (size > MAX_PARENT_BYTES)
+            throw new Error(`parent of ${size} bytes, bound ${MAX_PARENT_BYTES}`);
+        for (const line of readRegularFileSync(parentFile, MAX_PARENT_BYTES).split("\n")) {
+            let entry: unknown;
+            try {
+                entry = JSON.parse(line);
+            } catch {
+                continue;
+            }
+            yield entry;
+        }
+    }
+    /**
+     * Notes the last entry of a fork's branch that the parent's file, which the fork's header names,
+     * holds too: Pi keeps the id of every inherited entry but a label. Where the file cannot be read
+     * the leaf is noted, so that the fork offers nothing inherited; a message of its own that the
+     * daemon refused in an earlier process is then not offered again. A session that inherited
+     * nothing gets no note.
+     */
+    function noteInherited(manager: ExtensionContext["sessionManager"]): void {
+        // A session manager without the header's reader names no parent.
+        const parentFile = manager.getHeader?.()?.parentSession;
+        const sessionId = manager.getSessionId();
+        if (!parentFile || !sessionId) return;
+        let last: string | null | undefined;
+        try {
+            const branch = branchOf(sessionId);
+            branch.sync(manager);
+            let index = -1;
+            for (const entry of parentEntries(parentFile)) {
+                const id = (entry as { id?: unknown } | null)?.id;
+                if (typeof id === "string") index = Math.max(index, branch.indexOf(id) ?? -1);
+            }
+            last = branch.idAt(index);
+        } catch (error) {
+            warnFailed(sessionId, "fork's parent not read; capture starts at its leaf:", error);
+            last = manager.getLeafId();
+        }
+        if (last) checkpointedLeafBySession.set(sessionId, last);
+    }
     /**
      * A fork whose point stands between an expanded entry and its record keeps the entry and loses
-     * the record. The parent's session file, which Pi names in the fork's start and writes one JSON
-     * entry a line, is read and never written: each record in it that names an entry of the fork's
-     * branch is written again, in the file's order, where the branch held no record for that entry
-     * when the read began; a line that does not parse is skipped. A failure is logged and stops the
-     * carry; the fork keeps what it holds. Without the record the entry's transform row carries no
-     * `userTyped: false`, so the daemon would admit its body as the user's words. The adapter parses
-     * the file itself: Pi's package is an optional peer the built adapter imports no value from. A
-     * parent file past the bound of bytes is not read, and the fork stands as before the carry.
+     * the record. Each record in the parent's file, which Pi names in the fork's start, that names an
+     * entry of the fork's branch is written again, in the file's order, where the branch held no
+     * record for that entry when the read began. A failure is logged and stops the carry; the fork
+     * keeps what it holds. Without the record the entry's transform row carries no
+     * `userTyped: false`, so the daemon would admit its body as the user's words.
      */
-    const MAX_CARRIED_PARENT_BYTES = 128 * 1024 * 1024;
     function carryTypedRecords(parentFile: unknown, sessionId: string, reader: PiBranchReader) {
         if (typeof parentFile !== "string") return;
         try {
-            const size = statSync(parentFile).size;
-            if (size > MAX_CARRIED_PARENT_BYTES) {
-                warn(
-                    `typed records not carried: parent of ${size} bytes, bound ${MAX_CARRIED_PARENT_BYTES}`,
-                );
-                return;
-            }
             const branch = branchOf(sessionId);
             branch.sync(reader);
             const lost: (PiTyped & { entry: string })[] = [];
-            const lines = readRegularFileSync(parentFile, MAX_CARRIED_PARENT_BYTES).split("\n");
-            for (const line of lines) {
-                let record: ReturnType<typeof piTypedRecord>;
-                try {
-                    record = piTypedRecord(JSON.parse(line));
-                } catch {
-                    continue;
-                }
+            for (const entry of parentEntries(parentFile)) {
+                const record = piTypedRecord(entry);
                 if (
                     record &&
                     branch.indexOf(record.entry) !== undefined &&
