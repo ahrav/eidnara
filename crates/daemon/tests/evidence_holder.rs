@@ -25,7 +25,7 @@ use daemon::memory_reviewer::project_text::{InspectionBinding, ProjectText, Prot
 use host_runtime::{BindOutcome, CompositeComponent as _, RouteHandle};
 use kernel::{
     ArtifactDeletionIdentity, ArtifactDeletionKind, ArtifactDeletionRequest, ArtifactDestination,
-    ArtifactErrorKind, ArtifactStorageStep, DecisionSpec, EventKind, KernelStore,
+    ArtifactErrorKind, ArtifactGcFault, ArtifactStorageStep, DecisionSpec, EventKind, KernelStore,
     MemoryReviewerHoldBinding, ProviderEgress, Sensitivity, SourceClass, TaintClass,
 };
 use rusqlite::{Connection, OpenFlags};
@@ -288,41 +288,11 @@ impl Fixture {
     }
 
     fn decide(&self, root: &Path, objects: &[(&str, &str)]) {
-        self.decide_that(root, TEXT, objects);
-    }
-
-    /// Commits a decision whose summary is `text` for each of `objects`, which name their domains, under the scope of
-    /// `root`, all in one commit.
-    fn decide_that(&self, root: &Path, text: &str, objects: &[(&str, &str)]) {
-        let decided = self
-            .store()
-            .commit(fixtures::intent(objects[0].0), |envelope| {
-                let (_, scope) = fixtures::ensure_route_scope(envelope, root)?;
-                for (object, domain) in objects {
-                    fixtures::ensure_domain(envelope, domain)?;
-                    let spec =
-                        fixtures::memory_decision_spec(object, &scope, "PROJECT_RULES", text);
-                    envelope.insert_decision(DecisionSpec {
-                        domain_id: (*domain).to_owned(),
-                        ..spec
-                    })?;
-                    let classes = (SourceClass::ExplicitUser, TaintClass::UserExplicit);
-                    envelope.record_admission(fixtures::admission(
-                        object,
-                        EventKind::Other,
-                        None,
-                        classes,
-                    ))?;
-                }
-                Ok(String::new())
-            });
-        decided.unwrap();
+        decide(&self.store(), root, TEXT, objects);
     }
 
     fn run_episode(&self) -> MaterializationReport {
-        ClaimMaterializer::new(&self.store(), ProviderEgress::LocalOnly)
-            .run_episode(commit_bounds(), NOW)
-            .unwrap()
+        run_episode(&self.store())
     }
 
     fn materialize(&self) {
@@ -330,6 +300,37 @@ impl Fixture {
         let reached = matches!(report.end, MaterializationEnd::ReachedTarget);
         assert!(reached && report.published > 0, "{report:?}");
     }
+}
+
+/// Commits a decision whose summary is `text` for each of `objects`, which name their domains, under the scope of
+/// `root`, all in one commit.
+fn decide(store: &KernelStore, root: &Path, text: &str, objects: &[(&str, &str)]) {
+    let decided = store.commit(fixtures::intent(objects[0].0), |envelope| {
+        let (_, scope) = fixtures::ensure_route_scope(envelope, root)?;
+        for (object, domain) in objects {
+            fixtures::ensure_domain(envelope, domain)?;
+            let spec = fixtures::memory_decision_spec(object, &scope, "PROJECT_RULES", text);
+            envelope.insert_decision(DecisionSpec {
+                domain_id: (*domain).to_owned(),
+                ..spec
+            })?;
+            let classes = (SourceClass::ExplicitUser, TaintClass::UserExplicit);
+            envelope.record_admission(fixtures::admission(
+                object,
+                EventKind::Other,
+                None,
+                classes,
+            ))?;
+        }
+        Ok(String::new())
+    });
+    decided.unwrap();
+}
+
+fn run_episode(store: &KernelStore) -> MaterializationReport {
+    ClaimMaterializer::new(store, ProviderEgress::LocalOnly)
+        .run_episode(commit_bounds(), NOW)
+        .unwrap()
 }
 
 /// An id of a domain that a decision may stand in and the artifact store refuses, so that a batch with a unit of it is
@@ -600,17 +601,9 @@ async fn a_claim_refused_for_good_is_passed_and_leaves_no_evidence_alone() {
     let purged = "The harbour master has left.";
     let standing = fixtures::ingest_request("earlier", purged.as_bytes(), Sensitivity::Normal);
     let digest = store.ingest_artifact(standing).unwrap().digest;
-    let purge = ArtifactDeletionRequest {
-        intent: fixtures::intent("purge"),
-        identity: ArtifactDeletionIdentity::Digest(digest),
-        kind: ArtifactDeletionKind::Purge,
-        operator_id: Some("operator".to_owned()),
-        target_locator: Some("incident://harbour".to_owned()),
-        reason: Some("left".to_owned()),
-        deleted_at: now_ms(),
-    };
+    let purge = deletion(digest, ArtifactDeletionKind::Purge);
     store.delete_artifact(purge).unwrap();
-    fixture.decide_that(root, purged, &[("purged", "memory")]);
+    decide(&store, root, purged, &[("purged", "memory")]);
     // Its key holds another request's receipt.
     fixture.decide(root, &[("reused", "memory")]);
     publisher_as(&store, "reused", ProviderEgress::RemoteAllowed, None)();
@@ -641,48 +634,113 @@ async fn a_claim_refused_for_good_is_passed_and_leaves_no_evidence_alone() {
     assert!(!live, "{retained} stands with no descriptor");
 }
 
-/// A claim that the artifact store cannot take now is tried again, and the reason that the daemon's log and its status
-/// give is the store's own. Rejects one that names the batch's error, which is the same for each reason.
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_claim_that_the_store_cannot_take_now_says_why_and_is_published_later() {
-    let fixture = Fixture::start().await;
-    let (store, project) = (fixture.store(), &fixture.projects[0]);
-    for (claim, errno, kind) in [
-        (
-            "no-descriptor",
-            rustix::io::Errno::MFILE,
-            ArtifactErrorKind::IngestionFailClosed,
-        ),
-        (
-            "no-room",
-            rustix::io::Errno::NOSPC,
-            ArtifactErrorKind::StorageExhausted,
-        ),
-    ] {
-        fixture.decide_that(&project.root, claim, &[(claim, "memory")]);
-        let errno = errno.raw_os_error();
-        store.on_storage_step_for_test(ArtifactStorageStep::TempCreate, move || Some(errno));
-        let before = fixture.daemon.tip();
-        let report = fixture.run_episode();
-        match &report.end {
-            MaterializationEnd::Blocked(ClaimBlocked::Publish {
-                error: PublishError::Artifact(refused),
-                ..
-            }) => assert_eq!(*refused, kind, "{claim}"),
-            end => panic!("{claim}: {end:?}"),
-        }
-        assert_eq!(fixture.daemon.tip(), before, "{claim}");
-        store.on_storage_step_for_test(ArtifactStorageStep::TempCreate, || None);
-        fixture.materialize();
-        let rows = fixture.rows_behind(before);
-        assert_eq!(rows.len(), 2, "{rows:?}");
-        for row in &rows {
-            assert_eq!(
-                row.named_at(row.commit).as_ref(),
-                Some(&project.digest),
-                "{row:?}"
-            );
-        }
+/// A claim over the store `store` of `dir`, which cannot take it now, is refused with the store's own reason, `kind`,
+/// which the daemon's log and its search status give, and is published once `lift` has ended what refused it. Rejects a
+/// reason that names the batch's error, which is one for all of these.
+fn refused_now_and_published_later(
+    dir: &tempfile::TempDir,
+    store: KernelStore,
+    kind: ArtifactErrorKind,
+    lift: impl FnOnce(KernelStore) -> KernelStore,
+) {
+    let root = dir.path().join("harbour");
+    std::fs::create_dir(&root).unwrap();
+    ClaimMaterializer::register(&store, NOW).unwrap();
+    decide(&store, &root, TEXT, &[("claim", "memory")]);
+    let before = store.tip().unwrap();
+    match run_episode(&store).end {
+        MaterializationEnd::Blocked(ClaimBlocked::Publish {
+            error: PublishError::Artifact(refused),
+            ..
+        }) => assert_eq!(refused, kind),
+        end => panic!("{end:?}"),
+    }
+    assert_eq!(store.tip().unwrap(), before);
+
+    let store = lift(store);
+    let report = run_episode(&store);
+    let reached = matches!(report.end, MaterializationEnd::ReachedTarget);
+    assert!(reached && report.published == 2, "{report:?}");
+    let flags = OpenFlags::SQLITE_OPEN_READ_ONLY;
+    let db = Connection::open_with_flags(store.db_path_for_test(), flags).unwrap();
+    let mut published = db
+        .prepare("SELECT evidence_id FROM evidence_meta WHERE evidence_id GLOB 'srcev:*'")
+        .unwrap();
+    let published = published.query_map([], |row| row.get(0)).unwrap();
+    let published: Vec<String> = published.map(Result::unwrap).collect();
+    assert_eq!(published.len(), 2);
+    for evidence_id in published {
+        let holder = store.evidence_holder(&evidence_id).unwrap();
+        assert_eq!(holder, Some(digest_of(&root)));
+    }
+}
+
+/// [`refused_now_and_published_later`] where the create of an artifact's temporary file fails with `errno`.
+fn refused_at_the_create(errno: rustix::io::Errno, kind: ArtifactErrorKind) {
+    let dir = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(dir.path().join("kernel")).unwrap();
+    let create = ArtifactStorageStep::TempCreate;
+    store.on_storage_step_for_test(create, move || Some(errno.raw_os_error()));
+    refused_now_and_published_later(&dir, store, kind, |store| {
+        store.on_storage_step_for_test(create, || None);
+        store
+    });
+}
+
+#[test]
+fn a_claim_that_finds_no_descriptor_is_refused_by_that_name_and_published_later() {
+    let kind = ArtifactErrorKind::IngestionFailClosed;
+    refused_at_the_create(rustix::io::Errno::MFILE, kind);
+}
+
+#[test]
+fn a_claim_that_finds_the_disk_full_is_refused_by_that_name_and_published_later() {
+    let kind = ArtifactErrorKind::StorageExhausted;
+    refused_at_the_create(rustix::io::Errno::NOSPC, kind);
+}
+
+#[test]
+fn a_claim_that_finds_the_store_at_its_cap_is_refused_by_that_name_and_published_later() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("kernel");
+    let store = KernelStore::open_with_artifact_cap_for_test(&path, 8).unwrap();
+    refused_now_and_published_later(&dir, store, ArtifactErrorKind::Capacity, |store| {
+        drop(store);
+        KernelStore::open(&path).unwrap()
+    });
+}
+
+#[test]
+fn a_claim_whose_bytes_are_being_reclaimed_is_refused_by_that_name_and_published_later() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(dir.path().join("kernel")).unwrap();
+    fixtures::seed_domain(&store);
+    let ended = fixtures::ingest_request("ended", TEXT.as_bytes(), Sensitivity::Normal);
+    let digest = store.ingest_artifact(ended).unwrap().digest;
+    store
+        .delete_artifact(deletion(digest, ArtifactDeletionKind::Delete))
+        .unwrap();
+    let past_grace = now_ms() + 16 * 24 * 60 * 60 * 1_000;
+    let stopped = store
+        .run_staging_maintenance_with_fault_for_test(past_grace, ArtifactGcFault::AfterReclaiming);
+    assert!(stopped.is_err());
+    let kind = ArtifactErrorKind::ReclaimInProgress;
+    refused_now_and_published_later(&dir, store, kind, |store| {
+        store.run_staging_maintenance(past_grace).unwrap();
+        store
+    });
+}
+
+fn deletion(digest: String, kind: ArtifactDeletionKind) -> ArtifactDeletionRequest {
+    let purge = |text: &str| (kind == ArtifactDeletionKind::Purge).then(|| text.to_owned());
+    ArtifactDeletionRequest {
+        intent: fixtures::intent("deletion"),
+        identity: ArtifactDeletionIdentity::Digest(digest),
+        kind,
+        operator_id: purge("operator"),
+        target_locator: purge("incident://harbour"),
+        reason: purge("left"),
+        deleted_at: now_ms(),
     }
 }
 
