@@ -1,0 +1,14 @@
+2026-12-28T20:05:43.979Z repository refs copied to /data/tsw/tmp/h207.6BKA4e/c/x-oc-refs-default/p in 27 ms
+2026-12-28T20:05:44.054Z cell oc refs default; root /data/tsw/tmp/h207.6BKA4e/c/x-oc-refs-default; install /data/tsw/tmp/h207.6BKA4e/inst; front http://127.0.0.1:42415
+2026-12-28T20:05:55.801Z behind the first session: 0 messages wait for capture
+2026-12-28T20:06:17.154Z before the idle window: 0 messages wait for capture
+2026-12-28T20:07:41.073Z behind the second session: 1 messages wait for capture
+2026-12-28T20:07:44.513Z daemon stop: exit 0 in 436 ms: Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+2026-12-28T20:07:52.431Z last daemon stop: exit 0 in 434 ms: Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+2026-12-28T20:07:52.432Z driver done

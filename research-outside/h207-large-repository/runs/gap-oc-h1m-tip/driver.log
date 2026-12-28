@@ -1,0 +1,13 @@
+2026-12-28T20:09:54.664Z repository h1m copied to /data/tsw/tmp/h207.6BKA4e/c/gap-oc-h1m-tip/p in 6 ms
+2026-12-28T20:09:54.738Z cell oc h1m default; root /data/tsw/tmp/h207.6BKA4e/c/gap-oc-h1m-tip; install /data/tsw/tmp/h207.6BKA4e/inst; front http://127.0.0.1:43191
+2026-12-28T20:10:15.914Z behind the first session: 0 messages wait for capture
+2026-12-28T20:16:23.112Z behind the second session: 1 messages wait for capture
+2026-12-28T20:16:26.552Z daemon stop: exit 0 in 435 ms: Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+2026-12-28T20:16:38.472Z last daemon stop: exit 0 in 435 ms: Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+2026-12-28T20:16:38.473Z driver done

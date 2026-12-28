@@ -1,0 +1,13 @@
+2026-12-28T19:56:10.907Z repository r100kd copied to /data/tsw/tmp/h207.6BKA4e/c/nf-pi-r100kd/p in 14751 ms
+2026-12-28T19:56:10.984Z cell pi r100kd default; root /data/tsw/tmp/h207.6BKA4e/c/nf-pi-r100kd; install /data/tsw/tmp/h207.6BKA4e/inst; front http://127.0.0.1:41331
+2026-12-28T19:56:15.283Z behind the first session: 0 messages wait for capture
+2026-12-28T19:56:48.298Z behind the second session: 1 messages wait for capture
+2026-12-28T19:56:51.737Z daemon stop: exit 0 in 434 ms: Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+2026-12-28T19:56:55.566Z last daemon stop: exit 0 in 436 ms: Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+2026-12-28T19:56:55.567Z driver done

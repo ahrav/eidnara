@@ -85,6 +85,8 @@ if (!existsSync(WORK)) {
     note(`repository ${REPO} copied to ${WORK} in ${Math.round(performance.now() - t)} ms`);
 }
 const TOUCH: string[] = JSON.parse(readFileSync(join(TPL, `${REPO}.touch.json`), "utf8"));
+// H207_TOUCH_REVERSE=1 begins with the list's end: the files behind the link, then those under build and node_modules.
+if (process.env.H207_TOUCH_REVERSE === "1") TOUCH.reverse();
 const SOURCES = REPO === "r100" ? 95 : REPO === "r10k" ? 9_995 : 59_995;
 const digits = (value: number, bases: number[]): number[] => {
     const out: number[] = [];
@@ -252,6 +254,7 @@ peer.handle = (transport: string, received: { body: Buffer }) => {
         const listed = /Work on these files:\n((?:- \S+\n?)+)/.exec(typedText);
         const large = /Read the large file: (\S+)/.exec(typedText);
         const noted = /Write a note: ([^\n]+)/.exec(typedText);
+        const searched = /Search your memory for: ([^\n.]+)/.exec(typedText);
         if (noted && results.length > 0) record("notes.jsonl", { phase, result: JSON.stringify(results[0]).slice(0, 400) });
         if (last.role === "user" && results.length === 0) {
             if (listed) {
@@ -261,6 +264,8 @@ peer.handle = (transport: string, received: { body: Buffer }) => {
                 out.reply = toolReply([{ name: "read", input: { [shape.read]: abs(large[1] as string) } }], tokens);
             } else if (noted) {
                 out.reply = toolReply([{ name: "eidnara_note", input: { action: "write", content: noted[1] as string } }], tokens);
+            } else if (searched) {
+                out.reply = toolReply([{ name: "eidnara_search", input: { query: (searched[1] as string).trim() } }], tokens);
             }
         } else if (results.length > 0 && listed) {
             const uses = (messages.at(-2)?.content ?? []).flatMap((block) => (block.toolUse ? [block.toolUse] : []));
@@ -346,7 +351,26 @@ async function openOc(): Promise<Session> {
     const keepsConfigs = ocConfigsWritten;
     ocConfigsWritten = true;
     spawnedAt = performance.now();
+    // The runner reads OpenCode's readiness by a poll whose attempt can hang for 2 s. This reads it every 25 ms on a port
+    // of the cell's own choosing, so that the server's start is known to some 30 ms.
+    const probed = Bun.serve({ port: 0, fetch: () => new Response() });
+    const port = probed.port ?? 0;
+    probed.stop(true);
+    const began = spawnedAt;
+    let readyMs = -1;
+    void (async () => {
+        while (readyMs < 0 && performance.now() - began < 300_000) {
+            try {
+                const res = await fetch(`http://127.0.0.1:${port}/global/health`, { signal: AbortSignal.timeout(150) });
+                if (res.ok || res.status === 404 || res.status === 401) readyMs = Math.round(performance.now() - began);
+            } catch {
+                // not listening yet, or busy
+            }
+            await Bun.sleep(25);
+        }
+    })();
     const opencode = await spawnOpencode({
+        port,
         mockProviderURL: "",
         existingEnv: env,
         keepsConfigs,
@@ -362,11 +386,13 @@ async function openOc(): Promise<Session> {
     });
     const client = createOpencodeClient({ baseUrl: opencode.url });
     const query = { directory: env.workdir };
+    const runnerSawReadyMs = Math.round(performance.now() - began);
     const id = (await client.session.create({ query })).data?.id;
     if (!id) {
         await opencode.kill();
         throw new Error(`OpenCode began no session\n${opencode.stderr().slice(-2000)}`);
     }
+    record("oc-starts.jsonl", { phase, ready_ms: readyMs, runner_saw_ready_ms: runnerSawReadyMs, session_created_ms: Math.round(performance.now() - began) });
     return {
         id,
         pid: Number(opencode.pid ?? 0),
@@ -734,6 +760,20 @@ try {
     await session.prompt("Good morning again. What stands on the ledger?");
     result.s1 = { opened_ms: opened1, first_turn_done_ms: Math.round(performance.now() - t), first_request: firstRequest("s1") };
     save();
+    if (process.env.H207_SEARCH_GAP_S) {
+        // The agent searches memory twice, with a wait between: OpenCode's tools name the project again once the name is five minutes old.
+        phase = "search";
+        const gap = Number(process.env.H207_SEARCH_GAP_S);
+        const searchMs: number[] = [];
+        for (const wait of [0, 0, gap, 0]) {
+            if (wait > 0) await Bun.sleep(wait * 1000);
+            const at = performance.now();
+            await session.prompt("Search your memory for: ledger sheet");
+            searchMs.push(Math.round(performance.now() - at));
+        }
+        result.search = { gap_s: gap, turn_ms: searchMs };
+        save();
+    }
     if (process.env.H207_NOTE === "1") {
         // The agent writes two notes: the first one names the project for the daemon.
         phase = "note";

@@ -22,10 +22,14 @@ branch opens no pull request.
   It samples the daemon's and the harness's processes from `/proc`, and at the end the store's files, tables and the
   file markers under the data root. `H207_STRACE=1` traces the daemon and the harness's tree; `H207_NOTE=1` has the
   model write two notes; `H207_WORK_LONG`, `H207_WORK_NAME` place the project at a long path or an odd name;
-  `H207_INST` names the install (the tip's or the prototype's).
+  `H207_INST` names the install (the tip's or the prototype's); `H207_SEARCH_GAP_S` has the model search memory
+  twice on either side of a wait; `H207_TOUCH_REVERSE=1` begins with the files behind the link and under the ignored
+  trees. For OpenCode the cell reads the server's health route every 25 ms (`oc-starts.jsonl`), since the runner's
+  own poll can hang for 2 s.
 - `run-cell.sh`, `wave1.sh` (the table: 4 repositories by 2 harnesses by 2 switch sets, and 4 controls without the
   plugin), `wave2.sh` (three runs a cell, for the spread), `wave3.sh` and `wave3b.sh` (the tip's install beside the
-  prototype's on the long histories).
+  prototype's on the long histories), `wave5.sh` (OpenCode alone, three runs), `wave6.sh` (OpenCode's start read
+  every 25 ms: alone, tip, prototype), `more-repos.sh` (a million commits with old documents; 200,000 packed tags).
 - `table.ts`, `table2.ts`: the tables of the requests from the cells' `cell.json`. `trace.ts`: the path calls under
   the project's root from a cell's `strace` files.
 - `h207_snapshot.rs`: a probe of `kernel::applicability::snapshot_checkout`, built as an example of the kernel crate
@@ -42,7 +46,10 @@ The paths in these files are the seat's scratch paths and have to be changed to 
   the harness's spawn, bytes, whether the stored rule and the documents stood in it), `samples.jsonl.gz` (the `/proc`
   samples), `driver.log`, and for the traced cells `trace.txt`. Cells: `pi-…`, `oc-…` (wave 1), `w2-…` (the spread),
   `hi-…` (the histories), `w3-…`, `w4-…` (tip beside prototype; `w4` is the prototype's last build), `st-…` (traced),
-  `fd-…` (90 turns, the descriptors), `nl-…`, `long-…` (a newline in the root's name, a root of 4,080 bytes).
+  `fd-…` (90 turns, the descriptors), `nl-…`, `long-…` (a newline in the root's name, a root of 4,080 bytes),
+  `nf-…` (Pi's named files in the ignored trees and behind the link), `w5-…` (OpenCode alone), `x-…` (the million
+  commits with old documents, the 200,000 tags), `gap-…` (a search on either side of 330 s), `w6-…` (the exact start
+  of OpenCode).
 - `logs/`: `history.log`, `history-cg.log` (the Git command alone), `snapshot-first.log`, `snapshot-warm.log` (the
   probe), `table-wave1.md`.
 

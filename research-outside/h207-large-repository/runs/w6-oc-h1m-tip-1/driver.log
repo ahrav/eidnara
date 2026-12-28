@@ -1,0 +1,13 @@
+2026-12-28T20:18:39.906Z repository h1m copied to /data/tsw/tmp/h207.6BKA4e/c/w6-oc-h1m-tip-1/p in 5 ms
+2026-12-28T20:18:39.980Z cell oc h1m default; root /data/tsw/tmp/h207.6BKA4e/c/w6-oc-h1m-tip-1; install /data/tsw/tmp/h207.6BKA4e/inst; front http://127.0.0.1:41689
+2026-12-28T20:19:01.016Z behind the first session: 0 messages wait for capture
+2026-12-28T20:19:33.066Z behind the second session: 3 messages wait for capture
+2026-12-28T20:19:36.503Z daemon stop: exit 0 in 432 ms: Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+2026-12-28T20:19:48.367Z last daemon stop: exit 0 in 436 ms: Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+2026-12-28T20:19:48.368Z driver done
