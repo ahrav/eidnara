@@ -11,19 +11,19 @@ use std::path::Path;
 
 use portable_contract::{
     BindBody, BindRequest, BindingScope, CONTRACT_VERSION, CONTRACT_VERSION_2, Capability,
-    Coverage, FindBody, FindRequest, FindResult, Freshness, HANDLE_BYTES, KEY_BYTES,
-    MAX_LINEAGE_BYTES, MAX_LIST_ENTRIES, MAX_REVISION, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES,
-    Malformed, MemoryContent, NAME_BYTES, Operation, ReachBody, ReachOutcome, ReachRequest,
-    ReachSource, ReadBody, ReadOutcome, ReadRequest, Refusal, Scope, choose_version,
-    decode_request,
+    Coverage, EndBody, EndOutcome, EndRequest, FindBody, FindRequest, FindResult, Freshness,
+    HANDLE_BYTES, KEY_BYTES, MAX_LINEAGE_BYTES, MAX_LIST_ENTRIES, MAX_REVISION,
+    MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, Malformed, MemoryContent, NAME_BYTES, Operation,
+    ReachBody, ReachOutcome, ReachRequest, ReachSource, ReadBody, ReadOutcome, ReadRequest,
+    Refusal, Scope, choose_version, decode_request,
 };
 use serde::Serialize;
 use serde_json::Map;
 
 use crate::case::{
-    BindCall, BindExpect, Case, CaseError, FindCall, FindExpect, Grant, KeyRef, MEMORY_SOURCE,
-    Needed, ReachCall, ReachExpect, ReadCall, ReadWord, Step, WorkspaceStatement, load_cases,
-    of_contract, one_report, source_name,
+    BindCall, BindExpect, Case, CaseError, EndCall, EndExpect, FindCall, FindExpect, Grant, KeyRef,
+    MEMORY_SOURCE, Needed, ReachCall, ReachExpect, ReadCall, ReadWord, Step, WorkspaceStatement,
+    load_cases, of_contract, one_report, source_name,
 };
 use crate::provider::{
     Caution, MAX_ROOT_BYTES, Memory, PROGRAM_FAILED, Provider, ProviderError, Sent, Statement,
@@ -209,7 +209,7 @@ struct CaseState {
     /// The versions the build serves, once an `unsupported_version` refusal of the case has listed them.
     served: Option<Vec<u32>>,
     /// Whether the build serves a version, for each that a binding of the case has shown served or not, and version 2
-    /// where the answer to a `reach` has.
+    /// where the answer to a `reach` or an `end` has.
     versions: BTreeMap<u32, bool>,
     finds: HashMap<String, FindBody>,
     reads: HashMap<String, ReadBody>,
@@ -253,7 +253,7 @@ pub(crate) fn failed(ProviderError(said): ProviderError) -> String {
 }
 
 /// Returns the request id the answer must echo, if any, and whether `decode_request` rejects the line.
-fn judged(line: &[u8]) -> (Option<String>, bool) {
+pub(crate) fn judged(line: &[u8]) -> (Option<String>, bool) {
     match decode_request(line) {
         Ok(request) => (Some(request.request_id().to_owned()), false),
         Err(Malformed { request_id }) => (request_id, true),
@@ -517,6 +517,7 @@ impl Run<'_> {
             }
             Step::Bind(bind) => return self.bind(state, bind),
             Step::Reach(reach) => self.reach(state, reach)?,
+            Step::End(end) => self.end(state, end)?,
             Step::Find(find) => self.find(state, find)?,
             Step::Read(read) => self.read(state, read)?,
             // A call on the gateway sends the closed handle after this, so a close that ends nothing is seen.
@@ -739,9 +740,7 @@ impl Run<'_> {
             ));
         }
         let own = (reach.handle_of.as_ref()).is_none_or(|other| *other == reach.gateway);
-        let allows = |grant: &Grant| {
-            own && grant.version == Some(CONTRACT_VERSION_2) && grant.takes(&reach.sources)
-        };
+        let allows = |grant: &Grant| own && grant.takes(&reach.sources);
         if !malformed && !state.grants.get(&reach.gateway).is_some_and(allows) {
             // A build of version 1 alone gives `malformed_request` and no other answer.
             let refusal = Refusal::MalformedRequest;
@@ -752,6 +751,45 @@ impl Run<'_> {
             && let Some(grant) = state.grants.get_mut(&reach.gateway)
         {
             grant.set_aliases(&reach.sources);
+        }
+        Ok(())
+    }
+
+    /// Holds an `end` to its case as [`Run::reach`] holds a `reach`, and ends what it names in what the run holds each
+    /// later call of the gateway to.
+    fn end(&mut self, state: &mut CaseState, end: &EndCall) -> Result<(), String> {
+        let request = EndRequest {
+            request_id: self.request_id(),
+            handle: state.handle(end.handle_of.as_ref().unwrap_or(&end.gateway)),
+            source: end.source.clone(),
+        };
+        let extra = Map::new();
+        let sent = Sent { request, extra };
+        let answer = self.provider.end(&end.gateway, &sent).map_err(failed)?;
+        let (id, malformed) = judged(&sent.line());
+        echoed(id.as_deref(), answer.request_id.as_deref())?;
+        encodes(&answer.body)?;
+        let answered = |outcome| EndBody::Answered { outcome };
+        let expected = match end.expect {
+            EndExpect::Ended => answered(EndOutcome::Ended),
+            EndExpect::Denied => answered(EndOutcome::Denied),
+            EndExpect::Refused(refusal) => EndBody::Refused { refusal },
+        };
+        if answer.body != expected {
+            return Err(format!(
+                "expected the `end` to answer {expected:?}, it answers {:?}",
+                answer.body
+            ));
+        }
+        if end.expect == EndExpect::Ended {
+            // The run's own binding decides: the loader can read its version from this expectation alone.
+            let grant = state.grants.get_mut(&end.gateway);
+            let grant = grant.filter(|grant| grant.takes_end());
+            let own = grant.ok_or("it answers `ended`, which its binding does not allow")?;
+            own.end(end.source.as_ref());
+        } else if !malformed {
+            // Not allowed, so a build of version 2 denied it and one of version 1 alone refused it.
+            state.shows_version(CONTRACT_VERSION_2, end.expect == EndExpect::Denied)?;
         }
         Ok(())
     }

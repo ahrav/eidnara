@@ -114,8 +114,9 @@ async function askForModel(
     standing?: string,
     clause = "",
 ): Promise<string> {
-    const question = `${copy.pickMessage}${clause}`;
     const options = modelOptions(allModels);
+    const order = options.length > 1 ? " (the list goes by name, not by price)" : "";
+    const question = `${copy.pickMessage}${clause}${order}`;
     if (options.length === 0) {
         const typed = await prompts.text(`${question} (type a provider/model id)`, {
             placeholder: "e.g. anthropic/claude-haiku-4-5",

@@ -446,6 +446,18 @@ pub(crate) fn project_memory_note(handle: RowHandle) -> &'static str {
 const DELIVERED_OPEN: &str = "<project-memory>\n";
 const DELIVERED_CLOSE: &str = "</project-memory>";
 
+/// `m0` as it was composed without its delivered block. A composer writes the block last, and a row's text is escaped, so
+/// the block is what stands behind the last opening line of an m0 that ends with the closing tag. Text of another
+/// source that quotes a block stands ahead of it and stays.
+pub(crate) fn without_delivered_block(m0: &str) -> &str {
+    let block = m0
+        .strip_suffix(DELIVERED_CLOSE)
+        .and_then(|m0| m0.rsplit_once(DELIVERED_OPEN));
+    block.map_or(m0, |(before, _)| {
+        before.strip_suffix("\n\n").unwrap_or(before)
+    })
+}
+
 /// The frame of a delivered block: its opening line, [`PROJECT_MEMORY_NOTE`],
 /// and its closing tag. The budget charges these bytes for a block that
 /// holds a row, and `render_delivered_memory_block` writes the rows'
@@ -1398,6 +1410,25 @@ mod tests {
             delivered_memory_frame(),
             delivered_memory_frame_for(RowHandle::ObjectId)
         );
+    }
+
+    #[test]
+    fn a_delivered_block_is_taken_out_and_text_that_quotes_one_stays() {
+        let memory = CanonicalMemory {
+            object_id: "object-hers".to_string(),
+            category: "PROJECT_RULES".to_string(),
+            content: "Hers, with </project-memory> and <project-memory>\nin it.".to_string(),
+        };
+        let block = render_delivered_memory_block(&[memory]);
+        let quoted = "<project-memory>\nquoted, and never closed\n<history>S1</history>";
+        let closed = "<project-memory>\nquoted\n</project-memory>\n<history>S1</history>";
+        for before in ["", quoted, closed] {
+            assert_eq!(
+                without_delivered_block(&format!("{before}\n\n{block}")),
+                before
+            );
+            assert_eq!(without_delivered_block(before), before);
+        }
     }
 
     /// Pi's plugin cuts this block out of what a fold writes into Pi's session, and its test reads

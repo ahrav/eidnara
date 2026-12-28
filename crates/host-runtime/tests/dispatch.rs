@@ -1182,7 +1182,10 @@ async fn owe_answers_unread(
             .expect("send a large answer's request");
         corrs.push(corr);
     }
-    let deadline = tokio::time::Instant::now() + BUDGET;
+    // Both waits below share this bound, and the second takes nearly all the time. Beside the file's other tests on one
+    // CPU they take 5.3 to 7.2 s at eight test threads and 10.3 to 11.2 s at sixteen. The test of a client that pauses has
+    // a tighter limit, its stall bound of 8 s from the release, which it asserts itself.
+    let deadline = tokio::time::Instant::now() + 3 * BUDGET;
     while host.handler.output_reservation_count() < 10 {
         assert!(
             tokio::time::Instant::now() < deadline,
@@ -3280,6 +3283,11 @@ async fn terminal_credits_bound_admission_and_return_with_the_settled_block() {
     host.shutdown_gracefully().await;
 }
 
+/// Keeps the two tests that hold inbound copies apart. The gate belongs to the process and panics at a second hold, and
+/// `cargo test` runs both tests in one process. Each takes the turn first, so it frees its hold before the turn.
+#[cfg(feature = "test-support")]
+static INBOUND_COPY_TURN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 /// A request body of at most `INLINE_COPY_MAX_BYTES` is copied on its dispatch task and never
 /// waits at the blocking-copy gate, while one byte more takes the blocking thread the gate holds.
 #[cfg(feature = "test-support")]
@@ -3294,6 +3302,7 @@ async fn a_body_at_the_inline_limit_copies_on_the_dispatch_task_and_one_byte_mor
         body
     }
 
+    let _turn = INBOUND_COPY_TURN.lock().await;
     let host = TestHost::start().await;
     let mut client = host.client().await;
     let (channel, epoch) = client
@@ -3367,6 +3376,7 @@ async fn cancel_route_close_and_shutdown_wait_for_the_held_production_inbound_co
             .expect("outstanding returns")
     }
 
+    let _turn = INBOUND_COPY_TURN.lock().await;
     for interruption in ["cancel", "route_close", "shutdown"] {
         let host = TestHost::start().await;
         let mut client = host.client().await;

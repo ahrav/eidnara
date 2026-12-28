@@ -368,6 +368,11 @@ export class PiRpcProcess {
         );
     }
 
+    /** Ends the child at once, with no step of its own. */
+    kill(): void {
+        this.child.kill("SIGKILL");
+    }
+
     async shutdown(timeoutMs = 2_000): Promise<void> {
         const child = this.child;
         this.stopReadingStdout();
@@ -409,6 +414,11 @@ export class PiRpcClient {
     constructor(options: PiRpcClientOptions) {
         this.env = options.env ?? createPiIsolatedEnv();
         this.options = { ...options, env: this.env };
+    }
+
+    /** Ends Pi at once, with no step of its own. */
+    kill(): void {
+        this.process?.kill();
     }
 
     async start(): Promise<void> {
