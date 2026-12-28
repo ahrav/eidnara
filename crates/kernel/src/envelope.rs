@@ -649,7 +649,7 @@ impl Envelope<'_> {
         operator_id: &str,
         remediated_at: i64,
     ) -> Result<usize, KernelError> {
-        let rows = self.project_decisions(project, false, MAX_REMEDIATED_DECISIONS)?;
+        let rows = self.project_decisions(project, false)?;
         for row in &rows {
             let target = RemediationTarget::DecisionPayload {
                 object_id: row.object_id.clone(),
@@ -671,28 +671,31 @@ impl Envelope<'_> {
         &self,
         project: &ProjectScope,
     ) -> Result<Vec<ObjectRow>, KernelError> {
-        self.project_decisions(project, true, i64::MAX)
+        self.project_decisions(project, true)
     }
 
     fn project_decisions(
         &self,
         project: &ProjectScope,
         remediated: bool,
-        limit: i64,
     ) -> Result<Vec<ObjectRow>, KernelError> {
-        static SQL: LazyLock<String> = LazyLock::new(|| {
-            format!(
-                "SELECT {OBJECT_ROW_COLUMNS} FROM decisions d JOIN object_registry o ON o.object_id=d.object_id
-                 WHERE d.scope_id IN (SELECT scope_id FROM scope_term
-                                      WHERE dimension='project' AND operator='exact' AND exact_value=?1)
-                   AND (d.invalidated_commit_seq IS NOT NULL AND d.decision_payload=?2)=?3 LIMIT ?4"
-            )
-        });
+        // A limit in the text, since SQLite prepares a cached statement again for one that is bound.
+        let limit = if remediated {
+            i64::MAX
+        } else {
+            MAX_REMEDIATED_DECISIONS
+        };
+        let sql = format!(
+            "SELECT {OBJECT_ROW_COLUMNS} FROM decisions d JOIN object_registry o ON o.object_id=d.object_id
+             WHERE d.scope_id IN (SELECT scope_id FROM scope_term
+                                  WHERE dimension='project' AND operator='exact' AND exact_value=?1)
+               AND (d.invalidated_commit_seq IS NOT NULL AND d.decision_payload=?2)=?3 LIMIT {limit}"
+        );
         let marker = operator_marker()?;
-        let mut statement = self.tx.prepare_cached(SQL.as_str()).map_err(map_sqlite)?;
+        let mut statement = self.tx.prepare_cached(&sql).map_err(map_sqlite)?;
         statement
             .query_map(
-                params![project.digest(), marker, remediated, limit],
+                params![project.digest(), marker, remediated],
                 object_row_from,
             )
             .map_err(map_sqlite)?
