@@ -1763,6 +1763,7 @@ impl MemoryStore {
                     return Err(rusqlite::Error::StatementChangedRows(changed));
                 }
                 retire_capture_scans(tx, project, job)?;
+                self.mark_text_cleared();
             }
             Ok(WriteDisposition::Applied(!jobs.is_empty()))
         })
@@ -4585,6 +4586,8 @@ mod tests {
             .with_conn_for_test(|conn| conn.query_row(ended, [], |row| row.get(0)))
             .unwrap();
         assert_eq!(ended, 3);
+        // The delete truncates the log itself. Where a reader holds that off, the daemon's pass does it.
+        assert!(store.truncate_cleared_captures().unwrap());
         for is_unattended in [false, true] {
             assert_eq!(store.take_given_up_captures(10, is_unattended), None);
         }

@@ -48,9 +48,9 @@ Full-path citations in this table identify code verified against HEAD.
 | **4810-12234** | **`impl MemoryStore` block 1.** `open` 4816-4905, `prune_transform_session_roots` 4907-4929, `repair_note_artifacts_v51` 5069-5114, `with_note_conn_fenced` 5323-5343, `module_store_schema_version` 5348-5358, `delete_session` 5432-5475, `load` 5481, `load_transform_snapshot_with_hook` 5526, `load_session_status_snapshot` 5658, `set_todo_state` 6727-6757, `arm_soft_refresh` 6760-6778, `preflight_state_import` 7114-7139, `commit_state_import` 7145-7205, `commit` 7215-7223, `commit_with_consumed_drops` 7226-7257, `commit_transform` 7260-7609, `apply_state_sync` 7617, lineage 8177-8854, history_segment writes 8887-9193, history_summarizer publish and outbox 9194-9798, notes 10033-11xxx, claim intent and mirror 11xxx-12232 |
 | 12236-12825 | Free `*_tx` writer helpers and compression: `write_seed_history_segment_tx` 12236, `insert_history_segment_tx` 12352, `insert_history_summarizer_events_tx` 12388-12409, outbox helpers 12411-12607, `append_history_segments_tx` 12609, transcript helpers 12671-12825 |
 | 12827-13158 | Note SQL constants, row mappers, note-eval helpers |
-| `crates/memory-store/src/lib.rs:15119-15430`; `crates/memory-store/src/task_lease.rs:477-1012` | **Note-evaluation claim lifecycle.** The acquire, renew, complete, and abandon lease protocol lives in `task_lease.rs`, parameterized by `TaskLeaseKind`; `lib.rs` keeps the note-specific selector, snapshot load, and completion body under `NOTE_EVALUATION` |
+| `crates/memory-store/src/lib.rs#acquire_note_evaluation`, `crates/memory-store/src/lib.rs#complete_note_evaluation_tx`; `crates/memory-store/src/task_lease.rs:477-1012` | **Note-evaluation claim lifecycle.** The acquire, renew, complete, and abandon lease protocol lives in `task_lease.rs`, parameterized by `TaskLeaseKind`; `lib.rs` keeps the note-specific selector, snapshot load, and completion body under `NOTE_EVALUATION` |
 | `crates/memory-store/src/task_lease.rs:436-475` | `task_lease::rebind_claim_tx` |
-| `crates/memory-store/src/lib.rs:15442-15457` | `note_check_digest` |
+| `crates/memory-store/src/lib.rs#note_check_digest` | `note_check_digest` |
 | 13932-19420 | `#[cfg(test)] mod tests` |
 | 19422-19980 | `#[cfg(test)] mod shadow_tests` |
 | 19982-20650 | `#[cfg(test)] mod lineage_descent_tests` |
@@ -277,8 +277,8 @@ manual `wal_checkpoint`, no `journal_size_limit`. The database runs on SQLite's
 default 1000-page autocheckpoint. Nothing in the codebase forces a checkpoint at
 shutdown or on a schedule. At HEAD
 `crates/memory-store/src/lib.rs#truncate_write_ahead_log` now forces one: behind
-the deletion of a session or of a project's memory, and in the daemon's pass or at the
-answer of a drop behind a write that cleared the text of a queued message. The three `unchecked_transaction` read snapshots
+the deletion of a session or of a project's memory, and in the daemon's pass or ahead
+of a drop's answer behind a write that cleared the text of a queued message. The three `unchecked_transaction` read snapshots
 (5532, 5664, 8862) pin the WAL for their duration, and
 `load_transform_snapshot_with_hook` takes an `after_state_read` callback (5529)
 that runs while the snapshot is open, which is a caller-controlled hold.

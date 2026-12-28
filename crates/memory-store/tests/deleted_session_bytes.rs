@@ -280,8 +280,8 @@ fn a_dropped_text_leaves_the_files() {
 
 /// The mark goes by the text that a write cleared. A sweep that expires a message leaves it, and so does an enqueue of
 /// another project that expires one, though the next sweep has nothing to do and answers zero. Where nothing was cleared,
-/// and behind a truncation, no mark stands and the log keeps its length. It fails a truncation by the sweep's count, one
-/// at every pass, and one inside the enqueue.
+/// and behind a truncation, no mark stands and the log keeps its length. It fails a mark by the sweep's count, one at
+/// every prune, and a truncation inside the enqueue.
 #[test]
 fn the_truncation_goes_by_what_was_cleared() {
     const HOUR_MS: i64 = 60 * 60 * 1000;
@@ -311,7 +311,7 @@ fn the_truncation_goes_by_what_was_cleared() {
             store.sweep_memory_captures(EXPIRED_AT - HOUR_MS).unwrap(),
             0
         );
-        truncates_nothing("behind a sweep that expired nothing");
+        truncates_nothing("behind the first sweep, which expires nothing");
         if by_an_enqueue {
             queue(&store, "/other", "Keep the walnut on the list.", EXPIRED_AT);
             assert_eq!(store.sweep_memory_captures(EXPIRED_AT).unwrap(), 0);
@@ -334,5 +334,10 @@ fn the_truncation_goes_by_what_was_cleared() {
             EXPIRED_AT + 1,
         );
         truncates_nothing("behind the truncation");
+        assert_eq!(
+            store.sweep_memory_captures(EXPIRED_AT + HOUR_MS).unwrap(),
+            0
+        );
+        truncates_nothing("behind a sweep that looked for expired messages and found none");
     }
 }

@@ -8364,8 +8364,9 @@ pub struct MemoryStore {
     pub(crate) memory_capture_given_up: Mutex<memory_capture::GivenUpCaptures>,
     /// What left the capture queue, and what it refused, since the store opened.
     pub(crate) memory_capture_since_open: memory_capture::CaptureSinceOpen,
-    /// Whether a write cleared a captured text since the write-ahead log was last truncated. It is set and taken
-    /// under the store's connection, so a truncation that takes it stands behind the write that set it.
+    /// Whether a write cleared the text of a queued message since this store was opened and its write-ahead log was last
+    /// truncated. It is set and taken under the store's connection, so a truncation that takes it stands behind the write
+    /// that set it.
     pub(crate) memory_capture_text_cleared: std::sync::atomic::AtomicBool,
     transform_root_prune: TransformRootPrune,
     #[cfg(any(test, feature = "test-support"))]

@@ -109,7 +109,7 @@ const NO_FENCE =
 
 /** How far a drop reaches, for the question and for the receipt. */
 function promise({ count, reviewOf }: Waiting, harness: DropWaitingInput["harness"]): string {
-    const [again, them, their] =
+    const [noMemory, them, their] =
         count === 1
             ? [
                   "Capture makes no memory of it, also when its session is opened again within 30 days. A fork that you made of that session can offer it again, and so can the session itself where you delete it and bring it back.",
@@ -125,7 +125,7 @@ function promise({ count, reviewOf }: Waiting, harness: DropWaitingInput["harnes
         harness === "Pi"
             ? 'the store is removed, as the README says under "Removing what Eidnara stored"'
             : "you delete the session in OpenCode";
-    const kept = `${again} The drop keeps a model from reading ${them}. Where Eidnara manages a session's context window, ${their} words also stay in that session's stored history in Eidnara's store until ${until}.`;
+    const kept = `${noMemory} The drop keeps a model from reading ${them}. Where Eidnara manages a session's context window, ${their} words also stay in that session's stored history in Eidnara's store until ${until}.`;
     // A drop leaves the store of sources as it is, which the reviews read.
     const reads = `can still send ${them} to its model and change a memory by ${them}`;
     switch (reviewOf) {

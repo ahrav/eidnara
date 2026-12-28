@@ -76,9 +76,10 @@ then shipped 3.46.0.
 - The exposure is per WAL wrap, so its frequency is a function of write volume
   and the autocheckpoint threshold, not of wall time.
 - Concurrent readers are present by construction: `journal_mode = WAL` is set
-  precisely for them (`storage:285-286` comment), and three read paths
-  hold multi-statement snapshots via `unchecked_transaction`
-  (`crates/memory-store/src/lib.rs:5532`, `:5664`, `:8862`).
+  precisely for them (`storage:285-286` comment), and the snapshot
+  reads hold one read transaction over several statements
+  (`crates/memory-store/src/lib.rs#load_transform_snapshot_with_hook`,
+  `crates/memory-store/src/lib.rs#load_session_status_snapshot`).
 - The escape hatch is blocked by a stated coupling: `Cargo.toml:30` says
   "Raising it requires bumping storage in the same change", and
   `Cargo.toml:24-25` explains why: "rusqlite pinned to the same
