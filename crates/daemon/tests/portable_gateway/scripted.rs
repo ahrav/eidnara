@@ -26,7 +26,7 @@ use portable_gateway::{
 };
 use serde_json::{Value, json};
 
-use super::{after_last, bind_request, handle_of, served};
+use super::{ALPHA_SCOPE, after_last, bind_request, handle_of, served};
 
 #[path = "host_records_scripted.rs"]
 mod host_records_scripted;
@@ -2333,6 +2333,414 @@ async fn an_unresolved_lookup_is_partial_with_read_interrupted() {
     let found = fixture.find(&find_request(&handle, "alpha", 2, 1000)).await;
     assert_eq!(found, answer(vec![], partial("scan_bound")));
 }
+
+/// Binds a workspace at version 2 that allows Find on its memory and on the host's records, with the calls of the Bind
+/// taken. The gateway's scan bound is `scan_bound`.
+async fn bound_at_version_2(scan_bound: usize) -> (Fixture, String) {
+    let mut fixture = Fixture::new();
+    fixture.gateway = fixture.gateway.with_scan_bound(scan_bound);
+    let request = BindRequest {
+        sources: ["memory", "host_records"].map(str::to_owned).to_vec(),
+        ..bind_request("b-1", &[2], "ws-alpha", "p-1")
+    };
+    let handle = fixture.bind(&request).await;
+    assert_eq!(fixture.calls(), [Call::Open]);
+    (fixture, handle)
+}
+
+/// `steps` with each row under the scope that every principal of `ws-alpha` reads, as version 2 needs it named.
+fn shared(mut steps: Vec<Step>) -> Vec<Step> {
+    let bodies = steps.iter_mut().filter_map(|step| step.body.as_mut());
+    let rows = bodies.filter_map(|body| body.get_mut("rows")?.as_array_mut());
+    rows.flatten()
+        .for_each(|row| row["scope_id"] = json!(ALPHA_SCOPE));
+    steps
+}
+
+/// The result of the memory `id` on a binding of version 2.
+fn stated(id: &str) -> Value {
+    let mut result = result(id);
+    result["provenance"] = json!({"scope": "workspace"});
+    result
+}
+
+/// A Find for `alpha beta` within one second, which also carries `ahead` candidates that hold both terms, so each stands
+/// ahead of every memory that holds `alpha` alone.
+fn behind_candidates(handle: &str, limit: u32, ahead: usize) -> FindRequest {
+    let candidates = (0..ahead).map(|at| Candidate {
+        source: "host_records".to_owned(),
+        key: format!("c-{at}"),
+        revision: 7,
+        fields: vec!["alpha beta".to_owned()],
+    });
+    FindRequest {
+        sources: ["memory", "host_records"].map(str::to_owned).to_vec(),
+        candidates: Some(candidates.collect()),
+        ..find_request(handle, "alpha beta", limit, 1000)
+    }
+}
+
+/// The answer to [`behind_candidates`] that holds `ahead` candidates and behind them the memories `ids`.
+fn answer_behind(ahead: usize, ids: &[&str], report: Value) -> Value {
+    let hosted = |at| json!({"source": "host_records", "key": format!("c-{at}"), "revision": 7});
+    let results: Vec<Value> = (0..ahead)
+        .map(hosted)
+        .chain(ids.iter().map(|id| stated(id)))
+        .collect();
+    let mut of_host = complete();
+    of_host["source"] = json!("host_records");
+    json!({"request_id": "f-1", "results": results, "sources": [report, of_host]})
+}
+
+/// Under version 2 two memories that one commit wrote as corrections and that hold equally many terms come in the order of
+/// their keys, which run against their object ids here, in the answer and at the cut. The one lookup names the rows of
+/// the cut and behind them the row equal to the last of them, and the read of the heads names the returned rows alone. At
+/// limit 2 behind a candidate the Find's own cut parts the two, though the source's own row 2 does not. With the second
+/// memory of an older commit no two are equal at the cut, and the calls name the row of the cut alone. A scan that holds
+/// an equal row behind its limit still stops where its rows are settled: it reads no page behind the first.
+///
+/// A gateway that orders equal rows by object id fails each pass but the last, one that sorts the kept rows by key behind
+/// the cut fails at limit 1, and one that decides a tie at the source's own row `limit` alone fails behind the candidate.
+#[tokio::test]
+async fn two_corrections_of_one_commit_come_in_the_order_of_their_keys() {
+    let (fixture, handle) = bound_at_version_2(usize::MAX).await;
+    let both = ["max-key", "short-key"];
+    for (limit, ahead, second_at, looked_up, returned) in [
+        (2, 0, 9, &both[..], &["short-key", "max-key"][..]),
+        (1, 0, 9, &both, &["short-key"]),
+        (2, 1, 9, &both, &["short-key"]),
+        (1, 0, 8, &["max-key"], &["max-key"]),
+    ] {
+        let rows = vec![
+            memory(9, "max-key", "alpha"),
+            memory(second_at, "short-key", "alpha"),
+        ];
+        fixture.script(shared(vec![
+            read(0, page(rows, false)),
+            lookup(0, looked_up),
+            heads(0, returned),
+        ]));
+        let request = behind_candidates(&handle, limit, ahead);
+        let found = fixture.find(&request).await;
+        let expected = answer_behind(ahead, returned, complete());
+        assert_eq!(found, expected, "limit {limit}, {ahead} ahead");
+        fixture.calls();
+    }
+    let rows = both.map(|id| memory(9, id, "alpha")).to_vec();
+    fixture.script(shared(vec![
+        read(0, page_to(rows, 8, "")),
+        lookup(0, &both),
+        heads(0, &["short-key"]),
+    ]));
+    let found = fixture.find(&find_request(&handle, "alpha", 1, 1000)).await;
+    assert_eq!(found, answer(vec![stated("short-key")], complete()));
+}
+
+/// Under version 2 a page is asked for one row more than the limit, which tells whether row `limit` has an equal that the
+/// page leaves out. One whose last two rows are equal is asked again whole, and the row of the lesser key, which it left
+/// out, is returned; so is one of whose rows one is no result, since a row that it left out can then be equal to row
+/// `limit`. One whose last two rows differ, or that left none out, is not asked again. A gateway that looks up the equal
+/// rows it holds and leaves the daemon's cut as it stands answers another key, with `complete`.
+#[tokio::test]
+async fn a_tie_at_a_ranked_pages_edge_is_asked_again_whole() {
+    let (fixture, handle) = bound_at_version_2(usize::MAX).await;
+    let request = find_request(&handle, "alpha beta", 1, 1000);
+    let at = |seq, id| memory(seq, id, "alpha");
+    let expired = || rejected(10, "x-10", "alpha", NOW_MS);
+    let trio = ["max-key", "self-b", "short-key"];
+    let pair = ["max-key", "short-key"];
+    for (ranked, best, again, looked_up, returned) in [
+        (
+            3,
+            vec![at(9, "max-key"), at(9, "self-b")],
+            Some(trio.map(|id| at(9, id)).to_vec()),
+            &trio[..],
+            "short-key",
+        ),
+        (
+            3,
+            vec![expired(), at(9, "max-key")],
+            Some(vec![expired(), at(9, "max-key"), at(9, "short-key")]),
+            &pair,
+            "short-key",
+        ),
+        (
+            3,
+            vec![at(9, "max-key"), at(8, "self-b")],
+            None,
+            &["max-key"],
+            "max-key",
+        ),
+        (
+            2,
+            pair.map(|id| at(9, id)).to_vec(),
+            None,
+            &pair,
+            "short-key",
+        ),
+    ] {
+        let mut asked = vec![Some((2, 9_007_199_254_740_991))];
+        asked.extend(again.iter().map(|_| None));
+        let mut script = vec![read(0, counting(page(best, false), "ranked", ranked))];
+        script.extend(again.map(|rows| whole(page(rows, false))));
+        script.extend([lookup(0, looked_up), heads(0, &[returned])]);
+        fixture.script(shared(script));
+        let found = fixture.find(&request).await;
+        assert_eq!(found, answer(vec![stated(returned)], complete()));
+        assert_eq!(fixture.best(), asked, "{looked_up:?}");
+        fixture.calls();
+    }
+}
+
+/// Under version 2 a tie at the cut is decided while the source's rows of the cut and the rows equal to the last of them
+/// are no more than the ids of one lookup. One row more, and none of the equal rows is a result: the answer holds the rows
+/// ahead of them alone, `partial` with `read_interrupted`, or with the scan's own gap where it met one, and the lookup
+/// names none of them. The equal rows are counted over the pages of a scan. They move nothing where they lie behind the
+/// cut: candidates ahead of them take every place, or a later page has the rows that do.
+///
+/// A gateway that cuts too many equal rows by object id answers `complete` here, one that returns the rows it holds of
+/// them answers results beside `partial`, and one that lets a tie past its source's own cut set the gap answers `partial`
+/// for rows behind the Find's.
+#[tokio::test]
+async fn a_tie_past_the_bound_is_partial() {
+    let alpha = |seq, id: &str| memory(seq, id, "alpha");
+    // As many equal rows as `ids` counts, the last of them with the least key.
+    let tied = |ids: usize| {
+        let mut rows: Vec<Value> = (1..ids)
+            .map(|at| alpha(9, &format!("self-{at:02}")))
+            .collect();
+        rows.push(alpha(9, "short-key"));
+        rows
+    };
+    let ahead_of = |rows: Vec<Value>| [vec![alpha(10, "m-10")], rows].concat();
+    let within = ahead_of(tied(63));
+    let ids: Vec<String> = (within.iter())
+        .map(|row| row["object"]["object_id"].as_str().unwrap().to_owned())
+        .collect();
+    let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
+    assert_eq!(ids.len(), daemon::kernel_routes::chain::MAX_CHAIN_IDS);
+    let mut long = ahead_of(tied(70));
+    let rest = long.split_off(40);
+    let both = |id| memory(8, id, "alpha beta");
+    let interrupted = || partial("read_interrupted");
+    let (first, none) = (&["m-10"][..], &[][..]);
+    let newer = &["m-8", "n-8"][..];
+    let any = usize::MAX;
+    for (case, bound, limit, ahead, pages, looked_up, returned, report) in [
+        (
+            "at the bound",
+            any,
+            2,
+            0,
+            vec![within],
+            &ids[..],
+            &["m-10", "short-key"][..],
+            complete(),
+        ),
+        (
+            "past it",
+            any,
+            2,
+            0,
+            vec![ahead_of(tied(64))],
+            first,
+            first,
+            interrupted(),
+        ),
+        (
+            "over two pages",
+            any,
+            2,
+            0,
+            vec![long, rest],
+            first,
+            first,
+            interrupted(),
+        ),
+        (
+            "from the first row",
+            any,
+            1,
+            0,
+            vec![tied(65)],
+            none,
+            none,
+            interrupted(),
+        ),
+        (
+            "by the Find's cut",
+            any,
+            3,
+            1,
+            vec![ahead_of(tied(64))],
+            first,
+            first,
+            interrupted(),
+        ),
+        (
+            "with an earlier gap",
+            65,
+            1,
+            0,
+            vec![tied(66)],
+            none,
+            none,
+            partial("scan_bound"),
+        ),
+        (
+            "behind candidates",
+            any,
+            2,
+            2,
+            vec![tied(65)],
+            none,
+            none,
+            complete(),
+        ),
+        (
+            "behind a later page",
+            any,
+            2,
+            0,
+            vec![tied(65), newer.iter().map(|id| both(id)).collect()],
+            newer,
+            newer,
+            complete(),
+        ),
+    ] {
+        let (fixture, handle) = bound_at_version_2(bound).await;
+        let last = pages.len() - 1;
+        let pages = pages.into_iter().enumerate();
+        let mut script: Vec<Step> = pages
+            .map(|(at, rows)| read(0, page(rows, at < last)))
+            .collect();
+        if !looked_up.is_empty() {
+            script.extend([lookup(0, looked_up), heads(0, returned)]);
+        }
+        fixture.script(shared(script));
+        let request = behind_candidates(&handle, limit, ahead);
+        let found = fixture.find(&request).await;
+        assert_eq!(found, answer_behind(ahead, returned, report), "{case}");
+    }
+}
+
+/// Under version 2 a tie at the cut is decided by the keys of all its rows. Where the first lookup leaves out one of them,
+/// on either side of the cut, or two of them have one key, or the gateway does not name one, none is a result: the answer
+/// is `partial` with `read_interrupted` and holds the row ahead of them alone. A row behind the cut is asked for once: a
+/// further lookup names the row of the cut alone that the first left `unresolved`, and its key then decides beside the
+/// others'. Equal rows that all stand inside the cut come in the order of their keys without the one that is left out. A
+/// row that the cut takes by its key and that no read serves leaves its place empty.
+///
+/// A gateway that returns the rows of a tie that have a key, or that decides by the keys it has, fails here.
+#[tokio::test]
+async fn a_tie_row_without_a_key_is_partial() {
+    let (fixture, handle) = bound_at_version_2(usize::MAX).await;
+    let unnamed = "z".repeat(513);
+    let first = |ids: &[&str], answers: &[&str]| chain(0, chains(answers)).asking(ids);
+    let retried = ["m-10", "busy", "short-key"];
+    let mut twice = lookup(0, &["m-10", "max-key", "short-key"]);
+    for at in [1, 2] {
+        twice.body.as_mut().unwrap()["chains"][at]["first_id"] = json!("self-same");
+    }
+    let mut unserved = heads(0, &["m-10", "short-key"]);
+    let rows = unserved.body.as_mut().unwrap()["rows"].as_array_mut();
+    rows.unwrap().truncate(1);
+    let interrupted = || partial("read_interrupted");
+    let alone = &["m-10"][..];
+    for (limit, tied, lookups, served, returned, report) in [
+        (
+            2,
+            &["absent", "max-key", "short-key"][..],
+            vec![lookup(0, &["m-10", "absent", "max-key", "short-key"])],
+            heads(0, alone),
+            alone,
+            interrupted(),
+        ),
+        (
+            2,
+            &["max-key", "moved", "short-key"],
+            vec![lookup(0, &["m-10", "max-key", "moved", "short-key"])],
+            heads(0, alone),
+            alone,
+            interrupted(),
+        ),
+        (
+            2,
+            &["max-key", "short-key", "unresolved"],
+            vec![lookup(0, &["m-10", "max-key", "short-key", "unresolved"])],
+            heads(0, alone),
+            alone,
+            interrupted(),
+        ),
+        (
+            2,
+            &retried[1..],
+            vec![
+                first(&retried, &["m-10", "unresolved", "unresolved"]),
+                lookup(0, &["busy"]),
+            ],
+            heads(0, alone),
+            alone,
+            interrupted(),
+        ),
+        (
+            2,
+            &retried[1..],
+            vec![
+                first(&retried, &["m-10", "unresolved", "short-key"]),
+                lookup(0, &["busy"]),
+            ],
+            heads(0, &["m-10", "busy"]),
+            &["m-10", "busy"],
+            complete(),
+        ),
+        (
+            2,
+            &["max-key", "short-key"],
+            vec![twice],
+            heads(0, alone),
+            alone,
+            interrupted(),
+        ),
+        (
+            2,
+            &["max-key", &unnamed],
+            vec![lookup(0, alone)],
+            heads(0, alone),
+            alone,
+            interrupted(),
+        ),
+        (
+            4,
+            &["absent", "max-key", "short-key"],
+            vec![lookup(0, &["m-10", "absent", "max-key", "short-key"])],
+            heads(0, &["m-10", "short-key", "max-key"]),
+            &["m-10", "short-key", "max-key"],
+            interrupted(),
+        ),
+        (
+            2,
+            &["max-key", "short-key"],
+            vec![lookup(0, &["m-10", "max-key", "short-key"])],
+            unserved,
+            alone,
+            interrupted(),
+        ),
+    ] {
+        let mut rows = vec![memory(10, "m-10", "alpha")];
+        rows.extend(tied.iter().map(|id| memory(9, id, "alpha")));
+        let mut script = vec![read(0, page(rows, false))];
+        script.extend(lookups);
+        script.push(served);
+        fixture.script(shared(script));
+        let request = find_request(&handle, "alpha beta", limit, 1000);
+        let found = fixture.find(&request).await;
+        let results = returned.iter().map(|id| stated(id)).collect();
+        assert_eq!(found, answer(results, report), "{tied:?} at limit {limit}");
+        fixture.calls();
+    }
+}
+
 /// PC4, PC5, FD3: a first page that fails, as when the daemon is lost, that the daemon does not serve, or whose
 /// answer holds no page, and a
 /// budget that ends before the first page, answer `unavailable` and never an empty `complete`; nothing is sent behind

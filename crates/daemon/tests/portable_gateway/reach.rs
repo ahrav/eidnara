@@ -1047,7 +1047,8 @@ async fn a_source_lost_behind_its_first_page_leaves_its_state_to_the_next() {
     let cases = [
         (cut.clone(), Some(Some(CallFailed::RouteEnded))),
         (cut, Some(None)),
-        (json!({"ranked": 2}), Some(Some(CallFailed::Answered))),
+        // The page holds the two rows it was asked for, so it left one of three out.
+        (json!({"ranked": 3}), Some(Some(CallFailed::Answered))),
         (at_0(vec![], "truncated", json!(true)), None),
         (at_0(vec![], "ranked_at_most", json!(1)), None),
         (
@@ -1058,6 +1059,7 @@ async fn a_source_lost_behind_its_first_page_leaves_its_state_to_the_next() {
     for (page, lost) in cases {
         let double = Workspaces::default();
         double.write("w-a", 5, "in-a", "no term of the query");
+        double.write("w-a", 5, "ahead-in-a", "no term of the query");
         double.write("w-b", 4, "in-b", "alpha");
         let bound = Bound::reached(&double, &[("a", "w-a"), ("b", "w-b")]).await;
         double.store().alters = Some((unmapped_root("w-a"), "page", page.clone()));
