@@ -194,7 +194,7 @@ interface LostPrompt {
  */
 function reply(
     deps: ReplyDeps,
-    target: { command: string; sessionId: string },
+    target: { command: string; sessionId: string; isPassing?: boolean },
     text: string,
     dialog?: ReplyDialog,
     lost?: LostPrompt,
@@ -216,6 +216,7 @@ function reply(
         type: toast ? "toast" : "action",
         payload: toast ? { ...toast } : { action, title, message },
         prompt: lost?.text,
+        isPassing: target.isPassing,
         onUnshown: (waits) => {
             if (lost) return;
             const next = waits ? " The next terminal that opens its session shows it." : "";
@@ -790,9 +791,9 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                 } catch (error) {
                     rethrowDeletedCommand(error, input.command);
                     sessionLog(sessionId, "rust session.status failed:", error);
-                    // With no dialog named it is a toast, which leaves the keys to a user who types on.
+                    // With no dialog named it is a toast, unless toasts are off, and leaves the keys to a user who types on.
                     if (isStatusNotUp(deps.moduleClient, sessionId, error))
-                        reply(deps, target, NOT_UP_STATUS);
+                        reply(deps, { ...target, isPassing: true }, NOT_UP_STATUS);
                     statusError = error instanceof Error ? error.message : String(error);
                 }
                 statusRead = rustStatus !== undefined;

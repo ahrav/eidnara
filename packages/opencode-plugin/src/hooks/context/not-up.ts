@@ -1,6 +1,18 @@
 import { caughtField } from "../../shared/guarded-read";
-import { answersLater, isNotUp } from "./module-transport";
+import { answersLater, isNotUp, type Later, wasSent } from "./module-transport";
 import type { RustModeModuleClient } from "./transform-session-client";
+
+/**
+ * What `answersLater` says of a failed call. A call that was sent says nothing of a start, and neither does an error whose
+ * members cannot be read.
+ */
+function readingOf(error: unknown): Later | undefined {
+    try {
+        return wasSent(error) ? undefined : answersLater(error);
+    } catch {
+        return undefined;
+    }
+}
 
 /** Whether a checkpoint or a drain that failed with `error` met a daemon that is not up yet. */
 export function isCaptureNotUp(
@@ -10,17 +22,12 @@ export function isCaptureNotUp(
 ): boolean {
     // The daemon's own answer to a batch, which `answersLater` takes for a daemon that is not there.
     if (caughtField(error, "code") === "queue_full") return false;
-    try {
-        return isNotUp(client, sessionId, answersLater(error));
-    } catch {
-        // An error whose members cannot be read says nothing of the daemon.
-        return false;
-    }
+    return isNotUp(client, sessionId, readingOf(error));
 }
 
 /**
- * How long `/eidnara-status` waits for its answer where no daemon serves the session. It is a working value: a daemon
- * that is up answers a process that begins well inside it, and a start under way takes longer.
+ * How long `/eidnara-status` waits for its answer where the session has no route. It is a working value: a daemon that is
+ * up has mostly answered by then, also a process that has just begun, and a start mostly takes longer.
  */
 const UNSERVED_STATUS_MS = 2_000;
 
@@ -43,7 +50,7 @@ export function isStatusNotUp(
     sessionId: string,
     error: unknown,
 ): boolean {
-    const later = answersLater(error);
+    const later = readingOf(error);
     const code = caughtField(error, "code");
     // A daemon that is up and slow outlasts the time as well, so without a word of the start that says nothing.
     if (later === "absent" && (code === "ETIMEDOUT" || code === "deadline_expired")) return false;

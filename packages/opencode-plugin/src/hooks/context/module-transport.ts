@@ -770,6 +770,9 @@ function hostCallErrorKind(error: unknown): HostCallError["kind"] | undefined {
         : undefined;
 }
 
+/** Whether the daemon had the call that failed with `error`. It was up then, and may have done what the call asks. */
+export const wasSent = (error: unknown): boolean => hostCallErrorKind(error) === "outcome_unknown";
+
 function errorCodeOf(error: unknown): string | undefined {
     if (isRecord(error) && typeof error.code === "string") return error.code;
     return undefined;
@@ -850,9 +853,8 @@ export function isNotUp(
     sessionId: string,
     later: Later | "unasked" | undefined,
 ): boolean {
-    const isServed = client.hasSessionRoute?.(sessionId);
-    if (isServed === undefined) return false;
-    return later === "starting" || (later === "absent" && !isServed);
+    if (!client.hasSessionRoute) return false;
+    return later === "starting" || (later === "absent" && !client.hasSessionRoute(sessionId));
 }
 
 /** The facade throws `HostCallError` only before any body write. */

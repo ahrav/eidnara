@@ -1124,6 +1124,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     const taggedSessions = new Set<string>();
     const overLimitNoticed = new Set<string>();
     const bareNoticed = new Set<string>();
+    // They last as long as the runtime: a session can go on behind a switch that was called off.
     const notUpNoticed = new Set<string>();
     const upAgainNoticed = new Set<string>();
     const stateNoticed = new Set<string>();
@@ -1224,8 +1225,12 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const isBack = outcome?.kind === "applied" && outcome.hasProjectMemory;
             // With no project, or with memory or its block off by the user's own setting, no request lacks it.
             const { enabled, auto_inject } = deps.config.memory;
-            const lacksMemory =
-                declined?.isNotUp && deps.projectIdentity && enabled && auto_inject.enabled;
+            // A fold that an earlier version wrote has the memory of its day in it, and goes out with Pi's own messages.
+            const hasOldMemory = event.messages.some(
+                (m) => m.role === "compactionSummary" && m.summary.includes("\n</project-memory>"),
+            );
+            const hasMemory = deps.projectIdentity && enabled && auto_inject.enabled;
+            const lacksMemory = declined?.isNotUp && hasMemory && !hasOldMemory;
             for (const [isDue, noticed, notice] of [
                 [!lacksMemory && declined?.overLimit, overLimitNoticed, OVER_LIMIT_NOTICE],
                 [!lacksMemory && declined?.isBareAgain, bareNoticed, BARE_NOTICE],
@@ -1803,8 +1808,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     /** Project roots whose latest checkpoint the daemon refused; a drain finding no pending
      * work says nothing about those entries, so only an accepted checkpoint clears the status. */
     const unconfirmedCheckpoints = new Set<string>();
-    /** What the status line says of a checkpoint or a drain that failed with `error`. Once a drain has its answer, the
-     * daemon is up, and what is left of either is that nothing is confirmed. */
+    /** What the status line says of a checkpoint or a drain that failed with `error`. The word on the start stands until a
+     * drain has its answer: the daemon is up then, and a checkpoint that failed leaves "unconfirmed". */
     function captureFailure(sessionId: string | undefined, error: unknown): string {
         return sessionId && isCaptureNotUp(moduleClient, sessionId, error)
             ? "daemon still starting"
@@ -2037,7 +2042,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 setCaptureStatus(ctx, restingCaptureStatus(scope.sessionId, scope.projectRoot));
             } else {
                 if (scope) unconfirmedCheckpoints.add(scope.projectRoot);
-                setCaptureStatus(ctx, `Memory capture: ${captureFailure(sessionId, error)}`);
+                setCaptureStatus(ctx, `Memory capture: ${captureFailure(scope?.sessionId, error)}`);
             }
         }
         return scope;
@@ -2353,8 +2358,6 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         taggedSessions.delete(sessionId);
         overLimitNoticed.delete(sessionId);
         bareNoticed.delete(sessionId);
-        notUpNoticed.delete(sessionId);
-        upAgainNoticed.delete(sessionId);
         stateNoticed.delete(sessionId);
         refusedModelsNoticed.delete(sessionId);
         offered.delete(sessionId);

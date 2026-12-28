@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, expect, it, spyOn } from "bun:test";
-import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -37,7 +36,7 @@ let footer: (string | undefined)[];
 beforeEach(() => {
     root = mkdtempSync(join(tmpdir(), "eidnara-pi-starting-"));
     // The memory of a session belongs to a project.
-    execFileSync("git", ["init", "-q"], { cwd: root });
+    mkdirSync(join(root, ".git"));
     process.env.XDG_CONFIG_HOME = join(root, "config");
     process.env.XDG_DATA_HOME = join(root, "data");
     delete process.env[EIDNARA_PI_SUBAGENT_ENV];
@@ -62,6 +61,8 @@ afterEach(async () => {
 const waitsForTheStart = () => new WaiterDetachedError("deadline");
 const isRefused = () => Object.assign(new Error("dial"), { code: "ECONNREFUSED" });
 const hasFailed = () => Object.assign(new Error("demand"), { code: "native_payload_missing" });
+const isFull = () => Object.assign(new Error("full"), { code: "connections_full" });
+const isLost = () => new HostCallError("outcome_unknown", "lost", "connection_dropped");
 const isBusy = () => new HostCallError("terminal", "busy", "server_busy");
 
 /** A daemon in the place of the transport, which gives the session a route or none. */
@@ -75,7 +76,9 @@ async function withDaemon(
         if (said instanceof Error) throw said;
         return said;
     });
-    const route = spyOn(HostModuleTransport.prototype, "hasSessionRoute").mockReturnValue(isServed);
+    const route = spyOn(HostModuleTransport.prototype, "hasSessionRoute").mockImplementation(
+        (id) => (id === harness?.sessionManager.getSessionId()) === isServed,
+    );
     try {
         await drive();
     } finally {
@@ -108,6 +111,27 @@ const passes = (input: Call) => {
     return { state: input.method === "memory.capture.next" ? "ready" : "accepted" };
 };
 
+/** The memory block ahead of every message of the session. */
+function servedBody(body: Json) {
+    const rows = body.native_messages as { id: string }[];
+    const text = "<project-memory>\nmem-1: Deliver it.\n</project-memory>";
+    const m0 = {
+        id: "eidnara:synthetic:m0",
+        message: { role: "user", content: [{ type: "text", text }], timestamp: 0 },
+    };
+    return {
+        status: "ok",
+        action: "HARD",
+        boundary: null,
+        base_revision: body.base_revision,
+        output_revision: `out-${String(body.base_revision)}`,
+        operations: [
+            { op: "insert", values: [m0] },
+            { op: "keep", source: "input", start: 0, count: rows.length },
+        ],
+    };
+}
+
 it("the_footer_says_that_the_daemon_is_still_starting", async () => {
     const queueFull = { state: "queue_full" };
     const cases: [string, boolean, unknown, string][] = [
@@ -116,6 +140,9 @@ it("the_footer_says_that_the_daemon_is_still_starting", async () => {
         ["a busy daemon that serves the session", true, isBusy(), UNCONFIRMED],
         // The transport's reader takes this word for a daemon that is not there.
         ["the daemon's full queue", false, queueFull, UNCONFIRMED],
+        // The daemon can hold the batch, and its route went with the connection.
+        ["a daemon that was lost behind the batch", false, isLost(), UNCONFIRMED],
+        ["a daemon with no place left", false, isFull(), UNCONFIRMED],
         ["a start that failed for good", false, hasFailed(), UNCONFIRMED],
     ];
     for (const [name, isServed, failure, said] of cases) {
@@ -138,7 +165,8 @@ it("the_footer_says_that_the_daemon_is_still_starting", async () => {
                     UNCONFIRMED,
                 ]);
                 failing = "none";
-                expect([name, (await turn("second")).at(-1)]).toEqual([name, undefined]);
+                const cleared = await turn("second");
+                expect([name, cleared.length > 0, cleared.at(-1)]).toEqual([name, true, undefined]);
                 failing = "memory.capture.next";
                 expect([name, (await turn("third")).at(-1)]).toEqual([name, said]);
             },
@@ -165,6 +193,7 @@ it("the footer keeps the word of a drain that failed until one is answered", asy
                 await __test.settleMemoryCapture();
                 expect(footer.at(-1)).toBe(said);
                 drained = { state: "ready" };
+                footer.length = 0;
                 await session.prompt("second");
                 await __test.settleMemoryCapture();
                 expect(footer.slice(-2)).toEqual([STARTING, UNCONFIRMED]);
@@ -241,25 +270,17 @@ it("a_request_without_memory_is_said_once_and_its_return_once", async () => {
                 if (input.method !== "transform") return passes(input);
                 const body = input.body as Json;
                 const rows = body.native_messages as { id: string }[];
-                const text = "<project-memory>\nmem-1: Deliver it.\n</project-memory>";
-                const m0 = {
-                    id: "eidnara:synthetic:m0",
-                    message: { role: "user", content: [{ type: "text", text }], timestamp: 0 },
-                };
+                const whole = servedBody(body);
                 const boundary =
                     answer === "served with a summary"
                         ? { mid: rows.at(-1)?.id, sequence: 1 }
                         : null;
                 return {
-                    status: "ok",
-                    action: "HARD",
+                    ...whole,
                     boundary,
-                    base_revision: body.base_revision,
-                    output_revision: `out-${String(body.base_revision)}`,
-                    operations: [
-                        { op: "insert", values: [m0] },
-                        { op: "keep", source: "input", start: 0, count: rows.length },
-                    ].slice(answer === "store opens" || answer === "no memories" ? 1 : 0),
+                    operations: whole.operations.slice(
+                        answer === "store opens" || answer === "no memories" ? 1 : 0,
+                    ),
                     project_memory:
                         answer === "store opens"
                             ? { kind: "withheld", state: "unavailable:store_starting" }
@@ -284,6 +305,43 @@ it("a_request_without_memory_is_said_once_and_its_return_once", async () => {
     }
 });
 
+it("tells once of a session that goes on behind a switch that was called off", async () => {
+    let isUp = false;
+    const answers = (input: Call) => {
+        if (!isUp) return waitsForTheStart();
+        return input.method === "transform" ? servedBody(input.body as Json) : passes(input);
+    };
+    await withDaemon(false, answers, async () => {
+        const { session } = await openSession();
+        await session.prompt("first");
+        await session.extensionRunner?.emit({ type: "session_before_switch", reason: "new" });
+        await session.prompt("second");
+        isUp = true;
+        await session.prompt("third");
+        const said = notices.filter((notice) => [WITHOUT, AGAIN].includes(notice));
+        expect(said).toEqual([WITHOUT, AGAIN]);
+    });
+});
+
+it("says nothing of a request that has the memory in the fold of an earlier version", async () => {
+    for (const memory of ["\n\n<project-memory>\nmem-1: Deliver it.\n</project-memory>", ""]) {
+        await withDaemon(false, waitsForTheStart, async () => {
+            const { session, sessionManager, requests } = await openSession();
+            const kept = sessionManager.appendMessage({
+                role: "user",
+                content: "an earlier prompt",
+                timestamp: 1_000,
+            });
+            const history = "<session-history>\nIt began.\n</session-history>";
+            sessionManager.appendCompaction(`${history}${memory}`, kept, 10);
+            await session.prompt("go on");
+            expect(JSON.stringify(requests[0]?.messages).includes("mem-1")).toBe(memory !== "");
+            const said = notices.filter((notice) => notice === WITHOUT);
+            expect(said).toHaveLength(memory === "" ? 1 : 0);
+        });
+    }
+});
+
 it("a subagent's process tells of no request without memory", async () => {
     process.env[EIDNARA_PI_SUBAGENT_ENV] = "1";
     await withDaemon(false, waitsForTheStart, async () => {
@@ -299,6 +357,9 @@ it("status_answers_at_once_where_the_daemon_is_not_connected", async () => {
         ["the start", false, waitsForTheStart(), true],
         ["nothing that answers", false, isRefused(), true],
         ["a busy daemon that serves the session", true, isBusy(), false],
+        ["a daemon that was lost behind the request", false, isLost(), false],
+        ["a daemon with no place left", false, isFull(), false],
+        ["a start that failed for good", false, hasFailed(), false],
         // The time can run out on a daemon that is up and slow.
         ["a slow route", false, new WaiterDetachedError("deadline", "while it opened"), false],
     ];

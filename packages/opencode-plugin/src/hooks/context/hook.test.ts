@@ -935,6 +935,23 @@ describe("eidnara hook", () => {
                 ["a client that cannot tell of routes", undefined, waits, INCOMPLETE],
                 // The transport's reader takes this word for a daemon that is not there.
                 ["the daemon's full queue", false, () => ({ state: "queue_full" }), INCOMPLETE],
+                // The daemon can hold the batch, and its route went with the connection.
+                [
+                    "a daemon that was lost behind the batch",
+                    false,
+                    () =>
+                        Promise.reject(new HostCallError("outcome_unknown", "lost", "route_gone")),
+                    INCOMPLETE,
+                ],
+                [
+                    "a daemon with no place left",
+                    false,
+                    () =>
+                        Promise.reject(
+                            Object.assign(new Error("full"), { code: "connections_full" }),
+                        ),
+                    INCOMPLETE,
+                ],
                 [
                     "a start that failed for good",
                     false,
@@ -954,22 +971,38 @@ describe("eidnara hook", () => {
                         if (method === failing) return fail();
                         return { state: method === "memory.capture.next" ? "ready" : "accepted" };
                     });
-                    if (isServed !== undefined) fake.client.hasSessionRoute = () => isServed;
+                    if (isServed !== undefined)
+                        fake.client.hasSessionRoute = (id) => (id === SESSION) === isServed;
                     const { client, submit, idle } = subtaskHook({
                         rustModeModuleClient: fake.client,
                     });
+                    const messages = () =>
+                        client.tui.showToast.mock.calls.map(
+                            ([toast]) => (toast as { body: { message: string } }).body.message,
+                        );
                     if (failsFirst === "a command's line") {
                         await submit("native-one", ARGUMENTS, [subtask()]);
-                        await Bun.sleep(0);
+                        for (let turn = 0; turn < 5; turn += 1) await Bun.sleep(0);
+                        expect([failsFirst, name, messages()]).toEqual([failsFirst, name, [said]]);
                     }
                     await submit("native-two", "", [body()]);
                     await idle();
-                    const messages = client.tui.showToast.mock.calls.map(
-                        ([toast]) => (toast as { body: { message: string } }).body.message,
-                    );
-                    expect([failsFirst, name, messages]).toEqual([failsFirst, name, [said]]);
+                    expect([failsFirst, name, messages()]).toEqual([failsFirst, name, [said]]);
                 }
             }
+            // OpenCode's own transcript did not answer, and nothing was asked of the daemon.
+            useTempDataHome("capture-still-starting-");
+            const unread = createFakeModuleClient(() => ({ state: "pending" }));
+            unread.client.hasSessionRoute = () => false;
+            const host = subtaskHook({ rustModeModuleClient: unread.client });
+            host.client.session.messages = mock(async () => {
+                throw Object.assign(new Error("host"), { code: "ECONNRESET" });
+            }) as never;
+            await host.idle();
+            expect(unread.calls.map(({ method }) => method)).toEqual(["memory.capture.next"]);
+            expect(host.client.tui.showToast.mock.calls as unknown).toMatchObject([
+                [{ body: { message: INCOMPLETE } }],
+            ]);
             // One outage is told once, also where its failures differ.
             useTempDataHome("capture-still-starting-");
             const fake = createFakeModuleClient(({ method }) =>
@@ -4338,7 +4371,7 @@ describe("eidnara hook", () => {
         const cases: [
             string,
             [Answer, string[]][],
-            { isChild?: true; isServed?: true; memory?: object },
+            { isChild?: true; isServed?: true; isSent?: true; memory?: object },
         ][] = [
             [
                 "a first start",
@@ -4377,6 +4410,16 @@ describe("eidnara hook", () => {
                     ["served with a summary", []],
                 ],
                 {},
+            ],
+            [
+                "a daemon that was lost behind the request",
+                [
+                    ["served with a summary", []],
+                    ["not up", []],
+                    ["not up", [BARE_NOTICE]],
+                    ["served with a summary", []],
+                ],
+                { isSent: true },
             ],
             [
                 "a daemon that serves the session and does not answer",
@@ -4426,9 +4469,9 @@ describe("eidnara hook", () => {
                 { memory: { auto_inject: { enabled: false } } },
             ],
         ];
-        for (const [name, requests, { isChild, isServed = false, memory }] of cases) {
+        for (const [name, requests, { isChild, isServed = false, isSent, memory }] of cases) {
             useTempDataHome("hook-not-up-");
-            const client = createClientMock();
+            const client = createClientMock(undefined, "/project");
             const liveSessionState = createLiveSessionState();
             const sessions = ["ses-one", "ses-two"];
             if (isChild) for (const id of sessions) liveSessionState.subagentSessions.add(id);
@@ -4455,11 +4498,14 @@ describe("eidnara hook", () => {
                 const boundary = { mid: window.at(-1)?.info?.id, sequence: 1 };
                 return recipeResponse(body, output.slice(0, 1), { boundary, project_memory });
             });
-            fake.client.hasSessionRoute = () => isServed;
+            fake.client.hasSessionRoute = (id) => sessions.includes(id) === isServed;
             // The first call of a pass meets the start, and a session that is served meets no start.
             const { call } = fake.client;
             fake.client.call = async (args) => {
                 if (answer !== "not up") return await call(args);
+                // The route went with the connection.
+                if (isSent)
+                    throw new HostCallError("outcome_unknown", "lost", "connection_dropped");
                 throw new WaiterDetachedError("deadline", isServed ? "while queued" : undefined);
             };
             const { config } = createDeps();
@@ -4498,10 +4544,104 @@ describe("eidnara hook", () => {
         }
     });
 
+    /** A hook whose daemon is not up until `goesUp`, and what the terminals of sessions are told. */
+    function startingHook(client: ReturnType<typeof createClientMock>) {
+        let isUp = false;
+        const fake = createFakeModuleClient(({ sessionId, body }) => {
+            const { native_messages: window } = body as { native_messages: unknown[] };
+            return recipeResponse(body, [memoryBlock(sessionId), ...window]);
+        });
+        const { call } = fake.client;
+        fake.client.hasSessionRoute = () => false;
+        fake.client.call = async (args) => {
+            if (isUp) return await call(args);
+            throw new WaiterDetachedError("deadline");
+        };
+        const hook = requireHook(
+            createEidnaraHook(createDeps({ client, rustModeModuleClient: fake.client })),
+        );
+        const transcripts = new Map<string, MessageLike[]>();
+        const send = async (sessionID: string) => {
+            const messages = transcripts.get(sessionID) ?? installOneRawMessage(sessionID);
+            transcripts.set(sessionID, messages);
+            const parts = [{ type: "text", text: "go on" }];
+            messages.push({
+                info: { id: `m-${messages.length + 1}`, role: "user", sessionID },
+                parts,
+            });
+            await hook["experimental.chat.messages.transform"]({}, { messages: [...messages] });
+            await Bun.sleep(0);
+        };
+        return { hook, send, goesUp: (value = true) => void (isUp = value) };
+    }
+
+    it("tells the terminals of the session of its request, and every terminal only where none of those took it", async () => {
+        useTempDataHome("hook-not-up-terminals-");
+        const client = createClientMock(undefined, "/project");
+        const { send, goesUp } = startingHook(client);
+        const received: [string, unknown][] = [];
+        const shows = (sessionId: string) =>
+            registerNotificationSink({
+                sessionId,
+                protocol: 2,
+                send: ({ payload }) => received.push([sessionId, payload.message]),
+            });
+        const disconnects = [shows("ses-shown"), shows("ses-beside")];
+        try {
+            await send("ses-shown");
+            await send("ses-hidden");
+            goesUp();
+            await send("ses-shown");
+            await send("ses-hidden");
+        } finally {
+            for (const disconnect of disconnects) disconnect();
+        }
+        const told = [
+            "This request went out without the project's memory: Eidnara's daemon is not up yet.",
+            "Eidnara's daemon is up: this request carries the project's memory again.",
+        ];
+        expect(received).toEqual(told.map((message) => ["ses-shown", message]));
+        expect(client.tui.showToast.mock.calls as unknown).toMatchObject(
+            told.map((message) => [{ body: { message } }]),
+        );
+    });
+
+    it("tells of its requests no session that OpenCode has not named as the user's own", async () => {
+        for (const isChild of [true, false]) {
+            useTempDataHome("hook-not-up-unnamed-");
+            const client = createClientMock(undefined, "/project");
+            client.session.get = mock(async () => {
+                throw new Error("the record cannot be read");
+            }) as never;
+            const { hook, send } = startingHook(client);
+            await send("ses-unnamed");
+            expect(client.tui.showToast).toHaveBeenCalledTimes(0);
+            const info = hostSession("ses-unnamed", "/project", isChild ? { parentID: "p" } : {});
+            await hook.event({ event: { type: "session.created", properties: { info } } });
+            await send("ses-unnamed");
+            expect(client.tui.showToast).toHaveBeenCalledTimes(isChild ? 0 : 1);
+        }
+    });
+
+    it("remembers what it told a session behind the ones that a server is told of meanwhile", async () => {
+        useTempDataHome("hook-not-up-many-");
+        const client = createClientMock(undefined, "/project");
+        const { send, goesUp } = startingHook(client);
+        for (let index = 0; index <= MAX_LIVE_USAGE_SESSIONS; index += 1)
+            await send(`ses-${index}`);
+        client.tui.showToast.mockClear();
+        await send("ses-0");
+        expect(client.tui.showToast).toHaveBeenCalledTimes(0);
+        goesUp();
+        await send("ses-0");
+        await send("ses-0");
+        expect(client.tui.showToast).toHaveBeenCalledTimes(1);
+    });
+
     it("says of a daemon that is not up alone, also where its last output does not fit the window any more", async () => {
         useTempDataHome("hook-not-up-limit-");
         const limit = spyOn(eventResolvers, "resolveTrustedContextLimit").mockReturnValue(100_000);
-        const client = createClientMock();
+        const client = createClientMock(undefined, "/project");
         let isUp = true;
         const fake = createFakeModuleClient(({ body }) => {
             const { native_messages: window } = body as { native_messages: unknown[] };
