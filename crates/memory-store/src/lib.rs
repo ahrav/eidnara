@@ -4704,7 +4704,7 @@ pub enum DurableWriteFamily {
 impl DurableWriteFamily {
     /// Every variant, so a test can enumerate the families instead of restating the list.
     #[cfg(any(test, feature = "test-support"))]
-    pub const ALL: &'static [Self] = &[
+    pub const ALL: &'static [Self] = row_ends::every_family![
         Self::CacheState,
         Self::TransformDiagnostics,
         Self::TransformOverlays,
@@ -38893,3 +38893,5 @@ mod lineage_descent_tests {
 
 mod report;
 use report::reportln;
+mod row_ends;
+pub use row_ends::{FamilyRows, RowEnd, RowHolds};
