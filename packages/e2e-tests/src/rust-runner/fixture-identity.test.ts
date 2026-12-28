@@ -108,6 +108,7 @@ describe("what a fixture ends and removes", () => {
     it.each<[string, object, (at: Recorded) => unknown, (at: Recorded) => string]>([
         ["no owner", {}, asMade, () => "it names no owner"],
         ["no holder", { ownerUid: UID }, asMade, () => "it names no holder"],
+        ["no processes", { ...own, pids: undefined }, asMade, () => "it names no processes"],
         ["another uid", foreign, asMade, () => `it is of user ${UID + 1}`],
         [
             "this uid in another user's directory",

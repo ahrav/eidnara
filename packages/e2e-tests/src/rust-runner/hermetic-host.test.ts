@@ -269,7 +269,10 @@ describe("direct host fixture contract", () => {
                     readFileSync(join(managedSubtreePath(root), "rust-e2e-pids.json"), "utf8"),
                 );
                 // It names its owner, and this process as a holder that still runs.
-                expect(record.holder.pid).toBe(process.pid);
+                expect(record.holder).toEqual({
+                    pid: process.pid,
+                    startedAtMs: processStartTimeMs(process.pid),
+                });
                 expect(__hermeticHostTest.isAbandonedRecord(record, Number.MAX_VALUE)).toBe(false);
                 expect(mode(stack.controlPath)).toBe(0o600);
                 expect(mode(stack.connectionFile)).toBe(0o600);
