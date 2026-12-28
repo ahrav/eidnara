@@ -1,0 +1,6 @@
+[opencode-on-w200000-r30] 2026-12-28T17:24:45.381Z scripted model at http://127.0.0.1:42529, window 200000, enforce true
+[opencode-on-w200000-r30] 2026-12-28T17:24:45.400Z ARCHITECTURE.md: 122800 bytes, 43503 tokens
+[opencode-on-w200000-r30] 2026-12-28T17:24:45.568Z daemon up, data root /data/tsw/tmp/h201.WteRhq/t/opencode-e2e-my7jrv0lxc81/data (58 bytes)
+[opencode-on-w200000-r30] 2026-12-28T17:24:52.287Z seeded 30 rules in 3890 ms; rule 1 has 92 bytes, 22 tokens
+[opencode-on-w200000-r30] 2026-12-28T17:24:52.291Z session ses_d4251003effectwv35DNIcd31w; 5 turns
+[opencode-on-w200000-r30] 2026-12-28T17:24:55.255Z done 5 of 5 turns; first failed none; first lost none; first cut none; first refused none; 0 refused of 9

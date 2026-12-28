@@ -1,0 +1,6 @@
+[pi-on-w128000-r30] 2026-12-28T17:24:45.374Z scripted model at http://127.0.0.1:38797, window 128000, enforce true
+[pi-on-w128000-r30] 2026-12-28T17:24:45.392Z ARCHITECTURE.md: 122800 bytes, 43503 tokens
+[pi-on-w128000-r30] 2026-12-28T17:24:45.560Z daemon up, data root /data/tsw/tmp/h201.WteRhq/t/pi-e2e-1798478685374-clp61j/host (60 bytes)
+[pi-on-w128000-r30] 2026-12-28T17:24:47.109Z seeded 30 rules in 1549 ms; rule 1 has 92 bytes, 22 tokens
+[pi-on-w128000-r30] 2026-12-28T17:24:47.878Z session 01a2bdae-edcc-733c-8c27-ac3a91caf911; 30 turns
+[pi-on-w128000-r30] 2026-12-28T17:25:02.544Z done 30 of 30 turns; first failed none; first lost none; first cut none; first refused none; 0 refused of 32

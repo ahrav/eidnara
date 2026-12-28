@@ -448,6 +448,19 @@ async function opencodeSession(): Promise<Session> {
 const workdir = (piEnv ?? ocEnv)?.workdir as string;
 const dataDir = harness === "pi" ? join((piEnv as NonNullable<typeof piEnv>).baseDir, "host") : (ocEnv as NonNullable<typeof ocEnv>).dataDir;
 if (harness === "pi") mkdirSync(dataDir, { recursive: true });
+// A project document of a stated size in the work directory (`--doc-kb`), English prose or Japanese (`--doc-kind cjk`).
+const docKb = Number(arg("doc-kb", "0"));
+if (docKb > 0) {
+    const cjk = arg("doc-kind", "prose") === "cjk";
+    const paragraph = (n: number) =>
+        cjk
+            ? `## 第${n}節\n\nこのモジュールはバッチ${n}のレコードを受け取り、ハンドラがロックを取得してからキューに渡します。移行が終わるまで順序を変えてはいけません。監査エクスポートと夜間レポートは同じレコードをキャッシュ経由で読みます。\n\n`
+            : `## Section ${n}\n\nThis module takes the records of batch ${n}; the handler takes the lock before it hands them to the queue, and the order may not change until the migration has run. The audit export and the nightly report read the same records through the cache.\n\n`;
+    let doc = "# Architecture\n\n";
+    for (let n = 1; bytes(doc) + bytes(paragraph(n)) <= docKb * 1024; n += 1) doc += paragraph(n);
+    writeFileSync(join(workdir, "ARCHITECTURE.md"), doc);
+    note(`ARCHITECTURE.md: ${bytes(doc)} bytes, ${tok(doc)} tokens`);
+}
 if (arm !== "none") await startHost(dataDir, workdir);
 if (harness === "opencode") await startOpencode(windowTokens);
 const open = () => (harness === "pi" ? startPi(windowTokens) : opencodeSession());

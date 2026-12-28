@@ -55,3 +55,7 @@ to-do list, and other sizes of turn were not run. The spread between two runs of
   (`todowrite`) three times (`--notes 10 --todos 10`), for what a note and a list cost a later request.
 - `cjk`: the cell at 32,000 tokens with 30 rules with a Japanese conversation (`--text-kind cjk`) and with
   Japanese rules (`--rule-kind cjk`), and Pi alone with the Japanese conversation.
+- `rep`: twenty cells of the tip a second time, for the spread between two runs (the tip's plugin bundles and
+  fixture, kept from the first build): nineteen came out equal in every count.
+- `docs`: one `ARCHITECTURE.md` of a stated size in the work directory (`--doc-kb`, `--doc-kind cjk`), for the
+  `<project-docs>` block against the window.
