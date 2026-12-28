@@ -588,9 +588,6 @@ lens.
 - Whether the TypeScript memory_classifier lanes and the Rust `handle_memory_classifier_run_task`
   implement the same contract, which would make the CI-gated TypeScript suite a
   parallel-implementation gate as 4a found for the history_summarizer validator.
-- Whether `handle_mirror_pull_value` (`:7429-7449`) belongs to 4c or to Part 3's
-  claim-mirror scope. The scope map assigns mirror receipt semantics to Part 3
-  while listing `:7134-8005` in 4c.
 - Whether a never-executed test counts as `Exercised: partial`. It governs every
   `Existing check:` line in this part, all three lenses raise it, and it is
   unresolved.
