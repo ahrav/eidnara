@@ -1,0 +1,12 @@
+r3-pb-pi A: 10 rows read off pages 1 and 2, the list names whose 0 are, 0 as stated; 1979 bytes; no line on the name
+r3-pb-pi B: 10 rows read off pages 1 and 2, the list names whose 0 are, 0 as stated; 1974 bytes; no line on the name
+r3-pb-pi N: 1 rows read off pages 1 and 2, the list names whose 0 are, 0 as stated; 994 bytes; no line on the name
+r4-proto-pb-pi A: 10 rows read off pages 1 and 2, the list names whose 10 are, 10 as stated; 2707 bytes; This session reads as "alice": 9 of them are kept under that name, 1 for the project.
+r4-proto-pb-pi B: 10 rows read off pages 1 and 2, the list names whose 10 are, 10 as stated; 2694 bytes; This session reads as "bob": 9 of them are kept under that name, 1 for the project.
+r4-proto-pb-pi N: 1 rows read off pages 1 and 2, the list names whose 0 are, 0 as stated; 1006 bytes; no line on the name
+r2-pb-oc A: 6 rows read off pages 1 and 2, the list names whose 0 are, 0 as stated; 1561 bytes; no line on the name
+r2-pb-oc B: 6 rows read off pages 1 and 2, the list names whose 0 are, 0 as stated; 1553 bytes; no line on the name
+r2-pb-oc N: 1 rows read off pages 1 and 2, the list names whose 0 are, 0 as stated; 994 bytes; no line on the name
+r4-proto-pb-oc A: 6 rows read off pages 1 and 2, the list names whose 6 are, 6 as stated; 2253 bytes; This session reads as "alice": 9 of them are kept under that name, 1 for the project.
+r4-proto-pb-oc B: 6 rows read off pages 1 and 2, the list names whose 6 are, 6 as stated; 2237 bytes; This session reads as "bob": 9 of them are kept under that name, 1 for the project.
+r4-proto-pb-oc N: 1 rows read off pages 1 and 2, the list names whose 0 are, 0 as stated; 1006 bytes; no line on the name
