@@ -814,6 +814,42 @@ async fn refused_bodies_emit_one_terminal_and_leave_no_dispatch_state() {
     fixture.shutdown();
 }
 
+/// A daemon started under a configuration home that its starter could not decode, so that U+FFFD stands in the name,
+/// answers a bound route with memory off, although a file under that very name turns memory on. The same file under a
+/// name in UTF-8 is read. Rejects a daemon that reads the first file or takes it for missing.
+#[tokio::test]
+async fn a_daemon_under_a_home_that_was_not_decoded_serves_no_memory() {
+    for (home, expected) in [
+        (
+            "home-plain",
+            "memory reads are served from canonical kernel state",
+        ),
+        ("home-\u{fffd}", "memory is off for this project"),
+    ] {
+        let root = tempfile::tempdir().expect("fixture state root");
+        let config_home = root.path().join(home);
+        fs::create_dir_all(config_home.join("eidnara")).expect("user tier directory");
+        let on = r#"{ "memory": { "enabled": true } }"#;
+        fs::write(config_home.join("eidnara/eidnara.jsonc"), on).expect("user tier");
+        let fixture = support::direct_host::Launch::at(root.path().to_path_buf())
+            .config_home(&config_home)
+            .start();
+        let client = fixture.client().await;
+        let session = "undecoded-home";
+        let route = fixture
+            .open_route(&client, "context", TargetKind::ToolProvider, session)
+            .await;
+        wait_for_store(&client, route, session).await;
+
+        let get = json!({"name": "eidnara_memory", "arguments": {"action": "get"}});
+        let answer = request_json(&client, route, get).await.to_string();
+
+        assert!(answer.contains(expected), "{home}: {answer}");
+        client.close().await.expect("managed client closes");
+        fixture.shutdown();
+    }
+}
+
 /// A kernel store whose file is no database, which no later attempt opens, settles at `store_unsupported`, also where
 /// standard error refuses the line that says so. A refused line does not leave the store at `store_starting`, the word
 /// of one that is still opening.

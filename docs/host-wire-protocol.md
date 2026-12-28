@@ -2279,7 +2279,9 @@ own file once more for them and for `enabled`, the switch of the plugins, which 
 a request's messages that it queues, of the text, the failed commands and the named files of a transform, of a batch
 that `next` makes ready, of that batch's answer, behind the record of its dispatch, of the judging that a drained `next`
 starts and of each request and each reply of it, and of an answer that `submit` keeps. That file alone is asked, and no
-version that the daemon admitted earlier. No file is a yes; one that gives no JSON object is a no, and so is one that
+version that the daemon admitted earlier. No file is a yes, except under a home whose name holds U+FFFD or whose path goes
+up with `..` from a directory that is not there: the daemon reads no file there, which counts as one that gives no JSON
+object. One that gives no JSON object is a no, and so is one that
 holds one of the four as anything but a literal `true`, also where the daemon rejects it for another key, and one that
 holds a key at its top, in its `memory` or in its `history_summarizer` that the plugins' schema does not name, which can
 be a misspelled no, and one that does not answer within two seconds. The operation then answers `disabled`, and a

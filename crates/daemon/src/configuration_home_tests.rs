@@ -1,4 +1,5 @@
-//! Every reader of the user's configuration file in one daemon, under a configuration home whose name is no UTF-8.
+//! Every reader of the user's configuration file in one daemon, under a configuration home whose name is no UTF-8, and
+//! under one that no plugin can hand on as it is.
 
 use super::*;
 use crate::memory_reviewer::worker::MemoryReviewerHost;
@@ -78,6 +79,30 @@ async fn print_what_each_reader_reads() {
     println!("listing.memory_by_root={}", memory_by_root(&project));
 }
 
+/// Runs the test `name` of this module again as a child, with `variable` naming its configuration home. Gives what the
+/// child's readers printed, and its log.
+fn child_under(name: &str, variable: &str, home: &Path, scratch: &Path) -> (Vec<String>, String) {
+    let module = module_path!().split_once("::").unwrap().1;
+    let child = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "--nocapture", &format!("{module}::{name}")])
+        .env_remove("XDG_CONFIG_HOME")
+        .env("HOME", scratch)
+        .env(CHILD, "1")
+        .env(variable, home)
+        .output()
+        .unwrap();
+    let printed = String::from_utf8_lossy(&child.stdout);
+    let stderr = String::from_utf8_lossy(&child.stderr).into_owned();
+    assert!(child.status.success(), "{variable}: {printed}\n{stderr}");
+    let of_readers = ["route.", "consent.", "verifier.", "sweep.", "listing."];
+    let read = printed
+        .lines()
+        .filter(|line| of_readers.iter().any(|reader| line.starts_with(reader)))
+        .map(str::to_owned)
+        .collect();
+    (read, stderr)
+}
+
 /// The environment is one for all threads of a process, so the test starts itself as a child under each home. Rejects a
 /// reader that takes the home by `std::env::var`: it has no value then, and the reader falls to `$HOME/.config`, where no
 /// file stands, or to no home at all.
@@ -86,7 +111,6 @@ async fn every_reader_of_the_daemon_takes_one_home() {
     if std::env::var_os(CHILD).is_some() {
         return print_what_each_reader_reads().await;
     }
-    let module = module_path!().split_once("::").unwrap().1;
     let name = stringify!(every_reader_of_the_daemon_takes_one_home);
     for (variable, directory) in [("XDG_CONFIG_HOME", ""), ("HOME", ".config")] {
         let scratch = tempfile::tempdir().unwrap();
@@ -96,22 +120,52 @@ async fn every_reader_of_the_daemon_takes_one_home() {
         let tier = home.join(directory).join("eidnara");
         std::fs::create_dir_all(&tier).unwrap();
         std::fs::write(tier.join("eidnara.jsonc"), USER_FILE).unwrap();
-        let child = std::process::Command::new(std::env::current_exe().unwrap())
-            .args(["--exact", "--nocapture", &format!("{module}::{name}")])
-            .env_remove("XDG_CONFIG_HOME")
-            .env("HOME", scratch.path())
-            .env(CHILD, "1")
-            .env(variable, &home)
-            .output()
-            .unwrap();
-        let printed = String::from_utf8_lossy(&child.stdout);
-        let stderr = String::from_utf8_lossy(&child.stderr);
-        assert!(child.status.success(), "{variable}: {printed}\n{stderr}");
-        let of_readers = ["route.", "consent.", "verifier.", "sweep.", "listing."];
-        let read: Vec<_> = printed
-            .lines()
-            .filter(|line| of_readers.iter().any(|reader| line.starts_with(reader)))
-            .collect();
+        let (read, _) = child_under(name, variable, &home, scratch.path());
         assert_eq!(read, READ, "{variable}");
+    }
+}
+
+/// The two homes that a plugin cannot hand on as they are: a name in which its runtime put U+FFFD for bytes that are no
+/// UTF-8, and a path that goes up from a directory that is not there. The file of each turns memory on, at the place that
+/// the name spells or the folded path gives. Rejects a daemon that reads that file or takes it for missing, one that names
+/// no cause, and one that takes any `..` for the sign. `configuration-home.test.ts` holds each plugin to the same homes.
+#[tokio::test]
+async fn a_home_that_is_not_decoded_or_not_resolved_turns_memory_off() {
+    if std::env::var_os(CHILD).is_some() {
+        return print_what_each_reader_reads().await;
+    }
+    const NOT_DECODED: &str =
+        "the name of the configuration home is not UTF-8; memory is off until it is";
+    const NOT_RESOLVED: &str = "the path of the configuration home goes up with `..` from a directory that is not there; memory is off until that directory exists or the `..` is gone, unless an earlier version of the file that this daemon accepted stands in for it";
+    let name = stringify!(a_home_that_is_not_decoded_or_not_resolved_turns_memory_off);
+    for (variable, directory) in [("XDG_CONFIG_HOME", ""), ("HOME", ".config")] {
+        for (home, stands, sign) in [
+            ("home-\u{fffd}", "home-\u{fffd}", Some(NOT_DECODED)),
+            ("missing/../cfg", "cfg", Some(NOT_RESOLVED)),
+            ("real/../cfg", "cfg", None),
+        ] {
+            let scratch = tempfile::tempdir().unwrap();
+            std::fs::create_dir(scratch.path().join("real")).unwrap();
+            let below = Path::new(directory).join("eidnara");
+            let tier = scratch.path().join(stands).join(&below);
+            std::fs::create_dir_all(&tier).unwrap();
+            let on = r#"{ "memory": { "enabled": true } }"#;
+            std::fs::write(tier.join("eidnara.jsonc"), on).unwrap();
+            let home = scratch.path().join(home);
+
+            let (read, log) = child_under(name, variable, &home, scratch.path());
+
+            let case = format!("{variable} {}: {read:?}\n{log}", home.display());
+            let reads = |line: &str| read.iter().any(|read| read == line);
+            assert_eq!(reads("route.memory=true"), sign.is_none(), "{case}");
+            assert_eq!(reads("route.memory=false"), sign.is_some(), "{case}");
+            let unread = "consent.capture=No { unread: true }";
+            assert_eq!(reads(unread), sign.is_some(), "{case}");
+            let file = home.join(below).join("eidnara.jsonc");
+            let named = format!("config file {} was not read: ", file.display());
+            let warning = sign.map(|sign| format!("{named}{sign}"));
+            assert_eq!(log.contains(&named), warning.is_some(), "{case}");
+            assert!(log.contains(&warning.unwrap_or_default()), "{case}");
+        }
     }
 }

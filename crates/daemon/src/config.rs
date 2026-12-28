@@ -1746,7 +1746,8 @@ pub struct CaptureConsent {
 }
 
 impl CaptureConsent {
-    /// No file is a yes, by the defaults. A file that gives no object is a no, and so is one that holds `enabled`,
+    /// No file is a yes, by the defaults, but where the configuration home has a [`home_fault`]: there no file is looked at
+    /// and the answer is a no. A file that gives no object is a no, and so is one that holds `enabled`,
     /// `memory.enabled`, `memory.auto_promote` or `memory.auto_capture` as anything but a literal true, whatever else is
     /// wrong with it. A file whose top, `memory` or `history_summarizer` holds a key that Eidnara does not know can be a
     /// misspelled no, so it says no more than one that gives no object. A plugin reads `enabled` as it starts, so one that
@@ -2090,12 +2091,44 @@ fn read_discovered(
     read
 }
 
-/// Serves `held` for status calls alone when it holds the settled file at `identity`. The file is a project's where `project_root` is given, and the user's for `None`.
+/// Why the user's file at `path` is not read, and what ends that; `None` where it is. A harness hands its daemon a home
+/// whose name is no UTF-8 with U+FFFD in the place of the bytes, which names another directory, and the plugins read no
+/// file under a home that goes up with `..` from a directory that is not there (`homeFault` in `config-paths.ts`). The
+/// open names the cause where that directory is there and cannot be followed.
+fn home_fault(path: &Path) -> Option<&'static str> {
+    if path
+        .as_os_str()
+        .as_encoded_bytes()
+        .windows(3)
+        .any(|bytes| bytes == "\u{fffd}".as_bytes())
+    {
+        return Some("the name of the configuration home is not UTF-8; memory is off until it is");
+    }
+    let upwards = path.ancestors().find(|above| above.ends_with(".."))?;
+    let found = fs::metadata(upwards);
+    found.is_err_and(|error| error.kind() == io::ErrorKind::NotFound).then_some(
+        "the path of the configuration home goes up with `..` from a directory that is not there; memory is off until that directory exists or the `..` is gone, unless an earlier version of the file that this daemon accepted stands in for it",
+    )
+}
+
+/// Serves `held` for status calls alone when it holds the settled file at `identity`. The file is a project's where `project_root` is given, and the user's for `None`. A user's file with a [`home_fault`] is a failed read, also where the one held is that of a missing file.
 fn read_source(
     project_root: Option<&Path>,
     identity: SourceIdentity,
     held: &Arc<TierConfig>,
 ) -> TierRead {
+    if project_root.is_none()
+        && let Some(why) = home_fault(&identity.path)
+    {
+        let shown = identity.path.display().to_string();
+        let tier = TierConfig {
+            path: identity.path.clone(),
+            warning: Some(format!("config file {shown} was not read: {why}")),
+            shown,
+            ..TierConfig::default()
+        };
+        return (identity, Arc::new(tier));
+    }
     if held.path == identity.path && held.settled && identity.describes(held) {
         return (identity, Arc::clone(held));
     }
@@ -9527,6 +9560,45 @@ mod memory_switch {
             std::fs::write(unmounted.join("eidnara.jsonc"), OFF).unwrap();
             assert!(!load(&mut found_none).0.memory_enabled, "{tier}");
         }
+    }
+
+    /// The directory from which the home goes up is removed and made again while the daemon runs. Rejects a daemon that serves the missing file that it holds, for which it asks the status of the path alone, and one that drops the document it accepted.
+    #[test]
+    fn a_home_that_comes_to_lead_nowhere_turns_memory_off_until_it_leads_on() {
+        let dir = tempfile::tempdir().unwrap();
+        let [project, up] = ["project", "up"].map(|name| dir.path().join(name));
+        for path in [&project, &up] {
+            std::fs::create_dir(path).unwrap();
+        }
+        let home = dir.path().join("up/../cfg");
+        let load = |cache: &mut ConfigCache| cache.effective_for_env(home.to_str(), None, &project);
+        let mut found_none = ConfigCache::default();
+        let (config, warnings) = load(&mut found_none);
+        assert!(config.memory_enabled && warnings.is_empty(), "{warnings:?}");
+
+        std::fs::remove_dir(&up).unwrap();
+        let (config, warnings) = load(&mut found_none);
+        assert!(!config.memory_enabled && !config.auto_promote);
+        let cause = "goes up with `..` from a directory that is not there";
+        assert!(
+            warnings.iter().any(|line| line.contains(cause)),
+            "{warnings:?}"
+        );
+
+        std::fs::create_dir(&up).unwrap();
+        let (config, warnings) = load(&mut found_none);
+        assert!(config.memory_enabled && warnings.is_empty(), "{warnings:?}");
+
+        write_tier(dir.path().join("cfg/eidnara"), Some(ON), 1_000);
+        let mut found_one = ConfigCache::default();
+        assert!(load(&mut found_one).0.memory_enabled);
+        std::fs::remove_dir(&up).unwrap();
+        let (config, warnings) = load(&mut found_one);
+        assert!(config.memory_enabled, "{warnings:?}");
+        assert!(
+            warnings.iter().any(|line| line.contains(cause)),
+            "{warnings:?}"
+        );
     }
 
     /// Each file follows one that said yes, and is the first that another one reads. What the user's file says of capture holds at the next question, also where the file is rejected for another key. One that gives no object says no.
