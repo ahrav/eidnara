@@ -930,7 +930,7 @@ abandonment, or when one is deleted with its session. `stored`, `ended` and
 | `oldest_pending_age_ms` | unsigned integer | milliseconds from the earliest first enqueue among pending sources to `sampled_at_ms`, floored at 0; 0 with none pending |
 | `next_pause_end_in_ms` | unsigned integer | milliseconds from `sampled_at_ms` to the earliest pause end among `paused` sources; 0 with none paused |
 | `stored` | unsigned integer | sources marked complete with a kernel receipt since the daemon opened its store |
-| `given_up` | unsigned integer | abandoned sources still held by the store: abandoned by their last recorded model or output failure, by a refused or conflicting frozen plan at a plan count of nine or more, or by expiry without a frozen plan more than seven days after first enqueue |
+| `given_up` | unsigned integer | abandoned sources still held by the store: abandoned by their last recorded model or output failure, by the refused publication of a frozen plan that brings the plan count (Section 7.9) to nine or more, by a conflict of a frozen plan met at a plan count of nine or more, or by expiry without a frozen plan more than seven days after first enqueue |
 | `ended` | unsigned integer | pending sources deleted with their session since the daemon opened its store |
 | `refused` | unsigned integer | enqueues that a full queue refused since the daemon opened its store; a `memory.capture` request stops at its first full-queue refusal, so each such request counts once |
 | `sampled_at_ms` | unsigned integer | the daemon's Unix-millisecond clock sampled before the store read, floored at 0 |
