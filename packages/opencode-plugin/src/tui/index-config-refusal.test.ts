@@ -494,7 +494,8 @@ describe("TUI entry config warnings", () => {
     test("control, line, bidi, ignorable, space, and astral code points in a warning show escaped on its own line", async () => {
         const name = "EIDNARA_UNSET_\u001b\n\u009b\u202e\u2028\u2029\u{e0041}\u00a0\ufe0f_Z";
         unsetEnv([name]);
-        const configPath = writeUserConfig(`{"cache_ttl":"{env:${name}}"}`);
+        // This key takes any text, the empty one of an unset name too, so no warning of its value comes beside.
+        const configPath = writeUserConfig(`{"$schema":"{env:${name}}"}`);
         const fake = await startEntry();
         try {
             await fake.mountApp();

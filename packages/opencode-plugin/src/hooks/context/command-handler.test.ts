@@ -22,7 +22,7 @@ import {
 } from "../../shared/rpc-notifications";
 import { checkoutTree, OWN_PROJECT_SENTENCE } from "../../testing/checkout-tree";
 import { answerOf, expectSentinel, sentinelFor } from "../../testing/command-answer";
-import { createEidnaraCommandHandler } from "./command-handler";
+import { BLOCK_STAYS, createEidnaraCommandHandler } from "./command-handler";
 import { HostModuleTransport, MAX_WRAPUP_REQUEST_BUDGET_MS } from "./module-transport";
 import { __ignoredNotificationTest } from "./send-session-notification";
 import type { RustModeModuleClient } from "./transform-session-client";
@@ -558,15 +558,25 @@ describe("createEidnaraCommandHandler", () => {
                 () => {
                     throw new Error("socket closed");
                 },
-                { onFlush },
+                {
+                    onFlush,
+                    refusedForLength: (sessionId) => sessionId === "ses-flush-refused",
+                    foldsNothing: () => true,
+                },
             );
 
             const text = await answerOf(run("eidnara-flush", "ses-flush-fail"));
 
             expect(onFlush).toHaveBeenCalledWith("ses-flush-fail");
-            expect(text).toBe(
-                "Eidnara Flush: Failed\n\nError: Failed to flush context operations. socket closed",
+            const failed =
+                "Eidnara Flush: Failed\n\nError: Failed to flush context operations. socket closed";
+            expect(text).toBe(failed);
+            // Without a daemon only OpenCode can make the room, and the advice says so.
+            const refused = await answerOf(run("eidnara-flush", "ses-flush-refused"));
+            expect(refused).toStartWith(
+                `${failed}\n\nThe model refused a recent request as too long`,
             );
+            expect(refused).toContain("Type /compact, and OpenCode makes one.");
         });
     });
 
@@ -1248,7 +1258,10 @@ describe("createEidnaraCommandHandler", () => {
         }
 
         /** The command in `/repo/project` over a kernel that holds one rule, and its answers. */
-        function marked(rule: Partial<Parameters<FakeKernel["seedDecision"]>[0]> = {}) {
+        function marked(
+            rule: Partial<Parameters<FakeKernel["seedDecision"]>[0]> = {},
+            deps: Parameters<typeof setup>[1] = {},
+        ) {
             const kernel = new FakeKernel();
             kernel.seedDecision({
                 object_id: RULE,
@@ -1268,6 +1281,7 @@ describe("createEidnaraCommandHandler", () => {
                 },
                 namedProjectRoot: async () => "/repo/project",
                 showToast,
+                ...deps,
             });
             const answer = (args: string) => answerOf(set.run(COMMAND, "ses-mark", args));
             return { ...set, kernel, scopes, showToast, answer };
@@ -1299,6 +1313,24 @@ describe("createEidnaraCommandHandler", () => {
             expect(scopes).toEqual(
                 Array(3).fill({ sessionId: "ses-mark", projectRoot: "/repo/project" }),
             );
+        });
+
+        it("says of a mark that was made, in a session that keeps its old block, that the agent goes on by it", async () => {
+            let keeps = true;
+            const { answer } = marked({}, { keepsOldBlock: (id) => id === "ses-mark" && keeps });
+            for (const [args, title, isMade] of [
+                ["list", "Eidnara Memory", false],
+                [`mark_stale ${RULE}`, "Eidnara Memory: Confirmation Needed", false],
+                [`mark_stale ${RULE} --yes`, "Eidnara Memory: Applied", true],
+                [`mark_stale ${RULE}`, "Eidnara Memory: Unchanged", true],
+            ] as const) {
+                const text = await answer(args);
+                expect(text).toStartWith(`${title}\n\n`);
+                expect([args, text.endsWith(`\n\n${BLOCK_STAYS}`)]).toEqual([args, isMade]);
+                expect([args, text.includes(BLOCK_STAYS)]).toEqual([args, isMade]);
+            }
+            keeps = false;
+            expect(await answer(`explicit_reject ${RULE} --yes`)).not.toContain(BLOCK_STAYS);
         });
 
         for (const [who, client, waited] of [

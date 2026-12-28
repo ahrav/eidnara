@@ -1486,6 +1486,17 @@ repository.
   stays whole. So does the value of such a key in a JSON object that is stored as an object, whose keys `context-core`
   judges by its own words. A literal in code that a user pastes is masked, such as `passphrase: 'top secret'` in a
   sample.
+- Rejected: a rule for a value that stands alone on the line below its name, as in `Your new password:` with the
+  password below. It masked 21 of 24 planted ones and nothing in 5,011 recorded outputs. But each of its three forms
+  also took an ordinary name: `color100blue` below `Design token:`, `builduser42` below `Users without a new
+  password:`, and `inputPassword1` below `Password:` in a list of form fields. The two lines alone do not tell such a
+  name from a password, so that value stays as it was typed. A rule would have to read the text around them.
+- Rejected: rules for a value in quotes behind `..._pass`, or behind `pass` below a user's name, and for the cookie of a
+  session. The same 5,011 outputs lost nothing by them, and two readers found ordinary code that did: in
+  `"&db_pass=" + given + "&"` what stands between two strings reads as a value in quotes, and a closing tag behind a
+  cookie as a part of it. A pattern does not tell the inside of a string from its outside, which a reader of the language
+  would. Such lines stand in `crates/context-core/src/redaction/ordinary_code.txt`, against which a new rule is held
+  first. So the value of a line such as `pass: ...` and the cookie of a session are stored as they were typed.
 - Evidence: `a_passphrase_a_passcode_and_a_pwd_are_redacted` in
   `crates/context-core/src/redaction/credential_form_tests.rs`. In 2.2 GB of source code, 1,692 lines hold one of the
   names; the new patterns take 10 values in quotes there, all samples or test data, and the numbers of tokenizer
@@ -2565,3 +2576,32 @@ exception and no precedent.
   `a_row_of_opencodes_differs_by_the_reminder_alone` and
   `an_edited_text_is_cut_anew_behind_the_pass_that_sees_the_edit` in `crates/daemon/src/transform.rs`;
   `handler_emergency_rerun_serves_an_edited_message_as_it_is` in `crates/daemon/src/lib.rs`.
+
+### D124. A notice that comes by itself has 75 words at most, and one cause gives one notice
+
+- State: in force with the pull request that adds this entry.
+- Choice: where nothing is wrong, no notice comes by itself. Where something is, each cause has one notice, and none
+  has more than 75 words. A text that is longer loses its less important sentences, by a rank that each has, and says
+  that Eidnara's log has the rest. The log has all of it. What stays is the first cause and what the user can do
+  against it. Of several ways the first one stays, so that is one that sends no text past a gateway: for Bedrock in Pi
+  the variable that leads the daemon through it, which keeps the summaries, and else to go without a summarizer.
+- Once a sentence finds no room, none that is less important is shown, however short it is. Else a user behind a gateway
+  could read of the way past it alone, since that one is shorter than the way through it. The first cause and the steps
+  against it always have room, which a test holds over the texts of both plugins.
+- Where the daemon of before an update still runs, the notice names one step, to stop it, which serves each update. The
+  log, the statuses and the daemon's own commands say when a restart does.
+- Two causes stand in one notice where both fit with their steps. Where they do not, the second one waits and has a
+  notice of its own behind the first.
+- A daemon without a copy of the harness, whose calls would lack the key as well, is one notice with both steps. A user
+  who read of the copy alone would start again and only then read of the key.
+- Reason: OpenCode shows a notice for twenty seconds, which is some 75 words at four words a second. Of 177 texts that
+  the two plugins made in a count of their cases, 62 were longer, the longest with 138 words.
+- What it leaves alone: a dialog, which stays until it is answered; the answer to a command; OpenCode's list of
+  settings that Eidnara passes over, which names up to five; and the list of the rejected memories that a user has
+  stated again, which has an id for each, since the command that brings one back takes it.
+- Known limits: a path or a model's name counts as one word, whatever its length. A daemon's reason for a failure is
+  not cut. A key that turns out to be missing behind the notice on the copy is told at the next start. A log that
+  `EIDNARA_LOG_LEVEL` turns off, or keeps for errors alone, does not have what a notice leaves out.
+- Evidence: `packages/opencode-plugin/src/shared/notice-limit.test.ts`, which makes each notice in its cases for both
+  harnesses, `packages/opencode-plugin/src/index-startup-notices.test.ts`, and
+  `packages/pi-plugin/src/index-home-directory-notice.test.ts`.

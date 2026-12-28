@@ -5,7 +5,9 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { askedModels } from "../shared/asked-models";
 import { parseConfigJsonc } from "../shared/jsonc-parser";
+import { reading as readingModels } from "./__fixtures__/memory-reviewer-model-parity.json";
 import { isCompactionEnabled, isContextResearcherRunnable } from "./agent-disable";
 import { MAX_CONFIG_TIER_BYTES } from "./config-paths";
 import {
@@ -765,6 +767,51 @@ describe("a field that its block cannot do without", () => {
         expect(missing.host).toBeUndefined();
         expect(missing.language).toBe("fr");
         expect((missing.configWarnings ?? []).join("\n")).not.toContain("field(s) ,");
+    });
+
+    it("puts the default in the place of a time in a slipped unit, and nowhere else", () => {
+        const context_researcher = { model: "anthropic/example" };
+        for (const [wrong, stands] of [
+            [{ cache_ttl: "300" }, { cache_ttl: "5m" }],
+            [
+                { cache_ttl: { default: "5", "openai/gpt-6": "10m" } },
+                { cache_ttl: { default: "5m", "openai/gpt-6": "10m" } },
+            ],
+            [
+                { cache_ttl: { default: "1h", "openai/gpt-6": "5", "a/b": "0" } },
+                { cache_ttl: { default: "1h", "a/b": "0" } },
+            ],
+            [{ toast_duration_ms: 5 }, { toast_duration_ms: 5_000 }],
+            [
+                { context_researcher: { ...context_researcher, timeout_ms: 30 } },
+                { context_researcher: { ...context_researcher, timeout_ms: 30_000 } },
+            ],
+        ]) {
+            const { config } = loadDetailedWithUserConfig(JSON.stringify({ ...rest, ...wrong }));
+            expect(config).toMatchObject({ ...rest, ...stands });
+            const [key = ""] = Object.keys(wrong ?? {});
+            expect(config.configWarnings?.join("\n")).toContain(`"${key}": invalid `);
+        }
+        const zero = {
+            cache_ttl: "0",
+            context_researcher: { ...context_researcher, timeout_ms: 0 },
+        };
+        const { config } = loadDetailedWithUserConfig(JSON.stringify(zero));
+        expect(config).toMatchObject(zero);
+        expect(config.configWarnings ?? []).toEqual([]);
+    });
+
+    // The daemon reads the same cases: `a_time_that_the_plugins_pass_over_is_none_for_the_daemon`.
+    it("reads a cache time from the user's file as the daemon does", () => {
+        const { settings } = JSON.parse(
+            readFileSync(join(import.meta.dir, "__fixtures__", "cache-ttl-settings.json"), "utf-8"),
+        ) as { settings: { cache_ttl: unknown; default: string; models: object }[] };
+        for (const { cache_ttl, default: stands, models } of settings) {
+            const { config } = loadDetailedWithUserConfig(JSON.stringify({ cache_ttl }));
+            const read = config.cache_ttl;
+            const { default: own, ...others } = typeof read === "string" ? { default: read } : read;
+            expect([cache_ttl, own.trim(), others]).toEqual([cache_ttl, stands, models]);
+        }
     });
 
     it("has a default of its own in cache_ttl, so that a time for one model can stand alone", () => {
@@ -2599,7 +2646,10 @@ describe("fold-authority parity fixture", () => {
         const longest = `provider/${"m".repeat(503)}`;
         for (const [model, kept] of [
             [longest, true],
+            [longest.replace("/", " /\t"), true],
             [`${longest}m`, false],
+            // The file can be large, and the bound is asked of the name alone.
+            [`pro${" ".repeat(300_000)}vider/model`, false],
             ["provider/mo\u0007del", false],
         ] as const) {
             const loaded = loadDetailedWithTierFiles(
@@ -2612,6 +2662,21 @@ describe("fold-authority parity fixture", () => {
             ).config;
             expect(loaded.memory.statement_reading?.enabled).toBe(true);
             expect(loaded.memory.statement_reading?.model === model).toBe(kept);
+        }
+        // Both sides go by one value, so the plugin says of its provider where the calls go.
+        expect(readingModels.length).toBeGreaterThan(0);
+        for (const { value, model } of readingModels) {
+            const statement_reading = { enabled: true, model: value };
+            const { config: loaded } = loadDetailedWithTierFiles(
+                { "eidnara.jsonc": JSON.stringify({ memory: { statement_reading } }) },
+                {},
+            );
+            const isWarned = loaded.configWarnings?.some((w) => w.includes("statement_reading"));
+            expect([value, askedModels(loaded), isWarned === true]).toEqual([
+                value,
+                model === null ? [] : [model],
+                model === null,
+            ]);
         }
         expect(
             literal.configWarnings?.some((w) => w.includes("memory.statement_reading.model")),

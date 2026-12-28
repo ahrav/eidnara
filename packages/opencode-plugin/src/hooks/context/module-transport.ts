@@ -91,7 +91,8 @@ const DEFAULT_MODULE_ID = "context";
 const CONNECT_BACKOFF_INITIAL_MS = 1_000;
 const CONNECT_BACKOFF_MAX_MS = 30_000;
 const HANDSHAKE_TIMEOUT_MS = 2_000;
-const CONNECTION_BACKOFF_CODE = "EIDNARA_HOST_CONNECTION_BACKOFF";
+/** Of a call that the pause behind a failed start or dial refused. Nothing of it was sent. */
+export const CONNECTION_BACKOFF_CODE = "EIDNARA_HOST_CONNECTION_BACKOFF";
 const MODULE_SEND_TIMEOUT_MS = 15_000;
 export const TRANSFORM_SEND_TIMEOUT_MS = 5_000;
 /** Consumers use this deadline for the module's exported `history_summarizer::MAX_WRAPUP_REQUEST_BUDGET`. */
