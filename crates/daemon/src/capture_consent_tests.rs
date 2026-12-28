@@ -913,8 +913,9 @@ async fn a_link_on_the_way_to_the_file_passes_over_what_was_said_ahead_of_it() {
         said("ahead", Some(ahead)),
         said("behind", Some(linked + 1_100)),
     ];
-    assert_eq!(offer(&handler, &messages[..1]).await.1, 0);
-    assert_eq!(offer(&handler, &messages).await.1, 1);
+    let accepted = |taken| ("accepted".to_owned(), taken);
+    assert_eq!(offer(&handler, &messages[..1]).await, accepted(0));
+    assert_eq!(offer(&handler, &messages).await, accepted(1));
 }
 
 /// What the queue holds was taken in under a yes, so a later change of the file takes nothing out of it, and it is handed

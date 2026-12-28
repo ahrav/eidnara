@@ -9461,14 +9461,19 @@ async fn a_command_that_failed_while_capture_was_off_leaves_no_record() {
 }
 
 /// No look met a no, and the user's file was changed at 1,980, which is over by 2,000. A command that was called ahead of
-/// that leaves no record, also where it failed behind it. One that was called and failed behind it leaves one, and so
-/// does one whose call gives no time.
+/// that leaves no record, also where it failed behind it. One that was called and failed behind it leaves one. Where the
+/// call gives no time, the time at which it failed decides alone.
 #[tokio::test]
 async fn a_command_that_was_called_ahead_of_the_files_change_leaves_no_record() {
-    for (called_at, records) in [(Some(1_979), 0), (Some(2_001), 1), (None, 1)] {
+    for (called_at, failed_at, records) in [
+        (Some(1_979), 2_001, 0),
+        (Some(2_001), 2_001, 1),
+        (None, 2_001, 1),
+        (None, 2_000, 0),
+    ] {
         let (handler, _store, _dir, project) = delivery_handler(failure_config()).await;
         handler.capture_changed_ms.store(1_980, Ordering::SeqCst);
-        let mut rows = command_rows(&[failed_run("call-1", "make lint", 2_001)]);
+        let mut rows = command_rows(&[failed_run("call-1", "make lint", failed_at)]);
         let call = rows[1]["message"].as_object_mut().unwrap();
         assert_eq!(call["role"], "assistant");
         match called_at {
@@ -9477,7 +9482,7 @@ async fn a_command_that_was_called_ahead_of_the_files_change_leaves_no_record() 
         }
         let window = native_window("s1", rows);
         let written = record_window(&handler, &project, "s1", &window).await;
-        assert_eq!(written, records, "{called_at:?}");
+        assert_eq!(written, records, "{called_at:?} {failed_at}");
     }
 }
 
