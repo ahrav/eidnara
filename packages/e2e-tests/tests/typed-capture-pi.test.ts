@@ -14,7 +14,12 @@ import { join } from "node:path";
 import { waitFor } from "../src/harness-primitives";
 import { PiTestHarness } from "../src/pi-harness";
 import { awaitStore } from "../src/pi-runner/rust-fixture";
-import { createPiIsolatedEnv, detectPiPrereqs, type PiIsolatedEnv } from "../src/pi-runner/spawn";
+import {
+    createPiIsolatedEnv,
+    detectPiPrereqs,
+    PI_CLI,
+    type PiIsolatedEnv,
+} from "../src/pi-runner/spawn";
 import {
     buildDirectHostFixture,
     detectRustModePrereqs,
@@ -237,6 +242,7 @@ describe.skipIf(!prereqs.ok)("Pi capture where the daemon has no key for its mod
     ] as const)(
         "%s",
         async (_what, model, name, sessions) => {
+            if (PI_CLI === null) throw new Error("Pi is not installed");
             const hostRoot = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-pi-keyless-host-")));
             const dataDir = join(hostRoot, "data");
             mkdirSync(dataDir, { recursive: true });
@@ -250,15 +256,20 @@ describe.skipIf(!prereqs.ok)("Pi capture where the daemon has no key for its mod
                     memory: { auto_capture: true },
                 },
             });
-            const saved = process.env.GEMINI_API_KEY;
             try {
                 for (const [key, queued] of sessions) {
-                    if (name === "GEMINI_API_KEY") process.env.GEMINI_API_KEY = key;
+                    // Without the runner's `--no-extensions`, under which the plugin states no address. The runner gives such
+                    // a Pi no credential of this process's.
+                    const command = join(hostRoot, "pi.mjs");
+                    writeFileSync(
+                        command,
+                        `process.env.${name} = ${JSON.stringify(key)};\nawait import(${JSON.stringify(PI_CLI)});\n`,
+                    );
                     const env = createPiIsolatedEnv();
                     await awaitStore(stack, env.workdir);
                     const h = await PiTestHarness.create({
                         env,
-                        ...(name === "ANTHROPIC_API_KEY" ? { anthropicKey: key } : {}),
+                        command,
                         eidnaraConfig: {
                             host: { connection_file: stack.connectionFile },
                             history_summarizer: { model },
@@ -285,8 +296,6 @@ describe.skipIf(!prereqs.ok)("Pi capture where the daemon has no key for its mod
                     }
                 }
             } finally {
-                if (saved === undefined) delete process.env.GEMINI_API_KEY;
-                else process.env.GEMINI_API_KEY = saved;
                 await stack.stop();
                 rmSync(hostRoot, { recursive: true, force: true });
             }
