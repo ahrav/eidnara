@@ -184,6 +184,15 @@ for (const folds of [true, false]) {
     view.renderer.destroy();
 }
 compacts = true;
+failing = true;
+failure = UPDATED_SENTENCE;
+const narrow = createSidebarContentSlot({ ...api, event: { on: () => () => undefined } });
+const off = await draw(narrow);
+check("collapsed, an update leaves the one row", await shows(OFF_ROW, 5_000, off), shown);
+check("and no value either", !/Memor|History|Status|unknown/.test(shown), shown);
+narrow.dispose();
+off.renderer.destroy();
+failing = false;
 
 // Last, since Solid does not promise a whole screen behind a drawing that threw.
 running = true;

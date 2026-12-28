@@ -19,6 +19,7 @@ import {
 import { FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
 import { renderMemoryList } from "../../shared/memory-list";
 import { UPDATED_SENTENCE } from "../../testing/updated-package";
+import { executeEidnaraMemory } from "../../tools/eidnara-memory/execute";
 import { executeEidnaraSearch } from "../../tools/eidnara-search/execute";
 import { summariesCall } from "../../tools/eidnara-search/session-summaries";
 import {
@@ -312,15 +313,16 @@ describe("a refused start", () => {
         "Then open the harness. If this comes back and you use two harnesses, install the same release for both.";
 
     test.each([
-        ["running", "native_payload_invalid", false, SENTENCE],
-        ["running", "incompatible_daemon", false, SENTENCE],
-        ["running", "authentication_failed", false, undefined],
-        ["stopped", "native_payload_invalid", false, undefined],
-        ["stopped", "incompatible_daemon", false, undefined],
-        ["running", "incompatible_daemon", true, UPDATED_SENTENCE],
-        ["stopped", "native_payload_invalid", true, UPDATED_SENTENCE],
-        ["stopped", "authentication_failed", true, undefined],
-    ] as const)("is told by its cause to a caller, the list and a search: %s, %s, updated %s", async (state, reason, isUpdated, said) => {
+        ["running", "native_payload_invalid", "as it was", SENTENCE],
+        ["running", "incompatible_daemon", "as it was", SENTENCE],
+        ["running", "authentication_failed", "as it was", undefined],
+        ["stopped", "native_payload_invalid", "as it was", undefined],
+        ["stopped", "incompatible_daemon", "as it was", undefined],
+        ["running", "incompatible_daemon", "updated", UPDATED_SENTENCE],
+        ["stopped", "native_payload_invalid", "updated", UPDATED_SENTENCE],
+        ["stopped", "authentication_failed", "updated", undefined],
+    ] as const)("is told by its cause to a caller, the tools and the list: %s, %s, package %s", async (state, reason, found, said) => {
+        const isUpdated = found === "updated";
         const isUnconfirmed = said !== undefined;
         markSessionOutdated(isUpdated);
         let asked = 0;
@@ -380,6 +382,15 @@ describe("a refused start", () => {
                 request: { page: 1, words: [] },
             });
             expect(list?.text).toBe(`${said} (unavailable:daemon_unconfirmed)`);
+            const got = await executeEidnaraMemory({
+                client: kernel,
+                args: { action: "get", objectIds: ["mem_asked"] },
+                action: "get",
+                identity: { sessionId: SESSION, toolCallId: "call-get" },
+                actor: "a test",
+                disputeAdmitted: false,
+            });
+            expect(got).toBe(`Error: ${said}`);
             const found = await executeEidnaraSearch(
                 { kernelClient: () => kernel, resolveProjectPath: () => PROJECT },
                 { query: "tabs", sources: ["memory"] },

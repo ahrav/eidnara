@@ -7695,3 +7695,40 @@ describe("rust-mode guidance fetch", () => {
         });
     });
 });
+
+describe("a capture that met a start refused for good", () => {
+    const SESSION = "ses_refused";
+    const refused = Object.assign(new Error("demand"), { code: "native_payload_missing" });
+    const pause = { code: "EIDNARA_HOST_CONNECTION_BACKOFF", behind: refused };
+    const paused = Object.assign(new Error("pause"), pause);
+
+    it.each([
+        [
+            "is left to the start notice, also in the pause behind it",
+            () => Promise.reject(paused),
+            0,
+        ],
+        ["leaves the warning to a store that fails", () => ({ state: "store_failed" }), 1],
+    ] as const)("%s", async (_name, drained, toasts) => {
+        useTempDataHome("capture-start-refused-");
+        const fake = createFakeModuleClient(({ method }) =>
+            method === "memory.capture" ? Promise.reject(refused) : drained(),
+        );
+        const client = createClientMock(undefined, "/project");
+        const info = {
+            id: "typed",
+            role: "user",
+            sessionID: SESSION,
+            time: { created: Date.now() },
+        };
+        const said = { info, parts: [{ type: "text", text: "Name each branch by its ticket." }] };
+        client.session.messages = mock(async () => ({ data: [said] })) as never;
+        const deps = createDeps({ client, rustModeModuleClient: fake.client });
+        const hook = requireHook(createEidnaraHook(deps));
+        await hook.event({ event: { type: "session.idle", properties: { sessionID: SESSION } } });
+        await hook.memoryCaptureDrain.settle();
+        const asked = fake.calls.map(({ method }) => method);
+        expect(asked).toEqual(expect.arrayContaining(["memory.capture", "memory.capture.next"]));
+        expect(client.tui.showToast).toHaveBeenCalledTimes(toasts);
+    });
+});

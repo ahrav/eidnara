@@ -71,11 +71,6 @@ async function startServer(
     return server;
 }
 
-const readSnapshot = async (sessionId: string, directory: string) => {
-    const answer = await loadSidebarSnapshot(sessionId, directory);
-    return typeof answer === "string" ? undefined : answer;
-};
-
 describe("TUI context RPC data", () => {
     test("uses an unexpired sticky snapshot only for failed responses", async () => {
         const dataHome = makeDataHome();
@@ -88,14 +83,14 @@ describe("TUI context RPC data", () => {
         await startServer(dataHome, directory, () => response);
         initRpcClient(directory);
 
-        expect((await readSnapshot(sessionId, directory))?.inputTokens).toBe(250);
+        expect((await loadSidebarSnapshot(sessionId, directory))?.inputTokens).toBe(250);
         response = { error: "database busy" };
-        expect((await readSnapshot(sessionId, directory))?.inputTokens).toBe(250);
+        expect((await loadSidebarSnapshot(sessionId, directory))?.inputTokens).toBe(250);
 
         response = snapshot(sessionId, 0) as unknown as Record<string, unknown>;
-        expect((await readSnapshot(sessionId, directory))?.inputTokens).toBe(0);
+        expect((await loadSidebarSnapshot(sessionId, directory))?.inputTokens).toBe(0);
         response = { error: "database busy again" };
-        expect((await readSnapshot(sessionId, directory))?.inputTokens).toBe(0);
+        expect((await loadSidebarSnapshot(sessionId, directory))?.inputTokens).toBe(0);
     });
 
     test("that Eidnara was updated goes ahead of a remembered snapshot, and no other error passes", async () => {
@@ -114,6 +109,18 @@ describe("TUI context RPC data", () => {
         response = { error: "database busy" };
         expect(await read()).toMatchObject({ inputTokens: 250 });
         expect(await loadStatusDetail(sessionId, directory)).toBeUndefined();
+    });
+
+    test("a server that an update left behind gives way to one that starts later in the project", async () => {
+        const dataHome = makeDataHome();
+        const directory = "/repo-reopened";
+        const sessionId = "ses_reopened";
+        await startServer(dataHome, directory, () => ({ error: UPDATED_SENTENCE }));
+        initRpcClient(directory);
+        expect(await loadSidebarSnapshot(sessionId, directory)).toBe(UPDATED_SENTENCE);
+        const counted = snapshot(sessionId, 250);
+        await startServer(dataHome, directory, () => ({ ...counted }));
+        expect(await loadSidebarSnapshot(sessionId, directory)).toEqual(counted);
     });
 
     test("a remembered answer keeps its counts and leaves open whether a summary runs", async () => {
@@ -159,7 +166,7 @@ describe("TUI context RPC data", () => {
         await startServer(dataHome, directory, () => response);
         initRpcClient(directory);
 
-        expect((await readSnapshot(sessionId, directory))?.memoryCount).toBe(7);
+        expect((await loadSidebarSnapshot(sessionId, directory))?.memoryCount).toBe(7);
         response = { error: "database busy" };
         const replayed = await loadSidebarSnapshot(sessionId, directory);
 
@@ -183,7 +190,7 @@ describe("TUI context RPC data", () => {
         await startServer(dataHome, rootB, () => responseB);
 
         initRpcClient(rootA);
-        expect((await readSnapshot(sessionId, rootA))?.projectIdentity).toBe("git:a");
+        expect((await loadSidebarSnapshot(sessionId, rootA))?.projectIdentity).toBe("git:a");
 
         // An error under the second root must not replay the first root's snapshot.
         closeRpc();
@@ -196,10 +203,10 @@ describe("TUI context RPC data", () => {
             string,
             unknown
         >;
-        expect((await readSnapshot(sessionId, rootB))?.projectIdentity).toBe("git:b");
+        expect((await loadSidebarSnapshot(sessionId, rootB))?.projectIdentity).toBe("git:b");
         closeRpc();
         initRpcClient(rootA);
         responseA = { error: "database busy" };
-        expect((await readSnapshot(sessionId, rootA))?.projectIdentity).toBe("git:a");
+        expect((await loadSidebarSnapshot(sessionId, rootA))?.projectIdentity).toBe("git:a");
     });
 });

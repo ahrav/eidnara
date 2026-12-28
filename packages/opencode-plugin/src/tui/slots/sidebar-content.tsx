@@ -303,10 +303,6 @@ const SidebarContent = (props: {
     controller: SidebarController;
 }) => {
     const [answer, setAnswer] = createSignal<SidebarSnapshot | string | null>(null);
-    const snapshot = (): SidebarSnapshot | null => {
-        const shown = answer();
-        return typeof shown === "string" ? null : shown;
-    };
     const off = createMemo(() => offRow(answer()));
     const collapsed = props.controller.collapsed;
     const sections = () => props.controller.prefs().sections;
@@ -397,8 +393,11 @@ const SidebarContent = (props: {
         ),
     );
 
-    const s = createMemo(() => snapshot());
-    const values = createMemo(() => sidebarValues(snapshot()));
+    const s = createMemo(() => {
+        const shown = answer();
+        return typeof shown === "string" ? null : shown;
+    });
+    const values = createMemo(() => sidebarValues(s()));
     const rootRows = () =>
         memoryRootRows(s()).map(({ label, root }) => (
             <StatRow theme={props.theme} label={label} value={root} dim />

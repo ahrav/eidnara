@@ -1264,9 +1264,7 @@ export class HostLifecyclePolicy {
             });
             const relabeled = this.relabel(native, "status", command);
             // A daemon of another build can still give its report.
-            const isAnother = ["incompatible_daemon", "native_payload_invalid"].includes(
-                relabeled.reason,
-            );
+            const isAnother = isBuildRefusal(relabeled.reason);
             if (
                 !(relabeled.ok || isAnother) ||
                 relabeled.state !== "running" ||

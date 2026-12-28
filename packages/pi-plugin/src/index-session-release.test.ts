@@ -25,7 +25,10 @@ import { HostClient } from "@eidnara/opencode/shared/host-client";
 import * as owner from "@eidnara/opencode/shared/host-client/owner";
 import { leaseProcessHostClient } from "@eidnara/opencode/shared/host-client/owner";
 import * as hostLifecycle from "@eidnara/opencode/shared/host-lifecycle";
-import { markSessionOutdated } from "@eidnara/opencode/shared/host-lifecycle/unconfirmed-daemon";
+import {
+    markSessionOutdated,
+    UNCONFIRMED_DAEMON,
+} from "@eidnara/opencode/shared/host-lifecycle/unconfirmed-daemon";
 import { FakeKernel } from "@eidnara/opencode/shared/kernel-client-testing/fake-kernel";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
 import {
@@ -6291,7 +6294,17 @@ describe("Pi daemon transport across runtime teardown", () => {
 
     it.each([
         [
+            "beside a daemon of another build",
+            "running",
+            "incompatible_daemon",
+            false,
+            "unconfirmed",
+            `Eidnara is off in this process (incompatible_daemon). ${UNCONFIRMED_DAEMON}`,
+        ],
+        [
             "whose package is as it was",
+            "stopped",
+            "native_payload_invalid",
             false,
             "unconfirmed",
             "Eidnara is off in this process: its daemon did not start (native_payload_invalid). " +
@@ -6299,11 +6312,13 @@ describe("Pi daemon transport across runtime teardown", () => {
         ],
         [
             "that an update left behind",
+            "stopped",
+            "native_payload_invalid",
             true,
             "off, close and open Pi again",
             `Eidnara is off in this process (native_payload_invalid). ${UPDATED_SENTENCE}`,
         ],
-    ] as const)("a session %s says why no daemon starts, in its notice and its footer", async (_name, isUpdated, footer, notice) => {
+    ] as const)("a session %s says why no daemon starts, in its notice and its footer", async (_name, state, reason, isUpdated, footer, notice) => {
         const root = mkdtempSync(join(tmpdir(), "eidnara-pi-updated-"));
         tempRoots.push(root);
         const install = refusingInstall(root);
@@ -6315,7 +6330,7 @@ describe("Pi daemon transport across runtime teardown", () => {
             obstacle: () => undefined,
         } as unknown as hostLifecycle.HostLifecyclePolicy);
         try {
-            install.refuse("stopped", "native_payload_invalid");
+            install.refuse(state, reason);
             if (isUpdated) install.update();
             const { agentEnd } = await agentEndHandler();
             const setStatus = mock(() => undefined);

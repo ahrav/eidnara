@@ -137,7 +137,10 @@ export const MEMORY_STATE_GUIDANCE = {
         tool: "Memory is unavailable because the daemon is not running.",
     },
     "unavailable:daemon_unconfirmed": {
-        tool: UNCONFIRMED_DAEMON,
+        // Read at each use, since an update can come behind this process.
+        get tool() {
+            return unconfirmedDaemon("running", "incompatible_daemon") ?? UNCONFIRMED_DAEMON;
+        },
     },
     "unavailable:outcome_unknown": {
         tool: "The memory request was interrupted after it was sent and may have been applied; read the memory back to see whether it took effect.",
@@ -218,12 +221,7 @@ export const MEMORY_STATE_GUIDANCE = {
 
 export function guidanceFor(state: MemoryState): Guidance {
     if (state.kind === "disabled") return { tool: memoryOffSentence(state.sources) };
-    const key = stateKey(state);
-    // Read anew, since an update can come behind this process.
-    const advice =
-        key === "unavailable:daemon_unconfirmed" &&
-        unconfirmedDaemon("running", "incompatible_daemon");
-    return advice ? { tool: advice } : MEMORY_STATE_GUIDANCE[key];
+    return MEMORY_STATE_GUIDANCE[stateKey(state)];
 }
 
 export const ALL_STATE_KEYS = Object.keys(MEMORY_STATE_GUIDANCE) as StateKey[];
