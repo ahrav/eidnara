@@ -62,8 +62,6 @@ fn mode_of(directory: &Path) -> u32 {
 fn start_build() -> (Box<dyn Any>, PathBuf) {
     let scene = super::support::held_calls::Scene::new();
     let root = scene.data_root();
-    let mode = std::fs::Permissions::from_mode(0o700);
-    std::fs::set_permissions(&root, mode).expect("the data root's mode");
     let started = scene.start();
     assert_eq!(
         (&started["ok"], &started["state"]),
