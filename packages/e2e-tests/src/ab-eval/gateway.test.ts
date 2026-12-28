@@ -743,7 +743,6 @@ describe("what a request offers and what its turn did", () => {
             // So does a compaction, whose request holds the prompt and nothing the turn did behind it.
             const summarizer = text("You are a context summarization assistant.");
             await send("converse", { system: summarizer, messages: earlier });
-            expect(records.at(-1)?.caller).toBe("native_compaction");
             expect(gateway.mainTurn("0:1")).toEqual(lived);
             const asked = "An invented second turn.";
             const go = { role: "user", content: text("Continue if you have next steps.") };

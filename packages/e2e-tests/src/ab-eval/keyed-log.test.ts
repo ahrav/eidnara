@@ -94,9 +94,8 @@ describe("keyed log search", () => {
             { name: "grep", input: { pattern: "nine" }, output: "steps.md holds it" },
         ];
         appendRow(log, row("2:0", "Look for the step.", { tools }));
-        // The name of the second call and a word of its output alone.
-        expect(ids("grep steps.md")).toEqual(["2:0"]);
-        expect(ids("read notes.md nine")).toEqual(["2:0"]);
+        // Each word stands in one place alone: the name, the input or the output of the first call or the second.
+        expect(ids("read notes.md note grep nine steps.md")).toEqual(["2:0"]);
     });
 
     it("keeps an accent that stands as a mark of its own behind its letter", () => {

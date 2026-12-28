@@ -117,16 +117,18 @@ class FailingTeardownArm extends Arm {
     }
 }
 
+/** An arm of no directory, for the cases that write nothing. */
+const ctx = {
+    root: "/nonexistent/arm",
+    resultsDir: "/nonexistent/results",
+    workdir: "/nonexistent/work",
+    sandboxDir: "",
+    enforceWindow: false,
+    onCall: () => {},
+    fixtureBin: "/nonexistent/fixture",
+};
+
 describe("host liveness", () => {
-    const ctx = {
-        root: "/nonexistent/arm",
-        resultsDir: "/nonexistent/results",
-        workdir: "/nonexistent/work",
-        sandboxDir: "",
-        enforceWindow: false,
-        onCall: () => {},
-        fixtureBin: "/nonexistent/fixture",
-    };
     class DeadHostArm extends FailingTeardownArm {
         harnessPid(): number | undefined {
             return process.pid;
@@ -244,13 +246,7 @@ describe("an arm's gateways", () => {
     it("both forward to the upstream of the arm's context", async () => {
         const sent: unknown[] = [];
         const arm = new FailingTeardownArm(armSpec("pi-off"), {
-            root: "/nonexistent/arm",
-            resultsDir: "/nonexistent/results",
-            workdir: "/nonexistent/work",
-            sandboxDir: "",
-            enforceWindow: false,
-            onCall: () => {},
-            fixtureBin: "/nonexistent/fixture",
+            ...ctx,
             upstream: async (command) => {
                 sent.push(command.input.messages);
                 return { usage: { inputTokens: 1 } };

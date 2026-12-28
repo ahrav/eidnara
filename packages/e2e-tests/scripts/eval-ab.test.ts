@@ -197,6 +197,8 @@ describe("the driver of an arm", () => {
             Buffer.byteLength(
                 rows.slice(0, count).reduce((all, row) => `${all}${JSON.stringify(row)}\n`, ""),
             );
+        // A directory made without its mode would be closed as well under a mask that closes it.
+        const mask = process.umask(0o022);
         try {
             await runArm(arm, world, opts, outDir);
             const keyed = name === "pi-keyed";
@@ -225,6 +227,7 @@ describe("the driver of an arm", () => {
             const found = keyed ? search(join(root, "keyed/turns.jsonl"), { query: "seen" }) : [];
             expect(found.map((hit) => hit.id)).toEqual(keyed ? ["2:0", "1:0", "0:2", "0:0"] : []);
         } finally {
+            process.umask(mask);
             rmSync(root, { recursive: true, force: true });
         }
     });
@@ -246,10 +249,10 @@ describe("the driver of an arm", () => {
             await expect(runArm(arm, world, opts, outDir)).rejects.toThrow(
                 "turn 0:1 offered no mcp__keyed__lookup, mcp__keyed__search",
             );
-            await arm.stop();
             const rows = readJsonl<{ id: string }>(join(root, "keyed/turns.jsonl"));
             expect(rows.map((row) => row.id)).toEqual(["0:0"]);
         } finally {
+            await arm.stop();
             rmSync(root, { recursive: true, force: true });
         }
     });

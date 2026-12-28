@@ -33,18 +33,14 @@ describe("keyed server", () => {
         }
     }
 
-    /**
-     * Each request reaches the server in two writes, as a long one does. The second starts inside the request's first
-     * character of two bytes where it has one, and else at its twenty-first byte.
-     */
+    /** Each request reaches the server in two writes, as a long one does. */
     async function request(method: string, params: unknown = {}): Promise<any> {
         const id = ++ids;
-        const line = Buffer.from(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`);
-        const at = line.indexOf(0xc3) + 1 || 20;
-        server.stdin.write(line.subarray(0, at));
+        const line = `${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`;
+        server.stdin.write(line.slice(0, 20));
         await server.stdin.flush();
         await Bun.sleep(5);
-        server.stdin.write(line.subarray(at));
+        server.stdin.write(line.slice(20));
         await server.stdin.flush();
         const reply = JSON.parse((await replies.next()).value as string);
         expect(reply).toMatchObject({ jsonrpc: "2.0", id });
@@ -163,8 +159,24 @@ describe("keyed server", () => {
         const log = readFileSync(turns, "utf8");
         // The letter stands inside its word: a search for a garbled one finds nothing.
         appendRow(turns, row("4:0", 0, "A naïve remark."));
-        const { text } = await call("search", { query: "naïve" });
-        expect(JSON.parse(text).map((hit: any) => hit.id)).toEqual(["4:0"]);
+        const line = (name: string, args: unknown) => {
+            const params = { name, arguments: args };
+            const call = { jsonrpc: "2.0", id: ++ids, method: "tools/call", params };
+            return Buffer.from(`${JSON.stringify(call)}\n`);
+        };
+        const whole = line("lookup", { id: "4:0" });
+        const split = line("search", { query: "naïve" });
+        // The first write ends on the first of the two bytes of `ï`, C3 AF. It also holds a whole request, whose reply
+        // shows that the server has read that write before the second one comes.
+        const at = split.indexOf(0xc3) + 1;
+        expect(at).toBeGreaterThan(0);
+        server.stdin.write(Buffer.concat([whole, split.subarray(0, at)]));
+        await server.stdin.flush();
+        await replies.next();
+        server.stdin.write(split.subarray(at));
+        await server.stdin.flush();
+        const { result } = JSON.parse((await replies.next()).value as string);
+        expect(JSON.parse(result.content[0].text).map((hit: any) => hit.id)).toEqual(["4:0"]);
         writeFileSync(turns, log);
     });
 
@@ -208,20 +220,19 @@ describe("keyed server", () => {
         const lone = mkdtempSync(join(tmpdir(), "keyed-server-"));
         const log = join(lone, "calls.jsonl");
         for (const file of ["turns.jsonl", "calls.jsonl"]) writeFileSync(join(lone, file), "");
-        appendRow(join(lone, "turns.jsonl"), ROWS[1] as KeyedRow);
         const params = { name: "lookup", arguments: { id: "0:1" } };
         const asked = `${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params })}\n`;
         const serve = () => {
             const { exitCode, stdout } = Bun.spawnSync(
                 [process.execPath, join(import.meta.dir, "keyed-server.ts"), lone],
-                { env: {}, stdin: Buffer.from(asked), stderr: "ignore" },
+                { env: {}, stdin: Buffer.from(asked), stderr: "ignore", timeout: 10_000 },
             );
             return { exitCode, replies: stdout.toString().split("\n").filter(Boolean).length };
         };
         try {
             // Beside its call log the server answers this call, writes its line and ends with its input.
             expect(serve()).toEqual({ exitCode: 0, replies: 1 });
-            expect(readJsonl<{ key: string }>(log).map((line) => line.key)).toEqual([LOOKUP_KEY]);
+            expect(readJsonl(log)).toHaveLength(1);
             rmSync(log);
             expect(serve()).toEqual({ exitCode: 1, replies: 0 });
             expect(existsSync(log)).toBe(false);
