@@ -611,9 +611,10 @@ What a fresh install does:
   so once, with the steps, where the key is one that a model of your configuration needs: the OpenCode TUI and Pi show
   it, and a headless run writes it to the plugin log alone. A login of the harness does not serve for these calls, so a
   model for them is written `openai/...` and not `openai-codex/...`. The daemon goes by the key of the
-  environment, whatever key or sign-in OpenCode or Pi has of its own. So who is signed in there and sets the key for
-  these calls has his own conversation go by the sign-in, and the session's text go to the provider under that key as
-  well, for summaries and memories. With `AWS_PROFILE` set, the daemon renews the
+  environment, whatever key or sign-in OpenCode or Pi has of its own. Where you are signed in there and set the key as
+  well, your conversation, and the reading of your messages for memory, go by what the harness has. The daemon's calls,
+  as for a summary, send the session's text to the provider under that key, and the provider bills them to it and not
+  to a subscription. With `AWS_PROFILE` set, the daemon renews the
   credentials by itself, and the profile must resolve from the same `HOME`. When it does not, the daemon stays off and
   `eidnara daemon start` reports `harness_unavailable`. What a session says of its harness's addresses counts beside its
   key. The daemon keeps, from its start on, where the first session of each harness with its key calls each provider,
