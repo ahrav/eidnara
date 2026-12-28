@@ -212,6 +212,10 @@ function evictionIsDue() {
 
 it("agent_end_returns_with_the_answer_where_the_daemon_is_not_connected", async () => {
     evictionIsDue();
+    const warned = spyOn(loggerModule.sessionLog, "info");
+    const facts = spyOn(loggerModule, "logFact");
+    undo.push(() => warned.mockRestore());
+    undo.push(() => facts.mockRestore());
     const pi = await openPi();
     const ended = pi.emit("agent_end").then(() => "returned");
     const waits = Bun.sleep(3_000).then(() => "waits for the daemon");
@@ -220,9 +224,21 @@ it("agent_end_returns_with_the_answer_where_the_daemon_is_not_connected", async 
     // The checkpoint asked for the daemon and still waits for it.
     expect(pi.demandStart).toHaveBeenCalledTimes(1);
     expect(pi.footer()).toBeUndefined();
+    expect(facts.mock.calls.filter(([kind]) => kind === "capture")).toEqual([]);
     pi.refuseStart();
     await eventually(() => pi.footer() !== undefined);
     expect(pi.footer()).toEqual(["eidnara-capture", UNCONFIRMED]);
+    // The failure leaves the warning and the fact that it leaves behind a turn that Pi waits for.
+    expect(warned.mock.calls).toContainEqual([
+        SESSION,
+        "WARN memory capture checkpoint pending:",
+        expect.anything(),
+    ]);
+    expect(facts.mock.calls).toContainEqual([
+        "capture",
+        expect.objectContaining({ event: "pending" }),
+        SESSION,
+    ]);
 });
 
 it("with_the_daemon_up_agent_end_keeps_its_order", async () => {
@@ -319,8 +335,9 @@ it("a_second_turn_starts_no_second_checkpoint", async () => {
     expect([checkpoints.length, isOver]).toEqual([2, false]);
     checkpoints[1]?.end.resolve({ state: "accepted" });
     await eventually(() => checkpoints.length === 3);
-    // What the daemon accepted behind the turn is read as well.
+    // What the daemon accepted behind the turn is read as well, and clears what the failed one left.
     expect(checkpoints.drain).toHaveBeenCalled();
+    await eventually(() => pi.footer()?.[1] === undefined);
     expect(isOver).toBe(false);
     expect(checkpoints[2]?.ids).toEqual(["fourth"]);
     checkpoints[2]?.end.resolve({ state: "accepted" });
@@ -336,6 +353,44 @@ it("a_later_turn_returns_too_while_the_first_checkpoint_waits_for_the_start", as
     const ended = pi.emit("agent_end").then(() => "returned");
     const waits = Bun.sleep(3_000).then(() => "waits for the daemon");
     expect(await Promise.race([ended, waits])).toBe("returned");
+});
+
+it.each([
+    ["a daemon serves the session", true],
+    ["the client cannot say whether one does", false],
+] as const)("the_starting_heads_path_stands_where_%s", async (_where, canSay) => {
+    const { createHostModuleClient } = moduleTransport;
+    const create = spyOn(moduleTransport, "createHostModuleClient").mockImplementation(
+        (...given) => {
+            const { hasSessionRoute, ...client } = createHostModuleClient(...given);
+            return canSay ? { ...client, hasSessionRoute } : client;
+        },
+    );
+    undo.push(() => create.mockRestore());
+    const pi = await openPi();
+    // Where the client cannot say, the transport itself would answer that no daemon serves.
+    const checkpoints = heldCheckpoints(canSay);
+    pi.branch.splice(0);
+
+    // Each typed message starts its offer behind the one that waits.
+    await type(pi, "one");
+    await type(pi, "two");
+    await eventually(() => checkpoints.length === 1);
+    checkpoints[0]?.end.resolve({ state: "accepted" });
+    await eventually(() => checkpoints.length === 2);
+    expect(checkpoints.map(({ ids }) => ids)).toEqual([["one"], ["two"]]);
+
+    // The turn's end waits for its checkpoint, and that for the offer.
+    let isOver = false;
+    const ended = pi.emit("agent_end").then(() => {
+        isOver = true;
+    });
+    await Bun.sleep(20);
+    expect([checkpoints.length, isOver]).toEqual([2, false]);
+    checkpoints[1]?.end.resolve({ state: "accepted" });
+    await ended;
+    // The daemon holds both messages, and the checkpoint offers neither again.
+    expect(checkpoints).toHaveLength(2);
 });
 
 it("one_checkpoint_covers_all_turns_that_wait_also_where_it_fails", async () => {
@@ -399,6 +454,19 @@ it.each([
     expect(checkpoints[1]?.ids).toEqual(["message-32"]);
     checkpoints[1]?.end.reject(new Error("no daemon runs"));
     await closed;
+});
+
+it("a_switch_has_ended_the_running_checkpoint_while_it_waits_for_a_typed_offer", async () => {
+    const { pi, checkpoints } = await openPiWithTwoBatches();
+    await type(pi, "typed");
+    await eventually(() => checkpoints.length === 2);
+    const switched = pi.emit("session_before_switch", { reason: "new" });
+    checkpoints[0]?.end.resolve({ state: "accepted" });
+    // The switch still waits for the offer, and the checkpoint makes no second call meanwhile.
+    await Bun.sleep(20);
+    expect(checkpoints).toHaveLength(2);
+    checkpoints[1]?.end.reject(new Error("no daemon runs"));
+    await switched;
 });
 
 it("a_checkpoint_that_fails_behind_a_switch_asks_for_no_work_of_the_session_left", async () => {
