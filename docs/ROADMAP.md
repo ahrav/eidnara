@@ -336,7 +336,9 @@ under a heading that says that no model has sorted them yet and that they can ho
   installs whatever the registry serves that day.
 - The packages are not on the npm registry (D10).
 - The scheduled CI job that builds with the latest dependency versions has failed on its weekly runs since
-  2026-09-28. On 2026-11-30 the cause was `napi-derive`, which did not compile against the latest `syn`.
+  2026-09-28. On 2026-11-30 the cause was `napi-derive`, which did not compile against the latest `syn`:
+  `napi-derive-backend` had moved to `syn` 3 within 6.1. `packages/shm-native/Cargo.toml` now holds that crate at
+  6.1.3. The entry goes when the job has passed.
 - The payload package ships no third-party notices for the Rust crates linked into `eidnara-host` and the addon.
   Generating them is a blocker for publishing the packages (D10).
 - The daemon bounds its log at a start alone: what one daemon writes until its end has no bound.
