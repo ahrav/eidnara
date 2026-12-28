@@ -50,7 +50,8 @@ sessions, and a long session keeps working inside its context window.
   "for this week, skip the slow e2e suite" or "until Friday, don't push to main", is kept with those words and no
   expiry, and it stays eligible for the block after the limit passes. `/eidnara-memory-mark list` in the harness shows
   the memories stored for the project, a few a page: each one's object id, whether it can enter the block, and how its
-  text starts. A page number or words to look for may follow `list`. Both cover one read of the newest rows, which the
+  text starts. A page number or words to look for may follow `list`. `list --all` prints every memory of the one read
+  in one answer, and with words every one that holds them. Each covers one read of the newest rows, which the
   daemon bounds: the list says when older rows were not read, and no page and no word reaches those.
   One request reaches past that read: the whole id of an earlier version of a memory shows its newest version. Rejected,
   contradicted and quarantined memories and the named files are not listed. No mark and no tool takes a named file out:
@@ -62,6 +63,8 @@ sessions, and a long session keeps working inside its context window.
   answer gives, which ends in `--yes`. With `opencode run --command`, put `--` after the command name and before its
   arguments if they include a flag such as `--yes`, `--evidence` or `--path`:
   `opencode run --command eidnara-memory-mark -- mark_stale <object_id> --yes`.
+  With `opencode run` 1.19.6 a page number alone fails before the command runs: write it with a leading zero, as in
+  `opencode run --command eidnara-memory-mark -- list 02`.
   A stale rule leaves the block and stays listed, and stating it again can store it as a new rule. The list and the
   status dialog name it stale. Where memory takes a statement of yours as the correction of a stored rule, it normally replaces that
   rule and is kept word for word, with the old value where you name it, so later blocks can hold that value again. To

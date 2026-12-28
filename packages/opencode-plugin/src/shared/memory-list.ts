@@ -1,7 +1,7 @@
 /**
  * The list form of `/eidnara-memory-mark`, which OpenCode and Pi share: one page of the memories
- * stored for the project, each with the object id the command's other form takes. It only reads.
- * `memoryMarkAnswer` words the answers of that other form.
+ * stored for the project, or all that one read gives, each with the object id the command's other
+ * form takes. It only reads. `memoryMarkAnswer` words the answers of that other form.
  */
 
 import { shownFilePath, shownPlainText } from "../config/schema/eidnara";
@@ -43,8 +43,11 @@ export const MEMORY_LIST_UNAVAILABLE_TITLE = `${MEMORY_LIST_TITLE}: Unavailable`
 const DAEMON_MAY_READ_OFF =
     "The daemon may read memory as off for this project. Its log names your own configuration file at its start and at each change of whether that file turns memory off, and warns of a file that it could not read whole.";
 const LIST_WORD = "list";
+const ALL_WORD = "--all";
 /** The rows of a page in both harnesses. OpenCode's dialog on a terminal of 24 lines shows the usual ids of this many at once, and of a page of five it cuts the last. */
 export const MEMORY_LIST_PAGE_ROWS = 3;
+/** All reads of what contests the rows of one answer together, and the question for their marks behind them. It is as long as the client gives a single read. */
+const CONTESTS_DEADLINE_MS = 10_000;
 const MAX_SHOWN_TEXT_CHARS = 90;
 const MAX_SHOWN_WORDS_CHARS = 60;
 
@@ -65,19 +68,24 @@ export const BLOCK_CATEGORIES: ReadonlySet<string> = new Set([
 ]);
 
 export interface MemoryListRequest {
-    /** Counted from 1. A page past the last one shows the last. */
-    page: number;
+    /** Counted from 1, or every row in one answer. The answer to a page past the last one says that it is not there. */
+    page: number | "all";
+    /** The word that was read as a page, as it was typed: `page` loses digits of a long one. */
+    asked?: string;
     /** Search terms are lowercase and unique. Each term must occur in the memory's text or id, except when `listedNewest` resolves a lone id. */
     words: string[];
 }
 
-/** The bare command and `list [<page>|<words>]`; `undefined` for the command's other form. */
+/** The bare command, `list [<page>|<words>]` and `list --all [<words>]`; `undefined` for the command's other form. Any other word that begins with `--` is looked for. */
 export function parseMemoryListArgs(raw: string): MemoryListRequest | undefined {
     const [first = "", ...rest] = raw.trim().toLowerCase().split(/\s+/);
     if (first !== "" && first !== LIST_WORD) return undefined;
     const [page = ""] = rest;
-    if (rest.length === 1 && /^\d+$/.test(page)) return { page: Number(page), words: [] };
-    return { page: 1, words: [...new Set(rest)] };
+    if (rest.length === 1 && /^\d+$/.test(page)) {
+        return { page: Number(page), asked: page, words: [] };
+    }
+    const words = [...new Set(rest)].filter((word) => word !== ALL_WORD);
+    return { page: rest.includes(ALL_WORD) ? "all" : 1, words };
 }
 
 /**
@@ -167,6 +175,16 @@ function holdsWords(row: ReadRow, words: readonly string[]): boolean {
     return words.every((word) => text.includes(word));
 }
 
+/** The words of a row whose memory a later message of the user's changed. The footer explains them. */
+function laterWords(result: KernelMemorySearchResult): string[] {
+    if (result.source === "anti_memory") return [];
+    const change = result.changedBy?.effect === "replaced" ? "replaced" : "no longer applies";
+    return [
+        ...(result.work?.state === "ended" ? ["ended"] : []),
+        ...(result.changedBy ? [change] : []),
+    ];
+}
+
 /** A row that the user marked stale says that alone: what else keeps it out of the block no longer matters. */
 function listedRow(
     row: ReadRow,
@@ -181,10 +199,7 @@ function listedRow(
     if (isStale) state.unshift("stale");
     else if (result.source !== "anti_memory") {
         if (result.work?.state === "live") state.push("open work");
-        if (result.work?.state === "ended") state.push("ended");
-        if (result.changedBy) {
-            state.push(result.changedBy.effect === "replaced" ? "replaced" : "no longer applies");
-        }
+        state.push(...laterWords(result));
         // Without an excerpt the contesting memory could not be checked.
         if (result.contestedBy) {
             state.push(result.contestedBy.excerpt === undefined ? "may be contested" : "contested");
@@ -296,7 +311,13 @@ function unreadList(state: Parameters<typeof renderToolStateText>[0]): MemoryLis
     return { title: MEMORY_LIST_UNAVAILABLE_TITLE, text };
 }
 
-/** The page as plain text, or the state's text for a store that cannot be read; `undefined` once cancelled. */
+function missingPage(asked: string, pages: number): string {
+    const shown = shownPlainText(asked, MAX_SHOWN_WORDS_CHARS);
+    const existing = pages === 1 ? "is 1 page" : `are ${pages} pages`;
+    return `No page ${shown}: there ${existing}. To list the memories that hold "${shown}", put \`${ALL_WORD}\` ahead of it.`;
+}
+
+/** The answer as plain text, or the state's text for a store that cannot be read; `undefined` once cancelled. */
 export async function renderMemoryList(
     input: MemoryListInput,
     isAgain = false,
@@ -318,7 +339,7 @@ export async function renderMemoryList(
 }
 
 /**
- * The rows come ahead of what explains them, so a view that cuts the end keeps every id. They are read
+ * The rows come ahead of what explains them, so a view that cuts the end keeps every id of a page. They are read
  * at the canonical tip, so a search index that lags does not hold them back.
  */
 async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<string | undefined> {
@@ -356,10 +377,12 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
 
     // The daemon serves the newest row first, and both halves keep that order.
     const ordered = [...found.filter(entersBlock), ...found.filter((row) => !entersBlock(row))];
-    const pages = Math.max(1, Math.ceil(ordered.length / MEMORY_LIST_PAGE_ROWS));
-    const page = Math.min(Math.max(1, request.page), pages);
-    const end = page * MEMORY_LIST_PAGE_ROWS;
-    const shown = ordered.slice(end - MEMORY_LIST_PAGE_ROWS, end);
+    const { page: wanted } = request;
+    const isAll = wanted === "all";
+    const page = isAll ? 1 : Math.max(1, wanted);
+    const pageRows = isAll ? ordered.length : MEMORY_LIST_PAGE_ROWS;
+    const pages = Math.ceil(ordered.length / pageRows);
+    const shown = ordered.slice((page - 1) * pageRows, page * pageRows);
     const stale = await readStaleMarks(client, shown, input.signal);
     const listed = shown.map((row) => ({
         row,
@@ -368,10 +391,13 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
     }));
     const results = listed.filter(({ isStale }) => !isStale).map(({ result }) => result);
     const asOf = read.known_as_of;
-    await resolveContests({ client, results, rows: read.rows, asOf, ...lifetime });
+    const deadline = client.startDeadline(CONTESTS_DEADLINE_MS);
+    await resolveContests({ client, results, rows: read.rows, asOf, deadline, ...lifetime });
     if (input.signal?.aborted) return undefined;
     const keptForSearch = keptForSearchByTool(client, shown, stale);
 
+    const { checkout } = memoryRoots(client.projectRoot);
+    const searched = checkout === undefined ? ", and `eidnara_search` returns them" : "";
     const command = `/${MEMORY_MARK_COMMAND}`;
     const memories = stored.length === 1 && !read.truncated ? "memory" : "memories";
     const count = `${stored.length}${read.truncated ? "+" : ""} ${memories} of ${project}`;
@@ -379,24 +405,29 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
     const paged = request.words.length === 0;
     const first =
         pages > 1
-            ? ` The first ${MEMORY_LIST_PAGE_ROWS} are listed; add a word to narrow them.`
+            ? ` The first ${MEMORY_LIST_PAGE_ROWS} are listed; add a word to narrow them, or put \`${ALL_WORD}\` ahead of the words to list them all.`
             : "";
+    const position = isAll || page > pages ? "" : `, page ${page} of ${pages}`;
     const place = paged
-        ? `${count}, page ${page} of ${pages}.${older}`
+        ? `${count}${position}.${older}`
         : `${found.length} of ${count} with "${words}".${first}${older}`;
     const contested = results.some(
         (result) => result.source === "memory" && result.contestedBy?.excerpt !== undefined,
     );
+    const changed = results.some((result) => laterWords(result).length > 0);
     return [
         place,
         "",
         ...listed.map(({ row, result, isStale }) => listedRow(row, result, isStale, keptForSearch)),
+        ...(page > pages ? [missingPage(request.asked ?? String(page), pages)] : []),
         "",
         ...ownProjectLines(client.projectRoot, blockMemoryCount(stored)),
-        ...(paged && page < pages ? ["Next page:", `${command} ${LIST_WORD} ${page + 1}`] : []),
+        // OpenCode's `run` takes a bare number for no text and fails, and a leading zero keeps it a word.
+        ...(paged && page < pages ? ["Next page:", `${command} ${LIST_WORD} 0${page + 1}`] : []),
         input.autoInject === false
             ? '"block": it can enter the block, but no session is given it now: memory.auto_inject.enabled was off when this plugin was loaded.'
             : '"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.',
+        `The block holds up to \`memory.injection_budget_tokens\` (4,000 tokens by default); where more rules can enter than fit, some are left out, the older ones first as a rule${searched}.`,
         ...(stale?.size
             ? ['"stale": you marked it so. To have it back, state the rule again.']
             : []),
@@ -404,6 +435,11 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
         ...(keptForSearch.size > 0
             ? [
                   "A memory written with the memory tool is kept for search. To have the rule in the block, state it yourself in a plain sentence (memory capture and the block must be on).",
+              ]
+            : []),
+        ...(changed
+            ? [
+                  '"replaced", "no longer applies", "ended": a later message of yours set it. To take it back, state the rule again.',
               ]
             : []),
         ...(contested
@@ -415,5 +451,7 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
         `${command} ${LIST_WORD} WORDS`,
         "Take one out of the block. You confirm it first, and it stays listed here:",
         `${command} mark_stale ID`,
+        'Hide one from every list and every search. Its text stays in the store; the README\'s section "Erasing one memory" says how to take the text out:',
+        `${command} explicit_reject ID`,
     ].join("\n");
 }

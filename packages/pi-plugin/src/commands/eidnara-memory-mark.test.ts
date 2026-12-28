@@ -871,33 +871,72 @@ describe("Pi /eidnara-memory-mark", () => {
         );
     });
 
-    it("a_page_of_the_list_holds_the_same_rows_in_both_harnesses", async () => {
+    /** The answers of Pi and of OpenCode over `count` rules, of which each 42nd is of amber. */
+    function inBothHarnesses(count: number) {
         const h = harness();
-        for (let n = 1; n <= 7; n += 1)
+        for (let n = 1; n <= count; n += 1)
             h.kernel.seedDecision({
                 object_id: `mem_${n}`,
                 decision_kind: "PROJECT_RULES",
-                summary: `User stated: Rule ${n}.`,
+                summary: `User stated: Rule ${n}${n % 42 === 0 ? " of amber" : ""}.`,
                 labeled: false,
                 projectRoot: PROJECT,
             });
+        const { kernelClient, transport } = fakeKernelResolver(h.kernel);
         const openCode = createEidnaraCommandHandler({
             moduleClient: { call: async () => ({}) },
             isSubagentSession: () => false,
             researcherOffText: "",
-            kernelClient: fakeKernelResolver(h.kernel).kernelClient,
+            kernelClient,
             namedProjectRoot: async () => PROJECT,
         });
-        const idsOf = (text: string) => [...text.matchAll(/^- (\S+)$/gm)].map((match) => match[1]);
+        const inOpenCode = (args: string) => {
+            const command = { command: "eidnara-memory-mark", sessionID: "ses-1", arguments: args };
+            const parts = { parts: [{ type: "text", text: "" }] };
+            return answerOf(openCode["command.execute.before"](command, parts, {}));
+        };
+        const inPi = async (args: string) => (await h.run(args)).text.replace(/^## /, "");
+        return [
+            { answer: inPi, transport: h.transport },
+            { answer: inOpenCode, transport },
+        ];
+    }
+    const idsOf = (text: string) => [...text.matchAll(/^- (\S+)$/gm)].map((match) => match[1]);
+
+    it("list_all_prints_every_row_once_in_both_harnesses_with_one_read", async () => {
+        const all = Array.from({ length: 300 }, (_, at) => `mem_${300 - at}`);
+        const amber = [294, 252, 210, 168, 126, 84, 42].map((n) => `mem_${n}`);
+        for (const { answer, transport } of inBothHarnesses(300)) {
+            const text = await answer("list --all");
+            expect(transport.methods()).toEqual(["kernel.read"]);
+            expect(text).toStartWith(
+                `Eidnara Memory\n\n300 memories of ${PROJECT}.\n\n- mem_300\n`,
+            );
+            expect(idsOf(text)).toEqual(all);
+            for (const once of [/^300 memories of /gm, /^"block": /gm, /^Hide one from /gm])
+                expect(text.match(once)).toHaveLength(1);
+            expect(text).not.toContain("Next page");
+
+            transport.calls.length = 0;
+            const held = await answer("list --all amber");
+            expect(transport.methods()).toEqual(["kernel.read"]);
+            expect(held).toContain(`\n7 of 300 memories of ${PROJECT} with "amber".\n`);
+            expect(idsOf(held)).toEqual(amber);
+            const first = await answer("list amber");
+            expect(first).toContain(
+                `\n7 of 300 memories of ${PROJECT} with "amber". The first 3 are listed; add a word to narrow them, or put \`--all\` ahead of the words to list them all.\n`,
+            );
+            expect(idsOf(first)).toEqual(amber.slice(0, 3));
+        }
+    });
+
+    it("a_page_of_the_list_holds_the_same_rows_in_both_harnesses", async () => {
+        const both = inBothHarnesses(7);
         for (const [args, ids] of [
             ["list 2", ["mem_4", "mem_3", "mem_2"]],
             ["list rule", ["mem_7", "mem_6", "mem_5"]],
         ] as const) {
-            const command = { command: "eidnara-memory-mark", sessionID: "ses-1", arguments: args };
-            const parts = { parts: [{ type: "text", text: "" }] };
-            const answer = await answerOf(openCode["command.execute.before"](command, parts, {}));
-            expect(idsOf(answer)).toEqual([...ids]);
-            expect(idsOf((await h.run(args)).text)).toEqual([...ids]);
+            for (const { answer } of both) expect(idsOf(await answer(args))).toEqual([...ids]);
         }
     });
 });

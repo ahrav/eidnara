@@ -2083,3 +2083,10 @@ test("the answer to a mark that brought a memory back to the list says that, and
         expect(usage).toContain(line);
     }
 });
+
+test("the answer to help names the form that lists every memory of the one read", () => {
+    const help = parseMemoryMarkArgs("help");
+    expect(help.ok ? [] : formatMemoryMarkUsage(help).split("\n")).toContain(
+        "`list --all [<words>]`: every memory of the one read, or every one that holds the words, in one answer.",
+    );
+});

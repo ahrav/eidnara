@@ -101,6 +101,34 @@ describe.skipIf(!prereqs.ok)("a command of Eidnara in a script", () => {
         ]);
     }, 90_000);
 
+    it("the list takes a page in the form of its footer, and `--all` behind the two hyphens", async () => {
+        const { resultText } = await runScriptedToolCall(h, await h.createSession(), {
+            tool: "eidnara_memory",
+            input: { action: "create", content: "Spaces indent.", category: "PROJECT_RULES" },
+            prompt: "Record this convention.",
+        });
+        const anchor = /"objectId":"(mem_[0-9a-f]{32})"/.exec(resultText)?.[1] ?? "";
+        expect(anchor, resultText).not.toBe("");
+        h.resetMock();
+        const seeded = ["c", "d", "e", "f"].map((digit) => `mem_${digit.repeat(32)}`);
+        for (const id of seeded) await h.host.memorySeed(anchor, id, "PROJECT_RULES", `${id}.`);
+        const list = async (...words: string[]) =>
+            (await runCommand("eidnara-memory-mark", "--", "list", ...words)).stderr;
+        const idsOf = (text: string) => [...text.matchAll(/^- (\S+)$/gm)].map((match) => match[1]);
+
+        const first = await list();
+        const next = /^\/eidnara-memory-mark list (0\d+)$/m.exec(first)?.[1] ?? "";
+        expect(next, first).toBe("02");
+        expect(await list("2")).not.toContain("Eidnara Memory");
+        const second = await list(next);
+        expect(second).toMatch(/, page 2 of \d+\.\n/);
+        const all = idsOf(await list("--all"));
+        expect(all).toEqual(expect.arrayContaining([...seeded, anchor]));
+        expect(all.slice(0, 6)).toEqual([...idsOf(first), ...idsOf(second)]);
+        // A page of two digits passes in the same form.
+        expect(await list("010")).toContain("\nNo page 010: there are ");
+    }, 180_000);
+
     it("a mark in the form that its answer gives keeps each flag", async () => {
         const { resultText } = await runScriptedToolCall(h, await h.createSession(), {
             tool: "eidnara_memory",
