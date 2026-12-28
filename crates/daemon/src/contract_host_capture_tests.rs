@@ -314,7 +314,8 @@ async fn a_change_reading_goes_to_no_host_behind_the_users_no() {
 }
 
 /// Alone here: a submit that names a model for work that named none, be it a string or not, is refused, and the lease
-/// stands for the submit without one. The memory says that its message has no descriptor, since a host has none to cite.
+/// stands for the submit without one. With source capture on and no principal named, the
+/// memory says that its message has no descriptor, since a host has none to cite.
 #[tokio::test]
 async fn a_submit_that_names_a_model_is_refused_and_the_lease_stands() {
     let (handler, store, _dir, project) = handler_on_a_kernel().await;
@@ -348,14 +349,16 @@ async fn a_submit_that_names_a_model_is_refused_and_the_lease_stands() {
     );
 }
 
-/// Alone here: two hosts' sessions of one project share the lease and no source, also of one queued since the start.
+/// Alone here: two hosts' sessions of one project share the lease and no source, also of one queued since the start,
+/// and where both name one principal.
 #[tokio::test]
 async fn a_sessions_work_is_made_from_its_own_sources_alone() {
     let (handler, store, _dir, project) = handler_on_a_kernel().await;
-    let bind = |route, session| {
-        let binding = binding_of(&project, OBSERVATIONAL_HARNESS, session);
-        Host::bind(&handler, route, binding)
+    let of_alice = |session| SessionBinding {
+        principal: Some("alice".to_owned()),
+        ..binding_of(&project, OBSERVATIONAL_HARNESS, session)
     };
+    let bind = |route, session| Host::bind(&handler, route, of_alice(session));
     let (first, second) = (bind(7, "first"), bind(8, "second"));
     let (of_first, of_second) = (
         "The first host builds with make.",
@@ -363,8 +366,8 @@ async fn a_sessions_work_is_made_from_its_own_sources_alone() {
     );
     first.offer("m1", "user", of_first).await;
     second.offer("m1", "user", of_second).await;
-    let binding = binding_of(&project, OBSERVATIONAL_HARNESS, "second");
-    let waiting = handler.waiting_messages(&store, &binding).unwrap();
+    let waiting = handler.waiting_messages(&store, &of_alice("second"));
+    let waiting = waiting.unwrap();
     assert_eq!(
         (&waiting["count"], &waiting["in_other_sessions"]),
         (&json!(2), &json!(1))
