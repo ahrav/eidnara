@@ -389,20 +389,20 @@ pub(super) fn erase_project(
         let newest = preview.newest_commit_under(PRODUCER, &batch_key(project, ""))?;
         Ok((decisions, newest))
     })?;
-    let deadline = budget.deadline();
-    // Of a project that the store holds nothing of, nothing was removed, so no file is asked for its text.
-    let outside = if decisions.is_empty() && newest.is_none() && !found {
-        (store.checkpoint_truncate(deadline) != Ok(true)).then_some("write_ahead_log")
+    // Of a project that the store holds nothing of, nothing was removed: a projection's file is asked only whether it is
+    // of the store's present history, since a restore can have taken the project's rows and left their file.
+    let ended = if decisions.is_empty() && newest.is_none() && !found {
+        0
     } else {
         // A record that an erase of its own retired behind the newest batch is in no batch, and the consumer can still
         // publish what it read of it ahead of that.
         let retired = decisions
             .iter()
             .filter_map(|row| row.invalidated_commit_seq);
-        let ended = retired.chain(newest).fold(commit_seq, i64::max);
-        let until: Until = (deadline, &|| budget.is_exhausted());
-        left_outside(store, &decisions, true, ended, data_home, until)
+        retired.chain(newest).fold(commit_seq, i64::max)
     };
+    let until: Until = (budget.deadline(), &|| budget.is_exhausted());
+    let outside = left_outside(store, &decisions, true, ended, data_home, until);
     answer(outside.or((!log_is_truncated).then_some("write_ahead_log")))
 }
 
@@ -551,7 +551,8 @@ mod tests {
                 cancel: CancelSignal::observing(token),
             };
             let by = ("operator", 1);
-            erase_project(&kernel, &project, by, &waiting, None, budget.shared()).unwrap()
+            let home = Some(dir.path());
+            erase_project(&kernel, &project, by, &waiting, home, budget.shared()).unwrap()
         };
         let records = json!({"state": "pending", "cause": "records", "joined": []});
         assert_eq!(asked(None, 30_000, false), records);
@@ -568,11 +569,7 @@ mod tests {
         assert!(asked_at.elapsed() < Duration::from_secs(20));
         assert_eq!(pending(), 1);
         drop(held);
-        // No data home is named here, so a call that asks for the projection cannot tell of one: the call that found the
-        // message asks, and the next one finds nothing of the project.
-        let found = asked(Some(&queue), 30_000, false);
-        assert_eq!(found["cause"], "search_projection");
-        assert_eq!(pending(), 0);
         assert_eq!(asked(Some(&queue), 30_000, false)["state"], "done");
+        assert_eq!(pending(), 0);
     }
 }

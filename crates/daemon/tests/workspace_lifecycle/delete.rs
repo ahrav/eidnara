@@ -12,6 +12,7 @@ use daemon::kernel_route_fixtures::{
     memory_decision_spec, read_request, route_identity, sha256_hex,
 };
 use daemon::search_lifecycle_owner::CLAIM_SLICE_BOUNDS;
+use daemon::search_seed::SeedVerification;
 use host_runtime::{BindOutcome, CompositeComponent as _, HostConfig, RouteHandle};
 use kernel::{
     ArtifactStorageStep, DecisionSpec, EventKind, KernelStore, ProviderEgress, SourceClass,
@@ -1251,6 +1252,27 @@ async fn only_a_project_never_written_is_done_beside_an_earlier_projection() {
     for _ in 0..2 {
         assert_eq!(erased(&daemon.call_on(route, never.clone()).await), &done());
     }
+    // A family that another history of the Kernel store built, as a restore leaves one, can hold the texts of a project
+    // that the store no longer knows.
+    let families = daemon.data_home().join("search-families");
+    let mut entries = std::fs::read_dir(&families).unwrap();
+    let certificate = entries.find_map(|entry| {
+        let certificate = entry.unwrap().path().join("bootstrap.json");
+        certificate.is_file().then_some(certificate)
+    });
+    let certificate = certificate.unwrap();
+    let mut foreign: Value = serde_json::from_slice(&std::fs::read(&certificate).unwrap()).unwrap();
+    foreign["seed"]["kernel_incarnation_id"] = json!("0".repeat(32));
+    let seed: SeedVerification = serde_json::from_value(foreign["seed"].clone()).unwrap();
+    let another = families.join(seed.stage_manifest().digest());
+    std::fs::create_dir_all(another.join("search")).unwrap();
+    std::fs::copy(&certificate, another.join("bootstrap.json")).unwrap();
+    std::fs::write(another.join("bootstrap.json"), foreign.to_string()).unwrap();
+    std::fs::write(another.join("search/search.sqlite"), b"").unwrap();
+    let answer = daemon.call_on(route, never.clone()).await;
+    assert_eq!(erased(&answer), &pending("search_projection"));
+    std::fs::remove_dir_all(&another).unwrap();
+    assert_eq!(erased(&daemon.call_on(route, never).await), &done());
 
     for _ in 0..2 {
         let answer = write(&daemon, "delete", vec![delete()]).await;
