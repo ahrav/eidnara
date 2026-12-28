@@ -1,11 +1,23 @@
 import { describe, expect, it, setDefaultTimeout } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+    existsSync,
+    mkdirSync,
+    mkdtempSync,
+    readFileSync,
+    rmSync,
+    symlinkSync,
+    writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { probeCapabilities } from "@eidnara/shm-native";
+import { Arm, armSpec, type PromptResult } from "../src/ab-eval/arms";
+import { readJsonl } from "../src/ab-eval/results";
 import { sandboxAvailable } from "../src/ab-eval/sandbox";
+import type { Turn, World } from "../src/ab-eval/world";
 import { pinnedNodeOnPath } from "../src/bedrock-peer/harness-runtime";
+import { parseArgs, runArm } from "./eval-ab";
 
 // A test here can wait for its spawned script up to the spawn's own 60 s timeout; under host load
 // the spawning tests took up to 7.3 s against 0.8 to 4.7 s, past bun's 5 s default. The file's
@@ -36,6 +48,131 @@ function run(
         timeout: 60_000,
     });
 }
+
+/** A harness of the test: each prompt sends the request that a turn with a call of `bash` and one of `search` ends on. */
+class PlantedArm extends Arm {
+    offers = ["bash", "mcp__keyed__lookup", "mcp__keyed__search"];
+    async openSession(): Promise<void> {}
+    async prompt(user: string): Promise<PromptResult> {
+        const input = { command: "cat invented.txt" };
+        const uses = [
+            { toolUse: { toolUseId: "t1", name: "bash", input } },
+            { toolUse: { toolUseId: "t2", name: "mcp__keyed__search", input: { query: user } } },
+        ];
+        const results = [
+            { toolResult: { toolUseId: "t1", content: [{ text: `output of ${user}` }] } },
+            { toolResult: { toolUseId: "t2", content: [{ text: "a copy of a logged turn" }] } },
+        ];
+        const response = await fetch(`${this.main.http1Url}/model/x/converse-stream`, {
+            method: "POST",
+            body: JSON.stringify({
+                messages: [
+                    { role: "user", content: [{ text: user }] },
+                    { role: "assistant", content: uses },
+                    { role: "user", content: results },
+                ],
+                toolConfig: { tools: this.offers.map((offer) => ({ toolSpec: { name: offer } })) },
+            }),
+        });
+        expect(response.status).toBe(200);
+        return { answer: `answer to ${user}`, ms: 1 };
+    }
+    async closeSession(): Promise<void> {
+        if (this.spec.memory === "keyed")
+            writeFileSync(join(this.keyedDir, "calls.jsonl"), "planted\n");
+    }
+    harnessPid(): number | undefined {
+        return process.pid;
+    }
+    harnessDataDirs(): string[] {
+        return [];
+    }
+    sessionId(): string | null {
+        return null;
+    }
+}
+
+describe("the driver of an arm", () => {
+    it("selects the same four arms where none is named", () => {
+        expect(parseArgs([]).arms).toEqual(["pi-on", "pi-off", "oc-on", "oc-off"]);
+    });
+
+    it.each([
+        "pi-keyed",
+        "pi-off",
+    ])("logs the turns of %s where it is a keyed arm alone", async (name) => {
+        const root = mkdtempSync(join(tmpdir(), "ab-eval-keyed-"));
+        const outDir = join(root, "results");
+        mkdirSync(outDir);
+        const turn = (index: number, user: string): Turn => {
+            return { index, kind: "filler", user, steps: [], factIds: [] };
+        };
+        const world: World = {
+            seed: 0,
+            tier: "invented",
+            files: {},
+            facts: [],
+            sessions: [
+                { index: 0, title: "one", turns: [turn(0, "alpha"), turn(1, "beta")] },
+                { index: 1, title: "two", turns: [turn(0, "gamma")] },
+            ],
+        };
+        const arm = new PlantedArm(armSpec(name), {
+            root,
+            resultsDir: outDir,
+            workdir: root,
+            sandboxDir: "",
+            enforceWindow: true,
+            onCall: () => {},
+            fixtureBin: "/nonexistent/fixture",
+            upstream: async () => {
+                throw new Error("a scripted turn forwards no call");
+            },
+        });
+        // An arm that keeps no log goes on without the two tools.
+        if (name === "pi-off") arm.offers = ["bash"];
+        const opts = parseArgs(["--pace-ms", "0", "--session-gap-ms", "0", "--sandbox", "off"]);
+        const lived = (id: string, session: number, index: number, user: string) => ({
+            id,
+            session,
+            turn: index,
+            user,
+            // What the arm's own search returned is not logged again.
+            tools: [
+                {
+                    name: "bash",
+                    input: { command: "cat invented.txt" },
+                    output: `output of ${user}`,
+                },
+            ],
+            answer: `answer to ${user}`,
+        });
+        const rows = [
+            lived("0:0", 0, 0, "alpha"),
+            lived("0:1", 0, 1, "beta"),
+            lived("1:0", 1, 0, "gamma"),
+        ];
+        const bytes = (count: number) =>
+            rows.slice(0, count).reduce((sum, row) => sum + JSON.stringify(row).length + 1, 0);
+        try {
+            await runArm(arm, world, opts, outDir);
+            const keyed = name === "pi-keyed";
+            expect(readJsonl<unknown>(join(root, "keyed/turns.jsonl"))).toEqual(keyed ? rows : []);
+            expect(existsSync(join(root, "keyed"))).toBe(keyed);
+            const sessions = readJsonl<{ disk: { keyedLog: number } }>(
+                join(outDir, "sessions.jsonl"),
+            );
+            expect(sessions.map((session) => session.disk.keyedLog)).toEqual(
+                keyed ? [bytes(2), bytes(3)] : [0, 0],
+            );
+            // The results' own `calls.jsonl` is the gateway's, so the tool calls take another name.
+            const copy = join(outDir, "keyed-calls.jsonl");
+            expect(existsSync(copy) && readFileSync(copy, "utf8")).toBe(keyed && "planted\n");
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
+    });
+});
 
 describe("eval-ab", () => {
     let root = "";

@@ -35,6 +35,7 @@ describe("Pi arm process", () => {
             ["pi-off", []],
             ["pi-on", ["--extension", plugin]],
             ["pi-onraw", ["--extension", plugin]],
+            ["pi-keyed", ["--extension", "builtin:mcp"]],
         ] as const) {
             expect(piArmLaunch(armSpec(name), "/install")).toEqual({
                 args: [entry, ...flags, ...extension, "--model", MODEL_REF],
@@ -66,11 +67,28 @@ describe("Pi arm process", () => {
 describe("arm names", () => {
     it("maps the five supported names to their specs", () => {
         expect(["pi-off", "pi-on", "pi-onraw", "oc-off", "oc-on"].map(armSpec)).toEqual([
-            { name: "pi-off", harness: "pi", eidnara: false, stripClosureTemperature: false },
-            { name: "pi-on", harness: "pi", eidnara: true, stripClosureTemperature: true },
-            { name: "pi-onraw", harness: "pi", eidnara: true, stripClosureTemperature: false },
-            { name: "oc-off", harness: "opencode", eidnara: false, stripClosureTemperature: false },
-            { name: "oc-on", harness: "opencode", eidnara: true, stripClosureTemperature: true },
+            { name: "pi-off", harness: "pi", memory: "none", stripClosureTemperature: false },
+            { name: "pi-on", harness: "pi", memory: "eidnara", stripClosureTemperature: true },
+            { name: "pi-onraw", harness: "pi", memory: "eidnara", stripClosureTemperature: false },
+            { name: "oc-off", harness: "opencode", memory: "none", stripClosureTemperature: false },
+            {
+                name: "oc-on",
+                harness: "opencode",
+                memory: "eidnara",
+                stripClosureTemperature: true,
+            },
+        ]);
+    });
+
+    it("names a keyed arm for each harness, which strips nothing", () => {
+        expect(["pi-keyed", "oc-keyed"].map(armSpec)).toEqual([
+            { name: "pi-keyed", harness: "pi", memory: "keyed", stripClosureTemperature: false },
+            {
+                name: "oc-keyed",
+                harness: "opencode",
+                memory: "keyed",
+                stripClosureTemperature: false,
+            },
         ]);
     });
 
@@ -146,6 +164,49 @@ describe("host liveness", () => {
             );
         } finally {
             sh.kill("SIGKILL");
+        }
+    });
+
+    it("fails a keyed arm whose turn was offered fewer than its two tools", async () => {
+        const root = mkdtempSync(join(tmpdir(), "ab-keyed-arm-"));
+        const arm = new DeadHostArm(armSpec("oc-keyed"), { ...ctx, root });
+        const request = (...offers: string[]) =>
+            fetch(`${arm.main.http1Url}/model/x/converse`, {
+                method: "POST",
+                body: JSON.stringify({
+                    messages: [{ role: "user", content: [{ text: "hello" }] }],
+                    toolConfig: { tools: offers.map((name) => ({ toolSpec: { name } })) },
+                }),
+            });
+        const turn = (key: string) => {
+            const steps = [{ kind: "text" as const, text: "Hello." }];
+            const scripted = {
+                index: 0,
+                kind: "filler" as const,
+                user: "hello",
+                steps,
+                factIds: [],
+            };
+            arm.setTurn({ key, turn: scripted, probe: null, deadlineAt: Date.now() + 10_000 });
+        };
+        try {
+            await arm.start();
+            turn("0:0");
+            // A turn that ended ahead of its first request says nothing of the tools.
+            expect(() => arm.assertAlive("0:0")).not.toThrow();
+            await request("bash", "keyed_lookup");
+            // The two tools come too late for a turn that began without one of them.
+            await request("bash", "keyed_lookup", "keyed_search");
+            expect(() => arm.assertAlive("0:0")).toThrow("turn 0:0 offered no keyed_search");
+            turn("0:1");
+            await request("bash", "keyed_lookup", "keyed_search");
+            // A subagent of the harness can have fewer tools than the agent that started it.
+            await request("bash");
+            expect(() => arm.assertAlive("0:1")).not.toThrow();
+        } finally {
+            await arm.main.stop();
+            await arm.closure.stop();
+            rmSync(root, { recursive: true, force: true });
         }
     });
 
