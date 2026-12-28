@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use daemon::claim_sources::ClaimMaterializer;
 use daemon::projection_gates::ProjectionHook;
-use daemon::projection_lifecycle::{ControlState, ProjectionLifecycle};
+use daemon::projection_lifecycle::ControlState;
 use daemon::search_seed::SeedVerification;
 use kernel::KernelStore;
 use serde_json::json;
@@ -22,7 +22,7 @@ use super::support::projection_gate::{campaign_json, manifest_json, write_record
 /// The places a projection's database stands in, below the data root.
 pub const FAMILIES: &str = "search-families/";
 pub const SEEDS: &str = "eidnara/lifecycle/generations/";
-const REPLACEMENT: &str = "search-lifecycle/replacement/";
+pub const REPLACEMENT: &str = "search-lifecycle/replacement/";
 
 /// The daemon whose lifecycle owner may build a projection, with the claim consumer registered.
 async fn start() -> KernelDaemon {
@@ -47,13 +47,18 @@ pub async fn start_as(harness: &str) -> KernelDaemon {
     daemon
 }
 
+/// The lifecycle's record as the daemon's owner reads it, which takes no lock that a slice needs.
+fn record(daemon: &KernelDaemon) -> Option<ControlState> {
+    let owner = daemon.handler().search_lifecycle();
+    owner.map(|owner| owner.lifecycle_record())
+}
+
 /// Waits until the daemon's own slices have brought the attempt, or any where none is named, to the current family.
 async fn current(daemon: &KernelDaemon, attempt: Option<&str>) {
     let deadline = Instant::now() + Duration::from_secs(60);
     loop {
-        // A slice holds the record's lock while it runs.
-        let state = ProjectionLifecycle::open(daemon.data_home()).map(|record| record.read());
-        if matches!(&state, Ok(ControlState::Current(intent))
+        let state = record(daemon);
+        if matches!(&state, Some(ControlState::Current(intent))
             if attempt.is_none_or(|attempt| attempt == intent.attempt_id))
         {
             return;
@@ -101,15 +106,15 @@ async fn an_erase_waits_for_the_projection_to_be_rebuilt() {
     let all = BTreeSet::from([FAMILIES, SEEDS]);
     assert_eq!(places(root, &texts), all);
 
-    let attempt = || ProjectionLifecycle::open(root).map(|record| format!("{:?}", record.read()));
-    let stood = attempt().unwrap();
+    let attempt = || format!("{:?}", record(&daemon).expect("the owner"));
+    let stood = attempt();
     let first = write(&daemon, "erase", vec![erase("note")]).await;
     assert_eq!(first["erase"], pending("search_projection"));
     materialize(&store);
     let second = write(&daemon, "erase", vec![erase("note")]).await;
     assert_eq!(second["erase"], pending("search_projection"));
     assert_eq!(places(root, &texts), all);
-    assert_eq!(attempt().unwrap(), stood, "no rebuild was asked for");
+    assert_eq!(attempt(), stood, "no rebuild was asked for");
 
     rebuild(&daemon).await;
     materialize(&store);

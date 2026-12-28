@@ -48,7 +48,7 @@ pub fn materialize(store: &KernelStore) {
 }
 
 /// The object file of the artifact whose bytes are `text`.
-fn object(daemon: &KernelDaemon, text: &str) -> PathBuf {
+pub fn object(daemon: &KernelDaemon, text: &str) -> PathBuf {
     let digest = sha256_hex(text.as_bytes());
     let objects = daemon.data_home().join(OBJECTS);
     objects.join(&digest[..2]).join(&digest[2..])
@@ -84,9 +84,10 @@ pub fn late_publisher(daemon: &KernelDaemon, object_id: &str) -> impl FnOnce() +
     }
 }
 
-/// The evidence that the materializer published for the bytes `text`.
+/// The one evidence that the materializer published for the bytes `text`.
 pub fn evidence_of(root: &Path, text: &str) -> String {
-    let sql = "SELECT evidence_id FROM evidence_meta WHERE artifact_digest=?1";
+    let sql = "SELECT evidence_id FROM evidence_meta WHERE artifact_digest=?1
+               GROUP BY artifact_digest HAVING COUNT(*)=1";
     kernel(root)
         .query_row(sql, [sha256_hex(text.as_bytes())], |row| row.get(0))
         .unwrap()

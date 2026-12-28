@@ -1154,17 +1154,17 @@ mod tests {
         );
     }
 
-    /// Expiry during citation: a memory cites a capture between the sweep's selection and its commit, and the capture's commit keeps it, with its bytes still read, while the commit of the one selected beside it retires that one. It rejects a sweep that goes by the citations of its selection: that one retires cited evidence, or has its commit refused.
+    /// Expiry during citation: a memory cites a capture between the sweep's selection and its check of the row, and the sweep keeps it, with its bytes still read, while it retires the capture beside it. A trigger on the store's writer, which fires as the page's commit opens and ahead of every check, stands for the citation. It rejects a sweep that goes by the citations of its selection: that one retires cited evidence, or has it refused. Every planted text is of made-up words.
     #[test]
     fn a_harness_capture_cited_after_it_was_selected_for_expiry_is_kept() {
-        use crate::{DecisionEventPayload, DecisionEventSpec, DecisionPayload, DecisionSpec};
+        use crate::{ArtifactErrorKind, DecisionPayload, DecisionSpec};
         let root = tempfile::tempdir().unwrap();
         let (store, _, _) = store_with_lapsing_capture(root.path());
-        let captures = ["cited", "uncited"].map(|id| {
+        let captures = ["first", "second"].map(|id| {
             store
                 .ingest_exact_artifact(ArtifactIngestRequest {
                     intent: intent(id),
-                    payload: format!("captured words {id}").into_bytes(),
+                    payload: format!("made up words {id}").into_bytes(),
                     evidence_id: id.to_string(),
                     object_id: format!("{id}-object"),
                     object_kind: "evidence".to_string(),
@@ -1181,13 +1181,8 @@ mod tests {
                 })
                 .unwrap()
         });
-        let selected = {
-            let reader = store.lock_reader().unwrap();
-            super::expired_captures(&reader, &HARNESS_CAPTURES, NOW).unwrap()
-        };
-        assert_eq!(selected.len(), 2);
         store
-            .commit(intent("cite"), |envelope| {
+            .commit(intent("memory"), |envelope| {
                 envelope.insert_decision(DecisionSpec {
                     decision_id: "memory".to_string(),
                     object_id: "memory-object".to_string(),
@@ -1206,29 +1201,32 @@ mod tests {
                     source_revision: 1,
                     sensitivity: Sensitivity::Normal,
                 })?;
-                envelope.append_decision_event(
-                    "memory",
-                    DecisionEventSpec {
-                        event_kind: "citation".to_string(),
-                        payload: DecisionEventPayload {
-                            summary: "cited".to_string(),
-                        },
-                        evidence_id: Some("cited".to_string()),
-                        recorded_at: NOW,
-                    },
-                )?;
                 Ok(String::new())
             })
             .unwrap();
-        let committed = selected.iter().map(|(evidence, object)| {
-            let sweep = store.commit(intent(&format!("expire:{evidence}")), |envelope| {
-                retire_expired_capture(envelope, &HARNESS_CAPTURES, NOW, evidence, object)
-            });
-            sweep.unwrap().result
+        store
+            .lock_writer()
+            .unwrap()
+            .execute_batch(
+                "CREATE TEMP TRIGGER cite AFTER INSERT ON commit_log BEGIN
+                   INSERT INTO decision_events(decision_id,event_ordinal,commit_seq,event_kind,event_payload,
+                       evidence_id,recorded_at)
+                   VALUES ('memory',9,NEW.commit_seq,'citation',x'7b7d','second',0);
+                 END",
+            )
+            .unwrap();
+        assert_eq!(
+            store.expire_harness_captures(NOW).unwrap(),
+            CaptureExpiry {
+                retired: 1,
+                retained: 1
+            }
+        );
+        let [first, second] = captures.map(|capture| {
+            let read = store.read_artifact(&capture);
+            read.map_err(|error| error.kind())
         });
-        assert_eq!(committed.collect::<Vec<_>>(), ["retained", "retired"]);
-        let [cited, uncited] = captures.map(|capture| store.read_artifact(&capture));
-        assert_eq!(cited.unwrap(), b"captured words cited");
-        assert!(uncited.is_err());
+        assert_eq!(first, Err(ArtifactErrorKind::ReferenceUnavailable));
+        assert_eq!(second, Ok(b"made up words second".to_vec()));
     }
 }

@@ -5,28 +5,33 @@
 //! capture publishes one. Every planted text is of made-up words.
 
 use std::path::Path;
+use std::time::{Duration, Instant};
 
 use daemon::claim_sources::ClaimMaterializer;
 use daemon::harness_sources::{
     HARNESS_CAPTURE_RETENTION_MS, Harness, SessionIdentity, SourcePublisher, opencode_units,
 };
 use daemon::kernel_route_fixtures::{ensure_domain, ensure_route_scope, intent, sha256_hex};
-use kernel::{ArtifactErrorKind, ArtifactHandle, KernelStore, ProviderEgress, Sensitivity};
+use kernel::source_identity::OccurrenceClass;
+use kernel::{
+    ArtifactErrorKind, ArtifactHandle, KernelStore, LiveDescriptor, ProviderEgress, Sensitivity,
+};
 use rusqlite::{Connection, OpenFlags};
 use serde_json::json;
 
-use super::claims::{NOW, cite, evidence_of, materialize, published};
-use super::projection::{FAMILIES, SEEDS, rebuild, start_as};
+use super::claims::{NOW, cite, evidence_of, materialize, object, published};
+use super::projection::{FAMILIES, REPLACEMENT, SEEDS, rebuild, start_as};
 use super::route::write;
 use super::scene::*;
 use super::support::data_files::{holding, rows_holding};
 use super::support::kernel_daemon::{KernelDaemon, SESSION, StartOptions, commit_request};
+use super::support::memory_reviewer_forms::live_descriptors;
 use super::support::memory_reviewer_publish::now_ms;
 
 const DAY_MS: i64 = 24 * 60 * 60 * 1000;
-/// Added to a capture's deadline: past the 14 days that the collector keeps an object behind the end of its last evidence,
-/// and past the deadline of a capture observed a day later.
-const PAST_GRACE_MS: i64 = 15 * DAY_MS;
+/// From the time a capture is observed: past its deadline and that of a capture observed a day later. The 14 days that the
+/// collector gives an object count from the commit of the end, by the host's clock, and are over by then.
+const PAST_DEADLINES_MS: i64 = HARNESS_CAPTURE_RETENTION_MS + 2 * DAY_MS;
 
 /// Publishes `text` as the user message `id` of the session [`SESSION`] in the workspace `project`, observed at `at`.
 fn capture(store: &KernelStore, project: &Path, id: &str, text: &str, at: i64) -> ArtifactHandle {
@@ -63,21 +68,24 @@ fn capture(store: &KernelStore, project: &Path, id: &str, text: &str, at: i64) -
     }
 }
 
-/// Below `root`: the files that hold `needle`, and the tables of the Kernel's store and of each search family and seed
-/// that hold it in a cell.
-fn places(root: &Path, needle: &str) -> Vec<String> {
-    let mut places = holding(root, &[needle]).remove(0);
-    let mut stores = Vec::new();
+/// The databases of the search families and of the seeds below `root`, by their paths below it. A family that a later
+/// one replaced leaves its directory and no database.
+fn databases(root: &Path) -> Vec<String> {
+    let mut databases = Vec::new();
     for (directory, database) in [(FAMILIES, "search/search.sqlite"), (SEEDS, "search.sqlite")] {
         let entries = std::fs::read_dir(root.join(directory)).expect("a directory of databases");
         let names = entries.map(|entry| entry.expect("an entry").file_name());
-        stores.extend(names.map(|name| format!("{directory}{}/{database}", name.display())));
+        databases.extend(names.map(|name| format!("{directory}{}/{database}", name.display())));
     }
-    // A family that a later one replaced leaves its directory and no database.
-    stores.retain(|store| root.join(store).exists());
-    stores.push(KERNEL_STORE.to_owned());
-    for store in &stores {
-        let path = root.join(store);
+    databases.retain(|database| root.join(database).exists());
+    databases
+}
+
+/// The tables of the databases `stores` below `root` that hold `needle` in a cell, each with its database.
+fn cells(root: &Path, stores: Vec<String>, needle: &str) -> Vec<(String, String)> {
+    let mut cells = Vec::new();
+    for store in stores {
+        let path = root.join(&store);
         let read_only = OpenFlags::SQLITE_OPEN_READ_ONLY;
         // A seed is sealed with the list of its files, and a plain open would write a log's index beside it.
         let open = if store.starts_with(SEEDS) {
@@ -87,16 +95,39 @@ fn places(root: &Path, needle: &str) -> Vec<String> {
             Connection::open_with_flags(&path, read_only)
         };
         let tables = rows_holding(&open.expect("a store"), needle).into_iter();
-        places.extend(tables.map(|(table, _)| format!("{store}#{table}")));
+        cells.extend(tables.map(|(table, _)| (store.clone(), table)));
     }
-    places
+    cells
 }
 
-/// The places of the search family and of the seed it was built from, among those of `needle` below `root`.
-fn family(root: &Path, needle: &str) -> Vec<String> {
-    let mut places = places(root, needle);
-    places.retain(|place| place.starts_with(FAMILIES) || place.starts_with(SEEDS));
-    places
+/// The files of the projection below `root` that hold `needle`: of its families, its seeds and a build in work.
+fn projection_files(root: &Path, needle: &str) -> Vec<String> {
+    let mut files = Vec::new();
+    for directory in [FAMILIES, SEEDS, REPLACEMENT] {
+        if root.join(directory).exists() {
+            let holding = holding(&root.join(directory), &[needle]).remove(0);
+            files.extend(holding.iter().map(|file| format!("{directory}{file}")));
+        }
+    }
+    files
+}
+
+/// Asserts that `needle` stands in a cell of a family and in one of a seed below `root`, so that a search of both that
+/// finds nothing shows an absence.
+fn assert_projected(root: &Path, needle: &str) {
+    let cells = cells(root, databases(root), needle);
+    for place in [FAMILIES, SEEDS] {
+        let found = cells.iter().any(|(store, _)| store.starts_with(place));
+        assert!(found, "{needle} in {cells:?}");
+    }
+}
+
+/// Asserts that no file and no cell of the data home `root` holds `needle`.
+fn assert_nowhere(root: &Path, needle: &str) {
+    assert_eq!(holding(root, &[needle]), [Vec::<String>::new()]);
+    let mut stores = databases(root);
+    stores.extend([KERNEL_STORE, "eidnara/context/store.db"].map(str::to_owned));
+    assert_eq!(cells(root, stores, needle), []);
 }
 
 /// A copy of the data home `home`, whose daemon has ended.
@@ -147,11 +178,7 @@ impl Scene {
         rebuild(&daemon).await;
         for text in [ended, &prose(KEPT, 12)] {
             for needle in [text, &sha256_hex(text.as_bytes())] {
-                let stands = family(daemon.data_home(), needle);
-                for place in [FAMILIES, SEEDS] {
-                    let cell = |at: &String| at.starts_with(place) && at.contains('#');
-                    assert!(stands.iter().any(cell), "{needle} in {stands:?}");
-                }
+                assert_projected(daemon.data_home(), needle);
             }
         }
         let scene = Self {
@@ -163,18 +190,28 @@ impl Scene {
     }
 }
 
-/// The family below `root` holds the citing memory, and `ended` stands in no file and no cell of it or of its seed. What
-/// stands today: the digest of `ended` stands in the table [`DIGEST_IN_FAMILY`] alone.
+/// The family below `root` and its seed hold the citing memory, and `ended` stands in no cell of any. What stands today:
+/// the digest of `ended` stands in the table [`DIGEST_IN_FAMILY`] of one family, whose path this answers. A daemon may
+/// run meanwhile.
+fn assert_cells_without(root: &Path, ended: &str) -> String {
+    assert_projected(root, &prose("citer", 12));
+    assert_eq!(cells(root, databases(root), ended), []);
+    let digest = cells(root, databases(root), &sha256_hex(ended.as_bytes()));
+    let [(family, table)] = &digest[..] else {
+        panic!("the digest in {digest:?}");
+    };
+    assert!(family.starts_with(FAMILIES) && table == DIGEST_IN_FAMILY);
+    family.clone()
+}
+
+/// [`assert_cells_without`] of a home whose daemon has ended, and `ended` stands in no file of its projection. The files
+/// with the digest are the pages of the one table, in the family's database or still in its log.
 fn assert_family_without(root: &Path, ended: &str) {
-    assert!(!family(root, &prose("citer", 12)).is_empty());
-    assert_eq!(family(root, ended), Vec::<String>::new());
-    let digest = family(root, &sha256_hex(ended.as_bytes()));
-    let tables = digest.iter().filter_map(|place| place.split_once('#'));
-    let tables: Vec<_> = tables.map(|(_, table)| table).collect();
-    assert_eq!(tables, [DIGEST_IN_FAMILY]);
-    // The files are those of the table's pages: the family's database and its log.
-    let of_family = |place: &String| place.contains("/search/search.sqlite");
-    assert!(digest.iter().all(of_family), "{digest:?}");
+    let family = assert_cells_without(root, ended);
+    assert_eq!(projection_files(root, ended), Vec::<String>::new());
+    let pages = [format!("{family}-wal"), family];
+    let files = projection_files(root, &sha256_hex(ended.as_bytes()));
+    assert!(files.iter().all(|file| pages.contains(file)), "{files:?}");
 }
 
 /// The Kernel of `copy`, which reads the capture `kept` that a live memory cites.
@@ -210,10 +247,12 @@ async fn a_rebuild_and_a_copy_behind_an_erase_hold_nothing_of_its_text() {
     rebuild(&scene.daemon).await;
     erased_record(&scene.daemon, "note").await;
 
+    assert_cells_without(scene.daemon.data_home(), &ended);
     let home = scene.daemon.shutdown_keeping_data().await;
     let copy = copied(home.path());
     assert_family_without(copy.path(), &ended);
     assert_gone(copy.path(), &pieces);
+    assert_nowhere(copy.path(), &ended);
     opened_with_kept(copy.path(), &scene.kept);
 }
 
@@ -230,19 +269,20 @@ async fn a_rebuild_and_a_copy_behind_an_expiry_hold_nothing_of_its_text() {
         capture(&daemon.store(), daemon.project(), "msg-ended", &ended, at);
     });
     let (scene, ()) = scene.await;
-    let deadline = scene.observed_at + HARNESS_CAPTURE_RETENTION_MS;
-    let swept = scene.daemon.store().expire_harness_captures(deadline);
+    let past_deadlines = scene.observed_at + PAST_DEADLINES_MS;
+    let swept = scene.daemon.store().expire_harness_captures(past_deadlines);
     let swept = swept.unwrap();
     assert_eq!((swept.retired, swept.retained), (1, 1));
     materialize(&scene.daemon.store());
     rebuild(&scene.daemon).await;
 
+    assert_cells_without(scene.daemon.data_home(), &ended);
     let home = scene.daemon.shutdown_keeping_data().await;
-    let collected = opened(home.path()).run_staging_maintenance(deadline + PAST_GRACE_MS);
+    let collected = opened(home.path()).run_staging_maintenance(past_deadlines);
     assert_eq!(collected.unwrap().artifact_gc.reclaimed_objects, 1);
     let copy = copied(home.path());
     assert_family_without(copy.path(), &ended);
-    assert_eq!(places(copy.path(), &ended), Vec::<String>::new());
+    assert_nowhere(copy.path(), &ended);
     opened_with_kept(copy.path(), &scene.kept);
 }
 
@@ -263,6 +303,7 @@ async fn a_rebuild_behind_a_session_delete_holds_nothing_of_its_text() {
     materialize(&scene.daemon.store());
     rebuild(&scene.daemon).await;
 
+    assert_cells_without(scene.daemon.data_home(), &ended);
     let home = scene.daemon.shutdown_keeping_data().await;
     let copy = copied(home.path());
     assert_family_without(copy.path(), &ended);
@@ -276,6 +317,31 @@ async fn delete_session(daemon: &KernelDaemon) {
     assert_eq!(deleted["ok"], true, "{deleted}");
 }
 
+/// The columns that hold `needle` in the retired row of `table` whose column `id` is `of`.
+fn columns_holding(
+    store: &Connection,
+    table: &str,
+    id: &str,
+    of: &str,
+    needle: &str,
+) -> Vec<String> {
+    let columns = "SELECT name FROM pragma_table_info(?1)";
+    let mut columns = store.prepare(columns).unwrap();
+    let columns = columns.query_map([table], |row| row.get(0)).unwrap();
+    let mut columns: Vec<String> = columns.map(Result::unwrap).collect();
+    columns.retain(|column| {
+        let holds = format!(
+            "SELECT COUNT(*) FROM {table} WHERE {id}=?2 AND invalidated_commit_seq IS NOT NULL
+             AND instr(CAST({column} AS TEXT), ?1) > 0"
+        );
+        let rows: i64 = store
+            .query_row(&holds, [needle, of], |row| row.get(0))
+            .unwrap();
+        rows == 1
+    });
+    columns
+}
+
 /// Where the digest of an erased text stands in the Kernel's store behind the erase, in two retired rows: the
 /// evidence, and its descriptor, whose detail holds it as `payload_id` and as `artifact_digest`. The evidence's row holds
 /// it once more in `artifact_reference`, split by a `/` behind its first two characters, which a search for the whole
@@ -286,7 +352,8 @@ const DIGEST_LEFT: [&str; 2] = [
 ];
 
 /// Behind the erase's `done`, the hex SHA-256 of the erased text stands in the data home, and in a copy, at the places
-/// of [`DIGEST_LEFT`] and at no other. It rejects an end that leaves the digest in another row or file, or in a copy
+/// of [`DIGEST_LEFT`] and at no other. This home has no search projection, where it would stand in
+/// [`DIGEST_IN_FAMILY`] too. It rejects an end that leaves the digest in another row or file, or in a copy
 /// alone. The erase milestone's work on the digests that an erase leaves turns the list to empty, and has to overwrite
 /// both rows for it, the split form too.
 #[tokio::test]
@@ -297,7 +364,8 @@ async fn an_erase_leaves_one_digest_of_the_erased_text() {
     write(&daemon, "note", vec![note]).await;
     materialize(&daemon.store());
     let evidence = evidence_of(daemon.data_home(), &text);
-    let descriptor = "SELECT object_id FROM observations WHERE evidence_id=?1";
+    let descriptor = "SELECT object_id FROM observations WHERE evidence_id=?1
+                      GROUP BY evidence_id HAVING COUNT(*)=1";
     let descriptor =
         kernel(daemon.data_home()).query_row(descriptor, [&evidence], |row| row.get(0));
     let descriptor: String = descriptor.expect("the evidence's one descriptor");
@@ -306,25 +374,26 @@ async fn an_erase_leaves_one_digest_of_the_erased_text() {
     let digest = sha256_hex(text.as_bytes());
     let left = |root: &Path| -> Vec<String> {
         let store = kernel(root);
-        // A table's one row that holds the digest is named by its column where it is the retired row of the id.
-        let named = |(table, rows): (String, i64)| {
-            let (column, id, of) = match table.as_str() {
-                "evidence_meta" => ("artifact_digest", "evidence_id", &evidence),
-                "observations" => ("observation_payload", "object_id", &descriptor),
-                _ => return format!("{table}: {rows} rows"),
+        // A place is a column of one of the two retired rows, or else the table with the count of its rows.
+        let named = |(table, rows): (String, i64)| -> Vec<String> {
+            let columns = match table.as_str() {
+                "evidence_meta" if rows == 1 => {
+                    columns_holding(&store, &table, "evidence_id", &evidence, &digest)
+                }
+                "observations" if rows == 1 => {
+                    columns_holding(&store, &table, "object_id", &descriptor, &digest)
+                }
+                _ => Vec::new(),
             };
-            let holds = format!(
-                "SELECT instr(CAST({column} AS TEXT), ?1) > 0 FROM {table}
-                 WHERE {id}=?2 AND invalidated_commit_seq IS NOT NULL"
-            );
-            match store.query_row(&holds, [&digest, of], |row| row.get(0)) {
-                Ok(true) if rows == 1 => format!("{table}.{column}"),
-                other => format!("{table}: {rows} rows, {other:?} in {of}"),
+            if columns.is_empty() {
+                return vec![format!("{table}: {rows} rows")];
             }
+            let named = columns.iter().map(|column| format!("{table}.{column}"));
+            named.collect()
         };
         let mut files = holding(root, &[&digest]).remove(0);
         files.retain(|file| file != KERNEL_STORE);
-        let cells = rows_holding(&store, &digest).into_iter().map(named);
+        let cells = rows_holding(&store, &digest).into_iter().flat_map(named);
         cells.chain(files).collect()
     };
     let home = left(daemon.data_home());
@@ -334,6 +403,13 @@ async fn an_erase_leaves_one_digest_of_the_erased_text() {
     assert_eq!([home, left(copy.path())], [DIGEST_LEFT, DIGEST_LEFT]);
 }
 
+/// The live descriptor of the captured message whose evidence `handle` names, as the Kernel's readers find it.
+fn descriptor_of(store: &KernelStore, handle: &ArtifactHandle) -> Option<LiveDescriptor> {
+    let live = live_descriptors(store, &[OccurrenceClass::Messages]);
+    let mut live = live.into_iter().map(|(_, descriptor)| descriptor);
+    live.find(|descriptor| descriptor.detail.evidence_id == handle.evidence_id)
+}
+
 /// Two workspaces hold evidence of the bytes `text`: `ours`, which ends, and `theirs`, a capture that a live memory of
 /// the other workspace cites.
 struct Twins {
@@ -341,6 +417,8 @@ struct Twins {
     text: String,
     ours: ArtifactHandle,
     theirs: ArtifactHandle,
+    /// The descriptor of `theirs` as it stood ahead of the end.
+    descriptor: LiveDescriptor,
     observed_at: i64,
     _elsewhere: tempfile::TempDir,
 }
@@ -359,7 +437,6 @@ impl Twins {
         let observed_at = now_ms();
         let ours = plant(&daemon, &text, observed_at).await;
         let theirs = capture(&store, elsewhere.path(), "msg", &text, observed_at + DAY_MS);
-        assert_eq!(ours.digest, theirs.digest);
         assert_ne!(ours.evidence_id, theirs.evidence_id);
         let route = daemon.bind_root_as(9, elsewhere.path(), "opencode").await;
         let citer = vec![insert("theirs", "theirs")];
@@ -369,6 +446,7 @@ impl Twins {
         cite(&store, "dec-theirs", &theirs.evidence_id);
         materialize(&store);
         let twins = Self {
+            descriptor: descriptor_of(&store, &theirs).expect("the capture's descriptor"),
             daemon,
             text,
             ours,
@@ -386,19 +464,18 @@ impl Twins {
         read.map_err(|error| error.kind())
     }
 
-    fn live_descriptors(&self, handle: &ArtifactHandle) -> i64 {
-        let live = "SELECT COUNT(*) FROM observations
-                    WHERE evidence_id=?1 AND invalidated_commit_seq IS NULL";
-        let store = kernel(self.daemon.data_home());
-        (store.query_row(live, [&handle.evidence_id], |row| row.get(0))).unwrap()
-    }
-
-    /// The other workspace's artifact stands, its capture is read, its descriptor is live, and its live memory cites the
-    /// live evidence.
+    /// The other workspace's artifact stands, also behind an asked reclaim past every deadline, so that live
+    /// evidence keeps it and no clock. Its capture is read, its descriptor is live as it was, and its live memory cites the live evidence.
     fn assert_theirs_whole(&self) {
+        let store = self.daemon.store();
+        let past_deadlines = self.observed_at + PAST_DEADLINES_MS;
+        let wait = Instant::now() + Duration::from_secs(10);
+        let reclaimed = store.reclaim_artifact(&self.theirs.digest, past_deadlines, wait);
+        assert_eq!(reclaimed, Ok(false));
         assert!(published(&self.daemon, &self.text));
         assert_eq!(self.read(&self.theirs), Ok(self.text.clone().into_bytes()));
-        assert_eq!(self.live_descriptors(&self.theirs), 1);
+        let descriptor = descriptor_of(&store, &self.theirs);
+        assert_eq!(descriptor.as_ref(), Some(&self.descriptor));
         let cited = "SELECT COUNT(*) FROM decision_events c
                      JOIN decisions d ON d.decision_id=c.decision_id AND d.object_id='theirs'
                      JOIN evidence_meta e ON e.evidence_id=c.evidence_id
@@ -409,9 +486,9 @@ impl Twins {
         assert_eq!(cited, Ok(1));
     }
 
-    /// The ended grant reads nothing more, although the bytes of its digest stand: it answers as one whose bytes were
-    /// never stored does.
-    fn assert_ours_tells_nothing(&self) {
+    /// The ended handle reads nothing more, although the bytes of its digest stand: a read of it and of its length answer
+    /// as those of bytes that were never stored do.
+    fn assert_ours_reads_nothing(&self) {
         let never = ArtifactHandle {
             digest: sha256_hex(b"never stored"),
             ..self.ours.clone()
@@ -443,12 +520,12 @@ async fn an_erase_in_one_workspace_leaves_the_others_capture_of_equal_bytes() {
     let alone = prose("samewhy", 12);
     assert!(published(&twins.daemon, &alone));
     erased_record(&twins.daemon, "ours").await;
-    assert!(!published(&twins.daemon, &alone));
+    assert!(!object(&twins.daemon, &alone).exists());
     twins.assert_theirs_whole();
-    twins.assert_ours_tells_nothing();
+    twins.assert_ours_reads_nothing();
 }
 
-/// One workspace's capture expires a day ahead of the other's of equal bytes, and the collector runs past its grace.
+/// One workspace's capture expires a day ahead of the other's of equal bytes, and the collector runs.
 /// It takes the object of a capture that expired alone and leaves the shared one. It rejects a sweep that retires every
 /// row of a digest, a collector that asks whether any row of it ended, and a read that serves an ended grant by a
 /// shared digest.
@@ -466,17 +543,15 @@ async fn an_expiry_in_one_workspace_leaves_the_others_capture_of_equal_bytes() {
     let swept = store.expire_harness_captures(deadline).unwrap();
     assert_eq!((swept.retired, swept.retained), (2, 0));
     materialize(&store);
-    let collected = store
-        .run_staging_maintenance(deadline + PAST_GRACE_MS)
-        .unwrap();
+    let collected = store.run_staging_maintenance(deadline).unwrap();
     assert_eq!(collected.artifact_gc.reclaimed_objects, 1);
-    assert!(!published(&twins.daemon, &alone));
+    assert!(!object(&twins.daemon, &alone).exists());
     twins.assert_theirs_whole();
-    twins.assert_ours_tells_nothing();
+    twins.assert_ours_reads_nothing();
 }
 
 /// One workspace deletes its session, and the other's session of the same id and with a capture of equal bytes keeps
-/// its descriptor and its evidence, also behind a run of the collector past every deadline. It rejects a delete that ends
+/// its descriptor and its evidence. It rejects a delete that ends
 /// what shares the session's id or its digest. What the deleted session's own evidence answers is the case of the delete
 /// above.
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
@@ -485,11 +560,10 @@ async fn a_session_delete_in_one_workspace_leaves_the_others_capture_of_equal_by
         capture(&daemon.store(), daemon.project(), "msg", text, at)
     });
     let twins = twins.await;
-    delete_session(&twins.daemon).await;
-    assert_eq!(twins.live_descriptors(&twins.ours), 0);
     let store = twins.daemon.store();
+    assert!(descriptor_of(&store, &twins.ours).is_some());
+    delete_session(&twins.daemon).await;
+    assert_eq!(descriptor_of(&store, &twins.ours), None);
     materialize(&store);
-    let past_deadlines = twins.observed_at + HARNESS_CAPTURE_RETENTION_MS + PAST_GRACE_MS;
-    store.run_staging_maintenance(past_deadlines).unwrap();
     twins.assert_theirs_whole();
 }
