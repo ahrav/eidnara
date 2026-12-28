@@ -218,6 +218,14 @@ it.each([
     ]);
 });
 
+/** A message that Pi stores as it was typed, up to its model call where `isAsked`. */
+async function type(pi: Awaited<ReturnType<typeof openPi>>, id: string, isAsked = true) {
+    const text = `Statement ${id}.`;
+    await pi.emit("input", { text, source: "interactive" });
+    pi.branch.push(entry(id, "user", text));
+    if (isAsked) await pi.emit("context", { type: "context", messages: [] });
+}
+
 it("a_second_turn_starts_no_second_checkpoint", async () => {
     const pi = await openPi();
     const checkpoints = heldCheckpoints(false);
@@ -225,37 +233,129 @@ it("a_second_turn_starts_no_second_checkpoint", async () => {
     await eventually(() => checkpoints.length === 1);
 
     // The second message is a template's, which Pi stores by its body. No model call paired it with what was typed.
-    await pi.emit("agent_start");
     await pi.emit("input", { text: "/release v2", source: "interactive" });
+    await pi.emit("agent_start");
     pi.branch.push(entry("second", "user", "Cut the release branch from main."));
     await pi.emit("agent_end");
     await pi.emit("agent_settled");
+    await type(pi, "third", false);
+    await pi.emit("agent_end");
     await Bun.sleep(20);
     expect(checkpoints.map(({ ids }) => ids)).toEqual([["first"]]);
 
+    // One checkpoint reads what both turns left.
     checkpoints[0]?.end.reject(new Error("no daemon runs"));
     await eventually(() => checkpoints.length === 2);
     expect(pi.footer()).toEqual(["eidnara-capture", UNCONFIRMED]);
     expect(checkpoints[1]).toMatchObject({
-        ids: ["first", "second"],
-        texts: ["Production uses port 4567.", "/release v2"],
+        ids: ["first", "second", "third"],
+        texts: ["Production uses port 4567.", "/release v2", "Statement third."],
     });
+
+    // The daemon has come up. The next turn waits for its own checkpoint, and that for the one that runs.
+    spyOn(moduleTransport.HostModuleTransport.prototype, "hasSessionRoute").mockReturnValue(true);
+    await type(pi, "fourth", false);
+    let isOver = false;
+    const ended = pi.emit("agent_end").then(() => {
+        isOver = true;
+    });
+    await Bun.sleep(20);
+    expect([checkpoints.length, isOver]).toEqual([2, false]);
     checkpoints[1]?.end.resolve({ state: "accepted" });
-    await eventually(() => pi.footer()?.[1] === undefined);
+    await eventually(() => checkpoints.length === 3);
+    expect(isOver).toBe(false);
+    expect(checkpoints[2]?.ids).toEqual(["fourth"]);
+    checkpoints[2]?.end.resolve({ state: "accepted" });
+    await ended;
+    expect(pi.footer()?.[1]).toBeUndefined();
 });
 
-it("a checkpoint that waits behind another begins no more once Pi closes", async () => {
+it.each([
+    ["session_shutdown", { reason: "quit" }],
+    ["session_before_switch", { reason: "new" }],
+] as const)("messages_typed_behind_a_waiting_offer_go_with_the_one_checkpoint_of_the_end: %s", async (event, given) => {
     const pi = await openPi();
     const checkpoints = heldCheckpoints(false);
-    await pi.emit("agent_end");
-    await eventually(() => checkpoints.length === 1);
-    await pi.emit("agent_end");
-    const closed = pi.emit("session_shutdown", { reason: "quit" });
-    // The close makes its one attempt beside the checkpoint in flight.
-    await eventually(() => checkpoints.length === 2);
+    pi.branch.splice(0);
+    for (const id of ["one", "two", "three"]) {
+        await type(pi, id);
+        await pi.emit("agent_end");
+    }
+    await Bun.sleep(20);
+    expect(checkpoints.map(({ ids }) => ids)).toEqual([["one"]]);
+
+    // The turns' checkpoints wait for the offer, and the end's takes their place.
+    const left = pi.emit(event, given);
     checkpoints[0]?.end.reject(new Error("no daemon runs"));
-    checkpoints[1]?.end.resolve({ state: "accepted" });
-    await closed;
+    if (event === "session_before_switch") {
+        await left;
+        await Bun.sleep(20);
+        expect(checkpoints).toHaveLength(1);
+        void pi.emit("session_shutdown", given);
+    }
+    await eventually(() => checkpoints.length === 2);
+    await Bun.sleep(20);
+    expect(checkpoints.map(({ ids }) => ids)).toEqual([["one"], ["one", "two", "three"]]);
+    // It is the last one, also where it fails.
+    checkpoints[1]?.end.reject(new Error("no daemon runs"));
+    await left;
     await Bun.sleep(20);
     expect(checkpoints).toHaveLength(2);
+});
+
+it("the_close_makes_an_attempt_with_its_whole_time_behind_the_turns_checkpoint", async () => {
+    const pi = await openPi();
+    // The lanes are the real ones, and a call's time runs while it waits in one. The daemon stands below them.
+    const requests: { leftMs: number; end: PromiseWithResolvers<unknown> }[] = [];
+    const client = {
+        isClosed: false,
+        closeRoute: async () => undefined,
+        request: (
+            _route: unknown,
+            _body: unknown,
+            { sendBy }: { sendBy: { remainingMs(): number } },
+        ) => {
+            const end = Promise.withResolvers<unknown>();
+            requests.push({ leftMs: sendBy.remainingMs(), end });
+            return end.promise;
+        },
+    };
+    const transport = moduleTransport.HostModuleTransport.prototype as unknown as {
+        ensureRoute(sessionId: string, projectRoot: string): Promise<unknown>;
+    };
+    const below = spyOn(transport, "ensureRoute").mockImplementation(async function (
+        this: { client: unknown; connectionGeneration: number },
+        _sessionId,
+        projectRoot,
+    ) {
+        this.client = client;
+        const generation = this.connectionGeneration;
+        return { client, route: { channel: 7, epoch: 1 }, routeKey: "", projectRoot, generation };
+    });
+    undo.push(() => below.mockRestore());
+    await pi.emit("agent_end");
+    await eventually(() => requests.length === 1);
+
+    const closed = pi.emit("session_shutdown", { reason: "quit" });
+    await Bun.sleep(20);
+    const now = performance.now.bind(performance);
+    const clock = spyOn(performance, "now").mockImplementation(() => now() + 14_000);
+    undo.push(() => clock.mockRestore());
+    requests[0]?.end.reject(new Error("no daemon runs"));
+    await eventually(() => requests.length === 2);
+    // A call has 15 seconds. One that had waited in the lane would have less than one left.
+    expect(requests[1]?.leftMs).toBeGreaterThan(5_000);
+    requests[1]?.end.resolve({ state: "accepted" });
+    await closed;
+});
+
+it("a_refusal_raised_while_a_session_ends_waits_for_the_next", async () => {
+    const pi = await openPi();
+    await pi.emit("agent_end");
+    const closed = pi.emit("session_shutdown", { reason: "new" });
+    pi.refuseStart();
+    await closed;
+    expect(pi.notify).not.toHaveBeenCalled();
+    await pi.emit("session_start", { reason: "new" });
+    expect(pi.notify).toHaveBeenCalledTimes(1);
 });

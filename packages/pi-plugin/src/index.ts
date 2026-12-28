@@ -1737,6 +1737,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const send = (messages: typeof added) => captureCheckpoint({ ...scope, messages });
             return () => {
                 const previous = typedOffers.get(sessionId);
+                // While no daemon serves the session each offer waits out its time, and a switch and
+                // the close wait for them all. The checkpoint of the turn's end offers these too.
+                if (previous && moduleClient.hasSessionRoute?.(sessionId) === false) return;
                 const offer = (async () => {
                     await previous;
                     try {
@@ -1969,22 +1972,15 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         }
     }
     /** Resolves after bounded daemon calls. Returns the scope whenever capture applies, even when
-     * the daemon refused the checkpoint: draining is what frees a full queue. A checkpoint that waits
-     * for an `earlier` one pairs what was typed first, since the run's settle drops it, and does not
-     * begin once the runtime ends, whose close makes an attempt of its own. */
+     * the daemon refused the checkpoint: draining is what frees a full queue. */
     async function checkpointMemory(
         ctx: ExtensionContext,
-        earlier?: Promise<void>,
     ): Promise<MemoryCaptureScope | undefined> {
         let scope: MemoryCaptureScope | undefined;
         const sessionId = readableSessionId(ctx);
         try {
             // Every read of the branch offers what was typed: new user entries pair first.
             pairTypedSafely(sessionId, ctx.sessionManager);
-            if (earlier) {
-                await earlier;
-                if (isEnding) return undefined;
-            }
             if (sessionId) await typedOffers.get(sessionId);
             // A host can append a user entry while this checkpoint awaits the early offer.
             pairTypedSafely(sessionId, ctx.sessionManager);
@@ -2029,24 +2025,37 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         }
         return scope;
     }
-    async function checkpointAndDrainMemory(
-        ctx: ExtensionContext,
-        earlier?: Promise<void>,
-    ): Promise<void> {
-        const scope = await checkpointMemory(ctx, earlier);
+    async function checkpointAndDrainMemory(ctx: ExtensionContext): Promise<void> {
+        const scope = await checkpointMemory(ctx);
         if (scope) scheduleMemoryDrain(ctx, scope);
     }
-    /** The checkpoint of each session's latest turn until it settles. The next turn's waits for it. */
+    /**
+     * The checkpoint of each session's latest turn until it settles. One runs at a time, and a later
+     * turn takes the place of one that waits.
+     */
     const turnCheckpoints = new Map<string, Promise<void>>();
     async function checkpointTurn(sessionId: string, ctx: ExtensionContext): Promise<void> {
         // With no route on the present connection the daemon does not serve the session, as while it
         // starts. The checkpoint can then take the time limits of two calls, for which Pi would hold
         // what the user types, so it goes on behind the turn.
         const isAwaited = moduleClient.hasSessionRoute?.(sessionId) !== false;
-        const checkpoint = checkpointAndDrainMemory(ctx, turnCheckpoints.get(sessionId)).finally(
-            // The checkpoint is this turn's daemon demand, so a refusal it raised is queued by now.
-            () => showPendingStartNotices(ctx),
-        );
+        const run = async () => {
+            const previous = turnCheckpoints.get(sessionId);
+            try {
+                // The run's settle drops what was typed, so it pairs ahead of the waits.
+                pairTypedSafely(sessionId, ctx.sessionManager);
+                await previous;
+                await typedOffers.get(sessionId);
+                // The close makes an attempt of its own, and a later turn's reads these entries too.
+                if (isEnding || turnCheckpoints.get(sessionId) !== settled) return;
+                await checkpointAndDrainMemory(ctx);
+            } finally {
+                // The checkpoint is this turn's daemon demand, so a refusal it raised is queued by
+                // now. A session that ends leaves it to the next one.
+                if (!isEnding) showPendingStartNotices(ctx);
+            }
+        };
+        const checkpoint = run();
         const settled = checkpoint
             .catch((error) => warnFailed(sessionId, "memory checkpoint of a turn failed:", error))
             .then(() => {
@@ -2383,6 +2392,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         for (const timer of compactNotices.values()) clearTimeout(timer);
         compactNotices.clear();
         unusedInstructions.clear();
+        // A turn's checkpoint holds the lane that this one needs, whose time runs while it queues.
+        await turnCheckpoints.get(readableSessionId(ctx) ?? "");
         // The checkpoint awaits the session's early offer; the runtime's typed input ends here.
         await checkpointMemory(ctx);
         typingBySession.clear();
@@ -2421,6 +2432,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const outgoingSessionId = sessionIdFromContext(ctx);
             if (outgoingSessionId) {
                 reviewClassifier.pump?.stop(outgoingSessionId);
+                // A turn's checkpoint that has yet to begin is replaced: the session's shutdown makes
+                // one, and waits for one that runs.
+                const turn = turnCheckpoints.get(outgoingSessionId);
+                if (turn) turnCheckpoints.set(outgoingSessionId, turn.then());
                 // Closing the routes would refuse an early offer still in flight. The typed input
                 // stays: the run may end after the switch, and another extension may cancel it.
                 await typedOffers.get(outgoingSessionId);
