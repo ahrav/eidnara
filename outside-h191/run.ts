@@ -247,6 +247,13 @@ try {
         }
         turns.push({ turn: index + 1, ms: Date.now() - started, stated: step.stated, ...(error ? { error } : {}) });
         note(`turn ${index + 1} ${Date.now() - started} ms${error ? ` ERROR ${error.slice(0, 200)}` : ""}`);
+        // `--restart-after-turn N`: the daemon is ended and started again on the same data root behind that turn,
+        // as an update or a crash does while a call of its own is in flight.
+        if (index + 1 === Number(arg("restart-after-turn", "0"))) {
+            const before = Date.now();
+            await host.restartHost().catch((error) => note(`restart failed: ${String(error).slice(0, 300)}`));
+            note(`daemon restarted in ${Date.now() - before} ms`);
+        }
         // A person's turn takes seconds; the pace says how many of them stand between two turns of the script.
         await Bun.sleep(paceMs);
         if (index + 1 === 15)

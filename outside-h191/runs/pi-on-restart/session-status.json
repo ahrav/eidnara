@@ -1,0 +1,464 @@
+{
+  "boundary_present": false,
+  "coverage_ordinal": null,
+  "epochs": {
+    "history_segment_render_epoch": 2,
+    "memory_render_epoch": 2,
+    "profile_epoch": 2,
+    "state_sync_deltas": true,
+    "state_sync_epoch": 1,
+    "tagger_epoch": 3
+  },
+  "fake_compaction": {
+    "compaction_answered": 0,
+    "compaction_seen": 0,
+    "descent_completed": false,
+    "descent_pending": {
+      "build_skew": 0,
+      "no_responses": 0
+    },
+    "dispositions": {
+      "already_bootstrapped": 0,
+      "cycle_detected": 0,
+      "descended": 0,
+      "not_compaction_shape": 0,
+      "observed_flag_missing_shape_present": 0,
+      "unknown_ancestor": 0
+    },
+    "fork_arm": 0,
+    "last_disposition": ""
+  },
+  "history_segment_count": 0,
+  "history_segment_tokens": 9,
+  "history_summarizer": {
+    "consecutive_publish_failures": 0,
+    "counters": {
+      "connect_failed": 0,
+      "firings": 1,
+      "invalidated": 0,
+      "published": 0,
+      "superseded_before_activation": 0,
+      "validation_rejected": 0
+    },
+    "pending_eligibility": null,
+    "publish_health_degraded": false,
+    "recent_firings": [
+      {
+        "clock": "daemon_wall_ms",
+        "eligible_at_ms": 1798462987103,
+        "fired_at_ms": 1798462987103,
+        "firing_seq": 1,
+        "last_no_fire": {
+          "detail": "trigger_false{eligible~13k,bar~15k,protected_n~2k,ctx_limit=22500}",
+          "reason": "trigger_false"
+        },
+        "outcome": {
+          "class": "producer_missing",
+          "kind": "abandoned"
+        },
+        "output_received_at_ms": null,
+        "producer_started_at_ms": 1798462987216,
+        "published_at_ms": null,
+        "source": "pressure_path",
+        "trigger_reason": "force_band",
+        "usage": {
+          "context_limit_tokens": 22500,
+          "execute_threshold_percentage": 25,
+          "input_tokens": 27000,
+          "usage_percentage": 120
+        }
+      }
+    ],
+    "run_alive": false
+  },
+  "ok": true,
+  "pass_trace": {
+    "first_divergence": null,
+    "last_completed_at_ms": 1798463231921,
+    "last_divergence": null,
+    "last_received_at_ms": 1798463231900,
+    "last_reject_at_ms": null,
+    "last_reject_error": null,
+    "receive_count": 30,
+    "reject_count": 0,
+    "scheduler_history": [
+      {
+        "action": "HARD",
+        "drain_latch_active": false,
+        "materialize_reason": "first_render",
+        "scheduler_decision": "Defer",
+        "timestamp_ms": 1798462986162
+      },
+      {
+        "action": "SOFT+",
+        "drain_latch_active": false,
+        "prev_response_cache": {
+          "cache_read_tokens": 0,
+          "cache_write_tokens": 0
+        },
+        "scheduler_decision": "Defer",
+        "timestamp_ms": 1798462986332,
+        "usage_percent": 13,
+        "usage_soft_limit_tokens": 22500
+      },
+      {
+        "action": "SOFT+",
+        "drain_latch_active": false,
+        "prev_response_cache": {
+          "cache_read_tokens": 0,
+          "cache_write_tokens": 0
+        },
+        "scheduler_decision": "Defer",
+        "timestamp_ms": 1798462986386,
+        "usage_percent": 13,
+        "usage_soft_limit_tokens": 22500
+      },
+      {
+        "action": "SOFT+",
+        "drain_latch_active": false,
+        "prev_response_cache": {
+          "cache_read_tokens": 0,
+          "cache_write_tokens": 0
+        },
+        "scheduler_decision": "Defer",
+        "timestamp_ms": 1798462986436,
+        "usage_percent": 13,
+        "usage_soft_limit_tokens": 22500
+      },
+      {
+        "action": "SOFT+",
+        "drain_latch_active": false,
+        "prev_response_cache": {
+          "cache_read_tokens": 0,
+          "cache_write_tokens": 0
+        },
+        "scheduler_decision": "Defer",
+        "timestamp_ms": 1798462986496,
+        "usage_percent": 13,
+        "usage_soft_limit_tokens": 22500
+      },
+      {
+        "action": "SOFT+",
+        "drain_latch_active": false,
+        "prev_response_cache": {
+          "cache_read_tokens": 0,
+          "cache_write_tokens": 0
+        },
+        "scheduler_decision": "Defer",
+        "timestamp_ms": 1798462986548,
+        "usage_percent": 13,
+        "usage_soft_limit_tokens": 22500
+      },
+      {
+        "action": "SOFT+",
+        "drain_latch_active": false,
+        "prev_response_cache": {
+          "cache_read_tokens": 0,
+          "cache_write_tokens": 0
+        },
+        "scheduler_decision": "Defer",
+        "timestamp_ms": 1798462986601,
+        "usage_percent": 13,
+        "usage_soft_limit_tokens": 22500
+      },
+      {
+        "action": "SOFT+",
+        "drain_latch_active": false,
+        "prev_response_cache": {
+          "cache_read_tokens": 0,
+          "cache_write_tokens": 0
+        },
+        "scheduler_decision": "Defer",
+        "timestamp_ms": 1798462986654,
+        "usage_percent": 13,
+        "usage_soft_limit_tokens": 22500
+      },
+      {
+        "action": "SOFT+",
+        "drain_latch_active": false,
+        "prev_response_cache": {
+          "cache_read_tokens": 0,
+          "cache_write_tokens": 0
+        },
+        "scheduler_decision": "Defer",
+        "timestamp_ms": 1798462986711,
+        "usage_percent": 13,
+        "usage_soft_limit_tokens": 22500
+      },
+      {
+        "action": "SOFT+",
+        "drain_latch_active": false,
+        "prev_response_cache": {
+          "cache_read_tokens": 0,
+          "cache_write_tokens": 0
+        },
+        "scheduler_decision": "Defer",
+        "timestamp_ms": 1798462986766,
+        "usage_percent": 13,
+        "usage_soft_limit_tokens": 22500
+      },
+      {
+        "action": "SOFT+",
+        "drain_latch_active": false,
+        "prev_response_cache": {
+          "cache_read_tokens": 0,
+          "cache_write_tokens": 0
+        },
+        "scheduler_decision": "Defer",
+        "timestamp_ms": 1798462986821,
+        "usage_percent": 13,
+        "usage_soft_limit_tokens": 22500
+      },
+      {
+        "action": "SOFT+",
+        "drain_latch_active": false,
+        "prev_response_cache": {
+          "cache_read_tokens": 0,
+          "cache_write_tokens": 0
+        },
+        "scheduler_decision": "Defer",
+        "timestamp_ms": 1798462986878,
+        "usage_percent": 13,
+        "usage_soft_limit_tokens": 22500
+      },
+      {
+        "action": "SOFT+",
+        "drain_latch_active": false,
+        "prev_response_cache": {
+          "cache_read_tokens": 0,
+          "cache_write_tokens": 0
+        },
+        "scheduler_decision": "Defer",
+        "timestamp_ms": 1798462986933,
+        "usage_percent": 13,
+        "usage_soft_limit_tokens": 22500
+      },
+      {
+        "action": "SOFT+",
+        "drain_latch_active": false,
+        "prev_response_cache": {
+          "cache_read_tokens": 0,
+          "cache_write_tokens": 0
+        },
+        "scheduler_decision": "Defer",
+        "timestamp_ms": 1798462986991,
+        "usage_percent": 13,
+        "usage_soft_limit_tokens": 22500
+      },
+      {
+        "action": "SOFT+",
+        "drain_latch_active": true,
+        "prev_response_cache": {
+          "cache_read_tokens": 0,
+          "cache_write_tokens": 0
+        },
+        "scheduler_decision": "Emergency95",
+        "timestamp_ms": 1798462987053,
+        "usage_percent": 120,
+        "usage_soft_limit_tokens": 22500
+      },
+      {
+        "action": "SOFT+",
+        "drain_latch_active": false,
+        "prev_response_cache": {
+          "cache_read_tokens": 0,
+          "cache_write_tokens": 0
+        },
+        "scheduler_decision": "Execute",
+        "timestamp_ms": 1798463230966,
+        "usage_percent": 2,
+        "usage_soft_limit_tokens": 22500
+      },
+      {
+        "action": "SOFT+",
+        "drain_latch_active": false,
+        "prev_response_cache": {
+          "cache_read_tokens": 0,
+          "cache_write_tokens": 0
+        },
+        "scheduler_decision": "Defer",
+        "timestamp_ms": 1798463231100,
+        "usage_percent": 2,
+        "usage_soft_limit_tokens": 22500
+      },
+      {
+        "action": "SOFT+",
+        "drain_latch_active": false,
+        "prev_response_cache": {
+          "cache_read_tokens": 0,
+          "cache_write_tokens": 0
+        },
+        "scheduler_decision": "Defer",
+        "timestamp_ms": 1798463231187,
+        "usage_percent": 2,
+        "usage_soft_limit_tokens": 22500
+      },
+      {
+        "action": "SOFT+",
+        "drain_latch_active": false,
+        "prev_response_cache": {
+          "cache_read_tokens": 0,
+          "cache_write_tokens": 0
+        },
+        "scheduler_decision": "Defer",
+        "timestamp_ms": 1798463231246,
+        "usage_percent": 2,
+        "usage_soft_limit_tokens": 22500
+      },
+      {
+        "action": "SOFT+",
+        "drain_latch_active": false,
+        "prev_response_cache": {
+          "cache_read_tokens": 0,
+          "cache_write_tokens": 0
+        },
+        "scheduler_decision": "Defer",
+        "timestamp_ms": 1798463231312,
+        "usage_percent": 2,
+        "usage_soft_limit_tokens": 22500
+      },
+      {
+        "action": "SOFT+",
+        "drain_latch_active": false,
+        "prev_response_cache": {
+          "cache_read_tokens": 0,
+          "cache_write_tokens": 0
+        },
+        "scheduler_decision": "Defer",
+        "timestamp_ms": 1798463231379,
+        "usage_percent": 2,
+        "usage_soft_limit_tokens": 22500
+      },
+      {
+        "action": "SOFT+",
+        "drain_latch_active": false,
+        "prev_response_cache": {
+          "cache_read_tokens": 0,
+          "cache_write_tokens": 0
+        },
+        "scheduler_decision": "Defer",
+        "timestamp_ms": 1798463231436,
+        "usage_percent": 2,
+        "usage_soft_limit_tokens": 22500
+      },
+      {
+        "action": "SOFT+",
+        "drain_latch_active": false,
+        "prev_response_cache": {
+          "cache_read_tokens": 0,
+          "cache_write_tokens": 0
+        },
+        "scheduler_decision": "Defer",
+        "timestamp_ms": 1798463231494,
+        "usage_percent": 2,
+        "usage_soft_limit_tokens": 22500
+      },
+      {
+        "action": "SOFT+",
+        "drain_latch_active": false,
+        "prev_response_cache": {
+          "cache_read_tokens": 0,
+          "cache_write_tokens": 0
+        },
+        "scheduler_decision": "Defer",
+        "timestamp_ms": 1798463231548,
+        "usage_percent": 2,
+        "usage_soft_limit_tokens": 22500
+      },
+      {
+        "action": "SOFT+",
+        "drain_latch_active": false,
+        "prev_response_cache": {
+          "cache_read_tokens": 0,
+          "cache_write_tokens": 0
+        },
+        "scheduler_decision": "Defer",
+        "timestamp_ms": 1798463231604,
+        "usage_percent": 2,
+        "usage_soft_limit_tokens": 22500
+      },
+      {
+        "action": "SOFT+",
+        "drain_latch_active": false,
+        "prev_response_cache": {
+          "cache_read_tokens": 0,
+          "cache_write_tokens": 0
+        },
+        "scheduler_decision": "Defer",
+        "timestamp_ms": 1798463231662,
+        "usage_percent": 2,
+        "usage_soft_limit_tokens": 22500
+      },
+      {
+        "action": "SOFT+",
+        "drain_latch_active": false,
+        "prev_response_cache": {
+          "cache_read_tokens": 0,
+          "cache_write_tokens": 0
+        },
+        "scheduler_decision": "Defer",
+        "timestamp_ms": 1798463231721,
+        "usage_percent": 2,
+        "usage_soft_limit_tokens": 22500
+      },
+      {
+        "action": "SOFT+",
+        "drain_latch_active": false,
+        "prev_response_cache": {
+          "cache_read_tokens": 0,
+          "cache_write_tokens": 0
+        },
+        "scheduler_decision": "Defer",
+        "timestamp_ms": 1798463231775,
+        "usage_percent": 2,
+        "usage_soft_limit_tokens": 22500
+      },
+      {
+        "action": "SOFT+",
+        "drain_latch_active": false,
+        "prev_response_cache": {
+          "cache_read_tokens": 0,
+          "cache_write_tokens": 0
+        },
+        "scheduler_decision": "Defer",
+        "timestamp_ms": 1798463231839,
+        "usage_percent": 2,
+        "usage_soft_limit_tokens": 22500
+      },
+      {
+        "action": "SOFT+",
+        "drain_latch_active": false,
+        "prev_response_cache": {
+          "cache_read_tokens": 0,
+          "cache_write_tokens": 0
+        },
+        "scheduler_decision": "Defer",
+        "timestamp_ms": 1798463231900,
+        "usage_percent": 2,
+        "usage_soft_limit_tokens": 22500
+      }
+    ]
+  },
+  "pending_drop_count": 0,
+  "pending_m1_age_ms": null,
+  "pending_m1_delta": false,
+  "row_version": 45,
+  "summary": "fold authority eidnara; user config encoded:/data/tsw/tmp/h191.jzgDE8/t/h191-d-aBC0m1/fixture-config/eidnara/eidnara.jsonc; session 01a2bcbf-56c (last active 1m ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 59 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~13k,bar~15k,protected_n~2k,ctx_limit=22500}, publish failures: 0, surface active",
+  "tag_count": 59,
+  "tail_hygiene": {
+    "baseline_generation": 1,
+    "computed_at_ms": 1798462986162,
+    "evaluable": false,
+    "generation_invalidated": true,
+    "severity": 0,
+    "t": 16,
+    "u": 0
+  },
+  "tail_identity_re_adopt_count": 0,
+  "usage": {
+    "context_limit_tokens": 22500,
+    "current_total_input_tokens": 500
+  },
+  "wrapup_active": false,
+  "wrapup_rounds": null
+}

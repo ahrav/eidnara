@@ -122,10 +122,17 @@ pi-on-nousage	main-h2	harness_turn	30	74000	0	0	210	2119073	30	answered
 pi-on-paced	closure-h2	history_summarizer_fold	1	28781	0	0	846	115122	1	answered
 pi-on-paced	main-h2	capture_extraction	30	105529	0	0	944	422096	30	answered
 pi-on-paced	main-h2	harness_turn	30	74000	0	0	210	1585092	30	answered
+pi-on-restart	closure-h2	history_summarizer_fold	1	29002	0	0	849	116006	1	answered
+pi-on-restart	main-h2	capture_extraction	52	170046	0	0	1098	680094	52	answered
+pi-on-restart	main-h2	harness_turn	30	74000	0	0	210	2118680	30	answered
 pi-on-review	closure-h2	history_summarizer_fold	1	21597	0	0	1110	86387	1	answered
 pi-on-review	closure-h2	judging_run_sorting	2	1733	0	0	83	6931	2	answered
 pi-on-review	main-h2	capture_extraction	32	120624	0	0	2799	482416	32	answered
 pi-on-review	main-h2	harness_turn	31	74500	0	0	217	741637	31	answered
+pi-on-reviewwait	closure-h2	history_summarizer_fold	1	29029	0	0	849	116113	1	answered
+pi-on-reviewwait	closure-h2	session_review	3	20340	0	0	12	81354	3	answered
+pi-on-reviewwait	main-h2	capture_extraction	32	111445	0	0	958	445746	32	answered
+pi-on-reviewwait	main-h2	harness_turn	30	74000	0	0	210	1605720	30	answered
 pi-on-warm	closure-h2	history_summarizer_fold	1	10755	0	18549	848	117216	1	answered
 pi-on-warm	main-h2	capture_extraction	31	21710	84017	2805	971	434099	31	answered
 pi-on-warm	main-h2	harness_turn	31	7	129955	254198	217	1536595	31	answered

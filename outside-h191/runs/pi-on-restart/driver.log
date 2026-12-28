@@ -1,0 +1,36 @@
+[pi-on] 2026-12-28T13:03:05.346Z daemon up, data root /data/tsw/tmp/h191.jzgDE8/t/h191-d-aBC0m1
+[pi-on] 2026-12-28T13:03:06.105Z session 01a2bcbf-56c6-74a4-be1e-7a9d81d368a0 in /data/tsw/tmp/h191.jzgDE8/t/pi-e2e-1798462984405-ead5gz/work
+[pi-on] 2026-12-28T13:03:06.316Z turn 1 211 ms
+[pi-on] 2026-12-28T13:03:06.372Z turn 2 56 ms
+[pi-on] 2026-12-28T13:03:06.424Z turn 3 51 ms
+[pi-on] 2026-12-28T13:03:06.482Z turn 4 58 ms
+[pi-on] 2026-12-28T13:03:06.529Z turn 5 47 ms
+[pi-on] 2026-12-28T13:03:06.588Z turn 6 59 ms
+[pi-on] 2026-12-28T13:03:06.642Z turn 7 54 ms
+[pi-on] 2026-12-28T13:03:06.697Z turn 8 55 ms
+[pi-on] 2026-12-28T13:03:06.753Z turn 9 56 ms
+[pi-on] 2026-12-28T13:03:06.807Z turn 10 54 ms
+[pi-on] 2026-12-28T13:03:06.866Z turn 11 59 ms
+[pi-on] 2026-12-28T13:03:06.920Z turn 12 54 ms
+[pi-on] 2026-12-28T13:03:06.976Z turn 13 56 ms
+[pi-on] 2026-12-28T13:03:07.039Z turn 14 62 ms
+[pi-on] 2026-12-28T13:03:10.125Z turn 15 3086 ms
+[pi-on] 2026-12-28T13:03:10.476Z daemon restarted in 351 ms
+[pi-on] 2026-12-28T13:07:10.929Z NOT REACHED within 240000 ms: a published history segment
+[pi-on] 2026-12-28T13:07:11.083Z turn 16 153 ms
+[pi-on] 2026-12-28T13:07:11.171Z turn 17 88 ms
+[pi-on] 2026-12-28T13:07:11.231Z turn 18 60 ms
+[pi-on] 2026-12-28T13:07:11.294Z turn 19 63 ms
+[pi-on] 2026-12-28T13:07:11.363Z turn 20 69 ms
+[pi-on] 2026-12-28T13:07:11.421Z turn 21 57 ms
+[pi-on] 2026-12-28T13:07:11.479Z turn 22 58 ms
+[pi-on] 2026-12-28T13:07:11.532Z turn 23 53 ms
+[pi-on] 2026-12-28T13:07:11.585Z turn 24 52 ms
+[pi-on] 2026-12-28T13:07:11.647Z turn 25 62 ms
+[pi-on] 2026-12-28T13:07:11.704Z turn 26 57 ms
+[pi-on] 2026-12-28T13:07:11.760Z turn 27 56 ms
+[pi-on] 2026-12-28T13:07:11.824Z turn 28 64 ms
+[pi-on] 2026-12-28T13:07:11.883Z turn 29 59 ms
+[pi-on] 2026-12-28T13:07:11.941Z turn 30 57 ms
+[pi-on] 2026-12-28T13:08:12.693Z done
+exit 0
