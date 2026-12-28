@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, spyOn } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { ExtensionUIContext } from "@earendil-works/pi-coding-agent";
 import { __setProjectIdentityTestHooks } from "@eidnara/opencode/features/context/project-identity";
 import { HostModuleTransport } from "@eidnara/opencode/hooks/context/module-transport";
 import { BARE_NOTICE } from "@eidnara/opencode/hooks/context/transform-session-client";
@@ -88,7 +89,10 @@ async function withDaemon(
     }
 }
 
-async function openSession(config: Json = {}): Promise<TestAgentSession> {
+async function openSession(
+    config: Json = {},
+    custom?: ExtensionUIContext["custom"],
+): Promise<TestAgentSession> {
     mkdirSync(join(root, "config", "eidnara"), { recursive: true });
     writeFileSync(join(root, "config", "eidnara", "eidnara.jsonc"), JSON.stringify(config));
     notices = [];
@@ -101,6 +105,7 @@ async function openSession(config: Json = {}): Promise<TestAgentSession> {
             setStatus: (key, text) => {
                 if (key === "eidnara-capture") footer.push(text);
             },
+            ...(custom ? { custom } : {}),
         },
     });
     return harness;
@@ -305,21 +310,33 @@ it("a_request_without_memory_is_said_once_and_its_return_once", async () => {
     }
 });
 
-it("tells once of a session that goes on behind a switch that was called off", async () => {
+it("tells once of a session that goes on behind a switch that was called off, and the next session of its own requests", async () => {
     let isUp = false;
     const answers = (input: Call) => {
         if (!isUp) return waitsForTheStart();
         return input.method === "transform" ? servedBody(input.body as Json) : passes(input);
     };
     await withDaemon(false, answers, async () => {
-        const { session } = await openSession();
+        const { session, sessionManager } = await openSession();
+        const said = () => notices.filter((notice) => [WITHOUT, AGAIN].includes(notice));
         await session.prompt("first");
         await session.extensionRunner?.emit({ type: "session_before_switch", reason: "new" });
         await session.prompt("second");
         isUp = true;
         await session.prompt("third");
-        const said = notices.filter((notice) => [WITHOUT, AGAIN].includes(notice));
-        expect(said).toEqual([WITHOUT, AGAIN]);
+        expect(said()).toEqual([WITHOUT, AGAIN]);
+        // Another session of the same process, as behind /new, has had no word of its own yet.
+        const earlier = sessionManager.getSessionId();
+        sessionManager.newSession();
+        expect(sessionManager.getSessionId()).not.toBe(earlier);
+        await session.prompt("fourth");
+        expect(said()).toEqual([WITHOUT, AGAIN]);
+        isUp = false;
+        sessionManager.newSession();
+        await session.prompt("fifth");
+        isUp = true;
+        await session.prompt("sixth");
+        expect(said()).toEqual([WITHOUT, AGAIN, WITHOUT, AGAIN]);
     });
 });
 
@@ -338,6 +355,25 @@ it("says nothing of a request that has the memory in the fold of an earlier vers
             expect(JSON.stringify(requests[0]?.messages).includes("mem-1")).toBe(memory !== "");
             const said = notices.filter((notice) => notice === WITHOUT);
             expect(said).toHaveLength(memory === "" ? 1 : 0);
+        });
+    }
+});
+
+it("a pass that the daemon served goes out, also where a fold of the branch has no text for its summary", async () => {
+    const serves = (input: Call) =>
+        input.method === "transform" ? servedBody(input.body as Json) : passes(input);
+    for (const summary of [undefined, { parts: ["\n</project-memory>"] }]) {
+        await withDaemon(false, serves, async () => {
+            const { session, sessionManager, requests } = await openSession();
+            const kept = sessionManager.appendMessage({
+                role: "user",
+                content: "an earlier prompt",
+                timestamp: 1_000,
+            });
+            // Pi's codec reads such a summary as an empty one.
+            sessionManager.appendCompaction(summary as never, kept, 10);
+            await session.prompt("go on");
+            expect(JSON.stringify(requests[0]?.messages)).toContain("mem-1: Deliver it.");
         });
     }
 });
@@ -391,4 +427,48 @@ it("status_answers_at_once_where_the_daemon_is_not_connected", async () => {
             },
         );
     }
+});
+
+it("a first status that the daemon answers inside the bound opens the dialog, whose own reads have the transport's time", async () => {
+    const times: unknown[] = [];
+    const status = {
+        usage: { current_total_input_tokens: 42_000, context_limit_tokens: 100_000 },
+        boundary_present: true,
+        coverage_ordinal: 12,
+        history_segment_count: 4,
+    };
+    const answers = (input: Call) => {
+        if (input.method !== "session.status") return passes(input);
+        times.push(input.timeoutMs);
+        return { result: status };
+    };
+    await withDaemon(false, answers, async () => {
+        let opened = 0;
+        // Pi's interface, which builds the dialog. The test asks it for one more read, as its timer does each second.
+        const custom = (async (factory: unknown) => {
+            type Dialog = { refresh(): Promise<void>; dispose?(): void };
+            const build = factory as (...args: unknown[]) => Dialog;
+            const theme = {
+                fg: (_name: string, text: string) => text,
+                bold: (text: string) => text,
+            };
+            const dialog = build(
+                { requestRender: () => undefined },
+                theme,
+                undefined,
+                () => undefined,
+            );
+            opened += 1;
+            await dialog.refresh();
+            dialog.dispose?.();
+            return undefined;
+        }) as ExtensionUIContext["custom"];
+        const folds = { history_summarizer: { model: "fixture/deterministic" } };
+        const { session, sessionManager } = await openSession(folds, custom);
+        await session.prompt("/eidnara-status");
+        const texts = sessionManager
+            .getEntries()
+            .filter((entry) => entry.type === "custom" && entry.customType === "eidnara-status");
+        expect([opened, texts.length, times]).toEqual([1, 0, [2_000, undefined]]);
+    });
 });

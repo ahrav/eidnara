@@ -1525,25 +1525,17 @@ describe("a request that would pass the model's limit", () => {
         expect(told).toEqual(["begins", "without"]);
     });
 
-    it("says nothing of the memory block beside the advice behind a wait in vain, and says it of the next request", async () => {
+    it("says of the memory block also beside the advice behind a wait in vain", async () => {
         const host = edgeHost(LIMIT - 200);
         const memory = "<project-memory>\nA rule.\n</project-memory>";
-        const replies = [whole(BUSY), withBlock(FAILED, memory), withBlock(IDLE, memory)];
-        const { send, told } = edge(host, replies, [alive, over]);
+        const { send, told } = edge(host, [whole(BUSY), withBlock(FAILED, memory)], [alive, over]);
         const textAhead = (value: unknown) => {
             const { id, text } = value as { id: string; text?: string };
             return id.startsWith("eidnara:") ? text : undefined;
         };
-        const waited = await send({ textAhead });
-        expect(waited.kind).toBe("applied");
-        expect(waited).not.toHaveProperty("hasProjectMemory");
+        // The plugin's notice of it waits for its turn behind that advice.
+        expect(await send({ textAhead })).toMatchObject({ kind: "applied", hasMemoryBlock: true });
         expect(told).toEqual(["begins", "without"]);
-        host.values.splice(-1, 1, { id: "m12", text: "go on" });
-        expect(await send({ textAhead })).toMatchObject({
-            kind: "applied",
-            hasProjectMemory: true,
-        });
-        expect(told).toHaveLength(2);
     });
 
     it("leaves the array of the harness as it is where the last pass gets no answer, or puts what it served last there", async () => {
@@ -2832,20 +2824,33 @@ describe("a request that the daemon does not answer", () => {
         expect(told).toEqual(["absent", "unanswered", "absent", "unanswered"]);
     });
 
-    it("says of a daemon that is not up by the wait or by the outcome, and never by both", async () => {
+    it("says of a daemon that is not up by the outcome, also behind a wait that told of no answer", async () => {
         const bare = { kind: "declined", servedLastApplied: false } as const;
         for (const isServed of [false, true]) {
             const host = longHost(11);
-            const wait = { forMs: 40, everyMs: 5, lastMs: 0 };
+            // The second try is the last one, and begins well ahead of the end of the wait, which would cut it off.
+            const wait = { forMs: 500, everyMs: 300, lastMs: 0 };
             const { send, told, looks } = lone(host, wait, isServed);
-            looks.push(...Array.from({ length: 100 }, () => lost));
-            expect(await send()).toEqual(bare);
+            looks.push(lost, lost, lost, lost);
+            const said = isServed ? bare : { ...bare, isNotUp: true };
+            expect(await send()).toEqual(said);
             expect(told).toEqual(["absent", "unanswered"]);
             // The next request waits no more, and the harness's own summary is no request of the session.
-            expect(await send()).toEqual(isServed ? bare : { ...bare, isNotUp: true });
+            expect(await send()).toEqual(said);
             expect(await send({ summarizes: true })).toEqual(bare);
+            // A look that the daemon had, and that was lost behind it, says nothing of a start.
+            looks.push(() => {
+                throw new HostCallError("outcome_unknown", "lost", "connection_dropped");
+            });
+            expect(await send()).toEqual(bare);
             expect(told).toHaveLength(2);
         }
+        // A request that has the daemon's last answer once more can hold the memory block.
+        const warm = lone(longHost(9), NOW, false);
+        warm.looks.push(page);
+        warm.passes.push(foldReply(null), lost);
+        expect((await warm.send()).kind).toBe("applied");
+        expect(await warm.send()).toEqual({ kind: "declined", servedLastApplied: true });
     });
 
     it("says of the memory block only for a request of the session that has it", async () => {
@@ -2869,14 +2874,20 @@ describe("a request that the daemon does not answer", () => {
             ["the harness's own summary", withBlock(), { summarizes: true }, false, undefined],
             ["a store that the daemon refused", withBlock(refusedStore), {}, false, undefined],
             ["a request that waited for the daemon", withBlock(), {}, true, true],
+            // Its request is never sent.
+            ["a turn that was stopped while the daemon answered", "stops", {}, false, undefined],
         ] as const) {
-            const { send, looks, passes, told } = lone(longHost(waits ? 11 : 9));
+            const { send, looks, passes, told, turn } = lone(longHost(waits ? 11 : 9));
             looks.push(...(waits ? [lost, page] : [page]));
-            passes.push(reply);
+            passes.push((body) => {
+                if (reply !== "stops") return reply(body);
+                turn.abort();
+                return withBlock()(body);
+            });
             const outcome = await send({ textAhead, ...changes });
             expect([name, outcome.kind]).toEqual([name, "applied"]);
-            const { hasProjectMemory } = outcome as { hasProjectMemory?: true };
-            expect([name, hasProjectMemory, told.length]).toEqual([name, expected, waits ? 1 : 0]);
+            const { hasMemoryBlock } = outcome as { hasMemoryBlock?: true };
+            expect([name, hasMemoryBlock, told.length]).toEqual([name, expected, waits ? 1 : 0]);
         }
     });
 

@@ -33,43 +33,6 @@ export function languageCodePattern(): string {
     return `^\\s*(?:${alternatives.join("|")})\\s*$`;
 }
 
-/**
- * The loader reads these top-level keys from raw configuration, not `EidnaraConfigSchema`.
- * The root is closed with `additionalProperties: false`, so publishing each loader-only key
- * prevents editors from rejecting configuration that the loader accepts.
- */
-const LOADER_ONLY_PROPERTIES: Record<string, unknown> = {
-    $schema: {
-        type: "string",
-        description: "JSON Schema reference for editor validation and autocomplete.",
-    },
-    disabled_hooks: {
-        type: "array",
-        items: { type: "string" },
-        description:
-            "Hook IDs to disable. User and project values are union-merged, so a project can only add to the user's list.",
-    },
-    command: {
-        type: "object",
-        description: "Custom slash commands keyed by command name.",
-        additionalProperties: {
-            type: "object",
-            properties: {
-                template: { type: "string", description: "Prompt template for the command." },
-                description: { type: "string", description: "Command description." },
-                agent: { type: "string", description: "Agent that runs the command." },
-                model: { type: "string", description: "Model override for the command." },
-                subtask: {
-                    type: "boolean",
-                    description: "Run the command as a subtask.",
-                },
-            },
-            required: ["template"],
-            additionalProperties: false,
-        },
-    },
-};
-
 export function buildSchema(): Record<string, unknown> {
     // The generator uses `io: "input"` so optional and defaulted fields describe accepted JSONC input rather than `.transform` output.
     // (the `.transform` output shape is irrelevant to what a user may write).
@@ -85,14 +48,6 @@ export function buildSchema(): Record<string, unknown> {
 
     delete generated.$schema;
 
-    const properties = (generated.properties ?? {}) as Record<string, unknown>;
-
-    for (const [key, definition] of Object.entries(LOADER_ONLY_PROPERTIES)) {
-        if (!(key in properties)) {
-            properties[key] = definition;
-        }
-    }
-
     return {
         $schema: "http://json-schema.org/draft-07/schema#",
         $id: SCHEMA_ID,
@@ -100,7 +55,6 @@ export function buildSchema(): Record<string, unknown> {
         description:
             "Configuration schema for the @eidnara/opencode plugin. Place as .eidnara/eidnara.jsonc in your project root or eidnara.jsonc under ~/.config/eidnara/.",
         ...generated,
-        properties,
         additionalProperties: false,
     };
 }

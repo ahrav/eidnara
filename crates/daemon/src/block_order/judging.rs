@@ -9,7 +9,7 @@ use host_runtime::model_execution::backend;
 use host_runtime::model_execution::protocol::ErrorScope;
 use tokio_util::sync::CancellationToken;
 
-use super::{Mark, Statement};
+use super::{Mark, Room, Statement};
 use crate::history_summarizer::HistorySummarizerProducerDriver;
 use crate::history_summarizer_producer::{
     ErrorClass, HistorySummarizerProducerError, HistorySummarizerSendOutcome,
@@ -17,7 +17,7 @@ use crate::history_summarizer_producer::{
 use crate::kernel_routes::{self, KernelOpenCoordinator, ProjectBinding};
 use crate::memory_capture::UserConsent;
 use crate::memory_capture::switch::CaptureWord;
-use crate::{HandlerCore, HistorySummarizerProducerFactory, TaskAdmission};
+use crate::{HandlerCore, HistorySummarizerProducerFactory, RouteBindings, TaskAdmission};
 
 /// Judging runs under way at once in the daemon. A run's calls share the
 /// host's model execution with the summarizer firings a session waits on,
@@ -72,7 +72,8 @@ const SESSION_PREFIX: &str = "eidnara-block_order:";
 /// the project's stored memories that a capture worker makes for its
 /// extraction, and holds less beside it: 40 statements of at most 600
 /// characters under ids of 36 bytes, the prompt built from them, and the
-/// reply. The reservation counts what the worker's counts: the payload
+/// reply. Ahead of its first call it prints the lasting rows of such a read
+/// once, as a pass does for its block, and lets go of them ([`super::crowds`]). The reservation counts what the worker's counts: the payload
 /// bytes the read's byte bounds admit, and four mebibytes of buffers. The
 /// registry and decision fields of the rows the read returns, the registry
 /// states of the mark ids a lookup finds held, and the project's
@@ -191,6 +192,7 @@ pub(crate) struct Starter {
     judging: Arc<Judging>,
     factory: Arc<dyn HistorySummarizerProducerFactory>,
     admission: TaskAdmission,
+    bindings: Arc<Mutex<RouteBindings>>,
 }
 
 pub(crate) struct Run {
@@ -202,6 +204,8 @@ pub(crate) struct Run {
     pub(crate) harness: String,
     pub(crate) credential_fingerprints: BTreeMap<String, String>,
     pub(crate) model: String,
+    /// The room of the block of the session whose drain starts the run, and then those of the project's open sessions.
+    pub(crate) rooms: Vec<Room>,
     /// Whether capture is on by the user's own file at the moment, and which models that file names.
     pub(crate) consent: UserConsent<CaptureWord>,
 }
@@ -212,16 +216,18 @@ impl HandlerCore {
             judging: Arc::clone(&self.block_order),
             factory: Arc::clone(&self.producer_factory),
             admission: self.admission(),
+            bindings: Arc::clone(&self.bindings),
         }
     }
 }
 
 impl Starter {
     /// Runs the project's memory judging in the background.
-    pub(crate) fn start(&self, run: Run) {
+    pub(crate) fn start(&self, mut run: Run) {
         let Some(slot) = self.judging.admit(run.project.digest()) else {
             return;
         };
+        run.rooms.extend(self.open_rooms(&run.project));
         let factory = Arc::clone(&self.factory);
         let _ = self.admission.spawn(async move {
             let failed = run.judge(&slot, factory.as_ref()).await;
@@ -231,6 +237,16 @@ impl Starter {
                 judging.report(class);
             }
         });
+    }
+
+    /// The rooms of the blocks of the project's open sessions. A session with memory off has no block.
+    fn open_rooms(&self, project: &ProjectBinding) -> Vec<Room> {
+        let bindings = self.bindings.lock().expect("bindings mutex");
+        let open = bindings.participating().map(|(_, binding)| binding);
+        open.filter(|binding| binding.memory_on())
+            .filter(|binding| binding.kernel_project.digest() == project.digest())
+            .map(super::room)
+            .collect()
     }
 }
 
@@ -341,7 +357,8 @@ impl Run {
     /// it ends because no row is left to ask about or the read of the rows
     /// failed, because its batches are spent, because the purge of its
     /// call's session did not count as a deletion (which the call reported
-    /// while the daemon's token stood), because [`Run::ask`] saw the
+    /// while the daemon's token stood), because the project's lasting rows
+    /// fit its blocks ([`super::crowds`]), because [`Run::ask`] saw the
     /// daemon's token cancelled while a call waited, or because the user's
     /// file permits no request or no mark any more. A run whose batch was
     /// refused ends with the class [`Run::isolate`] returns.
@@ -361,6 +378,9 @@ impl Run {
                 .await
                 .is_none_or(|rows| rows.is_empty())
             {
+                return None;
+            }
+            if batch == 0 && !self.crowds_a_block().await {
                 return None;
             }
             let answer = match self.ask(&slot.judging, factory, batch, None).await {
@@ -479,6 +499,17 @@ impl Run {
         let consent = self.consent.clone();
         let is_on = kernel_routes::blocking(move || consent.enabled()).await;
         is_on.unwrap_or(false)
+    }
+
+    /// [`super::crowds`] for the run's rooms; no while the Kernel is unavailable or where the read fails.
+    async fn crowds_a_block(&self) -> bool {
+        let kernel = Arc::clone(&self.kernel);
+        let (project, rooms) = (self.project.clone(), self.rooms.clone());
+        let crowds = kernel_routes::blocking(move || {
+            let store = kernel.kernel_store().ok()?;
+            super::crowds(&store, &project, &rooms).ok()
+        });
+        crowds.await.ok().flatten().unwrap_or(false)
     }
 
     fn mark_ids(&self, statements: &[Statement]) -> Vec<String> {

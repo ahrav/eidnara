@@ -69,6 +69,9 @@ export interface LiveSessionState {
     foldsNothing?: () => boolean;
     /** Whether a terminal has taken the notice that this process gets no daemon, and none has served since. */
     isRefusalShown?: () => boolean;
+    /** What a notice said of a session whose requests go out as OpenCode made them, until one goes out with what
+     * Eidnara made. OpenCode takes a notice off the screen, and each comes once. */
+    standingNotices: BoundedSessionMap<string>;
 }
 
 /** Hidden Eidnara child sessions carry this title prefix at creation. */
@@ -178,5 +181,6 @@ export function createLiveSessionState(directory?: string): LiveSessionState {
         sessionOrigins: new BoundedSessionMap<string | number>(MAX_TRACKED_SESSIONS),
         deletedSessions: new Set<string>(),
         modelLimits: createModelLimits(directory),
+        standingNotices: new BoundedSessionMap<string>(MAX_TRACKED_SESSIONS),
     };
 }

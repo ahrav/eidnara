@@ -1087,8 +1087,10 @@ export type TransformPassOutcome =
           readonly boundary: TransformBoundary | null | undefined;
           /** Why the published output has no project-memory block, where the daemon did not serve its Kernel store. */
           readonly kernelStoreRefused?: KernelStoreRefusal;
-          /** The output has a project-memory block, and goes out as a request of the session that no advice was shown for. */
+          /** The output has a block of project memory, so the Kernel store was read for this session. */
           readonly hasProjectMemory?: true;
+          /** The output ends its first message with the project-memory block, and goes out as a request of the session. */
+          readonly hasMemoryBlock?: true;
           /** Present on a Pi session's pass while its configuration names a model that Pi does not have. */
           readonly refusedModels?: RefusedModels;
           /** The output is over the limit and went out only because its growth is small. */
@@ -1112,8 +1114,8 @@ export type TransformPassOutcome =
            */
           readonly isBareAgain?: true;
           /**
-           * The harness's own messages were left as they are, since the daemon is not up yet, and no wait has told of it.
-           * A plugin that says so says neither `overLimit` nor `isBareAgain` of the pass.
+           * The harness's own messages were left as they are, since the daemon is not up yet. A plugin that says so says
+           * neither `overLimit` nor `isBareAgain` of the pass.
            */
           readonly isNotUp?: true;
       };
@@ -2909,16 +2911,18 @@ export function createTransformSessionClient(
                     state.waitedAt = undefined;
                 deliveries.applied = appliedDeliveryPassIds;
                 const kernelStoreRefused = reportsKernelStoreRefused(response);
+                const memory = response.project_memory;
                 const refusedModels = reportedRefusedModels(response);
                 const isRequest = !source.summarizes && !source.turn?.aborted;
-                // The advice behind a wait in vain is on the screen, which in OpenCode a second notice would cover.
-                const isServed = !kernelStoreRefused && hasTold !== "without" && endsInMemory(m0);
-                const hasProjectMemory = isRequest && isServed;
+                const hasMemoryBlock = isRequest && !kernelStoreRefused && endsInMemory(m0);
                 const outcome = {
                     kind: "applied" as const,
                     boundary: nextBoundary,
                     ...(kernelStoreRefused ? { kernelStoreRefused } : {}),
-                    ...(hasProjectMemory ? { hasProjectMemory } : {}),
+                    ...(isRecord(memory) && memory.kind === "canonical"
+                        ? { hasProjectMemory: true as const }
+                        : {}),
+                    ...(hasMemoryBlock ? { hasMemoryBlock } : {}),
                     ...(refusedModels ? { refusedModels } : {}),
                     ...(invocation.reason === "small_growth" ? { grew: true as const } : {}),
                     ...(isWithoutHistory ? { isWithoutHistory } : {}),
@@ -3078,10 +3082,8 @@ export function createTransformSessionClient(
             }
             // A request that never goes out and a summary call of the harness are none of the row.
             if (!isOver && !source.summarizes) {
-                // A request that was waited for has had its word, which in OpenCode a second notice would cover.
                 const wasMet = error instanceof PassDeclined ? error.wasSent : wasSent(error);
-                const isUntold = isWhole && !wasMet && !hasTold;
-                if (isUntold && isNotUp(options.moduleClient, sessionId, later))
+                if (isWhole && !wasMet && isNotUp(options.moduleClient, sessionId, later))
                     deliveries.outcome = { ...deliveries.outcome, isNotUp: true };
                 const isQuiet =
                     !isTooLong &&

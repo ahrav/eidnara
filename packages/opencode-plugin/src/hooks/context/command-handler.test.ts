@@ -540,7 +540,7 @@ describe("createEidnaraCommandHandler", () => {
                 "Eidnara Flush: Done\n\nFlushed: your next message takes in what it can of whatever was waiting. It could not be counted.";
             expect(await answerOf(run("eidnara-flush", "ses-flush-unread"))).toBe(counted);
             expect(await answerOf(run("eidnara-flush", "ses-flush-refused"))).toBe(
-                `${counted}\n\nThe model refused a recent request as too long. Your message is still in the session, so send a short one, such as "go on": Eidnara tries to make room ahead of it. If that is refused as well, send another.`,
+                `${counted}\n\nThe model refused a recent request as too long. Your message is still in the session, so send a short one, such as "go on": Eidnara tries to make room ahead of it. If that is refused as well, send another. If none helps, /eidnara-status says whether summaries fail here, and why.`,
             );
         });
 
@@ -941,23 +941,37 @@ describe("createEidnaraCommandHandler", () => {
                 [new WaiterDetachedError("deadline"), true],
                 [new Error("the store is locked"), false],
             ] as const) {
-                // The terminal shows another session or a dialog, and acknowledges nothing.
-                registerNotificationSink({ sessionId: "ses-away", protocol: 2, send: () => true });
-                const { run, showToast } = setup(
-                    () => {
-                        throw error;
-                    },
-                    { toastDurationMs: 0 },
-                    { hasSessionRoute: () => false },
-                );
-                await answerOf(run("eidnara-status", "ses-away"));
-                expect(__waitingAnswersForTests("ses-away")).toHaveLength(1);
-                await Bun.sleep(20);
-                expect(__waitingAnswersForTests("ses-away")).toHaveLength(isPassing ? 0 : 1);
-                const said = JSON.stringify(showToast.mock.calls);
-                expect(said.includes("The next terminal that opens its session")).toBe(!isPassing);
-                __resetNotificationStateForTests();
-                __setAnswerWaitForTests(5);
+                // The terminal shows another session or a dialog and acknowledges nothing, or none is connected.
+                for (const isConnected of [true, false]) {
+                    if (isConnected)
+                        registerNotificationSink({
+                            sessionId: "ses-away",
+                            protocol: 2,
+                            send: () => true,
+                        });
+                    const { run, showToast } = setup(
+                        () => {
+                            throw error;
+                        },
+                        { toastDurationMs: 0 },
+                        { hasSessionRoute: () => false },
+                    );
+                    await answerOf(run("eidnara-status", "ses-away"));
+                    const waits = () => __waitingAnswersForTests("ses-away").length;
+                    const at = [isPassing, isConnected];
+                    expect([...at, waits()]).toEqual([...at, isConnected || !isPassing ? 1 : 0]);
+                    await Bun.sleep(20);
+                    expect([...at, waits()]).toEqual([...at, isPassing ? 0 : 1]);
+                    const said = JSON.stringify(showToast.mock.calls);
+                    expect(said.includes("was answered, but its text could not be shown")).toBe(
+                        true,
+                    );
+                    expect(said.includes("The next terminal that opens its session")).toBe(
+                        !isPassing,
+                    );
+                    __resetNotificationStateForTests();
+                    __setAnswerWaitForTests(5);
+                }
             }
         });
 
@@ -2096,6 +2110,28 @@ describe("createEidnaraCommandHandler", () => {
                 { id: "m0", role: "user", text: "/eidnara-aug Fix this", created_at_ms: AT },
                 { id: "m1", role: "user", text: "Fix that", created_at_ms: AT },
             ]);
+        });
+
+        it("says that the researcher failed, once the prompt is on its way, and not that it found nothing", async () => {
+            const FAILED = {
+                title: "/eidnara-aug",
+                message:
+                    "context_researcher gave no answer, so your prompt went out without anything from it. Eidnara's log has the reason.",
+                variant: "warning",
+            };
+            const NOTHING = "No relevant memories found.";
+            for (const [found, toasts] of [
+                [undefined, [PREPARING, FAILED]],
+                [NOTHING, [PREPARING]],
+            ] as const) {
+                const told: unknown[] = [];
+                const { run, showToast } = researcher(async () => told.push("sent"), found);
+                showToast.mockImplementation((toast: unknown) => {
+                    told.push(toast);
+                });
+                await expectSentinel(run("eidnara-aug", "ses-aug-none", "Plain"), "eidnara-aug");
+                expect(told).toEqual([toasts[0], "sent", ...toasts.slice(1)]);
+            }
         });
 
         it("sends the prompt alone when context_researcher returns nothing", async () => {

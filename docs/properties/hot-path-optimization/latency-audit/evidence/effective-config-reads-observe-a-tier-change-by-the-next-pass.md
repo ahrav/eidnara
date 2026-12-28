@@ -20,16 +20,17 @@ privilege rules that a project tier must never bypass.
 - [`effective_config`][eff-cfg] locks the handler's single `ConfigCache` and
   calls [`effective_for_project`][eff-proj], which resolves the user path
   from `XDG_CONFIG_HOME` and `HOME` per call and delegates to
-  [`effective_from_sources`][eff-warn].
+  [`load_for_project`][load-proj].
 - At the baseline, `effective_with_warnings` called
   [`read_tier_cached`][tier-cached] twice (one `fs::metadata` each; a
   same-path, same-mtime, no-warning hit clones the cached `Value`), ran
   [`merge_tiers_with_warnings`][merge], called
   [`resolve_user_guidance_override`][guidance] (a `metadata` and a full
   bounded read of the override file on every call, no mtime gate), and
-  returned a clone of the merged config on every call. At HEAD that work is
-  the memo miss path of [`effective_from_sources`][eff-warn], which returns
-  [a new `Arc`][eff-clone]. The [doc of `merge_load`][eff-warn-doc]
+  returned a clone of the merged config on every call. At HEAD
+  [`load_for_project`][load-proj] looks each tier up on every load, and the
+  merge and the override's read are the memo miss path of
+  [`merge_load`][eff-warn-doc], which returns [a new `Arc`][eff-clone]. The [doc of `merge_load`][eff-warn-doc]
   says tier read failures are reported on every load so a long-running
   daemon keeps surfacing them.
 - One [`ConfigCache`][cache-struct] holds one `user` and one `project`
@@ -189,6 +190,7 @@ call. Unit tests built with `fixed_config` (`lib.rs:4276`, returned at
 [cache-struct]: https://github.com/ahrav/eidnara/blob/913234433ae3/crates/daemon/src/config.rs#L230-L235
 [eff-proj]: ../../../../../crates/daemon/src/config.rs#effective_for_project
 [eff-warn-doc]: ../../../../../crates/daemon/src/config.rs#merge_load
+[load-proj]: ../../../../../crates/daemon/src/config.rs#load_for_project
 [eff-warn]: ../../../../../crates/daemon/src/config.rs#effective_from_sources
 [eff-clone]: ../../../../../crates/daemon/src/config.rs#merge_load
 [tier-cached]: https://github.com/ahrav/eidnara/blob/913234433ae3/crates/daemon/src/config.rs#L368-L398

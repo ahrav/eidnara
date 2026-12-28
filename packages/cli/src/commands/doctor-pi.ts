@@ -8,6 +8,7 @@ import {
     eidnaraUserConfigBasePath,
 } from "@eidnara/opencode/config/config-paths";
 import {
+    checkNesting,
     emptyChainCause,
     findTierFile,
     normalizeSummarizerChain,
@@ -15,6 +16,7 @@ import {
     SUMMARIZER_DISABLED,
     SUMMARIZER_DISABLED_NOTICE,
 } from "@eidnara/opencode/config/fold-authority";
+import { keysWithoutEffectText } from "@eidnara/opencode/config/keys-without-effect";
 import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
 import { anyRelease, installFitsClosure } from "@eidnara/opencode/shared/harness-closure-fit";
 import { doctorProjectLines } from "@eidnara/opencode/shared/memory-project";
@@ -27,6 +29,7 @@ import productionInputs from "../../../../release/production-inputs.lock.json";
 
 import { ensurePiPackageEntry } from "../adapters/pi";
 import { collectDiagnostics } from "../lib/diagnostics-pi";
+import { endWithoutFailure } from "../lib/doctor-end";
 import { describeHistorySummarizerDumps } from "../lib/history_summarizer-dumps";
 import { confirmPublicIssue, publicIssueArguments, readReport, titleOf } from "../lib/issue-body";
 import { ConfigParseError, parseJsoncObject, writeEmptyUserConfig } from "../lib/jsonc-config";
@@ -56,9 +59,15 @@ import { readPiSettings } from "../lib/pi-settings";
 import { isPromptCancelledError, type PromptIO, promptIO } from "../lib/prompts";
 import { copiedRelease } from "../lib/runner-copy";
 import { standaloneVersion } from "../lib/semver";
+import { missingLevelNotice } from "../lib/standing-researcher";
 import { printableBlock, printableLine } from "../lib/terminal-text";
 import { compareVersionStrings } from "../lib/version";
-import { keylessModelNotice, waitingExtractionWarning } from "../lib/waiting-extraction";
+import {
+    keylessModelNotice,
+    uncallableModelWarning,
+    waitingExtractionWarning,
+    waitsWhileOffNotice,
+} from "../lib/waiting-extraction";
 import {
     buildSuffix,
     type DaemonStorageCheck,
@@ -480,9 +489,12 @@ async function runHealthChecks(options: {
         try {
             const { rawText, rejections } = readTierFile(path, label);
             if (rejections.length > 0) throw new Error(rejections.join("; "));
+            checkNesting(rawText);
             text = rawText;
-            parseJsoncObject(text);
+            const { plain } = parseJsoncObject(text);
             add(results, "pass", `${label} ${fileName} is valid JSONC: ${path}`);
+            const withoutEffect = label === "user" ? keysWithoutEffectText(plain) : undefined;
+            if (withoutEffect !== undefined) add(results, "warn", withoutEffect);
         } catch (error) {
             const reason =
                 text === undefined
@@ -527,28 +539,15 @@ async function runHealthChecks(options: {
     const allowsHome = loadedConfig?.config.allow_home_project;
     for (const line of doctorProjectLines(options.cwd, allowsHome)) add(results, "info", line);
 
-    const history_summarizerModel = loadedConfig?.config.history_summarizer?.model?.trim() ?? "";
-    const history_summarizerThinkingLevel = loadedConfig?.config.history_summarizer?.thinking_level;
-    if (history_summarizerModel.startsWith("github-copilot/") && !history_summarizerThinkingLevel) {
-        add(
-            results,
-            "warn",
-            `history_summarizer.model "${history_summarizerModel}" is a GitHub Copilot reasoning model but ` +
-                `history_summarizer.thinking_level is not set. GitHub Copilot may apply a bad ` +
-                `default reasoning_effort that it then rejects (400 error). ` +
-                `Set history_summarizer.thinking_level to "medium" (or "off" to disable thinking) ` +
-                `in your eidnara.jsonc.`,
-        );
-    } else if (
-        history_summarizerModel.startsWith("github-copilot/") &&
-        history_summarizerThinkingLevel
-    ) {
-        add(
-            results,
-            "pass",
-            `history_summarizer.model "${history_summarizerModel}" has thinking_level "${history_summarizerThinkingLevel}" configured`,
-        );
-    }
+    const researcher = loadedConfig?.config.context_researcher;
+    const levelless =
+        researcher && researcher.disable !== true
+            ? missingLevelNotice(
+                  { model: researcher.model, thinkingLevel: researcher.thinking_level },
+                  "your eidnara.jsonc",
+              )
+            : undefined;
+    if (levelless !== undefined) add(results, "warn", levelless);
 
     // Pi loads the entries in their order, and the first Eidnara of a process is the only one that registers.
     const loading = packages.flatMap((entry) => {
@@ -564,8 +563,12 @@ async function runHealthChecks(options: {
     add(results, "info", describePastedText(loadedConfig, inPi));
     const waiting = waitingExtractionWarning(loadedConfig, inPi);
     if (waiting !== undefined) add(results, "warn", waiting);
+    const waitsWhileOff = waitsWhileOffNotice(loadedConfig, inPi);
+    if (waitsWhileOff !== undefined) add(results, "info", waitsWhileOff);
     const keyless = keylessModelNotice(loadedConfig?.config ?? {});
     if (keyless !== undefined) add(results, "info", keyless);
+    const uncallable = uncallableModelWarning(loadedConfig?.config ?? {}, "Pi");
+    if (uncallable !== undefined) add(results, "warn", uncallable);
     if (loading.length > 1) {
         add(
             results,
@@ -916,11 +919,15 @@ export async function runDoctor(options: RunDoctorOptions = {}): Promise<number>
             return 1;
         }
         prompts.outro(
-            second.fail > 0 ? "Doctor found failures after repair" : "Doctor repair complete",
+            second.fail > 0
+                ? "Doctor found failures after repair"
+                : endWithoutFailure(second.warn, "Doctor repair complete"),
         );
         return second.fail > 0 ? 1 : 0;
     }
 
-    prompts.outro(first.fail > 0 ? "Doctor found failures" : "Doctor complete");
+    prompts.outro(
+        first.fail > 0 ? "Doctor found failures" : endWithoutFailure(first.warn, "Doctor complete"),
+    );
     return first.fail > 0 ? 1 : 0;
 }

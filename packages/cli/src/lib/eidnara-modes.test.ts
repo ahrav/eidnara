@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MAX_CONFIG_TIER_BYTES } from "@eidnara/opencode/config/config-paths";
+import { readConfigurationTier } from "./configuration-tier";
 import { projectModeOverrides, projectModeWarning, readEidnaraModes } from "./eidnara-modes";
 
 const roots: string[] = [];
@@ -253,6 +254,23 @@ describe("projectModeOverrides", () => {
         }
         const largest = write("largest.jsonc", optOutOf(MAX_CONFIG_TIER_BYTES));
         expect(projectModeOverrides(largest, shared)).toEqual(optOut);
+    });
+
+    // Rejects a reader of the tool that shows what a file holds whose whole the plugins and the daemon refuse.
+    it("refuses a file nested past the bound of the loaders, and reads one at the bound", () => {
+        const nested = (levels: number) =>
+            `{"memory":{"enabled":false},"protected_tags":${"[".repeat(levels - 1)}${"]".repeat(levels - 1)}}`;
+        const [read, refused] = [write("at.jsonc", nested(127)), write("past.jsonc", nested(128))];
+        expect(projectModeOverrides(read, shared)).toEqual(optOut);
+        expect(projectModeOverrides(refused, shared)).toEqual(unreadable);
+        const { memory } = readConfigurationTier(read, "project").written;
+        expect(memory).toEqual({ enabled: false });
+        expect(readConfigurationTier(refused, "project")).toEqual({
+            written: {},
+            shown: { settings: [], unknown: 0 },
+            refusal: "syntax",
+            parseError: `${refused}: nested deeper than 127 levels`,
+        });
     });
 
     it("renders an unreadable project file with a fixed reason and a bounded printable path", () => {

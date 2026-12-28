@@ -363,6 +363,18 @@ describe("managed start notice", () => {
         expect(seen).toEqual([[`${said} The file: /srv/\\u001b[2Khost.json`, said]]);
     });
 
+    it("names a data root that is too long, how long it is and what to set, by its bytes", () => {
+        const root = `/net/server/homes/${"ü".repeat(30)}/jm/.local/share`;
+        const text = startObstacle("data_dir_too_long", root);
+        expect(text).toStartWith(
+            `Eidnara's data root '${root}', as it is behind every link, has 94 bytes, `,
+        );
+        expect(text).toContain(" and 84 are the most: ");
+        expect(text).toContain(
+            " Set XDG_DATA_HOME to a shorter absolute path wherever the harness and ",
+        );
+    });
+
     it("shows the directory that keeps the daemon from starting, and logs the notice without it", () => {
         for (const listening of [true, false]) {
             const announcer = createStartRefusalAnnouncer(() => ({}), "pi");
