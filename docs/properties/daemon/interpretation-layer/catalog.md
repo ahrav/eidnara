@@ -155,6 +155,7 @@ Existing check: `hs-tests:445` (with the OpenCode `tool output` arm at `:681-686
 Impact: one unsupported item silences every text block of its message. The loss is counted, not attributed; the corpus reconciliation derives the lost-unit count from the independent reader ([`loss-conditions.md`](loss-conditions.md), `adapter_refused`). `sc-adapter-identity-native-or-refused` (#1104) covers the identity arms, not the per-message blast radius.
 Open questions:
 - Should a non-text item refuse the message or be skipped like a Pi user-message `image` item (`hs.rs:448` skips it)? The asymmetry is implemented behavior. (needs human input)
+- Update, 2026-12-28 (#2054): a skipped unit is no refusal. For the result of a tool that `retention.transient_tools` names, `opencode_units_within` and `pi_units_within` (`crates/daemon/src/harness_sources.rs#opencode_units_within`) return `Ok(Some(units))` without that result's units, the message's other units stand, and the pass counts the result in `transient_source_capture` and not in `adapter_refused`. In an OpenCode part the shape checks run first, so a malformed part of such a tool still refuses the record; a Pi `toolResult` of such a tool is skipped before its content items are read, so its `image` item refuses nothing.
 
 ### il-unknown-part-kind-skipped-uncounted
 

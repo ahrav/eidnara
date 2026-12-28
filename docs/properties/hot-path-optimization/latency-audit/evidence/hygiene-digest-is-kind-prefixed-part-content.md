@@ -17,8 +17,8 @@ the projection digest changes every reported hash and mixes cache entries.
 
 - [`part_measurement`][part-measure] maps the kind to `text`, `toolInput`,
   `toolOutput`, `file`, or `excluded`, builds `kind_name ++ "\0" ++ content`,
-  hashes it with SHA-256, reports `content_hash` as the lowercase hex of that
-  digest, and for `PartTokens::Bpe` calls
+  hashes it with SHA-256, reports `content_hash` as the lowercase hex of the first
+  128 bits of that digest, and for `PartTokens::Bpe` calls
   [`count_with_digest(digest, content)`][th-cwd].
 - [`count_with_digest`][count-digest] looks up the digest in the current and
   previous generations before tokenizing; its doc says callers must hash a
@@ -39,7 +39,7 @@ the projection digest changes every reported hash and mixes cache entries.
   [`excluded_part`][excluded-part] passes the string to `part_measurement`
   under `Excluded` with `PartTokens::Zero`.
 - The projection digest is `sha256(to_string(block))` in
-  [`flatten_block`][flatten]; it keys the boundary
+  [`canonical_block_receipt`][flatten]; it keys the boundary
   [`token_count`][token-count] cache, which counts `block.bytes`, a different
   input and a different cache.
 - The existing checks are [`measurement_is_identical_with_cold_and_warm_token_cache`][t-hyg-cold]
@@ -122,6 +122,17 @@ anchors above identify each branch.
 - Conclusion: resolved with answer - the digest input for an excluded part is
   `block.bytes` on the pre-match and kind-level branches and the derived
   content on the empty-or-sentinel branches; a test must cover both.
+
+### Q: Does the reported hash follow the formula for a transient tool's result (#2054)?
+
+- Sources examined: `crates/daemon/src/tail_hygiene.rs#measure_tail_hygiene`.
+- Findings: No. `part_measurement` computes the kind-prefixed digest and counts
+  tokens by it as for any part. The caller then reports the fixed word
+  `transient` in its place, because the reported hash reaches the durable
+  baseline and no digest of such a result may.
+- Missing evidence: None.
+- Conclusion: resolved with answer: a test of the formula leaves transient
+  results out and expects the fixed word for them.
 
 ### Q: Does the bounded memo preserve measurements and account for retention?
 
@@ -213,26 +224,26 @@ anchors above identify each branch.
 - Conclusion: unresolved, needs new retained evidence. No numerical speedup
   or closed payoff gap is claimed for the integrated workload.
 
-[flatten]: ../../../../../crates/daemon/src/wire.rs#L731-L796
-[token-count]: ../../../../../crates/daemon/src/lib.rs#L2051-L2075
-[hyg-output]: ../../../../../crates/daemon/src/tail_hygiene.rs#L572-L591
-[part-measure]: ../../../../../crates/daemon/src/tail_hygiene.rs#L599-L622
-[th-cwd]: ../../../../../crates/daemon/src/tail_hygiene.rs#L614
-[excluded-part]: ../../../../../crates/daemon/src/tail_hygiene.rs#L624-L626
-[hygiene]: ../../../../../crates/daemon/src/tail_hygiene.rs#L816-L973
-[hyg-excluded]: ../../../../../crates/daemon/src/tail_hygiene.rs#L861-L885
-[hyg-text]: ../../../../../crates/daemon/src/tail_hygiene.rs#L888-L897
-[hyg-text-empty]: ../../../../../crates/daemon/src/tail_hygiene.rs#L892-L893
-[hyg-input]: ../../../../../crates/daemon/src/tail_hygiene.rs#L898-L901
-[hyg-result]: ../../../../../crates/daemon/src/tail_hygiene.rs#L902-L914
-[hyg-result-empty]: ../../../../../crates/daemon/src/tail_hygiene.rs#L905-L906
-[hyg-media]: ../../../../../crates/daemon/src/tail_hygiene.rs#L915-L930
-[hyg-media-empty]: ../../../../../crates/daemon/src/tail_hygiene.rs#L917-L918
-[hyg-excluded-kind]: ../../../../../crates/daemon/src/tail_hygiene.rs#L931-L934
-[t-hyg-cold]: ../../../../../crates/daemon/src/tail_hygiene.rs#L1148
-[t-hyg-golden]: ../../../../../crates/daemon/src/tail_hygiene.rs#L2290
+[flatten]: ../../../../../crates/daemon/src/wire.rs#L613-L622
+[token-count]: ../../../../../crates/daemon/src/lib.rs#L2564-L2598
+[hyg-output]: ../../../../../crates/daemon/src/tail_hygiene.rs#L573-L592
+[part-measure]: ../../../../../crates/daemon/src/tail_hygiene.rs#L600-L625
+[th-cwd]: ../../../../../crates/daemon/src/tail_hygiene.rs#L615
+[excluded-part]: ../../../../../crates/daemon/src/tail_hygiene.rs#L627-L629
+[hygiene]: ../../../../../crates/daemon/src/tail_hygiene.rs#L817-L986
+[hyg-excluded]: ../../../../../crates/daemon/src/tail_hygiene.rs#L862-L888
+[hyg-text]: ../../../../../crates/daemon/src/tail_hygiene.rs#L891-L900
+[hyg-text-empty]: ../../../../../crates/daemon/src/tail_hygiene.rs#L895-L896
+[hyg-input]: ../../../../../crates/daemon/src/tail_hygiene.rs#L901-L904
+[hyg-result]: ../../../../../crates/daemon/src/tail_hygiene.rs#L905-L917
+[hyg-result-empty]: ../../../../../crates/daemon/src/tail_hygiene.rs#L908-L909
+[hyg-media]: ../../../../../crates/daemon/src/tail_hygiene.rs#L918-L933
+[hyg-media-empty]: ../../../../../crates/daemon/src/tail_hygiene.rs#L920-L921
+[hyg-excluded-kind]: ../../../../../crates/daemon/src/tail_hygiene.rs#L934-L937
+[t-hyg-cold]: ../../../../../crates/daemon/src/tail_hygiene.rs#L1273
+[t-hyg-golden]: ../../../../../crates/daemon/src/tail_hygiene.rs#L2553
 [count-digest]: ../../../../../crates/daemon/src/token_cache.rs#L103-L143
-[memo]: ../../../../../crates/daemon/src/tail_hygiene.rs#L69-L417
-[caller]: ../../../../../crates/daemon/src/transform.rs#L4710-L4724
-[declaration]: ../../../../../crates/daemon/src/lib.rs#L2265-L2295
+[memo]: ../../../../../crates/daemon/src/tail_hygiene.rs#L70-L418
+[caller]: ../../../../../crates/daemon/src/transform.rs#L6327-L6341
+[declaration]: ../../../../../crates/daemon/src/lib.rs#L2821-L2855
 [bench]: ../../../../../crates/daemon/benches/hot_path.rs#L161-L199

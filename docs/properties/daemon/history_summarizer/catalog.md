@@ -471,6 +471,15 @@ Open questions:
   deliberately permitted. Whether that is safe depends on the validated end
   boundary, which is the sibling validation lens's question. Unresolved, needs
   cross-lens reconciliation.
+- Update, 2026-12-28 (#2054): the fence does not see an edit of a transient
+  tool's result (`retention.transient_tools`). Its identity entry holds the
+  fixed word `transient` (`crates/daemon/src/wire.rs#kept_digest`) in the place
+  of a digest, in the stored row and in the selected range alike, so both sides
+  stay equal over an edit. The summarizer is shown that result's status and size
+  and none of its text (`crates/daemon/src/tool_outcome.rs#shown_outcome`), so
+  an edit can make only these two stale. Where a pass under a changed list takes
+  the message in between the fire and the commit, the two sides differ and the
+  commit is rejected. The guarantee holds for every other block.
 - Update, 2026-09-27, superseded by the 2026-09-29 update: at `f2442b2f`,
   #833 (spec D12) pruned the session's `block_identities` rows to the
   submitted window inside the transform's meta CAS, so a selected mid

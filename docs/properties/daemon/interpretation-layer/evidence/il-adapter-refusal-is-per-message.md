@@ -19,9 +19,9 @@ every sibling unit of its message.
 - Budget stop: `Kept::keep` (`harness_sources.rs:463-482`) returns `false`
   when the copy budget refuses; the adapter returns `Ok(None)` at `:321`,
   `:354`, `:435`, `:443`, or `:454`.
-- Counting: `CaptureJob::units` (`crates/daemon/src/source_capture.rs:1166-1196`)
-  counts each `Err` once (`:1188`) and adds the count to `adapter_refused`
-  (`:1191-1194`), also when a later record stops the pass (`:1184-1187`).
+- Counting: `CaptureJob::units` (`crates/daemon/src/source_capture.rs:1411-1452`)
+  counts each `Err` once (`:1442`) and adds the count to `adapter_refused`
+  (`:1445-1448`), also when a later record stops the pass (`:1438-1441`).
 - Pi shape: `crates/daemon/tests/harness_sources.rs:757-762` sets the second
   content item of a `toolResult` whose first item is text (`TOOL_BYTES`,
   `harness_sources.rs:433`) to an `image` item and asserts the whole record
@@ -82,3 +82,16 @@ discovery trigger, so the Pi fixture stays in the pass.
   `:321`, `:354`, `:435`, `:443`, `:454`.
 - Missing evidence: none.
 - Conclusion: resolved with answer: corrected in the record.
+
+### Q: Is a transient tool's skipped result a refusal (#2054)?
+
+- Sources examined: `crates/daemon/src/harness_sources.rs#opencode_units_within`,
+  `crates/daemon/src/harness_sources.rs#pi_units_within`, and
+  `crates/daemon/src/transient_tests.rs#source_capture_publishes_no_unit_of_a_listed_tool`.
+- Findings: No. The adapter asks its caller by tool name and leaves the result's
+  units out, a typed answer in it among them. It returns `Ok(Some(units))` with
+  the record's other units, and the pass counts the result once in
+  `transient_source_capture`. The line references of the adapters above are of
+  the head they name; the arms have moved since.
+- Missing evidence: none.
+- Conclusion: resolved with answer: `adapter_refused` counts refusals alone.

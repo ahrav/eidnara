@@ -16,7 +16,7 @@ table, and latency-audit B4. No new implementation or exercise is implied.
    `TailHygieneBaseline` stores those parts and a content signature.
 2. `crates/memory-store/src/lib.rs:1649-1651` stores that baseline in
    `ModuleMeta`; it is not the in-process `TailHygieneMemo`.
-3. `crates/daemon/src/tail_hygiene.rs:599-625` hashes kind name, NUL, and
+3. `crates/daemon/src/tail_hygiene.rs#part_measurement` hashes kind name, NUL, and
    content. Excluded parts use `excluded` and zero tokens, but still hash.
 4. Lines 884-885 and 931-934 pass complete `block.bytes` to excluded-part
    measurement. Other active part kinds use extracted content at 887-928.
@@ -27,9 +27,10 @@ table, and latency-audit B4. No new implementation or exercise is implied.
    Equal U/T totals alone do not make a prefix equal.
 7. Lines 1010-1063 preserve an invalidated generation or mark a nonmatching
    non-bust baseline unevaluable and invalidated. Busts replace its generation.
-8. `crates/daemon/src/transform.rs:4710-4738` measures ordinary transform
+8. `crates/daemon/src/transform.rs:6327-6374` measures ordinary transform
    input, stores the bust baseline, and refreshes a loaded baseline on defer.
-   Lines 4749-4762 feed that result into reminder decisions.
+   `crates/daemon/src/transform.rs#maybe_append_channel1_nudge` takes that result
+   into reminder decisions.
 
 ## Failure scenario
 
@@ -82,3 +83,14 @@ and refresh path without enabling the memo differential or a test hook.
 - Conclusion: needs human input before implementation. Hygiene owner and
   `/testing:test-strategy` receive the oracle; test and guard reviewers receive
   existing checks as unaudited. No fresh portfolio rerun is claimed.
+
+### Q: What does the baseline hold of a transient tool's result (#2054)?
+
+- Sources examined: `crates/daemon/src/tail_hygiene.rs#measure_tail_hygiene` and
+  `crates/daemon/src/transient_tests.rs#a_pass_run_again_writes_the_same_rows`.
+- Findings: The part keeps its key, kind, tokens and tag, and its content hash is
+  the fixed word `transient`. The signature hashes that word, so no digest of
+  the result reaches the row. The in-process memo still keys on the real digest.
+- Missing evidence: None.
+- Conclusion: resolved with answer: identity is preserved for every part but a
+  transient one. The baseline sees an edit of that where the token count changes.

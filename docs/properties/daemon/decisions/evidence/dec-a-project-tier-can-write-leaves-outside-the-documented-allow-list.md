@@ -31,7 +31,7 @@ the sources of their time.
 `tier_class()` (`:657-693`) assigns 14 to `UserOnly`, nine to
 `ProjectAllowed`, and two to `ProjectRaiseOnly`. These counts describe the
 source snapshot, not the expected policy used by the check. In the current tree,
-`tier_class()` (`crates/daemon/src/config.rs#tier_class`) assigns 25 of 36 keys
+`tier_class()` (`crates/daemon/src/config.rs#tier_class`) assigns 26 of 37 keys
 to `UserOnly`, five to `ProjectAllowed`, and six to `ProjectRaiseOnly`:
 `execute_threshold_percentage`, `memory.enabled`, `memory.auto_promote`,
 `memory.auto_capture`, `terse_text_compression.enabled`, and
@@ -80,14 +80,14 @@ The loaders keep a literal `false` through schema recovery with
 (`packages/opencode-plugin/src/config/project-security.ts#keepMemorySwitchOptOuts`). A parse
 that falls back to schema defaults restores the switches from its own input, so
 a user-tier parse keeps the user's `false` (OpenCode
-`packages/opencode-plugin/src/config/index.ts:442`, Pi
-`packages/pi-plugin/src/config/index.ts:411`). A merged parse that cannot be
+`packages/opencode-plugin/src/config/index.ts:462`, Pi
+`packages/pi-plugin/src/config/index.ts:433`). A merged parse that cannot be
 repaired returns a clone of the validated user tier and ignores the project
-config for that load (`packages/opencode-plugin/src/config/index.ts:436`,
-`packages/pi-plugin/src/config/index.ts:408`). After the merged parse, each
+config for that load (`packages/opencode-plugin/src/config/index.ts:453`,
+`packages/pi-plugin/src/config/index.ts:428`). After the merged parse, each
 loader restores a `false` from the decoded user tier or the sanitized project
-tier (`packages/opencode-plugin/src/config/index.ts:658`,
-`packages/pi-plugin/src/config/index.ts:551`); in Pi this also restores a
+tier (`packages/opencode-plugin/src/config/index.ts:684`,
+`packages/pi-plugin/src/config/index.ts:580`); in Pi this also restores a
 project `false` that the fallback to a user block dropped.
 
 The schedule is user-only (`config.rs:667`), so a project cannot
@@ -104,7 +104,7 @@ alias, `memory.user_profile_budget_tokens`, and
 forbids `ProjectAllowed` for a privileged key. It does not enforce the complete
 policy: changing a user-only key to raise-only, or changing an unprivileged
 key's class, needs an independent expected result to detect it. In the current
-tree `privileged()` (`crates/daemon/src/config.rs#privileged`) names 25 keys,
+tree `privileged()` (`crates/daemon/src/config.rs#privileged`) names 26 keys,
 including `memory.enabled` and `memory.auto_promote`, so a change of either
 switch to `ProjectAllowed` fails to compile.
 
@@ -136,7 +136,7 @@ the same user config and defaults.
 
 Use the catalog's fixed key lists to construct distinct user and project values,
 including both boolean directions, both threshold directions, and the schedule
-alias, with a distinct project value for each of the 25 user-only keys the
+alias, with a distinct project value for each of the 26 user-only keys the
 catalog Check names. Assert final values and warning keys independently of
 `tier_class`, `privileged`, and `ALL`. Include the user-only guidance-path
 resolution, not only the in-memory merge.
@@ -172,9 +172,9 @@ Existing checks remain `unaudited`. The first seven are snapshot evidence at
   reads. It does not establish permissions or detect a `Value::get` read or a
   runtime-built pointer that bypasses the table.
 - In the current tree, `privileged_keys_are_the_model_budget_and_schedule_levers`
-  (`crates/daemon/src/config.rs#privileged_keys_are_the_model_budget_and_schedule_levers`) pins 25 privileged names, including
+  (`crates/daemon/src/config.rs#privileged_keys_are_the_model_budget_and_schedule_levers`) pins 26 privileged names, including
   the three memory switches, and the hostile fixture
-  (`crates/daemon/src/config.rs#hostile_project_tier_cannot_change_privileged_values_and_warns_per_key`) supplies all 36 registered keys with
+  (`crates/daemon/src/config.rs#hostile_project_tier_cannot_change_privileged_values_and_warns_per_key`) supplies all 37 registered keys with
   a warning count derived from the classes.
 - In the current tree, `project_tier_may_only_turn_memory_and_auto_promote_off`
   (`crates/daemon/src/config.rs#project_tier_may_only_turn_memory_and_auto_promote_off`) asserts four rows for each memory
@@ -235,7 +235,7 @@ claim; the current disposition follows them.
 - Sources examined: `config.rs:132-133` (both default `true`); the consumers,
   `inject_docs` gating the `<project-docs>` sub-block (`project_docs.rs` per the
   scope map at `:342`) and `temporal_awareness` gating the temporal gap overlay
-  (`crates/daemon/src/transform.rs:8251-8285` `temporal_gap_prefix`).
+  (`crates/daemon/src/transform.rs#temporal_gap_prefix`).
 - Findings: a project can only turn them off, which removes content rather than
   adding it. `inject_docs: false` from a project means the repository declines to
   have its own `ARCHITECTURE.md` and `STRUCTURE.md` injected, which is a coherent

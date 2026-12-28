@@ -125,7 +125,7 @@ Check: `always` - For each P block, assert `C(b) == R(b) == baseline_bytes(b)`, 
 Fault/timing angle: Switching serialization before the canonical producer changes ordering or emits a previously absent default.
 Required faults and enabling state: Freeze absent/true tool flags, all emitted kind/output shapes, optional signatures/filenames/arcs, nested provider JSON, escaping, and non-ASCII values before changing the implementation.
 Confidence: high - [evidence](evidence/plugin-block-canonical-identity-preserved.md). The emitter, retained serializer, and hash path are source-verified; replacement preservation is a claim under test.
-Existing check: `crates/daemon/src/transform.rs:14467-14490` compares projection records to a golden; `served_json.rs:196-253` checks scalar/key order; both unaudited, with full inventory in [existing-checks.md](existing-checks.md).
+Existing check: `crates/daemon/src/transform.rs#wire_golden_projects_to_flat_blocks` compares projection records to a golden; `served_json.rs:196-253` checks scalar/key order; both unaudited, with full inventory in [existing-checks.md](existing-checks.md).
 Impact: Established sessions reject identity drift or lose a reusable prefix despite unchanged plugin content.
 Open questions:
 
@@ -143,7 +143,7 @@ Check: `always` - Compare new served bytes to an independent sorted baseline JSO
 Fault/timing angle: A default skip predicate removes true values, changes null/empty handling, or hides unrelated output drift during golden regeneration.
 Required faults and enabling state: Plugin absent/true flags; typed false call/result pair; false/true metadata mixtures; persisted frozen pair reload; explicit-false ingress and unknown envelopes labeled as separate R3/KTD2 normalization cases.
 Confidence: high - [evidence](evidence/served-default-omissions-are-bounded.md). HEAD defaults and producer omissions are verified; the promised new bytes remain prospective.
-Existing check: `crates/daemon/src/transform.rs:13714-13793` pins served forms; `crates/daemon/src/injection.rs:794-831` checks same-input determinism and changed-input inequality, not literal or baseline-pinned todo bytes; all unaudited.
+Existing check: `crates/daemon/src/transform.rs#served_canonical_shell_bytes_and_segments_are_frozen` and `crates/daemon/src/transform.rs#served_canonical_frozen_corpus_matches_value_reference` pin served forms; `crates/daemon/src/injection.rs:794-831` checks same-input determinism and changed-input inequality, not literal or baseline-pinned todo bytes; all unaudited.
 Impact: A legitimate omission masks a signature, payload, failure-kind, or provider-field change.
 Open questions:
 
@@ -161,7 +161,7 @@ Check: `always` - Assert `flat.bytes == C(b) == R(b)`, `flat.content_hash == H(C
 Fault/timing angle: One consumer keeps declaration-order serialization, hashes a JSON string containing C, or strips all provider extras instead of one namespace.
 Required faults and enabling state: Force fresh served fallback, then use blocks with no stamp, with two different codec stamps, and with a controlled noncodec payload change; include typed-only and plugin-domain blocks.
 Confidence: high - [evidence](evidence/block-byte-consumers-share-canonical-basis.md). All three HEAD paths and the exact exclusion are source-verified; their unification is prospective.
-Existing check: `crates/daemon/src/codec/sidecar.rs:520-557` checks fingerprint matching; `transform.rs:13942-13991` checks source shape and receipt-helper use; unaudited. No `block_bases_agree.rs` exists at HEAD.
+Existing check: `crates/daemon/src/codec/sidecar.rs:520-557` checks fingerprint matching; `crates/daemon/src/transform.rs#served_serialization_has_no_value_round_trip_and_fallback_reuses_receipt_helper` checks source shape and receipt-helper use; unaudited. No `block_bases_agree.rs` exists at HEAD.
 Impact: Equal blocks are classified as changed or matched to incorrect native metadata.
 Open questions:
 
@@ -181,7 +181,7 @@ Check: `always` - Assert `E(a,b) => D(a)==D(b)` for the equality digest D; selec
 Fault/timing angle: Removing `original` broadens equality; a positional mismatch must not fall through to another index, and a hash match must not bypass equality.
 Required faults and enabling state: Typed-equal ingress and constructed blocks, unequal provider extras, duplicate candidates, missing positions, unequal positional candidates, shifted indexes, integer zero, and floating positive/negative zero in both candidate orders.
 Confidence: high - [evidence](evidence/typed-equality-governs-receipt-reuse.md). The HEAD algorithm and signed-zero distinction are explicitly represented in source and assertions; the new equality field set is prospective.
-Existing check: `crates/daemon/src/transform.rs:13797-13938` pins precedence, first match, and signed-zero fresh/reused differences; unaudited.
+Existing check: `crates/daemon/src/transform.rs#served_fingerprint_fallback_preserves_complete_identity_and_first_match` pins precedence, first match, and signed-zero fresh/reused differences; unaudited.
 Impact: Wrong projected receipts are attributed to served blocks or deterministic replay changes with allocation/provenance.
 Open questions:
 
@@ -205,7 +205,7 @@ Open questions:
 
 - Which production path, if any, includes daemon-built synthetic todo blocks in chunk snapshot items? The inspected builder excludes them, so the plan's example is not production evidence. (needs human input)
 - An old in-flight binary-upgrade witness is missing. Existing W5 evidence explicitly does not cover that transition.
-- Since `bdf564e3a` (#859 PR C) the production fingerprint is the SHA-256 hex digest of the joined `id:kind:len` string (`crates/daemon/src/history_summarizer.rs:166-173` at `0ff62b29a`). The joined string this Check compares is still the digest's input, so equal items still give an equal fingerprint. A firing in flight across the upgrade to `bdf564e3a` has three cases, read in `crates/daemon/src/history_summarizer.rs` at `0ff62b29a`. An `AwaitingProducer` firing with a live producer run reattaches (`handle_restart_load`, `:903-954`, arm `:912-939`): the daemon recomputes the fingerprint from the current snapshot as a digest (`crates/daemon/src/lib.rs:5123-5125`), and `publish_validated_chunk` compares it with the stored joined form, rejects it as `FingerprintMismatch`, and abandons the run with the failure backoff (`history_summarizer.rs:637-652`). A reserved `Publishing` firing takes `RepublishReserved` (`:940-944`): `republish_reserved` reuses the stored fingerprint as the observed one (`:1144`), so the format change does not reject it, and it remains subject to the current publication fences. A `Firing` or `Validating` firing, an unreserved `Publishing` firing, and a placeholder run abandon through `AbandonClass::Restarted` (`:925-930`, `:945-952`). Is the baseline for this record's upgrade window a binary at or after `bdf564e3a`? (needs human input)
+- Since `bdf564e3a` (#859 PR C) the production fingerprint is the SHA-256 hex digest of the joined `id:kind:len` string (`crates/daemon/src/history_summarizer.rs:166-173` at `0ff62b29a`). The joined string this Check compares is still the digest's input, so equal items still give an equal fingerprint. A firing in flight across the upgrade to `bdf564e3a` has three cases, read in `crates/daemon/src/history_summarizer.rs` at `0ff62b29a`. An `AwaitingProducer` firing with a live producer run reattaches (`handle_restart_load`, `:903-954`, arm `:912-939`): the daemon recomputes the fingerprint from the current snapshot as a digest (`crates/daemon/src/lib.rs#maybe_spawn_reattach`), and `publish_validated_chunk` compares it with the stored joined form, rejects it as `FingerprintMismatch`, and abandons the run with the failure backoff (`history_summarizer.rs:637-652`). A reserved `Publishing` firing takes `RepublishReserved` (`:940-944`): `republish_reserved` reuses the stored fingerprint as the observed one (`:1144`), so the format change does not reject it, and it remains subject to the current publication fences. A `Firing` or `Validating` firing, an unreserved `Publishing` firing, and a placeholder run abandon through `AbandonClass::Restarted` (`:925-930`, `:945-952`). Is the baseline for this record's upgrade window a binary at or after `bdf564e3a`? (needs human input)
 
 ### durable-identity-domains-survive-cache-reset
 
@@ -218,7 +218,7 @@ Check: `always` - For identical accepted P ingress and persisted metadata, compa
 Fault/timing angle: A cold process masks a changed durable hash as a harmless memo miss or lets synthetic replay enter ingress enforcement.
 Required faults and enabling state: Persisted covered/frozen plugin identities, a stored frozen synthetic pair and nonempty served receipt vector, a delta carrying unflagged synthetic IDs, and explicit fresh construction of output/native/projection caches.
 Confidence: high - [evidence](evidence/durable-identity-domains-survive-cache-reset.md). The separate persistent fields, ingress exclusion, cache initialization, and diagnostic comparison are source-verified; upgrade outcomes remain untested.
-Existing check: `crates/daemon/src/transform.rs:13638,14672,14832,28295` covers diagnostic drift, enforcement, and cache equivalence; `lib.rs:25162` covers synthetic delta preparation; all unaudited.
+Existing check: `crates/daemon/src/transform.rs#served_fingerprint_records_cold_start_and_attributes_middle_changes` and `crates/daemon/src/transform.rs#tail_identity_drift_re_adopts_atomically_and_attributes_served_divergence` cover diagnostic drift; the checks of enforcement and cache equivalence went with the covered-drift rejection and the serialized-output memo (`6477c9f27`); `lib.rs:25162` covers synthetic delta preparation; all unaudited.
 Impact: Existing sessions reject valid history, misattribute provider-cache divergence, or persist synthetic blocks as user ingress.
 Open questions:
 
@@ -236,13 +236,14 @@ Check: `always` - With identical core, coverage, tags, protection, prior baselin
 Fault/timing angle: A serializer change moves an excluded part's hash while token totals stay zero, invalidating a loaded baseline on a non-busting pass.
 Required faults and enabling state: A persisted nonempty evaluable baseline containing an excluded plugin block; cold and warm memos; unchanged and append-only replay; a controlled content mutation; daemon-built and legacy unknown-envelope cases classified separately.
 Confidence: high - [evidence](evidence/durable-hygiene-baseline-preserves-content-identity.md). The stored schema, kind-prefixed hashing, ordered signature, and prefix invalidation are verified at HEAD; preservation remains a proposed check.
-Existing check: `crates/daemon/src/tail_hygiene.rs:1217,1265,2027,2071,2290` covers digest domains, memo behavior, refresh, and parity; all unaudited, with no old/new persisted-baseline witness.
+Existing check: `crates/daemon/src/tail_hygiene.rs#hygiene_digest_and_token_key_use_kind_prefixed_content`, `crates/daemon/src/tail_hygiene.rs#memo_preserves_each_derived_digest_domain`, `crates/daemon/src/tail_hygiene.rs#defer_delta_and_boundary_advance_are_additive`, `crates/daemon/src/tail_hygiene.rs#non_append_mutation_invalidates_until_a_bust` and `crates/daemon/src/tail_hygiene.rs#parity_golden_matches_ts_reference_across_full_corpus` cover digest domains, memo behavior, refresh, and parity; all unaudited, with no old/new persisted-baseline witness.
 Impact: Unchanged input becomes unevaluable and changes reminder-channel behavior despite unchanged U/T totals.
 Open questions:
 
 - Which outcome is required when daemon-built block ordering or false omission changes an excluded part hash in a persisted baseline? No semantic invalidation exception is granted by the plan. (needs human input)
 - Unknown-envelope legacy baselines can retain hashes of discarded fields. Their upgrade handling must be reconciled with frozen behavior before implementation. (needs human input)
 - #833 stores each part hash as its first 128 bits (32 hex) so the meta row stays under its bound at W = 300. A baseline an earlier build stored with 64-hex hashes measures invalid on the next non-bust pass and is replaced by the next bust, one invalidation per session; witness `an_earlier_builds_64_hex_baseline_invalidates_until_the_next_bust` in `crates/daemon/src/tail_hygiene.rs`. This is a deliberate upgrade transition, not an unchanged-input preservation.
+- #2054 stores the fixed word `transient` as the content hash of a transient tool's result (`crates/daemon/src/tail_hygiene.rs#measure_tail_hygiene`), so the formula above holds for every other part, and the baseline does not see an edit of that result that leaves its token count. Naming a tool in `retention.transient_tools`, or taking it out, changes the hash of its results in the tail: a stored baseline that holds one measures invalid until the next bust. This is a deliberate transition, as the one above.
 
 ### durable-lineage-anchor-preserves-validation
 
@@ -255,7 +256,7 @@ Check: `always-or-unreached` - For a supplied baseline-valid unchanged P anchor,
 Fault/timing angle: Upgrade recomputation changes an unchanged anchor hash, causing persistent fail-closed deferral; clearing the anchor to avoid that error would conceal the regression.
 Required faults and enabling state: A stored completed-descent anchor and ordinal base, a valid first-live last-text summary, a synthetic head and untouched siblings, and separately constructed missing/moved/mutated anchor controls.
 Confidence: high - [evidence](evidence/durable-lineage-anchor-preserves-validation.md). Anchor creation, durable assignment, exact validation, and fail-closed consumption are source-verified; upgrade preservation is unexercised.
-Existing check: `crates/daemon/src/transform.rs:28739,28914,29063,29121` and `crates/memory-store/src/lib.rs:26125` cover anchor/lineage behavior and persisted copy; all unaudited.
+Existing check: `crates/daemon/src/transform.rs#fake_compaction_anchor_fail_closes_but_sibling_date_and_overlays_are_exempt`, `crates/daemon/src/transform.rs#continued_lineage_stable_defer_rejects_mutated_anchor_after_post_seam_fold`, `crates/daemon/src/transform.rs#continued_lineage_tolerates_a_synthetic_head_like_the_seam_check`, `crates/daemon/src/transform.rs#continued_lineage_missing_boundary_aborts_instead_of_rebasing_to_one` and `crates/memory-store/src/lib.rs:26125` cover anchor/lineage behavior and persisted copy; all unaudited.
 Impact: Valid continued sessions defer and lose trimming after upgrade, or genuine anchor corruption escapes enforcement.
 Open questions:
 
@@ -273,7 +274,7 @@ Check: `always` - Freeze old per-block UTF-8 lengths and estimator results, boun
 Fault/timing angle: Changed canonical lengths or tokenization cross an emergency reclaim, fold, or protected-tail threshold even though typed payloads compare equal.
 Required faults and enabling state: Plugin text/tool/media/opaque projections near byte-rounding, token-suffix, trigger-budget, and emergency-rearm boundaries; untagged and tagged items; fixed estimator/policy inputs; separately observed daemon-only byte changes without approving their semantic effects.
 Confidence: high - [evidence](evidence/block-byte-policy-outcomes-remain-stable.md). Boundary construction, original-token indexes, selection byte estimates, and publication-floor consumers are verified at HEAD; before/after outcomes are not measured.
-Existing check: `crates/daemon/src/lib.rs:18216`, `crates/daemon/src/boundary.rs:2073,2117,2670,2736`, and `crates/daemon/tests/selection_differential.rs:2399` are related unaudited checks, not a replacement-decode outcome corpus.
+Existing check: `crates/daemon/src/lib.rs#history_summarizer_boundary_construction_matches_owned_reference`, `crates/daemon/src/boundary.rs:2073,2117,2670,2736`, and `crates/daemon/tests/selection_differential.rs:2399` are related unaudited checks, not a replacement-decode outcome corpus.
 Impact: A decode optimization changes what is folded, dropped, or protected on an otherwise unchanged plugin turn.
 Open questions:
 
@@ -291,7 +292,7 @@ Check: `always` - Snapshot C for every block after accepted ingress normalizatio
 Fault/timing angle: Dropping message-level originals or rebuilding a clone accidentally changes sibling defaults, provider extras, signatures, or shared data.
 Required faults and enabling state: A shared source, at least two blocks, one actual content mutation, a nontrivial untouched sibling, and fresh/full/reattached/incremental projections over the same effective input.
 Confidence: high - [evidence](evidence/sibling-mutation-preserves-untouched-bytes.md). Accessor behavior and legacy assertions are verified; deterministic typed serialization is a prospective replacement mechanism.
-Existing check: `crates/memory-store/src/lib.rs:16096-16112` and `crates/daemon/src/transform.rs:12733-12773` check sibling behavior under original replay; `wire.rs:1749` checks shared shells; all unaudited.
+Existing check: `crates/memory-store/src/lib.rs:16096-16112` and `crates/daemon/src/transform.rs#overlay_canonicalizes_only_the_mutated_block` check sibling behavior under original replay; `wire.rs:1749` checks shared shells; all unaudited.
 Impact: An unrelated block edit changes cache identity, provider bytes, or a still-shared request.
 Open questions:
 
