@@ -27,6 +27,18 @@
 - invented-third, invented-workflow, fresh: not run, a means with no record (eidnara_off)
 - invented-third, invented-workflow, aged: run (eidnara_off)
 
+### What the records of a cell hold equal
+
+This step writes no report of a cell whose records differ in the digest of `time`, `permissions`, `evidence` or `model`, in the budget, or in the prompt of a task: the means of a cell were asked each task in the same words, under heads that state the same five inputs. The digests below are those of the records' heads, which state what the arms lived; those under "What the run was" are the manifest's, and no step holds a head against them. No step holds the two ages of a harness against each other either: the last lines say in what their records are equal.
+
+- invented-harness, fresh: 2 records of 4 tasks each; time a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1, permissions b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2, evidence c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3, model d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4, budget as the manifest states it
+- invented-harness, aged: 2 records of 4 tasks each; time a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1, permissions b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2, evidence c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3, model d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4, budget as the manifest states it
+- invented-second, fresh: 1 record of 4 tasks, with no second one to hold it against; time a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1, permissions b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2, evidence c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3, model d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4, budget as the manifest states it
+- invented-second, aged: 1 record of 4 tasks, with no second one to hold it against; time a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1, permissions b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2, evidence c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3, model d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4, budget as the manifest states it
+- invented-third, aged: 1 record of 4 tasks, with no second one to hold it against; time a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1, permissions b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2, evidence c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3, model d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4, budget as the manifest states it
+- invented-harness, fresh against aged: equal in time, permissions, evidence, model, budget, the prompts of the tasks
+- invented-second, fresh against aged: equal in time, permissions, evidence, model, budget, the prompts of the tasks
+
 ## What each arm lived
 
 An installation by the README alone answers every search from the stored rows, since it holds no admission record.

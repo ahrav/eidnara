@@ -12,7 +12,7 @@ use crate::compare::{
     ComparisonKind, ComparisonManifest, ComparisonRecord, ComparisonRefused, ComparisonScores,
     FixedInput, LivedRun, LivedSandbox, LivedSearchRoute, MeansScores, MemoryMeans, ProjectAge,
     StoredMemories, Tally, Upkeep, WorkTurn, WorkTurns, WorkTurnsBasis, calls_cost, calls_of,
-    latency_cost, names_once, parse_row, records_agree, refuse_if, refused, tokens_cost,
+    latency_cost, names_once, parse_row, prompts, records_agree, refuse_if, refused, tokens_cost,
     upkeep_cost, upkeep_tokens_cost,
 };
 
@@ -195,6 +195,7 @@ pub fn report_comparison(run: &ReportedRun) -> Result<RunReport, ReportRefused> 
         (name, count)
     });
     let mut text = what_the_run_was(manifest, workflow) + &what_ran(&cells);
+    text += &what_the_cells_hold_equal(&cells, manifest);
     text += "\n## What each arm lived\n\nAn installation by the README alone answers every search from \
              the stored rows, since it holds no admission record.\n";
     let arms = cells.iter().flat_map(|cell| &cell.arms);
@@ -463,6 +464,68 @@ fn what_ran(cells: &[Cell]) -> String {
     text
 }
 
+/// What the records of each cell hold equal, by their heads, and in what the cells of one harness
+/// are equal. [`asked_cells`] gave no cell whose records disagree.
+fn what_the_cells_hold_equal(cells: &[Cell], manifest: &ComparisonManifest) -> String {
+    let mut text = format!("\n### What the records of a cell hold equal\n\n{HELD_EQUAL}\n\n");
+    let held = cells
+        .iter()
+        .filter_map(|cell| Some((cell, cell.arms.first()?.0)));
+    let held: Vec<(&Cell, &ComparisonRecord)> = held.collect();
+    for (Cell { asked, arms, .. }, record) in &held {
+        let (fixed, tasks) = (&record.head.fixed, record.rows.len());
+        let records = match arms.len() {
+            1 => format!("1 record of {tasks} tasks, with no second one to hold it against"),
+            records => format!("{records} records of {tasks} tasks each"),
+        };
+        let budget = match fixed.budget == manifest.fixed.budget {
+            true => "as the manifest states it".to_string(),
+            false => flat(&fixed.budget),
+        };
+        text += &format!(
+            "- {}, {}: {records}; time {}, permissions {}, evidence {}, model {}, budget {budget}\n",
+            plain(&asked.harness),
+            flat(asked.age),
+            fixed.time.digest,
+            fixed.permissions.digest,
+            fixed.evidence.digest,
+            fixed.model.digest,
+        );
+    }
+    for (place, (Cell { asked, .. }, record)) in held.iter().enumerate() {
+        let later = held[place + 1..]
+            .iter()
+            .map(|(cell, other)| (cell.asked, other));
+        let twins = later.filter(|(at, _)| at.harness == asked.harness && at.age != asked.age);
+        for (twin, other) in twins {
+            let (a, b) = (&record.head.fixed, &other.head.fixed);
+            let inputs = [
+                ("time", a.time.digest == b.time.digest),
+                ("permissions", a.permissions.digest == b.permissions.digest),
+                ("evidence", a.evidence.digest == b.evidence.digest),
+                ("model", a.model.digest == b.model.digest),
+                ("budget", a.budget == b.budget),
+                (
+                    "the prompts of the tasks",
+                    prompts(record) == prompts(other),
+                ),
+            ];
+            let named = |equal: bool| {
+                let named = inputs.iter().filter(|input| input.1 == equal);
+                Some(list(named.map(|input| input.0.to_string()))).filter(|at| !at.is_empty())
+            };
+            let said = match (named(true), named(false)) {
+                (Some(equal), Some(other)) => format!("equal in {equal}; not equal in {other}"),
+                (Some(equal), None) => format!("equal in {equal}"),
+                (None, other) => format!("not equal in {}", other.unwrap_or_default()),
+            };
+            let (harness, ages) = (plain(&asked.harness), [asked.age, twin.age].map(flat));
+            text += &format!("- {harness}, {} against {}: {said}\n", ages[0], ages[1]);
+        }
+    }
+    text
+}
+
 /// What the arm of `record` lived. `records` are those of the report, among them the one of the
 /// same arm in the project of the other age.
 fn what_an_arm_lived(record: &ComparisonRecord, records: &[&ComparisonRecord]) -> String {
@@ -632,6 +695,13 @@ fn the_isolation_cases(cases: &[Case], counts: &[(&str, usize)]) -> String {
 }
 
 const NO_BOUND: &str = "No bound was given: no figure here is held against one.";
+
+const HELD_EQUAL: &str = "This step writes no report of a cell whose records differ in the digest of `time`, \
+`permissions`, `evidence` or `model`, in the budget, or in the prompt of a task: the means of a cell were asked each \
+task in the same words, under heads that state the same five inputs. The digests below are those of the records' \
+heads, which state what the arms lived; those under \"What the run was\" are the manifest's, and no step holds a head \
+against them. No step holds the two ages of a harness against each other either: the last lines say in what their \
+records are equal.";
 
 const NOT_THE_README: &str = "- The figures of this arm are on the production route and are no \
                               figures of an installation by the README alone.\n";

@@ -587,7 +587,7 @@ fn member_at<'a>(text: &'a str, error: &serde_json::Error) -> Option<&'a str> {
     names.into_iter().rev().flatten().next()
 }
 
-fn prompts(record: &ComparisonRecord) -> BTreeSet<(&str, &str)> {
+pub(crate) fn prompts(record: &ComparisonRecord) -> BTreeSet<(&str, &str)> {
     let rows = record.rows.iter();
     rows.map(|row| (&*row.task, &*row.prompt_digest)).collect()
 }

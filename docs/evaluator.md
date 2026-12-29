@@ -4988,6 +4988,9 @@ revision and no contract version is refused by that member's name. A cell of the
 scores' workflow that is asked for with no means is refused by `means`. It reports
 the one workflow of the scores, so a run of several workflows takes one call for
 each. It lists each cell asked for as run, or as not run with the reason; says of
+each cell that has a record what its records hold equal, by the digests and the
+budget of their heads and not by the manifest's, and of two cells of one harness in
+which of the five inputs and of the tasks' prompts their records are equal; says of
 each arm what its head's `run` holds; prints each share (`correctness`,
 `missed_evidence`, `stale_answers`) as numerator over denominator and each other
 score as the count, the sum or the reading that the scores hold; and prints the

@@ -214,6 +214,65 @@ fn the_report_says_what_the_run_was_and_what_ran() {
     );
 }
 
+/// Rejects the manifest's digests printed as a cell's, a cell of one record passed over, a budget
+/// called the manifest's where a head states another, and two ages called equal in an input in
+/// which their heads differ. The digests are those of the invented records' heads, each one byte
+/// repeated: `a1` for time, `b2` for permissions, `c3` for evidence and `d4` for the model.
+#[test]
+fn the_report_says_what_the_records_of_a_cell_hold_equal_by_their_heads() {
+    const TITLE: &str = "### What the records of a cell hold equal";
+    let digests = |evidence: &str| {
+        let [time, permissions, evidence, model] =
+            ["a1", "b2", evidence, "d4"].map(|byte| byte.repeat(32));
+        format!("time {time}, permissions {permissions}, evidence {evidence}, model {model}")
+    };
+    let cell = |name: &str, records: &str, evidence: &str, budget: &str| {
+        format!(
+            "- {name}: {records}; {}, budget {budget}",
+            digests(evidence)
+        )
+    };
+    let (two, one) = (
+        "2 records of 4 tasks each",
+        "1 record of 4 tasks, with no second one to hold it against",
+    );
+    let stated = "as the manifest states it";
+    let all = "equal in time, permissions, evidence, model, budget, the prompts of the tasks";
+    let text = text_of(|_| {});
+    let lines = under(&text, TITLE);
+    // The third harness has a record at one age alone, so nothing is said of its two ages.
+    let expected = [
+        cell("invented-harness, fresh", two, "c3", stated),
+        cell("invented-harness, aged", two, "c3", stated),
+        cell("invented-second, fresh", one, "c3", stated),
+        cell("invented-second, aged", one, "c3", stated),
+        cell("invented-third, aged", one, "c3", stated),
+        format!("- invented-harness, fresh against aged: {all}"),
+        format!("- invented-second, fresh against aged: {all}"),
+    ];
+    assert_eq!(lines[1..], expected);
+
+    // The two records of the first harness's aged project state another evidence and another
+    // prompt of one task, and the manifest another time and another window.
+    let planted = text_of(|run| {
+        run.manifest.fixed.time.digest = "e5".repeat(32);
+        run.manifest.fixed.budget.context_window_tokens += 1;
+        for record in &mut run.records[..2] {
+            record.head.fixed.evidence.digest = "f6".repeat(32);
+            record.rows[0].prompt_digest = "07".repeat(32);
+        }
+    });
+    let lines = under(&planted, TITLE);
+    let budget = "context_window_tokens 32000, task_budgets (hard_deadline_ms 300, max_model_calls 8, \
+                  max_no_progress_iterations 3, max_tokens_in 20000, max_tokens_out 2000, max_tool_calls 8)";
+    assert_eq!(lines[1], cell("invented-harness, fresh", two, "c3", budget));
+    assert_eq!(lines[2], cell("invented-harness, aged", two, "f6", budget));
+    let differ = "- invented-harness, fresh against aged: equal in time, permissions, model, budget; \
+                  not equal in evidence, the prompts of the tasks";
+    assert_eq!(lines[6], differ);
+    assert_eq!(lines[7], expected[6]);
+}
+
 /// Rejects a head that is silent on what its arm lived, an empty store read as memory that did not
 /// help, a store of one memory read as an empty one, a late answer read as none, a price, an
 /// estimate printed as a measurement, and a route named as started where the daemon refused it.
