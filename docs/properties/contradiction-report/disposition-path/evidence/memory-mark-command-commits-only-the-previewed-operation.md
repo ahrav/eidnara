@@ -17,15 +17,15 @@ today.
 - One operation: `const operation: DispositionOperation = {op:
   "disposition", object_id, event}`, plus `evidence_id` and `evidence_ref`
   when the user gave them (PR A) (`packages/opencode-plugin/src/shared/
-  memory-mark-command.ts:426-433`); both calls send `operations:
-  [operation]` with the same `intent` object (`:434-442`, `:448`, `:534`).
+  memory-mark-command.ts:427-434`); both calls send `operations:
+  [operation]` with the same `intent` object (`:435-443`, `:449`, `:535`).
 - Intent: `actor: input.actor`; `operationId: input.operationId`, which
   the callers derive with `memoryMarkOperationId(sessionId, args)` (PR A
   moved the derivation to the callers, in the current tree `command-handler.ts:554`,
   `pi-plugin/src/commands/eidnara-memory-mark.ts:203`); `cause =
   commandLine(args)`, which appends the evidence flags
   (`packages/opencode-plugin/src/shared/memory-mark-command.ts#commandLine`);
-  `sourceKind` defaults to `"user"` (`memory-mark-command.ts:435` and `:440`).
+  `sourceKind` defaults to `"user"` (`memory-mark-command.ts:436` and `:441`).
 - Way back (#2112): for `explicit_reject` and `quarantine` `judgeWayBack`
   sends one more preview, `[operation, mark_stale]`, under a key that nothing
   commits, once the mark's own preview denied nothing. Its verdicts decide the
@@ -35,18 +35,19 @@ today.
   as if there were no such preview
   (`packages/opencode-plugin/src/shared/memory-mark-command.ts#judgeWayBack`).
 - `verdictFor` returns null unless `results.length == 1` and the single
-  verdict's `object_id` and `event` equal the operation's (`packages/opencode-plugin/src/shared/memory-mark-command.ts#verdictFor`).
-- Preview branch: `refused/preview` on a non-available state (`memory-mark-command.ts:464`);
+  verdict's `object_id` and `event` equal the operation's, and a denial leaves
+  the disposition as it was (`packages/opencode-plugin/src/shared/memory-mark-command.ts#verdictFor`).
+- Preview branch: `refused/preview` on a non-available state (`memory-mark-command.ts:465`);
   when `receipt` is present (replay) the preview judges nothing and
-  confirmation is skipped (`:468`); a null verdict is `refused/preview`
-  with `invalid("internal")` (`:469-471`); `denied` returns before any
-  commit (`:472`); confirmation only when `visibility_changes &&
-  !args.confirmed`, asked once (`:491-500`).
-- `isCancelled` is checked before the commit (`:531`).
-- Commit branch: non-available is `refused/commit` (`:537-541`); a null
+  confirmation is skipped (`:469`); a null verdict is `refused/preview`
+  with `invalid("internal")` (`:470-472`); `denied` returns before any
+  commit (`:473`); confirmation only when `visibility_changes &&
+  !args.confirmed`, asked once (`:492-501`).
+- `isCancelled` is checked before the commit (`:532`).
+- Commit branch: non-available is `refused/commit` (`:538-542`); a null
   verdict is `unavailable("outcome_unknown")` because a receipt exists
-  (`:542-550`); `denied` from the commit is reported as `denied` (`:553`);
-  otherwise `applied` with `commitSeq` and `replayed` (`:554-560`).
+  (`:543-551`); `denied` from the commit is reported as `denied` (`:554`);
+  otherwise `applied` with `commitSeq` and `replayed` (`:555-561`).
 - Actors in the current tree: `user:opencode` (`packages/opencode-plugin/src/hooks/context/command-handler.ts#MEMORY_MARK_ACTOR`),
   `user:pi` (`packages/pi-plugin/src/commands/eidnara-memory-mark.ts#PI_MEMORY_MARK_ACTOR`).
 - Client: `targetIds` collects tokens for `supersede_decision` and
@@ -54,7 +55,7 @@ today.
   sends no tokens; `previewDispositions` sends `commitBody(.., true)`,
   which adds `preview: true` (`:716-761`, `:899`, `:929`).
 - Tests: the suite at `memory-mark-command.test.ts:488`, with the mismatched-
-  verdict matrix at `:1529` and that of the advisory preview at `:1296`; PR A adds `:330` (both bodies carry the same
+  verdict matrix at `:1539` and that of the advisory preview at `:1296`; PR A adds `:330` (both bodies carry the same
   operation with its evidence and `source_kind: "user"`), `:357`, and
   `:470`.
 

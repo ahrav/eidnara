@@ -316,7 +316,7 @@ export function memoryMarkOperationId(sessionId: string, args: MemoryMarkArgs): 
     return [sessionId, event, field, ...evidenceFlags(args)].join(OPERATION_KEY_SEPARATOR);
 }
 
-/** The daemon returns one verdict for each operation sent; `results` holds the one of `operation`, and only a verdict for `operation` may decide the confirmation and the reported outcome. */
+/** The daemon returns one verdict for each operation sent; `results` holds the one of `operation`, and only a verdict for `operation` may decide the confirmation and the reported outcome. A denial leaves the disposition as it was, so one that names another contradicts itself and is none. */
 function verdictFor<R extends DispositionResult>(
     results: readonly R[],
     operation: DispositionOperation,
@@ -324,6 +324,7 @@ function verdictFor<R extends DispositionResult>(
     const [verdict] = results;
     if (results.length !== 1 || verdict === undefined) return null;
     if (verdict.object_id !== operation.object_id || verdict.event !== operation.event) return null;
+    if (verdict.denied && verdict.disposition !== verdict.previous_disposition) return null;
     return verdict;
 }
 

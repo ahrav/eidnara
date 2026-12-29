@@ -1315,6 +1315,16 @@ describe("runMemoryMarkCommand", () => {
             changed(1, { previous_disposition: "quarantined" }),
         ],
         [
+            "a mark that hides nothing",
+            ({ previews: [mark, back], ...reply }) => ({
+                ...reply,
+                previews: [
+                    { ...mark, disposition: "stale" },
+                    { ...back, previous_disposition: "stale", disposition: "stale" },
+                ],
+            }),
+        ],
+        [
             "verdicts from another state than the mark's own",
             changed(0, { previous_disposition: "stale" }),
         ],
@@ -1526,7 +1536,7 @@ describe("runMemoryMarkCommand", () => {
         );
     });
 
-    test("a verdict for another object or event never decides the one the user named", async () => {
+    test("a verdict for another object or event, or one that contradicts itself, never decides the one the user named", async () => {
         // A well-typed reply whose verdict names a different object would otherwise skip the prompt and commit the requested operation blind.
         const available = { kind: "available" } as const;
         const verdict = (object_id: string, event: MemoryMarkArgs["event"]) => ({
@@ -1580,23 +1590,29 @@ describe("runMemoryMarkCommand", () => {
             [preview("mem_b", "mark_stale")],
             [preview("mem_a", "quarantine")],
             [preview("mem_a", "mark_stale"), preview("mem_b", "mark_stale")],
+            [{ ...preview("mem_a", "mark_stale"), denied: true }],
         ]) {
             const outcome = await runMemoryMarkCommand({ ...base, client: stub(previews, []) });
             expect(outcome).toEqual(refused);
         }
         expect(commits).toBe(0);
 
-        const unknown = await runMemoryMarkCommand({
-            ...base,
-            client: stub([preview("mem_a", "mark_stale")], [verdict("mem_b", "mark_stale")]),
-        });
-        expect(unknown).toEqual({
-            kind: "refused",
-            step: "commit",
-            state: { kind: "unavailable", reason: "outcome_unknown" },
-            open: "sent",
-        });
-        expect(commits).toBe(1);
+        for (const committed of [
+            verdict("mem_b", "mark_stale"),
+            { ...verdict("mem_a", "mark_stale"), denied: true },
+        ]) {
+            const unknown = await runMemoryMarkCommand({
+                ...base,
+                client: stub([preview("mem_a", "mark_stale")], [committed]),
+            });
+            expect(unknown).toEqual({
+                kind: "refused",
+                step: "commit",
+                state: { kind: "unavailable", reason: "outcome_unknown" },
+                open: "sent",
+            });
+        }
+        expect(commits).toBe(2);
     });
 });
 

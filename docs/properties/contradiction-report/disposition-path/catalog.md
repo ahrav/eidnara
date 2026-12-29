@@ -558,7 +558,7 @@ Open questions:
 Type: safety
 Reachability: default-production - `preview: true` is a request field
 (`commit.rs:143`); the TypeScript command always previews first
-(`memory-mark-command.ts:448`).
+(`memory-mark-command.ts:449`).
 Status: active
 Exercised: partial - route tests cover write-nothing, per-surface
 visibility, in-request ordering, denials and refusals, and the changed-
@@ -598,7 +598,7 @@ event SEP objectId`, followed at the PR A tip by the evidence flags
 command callers pass it in (in the current tree `command-handler.ts:554`,
 `pi-plugin/src/commands/eidnara-memory-mark.ts:203`). A user's command given again
 under a recorded identity is judged anew under a fresh one
-(`memory-mark-command.ts:449-460`), so replay serves the client's reissue, the
+(`memory-mark-command.ts:450-461`), so replay serves the client's reissue, the
 model's tool, and a user's line whose first commit has an unknown outcome.
 Status: active
 Exercised: partial - `crates/daemon/tests/kernel_routes.rs#disposition_operations_share_the_envelope_replay_and_token_rules` covers replay, reused key,
@@ -702,17 +702,18 @@ no commit uses; without a verdict on both the mark goes on as if it had none.
 Check: `always` - for one invocation, with `previewBody` the preview that
 carries the commit's operation key: `previewBody.operations ==
 commitBody.operations == [{op:"disposition", object_id, event,
-evidence_id?, evidence_ref?}]` (`memory-mark-command.ts:426-434`),
+evidence_id?, evidence_ref?}]` (`memory-mark-command.ts:427-435`),
 `previewBody.intent == commitBody.intent`, `source_kind` equal to the
 caller's (`"user"` for the command);
 `confirm` called at most once; `commit` not called when the preview
 verdict is `denied`, when `confirm` returns false, or when `isCancelled()`
 is true; `verdictFor` returns null whenever `results.length != 1 ||
-object_id != operation.object_id || event != operation.event`
+object_id != operation.object_id || event != operation.event`, or where a
+denial names another disposition than the one before it
 (`packages/opencode-plugin/src/shared/memory-mark-command.ts#verdictFor`), and a null verdict maps to
 `refused(preview, invalid("internal"))` on the preview branch
-(`memory-mark-command.ts:469-471`) and to `refused(commit, unavailable("outcome_unknown"))` on
-the commit branch (`memory-mark-command.ts:542-550`) (portfolio refinement R6). Every
+(`memory-mark-command.ts:470-472`) and to `refused(commit, unavailable("outcome_unknown"))` on
+the commit branch (`memory-mark-command.ts:543-551`) (portfolio refinement R6). Every
 invocation, so `always`. Coverage marker to add:
 `command_preview_visibility_changes` (the confirmation branch is reached
 only when `visibility_changes` is true, so the at-most-once clause is
@@ -846,7 +847,7 @@ Required faults and enabling state: a disposition commit from the command
 (`actor = user:opencode | user:pi`; `cause` is the command line
 `commandLine(args)`, `/eidnara-memory-mark <event> <object_id>` followed
 at the PR A tip by `--evidence <id>` and `--path <path>@<oid>` when
-present, `packages/opencode-plugin/src/shared/memory-mark-command.ts#commandLine`, `memory-mark-command.ts:439`); a `cause` carrying
+present, `packages/opencode-plugin/src/shared/memory-mark-command.ts#commandLine`, `memory-mark-command.ts:440`); a `cause` carrying
 a secret-like token.
 Confidence: high - [evidence](evidence/disposition-commit-log-row-carries-actor-and-cause-only.md).
 Read the schema and the INSERT.
