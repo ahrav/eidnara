@@ -6684,6 +6684,17 @@ impl HandlerCore {
         })
     }
 
+    /// Whether the `<project-memory>` block of this binding's sessions can give back a rule the user set in a message that a
+    /// summary takes (D132). The block is composed under the binding's own memory switches, and its lines are capture's,
+    /// which follows the configuration as it stands now.
+    fn rules_return(binding: &SessionBinding, cfg: &DaemonConfig) -> bool {
+        binding.config.memory_enabled
+            && binding.config.memory_auto_inject
+            && cfg.memory_enabled
+            && cfg.auto_promote
+            && cfg.memory_auto_capture
+    }
+
     /// The project's facts for a summarizer prompt that no pass read serves: the read of
     /// [`Self::project_memory_read`] without the `NAMED_FILES` lines, which the prompt leaves out, and by the project
     /// alone: the prompt goes to a background model, and its summary is no record of one principal.
@@ -7212,10 +7223,7 @@ impl HandlerCore {
                         self.project_facts_read(binding, &binding.config, &parsed.session_id)
                     }),
                 auto_promote: cfg.auto_promote,
-                rules_return: cfg.memory_enabled
-                    && cfg.auto_promote
-                    && cfg.memory_auto_capture
-                    && cfg.memory_auto_inject,
+                rules_return: Self::rules_return(binding, &cfg),
                 user_memory_collection_enabled: cfg.user_memory_collection_enabled,
                 extraction_free: false,
                 in_emergency: parsed.emergency_recovery_armed,
@@ -7460,10 +7468,7 @@ impl HandlerCore {
                 boundary: boundary.clone(),
                 memory_enabled: cfg.memory_enabled,
                 auto_promote: cfg.auto_promote,
-                rules_return: cfg.memory_enabled
-                    && cfg.auto_promote
-                    && cfg.memory_auto_capture
-                    && cfg.memory_auto_inject,
+                rules_return: Self::rules_return(binding, &cfg),
                 user_memory_collection_enabled: cfg.user_memory_collection_enabled,
                 extraction_free: false,
                 in_emergency: false,

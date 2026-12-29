@@ -1152,6 +1152,38 @@ async fn a_firing_of_a_pass_that_carries_memory_off_reads_no_memory_and_asks_for
     }
 }
 
+/// The summarizer's firing asks for the user's standing rules exactly where no block gives them back to the session:
+/// where the binding has the block off, and where capture, whose statements are the block's lines, is off. The block
+/// is composed under the binding's own `memory.auto_inject.enabled`, so the firing follows that and not the
+/// configuration that a later load reads: a firing that asked the later load alone would leave the request out in the
+/// second case, where the binding has the block off and the load has it on.
+#[tokio::test]
+async fn a_firing_asks_for_standing_rules_where_no_block_gives_them_back() {
+    for (block_on, capture_on) in [(true, true), (false, true), (true, false)] {
+        let producer = Arc::new(ProducerState::default());
+        let loaded = DaemonConfig {
+            memory_auto_capture: capture_on,
+            ..default_test_config()
+        };
+        let (handler, store, _dir, project) =
+            handler_with_store_and_kernel(Arc::clone(&producer), loaded).await;
+        let mut bound = binding(project.to_str().unwrap(), "ses");
+        bound.config.memory_auto_inject = block_on;
+        handler.bind_route(test_route(7), bound);
+        let answer = call_transform_request(&handler, request(big_messages())).await;
+        let case = (block_on, capture_on);
+        assert_eq!(
+            answer["history_summarizer"]["fired"], true,
+            "{case:?}: {answer}"
+        );
+        wait_for_count(&producer.starts, 1).await;
+        let prompt = producer.prompts.lock().unwrap()[0].clone();
+        let asks = prompt.contains("<standing_rules>keep</standing_rules>");
+        assert_eq!(asks, !(block_on && capture_on), "{case:?}: {prompt}");
+        wait_for_idle(&store).await;
+    }
+}
+
 /// `null` is no boolean either: the consumer that has no reading leaves the member out.
 #[tokio::test]
 async fn a_pass_whose_memory_switch_is_no_boolean_is_refused() {
