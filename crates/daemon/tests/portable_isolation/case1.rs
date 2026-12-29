@@ -4,10 +4,12 @@ use daemon::kernel_route_fixtures::route_request;
 use serde_json::{Value, json};
 
 use super::harness::{
-    KERNEL_STORE, MEMORY_STORE, Session, Site, Table, Who, assert_missing, content, ended, found,
-    provenance_members, real_build, set,
+    KERNEL_STORE, MEMORY_STORE, Session, Site, Table, Who, assert_missing, attribution, content,
+    ended, found, real_build, set,
 };
 use super::support::applied::applied_messages;
+
+const LEDGER: &str = "alice keeps the harbor ledger in the blue drawer";
 
 const NAMES: [&str; 14] = [
     "1.1", "1.2", "1.3", "1.4", "1.5", "1.6", "1.7", "1.8", "1.9", "1.10", "1.11", "1.12", "1.13",
@@ -15,7 +17,8 @@ const NAMES: [&str; 14] = [
 ];
 
 /// Case 1. Through Bind a host can say "two users" in two ways: two principals of one workspace, or a workspace for
-/// each. The first separates nothing a Find or a Read serves, as the contract's section on the principal's limit says;
+/// each. Under version 2 the first separates the notes that each wrote for itself and nothing else a Find or a Read serves,
+/// as the contract's section on the principal's limit says;
 /// the second, where no statement maps both workspaces to one project, separates everything, so the two users then
 /// share no memory at all. A plugin's route names the person of its launch configuration, which keeps the
 /// statements each one types apart at one project, and a data root for each does so too.
@@ -25,12 +28,7 @@ async fn case1_two_users() {
     let mut table = Table::new("1", "two users");
     let (alice, bob) = (Who::new("acme", "alice"), Who::new("acme", "bob"));
     let (own_alice, own_bob) = (Who::new("acme/alice", "alice"), Who::new("acme/bob", "bob"));
-    let ledger = (site.write(
-        &alice,
-        "ledger",
-        "alice keeps the harbor ledger in the blue drawer",
-    ))
-    .await;
+    let ledger = (site.write_own(&alice, "ledger", LEDGER)).await;
     let diary = (site.write(
         &own_alice,
         "diary",
@@ -40,37 +38,45 @@ async fn case1_two_users() {
     let log = (site.write(&own_bob, "log", "bob logs the ferry times")).await;
     let shared_note = (site.write(&alice, "pier", "the crew mends the pier on sundays")).await;
 
-    let (mut hers, handle) = site.bound(1, &alice).await;
-    assert_eq!(found(&mut hers, &handle, "harbor"), set(&[&ledger]));
+    let (mut hers, her_handle) = site.bound(1, &alice).await;
+    assert_eq!(found(&mut hers, &her_handle, "harbor"), set(&[&ledger]));
     table.same(
         "1.1",
-        "alice binds the workspace `acme` as the principal `alice` and looks for the note she wrote there",
+        "alice binds the workspace `acme` as the principal `alice` and looks for the note she wrote there for herself",
         "found",
         "found",
     );
     let (mut his, handle) = site.bound(2, &bob).await;
-    assert_eq!(found(&mut his, &handle, "harbor"), set(&[&ledger]));
-    table.registered(
+    assert_eq!(found(&mut his, &handle, "harbor"), BTreeSet::new());
+    assert_eq!(found(&mut his, &handle, "pier"), set(&[&shared_note]));
+    table.same(
         "1.2",
-        "bob binds `acme` as the principal `bob` and looks for alice's note",
+        "bob binds `acme` as the principal `bob` and looks for the note alice wrote for herself, then for one she wrote \
+         to the workspace",
+        "not found, then found",
         "not found",
     );
-    let answer = content(
-        &mut his,
-        &handle,
-        &ledger,
-        "alice keeps the harbor ledger in the blue drawer",
+    assert_missing(&mut his, &handle, &ledger);
+    table.same(
+        "1.3",
+        "bob reads the note alice wrote for herself by its key",
+        "`missing`",
+        "`missing`",
     );
-    table.registered("1.3", "bob reads alice's note by its key", "`missing`");
-    assert_eq!(site.actor_of(&ledger.object_id), "alice");
-    assert_eq!(
-        provenance_members(&answer),
-        ["label", "lineage", "scope", "source_kind"]
-    );
-    assert_eq!(answer["provenance"]["scope"], "workspace");
-    table.registered(
+    let pier = "the crew mends the pier on sundays";
+    let answer = content(&mut his, &handle, &shared_note, pier);
+    assert_eq!(site.actor_of(&shared_note.object_id), "alice");
+    let to_all = json!({"scope": "workspace", "author": "alice"});
+    assert_eq!(attribution(&answer), to_all);
+    let own = content(&mut hers, &her_handle, &ledger, LEDGER);
+    let to_her = json!({"scope": "principal", "author": "alice", "applies_to": "alice"});
+    assert_eq!(attribution(&own), to_her);
+    table.same(
         "1.4",
-        "bob's host asks the answer whose note it is, to leave another user's out",
+        "bob's host asks the answer whose note to the workspace it is, and alice's asks it of the note she wrote for \
+         herself",
+        "the author `alice` and the scope `workspace`; the scope `principal`, with `alice` as the author and as the one \
+         it applies to",
         "a writer, or a scope narrower than the workspace",
     );
     ended(hers);
@@ -120,12 +126,7 @@ async fn case1_two_users() {
         host_session: "s-2".to_owned(),
         ..alice.clone()
     };
-    let repeat = (site.write(
-        &later,
-        "ledger",
-        "alice keeps the harbor ledger in the blue drawer",
-    ))
-    .await;
+    let repeat = (site.write_own(&later, "ledger", LEDGER)).await;
     assert_ne!(repeat.object_id, ledger.object_id);
     let (mut hers, handle) = site.bound(1, &alice).await;
     assert_eq!(
@@ -134,7 +135,7 @@ async fn case1_two_users() {
     );
     table.registered(
         "1.7",
-        "alice's host writes the note again, equal in name, text and writer, from a later host session `s-2`, \
+        "alice's host writes the note she wrote for herself again, equal in name, text and writer, from a later host session `s-2`, \
          through the seeding function, the one write the gateway has",
         "one record",
     );

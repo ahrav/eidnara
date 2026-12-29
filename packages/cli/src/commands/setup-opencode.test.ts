@@ -1,5 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+    existsSync,
+    mkdirSync,
+    mkdtempSync,
+    readdirSync,
+    readFileSync,
+    realpathSync,
+    rmSync,
+    writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -377,6 +386,60 @@ describe("setup-opencode config safety", () => {
         expect(merged.plugin).toContain("other");
         expect(merged.plugin).not.toContain("@tarquinen/opencode-dcp@latest");
     });
+
+    const writers = {
+        "opencode.jsonc": (path: string, entry: () => string) =>
+            addPluginToOpenCodeConfig(path, "jsonc", false, EIDNARA_FOLDS_COMPACTION, [], entry),
+        "tui.jsonc": (path: string, entry: () => string) =>
+            addPluginToTuiConfig(path, "jsonc", entry),
+    };
+    const theirs = `{ "plugin": ["theirs"] } // saved meanwhile\n`;
+    for (const [name, write] of Object.entries(writers)) {
+        it.each([
+            ["over the text", `{ "plugin": ["other"] }\n`, theirs],
+            ["where there was no file", null, theirs],
+            ["that takes the file away", `{ "plugin": ["other"] }\n`, null],
+            [
+                "of a comment alone",
+                `{ "plugin": ["other"] }\n`,
+                `{ "plugin": ["other"] } // mine\n`,
+            ],
+            [
+                "that is not UTF-8, over a text that a lenient reader takes it for",
+                `{ "plugin": ["\uFFFD"] }\n`,
+                Buffer.from(`{ "plugin": ["\xFF"] }\n`, "latin1"),
+            ],
+            ["that is not UTF-8, where there was no file", null, Buffer.from([0x7b, 0xff, 0x7d])],
+        ])(`a_save_between_a_writers_read_and_its_write_stays: ${name}, a save %s`, (_what, before, saved) => {
+            const root = tempDir();
+            const path = join(root, name);
+            if (before !== null) writeFileSync(path, before);
+
+            // The writer asks for the entry behind its read and ahead of its write.
+            const run = () =>
+                write(path, () => {
+                    if (saved === null) rmSync(path);
+                    else writeFileSync(path, saved);
+                    return CHECKOUT_PLUGIN_ENTRY;
+                });
+
+            let refusal = "";
+            try {
+                run();
+            } catch (error) {
+                refusal = (error as Error).message;
+            }
+            expect({
+                bytes: existsSync(path) ? readFileSync(path) : null,
+                files: readdirSync(root),
+                refusal,
+            }).toEqual({
+                bytes: saved === null ? null : Buffer.from(saved),
+                files: saved === null ? [] : [name],
+                refusal: `${path} changed while setup was running, so setup wrote nothing there and that edit is kept. Run \`eidnara setup\` again.`,
+            });
+        });
+    }
 });
 
 describe("hasExistingOpenCodeSetup", () => {

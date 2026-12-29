@@ -8,11 +8,11 @@
 //! gateway` process that is sent request lines, as a host sends them. Probes 1.8 to 1.14, 5.6, 6.8 and 6.11 to 6.21
 //! read through a route of the test's own daemon client, as a plugin reads. Probes 1.4, 1.9, 1.12, 1.14, 5.3, 5.6, 5.7,
 //! 5.8, 5.9, 6.2, 6.3, 6.8 and 6.11 to 6.21 also look into a store or the files under the data root, which no host is
-//! given. A writer is the gateway library's `seed`, bound as the writing principal and named as the commit's actor, a
-//! route with the harness `opencode` at a project's root, in 3.5, 4.8 and 5.8 at an unmapped workspace's and in 6.8 at
-//! an absent path, as a plugin's memory tool writes, or, in 1.8, 1.10, 1.11 and 1.13, a route with the harness `pi`
-//! that captures what its user typed, as a plugin does. Version 1 of the contract defines no write, so these three are
-//! the writes a host has.
+//! given. A writer is the gateway library's `seed_as`, bound as the writing principal, named as the note's author and
+//! the commit's actor, for a note to the workspace or for one of its own, a route with the harness `opencode` at a
+//! project's root, in 3.5, 4.8 and 5.8 at an unmapped workspace's and in 6.8 at an absent path, as a plugin's memory
+//! tool writes, or, in 1.8, 1.10, 1.11 and 1.13, a route with the harness `pi` that captures what its user typed, as a
+//! plugin does. Version 1 of the contract defines no write, so these three are the writes a host has.
 //!
 //! A probe is one named row of its case's test. It asserts the answer the build gives today, so a changed answer
 //! fails there, and it reports itself as `same` or as registered. It is `same` where isolation requires that answer,
@@ -50,10 +50,10 @@
 //! conformance suite's real-build provider starts one. The switch serves Linux x64 gnu alone: on another Linux
 //! `start` answers `unsupported_platform`, and off Linux a case fails before it starts a daemon. Both daemons print
 //! the same rows but for 1.8, 1.9, 1.10, 1.11 and 1.13, which do not run on a real build's daemon: it gets no user
-//! configuration here, and capture issues no lease until one names a model. Six probes differ, and the table prints the
-//! fixture daemon's answers for the first four. With no model a real build's daemon folds no session: behind the switch
-//! 6.13 is served no history segment, and for the calls of 6.17 and 6.21, and for both in 6.20, the daemon fails the
-//! wrap-up and answers `bad_request` to the drop of a message with no number, and changes no row. A real build's daemon
+//! configuration here, and capture issues no lease until one names a model. Four probes differ, and the table prints the
+//! fixture daemon's answers for the first two. With no model a real build's daemon folds no session: behind the switch
+//! 6.13 is served no history segment, and in the control 6.20 the daemon fails the wrap-up, answers `bad_request` to the
+//! drop of a message with no number, and changes no row for either. A real build's daemon
 //! also publishes source descriptors of the memories it serves, with copies of their text, which the fixture daemon does
 //! not, and serves a plugin's route the descriptors. So behind the switch alone 5.6 waits for them and expects its own
 //! note's and no other team's, and 5.8 sees the note's copies ahead of the erase and repeats the erase until it is

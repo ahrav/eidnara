@@ -346,6 +346,28 @@ describe("a session whose requests are refused", () => {
         expect(outcomes).toStrictEqual(expected);
     });
 
+    // Rejects a session that is told that it holds too much, where another one holds the room for the list of its ids.
+    it("says nothing where another session leaves no room for the ids of the messages", async () => {
+        const maxBytes = 400_000;
+        const admission = new TransformCaptureAdmission({ maxPasses: 4, maxBytes });
+        const other = admission.admit("another");
+        if (!("lease" in other)) throw new Error("admission declined");
+        expect(other.lease.reserve(maxBytes - 8)).toBe(true);
+        const host = plainHost(2);
+        const gone = () => ({ anchors: [{ mid: "gone", sequence: 9 }] });
+        const { client: moduleClient, calls } = fakeTransport({
+            "transform.boundary": Array.from({ length: 20 }, () => gone),
+        });
+        const client = createTransformSessionClient({ moduleClient });
+        const outcomes: unknown[] = [];
+        for (let at = 0; at < 4; at += 1) {
+            host.values.push({ id: `n${at}`, text: "a line" });
+            outcomes.push(causeOf(await pass(client, admission, host)));
+        }
+        expect(outcomes).toStrictEqual([undefined, undefined, undefined, undefined]);
+        expect(calls.map(({ method }) => method)).toEqual(Array(4).fill("transform.boundary"));
+    });
+
     // Rejects a count that stands still, since a message that no session holds has no id.
     it("counts a request whose newest message has no id, and one that is sent twice once", async () => {
         const host = plainHost(2);

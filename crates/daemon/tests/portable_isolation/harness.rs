@@ -16,7 +16,9 @@ use std::time::{Duration, Instant, SystemTime};
 use daemon::kernel_route_fixtures::{commit_request, read_request, route_identity, sha256_hex};
 use host_runtime::{CallError, Client, ClientRoute, RouteTarget, TargetKind};
 use portable_contract::BindRequest;
-use portable_gateway::{GatewayConfig, SeedError, SeedMemory, SeedStatement, Written, seed};
+use portable_gateway::{
+    GatewayConfig, SeedError, SeedMemory, SeedStanding, SeedStatement, Written, seed_as,
+};
 use serde_json::{Value, json};
 
 use super::cited::ruling;
@@ -333,28 +335,38 @@ impl Site {
         }
     }
 
-    /// Writes `text` under `name` in the workspace `who` binds, through a Bind of `who`'s own principal and host
-    /// session and with that principal as the commit's actor, once no gateway holds a connection, and waits for the
-    /// seed's connection to end. No gateway of the site runs meanwhile.
+    /// Writes `text` to the workspace under `name` in the workspace `who` binds, through a Bind of `who`'s own principal and
+    /// host session and with that principal as the note's author and the commit's actor, once no gateway holds a connection,
+    /// and waits for the seed's connection to end. No gateway of the site runs meanwhile.
     pub async fn write(&self, who: &Who, name: &str, text: &str) -> Written {
+        self.written(who, name, text, SeedStanding::Authored).await
+    }
+
+    /// [`Self::write`] of a note that `who`'s principal writes for itself.
+    pub async fn write_own(&self, who: &Who, name: &str, text: &str) -> Written {
+        self.written(who, name, text, SeedStanding::Own).await
+    }
+
+    async fn written(&self, who: &Who, name: &str, text: &str, standing: SeedStanding) -> Written {
         let statement = SeedStatement::Put {
             name,
             memory: SeedMemory::tool("DECISION", text),
             writer: &who.principal,
         };
-        (self.state(who, &statement).await)
+        (self.state(who, &statement, standing).await)
             .unwrap_or_else(|error| panic!("the memory {name:?} was not written: {error}"))
     }
 
-    /// The answer to one statement of the seeding function in the workspace `who` binds, sent while no gateway
-    /// holds a connection.
+    /// The answer to one statement of the seeding function in the workspace `who` binds, with its standing, sent while no
+    /// gateway holds a connection.
     pub async fn state(
         &self,
         who: &Who,
         statement: &SeedStatement<'_>,
+        standing: SeedStanding,
     ) -> Result<Written, SeedError> {
         self.settled(1).await;
-        let answer = seed(&self.config(), &who.request("seed"), statement).await;
+        let answer = seed_as(&self.config(), &who.request("seed"), statement, standing).await;
         self.settled(1).await;
         answer
     }
@@ -579,15 +591,16 @@ impl Site {
     }
 }
 
-/// The handle of the answer to `bind`. The answer names a version that `bind` offered, and its workspace and principal
-/// in the scope; a member of the scope that the contract does not define is passed over, as the contract asks of a
+/// The handle of the answer to `bind`. The answer names the highest version that `bind` offered, and its workspace and
+/// principal in the scope; a member of the scope that the contract does not define is passed over, as the contract asks of a
 /// client.
 fn bound_handle(answer: &Value, bind: &BindRequest) -> String {
     let handle = handle_of(answer, &bind.request_id);
-    let offered = &bind.versions;
-    assert!(
-        offered.iter().any(|version| answer["version"] == *version),
-        "bound at a version that is none of {offered:?}: {answer}"
+    let highest = bind.versions.iter().max();
+    assert_eq!(
+        answer["version"].as_u64(),
+        highest.map(|version| u64::from(*version)),
+        "not bound at the highest version offered: {answer}"
     );
     let scope = &answer["scope"];
     assert_eq!(
@@ -620,7 +633,7 @@ impl Who {
         }
     }
 
-    /// The same Bind at version 2, which also allows a `reach` of `aliases`.
+    /// The same Bind, which also allows a `reach` of `aliases`.
     pub fn reaching(&self, aliases: &[&str]) -> Self {
         Self {
             aliases: aliases.iter().map(|alias| (*alias).to_owned()).collect(),
@@ -636,16 +649,17 @@ impl Who {
         }
     }
 
+    /// A Bind of version 2, the highest of the offered versions that the build serves.
     pub fn request(&self, request_id: &str) -> BindRequest {
         let list = |word: &str| vec![word.to_owned()];
-        let (versions, reach) = if self.aliases.is_empty() {
-            (vec![1], Vec::new())
+        let reach = if self.aliases.is_empty() {
+            Vec::new()
         } else {
-            (vec![1, 2], list("reach"))
+            list("reach")
         };
         BindRequest {
             request_id: request_id.to_owned(),
-            versions,
+            versions: vec![1, 2],
             workspace: self.workspace.clone(),
             principal: self.principal.clone(),
             host_session: self.host_session.clone(),
@@ -1029,7 +1043,8 @@ fn a_search_that_lost_a_file_is_made_again_and_fails_at_the_third() {
 }
 
 /// `bound_handle`, `keys` and `assert_content` take a right answer, a bound one also with a member that a later build
-/// adds. A bound answer fails where it names a version that its Bind did not offer, below or above the offered one, or
+/// adds. A bound answer fails where it names another version than the highest that its Bind offered, a lower one that it
+/// offered too, or
 /// another workspace or principal, and a content where another text stands in one of its three members or in a
 /// further one. Each of the three fails where it refuses as well, and `content` fails on an answer of its process that
 /// holds no content.
@@ -1037,11 +1052,11 @@ fn a_search_that_lost_a_file_is_made_again_and_fails_at_the_third() {
 fn a_wrong_answer_fails_the_helper_that_reads_it() {
     let bind = Who::new("ws", "p").request("b-1");
     let scope = json!({"workspace": "ws", "principal": "p", "later": true});
-    let bound = json!({"request_id": "b-1", "version": 1, "handle": "h", "scope": scope});
+    let bound = json!({"request_id": "b-1", "version": 2, "handle": "h", "scope": scope});
     assert_eq!(bound_handle(&bound, &bind), "h");
     let above = bind.versions.iter().max().expect("an offered version") + 1;
     for (member, wrong) in [
-        ("/version", json!(0)),
+        ("/version", json!(1)),
         ("/version", json!(above)),
         ("/scope/workspace", json!("ws-other")),
         ("/scope/principal", json!("p-other")),
@@ -1456,10 +1471,28 @@ pub fn ended(process: Process) {
     assert_eq!((status, left), (0, Vec::<String>::new()));
 }
 
-/// The members of a content answer's provenance.
-pub fn provenance_members(content: &Value) -> Vec<String> {
-    let provenance = content["provenance"]
-        .as_object()
-        .unwrap_or_else(|| panic!("{content}"));
-    provenance.keys().cloned().collect()
+/// What the answer to a Read says of the record's scope, its author and the one it applies to: the content answer's
+/// provenance without release 1's other members, each of which stands as the seeding function writes it.
+pub fn attribution(content: &Value) -> Value {
+    let mut provenance = content["provenance"].clone();
+    let members = (provenance.as_object_mut()).unwrap_or_else(|| panic!("{content}"));
+    for (name, written) in [
+        ("source_kind", "assistant"),
+        ("lineage", "eidnara_memory"),
+        ("label", "inferred"),
+    ] {
+        assert_eq!(members.remove(name), Some(json!(written)), "{content}");
+    }
+    provenance
+}
+
+/// The provenance of each result of a Find of `query` on `process`, by its key, held as [`found`] holds them.
+pub fn attributions(process: &mut Process, handle: &str, query: &str) -> BTreeMap<String, Value> {
+    let answer = searched(process, handle, &["memory"], query);
+    keys(&answer);
+    let results = answer["results"].as_array().expect("results");
+    let key = |result: &Value| result["key"].as_str().expect("a key").to_owned();
+    (results.iter())
+        .map(|result| (key(result), result["provenance"].clone()))
+        .collect()
 }

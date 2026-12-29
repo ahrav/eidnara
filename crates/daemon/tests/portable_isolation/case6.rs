@@ -3,13 +3,11 @@ use std::path::Path;
 
 use daemon::kernel_route_fixtures::sha256_hex;
 use host_runtime::CallError;
-use portable_gateway::{SeedError, SeedMemory, SeedStatement};
+use portable_gateway::{SeedError, SeedMemory, SeedStanding, SeedStatement};
 use serde_json::{Value, json};
 
 use super::cited::ONE_MEMORY;
-use super::harness::{
-    MEMORY_STORE, Session, Site, Table, Who, changed, content, ended, found, real_build, set,
-};
+use super::harness::{Session, Site, Table, Who, changed, content, ended, found, real_build, set};
 
 const NAMES: [&str; 21] = [
     "6.1", "6.2", "6.3", "6.4", "6.5", "6.6", "6.7", "6.8", "6.9", "6.10", "6.11", "6.12", "6.13",
@@ -47,7 +45,7 @@ async fn case6_identical_names() {
         writer: &admin.principal,
     };
     assert_eq!(one.seed_commits(), 1);
-    let second = one.state(&admin, &put).await;
+    let second = one.state(&admin, &put, SeedStanding::Authored).await;
     let reused = Err(SeedError::Rejected(
         "invalid: operation_key_reused".to_owned(),
     ));
@@ -57,7 +55,7 @@ async fn case6_identical_names() {
         memory: SeedMemory::tool("DECISION", falcon),
         writer: &admin.principal,
     };
-    let replayed = one.state(&admin, &equal).await;
+    let replayed = one.state(&admin, &equal, SeedStanding::Authored).await;
     assert_eq!(
         (replayed, one.seed_commits()),
         (Ok(launch.clone()), 1),
@@ -373,7 +371,8 @@ async fn fold(session: &Session<'_>) {
 /// Rows 6.15 to 6.21. The second project's route sends a call that acts on a session, with no pass of its own.
 async fn managed(site: &Site, own: &Site, (acme, globex): (&Path, &Path), table: &mut Table) {
     let todo = r#"[{"content":"mail the heron ledger","status":"pending","priority":"high"}]"#;
-    // Each with a table of the session that it changes, and the count of the session's rows there ahead and behind.
+    // Each with a table of the caller's own session that it changes in the control, and the count of the session's rows
+    // there ahead and behind.
     for (name, method, body, change) in [
         ("6.15", "session.flush", json!({}), ("cache_state", 1, 1)),
         (
@@ -412,19 +411,6 @@ async fn managed(site: &Site, own: &Site, (acme, globex): (&Path, &Path), table:
         let change = (change.0.to_owned(), change.1, change.2);
         for plugin in PLUGINS {
             let id = format!("s-{name}-{}", plugin.0);
-            let act = async |probe: &str, caller: &Session<'_>| {
-                let held = caller.rows();
-                let answer = caller.call(method, body.clone()).await;
-                let code = answer.as_ref().err().map(CallError::code);
-                assert_ne!(code, Some(UNRESOLVED), "probe {probe}: {id}");
-                let served = answer.as_ref().is_ok_and(|answer| answer["ok"] == true);
-                let changes = changed(&held, &caller.rows());
-                assert_eq!(
-                    (served, changes.contains(&change), changes.is_empty()),
-                    (acts, acts, !acts),
-                    "probe {probe}: {id}: {answer:?}, {changes:?}"
-                );
-            };
             let first = Session::open(site, acme, plugin, &id, None).await;
             let apart = Session::open(own, globex, plugin, &id, None).await;
             for session in [&first, &apart] {
@@ -433,26 +419,33 @@ async fn managed(site: &Site, own: &Site, (acme, globex): (&Path, &Path), table:
                 request["tool_present"] = json!(true);
                 session.send(request).await.expect("a served pass");
             }
-            let before = first.rows();
-            act("6.20", &apart).await;
+            let (before, held) = (first.rows(), apart.rows());
+
+            let answer = apart.call(method, body.clone()).await;
+            let code = answer.as_ref().err().map(CallError::code);
+            assert_ne!(code, Some(UNRESOLVED), "probe 6.20: {id}");
+            let served = answer.as_ref().is_ok_and(|answer| answer["ok"] == true);
+            let changes = changed(&held, &apart.rows());
+            assert_eq!(
+                (served, changes.contains(&change), changes.is_empty()),
+                (acts, acts, !acts),
+                "probe 6.20: {id}: {answer:?}, {changes:?}"
+            );
             assert_eq!(first.rows(), before, "probe 6.20: {id}");
-            // Under the first's session id, so that its rows are the first's.
+
             let second = Session::open(site, globex, plugin, &id, None).await;
-            act(name, &second).await;
+            let answer = second.call(method, body.clone()).await;
+            let code = answer.as_ref().err().map(CallError::code);
+            assert_eq!(code, Some(UNRESOLVED), "probe {name}: {id}: {answer:?}");
+            assert_eq!(first.rows(), before, "probe {name}: {id}");
         }
-        table.registered(
+        table.same(
             name,
             &format!("the routes of 6.12: the second's sends `{method}` with no pass of its own"),
+            "`session_unresolved`, and no row of the first project's session changes",
             "refused, and no row of the first project's session changes",
         );
     }
-    // Of the first project's two sessions of 6.16.
-    let held = [("cache_state".to_owned(), 2)];
-    assert_eq!(
-        site.rows_holding(MEMORY_STORE, "heron ledger"),
-        held,
-        "probe 6.16"
-    );
     table.same(
         "6.20",
         "a data root for each project: the second sends the calls of 6.15 to 6.19 and of 6.21 to its own daemon, \

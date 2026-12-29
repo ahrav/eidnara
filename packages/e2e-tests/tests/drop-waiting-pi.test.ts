@@ -145,6 +145,10 @@ describe.skipIf(!prereqs.ok)("the messages that wait for memory in Pi", () => {
             );
         };
         await say(FIRST, 1);
+        // Each `pi -p` is a session that has sent no request yet.
+        expect(await printed("/eidnara-memory-mark")).toContain(
+            " has no memory to list yet: 2 messages wait to be read for memory, the oldest since ",
+        );
         const asked = await printed("/eidnara-memory-mark drop-waiting");
         expect(asked).toContain("Confirmation Needed\n\nDrop 2 messages of this project in Pi (");
         const [, yes = ""] =
@@ -167,6 +171,7 @@ describe.skipIf(!prereqs.ok)("the messages that wait for memory in Pi", () => {
             "2 messages of this project in Pi (",
         );
         expect(waiting()).toEqual([]);
+        expect(await printed("/eidnara-memory-mark")).toContain(" has no memory to list. ");
     }, 480_000);
 });
 
