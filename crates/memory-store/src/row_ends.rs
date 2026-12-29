@@ -61,7 +61,8 @@ pub enum FamilyRows {
     KernelKind(&'static str, &'static str, RowHolds, &'static [RowEnd]),
 }
 
-/// `MemoryStore::delete_session`, which deletes by the column `session_id`. Of `notes` it takes the type `session` under the
+/// `MemoryStore::delete_session`, which deletes by the column `session_id`, and of `facade_mutation_ledger` by
+/// `identity_scope`. Of `notes` it takes the type `session` under the
 /// project of the call alone, so a note of the session under another project stays.
 const DELETE: RowEnd = Call("session.delete");
 /// What `session.recomp`, a pass that changes who folds the session, and a revert that leaves nothing folded run.
@@ -367,7 +368,7 @@ impl DurableWriteFamily {
                 All(
                     "facade_mutation_ledger",
                     Words,
-                    &[Displaced("with_facade_command")],
+                    &[DELETE, Displaced("with_facade_command")],
                 ),
                 SESSION_NOTES,
                 PROJECT_NOTES,
@@ -695,7 +696,8 @@ mod tests {
         }
     }
 
-    /// The declaration names `session.delete` for each table that has a column `session_id`. Of a table with kinds the route
+    /// The declaration names `session.delete` for each table that has a column `session_id`, and for the command ledger,
+    /// which holds the session's id in `identity_scope`. Of a table with kinds the route
     /// spares the rows named here: a note that is not of the type `session` or names no session, and the switch, whose key
     /// the host refuses as a session's.
     #[test]
@@ -705,13 +707,14 @@ mod tests {
             .iter()
             .filter(|(_, columns)| columns.contains("session_id"))
             .map(|(table, _)| table.as_str())
+            .chain(["facade_mutation_ledger"])
             .collect();
         let is_swept = |rows: &Rows| rows.ends.contains(&Call("session.delete"));
         let named = tables_where(|rows| is_swept(&rows));
         let wrong: Vec<_> = named.symmetric_difference(&by_session).collect();
         assert!(
             wrong.is_empty(),
-            "a table names `session.delete` exactly where it has a `session_id`: {wrong:?}"
+            "a table names `session.delete` exactly where it holds a session's id: {wrong:?}"
         );
         let spared: BTreeSet<(&str, Option<&str>)> = declared()
             .filter(|(_, rows)| by_session.contains(rows.table) && !is_swept(rows))

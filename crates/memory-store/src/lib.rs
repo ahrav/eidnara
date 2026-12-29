@@ -9702,11 +9702,13 @@ impl MemoryStore {
             .map_err(Into::into)
     }
 
-    /// Delete every row whose ownership is expressed by an exact `session_id` column.
+    /// Delete every row whose ownership is expressed by an exact `session_id` column, and the session's rows of
+    /// `facade_mutation_ledger`, so a command sent again behind the delete is run anew. The ledger names no project: its
+    /// rows go for every project that the session id was used in.
     /// Project memories and conditional notes survive because their ownership is project-scoped;
     /// session notes and every cache/overlay/producer ledger row are removed atomically.
     /// The rows' text stands in the write-ahead log until [`Self::truncate_write_ahead_log`], and
-    /// a note's text also in rows of `changefeed`, `facade_mutation_ledger` and, for a note that an
+    /// a note's text also in rows of `changefeed` and, for a note that an
     /// authority seed carried, `authority_seed_rows`, which stay.
     pub fn delete_session(
         &self,
@@ -9785,6 +9787,13 @@ impl MemoryStore {
                     });
                 }
             }
+            // A command that the facade can replay is the session's too, and is keyed by its id in `identity_scope`: a stored
+            // answer that outlived the delete would tell a later session of the same id that a deleted note is saved.
+            retire_active_scan_scope(tx, "facade", session_id)?;
+            deleted = deleted.saturating_add(tx.execute(
+                "DELETE FROM facade_mutation_ledger WHERE identity_scope = ?1",
+                params![session_id],
+            )?);
             Ok((deleted, pending_sources))
         })?;
         self.memory_capture_since_open
@@ -23910,6 +23919,40 @@ mod tests {
         assert_eq!(write("call-3", words, Some("a condition")), (2, true));
         assert_eq!(write("call-4", words, Some("a condition")), (3, true));
         assert_eq!(content_scans_of_note("1"), 2);
+    }
+
+    /// A command that a deleted session ran is no repeat: behind `delete_session` the same scope, tool, action and id is
+    /// run anew, and no scan that the command alone owns stays. A store that keeps the session's ledger rows answers
+    /// `Duplicate` here, with the stored answer of a write whose note the delete took.
+    #[test]
+    fn a_command_of_a_deleted_session_is_run_anew() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
+        let run = |session: &str, answer: &'static [u8]| {
+            store
+                .with_facade_command(
+                    "route",
+                    "proj",
+                    "notes",
+                    session,
+                    "eidnara_note",
+                    "write",
+                    Some("call-1"),
+                    |_txn| Ok(answer.to_vec()),
+                )
+                .unwrap()
+        };
+        let applied = |answer: &[u8]| FacadeMutationOutcome::Applied(answer.to_vec());
+        let duplicate = |answer: &[u8]| FacadeMutationOutcome::Duplicate(answer.to_vec());
+        assert_eq!(run("kept", b"{\"n\":0}"), applied(b"{\"n\":0}"));
+        let audit = scan_audit_rows(&store);
+        assert_eq!(run("ses", b"{\"n\":1}"), applied(b"{\"n\":1}"));
+        // The control: with no delete between them the same command is a repeat, answered with the first answer.
+        assert_eq!(run("ses", b"{\"n\":2}"), duplicate(b"{\"n\":1}"));
+        assert_eq!(store.delete_session("ses", "proj").unwrap(), 1);
+        assert_eq!(scan_audit_rows(&store), audit);
+        assert_eq!(run("ses", b"{\"n\":3}"), applied(b"{\"n\":3}"));
+        assert_eq!(run("kept", b"{\"n\":4}"), duplicate(b"{\"n\":0}"));
     }
 
     const RAW_NOTE_INSERT: &str = "INSERT INTO notes(type, project_path, session_id, content)

@@ -8476,7 +8476,7 @@ impl HandlerCore {
     ///
     /// Outcomes, each safe to retry with the same session. A retry passes the lineage check first: behind a committed delete, live transform routes of the session on two roots refuse it on both, and a transform with it, until one closes.
     /// - `session_unresolved` when the session has transform lineage under another project root and the daemon holds no accepted transform of it on the route's own, before either step. Both stores are untouched. A route of a root with an accepted transform deletes the session's shared rows; session notes go where they are of that route's notes project, and step 1 covers the bound project and harness.
-    /// - `{ok: true, deleted_rows}` once both steps and the checkpoint that truncates the memory store's write-ahead log completed. A repeat runs them again. The store's file can still hold a note's text, in the change feed, the command ledger and, for a note that an authority seed carried, the authority's seed rows, and the copies that the memory store's connection profile names.
+    /// - `{ok: true, deleted_rows}` once both steps and the checkpoint that truncates the memory store's write-ahead log completed. A repeat runs them again. The store's file can still hold a note's text, in the change feed and, for a note that an authority seed carried, the authority's seed rows, and the copies that the memory store's connection profile names.
     /// - `authority_project_resolution_failed` when the memory store's read of the notes authority project fails, before either step. Both stores are untouched, and a retry reads it again.
     /// - `kernel_unavailable` when the Kernel is starting or unavailable, or its inventory or a page commit fails transiently. The memory store is untouched, and a retry continues from what is still live.
     /// - `source_retirement_failed` when the inventory reads a corrupt row or a page replays, or the use-outcome step meets a conflict or invalid input. The memory store is untouched, and a retry meets the same fault until the Kernel is repaired.
@@ -43260,6 +43260,42 @@ mod tests {
         assert_eq!(
             active_notes(&store),
             [(1, words.to_string()), (2, words.to_string())]
+        );
+    }
+
+    /// A session id is used and deleted in one project, and a second project opens it: the commands of that one are run,
+    /// also under the ids that the deleted session gave its own. It fails a delete that leaves the command ledger, which
+    /// tells the second project that its note is saved, and shows it the deleted session's words.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_command_id_of_a_deleted_session_answers_no_later_session_of_the_same_id() {
+        let (handler, store, _dir) = three_note_routes();
+        let update = async |channel: u16, note_id: i64, content: &str| {
+            let arguments = json!({
+                "action": "update", "note_id": note_id, "content": content, "command_id": "update",
+            });
+            tool_body(call_facade_on_channel(&handler, channel, "eidnara_note", arguments).await)
+        };
+        write_note(&handler, 7, "write", "the harbor opens at nine").await;
+        let shown = note_answer("Updated note #1: the harbor opens at ten");
+        assert_eq!(update(7, 1, "the harbor opens at ten").await, shown);
+        let deleted = tool_body(
+            handler
+                .core
+                .handle_session_delete_value(
+                    test_route(7),
+                    &json!({ "method": "session.delete", "session_id": "session" }),
+                )
+                .await,
+        );
+        assert_eq!(deleted["ok"], json!(true), "{deleted}");
+        assert_eq!(active_notes(&store), []);
+
+        let written = write_note(&handler, 9, "write", "the ferry leaves at noon").await;
+        assert_eq!(written, note_answer("Saved session note #2."));
+        let updated = update(9, 2, "the ferry leaves at one").await;
+        assert_eq!(
+            updated,
+            note_answer("Updated note #2: the ferry leaves at one")
         );
     }
 
