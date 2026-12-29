@@ -98,12 +98,10 @@ export interface Cell {
     readonly endsEarly?: true;
     readonly expects: Reading;
     /** While this stands, the cell expects what the fault shows, and fails where it shows anything else. */
-    readonly limit?: { readonly ticket?: number; readonly clause: string; readonly shows: Reading };
+    readonly limit?: { readonly ticket: number; readonly clause: string; readonly shows: Reading };
 }
 
 const RETRIEVED: Reading = ["the decision", "the correction", "the correction"];
-/** The clause of the two cells below a root, where Pi and the tool mode go by the checkout and OpenCode does not. */
-const OWN_PROJECT = "below a checkout's root OpenCode keeps another project";
 
 const inBothOrders = (cell: Omit<Cell, "first">): Cell[] =>
     (["Pi", "OpenCode"] as const).map((first) => ({ first, ...cell }));
@@ -112,18 +110,7 @@ export const CELLS: readonly Cell[] = [
     ...inBothOrders({ place: "root", expects: RETRIEVED }),
     ...inBothOrders({ place: "bare", expects: RETRIEVED }),
     ...inBothOrders({ place: "link", expects: RETRIEVED }),
-    {
-        first: "Pi",
-        place: "below",
-        expects: RETRIEVED,
-        limit: { clause: OWN_PROJECT, shows: ["nothing", "the decision", "the decision"] },
-    },
-    {
-        first: "OpenCode",
-        place: "below",
-        expects: RETRIEVED,
-        limit: { clause: OWN_PROJECT, shows: ["nothing", "the decision", "the correction"] },
-    },
+    ...inBothOrders({ place: "below", expects: RETRIEVED }),
     ...inBothOrders({
         place: "root",
         endsEarly: true,
@@ -295,8 +282,8 @@ export async function runCells(
         }
         expected += 1;
         if (limit) limits += 1;
-        const known = `known limit${limit?.ticket ? `, ticket #${limit.ticket}` : ""}`;
-        print(`${nameOf(cell)}: ${limit ? `${known}: ${limit.clause}` : "retrieved, retrieved"}`);
+        const known = limit && `known limit, ticket #${limit.ticket}: ${limit.clause}`;
+        print(`${nameOf(cell)}: ${known ?? "retrieved, retrieved"}`);
     }
     print(`${expected} cells as expected, ${limits} of them known limits`);
     return expected === cells.length ? 0 : 1;
@@ -442,13 +429,9 @@ async function readByTools(dataDir: string, directory: string, query: string): P
     }
 }
 
-/**
- * A session's harness. Pi's project is the checkout, and OpenCode's the directory in which it was started, which changes
- * with the limit of the cells below a root.
- */
+/** The harness of the open session. */
 interface Started {
     readonly talk: Talk;
-    readonly project: string;
     end(): Promise<void>;
 }
 
@@ -486,7 +469,7 @@ async function openWorld(cell: Cell, fixtureBin: string, stop: AbortSignal): Pro
         const start = async (harness: Harness): Promise<Started> => {
             if (harness === "Pi") {
                 const talk = piTalk(product.peers, pi, host);
-                return { talk, project: env.workdir, end: talk.close };
+                return { talk, end: talk.close };
             }
             const opencode = await spawnOpencode({
                 mockProviderURL: sentinel.http1Url,
@@ -516,7 +499,7 @@ async function openWorld(cell: Cell, fixtureBin: string, stop: AbortSignal): Pro
                     throw error;
                 },
             );
-            return { talk, project: place, end: opencode.kill };
+            return { talk, end: opencode.kill };
         };
 
         let session: Started | undefined;
@@ -545,7 +528,7 @@ async function openWorld(cell: Cell, fixtureBin: string, stop: AbortSignal): Pro
         };
         const identity = () => ({
             ...running().talk.identity(id),
-            project_root: running().project,
+            project_root: env.workdir,
         });
         const until = async (what: string, holds: () => boolean | Promise<boolean>) => {
             const probe = async () => {

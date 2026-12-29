@@ -38,6 +38,8 @@ interface Fault {
     releasesFirst?: true;
     /** A statement that is read behind its correction leaves it as it is, as #1678 asks. */
     keepsCorrection?: true;
+    /** In a folder of the checkout OpenCode keeps a project of its own, as it did before #2384. */
+    keepsFolderApart?: true;
     /** The correction is read, and nothing is stored of it. */
     dropsCorrection?: true;
     /** The world does not open, or does not close, with an error of this text. */
@@ -63,8 +65,8 @@ const blockOf = (rules: readonly string[]): string =>
 /**
  * The cell's world with a list of rules in place of the store. What is typed is read by the script's own extractor, and
  * a named rule gives way. A message is read once somebody waits for it, in OpenCode behind a turn of the open session, and
- * a session that ends ahead of that leaves it. Below a root OpenCode has a list of its own, and the tool mode reads the
- * checkout's. The answer of a turn joins the queue behind what was typed, at the latest where its session ends. One session
+ * a session that ends ahead of that leaves it. The answer of a turn joins the queue behind what was typed, at the latest
+ * where its session ends. One session
  * is open at a time, and no restart falls into one.
  */
 function scripted({ place }: Cell, fault: Fault, closed: Left[]): World {
@@ -82,8 +84,10 @@ function scripted({ place }: Cell, fault: Fault, closed: Left[]): World {
     let isOpen = false;
     let hasTurn = false;
     let isHeld = false;
-    const list = () =>
-        place === "below" && harness === "OpenCode" ? lists.folder : lists.checkout;
+    /** Whether the fault keeps OpenCode's memory of this place apart. */
+    const isApart = place === "below" && fault.keepsFolderApart === true;
+    const isOfFolder = () => isApart && harness === "OpenCode";
+    const list = () => (isOfFolder() ? lists.folder : lists.checkout);
     /** Reads the oldest message that waits in the open session's harness. */
     const readNext = () => {
         const text = waiting[harness].shift();
@@ -107,7 +111,7 @@ function scripted({ place }: Cell, fault: Fault, closed: Left[]): World {
         }
     };
     const countOf = (of: (name: keyof typeof waiting) => number) =>
-        place === "below" ? of(harness) : of("Pi") + of("OpenCode");
+        isApart ? of(harness) : of("Pi") + of("OpenCode");
     const queue = () => ({
         pending: countOf((name) => waiting[name].length),
         completed: countOf((name) => completed[name]),
@@ -223,7 +227,6 @@ describe("the typed walk", () => {
     it("has ten cells, prints a line for each and one with the counts, and ends with 0 in a sound world", async () => {
         expect(new Set(CELLS.map(nameOf)).size).toBe(10);
         const { status, lines, closed } = await run(CELLS);
-        const own = "known limit: below a checkout's root OpenCode keeps another project";
         const late = "known limit, ticket #1678: a statement read late replaced the correction";
         expect(lines).toEqual([
             "Pi first, at a checkout's root: retrieved, retrieved",
@@ -232,11 +235,11 @@ describe("the typed walk", () => {
             "OpenCode first, in a directory with no repository: retrieved, retrieved",
             "Pi first, in a directory with no repository, through a link: retrieved, retrieved",
             "OpenCode first, in a directory with no repository, through a link: retrieved, retrieved",
-            `Pi first, two levels below a checkout's root: ${own}`,
-            `OpenCode first, two levels below a checkout's root: ${own}`,
+            "Pi first, two levels below a checkout's root: retrieved, retrieved",
+            "OpenCode first, two levels below a checkout's root: retrieved, retrieved",
             `Pi first, at a checkout's root, the first session ends early: ${late}`,
             `OpenCode first, at a checkout's root, the first session ends early: ${late}`,
-            "10 cells as expected, 4 of them known limits",
+            "10 cells as expected, 2 of them known limits",
         ]);
         expect(status).toBe(0);
         expect(closed).toHaveLength(10);
@@ -366,9 +369,22 @@ describe("the typed walk", () => {
         expect(early.status).toBe(1);
     });
 
-    it("takes a correction that nobody stored for no known limit", async () => {
+    it("fails in a folder of a checkout where OpenCode keeps a project of its own", async () => {
         const below = CELLS.filter(({ place }) => place === "below");
-        for (const cell of below)
+        const read = [];
+        for (const cell of below) {
+            const { status, lines } = await run([cell], { keepsFolderApart: true });
+            expect(status).toBe(1);
+            read.push(lines[0]?.split("; read ")[1]);
+        }
+        expect(read).toEqual([
+            "nothing, then the decision, and the decision by the tool mode's Read",
+            "nothing, then the decision, and the correction by the tool mode's Read",
+        ]);
+    });
+
+    it("takes a correction that nobody stored for no known limit", async () => {
+        for (const cell of EARLY)
             expect((await run([cell], { dropsCorrection: true })).status).toBe(1);
     });
 

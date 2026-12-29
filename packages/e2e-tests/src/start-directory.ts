@@ -1,8 +1,8 @@
 /**
  * A checkout whose own `.eidnara/eidnara.jsonc` turns memory off, for a session that starts in a subdirectory of
  * it. The plugins' project tier is the file at the checkout's root, which the memory tools bind as well; a file in the
- * subdirectory is not the project's to them. The daemon reads the file under the root that a route names, which for
- * OpenCode's passes is the session's own directory.
+ * subdirectory is not the project's to them. The daemon reads the file under the root that a route names, which for both
+ * harnesses is the checkout's.
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
