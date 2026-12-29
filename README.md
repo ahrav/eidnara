@@ -1454,9 +1454,9 @@ the store holds the same words. With `"state":"pending"` it exits 1:
 Any other cause means that the text is replaced, and the same command is run again.
 
 The same command, with the same `--key`, `--operator` and `--principal`, does not erase a second time and
-answers anew. `joined`
-lists the object ids of the memories that this one was merged into and that were merged into it. Each is another
-memory, and this erase left its text as it was.
+answers anew. A memory that an earlier release erased needs the command once more, and until then the store keeps a
+fingerprint and the length of its text. `joined` lists the object ids of the memories that this one was merged into and
+that were merged into it. Each is another memory, and this erase left its text as it was.
 
 Where the command prints nothing on standard output, standard error says why. A line that says `nothing was written`
 is a refusal of this run, and settles nothing of an earlier run whose outcome was unknown. A line that says that the
@@ -1505,7 +1505,8 @@ as for one memory. It exits 0 for `"state":"done"` alone. With `"state":"pending
 it took have their text replaced: with the cause `records` memories or waiting messages can be left, so run the same
 command again; every other cause is one of an erase, and that section says what to do. The same command with the same
 `--operator` goes on to take what is left. It also deletes what was stored since the last run, so do not leave it in a
-script that runs again by itself.
+script that runs again by itself. What that section says of a memory that an earlier release erased holds for a delete
+too.
 
 A delete does not reach what an erase does not reach, but for four things that it takes: every statement of the
 workspace, whoever it is kept for; the list of files that your messages named; the text of each message that waited; and
@@ -1568,6 +1569,10 @@ matching session's memory block. These statements get no background memory revie
 opens no session on a daemon that speaks another form of the wire than its own, so a daemon that does not know the name
 never stores a named statement as the project's.
 
+In a session with a name, the agent can revise or retire a memory that the whole project shares only where the memory
+tool made it in the first place, in whatever session, and it can dispute none of them. Your own `/eidnara-memory-mark`
+is not held to this.
+
 [`docs/DECISIONS.md`](docs/DECISIONS.md) records what was measured: the defaults of memory capture and of the
 `<project-memory>` block, on Pi 0.80.2 (D18, D19). [What the measurements say](#what-the-measurements-say) gives the
 public figures and says that they were not taken again on this release. No entry records a measurement of what the
@@ -1595,17 +1600,26 @@ delete the keys you did not choose. Some keys are accepted and have no effect: t
 Keys marked user-only in the schema are read from the user file alone. Dotted names in this table are paths through
 nested objects: `memory.enabled` means `enabled` inside `memory`, not a key named `memory.enabled`.
 
-A transient tool is one whose results Eidnara keeps nowhere. List it in `retention.transient_tools` in your own file,
-by the name your harness reports or by a prefix that ends in `*` (`github_*` in OpenCode, `mcp__github__*` in Pi; a
-tool that a Pi script calls runs as `codemode`). Of such a tool's result Eidnara writes no text and no digest: not
-into the session's stored history, a summary, a captured source, a memory, a log or a temporary file. It keeps the
-call with its arguments as it keeps any call, whether the call failed, and how long the result was, and a summary can
-say that much. Eidnara does not keep out what it does not write: your harness's own transcript holds each result and
-the whole conversation, and the provider of your model received both. A change of the list holds from the next start
-of your harness, and listing a tool removes nothing that Eidnara stored before. Where Eidnara cannot read the list, or
-cannot read your file whole, it treats every tool's result as transient until you repair the file: no tool result of
-the session is kept, summarized or captured, and the session and `eidnara doctor` say so once, with the file and the
-cause.
+A transient tool is one whose results Eidnara does not keep. List it in `retention.transient_tools` in your own file,
+by the name that its result has in your harness, as a rule the one under which the model calls it, or by a prefix that
+ends in `*`. For a tool server `github` that is `github_*` in OpenCode and `mcp__github__*` in Pi, whose terminal and
+`pi mcp list` show such tools by other names. The name has to be right to the letter: nothing tells you that an entry
+matches no tool. A tool that a Pi script calls runs as `codemode`, and Pi has the tools of a server called in that way
+unless you set it otherwise: list `codemode` too, which leaves out what each script prints. But for the four cases
+below, Eidnara writes no text and no digest of such a tool's result: not into the session's stored history, a summary,
+a captured source, a memory, a log or a temporary file. It keeps the call with its arguments as it keeps any call,
+whether the call failed, and how long the result was, and a summary can say that much. Eidnara does not keep out what
+it does not write: your harness's own transcript holds each result and the whole conversation, and the provider of your
+model received both. Start your harness again behind a change of the list, and mind that listing a tool removes nothing
+that Eidnara stored before. Where Eidnara cannot read the list, or cannot read your file whole, it takes every tool for
+listed, with the same four cases, until you repair the file and start your harness again. `eidnara doctor` says so,
+with the file and the cause, and so does OpenCode. A Pi session does not always say it.
+
+Four things of a listed tool are still kept in this version. What the agent repeats of a result, in an answer or in a
+later tool call, is kept as any text is, and it can go into a summary or a memory. A summary that Pi or OpenCode makes
+itself, as behind `/compact`, can repeat a result, and Eidnara keeps that summary. In OpenCode, what you type in answer
+to the agent's `question` can become a memory, also with `question` in the list. In Pi, the output of a command that
+you run yourself with `!` is kept, also with `bash` in the list.
 
 The daemon also turns memory off for a switch in another spelling or place, where its value is `false` or no boolean:
 `enabled` at the top level, `memory.enabled` written as one key there, and `enabled` inside `memory`, each name in any
@@ -1790,8 +1804,8 @@ If a short message is refused as too long as well in OpenCode, send it again: Ei
 next message, and a long session can need a second try. `/eidnara-flush` says what is waiting for that message. If no
 try helps, `/eidnara-status` says whether summaries fail in the session, and why. Where the daemon can make no summary
 for the session, as with another key or address than yours, where no daemon could be started, or where your own file
-turns summaries off or cannot be read, type `/compact` instead: OpenCode then makes room with a summary of its own. The
-notice at the refusal says which of the two helps.
+turns summaries off or cannot be read, type `/compact` instead: OpenCode then tries to make room with a summary of its own,
+which takes the place of those that Eidnara made of the session. The notice at the refusal says which of the two helps.
 
 ## Model calls Eidnara adds
 

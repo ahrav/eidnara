@@ -56,6 +56,78 @@ fn through_and_dispositions(store: &SqliteStore) -> (i64, Vec<String>) {
         .unwrap()
 }
 
+/// The Kernel can overwrite the address of an ended source behind the receipt. The receipt then stands for that source
+/// where all else of its row is equal. Another digest, and another field beside an overwritten one, are corrupt.
+#[test]
+fn a_forgotten_address_is_the_one_digest_that_may_differ_from_the_receipt() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = open_store(dir.path());
+    let ended = |digest: String| ConsumerObligation {
+        artifact_digest: digest,
+        invalidated_commit_seq: Some(4),
+        ..obligation("ended", 3)
+    };
+    let forgotten = || ended(format!("{}{}", "b".repeat(32), "0".repeat(32)));
+    let barrier = |digest: String| ConsumerObligation {
+        kind: "barrier".to_string(),
+        ..ended(digest)
+    };
+    let kept = barrier("a".repeat(64));
+    let recorded = [kept.clone(), ended("a".repeat(64)), obligation("live", 5)];
+    store
+        .with_conn_fenced(|conn| {
+            record_receipt(conn, &receipt(5), &recorded, 1).unwrap();
+            let verify = |ended: ConsumerObligation| {
+                let authority = [kept.clone(), ended, obligation("live", 5)];
+                verify_receipt(conn, &receipt(5), &authority)
+            };
+            assert!(verify(forgotten()).unwrap());
+            for differs in [
+                ended("b".repeat(64)),
+                ended(format!("{}{}", "0".repeat(32), "a".repeat(32))),
+                ConsumerObligation {
+                    invalidated_commit_seq: None,
+                    ..forgotten()
+                },
+                ConsumerObligation {
+                    commit_seq: 2,
+                    ..forgotten()
+                },
+                ConsumerObligation {
+                    identity: "endee".to_string(),
+                    ..forgotten()
+                },
+                // One digit more, so that the sum of the bytes differs.
+                ended(format!("{}{}", "b".repeat(33), "0".repeat(32))),
+            ] {
+                let answer = verify(differs.clone());
+                assert!(
+                    matches!(answer, Err(ProjectionError::CorruptRow)),
+                    "{differs:?}: {answer:?}"
+                );
+            }
+            // Of a barrier no address is overwritten.
+            let of_a_barrier = [
+                barrier(forgotten().artifact_digest),
+                ended("a".repeat(64)),
+                obligation("live", 5),
+            ];
+            let of_a_barrier = verify_receipt(conn, &receipt(5), &of_a_barrier);
+            assert!(matches!(of_a_barrier, Err(ProjectionError::CorruptRow)));
+            // A recorded digest that is none is damage, also of the right length.
+            conn.execute(
+                "UPDATE retirement_dispositions SET artifact_digest=?1 WHERE kind='source' AND identity='ended'",
+                ["x".repeat(64)],
+            )?;
+            let damaged = verify(forgotten());
+            assert!(matches!(damaged, Err(ProjectionError::CorruptRow)));
+            let missing = verify_receipt(conn, &receipt(5), &[forgotten()]);
+            assert!(matches!(missing, Err(ProjectionError::MutationConflict)));
+            Ok(())
+        })
+        .unwrap();
+}
+
 #[test]
 fn a_later_certification_supersedes_an_earlier_receipt_and_nothing_else_does() {
     let dir = tempfile::tempdir().unwrap();
