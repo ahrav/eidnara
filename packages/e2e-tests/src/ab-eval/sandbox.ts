@@ -186,10 +186,13 @@ export function programDirs(program: string): string[] {
     return [dirname(program), dirname(realpathSync(program))].sort();
 }
 
-/** The PATH inside an arm's sandbox; the Node runtime appears for arms that launch it. */
-export function sandboxPath(spec: ArmSpec): string {
+/**
+ * The PATH inside an arm's sandbox, one for every arm of a harness, so that a command a task runs finds the same
+ * programs with each memory means: Pi runs under Node, and OpenCode needs none on its PATH, with or without Eidnara.
+ */
+export function sandboxPath({ harness }: Pick<ArmSpec, "harness">): string {
     const system = ["/usr/local/bin", "/usr/bin", "/bin"];
-    return (launchesNode(spec) ? [join(nodeRoot(), "bin"), ...system] : system).join(":");
+    return (harness === "pi" ? [join(nodeRoot(), "bin"), ...system] : system).join(":");
 }
 
 /**
