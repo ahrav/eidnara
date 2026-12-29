@@ -1,0 +1,96 @@
+{
+  "name": "h289 generated case of seed 10000947",
+  "scan_bound": 1,
+  "steps": [
+    {
+      "workspace": {
+        "directory": "d0",
+        "existing_project": true,
+        "name": "w1UNIQ"
+      }
+    },
+    {
+      "workspace": {
+        "name": "wzUNIQ"
+      }
+    },
+    {
+      "put": {
+        "category": "DECISION",
+        "lineage": "eidnara_memory",
+        "memory": "zz",
+        "rationale": "",
+        "summary": "tango romeo quebec golf kilo",
+        "workspace": "wzUNIQ",
+        "writer": "assistant"
+      }
+    },
+    {
+      "put": {
+        "category": "DECISION",
+        "lineage": "lane-m0",
+        "memory": "m0",
+        "rationale": "",
+        "summary": "romeo kilo",
+        "workspace": "w1UNIQ",
+        "writer": "assistant"
+      }
+    },
+    {
+      "put": {
+        "author": "p1",
+        "category": "DECISION",
+        "lineage": "eidnara_memory",
+        "memory": "m1",
+        "own": true,
+        "rationale": "",
+        "summary": "golf quebec",
+        "workspace": "w1UNIQ",
+        "writer": "user"
+      }
+    },
+    {
+      "bind": {
+        "expect": {
+          "bound": {}
+        },
+        "gateway": "g0",
+        "host_session": "s0",
+        "operations": [
+          "find",
+          "reach",
+          "end"
+        ],
+        "principal": "p1",
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "versions": [
+          2
+        ],
+        "workspace": "w1UNIQ"
+      }
+    },
+    {
+      "find": {
+        "deadline_ms": 5000,
+        "expect": {
+          "excludes": [
+            "zz"
+          ]
+        },
+        "gateway": "g0",
+        "limit": 3,
+        "query": "romeo tango",
+        "sources": [
+          "shop",
+          "memory",
+          "team",
+          "ghost"
+        ]
+      }
+    }
+  ]
+}

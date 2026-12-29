@@ -53,6 +53,8 @@ workspace id that is stated twice over its life.
 | from 6,000,000 | what the pinned build of release 1 serves: version 1 and `memory` alone, no author, at times one kind of text and the loss of the store |
 | from 7,000,000 | the crowded profile with each Find sent at a larger limit and again at a smaller one under `prefix_of` |
 | from 8,000,000 | version 2 alone: two or three workspaces and principals, each binding with two aliases mapped at once, most memories written in a principal's name |
+| from 9,000,000 | the same under a scan bound of one to four rows, every text and query with one word in common, every Find with a limit above the bound |
+| from 10,000,000 | a control: a scan bound with neither of those two rules, where the documents say the two providers may differ |
 
 ## The files
 

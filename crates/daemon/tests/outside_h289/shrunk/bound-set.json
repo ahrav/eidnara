@@ -1,0 +1,132 @@
+{
+  "name": "h289 generated case of seed 10000526",
+  "scan_bound": 1,
+  "steps": [
+    {
+      "workspace": {
+        "name": "w0UNIQ"
+      }
+    },
+    {
+      "workspace": {
+        "name": "w1UNIQ"
+      }
+    },
+    {
+      "workspace": {
+        "directory": "d1",
+        "existing_project": true,
+        "name": "w2UNIQ"
+      }
+    },
+    {
+      "workspace": {
+        "name": "wzUNIQ"
+      }
+    },
+    {
+      "put": {
+        "category": "DECISION",
+        "lineage": "eidnara_memory",
+        "memory": "zz",
+        "rationale": "",
+        "summary": "romeo whiskey alpha kilo sierra",
+        "workspace": "wzUNIQ",
+        "writer": "assistant"
+      }
+    },
+    {
+      "put": {
+        "category": "DECISION",
+        "lineage": "eidnara_memory",
+        "memory": "m0",
+        "rationale": "alpha sierra",
+        "summary": "alpha sierra",
+        "workspace": "w2UNIQ",
+        "writer": "assistant"
+      }
+    },
+    {
+      "put": {
+        "author": "p0",
+        "category": "DECISION",
+        "lineage": "eidnara_memory",
+        "memory": "m1",
+        "own": true,
+        "rationale": "whiskey kilo",
+        "summary": "alpha whiskey kilo",
+        "workspace": "w2UNIQ",
+        "writer": "user"
+      }
+    },
+    {
+      "put": {
+        "author": "p0",
+        "category": "DECISION",
+        "lineage": "eidnara_memory",
+        "memory": "m4",
+        "rationale": "whiskey sierra",
+        "summary": "romeo",
+        "workspace": "w2UNIQ",
+        "writer": "assistant"
+      }
+    },
+    {
+      "bind": {
+        "expect": {
+          "bound": {}
+        },
+        "gateway": "g3",
+        "host_session": "s1",
+        "operations": [
+          "find",
+          "read",
+          "reach",
+          "end"
+        ],
+        "principal": "p0",
+        "sources": [
+          "team",
+          "shop"
+        ],
+        "versions": [
+          2
+        ],
+        "workspace": "w1UNIQ"
+      }
+    },
+    {
+      "reach": {
+        "expect": "reached",
+        "gateway": "g3",
+        "sources": [
+          {
+            "source": "team",
+            "workspace": "w0UNIQ"
+          },
+          {
+            "source": "shop",
+            "workspace": "w2UNIQ"
+          }
+        ]
+      }
+    },
+    {
+      "find": {
+        "deadline_ms": 5000,
+        "expect": {
+          "excludes": [
+            "zz"
+          ]
+        },
+        "gateway": "g3",
+        "limit": 1,
+        "query": "papa alpha",
+        "sources": [
+          "team",
+          "shop"
+        ]
+      }
+    }
+  ]
+}

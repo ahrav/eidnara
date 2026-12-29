@@ -628,6 +628,10 @@ struct Generator {
     prefixes: bool,
     /// The seed is of the profile of version 2 alone, with aliases mapped and authors named in most places.
     dense: bool,
+    /// The scan bound of the case, in the profile that sets one.
+    scan_bound: Option<usize>,
+    /// The seed is of the control profile that sets a scan bound and keeps neither rule of the bounded profile.
+    loose: bool,
 }
 
 impl Generator {
@@ -844,6 +848,9 @@ impl Generator {
             "user"
         };
         let mut summary = self.text(1, 3);
+        if self.scan_bound.is_some() && !self.loose {
+            summary = format!("{} {summary}", self.words[0]);
+        }
         if self.kind == Some(12) && self.rng.chance(75) {
             category = "REJECTED_APPROACH";
             summary = self.rejected();
@@ -1163,7 +1170,10 @@ impl Generator {
         let Some(at) = self.changeable() else {
             return false;
         };
-        let (summary, rationale) = (self.text(1, 3), self.text(0, 2));
+        let (mut summary, rationale) = (self.text(1, 3), self.text(0, 2));
+        if self.scan_bound.is_some() && !self.loose {
+            summary = format!("{} {summary}", self.words[0]);
+        }
         let memory = &self.memories[at].name;
         self.steps.push(
             json!({"correct": {"memory": memory, "summary": summary, "rationale": rationale}}),
@@ -1202,7 +1212,7 @@ impl Generator {
         if version == 1 || self.rng.chance(90) {
             sources.push("memory".into());
         }
-        if !self.release_1 && self.rng.chance(30) {
+        if !self.release_1 && self.scan_bound.is_none() && self.rng.chance(30) {
             sources.push("host_records".into());
         }
         if version == 2 {
@@ -1438,8 +1448,14 @@ impl Generator {
             sources.push("ghost".to_owned());
         }
         let odd = self.kind.filter(|_| self.rng.chance(70));
+        let common = self.words[0];
         let query = match self.rng.below(100) {
             _ if odd.is_some() => self.odd(odd.unwrap_or_default(), true),
+            // Under a scan bound every query holds the word that every text holds, so that each provider counts each row.
+            roll if self.scan_bound.is_some() && !self.loose && roll < 60 => common.to_owned(),
+            _ if self.scan_bound.is_some() && !self.loose => {
+                format!("{common} {}", self.text(1, 1))
+            }
             0..=69 => self.text(1, 2),
             70..=79 => self.outside.to_owned(),
             80..=84 => String::new(),
@@ -1449,7 +1465,10 @@ impl Generator {
                 format!("{} {word}", self.outside)
             }
         };
-        let limit = if self.crowded {
+        let limit = if let Some(bound) = self.scan_bound.filter(|_| !self.loose) {
+            // And every Find asks for more results than the bound, so that no provider vouches for a cut at it.
+            bound + 1 + self.rng.below(3)
+        } else if self.crowded {
             [1, 2, 3, 5, 8, 16, 32][self.rng.below(7)]
         } else {
             1 + self.rng.below(6)
@@ -1628,6 +1647,13 @@ fn generate(seed: u64) -> Value {
     // From 8,000,000: version 2 alone, two or three workspaces and principals, each binding with two aliases that it
     // maps at once, most memories written in a principal's name and half of those its own.
     let dense = seed >= 8_000_000;
+    // From 9,000,000: the same under a scan bound of one to four rows, where every text and every query hold one word
+    // in common and every Find asks for more results than the bound: the two places the documents name at which the
+    // providers may differ under a bound are left out, as the tree's own lane leaves them out.
+    let scan_bound = (seed >= 9_000_000).then(|| 1 + rng.below(4));
+    // From 10,000,000: a scan bound with neither of the two rules, as a control: the two places that the documents
+    // name are drawn, and the lane is to see them.
+    let loose = seed >= 10_000_000;
     // From 5,000,000: the plain profile cut short by the loss of the store, with every kind of call behind it.
     let lost = (5_000_000..6_000_000).contains(&seed);
     // From 6,000,000: what the pinned build of release 1 serves, version 1 and `memory` alone, in four cases of ten with
@@ -1699,6 +1725,8 @@ fn generate(seed: u64) -> Value {
         release_1,
         prefixes,
         dense,
+        scan_bound,
+        loose,
     };
     let puts = if crowded {
         12 + generator.rng.below(7)
@@ -1778,7 +1806,12 @@ fn generate(seed: u64) -> Value {
     if refusals && generator.rng.chance(12) {
         generator.lost();
     }
-    json!({"name": format!("h289 generated case of seed {seed}"), "steps": generator.steps})
+    let mut case =
+        json!({"name": format!("h289 generated case of seed {seed}"), "steps": generator.steps});
+    if let Some(bound) = scan_bound {
+        case["scan_bound"] = json!(bound);
+    }
+    case
 }
 
 struct Parted {
