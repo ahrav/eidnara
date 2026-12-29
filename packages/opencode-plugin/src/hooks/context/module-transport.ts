@@ -1268,6 +1268,20 @@ export class HostModuleTransport {
                             current_generation: ensuredRoute.generation,
                         } satisfies ModuleTransportGenerationChangedResult;
                     }
+                    // A connection that gave the last call no answer is asked once a pause, and for the short wait: a
+                    // request that it had would wait for the daemon, or for the end of the connection, as the one before.
+                    let answerBy = deadline;
+                    if (isPromptPath && this.unanswered) {
+                        if (this.promptWaitMs() !== PROMPT_REDIAL_WAIT_MS) {
+                            throw this.connectionBackoffError(
+                                "the daemon gave the last call no answer, and this request is not sent to it",
+                            );
+                        }
+                        this.pause();
+                        answerBy = Deadline.start(
+                            Math.min(PROMPT_REDIAL_WAIT_MS, deadline.remainingMs()),
+                        );
+                    }
                     requestInvoked = true;
                     // The daemon accepts the bytes of the root the route was opened with or of its resolved form and resolves nothing, while a caller names the directory as its harness reports it. Any other root of a body is the daemon's to refuse, and so is a body whose route's root was no UTF-8 name: its string, which holds the replacement character, can name another directory.
                     const body =
@@ -1279,7 +1293,7 @@ export class HostModuleTransport {
                     const response = await this.requestUntil(
                         ensuredRoute,
                         body,
-                        deadline,
+                        answerBy,
                         args.signal,
                     );
                     if (

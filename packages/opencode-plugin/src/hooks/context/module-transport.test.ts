@@ -4911,6 +4911,54 @@ describe("a request of a session behind an attempt that did not reach the daemon
         expect(performance.now() - began).toBeLessThan(150);
     });
 
+    test("a connection that gave a call of another session no answer is asked for the short wait, and once a pause", async () => {
+        const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
+        const route = { channel: 7, epoch: 1 } as unknown as RouteHandle;
+        const unanswered = Object.assign(
+            new HostCallError(
+                "outcome_unknown",
+                "module transport deadline expired waiting for the module response",
+                "request_deadline",
+            ),
+            { cleanup: new Promise<void>(() => {}) },
+        );
+        let sent = 0;
+        // The first call runs out of time, and every later one gets no answer for as long as it is given.
+        const client = {
+            request: (_route: unknown, _body: unknown, options: { signal?: AbortSignal }) => {
+                sent += 1;
+                if (sent === 1) return Promise.reject(unanswered);
+                return new Promise((_resolve, reject) => {
+                    options.signal?.addEventListener("abort", () =>
+                        reject(new HostCallError("outcome_unknown", "aborted", "aborted")),
+                    );
+                });
+            },
+        } as unknown as HostClient;
+        transport.client = client;
+        transport.ensureRoute = async (sessionId) => ({
+            client,
+            route,
+            routeKey: `${sessionId}\0/tmp`,
+            generation: 0,
+        });
+        const status = { method: "session.status" as const, body: { method: "session.status" } };
+        await expect(
+            transport.call({ sessionId: "other", projectRoot: "/tmp", ...status }),
+        ).rejects.toBe(unanswered);
+
+        // This session's lane is free, and its request is sent: it waits a quarter second for the answer, not five.
+        const began = performance.now();
+        await expect(transform(transport)).rejects.toMatchObject({ code: "request_deadline" });
+        expect(performance.now() - began).toBeLessThan(1_000);
+        expect(sent).toBe(2);
+        // Inside the pause that the wait began, the next one is not sent.
+        await expect(transform(transport)).rejects.toMatchObject({
+            code: "EIDNARA_HOST_CONNECTION_BACKOFF",
+        });
+        expect(sent).toBe(2);
+    });
+
     test("a first request, with no failed attempt behind it, waits for its attempt", async () => {
         const { transport, reach } = held();
         let settled = false;
