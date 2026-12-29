@@ -426,32 +426,24 @@ describe("registerRpcHandlers", () => {
         }
     });
 
+    const CAPTURE_ON = "Capture is on: Eidnara takes in what you say in this session for memory.";
+    const CAPTURE_OFF =
+        "Automatic capture is off: it takes nothing from what you say in this session now.";
+    const UNANSWERED =
+        "Eidnara cannot tell now whether capture is on, since your settings file gave no answer in time.";
+    const PROJECT_OFF =
+        "Automatic capture is off for this project (FILE). What you say here can still be read into memory later, once that line is taken out of the file; a no in your own file keeps it out.";
     test.each<[string, string | undefined, string[], string[]]>([
         // The daemon's answer, and what the dialog says while the project's line stands and once it is out.
-        [
-            "the user's own",
-            "on",
-            ["Automatic capture is off: it takes nothing from "],
-            ["Capture is on: "],
-        ],
+        ["the user's own", "on", [CAPTURE_OFF], [CAPTURE_ON]],
         [
             "the user's own with no summarizer model",
             "on",
-            ["Automatic capture is off: it takes nothing from "],
-            ["Capture is on: ", "Memory extraction waits for a summarizer model. "],
+            [CAPTURE_OFF],
+            [CAPTURE_ON, MEMORY_EXTRACTION_WAITS_NOTICE],
         ],
-        [
-            "the user's own",
-            "unanswered",
-            ["Automatic capture is off: it takes nothing from "],
-            ["Eidnara cannot tell now whether capture is on, "],
-        ],
-        [
-            "the user's own",
-            "off",
-            ["Automatic capture is off for this project ("],
-            ["Automatic capture is off for this project ("],
-        ],
+        ["the user's own", "unanswered", [CAPTURE_OFF], [UNANSWERED]],
+        ["the user's own", "off", [PROJECT_OFF], [PROJECT_OFF]],
         ["the user's own", undefined, [], []],
         ["a subagent's", "on", [], []],
         ["a subagent's", "unanswered", [], []],
@@ -493,17 +485,15 @@ describe("registerRpcHandlers", () => {
             const said = async () => {
                 const answer = await handlers.get("status-detail")?.({ sessionId });
                 const detail = answer as unknown as StatusDetail;
-                return [detail.captureStatus, detail.memoryNotice].filter(
-                    (text) => text !== undefined,
-                );
+                const texts = [detail.captureStatus, detail.memoryNotice];
+                return texts.flatMap((text) => text?.replace(file, "FILE") ?? []);
             };
-            const holding = (texts: string[]) => texts.map((text) => expect.stringContaining(text));
-            expect(await said()).toEqual(holding(under));
+            expect(await said()).toEqual(under);
             rmSync(file);
-            expect(await said()).toEqual(holding(out));
+            expect(await said()).toEqual(out);
             // Under the host's flag the plugin hands nothing in, whatever the files say.
             process.env.OPENCODE_DISABLE_PROJECT_CONFIG = "1";
-            expect(await said()).toEqual(holding(under));
+            expect(await said()).toEqual(under);
         } finally {
             if (hostFlag === undefined) delete process.env.OPENCODE_DISABLE_PROJECT_CONFIG;
             else process.env.OPENCODE_DISABLE_PROJECT_CONFIG = hostFlag;

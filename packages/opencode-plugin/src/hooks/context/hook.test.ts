@@ -2223,15 +2223,17 @@ describe("eidnara hook", () => {
             expect([offered(), await status()]).toEqual([[], off]);
         });
 
-        it("says beside a capture that is on again that no summarizer model reads what is said", async () => {
-            const { writeProject, start, status } = loadedOver(LINE, {
-                beside: { history_summarizer: undefined },
-            });
+        it.each([
+            ["of the project", "project/lib"],
+            ["of another root, whose capture stays off,", "other"],
+        ])("says that no summarizer model reads what is said only where capture is on again: a session %s", async (_, named) => {
+            const beside = { history_summarizer: undefined };
+            const { writeProject, start, status } = loadedOver(LINE, { beside, named });
             await start();
             expect(await status()).toBe(OFF);
             writeProject(undefined);
-            const waits = "Memory extraction waits for a summarizer model. Run `eidnara setup`";
-            expect(await status()).toStartWith(`${ON} ${waits}`);
+            const on = `${ON} ${MEMORY_EXTRACTION_WAITS_NOTICE}`;
+            expect(await status()).toBe(named === "other" ? OFF : on);
         });
 
         it("offers what was said under the line once it is out and the session goes on, of the last 48 hours", async () => {

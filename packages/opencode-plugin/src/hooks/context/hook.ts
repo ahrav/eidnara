@@ -1745,7 +1745,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         foldAuthority: deps.foldAuthority,
         get memoryNotice() {
             const { config, admission, directory } = deps;
-            // The load's no says nothing of a session in which it stands no longer.
+            // The load's no says nothing once it stands no longer for a session of this project.
             const now = captureNoStands(config, directory, directory)
                 ? config
                 : { ...config, memory: undefined };

@@ -934,7 +934,7 @@ export function registerRpcHandlers(
         liveSessionState,
         config: rawConfig,
         get memoryNotice() {
-            // The load's no says nothing of a session in which it stands no longer.
+            // The load's no says nothing once it stands no longer for a session of this project.
             const now = captureNoStands(config, directory, directory)
                 ? config
                 : { ...config, memory: undefined };
@@ -1093,11 +1093,14 @@ export function registerRpcHandlers(
         // What is said in a subagent's session is never taken, whatever a file says.
         const projectOff = detail.isSubagent ? undefined : owner?.projectCaptureOff;
         const offers = detail.isSubagent ? undefined : owner?.offersCapture();
+        const notOffered = captureNotOfferedText(inputs.moduleStatus, offers);
+        // A model that is missing does not matter where nothing is handed in.
+        const notice = notOffered === undefined ? owner?.memoryNotice : undefined;
         const memory = [
             owner?.memoryOffUnread,
             standing,
-            captureNotOfferedText(inputs.moduleStatus, offers),
-            memoryStatusText(inputs.moduleStatus, owner?.memoryNotice, projectOff),
+            notOffered,
+            memoryStatusText(inputs.moduleStatus, notice, projectOff),
         ].filter((text) => text !== undefined);
         if (memory.length > 0) detail.memoryNotice = memory.join(" ");
         const capture = captureStatusText(inputs.moduleStatus, offers === true);
