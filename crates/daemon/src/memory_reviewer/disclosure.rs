@@ -25,6 +25,7 @@ use super::broker::{
     check_render, hold_refusal,
 };
 use super::classifier::{Answers, ClassifierRoute, ClassifyError};
+use super::host_execution::HostAnswer;
 use super::model_request::{
     AssistantText, Message, MessagesRequest, RequestBody, ResponseAccounting, Role,
     SIGNED_REQUEST_WINDOW_MS, SendError, Sender, Signed,
@@ -186,10 +187,11 @@ impl DisclosureRefusal {
 }
 
 /// One accepted disclosure.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug)]
 pub struct Disclosed {
     pub attempt_index: u32,
     pub text: AssistantText,
+    pub(super) credit: Option<crate::model_usage::Call>,
 }
 
 /// Whether the text of the named project may go to the sender's provider now.
@@ -528,6 +530,7 @@ impl Disclosure<'_> {
         Ok(Disclosed {
             attempt_index,
             text,
+            credit: None,
         })
     }
 
@@ -562,7 +565,7 @@ impl Disclosure<'_> {
             credential_id: self.sender.credential_id().to_string(),
             policy_union_digest: prepared.policy_union_digest.clone(),
         };
-        let (attempt_index, text) = self
+        let (attempt_index, answer) = self
             .exchange_through_host(
                 host,
                 &marker,
@@ -574,7 +577,8 @@ impl Disclosure<'_> {
             .await?;
         Ok(Disclosed {
             attempt_index,
-            text,
+            text: answer.text,
+            credit: answer.usage,
         })
     }
 
@@ -640,7 +644,7 @@ impl Disclosure<'_> {
         max_tokens: u32,
         cancel: &CancellationToken,
         deadline: Instant,
-    ) -> Result<(u32, AssistantText), DisclosureRefusal> {
+    ) -> Result<(u32, HostAnswer), DisclosureRefusal> {
         let (attempt_index, attempt_deadline_ms, allowance) = self.begin_attempt(marker)?;
         let hold = &self.broker.binding().hold;
         let remaining = u64::try_from(attempt_deadline_ms - (self.now_ms)()).unwrap_or(0);
@@ -666,8 +670,11 @@ impl Disclosure<'_> {
             ) => completed,
         };
         let usage = consumed(&accounting);
-        let text = match completed {
-            Ok(text) => text,
+        let HostAnswer {
+            text,
+            usage: credit,
+        } = match completed {
+            Ok(answer) => answer,
             Err(failure) => {
                 return Err(self.end(
                     attempt_index,
@@ -706,7 +713,13 @@ impl Disclosure<'_> {
             error,
             cause: None,
         })?;
-        Ok((attempt_index, text))
+        Ok((
+            attempt_index,
+            HostAnswer {
+                text,
+                usage: credit,
+            },
+        ))
     }
 
     /// The approval must name exactly the provider this sender dials, the requested model, the credential, and both live incarnations. The hold's Memory Store incarnation is checked against the live store because the hold copied it at acquisition and a restored ledger changes it.
@@ -804,7 +817,7 @@ impl Disclosure<'_> {
             credential_id: self.sender.credential_id().to_string(),
             policy_union_digest: union_digest,
         };
-        let (_, text) = self
+        let (_, HostAnswer { text, usage }) = self
             .exchange_through_host(
                 host,
                 &marker,
@@ -814,9 +827,15 @@ impl Disclosure<'_> {
                 deadline,
             )
             .await?;
-        let answers = (text.stop_reason == Some(StopReason::EndTurn))
+        let complete = text.stop_reason == Some(StopReason::EndTurn);
+        let answers = complete
             .then(|| ChatAnswers::parse(review, &text.text))
             .flatten();
+        if ((complete && answers.is_none()) || text.stop_reason == Some(StopReason::MaxTokens))
+            && let Some(usage) = usage
+        {
+            usage.refuse();
+        }
         Ok((answers, body.digest().to_string()))
     }
 

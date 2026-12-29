@@ -1006,6 +1006,7 @@ impl AssembledHistorySummarizerFiring {
             project_path,
             project_slug,
             harness,
+            usage_scope: None,
             system: crate::history_summarizer_prompt::HISTORY_SUMMARIZER_SYSTEM_PROMPT,
             prompt: &self.prompt,
             model_chain: &self.model_chain,

@@ -13,8 +13,7 @@ use std::time::{Duration, Instant};
 
 use portable_conformance::{
     CAUTIONED_SOURCE, CaseResult, Caution, Memory, Needed, NotServed, Opened, Provider,
-    ProviderError, Sent, Statement, StoreState, Stored, fixtures_dir, fixtures_version_2_dir,
-    load_cases, run, run_dir,
+    ProviderError, Sent, Statement, StoreState, Stored, fixtures_dir, load_cases, run,
 };
 use portable_contract::{
     BindAnswer, BindBody, BindRequest, CONTRACT_VERSION, DEADLINE_MS, EndAnswer, EndBody,
@@ -30,6 +29,7 @@ use portable_gateway::{
 use super::label::disposition;
 use super::sequences::{Rng, sent};
 use super::support::direct_host::FixtureProcess;
+use super::version_2::passes_but_for_the_optional_operations;
 use super::writes::writes;
 use super::{Daemon, bind_request, commit_answer, open_stores, route_on};
 
@@ -800,15 +800,11 @@ fn every_case_file_runs_through_the_library() {
     assert!(report.passed);
 }
 
-/// Version 2's cases pass through the library.
+/// Version 2's cases pass through the library, but for those that need a word this build lists for no binding, each of
+/// which is reported as not served with the word that the case names.
 #[test]
-fn every_case_of_version_2_passes_through_the_library() {
-    let dir = fixtures_version_2_dir();
-    let report = run_dir(&mut Library::new(), &dir, "gateway-library").expect("the cases load");
-    assert_eq!(report.cases.len(), 28);
-    for case in &report.cases {
-        assert_eq!(case.result, CaseResult::Pass, "{}", case.name);
-    }
+fn every_case_of_version_2_that_the_library_serves_passes_through_it() {
+    passes_but_for_the_optional_operations(&mut Library::new(), "gateway-library");
 }
 
 /// A case's restart of the store starts another daemon in place of the first. Rejects a provider that takes the step and
