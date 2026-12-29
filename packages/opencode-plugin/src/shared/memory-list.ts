@@ -30,7 +30,7 @@ import {
     unavailable,
 } from "./kernel-client";
 import { ANTI_MEMORY_CATEGORY } from "./kernel-client/anti-memory";
-import { waitingMessagesText } from "./memory-capture";
+import { saysCaptureOff, waitingMessagesText } from "./memory-capture";
 import {
     commandLine,
     formatMemoryMarkOutcome,
@@ -46,7 +46,7 @@ export const MEMORY_LIST_TITLE = "Eidnara Memory";
 export const MEMORY_LIST_UNAVAILABLE_TITLE = `${MEMORY_LIST_TITLE}: Unavailable`;
 
 const DAEMON_MAY_READ_OFF =
-    "The daemon may read memory as off for this project. Its log names your own configuration file at its start and at each change of whether that file turns memory off, and warns of a file that it could not read whole.";
+    "The daemon may read memory, or capture alone, as off for this project. That goes by the configuration that the daemon read for this project, which can be another than the one this session loaded.";
 /** Why a row that the memory tool wrote for the search is not in the block. */
 export const KEPT_FOR_SEARCH = "written with the memory tool; a search finds it";
 /** What follows "it can enter the block" where the plugin loaded `memory.auto_inject.enabled` as off. */
@@ -451,7 +451,8 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
         return `The newest rows of ${project} hold no memory${wanted}. Older rows were not read, so there may be one.`;
     }
     if (stored.length === 0) {
-        const waiting = waitingMessagesText(await input.readStatus?.().catch(() => undefined));
+        const status = await input.readStatus?.().catch(() => undefined);
+        const waiting = waitingMessagesText(status);
         if (input.signal?.aborted) return undefined;
         const first =
             waiting === undefined
@@ -459,8 +460,11 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
                 : `has no memory to list yet: ${waiting}. /eidnara-status says why.`;
         return [
             `${project} ${first} A rejected memory is not listed, and files that a session named are no part of this list.`,
-            // A read of a route whose memory is off gives no row of any kind. A count comes with a capture that is not off.
-            ...(read.rows.length > 0 || waiting !== undefined ? [] : [DAEMON_MAY_READ_OFF]),
+            // A read of a route whose memory is off gives no row of any kind, as an empty store does. A status without a look
+            // says `off` or nothing, so memory may be off where it says that, or where there is none.
+            ...(read.rows.length === 0 && (status === undefined || saysCaptureOff(status))
+                ? [DAEMON_MAY_READ_OFF]
+                : []),
             ...(input.memoryNotice === undefined ? [] : [input.memoryNotice]),
             'To store a rule, state it as a plain sentence in a message of its own, such as "From now on always run clippy." With memory.auto_capture on and a summarizer model configured and not turned off, that model can read it after the turn, and a rule it finds is normally listed here.',
         ].join("\n");

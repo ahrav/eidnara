@@ -1945,15 +1945,31 @@ describe("createEidnaraCommandHandler", () => {
             expect(calls).toMatchObject([sent(true), sent(false)]);
         });
 
-        it("says what an empty project waits for", async () => {
-            const { run } = setup(undefined, {
-                kernelClient: kernelResolver(new FakeKernel()),
-                namedProjectRoot: async () => "/repo/project",
-                memoryNotice: "Memory extraction waits for a summarizer model.",
-            });
-            expect(await answerOf(run(COMMAND, "ses-mark", "list"))).toContain(
-                "/repo/project has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list.\nThe daemon may read memory as off for this project. Its log names your own configuration file at its start and at each change of whether that file turns memory off, and warns of a file that it could not read whole.\nMemory extraction waits for a summarizer model.\nTo store a rule",
+        it("says what an empty project waits for, and that memory may be off only behind `off` or no answer", async () => {
+            const hint =
+                "The daemon may read memory, or capture alone, as off for this project. That goes by the configuration that the daemon read for this project, which can be another than the one this session loaded.\n";
+            const listed = (call: RustModeModuleClient["call"]) =>
+                answerOf(
+                    setup(
+                        undefined,
+                        {
+                            kernelClient: kernelResolver(new FakeKernel()),
+                            namedProjectRoot: async () => "/repo/project",
+                            memoryNotice: "Memory extraction waits for a summarizer model.",
+                        },
+                        { call },
+                    ).run(COMMAND, "ses-mark", "list"),
+                );
+            const said = (between: string) =>
+                `/repo/project has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list.\n${between}Memory extraction waits for a summarizer model.\nTo store a rule`;
+            expect(await listed(async () => ({ result: {} }))).toContain(said(""));
+            expect(await listed(async () => ({ result: { capture: "off" } }))).toContain(
+                said(hint),
             );
+            const fails = async () => {
+                throw new Error("the daemon is gone");
+            };
+            expect(await listed(fails)).toContain(said(hint));
         });
 
         it("says how many messages wait where the list is empty, by a status on the list's own route", async () => {
@@ -1974,7 +1990,7 @@ describe("createEidnaraCommandHandler", () => {
             expect(listed).toStartWith(
                 "Eidnara Memory\n\n/repo/project has no memory to list yet: 3 messages wait to be read for memory, the oldest since ",
             );
-            expect(listed).not.toContain("may read memory as off");
+            expect(listed).not.toContain("The daemon may read memory");
             // The whole request: the route is the session's own, and without `looks` it brings no look at the user's file
             // for capture, and no write of what one found.
             expect(asked).toEqual([

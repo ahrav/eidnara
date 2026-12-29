@@ -15,6 +15,7 @@ import { shownFilePath } from "../config/schema/eidnara";
 import type { KernelClientConfig } from "../hooks/context/kernel-transport";
 import type { RustModeModuleClient } from "../hooks/context/transform-session-client";
 import { type AskedModelsConfig, activeReviewer } from "./asked-models";
+import { parseDaemonFoldAuthority } from "./fold-authority-status";
 import { caughtField } from "./guarded-read";
 import { isHostCallError } from "./host-client/errors";
 import { memoryOffCause } from "./kernel-client/state";
@@ -288,9 +289,14 @@ function waitingIn(status: unknown) {
     return { count, since, others, text };
 }
 
+/** Whether the `capture` of a `session.status` says that it takes nothing of the session. */
+export function saysCaptureOff(status: unknown): boolean {
+    return record(status)?.capture === "off";
+}
+
 /** How many messages wait for a model and since when, for the start of a sentence; `undefined` also while capture is off. */
 export function waitingMessagesText(status: unknown): string | undefined {
-    return record(status)?.capture === "off" ? undefined : waitingIn(status)?.text;
+    return saysCaptureOff(status) ? undefined : waitingIn(status)?.text;
 }
 
 /**
@@ -315,7 +321,8 @@ export function projectCaptureOffText(
  * `waiting_messages` of `session.status`, how many of them this session does not get, and then `notice` or, where none is
  * handed in, when the store can drop one. Where none waits: `notice` alone. `undefined` where none of these is.
  * While capture is off, by `capture`, it says so and neither `notice` nor that rule stands, also where nothing waits: the
- * user has no other place to see it. Its words then are `projectOff`, of {@link projectCaptureOffText}, where there is one.
+ * user has no other place to see it. Its words then are `projectOff`, of {@link projectCaptureOffText}, where there is one,
+ * and behind them that a session which Eidnara folds is still summarized.
  * This session gives nothing to a model for it then, so a model that is missing does not matter. What the store of sources
  * and the reviews do goes by switches of their own, of which this says nothing.
  */
@@ -330,15 +337,26 @@ export function memoryStatusText(
     return texts.filter((text) => text !== undefined).join(" ") || undefined;
 }
 
+/** Behind the sentence on capture that is off: the history of a session that Eidnara folds goes to a model all the same. */
+const STILL_SUMMARIZED =
+    "A long session is still summarized by the summarizer model, and what you type is still kept with its history.";
+
+/** Whether Eidnara folds the session of this `session.status` and its summarizer has not stalled. */
+function isFolding(status: unknown): boolean {
+    const { applied, stalled } = parseDaemonFoldAuthority(record(status)?.summary);
+    return applied === "eidnara" && !stalled;
+}
+
 function waitingStatusText(
     status: unknown,
     notice: string | undefined,
     projectOff?: string,
 ): string | undefined {
-    const isOff = record(status)?.capture === "off";
-    const off =
+    const isOff = saysCaptureOff(status);
+    const own =
         projectOff ??
         "Automatic capture is off: it takes nothing from what you say in this session now.";
+    const off = isFolding(status) ? `${own} ${STILL_SUMMARIZED}` : own;
     const waits = waitingIn(status);
     if (waits === undefined) return isOff ? off : notice;
     const { count, since, others } = waits;
@@ -500,7 +518,7 @@ export function memoryOffBeside(
     memoryOff: string | undefined,
     projectOff: string | undefined,
 ): string | undefined {
-    return projectOff !== undefined && record(status)?.capture === "off" ? undefined : memoryOff;
+    return projectOff !== undefined && saysCaptureOff(status) ? undefined : memoryOff;
 }
 
 /**

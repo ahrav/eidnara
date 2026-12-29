@@ -837,6 +837,46 @@ describe("what a status says of memory", () => {
         expect(memoryStatusText(status, undefined, said)).toBe(memoryStatusText(status, undefined));
     });
 
+    // Rejects the clause in every session, and one that goes by the fold alone.
+    it("says behind capture that is off that a session is still summarized, only where Eidnara folds it and has not stalled", () => {
+        const off =
+            "Automatic capture is off: it takes nothing from what you say in this session now.";
+        const still =
+            "A long session is still summarized by the summarizer model, and what you type is still kept with its history.";
+        const summary = (authority: string) =>
+            `fold authority ${authority}; user config none; session ses: idle`;
+        const folded = summary("eidnara");
+        for (const status of [
+            { capture: "off", summary: folded },
+            { capture: "off", summary: summary("eidnara; fold authority pending native") },
+        ]) {
+            expect(memoryStatusText(status, "A notice.")).toBe(`${off} ${still}`);
+            expect(memoryStatusText(status, undefined, "The project's no.")).toBe(
+                `The project's no. ${still}`,
+            );
+        }
+        for (const other of [
+            summary("eidnara, summarizer stalled (no models at the last pass)"),
+            summary("eidnara, summarizer stalled (Eidnara off at the last pass)"),
+            summary("native"),
+            summary("native; fold authority pending eidnara"),
+            summary("unadopted (intent eidnara)"),
+            "",
+            undefined,
+        ])
+            expect([
+                other,
+                memoryStatusText({ capture: "off", summary: other }, undefined),
+            ]).toEqual([other, off]);
+        for (const capture of ["on", "unanswered", undefined])
+            expect(memoryStatusText({ capture, summary: folded }, "A notice.")).toBe("A notice.");
+        // It stands directly behind the sentence on capture, ahead of what is still stored.
+        const waiting_messages = { count: 1, oldest_at_ms: Date.UTC(2026, 11, 24, 9) };
+        expect(
+            memoryStatusText({ capture: "off", summary: folded, waiting_messages }, undefined),
+        ).toStartWith(`${off} ${still} 1 earlier message is still stored for it`);
+    });
+
     it("calls capture on only where the daemon says so and this process hands in what is said", () => {
         expect(captureStatusText({ capture: "on" }, true)).toStartWith("Capture is on: ");
         expect(captureStatusText({ capture: "unanswered" }, true)).toContain("gave no answer");

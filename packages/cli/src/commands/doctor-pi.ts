@@ -18,6 +18,7 @@ import {
     SUMMARIZER_DISABLED_NOTICE,
 } from "@eidnara/opencode/config/fold-authority";
 import { keysWithoutEffectText } from "@eidnara/opencode/config/keys-without-effect";
+import { shownFilePath } from "@eidnara/opencode/config/schema/eidnara";
 import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
 import { daemonJobs } from "@eidnara/opencode/shared/credential-notice";
 import { anyRelease } from "@eidnara/opencode/shared/harness-closure-fit";
@@ -470,6 +471,12 @@ async function runHealthChecks(options: {
             add(results, "pass", `${label} ${fileName} is valid JSONC: ${path}`);
             const withoutEffect = label === "user" ? keysWithoutEffectText(plain) : undefined;
             if (withoutEffect !== undefined) add(results, "warn", withoutEffect);
+            if (label === "user" && plain.enabled === false)
+                add(
+                    results,
+                    "info",
+                    `Eidnara is disabled (enabled: false in ${shownFilePath(path)}): Pi loads none of its tools and commands, and nothing that you type is read for memory.`,
+                );
         } catch (error) {
             const reason =
                 text === undefined

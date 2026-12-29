@@ -718,6 +718,38 @@ describe("Pi doctor", () => {
         expect(await warned()).toBe(false);
     });
 
+    // Rejects a `WARN` or a `FAIL` for a switch that the person set.
+    it("says that Eidnara is disabled by the user's file, as no warning, and nothing without the key there", async () => {
+        const root = makeTempRoot();
+        const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
+        writeHealthyFiles(setEnv(root, cwd), cwd);
+        mkdirSync(join(cwd, ".git"));
+        const user = join(root, ".config", "eidnara", "eidnara.jsonc");
+        const project = join(cwd, ".eidnara", "eidnara.jsonc");
+        // With no capture nothing waits for a model, whichever way `enabled` stands, so no warning on that comes or goes.
+        const memory = { auto_capture: false };
+        const run = async (ofUser: object, ofProject: object) => {
+            writeFileSync(user, JSON.stringify({ memory, ...ofUser }));
+            writeFileSync(project, JSON.stringify(ofProject));
+            const { output, summary } = await runCapturing(
+                baseOptions(root, cwd, new MockPrompts()),
+            );
+            const lines = output.split("\n").filter((line) => line.includes("is disabled"));
+            return { lines, summary };
+        };
+        const without = await run({}, {});
+        expect(without.lines).toEqual([]);
+        expect(without.summary).toBeDefined();
+        expect(await run({ enabled: true }, {})).toEqual(without);
+        expect(await run({ enabled: false }, {})).toEqual({
+            lines: [
+                `info:INFO Eidnara is disabled (enabled: false in ${user}): Pi loads none of its tools and commands, and nothing that you type is read for memory.`,
+            ],
+            summary: without.summary,
+        });
+        expect((await run({}, { enabled: false })).lines).toEqual([]);
+    });
+
     it("names each file that turns a memory switch off, and the switch", async () => {
         const root = makeTempRoot();
         // A repository can hold a directory whose name moves the cursor.

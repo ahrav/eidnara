@@ -32,7 +32,7 @@ const id = (n: number) => `mem_${n.toString(16).padStart(32, "0")}`;
 
 /** The plugin reads memory as on here, so the daemon's own reading is a possibility and no file is named. */
 const DAEMON_MAY_READ_OFF =
-    "The daemon may read memory as off for this project. Its log names your own configuration file at its start and at each change of whether that file turns memory off, and warns of a file that it could not read whole.";
+    "The daemon may read memory, or capture alone, as off for this project. That goes by the configuration that the daemon read for this project, which can be another than the one this session loaded.";
 
 /** The search's quoting cuts a text, so one text of quotation marks and backslashes is its own quoted form. */
 function quotedAsItself(): string {
@@ -1207,21 +1207,29 @@ describe("renderMemoryList", () => {
         }
     });
 
+    // Rejects a hint behind an answer that does not say `off`, and a list that says it nowhere.
     test("nothing_waits_nothing_is_said", async () => {
         const waiting_messages = { count: 3, oldest_at_ms: 7 };
         const h = harness();
         const today = await h.list("", MEMORY_EXTRACTION_WAITS_NOTICE);
-        expect(today).toContain(DAEMON_MAY_READ_OFF);
+        expect(today).toContain(`\n${DAEMON_MAY_READ_OFF}\n`);
         for (const readStatus of [
-            async () => ({}),
-            async () => ({ capture: "on" }),
-            async () => ({ waiting_messages: { count: 0, oldest_at_ms: 7 } }),
+            async () => ({ capture: "off" }),
             async () => ({ waiting_messages, capture: "off" }),
             async () => {
                 throw new Error("the daemon is gone");
             },
         ])
             expect(await h.list("", MEMORY_EXTRACTION_WAITS_NOTICE, { readStatus })).toBe(today);
+        for (const readStatus of [
+            async () => ({}),
+            async () => ({ capture: "on" }),
+            async () => ({ capture: "unanswered" }),
+            async () => ({ waiting_messages: { count: 0, oldest_at_ms: 7 } }),
+        ])
+            expect(await h.list("", MEMORY_EXTRACTION_WAITS_NOTICE, { readStatus })).toBe(
+                today.replace(`${DAEMON_MAY_READ_OFF}\n`, ""),
+            );
 
         const readStatus = mock(async () => ({ waiting_messages }));
         // A read that the daemon cut may have left a memory out, so nobody can say that there is none.
@@ -1255,7 +1263,7 @@ describe("renderMemoryList", () => {
         });
         const text = await h.list();
         expect(text).toStartWith("/repo/project has no memory to list.");
-        expect(text).not.toContain("may read memory as off");
+        expect(text).not.toContain("The daemon may read memory");
     });
 
     test("does not call a project empty when a cut read holds rows of other kinds alone", async () => {

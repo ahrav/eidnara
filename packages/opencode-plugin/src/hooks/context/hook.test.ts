@@ -11819,6 +11819,24 @@ describe("eidnara hook", () => {
         }
     });
 
+    it("/eidnara-status says that a session is still summarized while capture is off", async () => {
+        useTempDataHome("hook-status-summarized-");
+        const summary = "fold authority eidnara; user config none; session ses: idle";
+        const fake = createFakeModuleClient(() => ({ result: { capture: "off", summary } }));
+        const hook = requireHook(
+            createEidnaraHook(createDeps({ rustModeModuleClient: fake.client })),
+        );
+        const answer = await answerOf(
+            hook["command.execute.before"](
+                { command: "eidnara-status", sessionID: "ses-summarized", arguments: "" },
+                { parts: [{ type: "text", text: "" }] },
+            ),
+        );
+        expect(answer).toContain(
+            "**Memory:** Automatic capture is off: it takes nothing from what you say in this session now. A long session is still summarized by the summarizer model, and what you type is still kept with its history.",
+        );
+    });
+
     // In a web page, the desktop and an editor no toast says it.
     it("/eidnara-status names what capture gave up on", async () => {
         useTempDataHome("hook-status-loss-");

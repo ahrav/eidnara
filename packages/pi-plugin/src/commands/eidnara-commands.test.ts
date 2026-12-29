@@ -433,6 +433,27 @@ describe("Pi /eidnara-status", () => {
         );
     });
 
+    it("says that a session is still summarized while capture is off, in its dialog and in the text", async () => {
+        const still =
+            "Automatic capture is off: it takes nothing from what you say in this session now. A long session is still summarized by the summarizer model, and what you type is still kept with its history.";
+        const summary = "fold authority eidnara; user config none; session ses: idle";
+        const status = { ...DAEMON_STATUS, capture: "off", summary };
+        const module = fakeModuleClient(() => ({ result: status }));
+        const { pi, run } = harness();
+        registerCtxStatusCommand(pi, statusDeps(module.client));
+        let drawn = "";
+        const { ui } = dialogUi(async (dialog) => {
+            drawn = dialog
+                .render(200)
+                .join(" ")
+                .replace(/[│\s]+/g, " ");
+        });
+        await run("eidnara-status", "", { hasUI: true, ui });
+        expect(drawn).toContain(still);
+        const [entry] = await run("eidnara-status", "", { hasUI: false, mode: "print" });
+        expect(entry?.text).toContain(`**Memory:** ${still}`);
+    });
+
     it("names what capture gave up on, in its dialog also behind a refresh, over RPC and in the text", async () => {
         const module = fakeModuleClient(() => ({ result: { ...DAEMON_STATUS, given_up: 2 } }));
         const loss = "Eidnara gave up on 2 messages";
