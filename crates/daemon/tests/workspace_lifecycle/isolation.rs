@@ -181,10 +181,15 @@ fn provenance(person: Option<&str>) -> Value {
     stated
 }
 
-fn delete_subject(root: &Path) {
-    let args = ["--workspace", SUBJECT, "--operator", OPERATOR];
+/// Deletes the memory that `named` names to the command under `root`.
+fn delete(root: &Path, named: &[&str]) {
+    let args = [named, &["--operator", OPERATOR]].concat();
     let (status, stdout, stderr) = ended(delete_command(root, &args));
-    assert_eq!((status, printed(&stdout)), (0, done()), "{stderr}");
+    assert_eq!(
+        (status, printed(&stdout)),
+        (0, done()),
+        "{named:?}: {stderr}"
+    );
 }
 
 impl Scene {
@@ -498,7 +503,7 @@ const ACTS: [Act; 4] = [
     Act {
         name: "a delete of the subject's memory",
         run: |scene| {
-            delete_subject(scene.daemons[OURS.root].root());
+            delete(scene.daemons[OURS.root].root(), &["--workspace", SUBJECT]);
             None
         },
         subject: Behind::Nothing,
@@ -567,9 +572,11 @@ async fn a_new_binding_and_an_alias_are_served_the_shared_records_alone() {
 /// Behind the delete a Put, the Correct of it and a Put kept for one person are refused as reused keys, a Retire is
 /// answered from its receipt, and no row changes. A Retire that was never sent is refused, so the answer is the first
 /// one's receipt and no echo. The texts of the two Puts are put back under a new name, the one kept for a person with
-/// its `author` and `own`, and another person is served the shared one alone. It rejects a build that prints the first
-/// key for a Put sent again, whose sender then takes the memory for stored, and one that refuses every statement behind
-/// a delete.
+/// its `author` and `own`, and another person is served the shared one alone. A memory that stood in a project is put
+/// back with the project's `directory` and `existing_project`; sent without them it is served to the workspace of its
+/// id, and the project's reader finds nothing. It rejects a build that prints the first key for a Put sent again, whose
+/// sender then takes the memory for stored, one that refuses every statement behind a delete, and a delete that takes
+/// the workspace of the id whatever directory it is given.
 #[tokio::test]
 async fn a_statement_sent_again_behind_delete_memory_stores_nothing() {
     let state = private_dir();
@@ -608,7 +615,7 @@ async fn a_statement_sent_again_behind_delete_memory_stores_nothing() {
     let retired = send(&retire);
     assert_eq!((retired.0, printed(&retired.1)), (0, pair.clone()));
     assert!(missing(&read_of(&pair)));
-    delete_subject(&root);
+    delete(&root, &["--workspace", SUBJECT]);
 
     let behind = rows(&root);
     let refused = |reason: &str| {
@@ -632,14 +639,47 @@ async fn a_statement_sent_again_behind_delete_memory_stores_nothing() {
     let shared = printed_pair(&stored(&of(put("kept again", &words))));
     let own = printed_pair(&stored(&own_of("kept again")));
     let keys = [shared.clone(), own.clone()];
-    let to_all = Served::from([(shared, (words, provenance(None)))]);
+    let of_words = |key: &Key| Served::from([(key.clone(), (words.clone(), provenance(None)))]);
+    let to_all = of_words(&shared);
     let mut to_her = to_all.clone();
     to_her.insert(own, (hers, provenance(Some(ALICE))));
-    for (name, expected) in [(BOB, to_all), (ALICE, to_her)] {
-        let mut reader = Reader::bound(&root, Path::new(""), (OURS, name));
-        let look = reader.look(&keys);
-        assert_eq!(reader.served(&keys, &look), expected, "{name}");
+    let scratch = private_dir();
+    let project = std::fs::canonicalize(scratch.path()).expect("the project resolves");
+    std::fs::create_dir(project.join(".git")).expect("the project");
+    let served_to = |who: Who, keys: &[Key]| {
+        let mut reader = Reader::bound(&root, &project, who);
+        let look = reader.look(keys);
+        let served = reader.served(keys, &look);
         reader.end();
+        served
+    };
+    for (name, expected) in [(BOB, to_all), (ALICE, to_her)] {
+        assert_eq!(served_to((OURS, name), &keys), expected, "{name}");
     }
+
+    // The same text at two places of one id: the project, by its directory, and the id's own workspace.
+    let by_its_id = Place::new(0, DESK.workspace, By::Id);
+    let put_at = |place: Place, name: &str| {
+        let mut statement = json!({"workspace": place.workspace, "write": put(name, &words)});
+        place.locate(&project, &mut statement);
+        printed_pair(&stored(&statement))
+    };
+    let stood = put_at(DESK, "kept");
+    assert_eq!(
+        served_to((DESK, BOB), std::slice::from_ref(&stood)),
+        of_words(&stood)
+    );
+    let directory = project.to_str().expect("a UTF-8 path");
+    delete(
+        &root,
+        &["--workspace", DESK.workspace, "--directory", directory],
+    );
+    let astray = put_at(by_its_id, "kept again");
+    let keys = [stood.clone(), astray.clone()];
+    assert_eq!(served_to((DESK, BOB), &keys), Served::new());
+    assert_eq!(served_to((by_its_id, BOB), &keys), of_words(&astray));
+    let back = put_at(DESK, "kept again");
+    let keys = [stood, astray, back.clone()];
+    assert_eq!(served_to((DESK, BOB), &keys), of_words(&back));
     daemon.shutdown();
 }
