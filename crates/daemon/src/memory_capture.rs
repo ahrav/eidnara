@@ -6806,8 +6806,9 @@ pub(crate) struct ReviewedSentence<'a> {
     pub(crate) speaker: Option<Speaker>,
 }
 
-/// What the project's statement records hold of the sentences that one session
-/// review can write, looked up as capture looks up a statement it approves.
+/// What the store holds of the sentences that one session review can write, each
+/// given as its row would hold it ([`reviewed_text`]) and looked up as capture
+/// looks up a statement of that label.
 #[derive(Default)]
 pub(crate) struct ReviewedTexts {
     texts: Vec<String>,
@@ -6829,15 +6830,13 @@ impl ReviewedTexts {
         sentences: impl Iterator<Item = &'a str>,
         statement_scan: Duration,
     ) -> Result<Self, kernel::KernelError> {
-        let texts: Vec<String> = sentences
-            .map(|text| statement_text(text).to_owned())
-            .collect();
+        let texts: Vec<String> = sentences.map(str::to_owned).collect();
         let time = PublicationTime {
             deadline: Instant::now() + COMMIT_WAIT,
             statement_scan,
         };
         let records = {
-            let keys = texts.iter().map(|text| (text.as_str(), false)).collect();
+            let keys = looked_up(texts.iter().map(String::as_str));
             recorded_statements(kernel, project, &keys, time)?
         };
         Ok(Self { texts, records })
@@ -6858,22 +6857,21 @@ impl ReviewedTexts {
             deadline: Instant::now() + COMMIT_WAIT,
             statement_scan: STATEMENT_SCAN,
         };
-        let keys = (self.texts.iter())
-            .map(|text| (text.as_str(), false))
-            .collect();
+        let keys = looked_up(self.texts.iter().map(String::as_str));
         let reread = self
             .records
             .behind(envelope, kernel, project, &keys, time)?;
         let records = reread.as_ref().unwrap_or(&self.records);
-        let found = restated(
-            envelope,
-            project,
-            records,
-            (sentence, None),
-            Some(current_work),
-        )?;
+        let said = (sentence, None);
+        let found = repeated(envelope, project, records, said, Some(current_work))?;
         Ok(is_rejection(found.as_ref()))
     }
+}
+
+/// The text of the row that [`record_reviewed_sentence`] writes of `sentence`,
+/// which opens with the label of its speaker.
+pub(crate) fn reviewed_text(speaker: Option<Speaker>, sentence: &str) -> String {
+    format!("{}: {}", quotation_attribution(speaker), sentence.trim())
 }
 
 /// Whether what a lookup found keeps a session review from writing the sentence.
@@ -6960,11 +6958,7 @@ pub(crate) fn record_reviewed_sentence(
     if let Some(speaker) = sentence.speaker {
         rationale["speaker"] = json!(speaker);
     }
-    let summary = format!(
-        "{}: {}",
-        quotation_attribution(sentence.speaker),
-        sentence.sentence.trim()
-    );
+    let summary = reviewed_text(sentence.speaker, sentence.sentence);
     envelope.insert_decision(kernel::DecisionSpec {
         decision_id: format!("dec_{hex}"),
         object_id: id.clone(),
@@ -7187,12 +7181,13 @@ fn is_checked_statement(memory: &CapturedMemory) -> bool {
         && memory.category != PASTED_TEXT_CATEGORY
 }
 
-/// Whether `memory` is an agent's report or a text that the user relays. Its row
-/// is labeled and has no statement record, whatever the lookup finds.
-fn is_report(memory: &CapturedMemory) -> bool {
+/// Whether `content`, the text of a new row, is an agent's report or a text that
+/// the user relays. The row is labeled and has no statement record, whatever the
+/// lookup finds.
+fn is_report(content: &str) -> bool {
     [RELAYED_TEXT, ASSISTANT_REPORTED]
         .iter()
-        .any(|label| after_label(&memory.content, label).is_some())
+        .any(|label| after_label(content, label).is_some())
 }
 
 #[derive(Clone, Default)]
@@ -7255,16 +7250,20 @@ impl PublicationTime {
 /// a report ([`is_report`]) is among the statements of that text.
 type CheckedTexts<'a> = HashMap<&'a str, bool>;
 
+fn looked_up<'a>(contents: impl Iterator<Item = &'a str>) -> CheckedTexts<'a> {
+    let mut texts = CheckedTexts::new();
+    for content in contents {
+        *texts.entry(statement_text(content)).or_default() |= is_report(content);
+    }
+    texts
+}
+
 /// The texts of the checked statements of `output`. A plan of another version
 /// writes nothing and has none.
 fn checked_texts(output: &PreparedCapture) -> CheckedTexts<'_> {
-    let mut texts = CheckedTexts::new();
-    for memory in &output.memories {
-        if output.version == CAPTURE_PLAN_VERSION && is_checked_statement(memory) {
-            *texts.entry(statement_text(&memory.content)).or_default() |= is_report(memory);
-        }
-    }
-    texts
+    let checked = (output.memories.iter())
+        .filter(|memory| output.version == CAPTURE_PLAN_VERSION && is_checked_statement(memory));
+    looked_up(checked.map(|memory| memory.content.as_str()))
 }
 
 /// `recorded_statements` maps each of `keys`, the [`statement_text`] of a
@@ -7592,24 +7591,23 @@ fn restated(
     })
 }
 
-/// [`restated`] for a memory of a plan. A report ([`is_report`]) that repeats
-/// no statement on record repeats a memory of its words that was taken out,
-/// unless one of its words is approved.
+/// [`restated`] for a new row of the text `said`. A report ([`is_report`]) that
+/// repeats no statement on record repeats a memory of its words that was taken
+/// out, of either delivery class, unless one of its words is approved.
 fn repeated(
     envelope: &kernel::Envelope<'_>,
     project: &ProjectBinding,
     records: &StatementRecords,
-    memory: &CapturedMemory,
+    said: (&str, Option<&str>),
     work: Option<bool>,
 ) -> Result<Option<Restated>, kernel::KernelError> {
-    let said = (memory.content.as_str(), memory.lead.as_deref());
     let found = restated(envelope, project, records, said, work)?;
-    let reported = records.reported.as_ref().filter(|_| is_report(memory));
+    let reported = records.reported.as_ref().filter(|_| is_report(said.0));
     let (Some(reported), None | Some(Restated::Unread | Restated::Unknown)) = (reported, &found)
     else {
         return Ok(found);
     };
-    let held = restated(envelope, project, reported, said, work)?;
+    let held = restated(envelope, project, reported, said, None)?;
     // A lookup that was cut short lets a report contest nothing, so one that met an unreadable row does not stand for it.
     Ok(match (found, held) {
         (_, held @ Some(Restated::Rejected(_) | Restated::Unread)) => held,
@@ -7971,7 +7969,7 @@ fn write_captured_memories(
                 envelope,
                 project,
                 recorded,
-                memory,
+                (&memory.content, memory.lead.as_deref()),
                 attributed.then_some(memory.lifetime == Some(Lifetime::CurrentWork)),
             )
         } else {

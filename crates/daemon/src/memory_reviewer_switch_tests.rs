@@ -6229,6 +6229,58 @@ async fn a_session_review_brings_no_rejected_rule_back() {
     }
 }
 
+/// A labeled row that a person rejected, here one of work in progress, stays out on the road of the session review too. A later message passes its words on, and the review reads them as a change of the rule that stands: no row of them is served, and no line of the block shows them. The user's own sentence of those words replaces the rule, as it does with no such row there. Without the rejection the words passed on are recorded and contest the rule.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_session_review_brings_no_rejected_report_back() {
+    let sentence = "Branches are cut on Tuesdays from now on.";
+    let reported = format!("Assistant reported: {sentence}");
+    for (rejects, speaker) in [
+        (false, "other"),
+        (true, "other"),
+        (true, "unknown"),
+        (true, "user"),
+    ] {
+        let case = format!("rejects {rejects}, {speaker}");
+        let rig = thursday_stated().await;
+        let note = [("note", "assistant", sentence)];
+        memory_auto_delivery_tests::capture(&rig.handler, FIRST, "s1", &note, |text, _| {
+            vec![memory_auto_delivery_tests::classed(text, "current_work")]
+        })
+        .await;
+        let id = memory_id(&rig, &reported).await;
+        if rejects {
+            dispose(&rig, &id, "explicit_reject").await;
+        }
+        rig.publish_later("later-1", 1_700_000_000_000, sentence)
+            .await;
+        rig.settle_capture().await;
+        rig.answers(&[&change("s1", "replaced", "m1", sentence, speaker, "high")]);
+        rig.drain().await;
+        assert_eq!(detection_attempts(&rig).len(), 2, "{case}");
+
+        let mut served: Vec<(String, String)> = (searched(&rig, sentence).await.into_iter())
+            .map(|(summary, visibility, _)| (summary, visibility))
+            .collect();
+        served.sort();
+        let row = |text: &str, visibility: &str| (text.to_owned(), visibility.to_owned());
+        let expected = match (rejects, speaker) {
+            (false, _) => vec![
+                row(&reported, "labeled"),
+                row(&format!("Relayed text: {sentence}"), "labeled"),
+            ],
+            (true, "user") => vec![row(&stated(sentence), "visible")],
+            (true, _) => vec![],
+        };
+        assert_eq!(served, expected, "{case}");
+        let block = rig.block().await;
+        assert_eq!(
+            (block.contains(THURSDAY), block.contains(sentence)),
+            (speaker != "user", !rejects || speaker == "user"),
+            "{case}: {block}"
+        );
+    }
+}
+
 /// What the user said while capture was off is sent to no review and changes no statement, although source capture, which has a switch of its own, kept the message. The pass covers it, so capture that is on again brings no request either.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_message_said_while_capture_was_off_replaces_no_statement() {
