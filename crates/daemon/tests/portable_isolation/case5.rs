@@ -75,28 +75,28 @@ async fn case5_a_revoked_membership() {
     );
     ended(his);
     let (mut his, handle) = site.bound(1, &bob).await;
-    // At the close the gateway has answered few of these, and the rest wait for it to take them up. More of them would
-    // bring the last nearer to the wait behind which the gateway answers a Find `unavailable`.
+    // So many that the close is expected to find most of them read and not yet taken up. More of them would bring the
+    // last nearer to the wait behind which the gateway answers a Find `unavailable`.
     let ids: Vec<String> = (1..=200).map(|sent| format!("c-{sent}")).collect();
     let finds: Vec<String> = (ids.iter())
         .map(|id| find(id, &handle, "rotation").to_string())
         .collect();
     his.send(finds.join("\n").as_bytes());
-    let (status, left, _) = his.finish();
-    assert_eq!((status, left.len()), (0, ids.len()));
+    let (status, left, log) = his.finish();
+    assert_eq!((status, left.len()), (0, ids.len()), "{log}");
     let report = json!([{"source": "memory", "outcome": "complete", "freshness": "current"}]);
     for (id, line) in ids.iter().zip(&left) {
         let answer: Value = serde_json::from_str(line).expect("an answer line is JSON");
         assert_eq!(
             (&answer["request_id"], &answer["sources"]),
             (&json!(id), &report),
-            "{answer}"
+            "{answer}\n{log}"
         );
         assert_eq!(keys(&answer), note, "{answer}");
     }
     table.same(
         "5.2",
-        "the host revokes by closing the gateway's input behind 200 Finds of bob's in one write, ahead of reading an answer",
+        &format!("the host revokes by closing the gateway's input behind {} Finds of bob's in one write, ahead of reading an answer", ids.len()),
         "each Find is answered with the note, in the order sent, and the process exits 0",
         &format!("the host's duty in this case, to drop each of those answers, since the contract has the gateway answer every line written ahead of the close: \"{HOST_CLOSES_THE_INPUT}\""),
     );
