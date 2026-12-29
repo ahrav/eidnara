@@ -13,7 +13,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::fs;
 use std::io::{BufRead as _, BufReader, Read, Write};
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -69,7 +69,7 @@ const BEHAVIOR_ENV: &str = "EIDNARA_FIXTURE_BEHAVIOR";
 const RETRY_PAUSE_MS_ENV: &str = "EIDNARA_FIXTURE_RETRY_PAUSE_MS";
 const RETRY_ANNOUNCE_MS_ENV: &str = "EIDNARA_FIXTURE_RETRY_ANNOUNCE_MS";
 const SECRET_ENV: &str = "EIDNARA_FIXTURE_SECRET";
-const PEER_OUT_ENV: &str = "EIDNARA_FIXTURE_PEER_OUT";
+const CLOSED_ENV: &str = "EIDNARA_FIXTURE_CLOSED";
 const SABOTAGE_ENV: &str = "EIDNARA_FIXTURE_SABOTAGE_CLEANUP";
 const SABOTAGE_RECORD_ENV: &str = "EIDNARA_FIXTURE_SABOTAGE_RECORD";
 const GROUP_PID_ENV: &str = "EIDNARA_FIXTURE_GROUP_PID";
@@ -152,6 +152,18 @@ fn main() {
         (
             "opencode_runs_at_once_share_the_working_directory",
             opencode_runs_at_once_share_the_working_directory,
+        ),
+        (
+            "opencode_runs_start_in_an_empty_working_directory_and_leave_it_empty",
+            opencode_runs_start_in_an_empty_working_directory_and_leave_it_empty,
+        ),
+        (
+            "opencode_run_that_cannot_empty_the_working_directory_fails",
+            opencode_run_that_cannot_empty_the_working_directory_fails,
+        ),
+        (
+            "opencode_run_empties_the_working_directory_behind_a_dead_holder",
+            opencode_run_empties_the_working_directory_behind_a_dead_holder,
         ),
         (
             "opencode_refuses_a_working_directory_that_is_a_symlink",
@@ -582,6 +594,7 @@ mod fixture {
             "record_group" => record_group(),
             "sweep_run_dirs" => sweep_run_dirs(),
             "sweep_groups" => sweep_groups(),
+            "hold_work_dir" => hold_work_dir(),
             "thread_shortage" => {
                 end_behind_the_bound();
                 runs_in_and_behind_a_moment_with_no_new_thread();
@@ -651,6 +664,15 @@ mod fixture {
                 eprintln!("{err}");
             }
         }
+    }
+
+    fn hold_work_dir() {
+        end_behind_the_bound();
+        let out = out_dir().expect("the holder's out dir");
+        let dir = fs::File::open(state_root().path().join("cwd")).expect("the shared directory");
+        rustix::fs::flock(&dir, rustix::fs::FlockOperation::LockShared).expect("its shared lock");
+        fs::write(out.join("held"), "").expect("the holder's record");
+        hang();
     }
 
     fn out_dir() -> Option<PathBuf> {
@@ -728,6 +750,16 @@ mod fixture {
             stats.insert("hook_file_mode".into(), mode_bits(&hook).into());
             stats.insert("hook_file_symlink".into(), is_symlink(&hook).into());
         }
+        if let Some(home) = std::env::var_os("HOME").map(PathBuf::from) {
+            let is_dir = fs::symlink_metadata(&home).is_ok_and(|meta| meta.is_dir());
+            stats.insert("home_is_dir".into(), is_dir.into());
+            stats.insert("home_mode".into(), mode_bits(&home).into());
+        }
+        let entries: Vec<_> = names_in(Path::new("."))
+            .iter()
+            .map(|name| name.to_string_lossy().into_owned())
+            .collect();
+        stats.insert("cwd_entries".into(), entries.into());
         let core = rustix::process::getrlimit(rustix::process::Resource::Core);
         stats.insert("core_limit_soft".into(), core.current.into());
         stats.insert("core_limit_hard".into(), core.maximum.into());
@@ -910,9 +942,23 @@ mod fixture {
         }
     }
 
-    fn meet_peer_then_print_transcript() -> ! {
-        let peer = PathBuf::from(std::env::var_os(PEER_OUT_ENV).expect("peer out dir"));
-        wait_for_file(&peer.join("stats.json"), Duration::from_secs(10));
+    /// Children of one backend share an output directory, so each of a pair records in a directory of its own there.
+    fn overlap(own: PathBuf) -> ! {
+        let name = own.file_name().expect("the child's name");
+        fs::write(name, "made up").expect("a file in the working directory");
+        fs::write(own.join("recorded"), "").expect("the child's record");
+        wait_for_file(&own.join("release"), Duration::from_secs(15));
+        print_transcript_and_exit();
+    }
+
+    fn leave_files() -> ! {
+        for name in ["left", "more", "rest"] {
+            fs::create_dir(name).expect("a directory in the working directory");
+            fs::write(format!("{name}/file"), "made up").expect("a file in it");
+        }
+        if let Ok(closed) = std::env::var(CLOSED_ENV) {
+            fs::set_permissions(closed, fs::Permissions::from_mode(0o500)).expect("closed");
+        }
         print_transcript_and_exit();
     }
 
@@ -986,7 +1032,20 @@ mod fixture {
         std::io::stdin()
             .read_to_end(&mut stdin)
             .expect("read stdin");
-        let out = out_dir();
+        let mut out = out_dir();
+        if std::env::var(BEHAVIOR_ENV).as_deref() == Ok("overlap") {
+            out = out.map(|out| {
+                let first = out.join("first");
+                match fs::create_dir(&first) {
+                    Ok(()) => first,
+                    Err(_) => {
+                        let second = out.join("second");
+                        fs::create_dir(&second).expect("a record of its own");
+                        second
+                    }
+                }
+            });
+        }
         if let Some(out) = &out {
             capture(out, &stdin);
         }
@@ -1010,7 +1069,8 @@ mod fixture {
                 flood(&line, false);
             }
             Ok("hang") => hang(),
-            Ok("meet_peer") => meet_peer_then_print_transcript(),
+            Ok("overlap") => overlap(out.expect("overlapping runs need an out dir")),
+            Ok("leave_files") => leave_files(),
             Ok("transcript_then_hang") => print_transcript_then_hang(),
             Ok("alias_auth_retry") => {
                 alias_auth_retry(out.expect("alias fixture needs an out dir"));
@@ -1393,6 +1453,23 @@ fn opencode_backend_with_limits(
     extra: &[(&str, &str)],
     limits: SubprocessLimits,
 ) -> OpenCodeBackend {
+    opencode_backend_of(setup, &state_root(), extra, limits)
+}
+
+fn opencode_backend_under(
+    setup: &RunSetup,
+    root: &StateRoot,
+    extra: &[(&str, &str)],
+) -> OpenCodeBackend {
+    opencode_backend_of(setup, root, extra, quick_limits())
+}
+
+fn opencode_backend_of(
+    setup: &RunSetup,
+    root: &StateRoot,
+    extra: &[(&str, &str)],
+    limits: SubprocessLimits,
+) -> OpenCodeBackend {
     let closure = fixture_closure(setup, "opencode", &[]);
     OpenCodeBackend::with_limits(
         OpenCodeRuntime {
@@ -1400,7 +1477,7 @@ fn opencode_backend_with_limits(
             executable_node: "bin/runtime".to_owned(),
         },
         setup.snapshot(extra),
-        state_root(),
+        root.clone(),
         limits,
     )
 }
@@ -1664,43 +1741,50 @@ fn opencode_argv_env_stdin_contract() {
         env.get("HOME").map(PathBuf::from).as_deref(),
         Some(private_dir)
     );
+    assert_eq!(
+        private_dir.parent(),
+        Some(state_root().path().join("runs").as_path())
+    );
     let stats = setup.stats();
+    assert_eq!(stats["home_is_dir"], true);
+    assert_eq!(stats["home_mode"], 0o700);
     assert_eq!(stats["core_limit_soft"], 0);
     assert_eq!(stats["core_limit_hard"], 0);
 }
 
-#[derive(Debug)]
-struct ObservedDirs {
-    cwd: PathBuf,
-    home: PathBuf,
-    db: PathBuf,
+/// The working directory, the `HOME` and the database that a child recorded.
+fn recorded_dirs(out: &Path) -> (PathBuf, PathBuf, PathBuf) {
+    let env: BTreeMap<String, String> =
+        serde_json::from_slice(&fs::read(out.join("env.json")).expect("env")).expect("env json");
+    (
+        fs::read_to_string(out.join("cwd.txt")).expect("cwd").into(),
+        env.get("HOME").expect("HOME").into(),
+        env.get("OPENCODE_DB").expect("OPENCODE_DB").into(),
+    )
 }
 
-fn observed_dirs(setup: &RunSetup) -> ObservedDirs {
-    let env = setup.env();
-    ObservedDirs {
-        cwd: fs::read_to_string(setup.out.path().join("cwd.txt"))
-            .expect("cwd")
-            .into(),
-        home: env.get("HOME").expect("HOME").into(),
-        db: env.get("OPENCODE_DB").expect("OPENCODE_DB").into(),
-    }
+/// A state root of one case alone, for a case that puts something into it.
+fn own_state_root() -> (tempfile::TempDir, StateRoot) {
+    let data_dir = tempfile::tempdir().expect("data dir");
+    fs::set_permissions(data_dir.path(), fs::Permissions::from_mode(0o700))
+        .expect("private data dir");
+    let root = StateRoot::resolve(Some(data_dir.path())).expect("state root");
+    (data_dir, root)
 }
 
 /// Rejects a run that starts in its private directory, and one that shares its `HOME` or database.
 fn opencode_runs_share_one_working_directory() {
-    let mut observed = Vec::new();
-    for _ in 0..2 {
-        let setup = RunSetup::new();
-        let transcript = write_transcript(
-            setup.scratch.path(),
-            "success.ndjson",
-            &opencode_success_lines("hi"),
-        );
-        let backend = opencode_backend(
-            &setup,
-            &[(TRANSCRIPT_FILE_ENV, &transcript.to_string_lossy())],
-        );
+    let setup = RunSetup::new();
+    let transcript = write_transcript(
+        setup.scratch.path(),
+        "success.ndjson",
+        &opencode_success_lines("hi"),
+    );
+    let backend = opencode_backend(
+        &setup,
+        &[(TRANSCRIPT_FILE_ENV, &transcript.to_string_lossy())],
+    );
+    let run = || {
         let request = request(
             setup.project.path(),
             Harness::OpenCode,
@@ -1709,72 +1793,242 @@ fn opencode_runs_share_one_working_directory() {
         );
         let (terminal, _) = execute(&backend, request);
         assert!(matches!(terminal, BackendTerminal::Completed { .. }));
-        observed.push(observed_dirs(&setup));
-    }
-    let [first, second] = observed.try_into().expect("two runs");
-    assert_eq!(first.cwd, second.cwd);
-    assert_ne!(first.home, second.home);
-    assert_ne!(first.db, second.db);
+        recorded_dirs(setup.out.path())
+    };
+    let (first_cwd, first_home, first_db) = run();
+    let (second_cwd, second_home, second_db) = run();
+    assert_eq!(first_cwd, second_cwd);
+    assert_ne!(first_home, second_home);
+    assert_ne!(first_db, second_db);
 }
 
-/// Each child waits for the other's record before it answers, so both are alive in the directory at once. Rejects a run that holds the directory for itself, and one that removes or empties it.
+/// The second run starts while the first is there and ends behind it, and each child leaves a file. Rejects runs that take turns, a run in or out that takes a file from under the other, and a last run that leaves one.
 fn opencode_runs_at_once_share_the_working_directory() {
-    let shared = state_root().path().join("cwd");
-    fs::create_dir_all(&shared).expect("the shared directory");
-    fs::set_permissions(&shared, fs::Permissions::from_mode(0o700)).expect("private");
-    fs::write(shared.join("standing"), "made up").expect("a standing file");
-    let setups = [RunSetup::new(), RunSetup::new()];
-    let backend = |own: &RunSetup, peer: &RunSetup| {
-        let transcript = write_transcript(
-            own.scratch.path(),
-            "success.ndjson",
-            &opencode_success_lines("hi"),
-        );
-        opencode_backend(
-            own,
-            &[
-                (TRANSCRIPT_FILE_ENV, &transcript.to_string_lossy()),
-                (BEHAVIOR_ENV, "meet_peer"),
-                (PEER_OUT_ENV, &peer.out.path().to_string_lossy()),
-            ],
-        )
-    };
-    let backends = [
-        backend(&setups[0], &setups[1]),
-        backend(&setups[1], &setups[0]),
-    ];
-    let run = |index: usize| {
+    let (_data_dir, root) = own_state_root();
+    let setup = RunSetup::new();
+    let transcript = write_transcript(
+        setup.scratch.path(),
+        "success.ndjson",
+        &opencode_success_lines("hi"),
+    );
+    let backend = opencode_backend_under(
+        &setup,
+        &root,
+        &[
+            (TRANSCRIPT_FILE_ENV, &transcript.to_string_lossy()),
+            (BEHAVIOR_ENV, "overlap"),
+        ],
+    );
+    let run = || {
         let request = request(
-            setups[index].project.path(),
+            setup.project.path(),
             Harness::OpenCode,
             "anthropic/claude",
             Some(SYSTEM_SENTINEL),
         );
-        backends[index].execute(request, collecting_sink().0, CancellationToken::new())
+        backend.execute(request, collecting_sink().0, CancellationToken::new())
     };
-    let (first, second) = rt().block_on(async { tokio::join!(run(0), run(1)) });
-    for terminal in [first, second] {
+    let out = setup.out.path();
+    let shared = root.path().join("cwd");
+    let first_left = rt().block_on(async {
+        let first = tokio::spawn(run());
+        until_recorded(&out.join("first")).await;
+        let second = tokio::spawn(run());
+        until_recorded(&out.join("second")).await;
+        fs::write(out.join("first/release"), "").expect("the first child's release");
+        completes(first).await;
+        let first_left = names_in(&shared);
+        fs::write(out.join("second/release"), "").expect("the second child's release");
+        completes(second).await;
+        first_left
+    });
+    let (first_cwd, first_home, _) = recorded_dirs(&out.join("first"));
+    let (second_cwd, second_home, _) = recorded_dirs(&out.join("second"));
+    assert_eq!([&first_cwd, &second_cwd], [&shared; 2]);
+    assert_ne!(first_home, second_home);
+    let second_found = fs::read(out.join("second/stats.json")).expect("stats");
+    let second_found: serde_json::Value = serde_json::from_slice(&second_found).expect("stats");
+    assert_eq!(second_found["cwd_entries"], serde_json::json!(["first"]));
+    assert_eq!(
+        BTreeSet::from_iter(first_left),
+        BTreeSet::from([os("first"), os("second")])
+    );
+    assert_eq!(names_in(&shared), [""; 0]);
+}
+
+async fn completes(run: tokio::task::JoinHandle<BackendTerminal>) {
+    let ended = tokio::time::timeout(Duration::from_secs(10), run).await;
+    let terminal = ended.expect("the run ends").expect("the run's task");
+    assert!(
+        matches!(terminal, BackendTerminal::Completed { .. }),
+        "{terminal:?}"
+    );
+}
+
+async fn until_recorded(out: &Path) {
+    let recorded = async {
+        while !out.join("recorded").exists() {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    };
+    let limit = Duration::from_secs(10);
+    tokio::time::timeout(limit, recorded)
+        .await
+        .expect("the child records itself");
+}
+
+/// Rejects a run that lets its child find what stands there, one that leaves what its child wrote, and one that follows a link.
+fn opencode_runs_start_in_an_empty_working_directory_and_leave_it_empty() {
+    let (_data_dir, root) = own_state_root();
+    let shared = root.path().join("cwd");
+    let plugins = shared.join(".opencode/plugins");
+    fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(&plugins)
+        .expect("planted directories");
+    fs::write(plugins.join("made-up.js"), "made up").expect("planted file");
+    let elsewhere = tempfile::tempdir().expect("link target");
+    fs::write(elsewhere.path().join("kept"), "made up").expect("a file behind the link");
+    std::os::unix::fs::symlink(elsewhere.path(), shared.join("link")).expect("planted link");
+
+    let setup = RunSetup::new();
+    let transcript = write_transcript(
+        setup.scratch.path(),
+        "success.ndjson",
+        &opencode_success_lines("hi"),
+    );
+    let backend = opencode_backend_under(
+        &setup,
+        &root,
+        &[
+            (TRANSCRIPT_FILE_ENV, &transcript.to_string_lossy()),
+            (BEHAVIOR_ENV, "leave_files"),
+        ],
+    );
+    let run = || {
+        let request = request(
+            setup.project.path(),
+            Harness::OpenCode,
+            "anthropic/claude",
+            Some(SYSTEM_SENTINEL),
+        );
+        execute(&backend, request).0
+    };
+    let terminal = run();
+    assert!(
+        matches!(terminal, BackendTerminal::Completed { .. }),
+        "{terminal:?}"
+    );
+    assert_eq!(setup.stats()["cwd_entries"], serde_json::json!([]));
+    assert_eq!(names_in(&shared), [""; 0]);
+    assert_eq!(names_in(elsewhere.path()), ["kept"]);
+}
+
+/// One of three directories that the child leaves cannot be emptied, each in its turn, since the listing gives them in no order. Rejects a run that passes such an entry over on its way out or in, and one that leaves the other two for it.
+fn opencode_run_that_cannot_empty_the_working_directory_fails() {
+    for closed in ["left", "more", "rest"] {
+        let (_data_dir, root) = own_state_root();
+        let setup = RunSetup::new();
+        let transcript = write_transcript(
+            setup.scratch.path(),
+            "success.ndjson",
+            &opencode_success_lines("hi"),
+        );
+        let backend = opencode_backend_under(
+            &setup,
+            &root,
+            &[
+                (TRANSCRIPT_FILE_ENV, &transcript.to_string_lossy()),
+                (BEHAVIOR_ENV, "leave_files"),
+                (CLOSED_ENV, closed),
+            ],
+        );
+        let run = || {
+            let request = request(
+                setup.project.path(),
+                Harness::OpenCode,
+                "anthropic/claude",
+                Some(SYSTEM_SENTINEL),
+            );
+            execute(&backend, request).0
+        };
+        let behind = run();
+        fs::remove_file(setup.out.path().join("cwd.txt")).expect("the first child's record");
+        let ahead = run();
+        let shared = root.path().join("cwd");
+        let left = names_in(&shared);
+        fs::set_permissions(shared.join(closed), fs::Permissions::from_mode(0o700))
+            .expect("opened directory");
+        let error = failed(&behind);
+        assert_eq!(error.class, ErrorClass::Transient);
+        assert!(
+            error.message.contains("cleanup failed"),
+            "{}",
+            error.message
+        );
+        assert_eq!(left, [closed]);
+        assert_eq!(failed(&ahead).class, ErrorClass::Permanent);
+        assert!(!setup.out.path().join("cwd.txt").exists());
+    }
+}
+
+/// The holder is another process, as a second daemon on the root is. Rejects a run that empties the directory under it, and a hold that outlives its process.
+fn opencode_run_empties_the_working_directory_behind_a_dead_holder() {
+    let (data_dir, root) = own_state_root();
+    let shared = root.path().join("cwd");
+    host_runtime::secure_runtime_dir(&shared).expect("the shared directory");
+    fs::write(shared.join("theirs"), "made up").expect("a file of the other run");
+    let setup = RunSetup::new();
+    let transcript = write_transcript(
+        setup.scratch.path(),
+        "success.ndjson",
+        &opencode_success_lines("hi"),
+    );
+    let backend = opencode_backend_under(
+        &setup,
+        &root,
+        &[(TRANSCRIPT_FILE_ENV, &transcript.to_string_lossy())],
+    );
+    let found = || {
+        let request = request(
+            setup.project.path(),
+            Harness::OpenCode,
+            "anthropic/claude",
+            Some(SYSTEM_SENTINEL),
+        );
+        let (terminal, _) = execute(&backend, request);
         assert!(
             matches!(terminal, BackendTerminal::Completed { .. }),
             "{terminal:?}"
         );
-    }
-    let [first, second] = setups.each_ref().map(observed_dirs);
-    assert_eq!([&first.cwd, &second.cwd], [&shared; 2]);
-    assert_ne!(first.home, second.home);
-    let left: Vec<_> = fs::read_dir(&shared)
-        .expect("the shared directory outlives both runs")
+        (setup.stats()["cwd_entries"].clone(), names_in(&shared))
+    };
+    let mut holder = std::process::Command::new(fixture_exe())
+        .env(FIXTURE_MODE_ENV, "hold_work_dir")
+        .env(OUT_ENV, setup.scratch.path())
+        .env(STATE_ROOT_ENV, data_dir.path())
+        .spawn()
+        .expect("the other daemon");
+    wait_for_file(&setup.scratch.path().join("held"), Duration::from_secs(10));
+    let beside = found();
+    holder.kill().expect("the holder is killed");
+    holder.wait().expect("the holder is reaped");
+    let behind = found();
+    assert_eq!(beside, (serde_json::json!(["theirs"]), vec![os("theirs")]));
+    assert_eq!(behind, (serde_json::json!([]), Vec::new()));
+}
+
+fn names_in(dir: &Path) -> Vec<OsString> {
+    fs::read_dir(dir)
+        .expect("a standing directory")
         .map(|entry| entry.expect("entry").file_name())
-        .collect();
-    assert_eq!(left, ["standing"]);
+        .collect()
 }
 
 /// Rejects a run that takes the shared path unchecked or makes its private directory first.
 fn opencode_refuses_a_working_directory_that_is_a_symlink() {
-    let data_dir = tempfile::tempdir().expect("data dir");
-    fs::set_permissions(data_dir.path(), fs::Permissions::from_mode(0o700))
-        .expect("private data dir");
-    let root = StateRoot::resolve(Some(data_dir.path())).expect("state root");
+    let (_data_dir, root) = own_state_root();
     let elsewhere = tempfile::tempdir().expect("link target");
     std::os::unix::fs::symlink(elsewhere.path(), root.path().join("cwd")).expect("planted link");
 
@@ -1784,14 +2038,10 @@ fn opencode_refuses_a_working_directory_that_is_a_symlink() {
         "success.ndjson",
         &opencode_success_lines("hi"),
     );
-    let backend = OpenCodeBackend::with_limits(
-        OpenCodeRuntime {
-            closure: fixture_closure(&setup, "opencode", &[]),
-            executable_node: "bin/runtime".to_owned(),
-        },
-        setup.snapshot(&[(TRANSCRIPT_FILE_ENV, &transcript.to_string_lossy())]),
-        root.clone(),
-        quick_limits(),
+    let backend = opencode_backend_under(
+        &setup,
+        &root,
+        &[(TRANSCRIPT_FILE_ENV, &transcript.to_string_lossy())],
     );
     let request = request(
         setup.project.path(),
@@ -1838,9 +2088,14 @@ fn a_child_that_asks_for_no_core_limit_reports_the_hosts() {
     assert_eq!(ended.end, SubprocessEnd::Exited(0));
     let host = rustix::process::getrlimit(rustix::process::Resource::Core).maximum;
     assert_eq!(
-        setup.stats()["core_limit_hard"],
-        serde_json::Value::from(host)
+        setup.stats().get("core_limit_hard"),
+        Some(&serde_json::Value::from(host))
     );
+    if host == Some(0) {
+        let blind = "the host's hard core limit is 0, so the zero limits of the contract cases show nothing";
+        assert!(std::env::var_os("CI").is_none(), "{blind}");
+        eprintln!("{blind}");
+    }
 }
 
 fn opencode_google_child_gets_the_key_by_its_clients_name() {
