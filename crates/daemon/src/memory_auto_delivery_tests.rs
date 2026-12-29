@@ -2669,6 +2669,19 @@ async fn drained(handler: &Handler, channel: u16, session: &str) -> (String, Val
     drained_by(handler, channel, session, json!({})).await
 }
 
+/// The whole answer of a call for work of `session`, with the members of `more` in the request.
+async fn end_of_drain(handler: &Handler, channel: u16, session: &str, more: Value) -> Value {
+    let mut next = json!({"method": "memory.capture.next", "session_id": session, "model": "custom-native/model"});
+    next.as_object_mut()
+        .unwrap()
+        .extend(more.as_object().unwrap().clone());
+    body(
+        handler
+            .handle_native_capture_next(test_route(channel), &next)
+            .await,
+    )
+}
+
 /// [`drained`] with the members of `more` in the request.
 async fn drained_by(
     handler: &Handler,
@@ -2676,15 +2689,7 @@ async fn drained_by(
     session: &str,
     more: Value,
 ) -> (String, Value) {
-    let mut next = json!({"method": "memory.capture.next", "session_id": session, "model": "custom-native/model"});
-    next.as_object_mut()
-        .unwrap()
-        .extend(more.as_object().unwrap().clone());
-    let answer = body(
-        handler
-            .handle_native_capture_next(test_route(channel), &next)
-            .await,
-    );
+    let answer = end_of_drain(handler, channel, session, more).await;
     let starts = &answer["rejected_repeat_starts"];
     let is_absent = |member: &str| answer.get(member).is_none();
     assert!(answer["rejected_repeats"].is_array() || is_absent("rejected_repeats"));
@@ -3355,6 +3360,507 @@ async fn a_repeat_committed_by_a_later_drain_is_told_where_it_was_said() {
     }
 }
 
+/// A project with a session `says` on channel 32 and a session `works` on channel 33.
+async fn two_sessions() -> (Handler, Arc<MemoryStore>, tempfile::TempDir, PathBuf) {
+    let rig = delivery_handler(capture_config()).await;
+    bind(&rig.0, 32, &rig.3, "says", capture_config());
+    bind(&rig.0, 33, &rig.3, "works", capture_config());
+    rig
+}
+
+/// Has `text` said in `says` and extracted by the drain of `works`, as `quote` that replaces the stored `targets`.
+async fn correct(
+    handler: &Handler,
+    id: &str,
+    text: &str,
+    (quote, targets): (&str, &[&str]),
+) -> String {
+    let messages = [(id, "user", text)];
+    let job = enqueue(handler, 32, "says", &messages).await.remove(0);
+    extract_correction(handler, &messages, (quote, targets)).await;
+    job
+}
+
+async fn extract_correction(
+    handler: &Handler,
+    messages: &[(&str, &str, &str)],
+    (quote, targets): (&str, &[&str]),
+) {
+    drain(handler, 33, "works", messages, |_, existing| {
+        vec![Extracted {
+            replaces: ids_of(existing, targets),
+            ..classed(quote, "lasting")
+        }]
+    })
+    .await;
+}
+
+/// `replaced` and `not_replaced` of the answer that ends a drain of `session`, null where it has none.
+async fn corrected(handler: &Handler, channel: u16, session: &str) -> [Value; 2] {
+    corrected_by(handler, channel, session, json!({})).await
+}
+
+/// [`corrected`] with the members of `more` in the request.
+async fn corrected_by(handler: &Handler, channel: u16, session: &str, more: Value) -> [Value; 2] {
+    let answer = end_of_drain(handler, channel, session, more).await;
+    assert_eq!(answer["state"], "ready", "{answer}");
+    members_of(&answer)
+}
+
+fn members_of(answer: &Value) -> [Value; 2] {
+    ["replaced", "not_replaced"].map(|member| {
+        let told = answer.get(member);
+        // A member that would be empty is absent.
+        assert!(
+            told.is_none_or(|ids| ids.as_array().is_some_and(|ids| !ids.is_empty())),
+            "{answer}"
+        );
+        told.cloned().unwrap_or_default()
+    })
+}
+
+const UNTOLD: [Value; 2] = [Value::Null, Value::Null];
+/// [`TUESDAY`] in a list below a line that opens it, and as a list of one line.
+const LISTED: &str = "Notes for the release:\n\n- We moved the release cut from Thursday to Tuesday.\n- Logs rotate every night.";
+const LISTED_ALONE: &str = "- We moved the release cut from Thursday to Tuesday.";
+
+/// The session where a correction was said is told once of each memory that it replaced, by the id of that memory: of
+/// the statement it supersedes, of a further one that it retires, of a note that capture did not write, of a rule that
+/// the extractor took a new rule to correct, and of one whose new value was masked. The session that did the work is
+/// told nothing, and neither is one with the same id in another project, in the other harness or of a principal. An id
+/// of the new statement in the member, or an id for the first target alone, would fail here.
+#[tokio::test]
+async fn a_correction_is_told_once_where_it_was_said_by_what_it_replaced() {
+    let echo = "Noted: release branches are cut from main every Thursday.";
+    let tests = "Run the unit tests before every commit.";
+    let prefix = "Use the prefix kv42 in the title of each commit.";
+    let vault = "Read the staging password from the vault.";
+    let masked = "The staging password is <REDACTED:password> now.";
+    for (stored, is_note, quote) in [
+        (&[THURSDAY][..], false, TUESDAY),
+        (&[THURSDAY, echo], false, TUESDAY),
+        (&[THURSDAY], true, TUESDAY),
+        (&[tests], false, prefix),
+        (&[vault], false, masked),
+    ] {
+        let (handler, _store, _dir, project) = two_sessions().await;
+        let mut ids = Vec::new();
+        for (at, text) in stored.iter().enumerate() {
+            let role = if *text == echo { "assistant" } else { "user" };
+            if is_note {
+                write_agent_note(&handler, &project, text).await;
+            } else {
+                let messages = [(["m1", "m2"][at], role, *text)];
+                capture(&handler, FIRST, "s1", &messages, |text, _| vec![fact(text)]).await;
+            }
+            let rows = memory_rows(&handler, &project);
+            let row = rows.iter().find(|row| row.1.contains(text)).unwrap();
+            ids.push(row.0.clone());
+        }
+        correct(&handler, "correction", quote, (quote, stored)).await;
+        let summaries: Vec<_> = memory_rows(&handler, &project)
+            .into_iter()
+            .map(|row| row.1)
+            .collect();
+        assert_eq!(summaries, [stated(quote)], "{stored:?}");
+
+        assert_eq!(corrected(&handler, 33, "works").await, UNTOLD, "{stored:?}");
+        let elsewhere = tempfile::tempdir().unwrap();
+        bind(&handler, 34, elsewhere.path(), "says", capture_config());
+        for (channel, harness, principal) in [(35, "opencode", None), (36, "pi", Some("alice"))] {
+            let binding = SessionBinding {
+                config: capture_config(),
+                principal: principal.map(str::to_owned),
+                ..binding_with_harness(project.to_str().unwrap(), harness, "says")
+            };
+            handler.bind_route(test_route(channel), binding);
+        }
+        for channel in [34, 35, 36] {
+            assert_eq!(corrected(&handler, channel, "says").await, UNTOLD);
+        }
+        let told = corrected(&handler, 32, "says").await;
+        assert_eq!(told, [json!(ids), Value::Null], "{stored:?}");
+        assert_eq!(corrected(&handler, 32, "says").await, UNTOLD, "{stored:?}");
+    }
+}
+
+/// A correction whose approval the Kernel refused leaves the rule in the block, contested by its words. The contest
+/// writes the rule again under an id of its own, and that id is the one the session is told, since the id that the
+/// correction named stands nowhere any more. The block prints it, and a mark under it is taken.
+#[tokio::test]
+async fn a_correction_whose_approval_is_refused_is_told_by_the_rule_that_stands() {
+    let (handler, _store, _dir, project) = two_sessions().await;
+    let first = say_whole(&handler, (FIRST, "s1"), "m1", THURSDAY).await;
+    let messages = [("m2", "user", TUESDAY)];
+    let jobs = enqueue(&handler, 32, "says", &messages).await;
+    fill_statement_lineage(&handler, &project, &jobs[0]);
+    extract_correction(&handler, &messages, (TUESDAY, &[THURSDAY])).await;
+
+    let stands = memory_id(&handler, &project, &stated(THURSDAY));
+    assert_ne!(stands, first);
+    let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
+    assert!(
+        block.contains(&format!("{stands}: {}", stated(THURSDAY))),
+        "{block}"
+    );
+    assert_eq!(corrected(&handler, 33, "works").await, UNTOLD);
+    assert_eq!(
+        corrected(&handler, 32, "says").await,
+        [Value::Null, json!([stands])]
+    );
+    assert_eq!(corrected(&handler, 32, "says").await, UNTOLD);
+    let marked = mark(&handler, &project, &stands, "mark_stale").await;
+    assert_eq!(marked, ("active".to_owned(), "stale".to_owned(), false));
+}
+
+/// A correction in a statement without standing is stored for search and replaces nothing: an item of a list, also of
+/// one line or ahead of another item, a quoted line, and a fragment of a long message. The parse drops its link, and
+/// the session is told of the rule that still stands in the block. A member for what the commit decides alone would
+/// tell nothing here.
+#[tokio::test]
+async fn a_correction_without_standing_is_told_by_the_rule_it_did_not_replace() {
+    let fragment = format!("{}:0", "b".repeat(64));
+    let first_of_two = format!("{LISTED_ALONE}\n- Logs rotate every night.");
+    let quoted = format!("> {TUESDAY}");
+    for (id, text) in [
+        ("m2", LISTED),
+        ("m2", LISTED_ALONE),
+        ("m2", &first_of_two),
+        ("m2", &quoted),
+        (&fragment, TUESDAY),
+    ] {
+        let (handler, _store, _dir, project) = two_sessions().await;
+        let first = say_whole(&handler, (FIRST, "s1"), "m1", THURSDAY).await;
+        correct(&handler, id, text, (TUESDAY, &[THURSDAY])).await;
+
+        let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
+        assert!(
+            block.contains(&stated(THURSDAY)) && !block.contains(TUESDAY),
+            "{text}: {block}"
+        );
+        let mut found = explicit_search(&handler, (THIRD, "s3"), &project).await;
+        found.sort();
+        let mut kept = [
+            (stated(THURSDAY), "visible".to_owned()),
+            (stated(TUESDAY), "labeled".to_owned()),
+        ];
+        kept.sort();
+        assert_eq!(found, kept, "{text}");
+        assert_eq!(corrected(&handler, 33, "works").await, UNTOLD, "{text}");
+        assert_eq!(
+            corrected(&handler, 32, "says").await,
+            [Value::Null, json!([first])],
+            "{text}"
+        );
+        assert_eq!(corrected(&handler, 32, "says").await, UNTOLD, "{text}");
+    }
+}
+
+/// A turn in which nothing was corrected gains no member: a new rule, a question that contests a stored one, a link that
+/// fails another check, from a sentence and from an item of a list, and an item whose words the store holds already, so
+/// that it is stored nowhere.
+#[tokio::test]
+async fn a_turn_without_a_correction_is_told_nothing() {
+    let question = "Did we move the release cut from Thursday to Tuesday?";
+    let nightly = "- Logs rotate at midnight.";
+    for (text, quote, targets, held) in [
+        (TUESDAY, TUESDAY, &[][..], 2),
+        (question, question, &[THURSDAY], 2),
+        (
+            "Logs rotate at midnight.",
+            "Logs rotate at midnight.",
+            &[THURSDAY],
+            2,
+        ),
+        (nightly, "Logs rotate at midnight.", &[THURSDAY], 2),
+        (
+            "- Use pnpm for installs in this repository.",
+            PNPM,
+            &[THURSDAY],
+            2,
+        ),
+    ] {
+        let (handler, _store, _dir, project) = two_sessions().await;
+        say_whole(&handler, (FIRST, "s1"), "m1", THURSDAY).await;
+        if quote == PNPM {
+            say_whole(&handler, (FIRST, "s1"), "m0", PNPM).await;
+        }
+        correct(&handler, "m2", text, (quote, targets)).await;
+        assert_eq!(memory_rows(&handler, &project).len(), held, "{text}");
+        for (channel, session) in [(33, "works"), (32, "says")] {
+            let told = corrected(&handler, channel, session).await;
+            assert_eq!(told, UNTOLD, "{text}");
+        }
+    }
+}
+
+/// Live work in progress that a statement ends is no rule that it replaced or left standing, with the approval of the
+/// statement given or refused.
+#[tokio::test]
+async fn ended_work_in_progress_is_told_in_neither_member() {
+    let newer = "Put the retry budget in the server config instead.";
+    for is_refused in [false, true] {
+        let (handler, _store, _dir, project) = two_sessions().await;
+        let plan = [("m1", "user", RETRY_PLAN)];
+        capture(&handler, FIRST, "s1", &plan, |text, _| {
+            vec![classed(text, "current_work")]
+        })
+        .await;
+        let messages = [("m2", "user", newer)];
+        let jobs = enqueue(&handler, 32, "says", &messages).await;
+        if is_refused {
+            fill_statement_lineage(&handler, &project, &jobs[0]);
+        }
+        drain(&handler, 33, "works", &messages, |text, existing| {
+            vec![Extracted {
+                replaces: ids_of(existing, &[RETRY_PLAN]),
+                ..classed(text, "current_work")
+            }]
+        })
+        .await;
+        let refused = capture_counter(&handler, "decisions_approval_refused");
+        assert_eq!(refused, u64::from(is_refused));
+        let rows = memory_rows(&handler, &project);
+        let ended = rows.iter().find(|row| row.1 == stated(RETRY_PLAN)).unwrap();
+        assert!(ended.3["ended_by"].is_object(), "{ended:?}");
+        assert_eq!(corrected(&handler, 32, "says").await, UNTOLD);
+    }
+}
+
+/// A memory that a correction named and that a later statement replaced ahead of the answer is told as replaced alone,
+/// whichever way the first correction failed and whether the later one is of the same message or of another. Where
+/// another session said it, that session is told, and this one hears of the rule no more. A second refused correction
+/// is told once, by the row that stands.
+#[tokio::test]
+async fn a_rule_that_was_named_and_then_replaced_is_told_as_replaced_alone() {
+    let final_day = "We moved the release cut from Thursday to Monday.";
+    let both = format!("{final_day}\n\n{LISTED_ALONE}");
+    for (case, said_by) in [
+        ("listed", "says"),
+        ("listed", "works"),
+        ("listed", "one message"),
+        ("refused", "says"),
+        ("refused twice", "says"),
+    ] {
+        let (handler, _store, _dir, project) = two_sessions().await;
+        let mut stands = say_whole(&handler, (FIRST, "s1"), "m1", THURSDAY).await;
+        if said_by == "one message" {
+            let messages = [("m2", "user", both.as_str())];
+            enqueue(&handler, 32, "says", &messages).await;
+            drain(&handler, 33, "works", &messages, |_, existing| {
+                let targets = ids_of(existing, &[THURSDAY]);
+                vec![
+                    replacing(TUESDAY, &targets[0]),
+                    replacing(final_day, &targets[0]),
+                ]
+            })
+            .await;
+        } else if case == "listed" {
+            correct(&handler, "m2", LISTED, (TUESDAY, &[THURSDAY])).await;
+        } else {
+            for (at, id) in ["m2", "m3"].iter().enumerate() {
+                if at == 1 && case == "refused" {
+                    break;
+                }
+                let text = [TUESDAY, "The release cut left Thursday for Wednesday."][at];
+                let messages = [(*id, "user", text)];
+                let jobs = enqueue(&handler, 32, "says", &messages).await;
+                fill_statement_lineage_as(&handler, &project, &jobs[0], id);
+                let rule = stated(THURSDAY);
+                extract_correction(&handler, &messages, (text, &[&rule])).await;
+                let row = memory_id(&handler, &project, &rule);
+                assert_ne!(row, stands, "each contest writes the rule again");
+                stands = row;
+            }
+            let held = handler.native_capture.lock().unwrap();
+            let waits = held.held_ids_for_test("not_replaced");
+            assert_eq!(waits, std::slice::from_ref(&stands), "{case}");
+        }
+        let replaced = [json!([stands]), Value::Null];
+        if said_by != "one message" {
+            let (channel, session) = if said_by == "says" {
+                (32, "says")
+            } else {
+                (33, "works")
+            };
+            let messages = [("m4", "user", final_day)];
+            enqueue(&handler, channel, session, &messages).await;
+            extract_correction(&handler, &messages, (final_day, &[&stated(THURSDAY)])).await;
+        }
+        let (says, works) = match said_by {
+            "works" => (UNTOLD, replaced),
+            _ => (replaced, UNTOLD),
+        };
+        assert_eq!(
+            corrected(&handler, 32, "says").await,
+            says,
+            "{case} {said_by}"
+        );
+        assert_eq!(
+            corrected(&handler, 33, "works").await,
+            works,
+            "{case} {said_by}"
+        );
+    }
+}
+
+/// Both members come once in an unattended answer and wait on for a terminal. A rule that is named again comes once more
+/// in each. An answer to a call that was on its way takes them along, and no later one has them.
+#[tokio::test]
+async fn an_unattended_run_and_then_a_terminal_are_told_of_both_members_once() {
+    let (handler, _store, _dir, _project) = two_sessions().await;
+    let pnpm = say_whole(&handler, (FIRST, "s1"), "m0", PNPM).await;
+    let thursday = say_whole(&handler, (FIRST, "s1"), "m1", THURSDAY).await;
+    let npm = "Use npm for installs in this repository.";
+    correct(&handler, "m2", npm, (npm, &[PNPM])).await;
+    correct(&handler, "m3", LISTED, (TUESDAY, &[THURSDAY])).await;
+    let run = json!({ "unattended": true });
+    let both = [json!([pnpm]), json!([thursday])];
+    let by_a_run = async || corrected_by(&handler, 32, "says", run.clone()).await;
+    assert_eq!(by_a_run().await, both);
+    assert_eq!(by_a_run().await, UNTOLD);
+
+    let again = "The release:\n\n- The cut moved from Thursday to Wednesday.";
+    let quote = "The cut moved from Thursday to Wednesday.";
+    correct(&handler, "m4", again, (quote, &[THURSDAY])).await;
+    assert_eq!(by_a_run().await, [Value::Null, json!([thursday])]);
+    assert_eq!(corrected(&handler, 32, "says").await, both);
+    assert_eq!(corrected(&handler, 32, "says").await, UNTOLD);
+    assert_eq!(by_a_run().await, UNTOLD);
+}
+
+/// The members stand in no other answer: not where a message is taken, not beside work, and not where its answer is
+/// submitted, though they wait meanwhile.
+#[tokio::test]
+async fn no_answer_but_the_end_of_a_drain_tells_of_a_correction() {
+    let (handler, _store, _dir, _project) = two_sessions().await;
+    let first = say_whole(&handler, (FIRST, "s1"), "m1", THURSDAY).await;
+    correct(&handler, "m2", TUESDAY, (TUESDAY, &[THURSDAY])).await;
+    let queued = json!({
+        "method": "memory.capture", "session_id": "says", "model": "test/model",
+        "messages": [{"id": "m3", "role": "user", "text": PNPM}],
+    });
+    let taken = body(handler.handle_memory_capture(test_route(32), &queued).await);
+    assert_eq!(taken["state"], "accepted");
+    let (work, prompt) = issue(&handler, 32, "says").await;
+    let id = &prompt["messages"][0]["id"];
+    let output = json!({"version": 1, "decisions": [{"message_id": id, "memories": []}]});
+    let submission = json!({
+        "method": "memory.capture.submit", "session_id": "says", "lease": work["lease"],
+        "model": work["model"], "output": output.to_string(),
+    });
+    let submitted = body(
+        handler
+            .handle_native_capture_submit(test_route(32), &submission)
+            .await,
+    );
+    assert_eq!(submitted["state"], "processed");
+    for answer in [&taken, &work, &submitted] {
+        assert_eq!(members_of(answer), UNTOLD, "{answer}");
+    }
+    assert_eq!(
+        corrected(&handler, 32, "says").await,
+        [json!([first]), Value::Null]
+    );
+}
+
+/// A frozen plan can commit in a later drain of another session. The session where the correction was said is told of
+/// it at the end of its own next drain, and not before the commit. A deletion of the session drops the wait, and so
+/// does a start of the daemon, which loses a link that the parse dropped as well.
+#[tokio::test]
+async fn a_correction_committed_by_a_later_drain_is_told_where_it_was_said() {
+    for (text, behind) in [
+        (TUESDAY, "nothing"),
+        (LISTED, "nothing"),
+        (TUESDAY, "a deletion"),
+        (LISTED, "a deletion"),
+        (TUESDAY, "a start ahead of the commit"),
+        (LISTED, "a start ahead of the commit"),
+        (TUESDAY, "a start"),
+        (LISTED, "a start"),
+    ] {
+        let (handler, store, _dir, project) = two_sessions().await;
+        let first = say_whole(&handler, (FIRST, "s1"), "m1", THURSDAY).await;
+        waits(&handler, Duration::ZERO, Duration::ZERO);
+        let job = correct(&handler, "m2", text, (TUESDAY, &[THURSDAY])).await;
+        assert_eq!(
+            memory_rows(&handler, &project).len(),
+            1,
+            "the plan is not committed yet"
+        );
+        if behind == "a start ahead of the commit" {
+            start_the_daemon_anew(&handler, &store);
+        }
+        production_waits(&handler);
+        set_retry_at(&store, &[&job], 0);
+        assert_eq!(
+            corrected(&handler, 33, "works").await,
+            UNTOLD,
+            "{text} {behind}"
+        );
+        let stored = memory_rows(&handler, &project);
+        assert!(
+            stored.iter().any(|row| row.1 == stated(TUESDAY)),
+            "{stored:?}"
+        );
+        let mut channel = 32;
+        match behind {
+            "a start" => start_the_daemon_anew(&handler, &store),
+            "a deletion" => {
+                delete_session(&handler, 32, "says").await;
+                channel = 34;
+                bind(&handler, channel, &project, "says", capture_config());
+            }
+            _ => {}
+        }
+        let told = match (behind, text) {
+            ("a deletion" | "a start", _) | ("a start ahead of the commit", LISTED) => UNTOLD,
+            (_, TUESDAY) => [json!([first]), Value::Null],
+            _ => [Value::Null, json!([first])],
+        };
+        assert_eq!(
+            corrected(&handler, channel, "says").await,
+            told,
+            "{text} {behind}"
+        );
+    }
+}
+
+/// The Kernel commits the plan and the store refuses to complete its source, so a later drain replays the receipt. The
+/// session has been told by then, and the replay tells it nothing more.
+#[tokio::test]
+async fn a_replayed_receipt_tells_of_no_correction_again() {
+    for text in [TUESDAY, LISTED] {
+        let (handler, store, _dir, _project) = two_sessions().await;
+        let first = say_whole(&handler, (FIRST, "s1"), "m1", THURSDAY).await;
+        let messages = [("m2", "user", text)];
+        let jobs = enqueue(&handler, 32, "says", &messages).await;
+        plant_trigger(
+            &store,
+            &format!(
+                "CREATE TRIGGER refuse_completion BEFORE UPDATE OF commit_seq ON memory_capture_jobs \
+                 WHEN NEW.commit_seq IS NOT NULL AND NEW.job_id='{}' \
+                 BEGIN SELECT RAISE(ABORT,'refused'); END",
+                jobs[0]
+            ),
+        );
+        extract_correction(&handler, &messages, (TUESDAY, &[THURSDAY])).await;
+        let ended = async || members_of(&end_of_drain(&handler, 32, "says", json!({})).await);
+        let told = ended().await;
+        assert_eq!(
+            told.iter().filter(|ids| **ids == json!([first])).count(),
+            1,
+            "{told:?}"
+        );
+
+        plant_trigger(&store, "DROP TRIGGER refuse_completion");
+        set_retry_at(&store, &[&jobs[0]], 0);
+        assert_eq!(ended().await, UNTOLD, "{text}");
+        let (done, ..) = job_outcome(&store, &jobs[0]);
+        assert!(done, "the replay completed the source");
+    }
+}
+
 /// The way back from a rejection. A rule the user rejected keeps the
 /// approval of its own statement record, so the user's `mark_stale` on its
 /// id moves it from `rejected` to `stale`. The same words stated after that
@@ -3704,6 +4210,11 @@ async fn hundreds_of_statements_across_projects_are_all_approved_and_delivered_w
 /// Fills the statement lineage of capture job `job` with 64 accepted records,
 /// the Kernel's bound for one lineage, so the job's own statement is refused.
 fn fill_statement_lineage(handler: &Handler, project: &Path, job: &str) {
+    fill_statement_lineage_as(handler, project, job, "fill");
+}
+
+/// [`fill_statement_lineage`] with `name` in the ids of the records, for a second job of one project.
+fn fill_statement_lineage_as(handler: &Handler, project: &Path, job: &str, name: &str) {
     let kernel = handler.kernel.kernel_store().unwrap();
     let binding = kernel_routes::ProjectBinding::new(project);
     let source_id = format!("memory_capture_statement:{}", &job[..32]);
@@ -3712,7 +4223,7 @@ fn fill_statement_lineage(handler: &Handler, project: &Path, job: &str) {
             Instant::now() + Duration::from_secs(5),
             kernel::CommitIntent {
                 producer: "test".into(),
-                operation_key: binding.operation_key("test", "fill-lineage").unwrap(),
+                operation_key: binding.operation_key("test", name).unwrap(),
                 request_digest: "0".repeat(64),
                 actor: "test".into(),
                 cause: "fill one statement lineage".into(),
@@ -3728,9 +4239,9 @@ fn fill_statement_lineage(handler: &Handler, project: &Path, job: &str) {
                     &mut refusal,
                 )?;
                 for index in 0..64 {
-                    let id = format!("stm_fill{index}");
+                    let id = format!("stm_{name}{index}");
                     envelope.insert_decision(kernel::DecisionSpec {
-                        decision_id: format!("dst_fill{index}"),
+                        decision_id: format!("dst_{name}{index}"),
                         object_id: id.clone(),
                         domain_id: "user-statements".into(),
                         proposition_id: None,

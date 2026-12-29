@@ -78,7 +78,8 @@ sessions, and a long session keeps working inside its context window.
   `opencode run --command eidnara-memory-mark -- mark_stale <object_id> --yes`.
   A stale rule leaves the block and stays listed, and stating it again can store it as a new rule. The list and the
   status dialog name it stale. Where memory takes a statement of yours as the correction of a stored rule, it normally replaces that
-  rule and is kept word for word, with the old value where you name it, so later blocks can hold that value again. To
+  rule and is kept word for word, with the old value where you name it, so later blocks can hold that value again. The session says
+  behind the turn which rule it replaced, and says so too where your correction was kept for search alone and replaced nothing. To
   have a value out of the block, mark the rule that holds it stale and state the new rule without the value. The text of
   a replaced rule stays in the store. A rule stays in memory where you undo the message in which you typed it, or go
   back ahead of that message in Pi's tree: mark it stale. After `explicit_reject` or `quarantine` no read shows the

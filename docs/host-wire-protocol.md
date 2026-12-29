@@ -1647,6 +1647,8 @@ daemon or the deletion of the session drops what waits. A client shows them to t
 in no other, with the way back: `mark_stale` on the id, which the Kernel accepts while the approval of that memory's
 statement record is valid, and then the rule stated again. A client that does not know the member passes over it.
 
+`ready` and `pending` can also carry `replaced` and `not_replaced`, each an array of memory ids: a statement of the calling session's user, in a message of that session, replaced each memory of `replaced`, which capture's commit superseded or retired, and a correction in such a message named each memory of `not_replaced` under `replaces` or `also_replaces` and did not replace it. Each id is the named memory's and not the new statement's, and live work in progress that a statement ends is in neither member. A memory that a correction named without replacing it, and that a later statement replaced before the session's answer, stands in `replaced` alone. The daemon holds, answers and drops the ids of each member as it does those of `rejected_repeats`, at most 64 of each, and a member is absent where it would be empty. A client shows them to the user in the session it asked for and in no other, and one that does not know a member passes over it.
+
 A `next` call that finds the queue drained, the `ready` reply with `pending`
 0, also starts the judging of the unjudged lasting memories that the route reads (the
 `block-order` records, section on the `<project-memory>` block, below) on the
@@ -2281,13 +2283,14 @@ Both methods take the optional boolean `unattended`, absent for false. A client 
 notice: in `opencode run`; in an OpenCode server while no terminal of Eidnara's plugin is connected to it, be it that of
 `opencode serve` or `web`, to which a run can attach, an editor's or the desktop's; in Pi's print and JSON mode; and in a
 call that it makes behind the close of its drain. It decides that anew for each call. Such an answer carries `given_up` by
-the interval of the unattended calls (above), and each id of `rejected_repeats` that no unattended answer has carried since
-the rule was last stated. It takes none of them from what a call without the member is still answered with. What an answer
+the interval of the unattended calls (above), each id of `rejected_repeats` that no unattended answer has carried since
+the rule was last stated, and each id of `replaced` and of `not_replaced` that no unattended answer has carried since a
+statement last replaced or named it. It takes none of them from what a call without the member is still answered with. What an answer
 to a call without it has carried comes in no unattended one. Any other value of the member is `invalid_params`.
 
 The client names the audience as it sends the call. A call that is on its way when the drain closes, when the last
 terminal leaves an OpenCode server or when the user of Pi goes on to another session counts as one with a user. Its
-answer takes `rejected_repeats` along, though nobody may see them any more, and no later call is answered with them.
+answer takes `rejected_repeats`, `replaced` and `not_replaced` along, though nobody may see them any more, and no later call is answered with them.
 `given_up` goes to one more call, a day later or more. The host does not know whether the user was shown either. A client
 that still reads such an answer writes the number to its log, and drops the ids of an answer that comes behind the close
 without a line.

@@ -22,8 +22,8 @@ const COMPACT_CAPTURE_REFERENCES: bool = true;
 
 type LeaseKey = (String, String);
 
-/// The repeats of rejected statements held at most, over all sessions.
-const MAX_HELD_REPEATS: usize = 64;
+/// The ids held at most of each member of an answer, over all sessions, and the sources whose dropped links are held.
+const MAX_HELD_IDS: usize = 64;
 
 #[derive(Default)]
 pub(crate) struct NativeCaptureState {
@@ -33,10 +33,12 @@ pub(crate) struct NativeCaptureState {
     readings: super::reading::Readings,
     /// The sources whose last extractions got no answer.
     unanswered: unanswered::Unanswered,
-    /// The rejected memories users have stated again, oldest first, until the
-    /// session where one was said ends a drain.
-    repeats: std::collections::VecDeque<RejectedRepeat>,
-    /// How often an erase dropped starts. A publication reads it ahead of its commit ([`Self::hold_repeats`]).
+    /// The memories a session is to be told of, oldest first, until the
+    /// session where one was named ends a drain.
+    held: std::collections::VecDeque<HeldId>,
+    /// The links that the last parse of a source dropped, by its row and beside its session, until it commits.
+    pub(super) unlinked: BTreeMap<i64, (String, Vec<Unlinked>)>,
+    /// How often an erase dropped starts. A publication reads it ahead of its commit ([`Self::hold`]).
     pub(super) erases: u64,
     #[cfg(test)]
     pub(crate) compact_for_test: Option<bool>,
@@ -94,24 +96,45 @@ impl CaptureWaits {
 }
 
 impl NativeCaptureState {
-    /// Releases what is held of a source that completed: its reading and its ends without an answer.
+    /// Releases what is held of a source that completed: its reading, its ends without an answer and its dropped links.
     pub(crate) fn forget_reading(&mut self, rowid: i64) {
         self.readings.forget(rowid);
         self.unanswered.forget(rowid);
+        self.unlinked.remove(&rowid);
     }
 
-    /// Holds, for the session of `job`, the rejected memories its message states
-    /// again. One that already waits for the session is held once, with the start of
-    /// the sentence that was committed last. An erase that ran since `erases` was read can have overwritten that
+    /// Holds the `links` that a parse of `job` dropped, in place of those of an earlier one. Past the bound the oldest
+    /// source loses its own.
+    fn hold_unlinked(&mut self, job: &CaptureJob, links: Vec<Unlinked>) {
+        self.unlinked.remove(&job.rowid);
+        if !links.is_empty() {
+            let of_session = (job.session_id.clone(), links);
+            self.unlinked.insert(job.rowid, of_session);
+        }
+        if self.unlinked.len() > MAX_HELD_IDS {
+            self.unlinked.pop_first();
+        }
+    }
+
+    /// Holds, for the session of `job`, the memories that its commit `told` of. One that
+    /// already waits for the session is held once, with the start of the sentence that was
+    /// committed last. An erase that ran since `erases` was read can have overwritten that
     /// sentence, so its start is left out.
-    pub(super) fn hold_repeats(
-        &mut self,
-        job: &CaptureJob,
-        repeated: Vec<RepeatedRule>,
-        erases: u64,
-    ) {
-        for RepeatedRule { memory, row, start } in repeated {
-            let repeat = RejectedRepeat {
+    pub(super) fn hold(&mut self, job: &CaptureJob, told: Vec<NamedMemory>, erases: u64) {
+        for NamedMemory {
+            member,
+            memory,
+            row,
+            start,
+        } in told
+        {
+            // No session is told any more that a rule stands which this commit replaced, or
+            // stands under the row that a contest took it from.
+            self.held.retain(|held| {
+                held.member != "not_replaced" || held.key.0 != job.project || held.memory != row
+            });
+            let id = HeldId {
+                member,
                 key: (job.project.clone(), job.harness.clone()),
                 session: job.session_id.clone(),
                 memory,
@@ -119,42 +142,44 @@ impl NativeCaptureState {
                 start: start.filter(|_| erases == self.erases),
                 is_logged: false,
             };
-            let mut held = self.repeats.iter_mut();
-            if let Some(held) = held.find(|held| held.is_of(&repeat)) {
+            let mut held = self.held.iter_mut();
+            if let Some(held) = held.find(|held| held.is_of(&id)) {
                 // It was stated once more, so an unattended caller hears of it once more too.
-                *held = repeat;
+                *held = id;
                 continue;
             }
-            if self.repeats.len() == MAX_HELD_REPEATS {
-                self.repeats.pop_front();
+            let of_member = |held: &&HeldId| held.member == member;
+            if self.held.iter().filter(of_member).count() == MAX_HELD_IDS {
+                let oldest = self.held.iter().position(|held| of_member(&held));
+                oldest.and_then(|at| self.held.remove(at));
             }
-            self.repeats.push_back(repeat);
+            self.held.push_back(id);
         }
     }
 
-    /// `answer`, which ends a drain of `session`, with the rejected memories the
-    /// session's user stated again. They are given once, and once before that to a
+    /// `answer`, which ends a drain of `session`, with the memories the session is
+    /// to be told of. They are given once, and once before that to a
     /// caller that `is_unattended`: what its log has is still for the user's terminal.
     fn end_of_drain(
         &mut self,
         (key, session, is_unattended): (&LeaseKey, &str, bool),
         mut answer: Value,
     ) -> PreparedOutcome {
-        let mut told = Vec::new();
+        let mut told: HashMap<&str, Vec<String>> = HashMap::new();
         let mut starts = serde_json::Map::new();
-        self.repeats.retain_mut(|repeat| {
-            let theirs = repeat.key == *key && repeat.session == session;
-            if theirs && !(is_unattended && repeat.is_logged) {
-                told.push(repeat.memory.clone());
-                if let Some(start) = &repeat.start {
-                    starts.insert(repeat.memory.clone(), json!(start));
+        self.held.retain_mut(|held| {
+            let theirs = held.key == *key && held.session == session;
+            if theirs && !(is_unattended && held.is_logged) {
+                (told.entry(held.member).or_default()).push(held.memory.clone());
+                if let Some(start) = &held.start {
+                    starts.insert(held.memory.clone(), json!(start));
                 }
-                repeat.is_logged = true;
+                held.is_logged = true;
             }
             !theirs || is_unattended
         });
-        if !told.is_empty() {
-            answer["rejected_repeats"] = json!(told);
+        for (member, ids) in told {
+            answer[member] = json!(ids);
         }
         if !starts.is_empty() {
             answer["rejected_repeat_starts"] = Value::Object(starts);
@@ -166,19 +191,20 @@ impl NativeCaptureState {
     /// holds the repeat, that its text was erased. The id still waits for its session.
     pub(crate) fn drop_starts(&mut self, project: &str, is_erased: impl Fn(&str) -> bool) {
         self.erases += 1;
-        for repeat in &mut self.repeats {
-            if repeat.key.0.split(':').next() == Some(project) {
-                (repeat.start).take_if(|_| is_erased(&repeat.memory) || is_erased(&repeat.row));
+        for held in &mut self.held {
+            if held.key.0.split(':').next() == Some(project) {
+                (held.start).take_if(|_| is_erased(&held.memory) || is_erased(&held.row));
             }
         }
     }
 
-    /// Releases what is held for a deleted session: its sources' readings, their ends without an answer, and its
-    /// user's repeats of rejected statements.
+    /// Releases what is held for a deleted session: its sources' readings, their ends without an answer and their
+    /// dropped links, and the memories it was to be told of.
     pub(crate) fn forget_session(&mut self, session_id: &str) {
         self.readings.forget_session(session_id);
         self.unanswered.forget_session(session_id);
-        self.repeats.retain(|repeat| repeat.session != session_id);
+        self.unlinked.retain(|_, held| held.0 != session_id);
+        self.held.retain(|held| held.session != session_id);
     }
 
     /// Leaves the leases that `route` claimed to the next claim of their queue. A harness can lose
@@ -246,15 +272,21 @@ impl NativeCaptureState {
 
     /// The rejected memories that wait to be named to a session, oldest first.
     pub(crate) fn held_repeats_for_test(&self) -> Vec<String> {
-        self.repeats
-            .iter()
-            .map(|repeat| repeat.memory.clone())
+        self.held_ids_for_test("rejected_repeats")
+    }
+
+    /// The memories of `member` that wait to be named to a session, oldest first.
+    pub(crate) fn held_ids_for_test(&self, member: &str) -> Vec<String> {
+        (self.held.iter())
+            .filter(|held| held.member == member)
+            .map(|held| held.memory.clone())
             .collect()
     }
 
     /// Holds a repeat of `memory` in `project` with a start.
     pub(crate) fn hold_start_for_test(&mut self, project: &str, memory: &str) {
-        self.repeats.push_back(RejectedRepeat {
+        self.held.push_back(HeldId {
+            member: "rejected_repeats",
             key: (project.to_owned(), "pi".to_owned()),
             session: "session".to_owned(),
             memory: memory.to_owned(),
@@ -266,9 +298,9 @@ impl NativeCaptureState {
 
     /// The rejected memories whose repeats are held with a start.
     pub(crate) fn held_starts_for_test(&self) -> Vec<String> {
-        (self.repeats.iter())
-            .filter(|repeat| repeat.start.is_some())
-            .map(|repeat| repeat.memory.clone())
+        (self.held.iter())
+            .filter(|held| held.start.is_some())
+            .map(|held| held.memory.clone())
             .collect()
     }
 
@@ -287,22 +319,25 @@ impl NativeCaptureState {
     }
 }
 
-/// A rejected memory the user of `session` has stated again.
-struct RejectedRepeat {
+/// A memory that `session` is to be told of.
+struct HeldId {
+    /// The member of the answer that names it.
+    member: &'static str,
     key: LeaseKey,
     session: String,
     memory: String,
-    /// The row of the sentence that states it again.
+    /// The row of the sentence that states a rejected memory again.
     row: String,
-    /// How that sentence starts ([`RepeatedRule::start`]).
+    /// How that sentence starts ([`NamedMemory::start`]).
     start: Option<String>,
     /// Whether an unattended caller was answered with it.
     is_logged: bool,
 }
 
-impl RejectedRepeat {
+impl HeldId {
     fn is_of(&self, other: &Self) -> bool {
-        (&self.key, &self.session, &self.memory) == (&other.key, &other.session, &other.memory)
+        (self.member, &self.key, &self.session, &self.memory)
+            == (other.member, &other.key, &other.session, &other.memory)
     }
 }
 
@@ -2213,6 +2248,9 @@ impl CaptureWork {
                     continue;
                 }
             };
+            (self.native.lock())
+                .expect("native capture leases mutex")
+                .hold_unlinked(job, decision.unlinked.clone());
             let (restored, targets) = given_way_targets(&decision);
             sources.push((index, job, decision, false));
             sources.extend(restored.map(|restored| (index, job, restored, true)));

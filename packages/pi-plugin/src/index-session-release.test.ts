@@ -1545,6 +1545,66 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
+    // Rejects a notice in the session that the screen went on to, and one behind an answer that names no correction.
+    it("tells what became of a correction in the session where it was said, and in no other", async () => {
+        const [replaced, stands] = ["a", "b"].map((digit) => `mem_${digit.repeat(32)}`);
+        const answer = { state: "ready", replaced: [replaced], not_replaced: [stands] };
+        const notices = [
+            `Memory replaced this rule with what you said:\n${replaced}`,
+            `Memory kept what you said for search, and it replaced nothing. This rule still stands; a correction in a plain sentence of its own can replace it:\n${stands}`,
+        ];
+        const next = Promise.withResolvers<unknown>();
+        const replies: unknown[] = [next.promise];
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+            async (input) => {
+                if (input.method !== "memory.capture.next") return { state: "accepted" };
+                return replies.shift() ?? { state: "ready" };
+            },
+        );
+        const logged = everyLogCall(spyOn);
+        try {
+            const { agentEnd, registrations } = await agentEndHandler();
+            const sessionStart = registrations.handlers.get("session_start") as SessionHandler;
+            const ctx = captureContext({ model: { provider: "openai", id: "test" } });
+            const turn = async (context: typeof ctx) => {
+                await agentEnd({}, context);
+                await __test.settleMemoryCapture();
+            };
+            await sessionStart({ reason: "startup" }, ctx);
+            await agentEnd({}, ctx);
+            const { getSessionId } = ctx.sessionManager;
+            ctx.sessionManager.getSessionId = () => "another-session";
+            next.resolve(answer);
+            await __test.settleMemoryCapture();
+            ctx.sessionManager.getSessionId = getSessionId;
+            await turn(ctx);
+            expect(ctx.ui.notify).not.toHaveBeenCalled();
+
+            replies.push(answer);
+            await turn(ctx);
+            const shown = notices.map((notice) => [notice, "warning"]);
+            expect(ctx.ui.notify.mock.calls as unknown[]).toEqual(shown);
+
+            // Print mode has no UI: the log alone has it.
+            const headless = { ...ctx, hasUI: false, mode: "print" };
+            await sessionStart({ reason: "startup" }, headless);
+            replies.push(answer);
+            await turn(headless);
+            expect(ctx.ui.notify.mock.calls as unknown[]).toEqual(shown);
+            for (const notice of notices) {
+                const line = [`[eidnara][pi] ${notice}`];
+                expect(logged.calls.filter(([said]) => said === line[0])).toEqual([
+                    line,
+                    line,
+                    line,
+                ]);
+            }
+        } finally {
+            logged.restore();
+            call.mockRestore();
+        }
+    });
+
     it("tells a session of its own rejected rule alone where another one's work ends after its start", async () => {
         const left = `mem_${"a".repeat(32)}`;
         const own = `mem_${"b".repeat(32)}`;

@@ -556,6 +556,42 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         const elsewhere = FOREIGN_SESSION_ELSEWHERE_NOTICE;
         noticeSessionOnce(sessionId, foreignWarned, here, foreignWarnedElsewhere, elsewhere, true);
     };
+    /** Shows `message` in a terminal of its session while `isHeld`. Where none answers, every terminal of the server is
+     * shown `elsewhere`. */
+    const tellSession = (
+        [command, sessionId]: [string, string],
+        message: string,
+        elsewhere: string,
+        isHeld: () => boolean,
+    ): void => {
+        let isShown = false;
+        const turn: Turn = { isAhead: false, holds: () => !isShown && isHeld() };
+        void inTurn(deps.client, turn, () => {
+            // Until a terminal has said that it shows it, it has the screen for that answer alone.
+            holdScreen(ANSWER_WAIT_MS);
+            answerSession({
+                command,
+                sessionId,
+                type: "toast",
+                payload: { message, variant: "warning", duration: REPEATS_TOAST_MS },
+                onShown: () => {
+                    isShown = true;
+                    holdScreen(REPEATS_TOAST_MS);
+                },
+                // This one reaches every terminal of the server, so it quotes nothing. A loss can have come meanwhile, so
+                // it waits for a turn too.
+                onUnshown: () => {
+                    const toast: TuiToast = {
+                        title: "Eidnara memory",
+                        message: elsewhere,
+                        variant: "warning",
+                    };
+                    void showHostToast(deps.client, toast, turn);
+                },
+            });
+            return true;
+        });
+    };
     // Model batches run detached from the checkpoint or the opening that schedules them, so the event
     // returns before any extraction work. The drain of a completed turn sees the user's message and the
     // answer together. That of an opening can meet the session's first prompt by itself, ahead of its answer.
@@ -581,38 +617,18 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             // The daemon tells the next terminal of it.
             if (isAskedUnattended) return;
             const list = `/${MEMORY_MARK_COMMAND}`;
-            let isShown = false;
-            const holds = () => !isShown && rejectedRepeats.has(sessionId);
-            const turn: Turn = { isAhead: false, holds };
-            void inTurn(deps.client, turn, () => {
-                // Until a terminal has said that it shows it, it has the screen for that answer alone.
-                holdScreen(ANSWER_WAIT_MS);
-                answerSession({
-                    command: "rejected-rule",
-                    sessionId,
-                    type: "toast",
-                    payload: {
-                        message: `${rejectedRepeatNotice(memories, starts)}\nYou find this again behind ${list}`,
-                        variant: "warning",
-                        duration: REPEATS_TOAST_MS,
-                    },
-                    onShown: () => {
-                        isShown = true;
-                        holdScreen(REPEATS_TOAST_MS);
-                    },
-                    // This one reaches every terminal of the server, so it quotes nothing. A loss can have come meanwhile, so
-                    // it waits for a turn too.
-                    onUnshown: () => {
-                        const toast: TuiToast = {
-                            title: "Eidnara memory",
-                            message: `You stated a rule that you had taken out of memory, so it stays out. ${list} in that session names it and the way back.`,
-                            variant: "warning",
-                        };
-                        void showHostToast(deps.client, toast, turn);
-                    },
-                });
-                return true;
-            });
+            tellSession(
+                ["rejected-rule", sessionId],
+                `${rejectedRepeatNotice(memories, starts)}\nYou find this again behind ${list}`,
+                `You stated a rule that you had taken out of memory, so it stays out. ${list} in that session names it and the way back.`,
+                () => rejectedRepeats.has(sessionId),
+            );
+        },
+        onCorrection: ({ sessionId }, { member, notice, elsewhere }, isAskedUnattended) => {
+            sessionLog(sessionId, notice);
+            const isHeld = () => !deletedSessions.has(sessionId);
+            if (!isAskedUnattended && isHeld())
+                tellSession([member, sessionId], notice, elsewhere, isHeld);
         },
         onFailed: (scope, error, isLossTold) => {
             sessionLog.warn(scope.sessionId, "memory capture drain failed:", error);

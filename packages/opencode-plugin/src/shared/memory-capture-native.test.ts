@@ -564,6 +564,70 @@ describe("memory capture drain", () => {
         ]);
     });
 
+    // Rejects a notice for one of the two members alone, ids on the line of the sentence, and a word for an absent member.
+    it("hands a notice of each member that tells of a correction to the hook, with the session that asked", async () => {
+        const [first, second] = ["a", "b"].map((digit) => `mem_${digit.repeat(32)}`);
+        const kept = "Memory kept what you said for search, and it replaced nothing.";
+        const answers: Record<string, unknown>[] = [
+            { state: "ready", replaced: [first] },
+            {
+                state: "pending",
+                replaced: [second, "mem_short", 7, first, second],
+                not_replaced: [first, first],
+            },
+            { state: "ready", not_replaced: [second, first] },
+            { state: "ready", retired: [first] },
+            { state: "ready", replaced: first, not_replaced: [] },
+            { state: "disabled", replaced: [first] },
+            { state: "stale", not_replaced: [first] },
+        ];
+        const told: unknown[] = [];
+        const failed: unknown[] = [];
+        const drain = createMemoryCaptureDrain({ call: async () => answers.shift() }, noExecutor, {
+            onSettled: () => undefined,
+            onFailed: (_scope, error) => failed.push(error),
+            onGivenUp: ignoreGivenUp,
+            onCorrection: (asked, { notice }, isUnattended) =>
+                told.push([asked.sessionId, notice, isUnattended]),
+        });
+        for (let at = 1; answers.length > 0; at++) {
+            drain.schedule({ ...scope, sessionId: `s${at}`, isUnattended: () => at === 3 });
+            await drain.settle();
+        }
+        expect(failed).toEqual([]);
+        expect(told).toEqual([
+            ["s1", `Memory replaced this rule with what you said:\n${first}`, false],
+            ["s2", `Memory replaced these rules with what you said:\n${second}\n${first}`, false],
+            [
+                "s2",
+                `${kept} This rule still stands; a correction in a plain sentence of its own can replace it:\n${first}`,
+                false,
+            ],
+            [
+                "s3",
+                `${kept} These rules still stand; a correction in a plain sentence of its own can replace one:\n${second}\n${first}`,
+                true,
+            ],
+        ]);
+    });
+
+    it("drops what an answer behind the close tells of a correction", async () => {
+        const answer = Promise.withResolvers<unknown>();
+        const told: unknown[] = [];
+        const drain = createMemoryCaptureDrain({ call: () => answer.promise }, noExecutor, {
+            onSettled: () => undefined,
+            onFailed: () => undefined,
+            onGivenUp: ignoreGivenUp,
+            onCorrection: (...heard) => told.push(heard),
+        });
+        drain.schedule(scope);
+        const closed = drain.close();
+        const id = `mem_${"a".repeat(32)}`;
+        answer.resolve({ state: "ready", replaced: [id], not_replaced: [id] });
+        await closed;
+        expect(told).toEqual([]);
+    });
+
     it("quotes how each repeat starts, and shows the id alone of one without a start", () => {
         const [first, second] = ["a", "b"].map((digit) => `mem_${digit.repeat(32)}`);
         const back = "/eidnara-memory-mark mark_stale";

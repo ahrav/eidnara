@@ -3786,6 +3786,91 @@ describe("eidnara hook", () => {
             expect(client.tui.showToast).not.toHaveBeenCalled();
         });
 
+        const [REPLACED, STANDS] = ["b", "c"].map((digit) => `mem_${digit.repeat(32)}`);
+        const CORRECTED = { state: "ready", replaced: [REPLACED], not_replaced: [STANDS] };
+        const CORRECTION_NOTICES = [
+            `Memory replaced this rule with what you said:\n${REPLACED}`,
+            `Memory kept what you said for search, and it replaced nothing. This rule still stands; a correction in a plain sentence of its own can replace it:\n${STANDS}`,
+        ];
+
+        // Rejects one notice that takes the other's place, and a fallback that names a memory to every terminal.
+        it("tells the session's terminal of each member of a correction in its turn, and the others without an id", async () => {
+            __resetNotificationStateForTests();
+            useTempDataHome("capture-corrected-");
+            const fake = createFakeModuleClient(({ method }) => nextOf(CORRECTED)(method));
+            const { hook, client } = createCaptureHook(fake, [
+                assistantMessage("native-answer", [{ type: "text", text: "A decision." }]),
+            ]);
+            const { said, leave, move } = screenHeld(client);
+            const logged = everyLogCall(spyOn);
+            try {
+                await hook.event({
+                    event: { type: "session.idle", properties: { sessionID: SESSION } },
+                });
+                await hook.memoryCaptureDrain.settle();
+                await leave();
+                for (let turn = 0; turn < 4; turn++) await move(30_000);
+            } finally {
+                logged.restore();
+            }
+            const waiting = __waitingAnswersForTests(SESSION);
+            expect(waiting.map(({ type, payload }) => [type, payload.message])).toEqual(
+                CORRECTION_NOTICES.map((notice) => ["toast", notice]),
+            );
+            expect(waiting.every(({ sessionId }) => sessionId === SESSION)).toBe(true);
+            // No terminal is connected, so OpenCode's own toast tells of each and names no memory.
+            expect(said().sort()).toEqual([
+                "Memory kept what you said in another session for search, and it replaced nothing. Eidnara's log names the rule that still stands.",
+                "Memory replaced a rule with what you said in another session. Eidnara's log names it.",
+            ]);
+            expect(said().join()).not.toContain("mem_");
+            for (const notice of CORRECTION_NOTICES)
+                expect(logged.calls).toContainEqual([SESSION, notice]);
+            for (const send of [client.session.prompt, client.session.promptAsync])
+                expect(send).not.toHaveBeenCalled();
+            __resetNotificationStateForTests();
+        });
+
+        it.each([
+            ["a session deleted while its drain was out", true, undefined],
+            ["a run that nobody sees", false, "acp"],
+        ])("writes a correction to the log alone in %s", async (_, isDeleted, host) => {
+            __resetNotificationStateForTests();
+            useTempDataHome("capture-corrected-unseen-");
+            const next = Promise.withResolvers<unknown>();
+            const fake = createFakeModuleClient(({ method }) => nextOf(next.promise)(method));
+            const { hook, client } = createCaptureHook(fake, [
+                assistantMessage("native-answer", [{ type: "text", text: "A decision." }]),
+            ]);
+            const original = process.env.OPENCODE_CLIENT;
+            if (host !== undefined) process.env.OPENCODE_CLIENT = host;
+            const logged = everyLogCall(spyOn);
+            try {
+                await hook.event({
+                    event: { type: "session.idle", properties: { sessionID: SESSION } },
+                });
+                if (isDeleted)
+                    await hook.event({
+                        event: {
+                            type: "session.deleted",
+                            properties: { info: { id: SESSION } },
+                        },
+                    });
+                next.resolve(CORRECTED);
+                await hook.memoryCaptureDrain.settle();
+                await Bun.sleep(0);
+            } finally {
+                logged.restore();
+                if (original === undefined) delete process.env.OPENCODE_CLIENT;
+                else process.env.OPENCODE_CLIENT = original;
+            }
+            for (const notice of CORRECTION_NOTICES)
+                expect(logged.calls).toContainEqual([SESSION, notice]);
+            expect(__waitingAnswersForTests(SESSION)).toEqual([]);
+            expect(client.tui.showToast).not.toHaveBeenCalled();
+            __resetNotificationStateForTests();
+        });
+
         it("isolates a toast that throws synchronously from the idle lifecycle hook", async () => {
             useTempDataHome("capture-toast-throws-");
             const fake = createFakeModuleClient(() => ({ state: "store_failed" }));

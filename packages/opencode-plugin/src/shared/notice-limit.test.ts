@@ -215,6 +215,17 @@ describe.each(HARNESSES)("every notice that comes by itself in %s", (harness) =>
                 ["mem_0"],
                 new Map([["mem_0", "a ".repeat(40)]]),
             ),
+            ...Object.fromEntries(
+                capture
+                    .correctionNotices({
+                        replaced: [`mem_${"0".repeat(32)}`],
+                        not_replaced: [`mem_${"0".repeat(32)}`],
+                    })
+                    .flatMap(({ member, notice, elsewhere }) => [
+                        [member, notice],
+                        [`${member} elsewhere`, elsewhere],
+                    ]),
+            ),
             foreign: capture.foreignSessionNotice("start a new session"),
             "came on": capture.captureCameOnNotice(undefined),
             "came on at a named daemon": capture.captureCameOnNotice("/run/eidnara.json"),

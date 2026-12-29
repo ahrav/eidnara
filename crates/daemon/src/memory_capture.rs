@@ -711,7 +711,12 @@ pub struct CapturedMessage {
     pub given_way: Vec<(String, String)>,
     /// The validated repeat targets that were matched to only part of the final quotation.
     repeated_parts: Vec<RepeatPart>,
+    /// The targets that quotations without standing would replace or retire if they had it.
+    unlinked: Vec<Unlinked>,
 }
+
+/// A quotation without standing, and a memory that it names as replaced.
+type Unlinked = (String, String);
 
 #[derive(Clone)]
 struct RepeatPart {
@@ -1113,10 +1118,26 @@ fn parse_capture_batch(
             let evidence: Vec<CapturedMemory> = decision.memories.drain(evidence).collect();
             // Links are dropped before any is checked, so a quotation without
             // standing claims no target.
+            let mut unlinked = Vec::new();
             if message.role == CaptureRole::User {
                 let prose = Prose::of(&message.text);
                 for memory in &mut decision.memories {
                     if !has_standing(message.own_id, &prose, memory) {
+                        // What fails its other checks as well is the target of no correction.
+                        let mut whole = [memory.clone()];
+                        let (claimed, mut given_way) = (BTreeSet::new(), Vec::new());
+                        let states = |_: &CapturedMemory| true;
+                        release_unsupported_targets(
+                            &mut whole,
+                            message,
+                            existing,
+                            &claimed,
+                            &states,
+                            &mut given_way,
+                        );
+                        let [whole] = whole;
+                        let targets = whole.replaces.into_iter().chain(whole.also_replaces);
+                        unlinked.extend(targets.map(|target| (memory.quote.clone(), target)));
                         clear_links(memory, existing);
                     }
                 }
@@ -1165,6 +1186,7 @@ fn parse_capture_batch(
                 evidence,
                 given_way,
                 repeated_parts,
+                unlinked,
             })
         })
         .collect())
@@ -3311,7 +3333,12 @@ impl CaptureWork {
                 .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         }
         let mut reasons = Vec::new();
-        let erases = (self.native.lock().expect("native capture leases mutex")).erases;
+        let (erases, unlinked) = {
+            let native = self.native.lock().expect("native capture leases mutex");
+            let of_source = native.unlinked.get(&job.rowid);
+            let links = of_source.map(|(_, links)| links.clone());
+            (native.erases, links.unwrap_or_default())
+        };
         let time = PublicationTime {
             deadline,
             statement_scan: self.statement_scan,
@@ -3326,6 +3353,7 @@ impl CaptureWork {
             self.pasted_text.enabled(),
             time,
             &mut reasons,
+            &unlinked,
         );
         #[cfg(test)]
         step_for_test(&self.native, "hold");
@@ -3341,18 +3369,18 @@ impl CaptureWork {
                 .forget_reading(job.rowid);
             return Ok(Published::Recovered);
         }
-        let (receipt, repeated) = match committed {
+        let (receipt, told) = match committed {
             Ok(published) => published,
             Err(error) => return Err((unpublished(error), Some(frozen))),
         };
         if !receipt.replayed {
             self.source_capture.record_capture_decisions(&reasons);
         }
-        if !repeated.is_empty() {
+        if !told.is_empty() {
             self.native
                 .lock()
                 .expect("native capture leases mutex")
-                .hold_repeats(job, repeated, erases);
+                .hold(job, told, erases);
         }
         if self
             .store
@@ -7066,7 +7094,7 @@ struct PendingContest<'a> {
 /// stale or disputed mark on the observation's final row leaves the target and
 /// its existing contest unchanged; a later unmarked observation in the plan can
 /// still contest it. Each target takes at most one contest. `renamed` maps a
-/// statement this commit rewrote to its successor.
+/// statement this commit rewrote to its successor, and is returned with those the contests rewrote.
 fn contest_statements(
     envelope: &mut kernel::Envelope<'_>,
     plan: &Publication<'_>,
@@ -7074,7 +7102,7 @@ fn contest_statements(
     passed_over: &HashSet<String>,
     mut renamed: HashMap<String, String>,
     recorded_at: i64,
-) -> Result<(), kernel::KernelError> {
+) -> Result<HashMap<String, String>, kernel::KernelError> {
     // A target that is passed over makes no contest wait.
     let mut remaining: Vec<(&PendingContest<'_>, &String)> = pending
         .iter()
@@ -7165,7 +7193,7 @@ fn contest_statements(
             .filter(|(_, target)| !contested.contains(target.as_str()))
             .collect();
     }
-    Ok(())
+    Ok(renamed)
 }
 
 /// A stored statement's quotation for comparison: without its attribution
@@ -7626,8 +7654,9 @@ fn capture_intent(
 /// on explicit search and the refusal is counted. Both commits wait for the
 /// Kernel writer until `time.deadline`, and each starts from an empty `reasons`.
 ///
-/// Beside the receipt it returns the rejected memories that a statement of the
-/// user in this commit repeats, once for each statement; a replayed receipt names none.
+/// Beside the receipt it returns the memories that the session of the source is
+/// to be told of ([`NamedMemory`]), once for each statement; a replayed receipt names none.
+/// `unlinked` holds the links that the parse of the source dropped.
 #[allow(clippy::too_many_arguments)]
 fn publish_captured_memories(
     kernel: &kernel::KernelStore,
@@ -7639,7 +7668,8 @@ fn publish_captured_memories(
     pasted_text: bool,
     time: PublicationTime,
     reasons: &mut Vec<crate::source_capture::Count>,
-) -> Result<(kernel::CommitReceipt, Vec<RepeatedRule>), kernel::KernelError> {
+    unlinked: &[Unlinked],
+) -> Result<(kernel::CommitReceipt, Vec<NamedMemory>), kernel::KernelError> {
     let intent = || capture_intent(project, job, frozen);
     // Ahead of the scan of the records, which a replay does not need. A plan that scans none is
     // left to the commit, which replays its receipt, so that it waits for no reader.
@@ -7730,6 +7760,7 @@ fn publish_captured_memories(
                 approval_refused: &approval_refused,
                 earlier: &earlier,
                 recorded,
+                unlinked,
                 notes: &notes,
             };
             write_captured_memories(envelope, &plan, reasons)
@@ -7748,13 +7779,13 @@ fn publish_captured_memories(
     if receipt.replayed {
         return Ok((receipt, Vec::new()));
     }
-    let CommitNotes { lines, repeated } = notes.into_inner();
+    let CommitNotes { lines, told } = notes.into_inner();
     for note in lines {
         reportln!("daemon: memory capture {note}");
         #[cfg(test)]
         LOGGED_NOTES.with(|logged| logged.borrow_mut().push(note));
     }
-    Ok((receipt, repeated))
+    Ok((receipt, told))
 }
 
 /// What a commit tells beside its receipt.
@@ -7762,17 +7793,21 @@ fn publish_captured_memories(
 struct CommitNotes {
     /// Lines for the daemon's log.
     lines: Vec<String>,
-    /// The rejected memories a statement of the user repeats.
-    repeated: Vec<RepeatedRule>,
+    /// The memories that the session is told of.
+    told: Vec<NamedMemory>,
 }
 
-/// A rejected memory that a statement of the user repeats.
-struct RepeatedRule {
+/// A memory that a statement of the user names, and that its session is told of.
+struct NamedMemory {
+    /// The member of the answer that names it: `rejected_repeats` for a rejected memory that the statement repeats,
+    /// `replaced` for one that the commit superseded or retired, and `not_replaced` for one that stands.
+    member: &'static str,
     memory: String,
-    /// The row that holds the statement.
+    /// The row that holds the repeat, the replaced memory itself, or the row from which a contest took a memory that
+    /// stands, empty where none did.
     row: String,
-    /// The first characters of the statement's quotation, as the Kernel stored it after redaction. The rejected memory
-    /// gives none of its own text.
+    /// Of a repeat, the first characters of the statement's quotation, as the Kernel stored it after redaction. The
+    /// rejected memory gives none of its own text.
     start: Option<String>,
 }
 
@@ -7823,6 +7858,8 @@ struct Publication<'a> {
     earlier: &'a HashMap<String, kernel::DecisionRow>,
     /// See [`recorded_statements`].
     recorded: &'a StatementRecords,
+    /// The links that the parse of the source dropped.
+    unlinked: &'a [Unlinked],
     notes: &'a std::cell::RefCell<CommitNotes>,
 }
 
@@ -7846,6 +7883,7 @@ fn write_captured_memories(
         approval_refused,
         earlier,
         recorded,
+        unlinked,
         notes,
     } = plan;
     // The version is judged inside the commit, so a plan of another
@@ -7895,6 +7933,18 @@ fn write_captured_memories(
     for row in &output.beside {
         checked_capture_target(envelope, project, output, row, false)?;
     }
+    let tell = |member, memory: &str, row: &str, start| {
+        let (memory, row) = (memory.to_owned(), row.to_owned());
+        let named = NamedMemory {
+            member,
+            memory,
+            row,
+            start,
+        };
+        notes.borrow_mut().told.push(named);
+    };
+    // The targets of corrections that the commit leaves as they are.
+    let mut left: Vec<&String> = Vec::new();
     let replaced_observations = replaced_observations(envelope, output, earlier, stated)?;
     // Each restatement decision uses the committed state before the plan
     // writes, regardless of memory order.
@@ -8162,6 +8212,7 @@ fn write_captured_memories(
         for target in superseded.into_iter().chain(retired) {
             retire_statement(envelope, project, target)?;
             passed_over.insert(target.clone());
+            tell("replaced", target, target, None);
         }
         for (target, statement, revision) in ended {
             let end = Rewrite::Ended(End {
@@ -8199,10 +8250,18 @@ fn write_captured_memories(
             });
         }
         for target in kept {
+            left.push(target);
             pending.push(PendingContest {
                 targets: std::slice::from_ref(target),
                 observation: id.to_owned(),
             });
+        }
+        // Settlement can have widened the quotation. One that is kept out of memory corrects nothing.
+        let named = unlinked
+            .iter()
+            .filter(|(quote, _)| memory.quote.contains(quote));
+        if rejected.is_none() {
+            left.extend(named.map(|(_, target)| target));
         }
         cite::append_citations(envelope, &decision_id, &evidence, recorded_at)?;
         // A policy refusal of the statement record, or of the admission that
@@ -8236,8 +8295,7 @@ fn write_captured_memories(
                 "stored {id} rejected: it repeats {row}, a memory that was taken out"
             ));
             if attributed {
-                let (memory, row) = (row.clone(), id.to_owned());
-                (notes.borrow_mut().repeated).push(RepeatedRule { memory, row, start });
+                tell("rejected_repeats", row, id, start);
             }
         }
         if unread {
@@ -8285,7 +8343,18 @@ fn write_captured_memories(
             passed_over.insert(target.clone());
         }
     }
-    contest_statements(envelope, plan, &pending, &passed_over, renamed, recorded_at)?;
+    let renamed = contest_statements(envelope, plan, &pending, &passed_over, renamed, recorded_at)?;
+    for target in left {
+        // A contest has written its target again under another id, which is the one that stands.
+        let (stands, row) = match renamed.get(target) {
+            Some(stands) => (stands, target.as_str()),
+            None => (target, ""),
+        };
+        let state = envelope.object_state(stands)?;
+        if state.is_some_and(|state| state.object.invalidated_commit_seq.is_none()) {
+            tell("not_replaced", stands, row, None);
+        }
+    }
     Ok(written.to_string())
 }
 
@@ -8373,6 +8442,7 @@ mod tests {
                 statement_scan: STATEMENT_SCAN,
             },
             reasons,
+            &[],
         )
         .map(|(receipt, _)| receipt)
     }
@@ -17679,6 +17749,7 @@ mod tests {
                     statement_scan: STATEMENT_SCAN,
                 },
                 &mut Vec::new(),
+                &[],
             )
             .unwrap();
             let repeated: Vec<String> = repeated.into_iter().map(|rule| rule.memory).collect();
@@ -17738,6 +17809,7 @@ mod tests {
                         statement_scan: STATEMENT_SCAN,
                     },
                     &mut Vec::new(),
+                    &[],
                 )
                 .unwrap();
                 let id = published_id(&source, 0);
@@ -17769,14 +17841,40 @@ mod tests {
         let mut state = native::NativeCaptureState::default();
         let ids: Vec<String> = (0..65).map(|index| format!("mem_{index:032x}")).collect();
         for named in [&ids[..], &ids[64..]] {
-            let repeated = named.iter().map(|id| RepeatedRule {
+            let repeated = named.iter().map(|id| NamedMemory {
+                member: "rejected_repeats",
                 memory: id.clone(),
                 row: String::new(),
                 start: None,
             });
-            state.hold_repeats(&job("job-a"), repeated.collect(), 0);
+            state.hold(&job("job-a"), repeated.collect(), 0);
         }
         assert_eq!(state.held_repeats_for_test(), ids[1..]);
+    }
+
+    /// Each member is bounded by itself: past 64 ids of one the oldest of that one goes, and what waits in another
+    /// stays, also where it is the oldest of all.
+    #[test]
+    fn the_ids_held_of_one_member_push_out_none_of_another() {
+        for member in ["replaced", "not_replaced"] {
+            let mut state = native::NativeCaptureState::default();
+            let hold = |state: &mut native::NativeCaptureState, member, id: &str| {
+                let named = NamedMemory {
+                    member,
+                    memory: id.to_owned(),
+                    row: String::new(),
+                    start: None,
+                };
+                state.hold(&job("job-a"), vec![named], 0);
+            };
+            hold(&mut state, "rejected_repeats", "waits");
+            let ids: Vec<String> = (0..65).map(|index| format!("mem_{index:032x}")).collect();
+            for id in &ids {
+                hold(&mut state, member, id);
+            }
+            assert_eq!(state.held_ids_for_test(member), ids[1..]);
+            assert_eq!(state.held_repeats_for_test(), ["waits"]);
+        }
     }
 
     /// The records of one text are read in batches, so a rejected statement is
@@ -17907,6 +18005,7 @@ mod tests {
                     statement_scan,
                 },
                 &mut Vec::new(),
+                &[],
             )
             .unwrap();
             (published_id(&source, 0), receipt.result)
