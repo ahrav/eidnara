@@ -430,15 +430,14 @@ fn flagged() -> String {
     ["AKIA", "Q7RSTUVWXYZ23456"].concat()
 }
 
-/// Lays what a store of an earlier build can hold and no commit of this one writes: three copies of the memory `kept`, of
-/// which one has a flagged object id, one a flagged second id and one a flagged lineage, an admission of an earlier policy
-/// for `olderpolicy`, and none for `unadmitted`.
+/// Lays what a store of an earlier build can hold and no routed commit of this one writes: two copies of the memory `kept`,
+/// of which one has a flagged object id and one a flagged lineage, a flagged second id for `flaggedfirst`, an admission of
+/// an earlier policy for `olderpolicy`, one that keeps `auditonly` from the search, and none for `unadmitted`.
 fn lay_as_an_older_build(root: &Path) {
     let flagged = flagged();
     let copies = [
         [&flagged, "a-second-id", "eidnara_memory"],
-        ["copied", &flagged, "eidnara_memory"],
-        ["copied-too", "a-third-id", &flagged],
+        ["copied", "a-third-id", &flagged],
     ];
     let raw = Connection::open(root.join(KERNEL_STORE)).unwrap();
     for [object_id, decision_id, lineage] in copies {
@@ -460,6 +459,10 @@ fn lay_as_an_older_build(root: &Path) {
     let policy =
         "UPDATE admission_decisions SET policy_revision=0 WHERE subject_object_id='olderpolicy'";
     assert_eq!(raw.execute(policy, []), Ok(1));
+    let audited = "UPDATE admission_decisions SET visibility='audit_only' WHERE subject_object_id='auditonly'";
+    assert_eq!(raw.execute(audited, []), Ok(1));
+    let earlier = "UPDATE decisions SET decision_id=?1 WHERE object_id='flaggedfirst'";
+    assert_eq!(raw.execute(earlier, [&flagged]), Ok(1));
     let admission = "DELETE FROM admission_decisions WHERE subject_object_id='unadmitted'";
     assert_eq!(raw.execute(admission, []), Ok(1));
 }
@@ -478,7 +481,8 @@ fn mark(id: &str, event: &str) -> Value {
 /// of a carried memory is counted nowhere, and the record that a merge made and the one that another was folded into are
 /// carried under their own keys as first revisions. An erased record that was merged counts as erased. A row that a build
 /// of an earlier policy admitted counts as disputed, and one with an id that the running scan flags, or behind an earlier
-/// revision that no admission serves, as hidden.
+/// revision with such an id or without an admission, as hidden. Behind its retirement a record still takes the class of the
+/// evidence that it cites, and a mark of the commit that retired it counts.
 ///
 /// Rejects a file that holds a text which no read serves or an id that is a secret, one that drops a record in silence, a
 /// retired record that is carried whatever hid it, an attestation that stands in the file as a memory of its own, a folded
@@ -504,6 +508,9 @@ async fn an_export_leaves_out_and_counts_what_it_cannot_carry() {
         "reviewable",
         "olderpolicy",
         "unadmitted",
+        "auditonly",
+        "flaggedfirst",
+        "markedlast",
         "kept",
     ];
     write(
@@ -544,6 +551,22 @@ async fn an_export_leaves_out_and_counts_what_it_cannot_carry() {
                 &prose("admitted", 12),
             )],
         ),
+        (
+            "cleanhead",
+            vec![supersede(
+                "flaggedfirst",
+                "cleanhead",
+                2,
+                &prose("cleanhead", 12),
+            )],
+        ),
+        (
+            "marked-and-retired",
+            vec![
+                mark("markedlast", "mark_stale"),
+                retire_decision("markedlast"),
+            ],
+        ),
     ] {
         write(&daemon, key, operations).await;
     }
@@ -559,8 +582,12 @@ async fn an_export_leaves_out_and_counts_what_it_cannot_carry() {
         .ingest_artifact(evidence("first", Sensitivity::Normal))
         .unwrap();
     let mut cites = insert("cites", "cites");
-    cites["spec"]["evidence_id"] = json!("evidence-first");
-    write(&daemon, "cite", vec![cites]).await;
+    let mut ended = insert("citedretired", "citedretired");
+    for cites in [&mut cites, &mut ended] {
+        cites["spec"]["evidence_id"] = json!("evidence-first");
+    }
+    write(&daemon, "cite", vec![cites, ended]).await;
+    write(&daemon, "end", vec![retire_decision("citedretired")]).await;
     let uncited = supersede("cites", "uncited", 2, &prose("uncited", 12));
     write(&daemon, "uncite", vec![uncited]).await;
     daemon
@@ -610,7 +637,7 @@ async fn an_export_leaves_out_and_counts_what_it_cannot_carry() {
     set(&root, "archive", &named);
     let (status, stdout, stderr) = export_of(&root, &named, &to);
     assert_eq!((status, stderr.as_str()), (0, WRITTEN), "{stdout}");
-    let told = r#"{"records":3,"revisions":3,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":10,"disputed":2,"stale":1,"erased":2,"joined":2,"daemon_written":3},"state":"written"}"#;
+    let told = r#"{"records":3,"revisions":3,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":12,"disputed":2,"stale":2,"erased":2,"joined":2,"daemon_written":3},"state":"written"}"#;
     assert_eq!(stdout, format!("{told}\n"));
     let file = std::fs::read_to_string(&to).unwrap();
     let carried = revisions(&file);
@@ -638,6 +665,8 @@ async fn an_export_leaves_out_and_counts_what_it_cannot_carry() {
     let laid = [
         "secret0",
         "admitted0",
+        "cleanhead0",
+        "citedretired0",
         "cites0",
         "uncited0",
         "reviewed0",
@@ -737,11 +766,11 @@ async fn the_file_never_holds_what_it_must_not() {
     .await;
     daemon.shutdown();
     let secret = ["Zx9", "!kq7"].concat();
-    let older =
-        json!({"summary": format!("deploy with GPG_PASSPHRASE={secret} set"), "rationale": ""});
+    let holds = format!("deploy with GPG_PASSPHRASE={secret} set");
+    let older = json!({"summary": holds, "rationale": holds});
     let raw = Connection::open(root.join(KERNEL_STORE)).unwrap();
-    let sql = "UPDATE decisions SET decision_payload=CAST(?1 AS BLOB) WHERE object_id='older'";
-    assert_eq!(raw.execute(sql, [older.to_string()]), Ok(1));
+    let sql = "UPDATE decisions SET decision_payload=CAST(?1 AS BLOB),decision_kind=?2 WHERE object_id='older'";
+    assert_eq!(raw.execute(sql, [&older.to_string(), &holds]), Ok(1));
     drop(raw);
     let daemon = start(&root);
     put(&daemon, &elsewhere, "open", vec![insert("open", "open")]).await;
@@ -765,10 +794,12 @@ async fn the_file_never_holds_what_it_must_not() {
         (&captured["author"], 74)
     );
     let masked = rows.iter().find(|row| row["object_id"] == "older").unwrap();
-    assert_eq!(
-        masked["summary"],
-        "deploy with GPG_PASSPHRASE=<REDACTED:password> set"
-    );
+    for text in ["category", "summary", "rationale"] {
+        assert_eq!(
+            masked[text], "deploy with GPG_PASSPHRASE=<REDACTED:password> set",
+            "{text}"
+        );
+    }
 
     let mut held_ids: Vec<_> = rows.iter().map(|row| &row["object_id"]).collect();
     held_ids.retain(|id| *id != &captured["object_id"]);
@@ -800,7 +831,7 @@ async fn the_file_never_holds_what_it_must_not() {
         "theirs",
         "workspace-a",
         "workspace-b",
-        root.to_str().unwrap(),
+        &root.to_str().unwrap().to_lowercase(),
         "rejected",
         "8765zq",
         "zelda",

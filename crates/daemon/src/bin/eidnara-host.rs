@@ -1181,8 +1181,8 @@ fn show_workspace(show: &portable_gateway::WorkspaceShow) -> i32 {
 }
 
 /// Writes an archived workspace's memories to the file that `export` names and prints their count as one JSON line, with
-/// one line on standard error; the status is 0 where both are done. Every other end leaves no file and has one line on
-/// standard error alone and the status 1.
+/// one line on standard error; the status is 0 where both are done. Every other end that it reaches leaves no file and has
+/// one line on standard error alone and the status 1; a run that is killed can leave its temporary file.
 fn export_workspace(export: &portable_gateway::WorkspaceExport) -> i32 {
     let unwritten = |reason: String| format!("{reason}; nothing was written");
     let done = (|| {
