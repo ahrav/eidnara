@@ -10,16 +10,30 @@ use portable_conformance::{
 use portable_contract::Operation;
 
 /// The case files of the operations that this build lists for no binding, each with the operation it names, in the order of
-/// their paths: the eight of the four words, and the six that send a `write` which their binding allows.
-const UNSERVED: [(&str, Operation); 14] = [
+/// their paths: the eight of the four words, and the seventeen that send a `write` which their binding allows.
+const UNSERVED: [(&str, Operation); 25] = [
     ("capture-alone", Operation::Capture),
     ("capture-without-infer", Operation::Capture),
     ("edit-alone", Operation::Edit),
     ("select-alone", Operation::Select),
     ("select-and-edit-without-infer", Operation::Select),
+    ("shared-case-2-second-harness-write", Operation::Write),
     ("summarize-alone", Operation::Summarize),
     ("summarize-without-infer", Operation::Summarize),
     ("words-on-version-1", Operation::Capture),
+    ("write-acceptance-in-a-repository", Operation::Write),
+    (
+        "write-acceptance-of-an-unmapped-workspace",
+        Operation::Write,
+    ),
+    ("write-acceptance-reversed", Operation::Write),
+    ("write-acceptance-without-a-repository", Operation::Write),
+    ("write-again-behind-a-later-correct", Operation::Write),
+    ("write-again-by-two-principals", Operation::Write),
+    ("write-again-correct", Operation::Write),
+    ("write-again-put", Operation::Write),
+    ("write-again-retire", Operation::Write),
+    ("write-again-with-other-members", Operation::Write),
     ("write-at-a-later-revision", Operation::Write),
     ("write-at-an-older-revision", Operation::Write),
     ("write-correct", Operation::Write),
@@ -28,7 +42,7 @@ const UNSERVED: [(&str, Operation); 14] = [
     ("write-retire", Operation::Write),
 ];
 
-/// Runs version 2's cases and holds the whole report: each case once, in order, passes but the fourteen of [`UNSERVED`],
+/// Runs version 2's cases and holds the whole report: each case once, in order, passes but the twenty-five of [`UNSERVED`],
 /// and the report lists exactly those as not served, each for want of its operation on `memory`. The names are pinned
 /// here, so a case file that names another word fails it.
 pub fn passes_but_for_the_operations_it_does_not_list(
@@ -37,7 +51,7 @@ pub fn passes_but_for_the_operations_it_does_not_list(
 ) {
     let dir = fixtures_version_2_dir();
     let cases = load_cases(&dir).expect("the cases load");
-    assert_eq!(cases.len(), 42);
+    assert_eq!(cases.len(), 53);
     let unserved = UNSERVED.map(|(file, operation)| {
         let text = std::fs::read_to_string(dir.join(format!("{file}.json"))).expect("a case file");
         let case: serde_json::Value = serde_json::from_str(&text).expect("a case");
@@ -65,7 +79,8 @@ pub fn passes_but_for_the_operations_it_does_not_list(
 }
 
 /// A provider makes each stated directory that resolves, mapped or not, with a `.git` entry but where the statement says it
-/// has none. No case that this build serves states such a directory.
+/// has none, and then none stands above it either: the nearest one would name the project. No case that this build serves
+/// states such a directory.
 pub fn makes_a_repository_entry_but_where_none_is_stated(provider: &mut dyn Provider) {
     let root = provider.open(None).expect("a store opens").root;
     for (name, existing_project, resolves, has_repository) in [
@@ -85,7 +100,10 @@ pub fn makes_a_repository_entry_but_where_none_is_stated(provider: &mut dyn Prov
         };
         provider.seed(&stated).expect("the workspace is stated");
         let made = Path::new(&directory);
-        let found = (made.is_dir(), made.join(".git").exists());
+        let found = (
+            made.is_dir(),
+            made.ancestors().any(|above| above.join(".git").exists()),
+        );
         assert_eq!(found, (resolves, resolves && has_repository), "{name}");
     }
 }

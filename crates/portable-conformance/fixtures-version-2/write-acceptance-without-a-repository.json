@@ -1,0 +1,28 @@
+{
+  "name": "alice's record of a project whose directory holds no repository is found and corrected by bob, who binds the directory under a workspace name of his own, each behind a restart, and her first pair answers changed; and a different user, whom only another workspace keeps from such a record, finds nothing from there under the same directory name; her write sent again under the second workspace name answers as it did",
+  "steps": [
+    {"workspace": {"name": "other", "directory": "shop", "without_repository": true}},
+    {"workspace": {"name": "shop", "directory": "shop", "existing_project": true, "without_repository": true}},
+    {"workspace": {"name": "shop-again", "directory": "shop", "existing_project": true, "without_repository": true}},
+    {"bind": {"gateway": "g", "workspace": "shop", "principal": "alice", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read", "write"], "expect": {"bound": {}}}},
+    {"write": {"gateway": "g", "source": "memory", "write_id": "a-first-lamp", "deadline_ms": 5000, "form": {"put": {"content": {"category": "DECISION", "summary": "delta echo", "rationale": "the decision as the first of them recorded it"}}}, "name": "recorded", "expect": {"written": {"memory": "decision"}}}},
+    {"close": {"gateway": "g"}},
+    {"store": "restarted"},
+    {"bind": {"gateway": "h", "workspace": "shop-again", "principal": "bob", "host_session": "t", "versions": [2], "sources": ["memory"], "operations": ["find", "read", "write"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "h", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 1, "includes": ["decision"], "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
+    {"read": {"gateway": "h", "source": "memory", "key": {"latest": "decision"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "decision"}}},
+    {"write": {"gateway": "h", "source": "memory", "write_id": "a-second-lamp", "deadline_ms": 5000, "form": {"correct": {"key": {"latest": "decision"}, "content": {"category": "DECISION", "summary": "delta foxtrot", "rationale": "the decision as the second of them corrected it"}}}, "expect": {"written": {"memory": "decision"}}}},
+    {"close": {"gateway": "h"}},
+    {"store": "restarted"},
+    {"bind": {"gateway": "g", "workspace": "shop", "principal": "alice", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read", "write"], "expect": {"bound": {}}}},
+    {"write": {"gateway": "g", "source": "memory", "write_id": "a-third-lamp", "deadline_ms": 5000, "form": {"correct": {"key": {"first": "decision"}, "content": {"category": "DECISION", "summary": "delta golf", "rationale": "a text that no answer holds"}}}, "expect": {"changed": {"memory": "decision"}}}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"first": "decision"}, "deadline_ms": 1000, "expect": {"outcome": "changed", "memory": "decision"}}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "decision"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "decision"}}},
+    {"bind": {"gateway": "k", "workspace": "other", "principal": "carol", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read", "write"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "k", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 0, "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
+    {"read": {"gateway": "k", "source": "memory", "key": {"latest": "decision"}, "deadline_ms": 1000, "expect": {"outcome": "missing"}}},
+    {"bind": {"gateway": "m", "workspace": "shop-again", "principal": "alice", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read", "write"], "expect": {"bound": {}}}},
+    {"write": {"gateway": "m", "again": "recorded", "expect": {"written": {"memory": "decision"}}}},
+    {"find": {"gateway": "m", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 1, "includes": ["decision"], "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}}
+  ]
+}

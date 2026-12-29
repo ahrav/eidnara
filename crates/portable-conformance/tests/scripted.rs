@@ -382,6 +382,15 @@ fn a_write_is_listed_and_served_in_its_mode_alone() {
         };
         match answered(&mut provider) {
             WriteBody::Answered(WriteOutcome::Written { key, revision }) if serves => {
+                // The deadline is no part of what tells the `write` sent again.
+                let mut later = sent(request.clone());
+                later.request.deadline_ms = 9;
+                let again = provider.write("g", &later).expect("an answer").body;
+                let first = WriteOutcome::Written {
+                    key: key.clone(),
+                    revision,
+                };
+                assert_eq!(again, WriteBody::Answered(first));
                 let answer = read(&mut provider, &handle, &key, revision).body;
                 let ReadBody::Answered(ReadOutcome::Content { provenance, .. }) = answer else {
                     panic!("the record is read: {answer:?}");

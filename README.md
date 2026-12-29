@@ -1101,7 +1101,7 @@ Version 2's cases stand in `crates/portable-conformance/fixtures-version-2` of a
 names these cases yet. The suite's own test runs them on its scripted provider that lists every operation they need, in
 the mode that serves a `write` (`ScriptedProvider::optional_operations().with_write()`), and a test of the daemon's crate
 runs them on a build of the default branch, whose gateway binds version 2 and lists no `write` yet, so its report names
-the six cases that need one as not served, and which leaves the cases that need `capture`, `select`, `summarize` or
+each case that needs one as not served, and which leaves the cases that need `capture`, `select`, `summarize` or
 `edit` not served; they are part of no run against the pinned build of release 1, which binds version 1 alone.
 
 A client that is a program, in any language, runs through `ThroughProgram`: in the block above, the lines from

@@ -220,7 +220,7 @@ pub enum Step {
     Bind(BindCall),
     Reach(ReachCall),
     End(EndCall),
-    Write(WriteCall),
+    Write(WriteStep),
     Find(FindCall),
     Read(ReadCall),
     Close(CloseCall),
@@ -419,6 +419,41 @@ pub enum EndExpect {
     Refused(#[serde(deserialize_with = "closed")] Refusal),
 }
 
+/// A `write` on a gateway: one of its own members, or an earlier one of the case sent again.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(untagged)]
+pub enum WriteStep {
+    Call(WriteCall),
+    Again(AgainCall),
+}
+
+impl<'de> Deserialize<'de> for WriteStep {
+    /// The member `again` decides the form, so that a refusal names the member at fault.
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let value = Value::deserialize(deserializer)?;
+        let step = if value.get("again").is_some() {
+            serde_json::from_value(value).map(Self::Again)
+        } else {
+            serde_json::from_value(value).map(Self::Call)
+        };
+        step.map_err(D::Error::custom)
+    }
+}
+
+/// An earlier `write` of the case that was `written`, sent again on this gateway: the request as it was sent, the pair of its
+/// key reference among it, but for the request id and the handle. It writes nothing, and `written` stands for the whole of
+/// the first answer but the request id.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AgainCall {
+    pub gateway: String,
+    /// The name of the earlier `write`.
+    pub again: String,
+    /// `written` with the memory of the earlier `write`, on a binding of the same workspace identity and principal; `denied`
+    /// where the binding does not allow it; `unavailable` behind the loss of the store.
+    pub expect: WriteExpect,
+}
+
 /// A `write` on a gateway. One that is to be `written` names its record as a setup statement does, and every later step
 /// speaks of the record by that name: a `put` declares it, and a `correct` or a `retire` moves the one its key names. No
 /// setup statement names it from there on, since a provider seeds by the pairs that its own seeding gave. A provider may
@@ -429,15 +464,15 @@ pub enum EndExpect {
 pub struct WriteCall {
     pub gateway: String,
     pub source: String,
-    /// No plain step sends one `write` twice: under a `write_id` that has written on this workspace and for this principal
-    /// a case expects `write_id_reused` alone, for a `write` of another form, pair or content.
+    /// Under a `write_id` that has written on this workspace and for this principal a case expects `write_id_reused` alone,
+    /// for a `write` of another form, pair or content. The same one is sent again by an [`AgainCall`].
     pub write_id: String,
     pub deadline_ms: u32,
     pub form: WriteCallForm,
     /// Another gateway whose binding's handle the call sends in place of its own gateway's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub handle_of: Option<String>,
-    /// The call's name, by which a later `write` compares its answer with this one's.
+    /// The call's name, by which a later `write` compares its answer with this one's or sends this one again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
     pub expect: WriteExpect,
@@ -461,8 +496,9 @@ pub enum WriteCallForm {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum WriteExpect {
-    /// The `write` took effect on this memory. The answer names, for a `put`, a key that no other memory of the case has;
-    /// for a `correct`, the key sent and a revision the memory never held; for a `retire`, the pair sent.
+    /// The `write` took effect on this memory, or, for an [`AgainCall`], did when it was first sent. The answer names, for a
+    /// `put`, a key that no other memory of the case has; for a `correct`, the key sent and a revision the memory never held;
+    /// for a `retire`, the pair sent.
     Written {
         memory: String,
     },
@@ -873,7 +909,7 @@ struct Declared {
     bound: HashMap<String, Grant>,
     /// The class that the Binds of version 2 so far expect of a source, or that it names none.
     classes: HashMap<String, Option<Retention>>,
-    /// Whether each directory a workspace names resolves, and whether it is without a repository entry.
+    /// By its name, whether each directory a workspace states is stated `unresolved`, and whether `without_repository`.
     directories: HashMap<String, (bool, bool)>,
     finds: HashMap<String, bool>,
     reads: HashMap<String, bool>,
@@ -916,14 +952,22 @@ struct Declared {
     spent: HashMap<WriteIdentity, SentWrite>,
     /// The memories that a `write` put or moved.
     written: HashSet<String>,
-    /// Whether each named `write` expects `missing`.
-    named_writes: HashMap<String, bool>,
+    named_writes: HashMap<String, NamedWrite>,
     /// The capabilities the case needs, which serve it once a Bind classes the case: the one it names, then, in the
     /// order of its steps, those that a Bind expects under `unsupported`, Find on `CAUTIONED_SOURCE` for a caution or a
     /// hide and `write` on `memory` for a `write` that its binding allows, then those of its Finds and Reads.
     needed: Vec<Needed>,
 }
 
+/// What a later `write` that names this one is held to.
+#[derive(Clone)]
+struct NamedWrite {
+    expect: WriteExpect,
+    /// `None` where the binding does not allow it, or it is malformed.
+    identity: Option<WriteIdentity>,
+}
+
+/// The workspace identity, the principal and the `write_id`, by which a provider tells a `write` sent again.
 type WriteIdentity = (bool, [String; 3]);
 /// The memory and the count of its corrections that the sent pair names, and the content: with these the contract tells a
 /// `write` sent again from another under its `write_id`.
@@ -1062,6 +1106,30 @@ impl Declared {
     /// The binding the call's handle names where it is its own gateway's.
     fn grant(&self, gateway: &String, handle_of: Option<&String>) -> Option<&Grant> {
         (self.bound.get(gateway)).filter(|_| handle_of.is_none_or(|other| other == gateway))
+    }
+
+    /// The identity of a `write` of the source that the binding allows, and the capability it needs; `None` for one that the
+    /// binding does not allow.
+    fn admitted(
+        &self,
+        gateway: &String,
+        handle_of: Option<&String>,
+        source: &str,
+        write_id: &str,
+    ) -> Result<Option<(WriteIdentity, Needed)>, String> {
+        let Some(grant) = self.grant(gateway, handle_of) else {
+            return Ok(None);
+        };
+        if grant.may_be_version_2 && grant.lists_a_write_of(source) {
+            return Err("the answer to this `write` turns on the version of its binding, so the Bind states it, or the case shows it".into());
+        }
+        if !grant.allows(source, Operation::Write) {
+            return Ok(None);
+        }
+        let (is_project, home) = self.workspaces[&grant.workspace].memory();
+        let names = [home, grant.principal.as_str(), write_id];
+        let identity = (is_project, names.map(str::to_owned));
+        Ok(Some((identity, grant.needs(source, Operation::Write))))
     }
 
     fn known_bound(&self, gateway: Option<&String>) -> Result<(), String> {
@@ -1954,7 +2022,9 @@ impl Case {
             let of_version_2 = match step {
                 Step::Reach(reach) => reach.expect != ReachExpect::Refused(malformed),
                 Step::End(end) => end.expect != EndExpect::Refused(malformed),
-                Step::Write(write) => write.expect != WriteExpect::Refused(malformed),
+                Step::Write(WriteStep::Call(write)) => {
+                    write.expect != WriteExpect::Refused(malformed)
+                }
                 _ => false,
             };
             let version_2 = vec![CONTRACT_VERSION_2];
@@ -2041,19 +2111,6 @@ impl Case {
                 {
                     return Err(format!("{:?} is declared twice", statement.name));
                 }
-                if let Some(directory) = &statement.directory {
-                    let stated = (!statement.unresolved, statement.without_repository);
-                    let first = declared.directories.entry(directory.clone());
-                    let first = *first.or_insert(stated);
-                    if first.0 != stated.0 {
-                        return Err(format!("{directory:?} both resolves and does not"));
-                    }
-                    if first.1 != stated.1 {
-                        return Err(format!(
-                            "{directory:?} both holds a repository entry and does not"
-                        ));
-                    }
-                }
                 match statement.directory.as_deref() {
                     None if statement.existing_project || statement.unresolved => {
                         return Err(
@@ -2063,6 +2120,12 @@ impl Case {
                     None if statement.without_repository => {
                         return Err("a workspace without a repository needs a directory".into());
                     }
+                    Some(_) if statement.unresolved && statement.without_repository => {
+                        return Err(
+                            "an unresolved directory is absent, so nothing is said of its repository entry"
+                                .into(),
+                        );
+                    }
                     Some("" | "." | "..") => return Err("a directory is a name".into()),
                     Some(directory) if directory.len() > MAX_DIRECTORY_NAME_BYTES => {
                         return Err("a directory name holds at most 255 bytes".into());
@@ -2071,6 +2134,19 @@ impl Case {
                         return Err(format!("{directory:?} is not one path component"));
                     }
                     _ => {}
+                }
+                if let Some(directory) = &statement.directory {
+                    let stated = (statement.unresolved, statement.without_repository);
+                    let first = declared.directories.entry(directory.clone());
+                    let (unresolved, without_repository) = *first.or_insert(stated);
+                    if unresolved != statement.unresolved {
+                        return Err(format!("{directory:?} both resolves and does not"));
+                    }
+                    if without_repository != statement.without_repository {
+                        return Err(format!(
+                            "{directory:?} both holds a repository entry and does not"
+                        ));
+                    }
                 }
             }
             Step::Put(put) => {
@@ -2148,7 +2224,8 @@ impl Case {
             Step::Bind(bind) => bind.check(declared)?,
             Step::Reach(reach) => reach.check(declared)?,
             Step::End(end) => end.check(declared)?,
-            Step::Write(write) => write.check(declared)?,
+            Step::Write(WriteStep::Call(write)) => write.check(declared)?,
+            Step::Write(WriteStep::Again(again)) => again.check(declared)?,
             Step::Close(close) => {
                 if declared.gateways.remove(&close.gateway).is_none() {
                     return Err(format!(
@@ -2712,25 +2789,15 @@ impl WriteCall {
         let extra = Map::new();
         if decode_request(&Sent { request, extra }.line()).is_err() {
             return match self.expect {
-                WriteExpect::Refused(Refusal::MalformedRequest) => self.joins(declared),
+                WriteExpect::Refused(Refusal::MalformedRequest) => self.joins(declared, None),
                 _ => Err("the call's request is malformed, so it is refused".into()),
             };
         }
-        let grant = declared.grant(&self.gateway, self.handle_of.as_ref());
-        let allows = |grant: &Grant| grant.allows(&self.source, Operation::Write);
-        let is_open =
-            |grant: &Grant| grant.may_be_version_2 && grant.lists_a_write_of(&self.source);
-        if grant.is_some_and(is_open) {
-            return Err("the answer to this `write` turns on the version of its binding, so the Bind states it, or the case shows it".into());
-        }
-        let needed = (grant.filter(|grant| allows(grant)))
-            .map(|grant| grant.needs(&self.source, Operation::Write));
+        let handle_of = self.handle_of.as_ref();
+        let admitted = declared.admitted(&self.gateway, handle_of, &self.source, &self.write_id)?;
+        let (identity, needed) = admitted.unzip();
         let allowed = needed.is_some();
-        let identity = grant.map(|grant| {
-            let (is_project, home) = declared.workspaces[&grant.workspace].memory();
-            let names = [home, grant.principal.as_str(), self.write_id.as_str()];
-            (is_project, names.map(str::to_owned))
-        });
+        let grant = declared.grant(&self.gateway, handle_of);
         let spent = identity
             .as_ref()
             .and_then(|spent| declared.spent.get(spent));
@@ -2758,9 +2825,9 @@ impl WriteCall {
             WriteExpect::Missing { .. } => key.is_some() && !is_served,
             WriteExpect::Refused(_) => false,
         };
-        if !met && allowed && !declared.unavailable && spent.is_some() {
+        if !met && !declared.unavailable && spent.is_some() {
             return Err(format!(
-                "a `write` of the case has written under this `write_id`, so another is refused with write_id_reused, and no step sends the same one again: {:?}",
+                "a `write` of the case has written under this `write_id`, so another is refused with write_id_reused, and `again` alone sends the same one: {:?}",
                 self.expect
             ));
         }
@@ -2772,12 +2839,12 @@ impl WriteCall {
             ));
         }
         if matches!(self.expect, WriteExpect::Written { .. })
-            && let Some(identity) = identity
+            && let Some(identity) = &identity
         {
-            declared.spent.insert(identity, sent);
+            declared.spent.insert(identity.clone(), sent);
         }
         union(&mut declared.needed, needed.as_slice());
-        self.joins(declared)?;
+        self.joins(declared, identity)?;
         self.take_effect(declared)
     }
 
@@ -2799,21 +2866,30 @@ impl WriteCall {
     }
 
     /// Holds the `write`s that `equal_to` joins to one word, `missing`, and keeps this one's name.
-    fn joins(&self, declared: &mut Declared) -> Result<(), String> {
+    fn joins(
+        &self,
+        declared: &mut Declared,
+        identity: Option<WriteIdentity>,
+    ) -> Result<(), String> {
         let names = &mut declared.named_writes;
         if let WriteExpect::Missing {
             equal_to: Some(earlier),
         } = &self.expect
-            && !*names.get(earlier).ok_or_else(|| undeclared(earlier))?
         {
-            return Err("a `write` expects another answer than the earlier one it equals".into());
-        }
-        let is_missing = matches!(self.expect, WriteExpect::Missing { .. });
-        match &self.name {
-            Some(name) if names.insert(name.clone(), is_missing).is_some() => {
-                Err(format!("{name:?} is declared twice"))
+            let earlier = names.get(earlier).ok_or_else(|| undeclared(earlier))?;
+            if !matches!(earlier.expect, WriteExpect::Missing { .. }) {
+                return Err(
+                    "a `write` expects another answer than the earlier one it equals".into(),
+                );
             }
-            _ => Ok(()),
+        }
+        let Some(name) = &self.name else {
+            return Ok(());
+        };
+        let expect = self.expect.clone();
+        match names.insert(name.clone(), NamedWrite { expect, identity }) {
+            Some(_) => Err(format!("{name:?} is declared twice")),
+            None => Ok(()),
         }
     }
 
@@ -2882,6 +2958,40 @@ impl WriteCall {
             deadline_ms: self.deadline_ms,
             form,
         }
+    }
+}
+
+impl AgainCall {
+    /// Refuses one that names no earlier `write` that was `written`, and one whose expectation no answer meets. It moves no
+    /// memory, and needs of the build what that `write` does.
+    fn check(&self, declared: &mut Declared) -> Result<(), String> {
+        let Some(NamedWrite {
+            expect: first @ WriteExpect::Written { .. },
+            identity: Some(identity),
+        }) = declared.named_writes.get(&self.again)
+        else {
+            return Err(format!(
+                "{:?} names no earlier `write` that was written, which alone is sent again",
+                self.again
+            ));
+        };
+        declared.stands(&self.gateway)?;
+        let may_find_the_loss = declared.unavailable && self.expect == WriteExpect::Unavailable;
+        (declared.gateways).insert(self.gateway.clone(), may_find_the_loss);
+        let (_, [_, _, write_id]) = identity;
+        let admitted = declared.admitted(&self.gateway, None, MEMORY_SOURCE, write_id)?;
+        let met = match admitted {
+            None => self.expect == WriteExpect::Denied,
+            Some(_) if declared.unavailable => self.expect == WriteExpect::Unavailable,
+            Some((own, _)) => own == *identity && self.expect == *first,
+        };
+        if !met {
+            return Err(format!(
+                "no answer to the `write` {:?} sent again on {:?} is {:?}: a binding of its first send's workspace identity and principal is answered as that one was, one that does not allow it `denied`, and one behind the loss of the store `unavailable`",
+                self.again, self.gateway, self.expect
+            ));
+        }
+        Ok(())
     }
 }
 

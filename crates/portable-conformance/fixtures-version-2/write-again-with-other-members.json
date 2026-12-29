@@ -1,0 +1,25 @@
+{
+  "name": "under a write_id that has written another form, another pair and content that differs in one member are each refused with write_id_reused and change nothing; the first write still answers as it did, behind a correct of its record; and a write that changed nothing leaves its write_id free",
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"put": {"memory": "beside", "workspace": "a", "category": "DECISION", "summary": "golf", "rationale": "a memory that each of these writes leaves as it stands", "writer": "assistant", "lineage": "beside"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "bob", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read", "write"], "expect": {"bound": {}}}},
+    {"write": {"gateway": "g", "source": "memory", "write_id": "a-first-lamp", "deadline_ms": 5000, "form": {"put": {"content": {"category": "DECISION", "summary": "delta echo", "rationale": "the first text"}}}, "name": "sent", "expect": {"written": {"memory": "new"}}}},
+    {"write": {"gateway": "g", "source": "memory", "write_id": "a-first-lamp", "deadline_ms": 5000, "form": {"put": {"content": {"category": "DECISION", "summary": "delta echo", "rationale": "a text that no answer holds"}}}, "expect": {"refused": "write_id_reused"}}},
+    {"write": {"gateway": "g", "source": "memory", "write_id": "a-first-lamp", "deadline_ms": 5000, "form": {"put": {"content": {"category": "FACT", "summary": "delta echo", "rationale": "the first text"}}}, "expect": {"refused": "write_id_reused"}}},
+    {"write": {"gateway": "g", "source": "memory", "write_id": "a-first-lamp", "deadline_ms": 5000, "form": {"put": {"content": {"category": "DECISION", "summary": "delta", "rationale": "the first text"}}}, "expect": {"refused": "write_id_reused"}}},
+    {"write": {"gateway": "g", "source": "memory", "write_id": "a-first-lamp", "deadline_ms": 5000, "form": {"correct": {"key": {"latest": "new"}, "content": {"category": "DECISION", "summary": "delta echo", "rationale": "the first text"}}}, "expect": {"refused": "write_id_reused"}}},
+    {"find": {"gateway": "g", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 1, "includes": ["new"], "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"first": "new"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "new"}}},
+    {"write": {"gateway": "g", "source": "memory", "write_id": "a-second-lamp", "deadline_ms": 5000, "form": {"correct": {"key": {"latest": "new"}, "content": {"category": "DECISION", "summary": "delta foxtrot", "rationale": "the second text"}}}, "expect": {"written": {"memory": "new"}}}},
+    {"write": {"gateway": "g", "source": "memory", "write_id": "a-second-lamp", "deadline_ms": 5000, "form": {"correct": {"key": {"latest": "new"}, "content": {"category": "DECISION", "summary": "delta foxtrot", "rationale": "the second text"}}}, "expect": {"refused": "write_id_reused"}}},
+    {"write": {"gateway": "g", "source": "memory", "write_id": "a-second-lamp", "deadline_ms": 5000, "form": {"correct": {"key": {"first": "new"}, "content": {"category": "DECISION", "summary": "delta", "rationale": "the second text"}}}, "expect": {"refused": "write_id_reused"}}},
+    {"write": {"gateway": "g", "source": "memory", "write_id": "a-second-lamp", "deadline_ms": 5000, "form": {"correct": {"key": {"first": "beside"}, "content": {"category": "DECISION", "summary": "delta foxtrot", "rationale": "the second text"}}}, "expect": {"refused": "write_id_reused"}}},
+    {"write": {"gateway": "g", "source": "memory", "write_id": "a-second-lamp", "deadline_ms": 5000, "form": {"retire": {"key": {"first": "new"}}}, "expect": {"refused": "write_id_reused"}}},
+    {"write": {"gateway": "g", "again": "sent", "expect": {"written": {"memory": "new"}}}},
+    {"write": {"gateway": "g", "source": "memory", "write_id": "a-third-lamp", "deadline_ms": 5000, "form": {"correct": {"key": {"first": "new"}, "content": {"category": "DECISION", "summary": "delta hotel", "rationale": "the third text"}}}, "expect": {"changed": {"memory": "new"}}}},
+    {"write": {"gateway": "g", "source": "memory", "write_id": "a-third-lamp", "deadline_ms": 5000, "form": {"correct": {"key": {"latest": "new"}, "content": {"category": "DECISION", "summary": "delta hotel", "rationale": "the third text"}}}, "expect": {"written": {"memory": "new"}}}},
+    {"find": {"gateway": "g", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 1, "includes": ["new"], "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "new"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "new"}}}
+  ]
+}

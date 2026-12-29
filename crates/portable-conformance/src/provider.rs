@@ -115,7 +115,9 @@ pub trait Provider {
 
     /// Sends a `write`, version 2's request, on the gateway. The default and the refusal of version 1 alone are those of
     /// `reach`. The run holds what is `written` as it holds a statement that `seed` stored, by the pair the answer names, and
-    /// takes the binding's principal as the author of the revision. The source kind and the lineage of a record that a `put`
+    /// takes the binding's principal as the author of the revision. One sent again under the same workspace identity,
+    /// principal and `write_id`, on a binding that allows it and over a store that stands, is to be answered as the first time
+    /// and to write nothing. The source kind and the lineage of a record that a `put`
     /// starts are the provider's choice: the first Read that answers its content states them for every later one.
     fn write(
         &mut self,
@@ -168,7 +170,8 @@ pub enum Statement {
     /// A workspace the case's Binds will name. With `existing_project`, the workspace is the existing project at
     /// `directory`, and its memory is that project's. The provider makes `directory` exist, as a project the
     /// product's integrations would bind, unless `resolves` is false: then it leaves the path absent. Where
-    /// `has_repository` is false, the directory it makes holds no `.git` entry.
+    /// `has_repository` is false, the directory it makes holds no `.git` entry, and none above it does. The run does not see
+    /// whether that is so, so a provider holds it by a test of its own.
     Workspace {
         workspace: String,
         directory: Option<String>,
@@ -258,7 +261,7 @@ pub enum StoreState {
     /// memory is an error of the provider, which holds no store to write to.
     Unavailable,
     /// The store stops and comes back in this one step, with every record, pair, caution, hide and retirement as it
-    /// stood and each source that was behind still behind. No binding outlives it: the loader refuses the step where a
+    /// stood, what tells a `write` sent again, and each source that was behind still behind. No binding outlives it: the loader refuses the step where a
     /// gateway is bound, or was and is not closed, also behind an `end` of its binding, and behind
     /// [`Unavailable`](Self::Unavailable). A gateway that a call started and that holds
     /// no binding may stand across it or end with it, and a later call on its name and its `close` pass either way. The
