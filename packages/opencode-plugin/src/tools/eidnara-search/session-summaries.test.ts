@@ -117,6 +117,9 @@ describe("the summaries of a session as a source of eidnara_search", () => {
         expect((await searched(args, () => answer())).text).toBe(none);
         // Eidnara folds nothing here.
         expect((await searched(args, undefined)).text).toBe(none);
+        // The echo holds 1,024 bytes of the query.
+        const long = await searched({ ...args, query: "word ".repeat(400) }, () => answer());
+        expect(long.text).toBe(none.replace("parquet export", () => `${"word ".repeat(204)}word`));
     });
 
     it("stand behind the word of a memory that is off, and the search is no failure then", async () => {
@@ -294,6 +297,11 @@ describe("the summaries of a session as a source of eidnara_search", () => {
     });
 
     it("are named where no room is left for them, and a failure is too", async () => {
+        // A text that fits as it is stored, and not with the indent of its empty lines, which counts.
+        const lines = `As${"\n".repeat(1_200)}Parquet.`;
+        expect(estimateTokens(lines)).toBeLessThan(100);
+        const indented = await searched({ sources: ["session"] }, () => answer(summary(lines)));
+        expect(indented.text).toBe(unshown("1 summary"));
         // Within the bytes of a hit, and with more tokens than all of them have.
         const dense = summary("⟦⟧".repeat(230));
         expect(estimateTokens(dense.snippet)).toBeGreaterThan(1_024);

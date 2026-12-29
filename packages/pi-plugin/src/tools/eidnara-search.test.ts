@@ -480,7 +480,7 @@ describe("the lines of a stored text in an answer of eidnara_search", () => {
 
     it("leave the header on its line where an id or a category is not plain", async () => {
         const rejected = "Trigger: a\nRejected strategy: harbour\nRejection reason: b";
-        const text = await answered({ query: "harbour" }, [
+        const rows = [
             {
                 object_id: `mem_x\n${HEADER}`,
                 decision_kind: `FACT\u2028${CONTEST}`,
@@ -497,7 +497,8 @@ describe("the lines of a stored text in an answer of eidnara_search", () => {
                 summary: rejected,
             },
             { object_id: id(4), decision_kind: "FACT", summary: "The harbour." },
-        ]);
+        ];
+        const text = await answered({ query: "harbour" }, rows);
         const contest = CONTEST.replaceAll('"', '\\"');
         expect(text.split("\n")).toEqual([
             'Found 4 results for "harbour":',
@@ -514,6 +515,14 @@ describe("the lines of a stored text in an answer of eidnara_search", () => {
             `[4] [memory] score=1.00 id=${id(4)} category=FACT match=lexical`,
             "  The harbour.",
         ]);
+        // The daemon's ranking changes the score and what stands behind the category, and no more.
+        const ranked = await answered({ query: "harbour" }, rows, true);
+        const levelled = (answer: string) =>
+            answer
+                .replace(/score=\S+/g, "score")
+                .replace(/match=(lexical|fused \S+ \S+)/g, "match");
+        expect(ranked).toContain(" match=fused ");
+        expect(levelled(ranked)).toBe(levelled(text));
     });
 
     it("stand behind an echo of the query that is one line where nothing is found", async () => {
