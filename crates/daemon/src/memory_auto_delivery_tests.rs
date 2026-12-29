@@ -3597,6 +3597,58 @@ async fn a_report_is_kept_out_by_a_memory_of_its_very_words_that_was_taken_out_a
     );
 }
 
+/// The way back from a rejection holds for an agent's report too. The user rejects a rule, and it is said again, by the
+/// user or by an agent, so capture stores a rejected repeat, which no mark lifts. Behind `mark_stale` on the rule its
+/// repeats hold nothing back: an agent's report of the words is stored for search, as it is beside any stale twin.
+/// Ahead of the mark the rule keeps the report out.
+#[tokio::test]
+async fn a_report_behind_the_way_back_is_stored_beside_the_rejected_repeats() {
+    for (event, again) in [("explicit_reject", TYPED), ("quarantine", AGENT)] {
+        let case = format!("{event}, {again:?}");
+        let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+        let said = async |channel: u16, session: &str, teller: Teller| {
+            said_by(
+                &handler,
+                &project,
+                (channel, "pi", session),
+                teller,
+                REPORTED_LINE,
+            )
+            .await
+        };
+        let rule = said(31, "states-1", TYPED).await;
+        mark(&handler, &project, &rule, event).await;
+        let repeat = said(32, "says-2", again).await;
+        let kept_out = said(33, "reads-3", AGENT).await;
+        assert_eq!(
+            own_dispositions(&handler, &[&repeat, &kept_out]),
+            ["rejected", "rejected"],
+            "{case}"
+        );
+        let (_, _, denied) = mark(&handler, &project, &repeat, "mark_stale").await;
+        assert!(denied, "{case}: the repeat holds no approval");
+
+        let (_, after, denied) = mark(&handler, &project, &rule, "mark_stale").await;
+        assert_eq!((after.as_str(), denied), ("stale", false), "{case}");
+        let report = said(34, "reads-4", AGENT).await;
+        assert_eq!(own_dispositions(&handler, &[&report]), ["active"], "{case}");
+        assert_eq!(
+            found_by(&handler, &project, 41, "looks").await,
+            [
+                row_of(AGENT, REPORTED_LINE, "labeled"),
+                row_of(TYPED, REPORTED_LINE, "labeled")
+            ],
+            "{case}"
+        );
+
+        // A person's own mark on a repeat takes the words out.
+        let (_, after, _) = mark(&handler, &project, &kept_out, "quarantine").await;
+        assert_eq!(after, "quarantined", "{case}");
+        let last = said(35, "reads-5", AGENT).await;
+        assert_eq!(own_dispositions(&handler, &[&last]), ["rejected"], "{case}");
+    }
+}
+
 /// A report in the words of a rule that a correction replaced is stored, also where the correction was taken out: no
 /// memory of those words was. The replaced rule and its correction stay as they are.
 #[tokio::test]

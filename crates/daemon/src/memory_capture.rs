@@ -7595,11 +7595,15 @@ fn restated(
             Err(error) => return Err(error),
         };
         // Both marks take the memory out of normal reads. A contradiction can come from the agent's memory tool, and a
-        // statement made after it is the user's newer word, so it holds nothing back.
+        // statement made after it is the user's newer word, so it holds nothing back. A repeat that capture stored
+        // rejected was taken out by nobody, unless a person quarantines it, and no mark lifts it: the memory that it
+        // repeats answers alone.
         if matches!(
             disposition,
             Some(kernel::Disposition::Rejected | kernel::Disposition::Quarantined)
-        ) {
+        ) && (disposition == Some(kernel::Disposition::Quarantined)
+            || !envelope.is_rejected_at_birth(&head)?)
+        {
             rejected = Some(head);
         }
     }
@@ -7624,9 +7628,8 @@ fn repeated(
 ) -> Result<Option<Restated>, kernel::KernelError> {
     let mut answers = vec![restated(envelope, project, records, said, work)?];
     if let Some(reported) = records.reported.as_ref().filter(|_| is_report(said.0)) {
-        let stored = redact_durable_text(said.0).text;
         // An earlier build can have stored a value as typed that this one masks.
-        for text in BTreeSet::from([said.0, &stored]) {
+        for text in BTreeSet::from([said.0, &redact_durable_text(said.0).text]) {
             answers.push(restated(envelope, project, reported, (text, said.1), work)?);
         }
     }
@@ -18340,11 +18343,32 @@ mod tests {
         assert!(!review_rejects(&kernel, &project, Speaker::Other, false));
     }
 
-    /// A report whose lookup is cut contests nothing through a standing copy that
-    /// it names either. One that is read in full contests the rule through it.
+    /// What else the store holds of the words of a report that names a copy.
+    #[derive(Debug, PartialEq)]
+    enum Beside {
+        Nothing,
+        /// An approved memory and a rejected one.
+        ApprovedAndRejected,
+        /// An approved memory whose payload no reader decodes, which a statement
+        /// record names.
+        Failing,
+        /// A report whose record does not decode.
+        Unreadable,
+    }
+
+    /// A report that names a standing copy of its words writes no row, and contests
+    /// the rule through the copy where its lookup lets it: beside nothing else,
+    /// where an approved memory answers ahead of a rejected one, and where it met no
+    /// more than an unreadable row. A lookup that is cut or fails holds it back.
     #[test]
-    fn a_report_whose_lookup_is_cut_contests_nothing_through_a_copy() {
-        for (statement_scan, contests) in [(STATEMENT_SCAN, true), (Duration::ZERO, false)] {
+    fn a_report_that_names_a_copy_contests_through_it_as_its_lookup_ends() {
+        for (beside, statement_scan, contests) in [
+            (Beside::Nothing, STATEMENT_SCAN, true),
+            (Beside::Nothing, Duration::ZERO, false),
+            (Beside::ApprovedAndRejected, STATEMENT_SCAN, true),
+            (Beside::Failing, STATEMENT_SCAN, false),
+            (Beside::Unreadable, STATEMENT_SCAN, true),
+        ] {
             let dir = tempfile::tempdir().unwrap();
             let project = ProjectBinding::new(dir.path());
             let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
@@ -18354,6 +18378,30 @@ mod tests {
             publish_plan(&kernel, &project, &source, &plan);
             let rule_id = published_id(&source, 0);
             let (copy, _) = publish_report(&kernel, &project, "job-first", STATEMENT_SCAN);
+            let state = || {
+                let (mut source, plan) = stated_job("job-own", &[REPORTED.to_string()]);
+                source.session_id = "job-own".into();
+                publish_plan(&kernel, &project, &source, &plan);
+                published_id(&source, 0)
+            };
+            let report = || publish_report(&kernel, &project, "job-other", STATEMENT_SCAN).0;
+            match beside {
+                Beside::Nothing => {}
+                Beside::ApprovedAndRejected => {
+                    reject_report(&kernel, &project, &report());
+                    let own = state();
+                    assert_eq!(
+                        delivered_rows(&kernel, &project).len(),
+                        2,
+                        "{own} is approved"
+                    );
+                }
+                Beside::Failing => rewrite_stored(&dir, &state(), ("{", "[")),
+                Beside::Unreadable => {
+                    let mistyped = (r#"\"model\":"#, r#"\"lead\":5,\"model\":"#);
+                    rewrite_stored(&dir, &report(), mistyped);
+                }
+            }
             let listed = |id: &str, content: String, automatic: bool| ExistingCaptureMemory {
                 id: id.to_owned(),
                 category: "CONFIG_VALUES".into(),
@@ -18387,8 +18435,36 @@ mod tests {
                 &kernel, &project, &source, plan, &frozen, settled, false, time, reasons,
             )
             .unwrap();
+            let case = format!("{beside:?}, {statement_scan:?}");
             let rule = object_state(&kernel, &rule_id).unwrap().object;
-            assert_eq!(rule.superseded_by.is_some(), contests);
+            assert_eq!(rule.superseded_by.is_some(), contests, "{case}");
+            let repeat = published_id(&source, 0);
+            assert!(object_state(&kernel, &repeat).is_none(), "{case}");
+        }
+    }
+
+    /// What was taken out of one project's memory keeps no report out of another's,
+    /// on routes that name a principal and on routes that name none.
+    #[test]
+    fn a_report_that_one_project_rejected_is_stored_in_another() {
+        for principal in [None, Some("alice")] {
+            let (dir, other) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+            let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
+            let project = ProjectBinding::new(dir.path()).read_by(principal);
+            let other = ProjectBinding::new(other.path()).read_by(principal);
+            let report = |project: &ProjectBinding, key: &str| {
+                publish_report(&kernel, project, key, STATEMENT_SCAN).0
+            };
+            reject_report(&kernel, &project, &report(&project, "job-first"));
+            let (there, here) = (report(&other, "job-other"), report(&project, "job-again"));
+            assert_eq!(
+                dispositions(&kernel, &[&there, &here]),
+                [
+                    Some(kernel::Disposition::Active),
+                    Some(kernel::Disposition::Rejected)
+                ],
+                "{principal:?}"
+            );
         }
     }
 
