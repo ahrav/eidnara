@@ -38,7 +38,11 @@ import {
 } from "../../shared/kernel-client/anti-memory";
 import { MEMORY_MARK_COMMAND, markableId, namedFileAnswer } from "../../shared/memory-mark-command";
 import { MAX_RENDER_FIELD_BYTES, truncateUtf8Bytes } from "../eidnara-search/bounds";
-import { isCaptureRow, readObjectRowsChunked } from "../eidnara-search/kernel-memory-search";
+import {
+    contestMemoryId,
+    isCaptureRow,
+    readObjectRowsChunked,
+} from "../eidnara-search/kernel-memory-search";
 import { executeCandidates } from "./candidates";
 import {
     EIDNARA_MEMORY_RESPONSE_BUDGET_BYTES,
@@ -690,7 +694,10 @@ const EQUAL_ROWS_ASKED = 64;
 
 /** Two texts that differ in the white space around them, or in the kind or the width of a run inside them, are the same memory. White space is what Unicode calls so, as the daemon folds it: `\s` holds U+FEFF and lacks U+0085. */
 function foldedText(text: string): string {
-    return text.replace(/\p{White_Space}+/gu, " ").trim();
+    return text
+        .split(/\p{White_Space}+/u)
+        .filter(Boolean)
+        .join(" ");
 }
 
 /** Whether a stored row reaches everyone that a memory of `create` reaches: the whole project, and not one principal of it. A scope of another form is neither (host wire protocol, section 7.2). */
@@ -743,9 +750,15 @@ async function findEqualMemory(
     return unmarked ?? (asked.length < equal.length ? "not_compared" : undefined);
 }
 
-/** The answer to a create whose words `row` holds already: that memory's id and its stored reason, and that nothing was written. */
+/** The answer to a create whose words `row` holds already: that memory's id and its stored reason, and that nothing was written. The note quotes an id that is no plain word. */
 function renderStoredOutcome(action: EidnaraMemoryAction, row: ReadRow): string {
     const { object_id: objectId, created_commit_seq: commitSeq } = row.object;
+    const id = contestMemoryId(objectId);
+    // A revise that gives a finding a reason alone keeps its evidence.
+    const reason =
+        rowCategory(row) === FINDING_CATEGORY
+            ? `Its evidence is the reason that this answer gives; to give it another, revise ${id} with evidence.`
+            : `Its reason is the one this answer gives; to give it another, revise ${id}.`;
     return JSON.stringify({
         action,
         outcome: "already stored",
@@ -754,7 +767,7 @@ function renderStoredOutcome(action: EidnaraMemoryAction, row: ReadRow): string 
         objectId,
         rationale: boundedText(row.decision?.payload.rationale ?? "", MAX_RENDER_FIELD_BYTES),
         ...WRITE_SERVED,
-        note: `${WRITE_SERVED.note} These words are stored already as ${objectId}; nothing was written. Its reason is the one this answer gives; to give it another, revise ${objectId}.`,
+        note: `${WRITE_SERVED.note} These words are stored already as ${id}; nothing was written. ${reason}`,
         objects: [objectId],
     });
 }
