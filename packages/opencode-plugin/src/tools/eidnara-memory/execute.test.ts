@@ -898,6 +898,12 @@ describe("executeEidnaraMemory evidence", () => {
         ["one of two that differ", ["a run", "a test"], turned, "mem_2 holds"],
         ["two of three that differ", ["a run", "a test", "a log"], {}, "mem_2, mem_3 hold"],
         ["two that are equal, by a reason", ["a run", "a run"], settled, "mem_1, mem_2 hold"],
+        [
+            "ones close to the text that is kept",
+            ["a run twice", "a run", "A run twice", "a  run twice"],
+            {},
+            "mem_2, mem_3, mem_4 hold",
+        ],
     ])("a merge that would leave evidence behind is refused: %s", async (_name, rationales, stated, leaving) => {
         const { h, merge } = seedTargets(rationales);
         const { tip } = h.kernel;
@@ -961,6 +967,7 @@ describe("executeEidnaraMemory evidence", () => {
     test.each([
         ["create", { category: "FINDING", evidence: "a test", reason: "asked for" }, "a test"],
         ["create", { ...settled, evidence: "a test" }, "a test"],
+        ["create", { ...settled, reason: "a test", evidence: "a test of it" }, "a test of it"],
         ["revise", { evidence: "a test", reason: "clarified" }, "a test"],
         ["revise", { reason: "clarified" }, "a run"],
         ["merge", { evidence: "a test", reason: "clarified" }, "a test"],
@@ -972,6 +979,28 @@ describe("executeEidnaraMemory evidence", () => {
         const written = await write(h, action, args, "call-1");
         expect(written.rationale).toBe(rationale);
         expect(written.note).toBe(`${STORED} ${REASON_NOT_STORED}`);
+    });
+
+    // Rejects a clause on a refusal: in the words that name the user's own rule, and in those of every other target.
+    test.each([
+        ["create", false],
+        ["revise", false],
+        ["merge", false],
+        ["revise", true],
+        ["merge", true],
+    ] as const)("a %s that the daemon refuses says nothing of the reason, with targets of the user's own: %p", async (action, own) => {
+        const { h, merge } = seedTargets(["a run", ""]);
+        const captured = { source_id: "memory_capture", labeled: false };
+        for (const row of own ? h.kernel.liveRows() : []) Object.assign(row, captured);
+        const target = { create: {}, revise: { objectId: "mem_1" }, merge }[action];
+        const both = { category: "FINDING", evidence: "a test", reason: "clarified" };
+        h.kernel.nextCommitState = { kind: "invalid", reason: "admission_policy" };
+        const args = { content: "New words.", ...target, ...both };
+        const text = await run(h.client, action, args, "call-1");
+        expect(h.kernel.nextCommitState).toBeNull();
+        expect(text).toStartWith("Error: ");
+        expect(text.includes("nothing was written. Tell the user the two ways")).toBe(own);
+        expect(text).not.toContain(REASON_NOT_STORED);
     });
 
     // Rejects a clause on every write.
