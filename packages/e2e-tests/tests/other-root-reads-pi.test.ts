@@ -369,7 +369,7 @@ describe.skipIf(!active)("a route of one project root and what another root hold
         const first = await firstRootWithNote((notice) => atFirst.push(notice));
         const ofRefusal = (notices: string[]) =>
             notices.filter((notice) => notice.includes(REFUSAL.code));
-        /** Two turns of a session at the second root: what each sent, and the notices of a refusal up to its end. */
+        /** Two turns of a session at the second root: what each sent, its refusals, and the notices of one up to its end. */
         const turnsAtSecondRoot = async (home: string, told?: Told) => {
             mkdirSync(home);
             const notices: string[] = [];
@@ -386,11 +386,13 @@ describe.skipIf(!active)("a route of one project root and what another root hold
                 (notice) => notices.push(notice),
             );
             try {
-                const turns: { sent: string; said: string[] }[] = [];
+                const turns = [];
                 for (const prompt of ["in the second project", "and once more"]) {
-                    await harness.session.prompt(prompt);
+                    const { refusals } = await withRefusals(() => harness.session.prompt(prompt));
+                    expect(harness.requests).toHaveLength(turns.length + 1);
                     const sent = stringsIn(harness.requests.at(-1)).join("\n");
-                    turns.push({ sent, said: ofRefusal(notices) });
+                    expect(sent).toContain(prompt);
+                    turns.push({ sent, refusals, said: ofRefusal(notices) });
                 }
                 return turns;
             } finally {
@@ -399,25 +401,29 @@ describe.skipIf(!active)("a route of one project root and what another root hold
         };
         try {
             const { segments } = await first.held();
-            const refused = await withRefusals(() =>
-                turnsAtSecondRoot(join(first.root, "second-home"), OWN_IDS),
-            );
-            expect(refused.refusals).toMatchObject([REFUSAL, REFUSAL]);
-            const notice = `${LEFT_ALONE} ${refused.refusals[0]?.message}`;
-            expect(refused.given.map(({ said }) => said)).toEqual([[notice], [notice]]);
-            expect(notice).not.toMatch(/[/\\]|another project/i);
+            const herons = Array.from({ length: MESSAGES }, (_, index) => HERON(index + 1));
+            for (const { sent, refusals, said } of await turnsAtSecondRoot(
+                join(first.root, "second-home"),
+                OWN_IDS,
+            )) {
+                expect(refusals).toMatchObject([REFUSAL]);
+                expect(said).toEqual([`${LEFT_ALONE} ${refusals[0]?.message}`]);
+                expect(said[0]).not.toMatch(/[/\\]|another project/i);
+                // The harness's own messages go out, each once and in their order, and nothing of the first root.
+                expect(sent.split("\n").filter((line) => herons.includes(line))).toEqual(herons);
+                expect(shownIn(sent, segments)).toEqual([]);
+            }
 
             // A session that shows the first one's messages joins it there, so its turns have the history segments.
-            const joined = await withRefusals(() =>
-                turnsAtSecondRoot(join(first.root, "third-home")),
-            );
-            expect(joined.refusals).toEqual([]);
-            for (const { sent, said } of joined.given) {
+            for (const { sent, refusals, said } of await turnsAtSecondRoot(
+                join(first.root, "third-home"),
+            )) {
                 expect(shownIn(sent, segments).length).toBeGreaterThan(COVERED / 4);
-                expect(said).toEqual([]);
+                expect([refusals, said]).toEqual([[], []]);
             }
 
             await first.harness.session.prompt("in the first project again");
+            expect(first.harness.requests).toHaveLength(2);
             const last = stringsIn(first.harness.requests.at(-1)).join("\n");
             expect(shownIn(last, segments).length).toBeGreaterThan(COVERED / 4);
             expect(ofRefusal(atFirst)).toEqual([]);

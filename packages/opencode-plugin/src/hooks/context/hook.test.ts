@@ -10807,10 +10807,15 @@ describe("eidnara hook", () => {
         expect([await pass("ses-a"), stands()]).toEqual([2, undefined]);
         code = "session_unresolved";
         expect([await pass("ses-a", "m-2"), stands()]).toEqual([2, message]);
-        expect([await pass("ses-b"), await pass("ses-b")]).toEqual([3, 3]);
-        expect([await pass("ses-child"), await pass("ses-child")]).toEqual([3, 3]);
-        for (let other = 0; other < MAX_LIVE_USAGE_SESSIONS; other += 1) await pass(`ses-${other}`);
-        expect(await pass("ses-a", "m-2")).toBe(3 + MAX_LIVE_USAGE_SESSIONS);
+        // The notice for another refusal of the same session is due all the same.
+        code = "session_state_unsupported";
+        const other = SESSION_STATE_UNSUPPORTED_NOTICE;
+        expect([await pass("ses-a", "m-2"), stands()]).toEqual([3, other]);
+        code = "session_unresolved";
+        expect([await pass("ses-b"), await pass("ses-b")]).toEqual([4, 4]);
+        expect([await pass("ses-child"), await pass("ses-child")]).toEqual([4, 4]);
+        for (let more = 0; more < MAX_LIVE_USAGE_SESSIONS; more += 1) await pass(`ses-${more}`);
+        expect(await pass("ses-a", "m-2")).toBe(4 + MAX_LIVE_USAGE_SESSIONS);
     });
 
     it("says in a session whose requests are refused for what stands in it, and in its status until one is answered", async () => {

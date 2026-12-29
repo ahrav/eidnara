@@ -759,10 +759,10 @@ describe("Pi context handler in compaction-off mode", () => {
     // Rejects a notice that an answer of the daemon makes due again, and one that stays with a session that was let go.
     it("tells a session that it is refused on this root once, also behind a pass that is applied, and once more behind a switch that was called off", async () => {
         writeUserConfig(CHAIN);
-        let isRefused = false;
+        let code: string | undefined;
         const { call } = daemon((body) => {
-            if (!isRefused) return keepWindow(body);
-            throw new HostCallError("terminal", "start anew.", "session_unresolved");
+            if (!code) return additive(body);
+            throw new HostCallError("terminal", "start anew.", code);
         });
         const notices: string[] = [];
         try {
@@ -779,7 +779,7 @@ describe("Pi context handler in compaction-off mode", () => {
                 ["refused", [notice]],
                 ["let go", [notice, notice]],
             ] as const) {
-                isRefused = before !== "applied";
+                code = before === "applied" ? undefined : "session_unresolved";
                 if (before === "let go")
                     await harness.session.extensionRunner?.emit({
                         type: "session_before_switch",
@@ -789,7 +789,16 @@ describe("Pi context handler in compaction-off mode", () => {
                 expect(notices.filter((said) => said.includes("session_unresolved"))).toEqual([
                     ...expected,
                 ]);
+                // The daemon's block is in the request of an applied pass alone.
+                const sent = served(harness.requests.at(-1)).join();
+                expect(sent.includes(M0)).toBe(before === "applied");
             }
+            // The notice for another refusal of the same session is due all the same.
+            code = "session_state_unsupported";
+            await harness.session.prompt("go on");
+            expect(
+                notices.filter((said) => said === SESSION_STATE_UNSUPPORTED_NOTICE),
+            ).toHaveLength(1);
         } finally {
             call.mockRestore();
         }
