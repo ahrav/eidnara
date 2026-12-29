@@ -4,6 +4,7 @@
 //! that a sweep and the collector take their clock from the test. A capture is published as the daemon's own source
 //! capture publishes one. Every planted text is of made-up words.
 
+use std::collections::BTreeMap;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -12,6 +13,9 @@ use daemon::harness_sources::{
     HARNESS_CAPTURE_RETENTION_MS, Harness, SessionIdentity, SourcePublisher, opencode_units,
 };
 use daemon::kernel_route_fixtures::{ensure_domain, ensure_route_scope, intent, sha256_hex};
+use daemon::projection_lifecycle::{Cause, ControlState};
+use daemon::search_lifecycle_owner::SearchLifecycleOwner;
+use kernel::applicability::EvalBudget;
 use kernel::source_identity::OccurrenceClass;
 use kernel::{
     ArtifactErrorKind, ArtifactHandle, KernelStore, LiveDescriptor, ProviderEgress, Sensitivity,
@@ -35,6 +39,18 @@ const PAST_DEADLINES_MS: i64 = HARNESS_CAPTURE_RETENTION_MS + 2 * DAY_MS;
 
 /// Publishes `text` as the user message `id` of the session [`SESSION`] in the workspace `project`, observed at `at`.
 fn capture(store: &KernelStore, project: &Path, id: &str, text: &str, at: i64) -> ArtifactHandle {
+    capture_in(store, project, SESSION, id, text, at)
+}
+
+/// [`capture`] in the session `of`, whose messages have ids of their own.
+fn capture_in(
+    store: &KernelStore,
+    project: &Path,
+    of: &str,
+    id: &str,
+    text: &str,
+    at: i64,
+) -> ArtifactHandle {
     let domain = "harness-capture";
     let mut route = None;
     let seeded = store.commit(intent(&format!("{id}:{}", project.display())), |envelope| {
@@ -47,10 +63,10 @@ fn capture(store: &KernelStore, project: &Path, id: &str, text: &str, at: i64) -
     let session = SessionIdentity {
         project_id,
         harness: Harness::OpenCode,
-        session_id: SESSION.to_owned(),
+        session_id: of.to_owned(),
     };
     let message = json!({
-        "info": {"id": id, "sessionID": SESSION, "role": "user", "time": {"created": 100}},
+        "info": {"id": id, "sessionID": of, "role": "user", "time": {"created": 100}},
         "parts": [{"type": "text", "text": text}],
     });
     let units = opencode_units(&session, &message).expect("the message's units");
@@ -624,4 +640,210 @@ async fn a_session_delete_in_one_workspace_leaves_the_others_capture_of_equal_by
     materialize(&store);
     twins.assert_theirs_whole();
     twins.assert_ours_reads_nothing();
+}
+
+/// The databases of the search families below `root`.
+fn families(root: &Path) -> Vec<String> {
+    let mut families = databases(root);
+    families.retain(|database| database.starts_with(FAMILIES));
+    families
+}
+
+/// The one family below `root`, opened to be read.
+fn family(root: &Path) -> Connection {
+    let families = families(root);
+    let [family] = &families[..] else {
+        panic!("one family in {families:?}");
+    };
+    Connection::open_with_flags(root.join(family), OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap()
+}
+
+/// Lets the loop run until a slice finds the current family at the Kernel's tip and `found` holds, and holds the loop
+/// there. The wait ends as a failure where no slice finds it.
+async fn step_to(daemon: &KernelDaemon, found: impl Fn(&Path) -> bool + Send + Sync + 'static) {
+    let root = daemon.data_home().to_owned();
+    let look = move |owner: &SearchLifecycleOwner| {
+        let (progress, tip) = owner.progress(&EvalBudget::unbounded());
+        let current = matches!(owner.lifecycle_record(), ControlState::Current(_));
+        let level = current && tip.is_some() && progress.checkpoint == tip;
+        (level && found(&root)).then_some(())
+    };
+    daemon.hold_slice(look).await;
+}
+
+/// Lets the loop run until no cell of the family holds `ended`. A finished embedding job keeps the row of its message
+/// until the supervisor's next sweep, so the row leaves in a slice behind that sweep. The family is the one that stood: a
+/// rebuild, which clears the text as well, was not asked for.
+async fn step_past(daemon: &KernelDaemon, ended: &str) {
+    let (root, stood) = (daemon.data_home(), families(daemon.data_home()));
+    let text = ended.to_owned();
+    step_to(daemon, move |root| {
+        cells(root, families(root), &text).is_empty()
+    })
+    .await;
+    assert_eq!(families(root), stood);
+}
+
+/// The state and the stop reason of the embedding job of the message `text`.
+fn job_of(root: &Path, text: &str) -> (String, Option<String>) {
+    let job = "SELECT j.state, j.stop_reason FROM embedding_jobs j
+               JOIN occurrences o USING(occurrence_id) JOIN payloads p USING(payload_id)
+               WHERE CAST(p.bytes AS TEXT)=?1";
+    let job = family(root).query_row(job, [text], |row| Ok((row.get(0)?, row.get(1)?)));
+    job.expect("the message's one job")
+}
+
+/// Behind the delete of a session, once the daemon's own slices have caught the family up with it, no cell of the
+/// family holds the session's uncited text, and no rebuild was asked for. The message has its vector, as one that stood
+/// for a while has. It rejects a family that keeps the text of an ended capture until a rebuild, and a cleanup that
+/// passes a row over for good because its job had not been swept.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn a_family_that_applied_a_session_delete_holds_nothing_of_its_text() {
+    let ended = prose("deleted", 12);
+    let scene = Scene::with(&ended, async |daemon, at| {
+        capture(&daemon.store(), daemon.project(), "msg-ended", &ended, at);
+    });
+    let (Scene { daemon, .. }, ()) = scene.await;
+    let text = ended.clone();
+    step_to(&daemon, move |root| job_of(root, &text).0 == "embedded").await;
+    delete_session(&daemon).await;
+    materialize(&daemon.store());
+    step_past(&daemon, &ended).await;
+}
+
+/// The same for a message that is longer than the embedding model takes: its job was stopped ahead of the delete, and no
+/// recovery can end it. It rejects a tombstone that leaves a stopped job as it is, which keeps the row until a rebuild.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn a_deleted_message_over_the_models_limit_leaves_the_family_too() {
+    let ended = prose("deleted", 600);
+    let scene = Scene::with(&ended, async |daemon, at| {
+        capture(&daemon.store(), daemon.project(), "msg-ended", &ended, at);
+    });
+    let (Scene { daemon, .. }, ()) = scene.await;
+    let long = ended.clone();
+    step_to(&daemon, move |root| job_of(root, &long).0 == "failed").await;
+    let stopped = job_of(daemon.data_home(), &ended).1;
+    assert_eq!(stopped.as_deref(), Some("input_over_limit"));
+    delete_session(&daemon).await;
+    materialize(&daemon.store());
+    step_past(&daemon, &ended).await;
+}
+
+const STANDING: &str = "ses-standing";
+
+/// The live messages of the session `of` in the family below `root`: each text with the count of its occurrences.
+fn live_of(root: &Path, of: &str) -> BTreeMap<String, i64> {
+    let live = "SELECT CAST(p.bytes AS TEXT), COUNT(*) FROM occurrences o JOIN payloads p USING(payload_id)
+                WHERE o.class='messages' AND instr(o.tuple, CAST(?1 AS BLOB)) > 0
+                  AND NOT EXISTS(SELECT 1 FROM occurrence_tombstones t WHERE t.occurrence_id=o.occurrence_id)
+                GROUP BY 1";
+    let family = family(root);
+    let mut live = family.prepare(live).unwrap();
+    let live = live.query_map([of], |row| Ok((row.get(0)?, row.get(1)?)));
+    live.unwrap().map(Result::unwrap).collect()
+}
+
+/// How many rows of the family's text index a search for the word `word` finds.
+fn searched(root: &Path, word: &str) -> i64 {
+    let hits = "SELECT COUNT(*) FROM lexical WHERE lexical MATCH ?1";
+    let hits = family(root).query_row(hits, [format!("\"{word}\"")], |row| row.get(0));
+    hits.unwrap()
+}
+
+/// Two sessions of one workspace: [`SESSION`], which is deleted, with the message `ended`, and [`STANDING`] with one of
+/// its own. Both have a message of the text `same`. The delete has been cleaned out of the family.
+async fn beside_a_standing_session(ended: &str) -> KernelDaemon {
+    let scene = Scene::with(ended, async |daemon, at| {
+        let (store, project) = (daemon.store(), daemon.project());
+        capture(&store, project, "msg-ended", ended, at);
+        for of in [SESSION, STANDING] {
+            let id = format!("{of}-same");
+            capture_in(&store, project, of, &id, &prose("same", 12), at);
+        }
+        let own = prose("standing", 12);
+        capture_in(&store, project, STANDING, "msg-standing", &own, at);
+    });
+    let (Scene { daemon, .. }, ()) = scene.await;
+    let root = daemon.data_home();
+    let of_deleted = [ended.to_owned(), prose(KEPT, 12), prose("same", 12)].map(|text| (text, 1));
+    assert_eq!(live_of(root, SESSION), BTreeMap::from(of_deleted));
+    assert_eq!(live_of(root, STANDING), standing_messages());
+    assert_eq!(
+        (searched(root, "ended0003"), searched(root, "same0003")),
+        (1, 2)
+    );
+    delete_session(&daemon).await;
+    materialize(&daemon.store());
+    step_past(&daemon, ended).await;
+    daemon
+}
+
+fn standing_messages() -> BTreeMap<String, i64> {
+    [prose("same", 12), prose("standing", 12)]
+        .map(|text| (text, 1))
+        .into()
+}
+
+/// What stands of the two sessions in the family below `root`: nothing of the deleted one, and of the standing one what
+/// stood ahead of the delete, found by a search.
+fn assert_standing_alone(root: &Path) {
+    let rows = "SELECT COUNT(*) FROM occurrences WHERE instr(tuple, CAST(?1 AS BLOB)) > 0";
+    let rows = [SESSION, STANDING].map(|of| family(root).query_row(rows, [of], |row| row.get(0)));
+    assert_eq!(rows, [Ok(0), Ok(2)]);
+    assert_eq!(live_of(root, STANDING), standing_messages());
+    let hits = ["ended0003", "same0003", "standing0003"].map(|word| searched(root, word));
+    assert_eq!(hits, [0, 1, 1]);
+}
+
+/// Starts the next daemon over `home`, and lets its loop run until another family than `replaced` is current.
+async fn restarted(home: tempfile::TempDir, replaced: Vec<String>) -> KernelDaemon {
+    let options = StartOptions {
+        data: Some(home),
+        harness: "opencode".to_owned(),
+        ..StartOptions::default()
+    };
+    let daemon = KernelDaemon::start_with(options).await;
+    step_to(&daemon, move |root| families(root) != replaced).await;
+    daemon
+}
+
+/// The messages of a standing session are as many behind the slice that reclaims a deleted session's, and behind the
+/// rebuild of the next start, as they were ahead of the delete, the one whose text the deleted session had as well too.
+/// It rejects a cleanup that takes a payload another occurrence references, and one that takes a live occurrence.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn a_standing_session_keeps_its_messages_behind_the_slice_and_the_start() {
+    let daemon = beside_a_standing_session(&prose("ended", 12)).await;
+    assert_standing_alone(daemon.data_home());
+    let replaced = families(daemon.data_home());
+    let home = daemon.shutdown_keeping_data().await;
+    let daemon = restarted(home, replaced).await;
+    assert_standing_alone(daemon.data_home());
+}
+
+/// A daemon that is stopped behind a delete and its slice, and started with no commit since, builds the family anew, and
+/// no search file of a copy of its data root holds the deleted text. The slice alone leaves it in files, so the search
+/// could find it. It rejects a start that keeps a family whose hold ended with the earlier daemon.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn a_start_behind_a_session_delete_clears_the_text_from_the_search_files() {
+    let ended = prose("ended", 12);
+    let daemon = beside_a_standing_session(&ended).await;
+    let replaced = families(daemon.data_home());
+    let home = daemon.shutdown_keeping_data().await;
+    assert_ne!(projection_files(home.path(), &ended), Vec::<String>::new());
+
+    let daemon = restarted(home, replaced).await;
+    let owner = daemon.handler().search_lifecycle().unwrap();
+    let ControlState::Current(built) = owner.lifecycle_record() else {
+        panic!("{:?}", owner.lifecycle_record());
+    };
+    assert_eq!(built.cause, Cause::CatchUpHoldLost);
+    drop(owner);
+    let home = daemon.shutdown_keeping_data().await;
+    let copy = copied(home.path());
+    assert_eq!(projection_files(copy.path(), &ended), Vec::<String>::new());
+    let standing = projection_files(copy.path(), &prose("standing", 12));
+    for place in [FAMILIES, SEEDS] {
+        let found = standing.iter().any(|file| file.starts_with(place));
+        assert!(found, "the standing text in {standing:?}");
+    }
 }

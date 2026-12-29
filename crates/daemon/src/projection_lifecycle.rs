@@ -87,7 +87,7 @@ pub enum Cause {
     DisabledRecovery,
     /// No projection exists yet; the installed records admit its first build from the kernel.
     Registration,
-    /// Catch-up hold extension for the Current family returned `SourceHoldError::BindingMismatch` or `SourceHoldError::Invalid(_)`.
+    /// Catch-up hold extension for the Current family returned `SourceHoldError::BindingMismatch` or `SourceHoldError::Invalid(_)`, or a slice found the family at the kernel tip under a hold of an earlier lease, as the first slice after a restart does.
     CatchUpHoldLost,
     /// An operator asked the daemon to rebuild the Current family through `search.lifecycle.rebuild`.
     OperatorRequest,

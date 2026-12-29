@@ -52,6 +52,8 @@ Each lifecycle slice:
    Current record reopens the selected family once and then runs one catch-up
    episode toward the tip under the family's source hold.
 
+In a slice that finds the selected family at the kernel tip and acknowledged, the owner runs one bounded slice of message cleanup under the hook `search_projection.message_cleanup`. It reclaims `messages` occurrences whose tombstone lies at or below the family's checkpoint, with their vectors and their unreferenced payloads. The seed and the pages that a reclaimed row leaves in the family's files are cleared by the next rebuild.
+
 A slice ends within the manifest's `supervisor_slice_ms`, within the caller's
 budget, and for an Intent within the record's own deadline.
 
@@ -128,7 +130,7 @@ selected family needs a replacement:
 
 | Cause | Condition |
 |---|---|
-| `CatchUpHoldLost` | The catch-up episode cannot extend the family's source hold: the hold is bound to an earlier kernel lease (`SourceHoldError::BindingMismatch`), or it is missing, released, expired, purge-degraded, or missing bytes (`SourceHoldError::Invalid`). Hold errors a retry may clear end the episode without a rebuild. |
+| `CatchUpHoldLost` | The catch-up episode cannot extend the family's source hold: the hold is bound to an earlier kernel lease (`SourceHoldError::BindingMismatch`), or it is missing, released, expired, purge-degraded, or missing bytes (`SourceHoldError::Invalid`). Hold errors a retry may clear end the episode without a rebuild. For a family at the kernel tip and acknowledged no episode runs, and a slice asks whether the family's hold was captured under the running lease; so a daemon restart reports this cause in the first slice over the family, also where no commit has landed since. |
 | `Corruption` | The selected family is quarantined, its coverage observation fails with an integrity failure of its own store, connection, or rows, or its reopen fails with an integrity failure of its own store, connection, or rows, or with a stored prefix that contradicts the kernel's census of it (`BuildError::FamilyPrefix`: its checkpoint, its consumer's acknowledgement, or its per-class live inventory). Kernel errors and operator-repair refusals report the slice blocked. A coverage observation that finds a class over the family's coverage bounds (`CoverageUnavailable::OverBound` or `TombstonedOverBound`) also reports the slice blocked and leaves the family unquarantined, so a manifest that raises those bounds serves the same family again. |
 | `SchemaMismatch`, `AnalysisMismatch`, `TokenizerMismatch`, `EmbeddingModelMismatch`, `ProjectionPolicyMismatch`, `IdentityContractMismatch`, `LimitProtocolMismatch` | The selected seed was built under an identity that differs from the running identity in that dimension, checked in this order. The embeddings lane supplies the tokenizer, model, dimension, and table epoch; the schema, analysis, policy, and contract versions are constants of the build; the installed manifest supplies the limit protocol version. |
 | `KernelRestored` | The selected seed's identity equals the running identity and the kernel's commit-read incarnation differs from the one the family was opened under, as after a kernel restore within the same database lineage. The kernel is judged before the family's coverage, so a selected checkpoint past the restored tip still earns this cause, and admission treats the family as unregistered while it is selected. Its retirement needs no checkpoint for the old consumer: a backup predating that consumer's registration restores a kernel that holds none. A family built over another kernel incarnation earns no rebuild. |
@@ -147,8 +149,9 @@ through the next registered consumer (`search-projection-1`, then
 record. The old family keeps serving within the freshness limit until the
 replacement is selected, and retirement releases the old consumer.
 
-Kernel source holds belong to one lease, so a daemon restart followed by any
-commit rebuilds the projection under a fresh capture.
+Kernel source holds belong to one lease, so a daemon restart reports
+`Rebuild(CatchUpHoldLost)` in the first slice over the family, also where no
+commit has landed since, and rebuilds the projection under a fresh capture.
 
 Retirement certifies the old consumer through the replacement's recorded
 target: it removes the old family, records the retirement receipt, and
@@ -499,11 +502,13 @@ a refused renewal write
 refused for the start margin
 (`a_renewal_with_no_time_past_the_start_margin_is_refused`), the release
 of a target the tip passed
-(`an_unselected_rebuild_behind_the_tip_releases_its_target_and_completes`), the real daemon loop rebuilding after a post-restart
-commit, direct FTS5 probes over a Current family, and exact-proof invalidation
+(`an_unselected_rebuild_behind_the_tip_releases_its_target_and_completes`), the real daemon loop rebuilding after a restart
+and serving a commit made since, direct FTS5 probes over a Current family, and exact-proof invalidation
 across a daemon restart. Rebuilds driven through the owner reach Current for
 `CatchUpHoldLost` (after a restart, after a released hold within one lease, and
-with a commit landing between selection and retirement), `Corruption` (damaged
+with a commit landing between selection and retirement; with no commit since the
+restart, `a_start_behind_a_session_delete_clears_the_text_from_the_search_files`
+in `crates/daemon/tests/workspace_lifecycle/evidence.rs`), `Corruption` (damaged
 payload bytes, a missing canonical row, and a family quarantined while
 selected), `TokenizerMismatch`, and `EmbeddingModelMismatch` (model and table
 epoch). The build-constant dimensions are covered by the cause mapping's unit
