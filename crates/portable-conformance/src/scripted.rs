@@ -686,8 +686,17 @@ impl Provider for ScriptedProvider {
                     revision: row.revision,
                 }))
             }
-            Statement::Retire { key, revision } => {
+            Statement::Retire { key, revision } | Statement::Erase { key, revision } => {
                 self.row(key, *revision)?.live = false;
+                Ok(None)
+            }
+            Statement::Delete { workspace } => {
+                let Store { owners, rows, .. } = &mut self.store;
+                let owner = (owners.get(workspace))
+                    .ok_or_else(|| ProviderError(format!("no statement names {workspace:?}")))?;
+                (rows.iter_mut())
+                    .filter(|row| row.owner == *owner)
+                    .for_each(|row| row.live = false);
                 Ok(None)
             }
             Statement::Caution {

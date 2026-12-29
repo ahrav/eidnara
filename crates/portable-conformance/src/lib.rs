@@ -97,10 +97,10 @@ use std::time::Duration;
 pub use build_provider::{BuildProvider, Launch};
 pub use case::{
     BindCall, BindExpect, CAUTIONED_SOURCE, CaptureCall, CaptureCallForm, CaptureExpect, Case,
-    CaseError, CautionStatement, CloseCall, CorrectStatement, EndCall, EndExpect, FindCall,
-    FindExpect, HideStatement, KeyRef, LabelWord, Needed, PutStatement, ReachCall, ReachEntry,
-    ReachExpect, ReadCall, ReadExpect, ReadWord, RetireStatement, Step, WorkspaceStatement,
-    WriteCall, WriteCallForm, WriteExpect, load_cases,
+    CaseError, CautionStatement, CloseCall, CorrectStatement, DeleteStatement, EndCall, EndExpect,
+    EraseStatement, FindCall, FindExpect, HideStatement, KeyRef, LabelWord, Needed, PutStatement,
+    ReachCall, ReachEntry, ReachExpect, ReadCall, ReadExpect, ReadWord, RetireStatement, Step,
+    WorkspaceStatement, WriteCall, WriteCallForm, WriteExpect, load_cases,
 };
 pub use provider::{
     Caution, MAX_ROOT_BYTES, Memory, Opened, Provider, ProviderError, Sent, SentCapture, Statement,

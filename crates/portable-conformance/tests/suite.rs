@@ -2866,6 +2866,25 @@ fn the_report_of_memory_by_its_name_tells_whether_a_result_may_be_of_the_copy_be
 }
 
 #[test]
+fn an_erase_or_a_delete_that_the_provider_fails_fails_its_case_at_that_step() {
+    for (act, step) in [
+        ("erase", r#"{"erase": {"memory": "m"}}"#),
+        ("delete", r#"{"delete": {"workspace": "a"}}"#),
+    ] {
+        let read = r#"{"read": {"gateway": "g", "source": "memory", "key": {"latest": "m"}, "deadline_ms": 1000, "expect": {"outcome": "missing"}}}"#;
+        let case = with_memory(&format!(", {step}, {BIND}, {read}"));
+        assert_eq!(alone(&mut Stub::new(memory_only), &case), CaseResult::Pass);
+        let mut stub = Stub::new(memory_only);
+        stub.fails = Some(act);
+        let result = alone(&mut stub, &case);
+        assert!(
+            matches!(&result, CaseResult::Fail { step: Some(2), reason } if reason.contains(&format!("the stub's {act} broke"))),
+            "{result:?}"
+        );
+    }
+}
+
+#[test]
 fn the_results_of_memory_in_one_answer_are_all_of_the_records_or_all_of_the_copy_behind_them() {
     // `m` and `n` are put ahead of the copy; each row states what stands behind it.
     let head = format!(", {}, {BIND}, {BEHIND}", put_as("n", "q"));

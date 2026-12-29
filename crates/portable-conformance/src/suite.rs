@@ -251,7 +251,8 @@ struct Remembered {
     copied: Option<(u64, Option<String>)>,
     /// The caution stated of the memory since its latest correction, which every answer that holds it carries.
     caution: Option<Caution>,
-    /// Whether a hide or a retirement named the memory, which every binding then reads as an unwritten key.
+    /// Whether a hide, a retirement or an erase named the memory or a delete its workspace, so that every binding reads it
+    /// as an unwritten key.
     gone: bool,
     /// Whether the source kind and the lineage are the provider's choice, since a `write` put the memory, and no Read has
     /// answered them yet: the first that does states them for every later one.
@@ -497,6 +498,23 @@ impl Run<'_> {
                 };
                 self.provider.seed(&statement).map_err(failed)?;
                 memory.gone = true;
+            }
+            Step::Erase(erase) => {
+                let memory = state.memories.get_mut(&erase.memory).expect("checked");
+                let statement = Statement::Erase {
+                    key: memory.key.clone(),
+                    revision: memory.latest,
+                };
+                self.provider.seed(&statement).map_err(failed)?;
+                memory.gone = true;
+            }
+            Step::Delete(delete) => {
+                let workspace = state.workspaces[&delete.workspace].id.clone();
+                let statement = Statement::Delete { workspace };
+                self.provider.seed(&statement).map_err(failed)?;
+                (state.memories.values_mut())
+                    .filter(|memory| memory.home == delete.workspace)
+                    .for_each(|memory| memory.gone = true);
             }
             Step::Caution(caution) => {
                 let memory = state.memories.get_mut(&caution.memory).expect("checked");

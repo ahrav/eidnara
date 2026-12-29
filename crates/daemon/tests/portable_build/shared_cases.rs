@@ -32,7 +32,8 @@ fn shared_cases(dir: &Path) -> Vec<(PathBuf, Case)> {
 }
 
 /// Whether the runner of the generated lane and a real build take each step of the case as it stands but for a valid
-/// deadline. The runner sends no `reach`, `end`, `write` or `capture`, refuses a caution and a hide, and leaves out a member
+/// deadline. The runner sends no `reach`, `end`, `write` or `capture`, refuses a caution, a hide, an erase and a delete, and
+/// leaves out a member
 /// that the contract does not define; and the build has no source of derived state to put behind.
 fn carried(case: &Case) -> bool {
     let valid = |deadline_ms| (DEADLINE_MS.0..=DEADLINE_MS.1).contains(&deadline_ms);
@@ -41,7 +42,7 @@ fn carried(case: &Case) -> bool {
         Step::Find(find) => find.extra.is_empty() && valid(find.deadline_ms),
         Step::Read(read) => read.extra.is_empty() && valid(read.deadline_ms),
         Step::Caution(_) | Step::Hide(_) | Step::Reach(_) | Step::End(_) => false,
-        Step::Write(_) | Step::Capture(_) => false,
+        Step::Erase(_) | Step::Delete(_) | Step::Write(_) | Step::Capture(_) => false,
         Step::Store(state) => !matches!(state, StoreState::Behind { .. }),
         Step::Workspace(_) | Step::Put(_) | Step::Correct(_) | Step::Retire(_) | Step::Close(_) => {
             true

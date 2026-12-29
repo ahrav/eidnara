@@ -73,10 +73,10 @@ pub trait Provider {
     fn open(&mut self, scan_bound: Option<u32>) -> Result<Opened, ProviderError>;
 
     /// Applies one setup statement. A put and a correction return the key and revision the provider gave the
-    /// memory, a key within `KEY_BYTES` and a revision at most `MAX_REVISION`; a workspace, a retirement, a caution
-    /// and a hide return `None`, and the suite fails a case whose put or correction returns `None` or a pair out of
-    /// those bounds (`a_failed_case_names_the_rule_or_the_bound_its_provider_broke`). The suite sends a caution or a
-    /// hide only once a Bind answer has listed Find on `CAUTIONED_SOURCE`.
+    /// memory, a key within `KEY_BYTES` and a revision at most `MAX_REVISION`; a workspace, a retirement, an erase,
+    /// a delete, a caution and a hide return `None`, and the suite fails a case whose put or correction returns `None`
+    /// or a pair out of those bounds (`a_failed_case_names_the_rule_or_the_bound_its_provider_broke`). The suite sends a
+    /// caution or a hide only once a Bind answer has listed Find on `CAUTIONED_SOURCE`.
     fn seed(&mut self, statement: &Statement) -> Result<Option<Stored>, ProviderError>;
 
     /// Puts the store into a state a case asks for.
@@ -200,6 +200,12 @@ pub enum Statement {
     },
     /// The retirement of the memory stored under this pair.
     Retire { key: String, revision: u64 },
+    /// An operator's erase of the memory stored under this pair, which no principal keeps for itself. The provider
+    /// answers once the erase is whole, and each binding then finds and reads the memory as behind a retirement.
+    Erase { key: String, revision: u64 },
+    /// An operator's delete of the memory of a workspace that is no existing project: an erase of each of its memories,
+    /// those that a principal keeps for itself among them, and of no other workspace's.
+    Delete { workspace: String },
     /// The memory stored under this pair is served with this caution from here on, until a correction makes it a
     /// fresh record. A memory with no stated caution carries the label the provider gives it.
     Caution {

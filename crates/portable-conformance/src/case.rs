@@ -222,6 +222,8 @@ pub enum Step {
     Put(PutStatement),
     Correct(CorrectStatement),
     Retire(RetireStatement),
+    Erase(EraseStatement),
+    Delete(DeleteStatement),
     Caution(CautionStatement),
     Hide(HideStatement),
     Store(StoreState),
@@ -284,6 +286,24 @@ pub struct CorrectStatement {
 #[serde(deny_unknown_fields)]
 pub struct RetireStatement {
     pub memory: String,
+}
+
+/// An operator's erase of one memory, held as its retirement is. It names no principal, so a memory that is a principal's
+/// `own` is refused. A case closes every gateway ahead of it: beside a reader of its store a real build's erase can stay
+/// `pending`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EraseStatement {
+    pub memory: String,
+}
+
+/// An operator's delete of the memory of one workspace, held as the retirement of each live memory put in it, a
+/// principal's `own` and one that a `write` put among them. A workspace stated with an existing project is refused, since
+/// every workspace that maps the project would lose its memory. A case closes every gateway ahead of it, as of an erase.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeleteStatement {
+    pub workspace: String,
 }
 
 /// A caution the store serves a memory with from here on, until a correction. Like a hide, it names a memory that
@@ -2062,11 +2082,17 @@ impl Case {
     fn check_step(&self, step: &Step, declared: &mut Declared) -> Result<(), String> {
         let write = matches!(
             step,
-            Step::Put(_) | Step::Correct(_) | Step::Retire(_) | Step::Caution(_) | Step::Hide(_)
+            Step::Put(_)
+                | Step::Correct(_)
+                | Step::Retire(_)
+                | Step::Erase(_)
+                | Step::Delete(_)
+                | Step::Caution(_)
+                | Step::Hide(_)
         );
         if write && declared.unavailable {
             return Err(
-                "no put, correction, retirement, caution or hide follows the loss of the store"
+                "no put, correction, retirement, erase, delete, caution or hide follows the loss of the store"
                     .into(),
             );
         }
@@ -2146,6 +2172,36 @@ impl Case {
             Step::Retire(retire) => {
                 declared.seeded(&retire.memory)?;
                 declared.retire(&retire.memory);
+            }
+            Step::Erase(erase) => {
+                declared.seeded(&erase.memory)?;
+                if declared.readers.contains_key(&erase.memory) {
+                    return Err(format!(
+                        "{:?} is one principal's own, and an erase names no principal",
+                        erase.memory
+                    ));
+                }
+                declared.retire(&erase.memory);
+            }
+            Step::Delete(delete) => {
+                let stated = (declared.workspaces.get(&delete.workspace))
+                    .ok_or_else(|| undeclared(&delete.workspace))?;
+                if stated.existing_project {
+                    return Err(format!(
+                        "{:?} is an existing project, and a delete would take the memory of every workspace that maps it",
+                        delete.workspace
+                    ));
+                }
+                let mut taken: Vec<String> = (declared.homes.iter())
+                    .filter(|(memory, home)| {
+                        **home == delete.workspace && declared.live(memory).is_ok()
+                    })
+                    .map(|(memory, _)| memory.clone())
+                    .collect();
+                taken.sort_unstable();
+                for memory in &taken {
+                    declared.retire(memory);
+                }
             }
             Step::Caution(caution) => {
                 declared.mark(&caution.memory, Write::Caution)?;

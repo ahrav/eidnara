@@ -485,6 +485,18 @@ impl Provider for Stub {
                 self.row(key, *revision)?.live = false;
                 Ok(None)
             }
+            Statement::Erase { key, revision } => {
+                self.called("erase")?;
+                self.row(key, *revision)?.live = false;
+                Ok(None)
+            }
+            Statement::Delete { workspace } => {
+                self.called("delete")?;
+                let scope = &self.scopes[workspace];
+                let taken = self.rows.iter_mut().filter(|row| row.scope == *scope);
+                taken.for_each(|row| row.live = false);
+                Ok(None)
+            }
             Statement::Caution {
                 key,
                 revision,

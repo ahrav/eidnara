@@ -23,10 +23,10 @@ use portable_contract::{
     ReadRequest, Refusal, Request, WriteAnswer, WriteBody, WriteRequest, decode_request,
 };
 use portable_gateway::{
-    Gateway, GatewayConfig, Received, SeedError, SeedMemory, SeedStanding, SeedStatement, Written,
-    seed_as, unmapped_root,
+    Gateway, GatewayConfig, MemoryDelete, Received, RecordErase, SeedError, SeedMemory,
+    SeedStanding, SeedStatement, Written, seed_as, unmapped_root,
 };
-use serde_json::json;
+use serde_json::{Value, json};
 
 use super::label::disposition;
 use super::sequences::{Rng, sent};
@@ -38,6 +38,9 @@ use super::{Daemon, bind_request, commit_answer, open_stores, route_on};
 /// The principal and host session of a seeded statement that names no author; one that names its author binds as it. Every
 /// principal of a workspace reads what a statement with no author writes.
 const SEEDER: (&str, &str) = ("conformance-seeder", "conformance-seed");
+
+/// Who orders each erase and each delete.
+const OPERATOR: &str = "conformance-operator";
 
 /// The principal a statement binds as, which writes it.
 fn writer(author: Option<&String>) -> &str {
@@ -181,6 +184,18 @@ async fn connected(connection_file: &Path) -> Result<host_runtime::Client, Provi
     let connect = async || host_runtime::Client::connect(connection_file).await;
     let answer = repeated(connect, Result::is_err).await;
     answer.map_err(|error| failed("a plugin's connection", error))
+}
+
+/// An operator's `act` once it answers `done`, sent again as [`admitted`] sends a seed again, and while it is `pending`: a
+/// repeat of it is the same request.
+async fn whole(
+    act: impl AsyncFnMut() -> Result<Value, String>,
+) -> Result<Option<Stored>, ProviderError> {
+    let is_whole = |answer: &Result<Value, String>| {
+        (answer.as_ref()).is_ok_and(|erase| erase["state"] == "done")
+    };
+    let answer = repeated(act, |answer| !is_whole(answer)).await;
+    (is_whole(&answer).then_some(None)).ok_or_else(|| failed("an operator's act", answer))
 }
 
 impl Library {
@@ -467,6 +482,26 @@ impl Provider for Library {
                     .block_on(admitted(&config, &request, &retire, kept.standing))
                     .map_err(|error| failed("a retirement", error))?;
                 Ok(None)
+            }
+            Statement::Erase { key, revision } => {
+                let kept = store.kept(key, *revision)?;
+                let stated = &store.workspaces[&kept.workspace];
+                let erase = RecordErase {
+                    workspace: kept.workspace.clone(),
+                    directory: (stated.directory.clone()).filter(|_| stated.existing_project),
+                    key: key.clone(),
+                    operator: OPERATOR.to_owned(),
+                    principal: None,
+                };
+                runtime.block_on(whole(async || erase.send(&config).await))
+            }
+            Statement::Delete { workspace } => {
+                let delete = MemoryDelete {
+                    workspace: workspace.clone(),
+                    directory: None,
+                    operator: OPERATOR.to_owned(),
+                };
+                runtime.block_on(whole(async || delete.send(&config).await))
             }
             // The seeding function states no caution, so this goes as a disposition operation of `kernel.commit` through
             // a plugin's route at the workspace's root. The library's Bind lists no Find on the cautioned source, so the

@@ -47,6 +47,15 @@ const COMMAND_WAIT: Duration = Duration::from_secs(90);
 const READY_WAIT: Duration = Duration::from_secs(60);
 const RESEND_WINDOW: Duration = Duration::from_secs(10);
 const RESEND_PAUSE: Duration = Duration::from_millis(20);
+/// How long an operator's command is repeated while it answers `pending`, as the daemon's isolation tests repeat an erase
+/// on a real build.
+const PENDING_WINDOW: Duration = Duration::from_secs(60);
+const PENDING_PAUSE: Duration = Duration::from_millis(250);
+/// The causes of a `pending` that a repeat of the same command can clear. `search_projection` asks for a rebuild of the
+/// search first.
+const CLEARING: [&str; 3] = ["claim_artifacts", "write_ahead_log", "records"];
+/// Who orders each erase and each delete, which the build stores with what it takes.
+const OPERATOR: &str = "portable-conformance";
 const CLOSE_WAIT: Duration = Duration::from_secs(10);
 /// How long a call waits for a gateway's exit behind an answer it may end behind, ahead of the next line: the one
 /// long wait of the teardown `eidnara-host` runs behind a lost daemon with its input still open, which is the host
@@ -71,6 +80,12 @@ const MAX_UNKNOWN_RESENDS: usize = 8;
 ///   serves the contract's lines on its standard input and output, and its standard error is the null device.
 /// - `gateway --seed <part>`, with a further `--seed <part>` for each further part of a long statement: one write of
 ///   the build's seeding mode.
+/// - `workspace erase-record --workspace <id> --key <key> --operator portable-conformance`, with `--directory <dir>`
+///   ahead of `--operator` for an existing project: an operator's erase of one record. It prints a JSON object with
+///   `state` `done` and ends with 0. Where it prints `pending` with a `cause` that a repeat can clear and ends with 1, the
+///   provider sends the same command again.
+/// - `workspace delete-memory --workspace <id> --operator portable-conformance`: an operator's delete of one workspace's
+///   memory, with the answers of an erase.
 /// - `stop`, at [`BuildProvider::stop`] or else the provider's drop, behind a `start` that failed or whose store did not
 ///   get ready, and in a case whose store goes down or restarts. It prints a JSON object with `ok` true and `state`
 ///   `stopped`, at a restart with `reason` `stopped` too, and ends with 0.
@@ -90,7 +105,8 @@ pub struct Launch {
 ///
 /// It writes a case's memories by the build's seeding mode, and a memory with an `author` in that name. This source's
 /// build refuses a later `correct` or `retire` of such a memory, unless it is the author's `own` or its `lineage` is
-/// `eidnara_memory`. That is this build's rule and none of the contract's.
+/// `eidnara_memory`. That is this build's rule and none of the contract's. It erases a memory and deletes a workspace's by
+/// the build's operator commands, which the pinned build of release 1 lacks.
 ///
 /// The data root a constructor takes is an existing directory with neither an `eidnara` nor a `portable-conformance`
 /// directory in it, so one made new for each run. The running user or root owns it and every directory above it, and
@@ -692,6 +708,35 @@ impl BuildProvider {
         answer
     }
 
+    /// Runs the operator's command `workspace` with `act` behind it, again while it answers `pending` for one of
+    /// [`CLEARING`] within [`PENDING_WINDOW`], until it answers `done`. Any other end fails with the last answer.
+    fn operated(&self, act: &[&str]) -> Result<(), ProviderError> {
+        let mut args = vec!["workspace"];
+        args.extend(act);
+        args.extend(["--operator", OPERATOR]);
+        let deadline = Instant::now() + PENDING_WINDOW;
+        loop {
+            let ran = finish(&mut self.command(&args))?;
+            let answer: Value = serde_json::from_slice(&ran.stdout).unwrap_or_default();
+            let (state, status) = (answer["state"].as_str(), ran.status);
+            if state == Some("done") && status.success() {
+                return Ok(());
+            }
+            let clears = answer["cause"]
+                .as_str()
+                .is_some_and(|c| CLEARING.contains(&c));
+            let pending = state == Some("pending") && status.code() == Some(1) && clears;
+            if !pending || Instant::now() >= deadline {
+                let said = String::from_utf8_lossy(&ran.stderr);
+                let (act, said) = (act[0], said.trim());
+                return Err(error(format!(
+                    "`workspace {act}` ended with {status}, {answer}: {said}"
+                )));
+            }
+            thread::sleep(PENDING_PAUSE);
+        }
+    }
+
     fn take(&mut self, key: &str, revision: u64) -> Result<Kept, ProviderError> {
         let held = self
             .store
@@ -819,6 +864,23 @@ impl Provider for BuildProvider {
                     self.seeded(&kept.workspace, &kept.memory, retire)?,
                     |head| *head == kept.head,
                 )?;
+                return Ok(None);
+            }
+            Statement::Erase { key, revision } => {
+                let kept = self.take(key, *revision)?;
+                let stated = &self.store.workspaces[&kept.workspace];
+                let mut act = vec!["erase-record", "--workspace", &kept.workspace, "--key", key];
+                if let Some(directory) = stated["directory"].as_str()
+                    && stated["existing_project"] == true
+                {
+                    act.extend(["--directory", directory]);
+                }
+                self.operated(&act)?;
+                return Ok(None);
+            }
+            Statement::Delete { workspace } => {
+                self.operated(&["delete-memory", "--workspace", workspace])?;
+                (self.store.memories).retain(|_, kept| kept.workspace != *workspace);
                 return Ok(None);
             }
             Statement::Caution { .. } => return Err(error("the build serves no caution")),
