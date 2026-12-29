@@ -540,7 +540,12 @@ again starts a new gateway. Sent again while the binding stands, an `end` with a
 nothing; an `end` without one answers `ended` once and `denied` from then on.
 
 The gateway takes an `end` up in its turn. A line that the host wrote ahead of it is answered under the binding as it
-stood, and its answer may hold records of the source; a line written behind it is answered as above. The provider
+stood, and its answer may hold records of the source; a line written behind it is answered as above. A provider may
+withhold what the `end` names from a Find and a Read from the arrival of the `end` on: a Find or a Read that the host
+wrote ahead of the `end`, and that the provider has not answered when the `end` arrives, is then answered as one written
+behind it, while every other line ahead of the `end` is worked under the binding as it stood and the `end` itself is
+answered in its turn. An answer that the provider had made ahead of that arrival can still hold records of the source.
+The provider
 decides the answer from the binding alone and waits on no call to the daemon for it. As Bind, `end` carries no
 deadline, and the contract promises no bound on the time the line waits ahead of its take-up. A host that cannot wait
 ends the gateway's process, which ends the binding at once; closing the gateway's input does not, since the gateway
@@ -1760,6 +1765,13 @@ says so.
   its `versions` holds 2, and `unsupported_version` lists `[1,2]`. A `reach` takes no further connection of the daemon:
   its aliases share the one that Bind took. The scan bound holds for each source of memory alone, so a Find over
   several of them can count up to the bound in each.
+- An `end` that holds for every Find and Read from its arrival, as the section on End allows a provider: once the
+  gateway has read an `end` that its binding will answer `ended`, it answers each Find and Read that it has not yet
+  answered as a line written behind that `end`, and a Find that it was working loses the results of the ended source,
+  whose report is then `denied`. Bind, `reach`, `write` and `capture` ahead of the `end` are worked in their turn, and
+  so is the `end`. The gateway looks at no more than 1,024 lines ahead, and it sees an `end` ahead only on a line of
+  at most 4,096 bytes that spells the member's name without an escape; any other `end` holds from its take-up. A
+  gateway in the tool mode takes no `end`.
 - A Bind that this build would bind at version 2 and whose `principal` holds a NUL (U+0000) is answered
   `malformed_request`, ahead of `already_bound`, also where its `versions` lists 1 beside 2. The same Bind with
   version 1 alone in its `versions` is bound as before.
