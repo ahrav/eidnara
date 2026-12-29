@@ -21,6 +21,7 @@ use crate::handler::{
     RequestOutcome, ResourceDeclaration, RouteDifferences, RouteHandle, RouteIdentity, RouteTarget,
     RunnerQuestion,
 };
+use crate::projects::ProjectList;
 
 /// The composite reports a `ShutdownError` message's byte length, not its contents.
 /// Diagnostics report only the `ShutdownError` message's byte length under protocol V24.
@@ -83,6 +84,14 @@ pub trait CompositeComponent: Send + Sync + 'static {
     fn route_gone(&self, route: RouteHandle) -> impl Future<Output = ()> + Send;
 
     fn health(&self) -> impl Future<Output = HealthReport> + Send;
+
+    /// [`crate::handler::HostHandler::projects`] by the primary component, which alone is asked.
+    fn projects(
+        &self,
+        _deadline: std::time::Instant,
+    ) -> impl Future<Output = Option<ProjectList>> + Send {
+        async { None }
+    }
 
     /// The composite drains all remaining children before returning a failure.
     /// The composite returns one deterministic redacted shutdown failure after draining all children. The caller ends `initialize` first: it returned, its future was dropped, or its aborted task was awaited.
@@ -387,6 +396,11 @@ impl<P: PrimaryComponent, S: SecondaryComponent, B: SecondaryComponent> HostHand
             .lock()
             .expect("composite route map")
             .remove(&route);
+    }
+
+    async fn projects(&self, deadline: std::time::Instant) -> Option<ProjectList> {
+        let read = catch_child_panic(|| self.primary.projects(deadline)).await;
+        read.ok().flatten()
     }
 
     async fn health(&self) -> HealthReport {

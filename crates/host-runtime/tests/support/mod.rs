@@ -1004,6 +1004,18 @@ pub struct StubComponent {
     role: &'static str,
     resources: ResourceDeclaration,
     dispatches: Arc<AtomicUsize>,
+    projects: StubProjects,
+    project_reads: Arc<AtomicUsize>,
+}
+
+/// What a [`StubComponent`] does with `host.projects`.
+#[derive(Clone, Default)]
+pub enum StubProjects {
+    #[default]
+    Unavailable,
+    List(host_runtime::ProjectList),
+    Hang,
+    Panic,
 }
 
 impl StubComponent {
@@ -1013,7 +1025,18 @@ impl StubComponent {
             role,
             resources: ResourceDeclaration::default(),
             dispatches: Arc::new(AtomicUsize::new(0)),
+            projects: StubProjects::default(),
+            project_reads: Arc::new(AtomicUsize::new(0)),
         }
+    }
+
+    pub fn with_projects(mut self, projects: StubProjects) -> Self {
+        self.projects = projects;
+        self
+    }
+
+    pub fn project_read_count(&self) -> usize {
+        self.project_reads.load(Ordering::SeqCst)
     }
 
     pub fn with_resources(mut self, resources: ResourceDeclaration) -> Self {
@@ -1056,6 +1079,16 @@ impl CompositeComponent for StubComponent {
     }
 
     async fn route_gone(&self, _route: RouteHandle) {}
+
+    async fn projects(&self, _deadline: std::time::Instant) -> Option<host_runtime::ProjectList> {
+        self.project_reads.fetch_add(1, Ordering::SeqCst);
+        match &self.projects {
+            StubProjects::Unavailable => None,
+            StubProjects::List(list) => Some(list.clone()),
+            StubProjects::Hang => std::future::pending().await,
+            StubProjects::Panic => panic!("the stub's list panics"),
+        }
+    }
 
     async fn health(&self) -> HealthReport {
         HealthReport::ok()

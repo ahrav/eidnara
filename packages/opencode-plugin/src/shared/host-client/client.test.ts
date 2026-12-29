@@ -55,7 +55,7 @@ async function rejection(promise: Promise<unknown>): Promise<HostCallError> {
     throw new Error("expected the promise to reject");
 }
 
-const HOST_OPS = ["route.open", "catalog.list", "host.shutdown", "host.status"];
+const HOST_OPS = ["route.open", "catalog.list", "host.shutdown", "host.status", "host.projects"];
 
 function catalogResponse(overrides: Record<string, unknown> = {}): Record<string, unknown> {
     const module = (id: string): Record<string, unknown> => ({
@@ -822,6 +822,59 @@ describe("HostClient", () => {
         }
     });
 
+    // Rejects a client that hands on a list it did not check, whose reader would count or print what is not there.
+    test("host.projects hands on a well-formed list or the word that there is none, and refuses the rest", async () => {
+        const { client, daemon } = await connected();
+        const answered = async (body: unknown) => {
+            const listed = client.hostProjects();
+            const { header, json } = await daemon.nextRequest();
+            expect(header.channel).toBe(0);
+            expect(json).toEqual({ op: "host.projects" });
+            daemon.respond(header, { op: "host.projects", ...(body as object) });
+            return listed;
+        };
+        const project = {
+            digest: "ab".repeat(32),
+            path: "/work/a",
+            directory: "absent",
+            memories: 2,
+            waiting: { pi: 1 },
+        };
+        const { path: _path, directory: _directory, ...unplaced } = project;
+        const list = { state: "available" as const, projects: [project, unplaced], more: 3 };
+        expect(await answered(list)).toEqual(list as never);
+        expect(await answered({ state: "unavailable" })).toEqual({ state: "unavailable" });
+
+        const broken: unknown[] = [
+            { ...list, state: "starting" },
+            { ...list, projects: undefined },
+            { ...list, more: undefined },
+            { ...list, more: -1 },
+            ...[
+                null,
+                { ...project, digest: "AB".repeat(32) },
+                { ...project, path: 7 },
+                { ...project, path: undefined },
+                { ...project, directory: undefined },
+                { ...project, directory: "gone" },
+                { ...project, memories: 1.5 },
+                { ...project, waiting: [] },
+                { ...project, waiting: null },
+                { ...project, waiting: { pi: "1" } },
+            ].map((one) => ({ ...list, projects: [project, one] })),
+        ];
+        for (const body of broken)
+            expect((await rejection(answered(body))).code).toBe("malformed_control_response");
+    });
+
+    test("host.projects of a host without the operation fails as unsupported", async () => {
+        const { client, daemon } = await connected();
+        const listed = client.hostProjects();
+        const { header } = await daemon.nextRequest();
+        daemon.fail(header, { code: "unsupported_operation", message: "made up" });
+        expect((await rejection(listed)).code).toBe("unsupported_operation");
+    });
+
     test("catalog.list requires the fixed host_ops and the ordered module list", async () => {
         const { client, daemon } = await connected();
 
@@ -832,7 +885,7 @@ describe("HostClient", () => {
             expect((await rejection(snapshot)).code).toBe("malformed_control_response");
         };
         await rejects(catalogResponse({ modules: [] }));
-        await rejects(catalogResponse({ host_ops: HOST_OPS.slice(0, 3) }));
+        await rejects(catalogResponse({ host_ops: HOST_OPS.slice(0, 4) }));
         await rejects(catalogResponse({ host_ops: [...HOST_OPS, "wake.create"] }));
         const shuffled = catalogResponse();
         shuffled.modules = (shuffled.modules as unknown[]).slice().reverse();

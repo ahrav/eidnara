@@ -535,6 +535,8 @@ impl CaptureSinceOpen {
     }
 }
 
+const WAITING_BY_PROJECT_SQL: &str = "SELECT project,harness,COUNT(*) FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE commit_seq IS NULL AND abandoned_at_ms IS NULL GROUP BY project,harness";
+
 /// Every pending source: its row, whether it holds a plan, its dispatches, the end of its
 /// pause, and its first enqueue. The dispatches and the pause stand behind the text and the
 /// plan in the record, so they are read only where no plan decides the state. SQLite answers a
@@ -563,6 +565,14 @@ fn given_up_sql() -> String {
     format!(
         "SELECT COUNT(*) FROM memory_capture_jobs INDEXED BY idx_memory_capture_project WHERE commit_seq IS NULL AND abandoned_at_ms IS NOT NULL AND last_error IN ('{codes}')"
     )
+}
+
+/// What the store knows of the projects that it serves.
+pub struct ProjectTraces {
+    /// The root of each session that sent a pass, once, as the pass brought it.
+    pub roots: Vec<String>,
+    /// How many sources wait in each queue, by the `project` that they were queued under and their harness.
+    pub waiting: Vec<(String, String, i64)>,
 }
 
 /// Pending sources of one harness that hold no frozen plan, for a question whether to drop them. A
@@ -1864,6 +1874,26 @@ impl MemoryStore {
                 })
             })
             .map_err(Into::into)
+    }
+
+    /// The roots and the queues of every project, in one snapshot that ends with [`StoreError::Deadline`] at `deadline`.
+    /// The counts are read from the pending index alone, and no text is read.
+    pub fn project_traces(&self, deadline: Instant) -> Result<ProjectTraces, MemoryStoreError> {
+        let is_over = move || Instant::now() >= deadline;
+        let traces = self
+            .inner
+            .with_conn_interruptible(deadline, is_over, |conn| {
+                let roots = conn
+                    .prepare_cached("SELECT DISTINCT project_root FROM transform_session_roots")?
+                    .query_map([], |row| row.get(0))?
+                    .collect::<Result<_, _>>()?;
+                let waiting = conn
+                    .prepare_cached(WAITING_BY_PROJECT_SQL)?
+                    .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
+                    .collect::<Result<_, _>>()?;
+                Ok(ProjectTraces { roots, waiting })
+            })?;
+        Ok(traces)
     }
 
     /// The queue of every project at `now_ms`, where the rows `leased` are under a lease of

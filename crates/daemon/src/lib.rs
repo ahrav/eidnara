@@ -126,6 +126,7 @@ pub mod production_inputs;
 pub mod projection_admission;
 pub mod projection_gates;
 pub mod projection_lifecycle;
+mod projects;
 pub mod query_route;
 pub mod release_contract;
 pub mod request_budget;
@@ -159,8 +160,8 @@ use async_trait::async_trait;
 use chrono::{Local, TimeZone};
 use host_runtime::{
     BindOutcome, CompositeComponent, HealthReport, HealthStatus, HostInit, InitError,
-    ManifestSnapshot, PrimaryComponent, RequestCtx, RequestOutcome, ResourceDeclaration,
-    RouteDifferences, RouteHandle, RouteIdentity, ShutdownError,
+    ManifestSnapshot, PrimaryComponent, ProjectList, RequestCtx, RequestOutcome,
+    ResourceDeclaration, RouteDifferences, RouteHandle, RouteIdentity, ShutdownError,
 };
 use lease::LeaseError;
 #[cfg(test)]
@@ -15384,6 +15385,10 @@ impl CompositeComponent for Handler {
 
     async fn route_gone(&self, route: RouteHandle) {
         self.unbind_route(route);
+    }
+
+    async fn projects(&self, deadline: Instant) -> Option<ProjectList> {
+        self.stored_projects(deadline).await
     }
 
     async fn health(&self) -> HealthReport {

@@ -1,0 +1,411 @@
+//! The read behind `eidnara projects` (`host.projects`, `docs/host-wire-protocol.md`, Section 7.20): what the daemon says
+//! of each project that the stores of its data root hold, and that it writes nothing.
+//!
+//! The expected objects are written by hand from what each test put in. Every path, text and name is made up.
+
+#![cfg(unix)]
+
+mod support;
+
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use daemon::kernel_route_fixtures::{MEMORY_DOMAIN, route_identity, sha256_hex};
+use host_runtime::{BindOutcome, CompositeComponent as _, RouteHandle};
+use rusqlite::Connection;
+use serde_json::{Value, json};
+use support::kernel_daemon::{
+    KernelDaemon, SESSION, StartOptions, commit_request, retire_decision,
+};
+
+/// The one route of these tests but for the daemon's own: each bind takes the place of the one before it.
+const ROUTE: RouteHandle = RouteHandle {
+    channel: 21,
+    epoch: 1,
+};
+
+/// Opens the route as the session `session` of `harness` at `root`.
+async fn open(
+    daemon: &KernelDaemon,
+    root: &Path,
+    session: &str,
+    harness: &str,
+    principal: Option<&str>,
+) {
+    let mut identity = route_identity(root, harness, session);
+    identity.principal = principal.map(str::to_owned);
+    let bound = daemon.handler().bind(ROUTE, identity).await;
+    assert!(matches!(bound, BindOutcome::Accept));
+}
+
+/// A pass of `session`, behind which the store keeps the root of the route.
+async fn pass(daemon: &KernelDaemon, session: &str) {
+    let message = json!({"mid": "m1", "ordinal": 1, "ck": {"role": "user",
+        "content": [{"kind": {"type": "text", "text": "a made-up message"}}],
+        "meta": {"harness_id": "m1"}}});
+    let request = json!({
+        "method": "transform", "kind": "transform", "boundary": null, "base_revision": "r1",
+        "serializer_profile": "owned-llmrunner", "session_id": session, "render_config": "made-up",
+        "usage": {"current_total_input_tokens": 10, "context_limit_tokens": 100_000},
+        "messages": [message],
+    });
+    let passed = daemon.call_on(ROUTE, request).await;
+    assert_eq!(passed["committed"], true, "{passed}");
+}
+
+fn insert(id: &str) -> Value {
+    json!({"op": "insert_decision", "spec": {
+        "decision_id": id, "object_id": id, "domain_id": MEMORY_DOMAIN, "decision_kind": "memory",
+        "payload": {"summary": format!("made-up text of {id}"), "rationale": "made up"},
+        "source_id": "eidnara_memory", "source_revision": 1,
+    }})
+}
+
+/// The operations that store the memories `of-0`, `of-1` and so on.
+fn memories(of: &str, count: usize) -> Vec<Value> {
+    (0..count).map(|at| insert(&format!("{of}-{at}"))).collect()
+}
+
+/// Commits `operations` as `session`, under a key of its own for each `key`.
+async fn commit(
+    daemon: &KernelDaemon,
+    root: &Path,
+    session: &str,
+    key: &str,
+    operations: Vec<Value>,
+) {
+    let mut request = commit_request(root, key, key, operations);
+    request["session_id"] = json!(session);
+    let answer = daemon.call_on(ROUTE, request).await;
+    assert_eq!(answer["state"]["kind"], "available", "{answer}");
+}
+
+/// Hands `count` messages of `session` in, which wait from then on.
+async fn wait(daemon: &KernelDaemon, session: &str, count: usize) {
+    let messages: Vec<Value> = (0..count)
+        .map(|at| json!({"id": format!("w{at}"), "role": "user", "text": format!("Made-up rule {at}.")}))
+        .collect();
+    let request = json!({"method": "memory.capture", "session_id": session, "messages": messages});
+    let offered = daemon.call_on(ROUTE, request).await;
+    assert_eq!(
+        offered["jobs"].as_array().map(Vec::len),
+        Some(count),
+        "{offered}"
+    );
+}
+
+/// The daemon's answer: the objects, and how many projects it left out.
+async fn listed(daemon: &KernelDaemon) -> Option<(Vec<Value>, usize)> {
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let list = daemon.handler().projects(deadline).await?;
+    let objects = list
+        .projects
+        .iter()
+        .map(|project| serde_json::to_value(project).unwrap());
+    Some((objects.collect(), list.more))
+}
+
+fn digest(root: &Path) -> String {
+    sha256_hex(root.to_str().unwrap().as_bytes())
+}
+
+fn in_digest_order(mut objects: Vec<Value>) -> Vec<Value> {
+    objects.sort_by_key(|object| object["digest"].as_str().unwrap().to_owned());
+    objects
+}
+
+fn at_path(root: &Path, directory: &str, memories: usize, waiting: Value) -> Value {
+    json!({"digest": digest(root), "path": root, "directory": directory, "memories": memories,
+        "waiting": waiting})
+}
+
+fn home(daemon: &KernelDaemon) -> PathBuf {
+    std::fs::canonicalize(daemon.data_home()).unwrap()
+}
+
+/// Thirteen roots with one session each, none of them open at the read: two whose directories are gone, a project that
+/// was moved, a folder below a root, and two roots of one repository, as from a host and a container.
+///
+/// Rejects a list of the roots with an open session, a count on one principal's route, one without the rejected rows
+/// or with the retired ones, a queue of a principal that is shown as a project of its own, and an answer that holds a
+/// text, a session's id or a principal's name.
+#[tokio::test]
+async fn each_project_of_the_data_root_is_one_object_whoever_has_a_session_open() {
+    let daemon = KernelDaemon::start().await;
+    let base = home(&daemon);
+    let mut expected = Vec::new();
+    for (at, name) in [
+        "plain",
+        "busy",
+        "busy/folder",
+        "moved-from",
+        "moved-to",
+        "gone",
+        "repo",
+        "workspace",
+        "h",
+        "i",
+        "j",
+        "k",
+        "spelled \u{fffd}\u{1b}[2K",
+    ]
+    .iter()
+    .enumerate()
+    {
+        let root = base.join(name);
+        std::fs::create_dir_all(&root).unwrap();
+        let session = format!("made-up-session-{at}");
+        open(&daemon, &root, &session, "pi", None).await;
+        pass(&daemon, &session).await;
+        let count = if *name == "moved-to" { 0 } else { at + 1 };
+        if count > 0 {
+            commit(&daemon, &root, &session, name, memories(name, count)).await;
+        }
+        let is_gone = ["moved-from", "gone"].contains(name);
+        if is_gone {
+            std::fs::remove_dir(&root).unwrap();
+        }
+        let (stands, waiting) = (if is_gone { "absent" } else { "present" }, json!({}));
+        expected.push(at_path(&root, stands, count, waiting));
+    }
+    // Of the two memories of `busy` one is rejected. A retired one goes, and alice keeps two of her own.
+    let busy = base.join("busy");
+    open(&daemon, &busy, "made-up-session-1", "pi", None).await;
+    let reject = json!({"op": "disposition", "object_id": "busy-0", "event": "explicit_reject"});
+    commit(
+        &daemon,
+        &busy,
+        "made-up-session-1",
+        "reject",
+        vec![reject, insert("retired")],
+    )
+    .await;
+    commit(
+        &daemon,
+        &busy,
+        "made-up-session-1",
+        "retire",
+        vec![retire_decision("retired")],
+    )
+    .await;
+    wait(&daemon, "made-up-session-1", 2).await;
+    open(&daemon, &busy, "of-opencode", "opencode", None).await;
+    wait(&daemon, "of-opencode", 1).await;
+    open(&daemon, &busy, "of-alice", "pi", Some("alice")).await;
+    wait(&daemon, "of-alice", 3).await;
+    let mut own = memories("hers", 2);
+    for row in &mut own {
+        row["spec"]["principal_only"] = json!(true);
+    }
+    commit(&daemon, &busy, "of-alice", "hers", own).await;
+    expected[1] = at_path(&busy, "present", 4, json!({"opencode": 1, "pi": 5}));
+    // A session elsewhere is the only one that is open.
+    open(&daemon, &base.join("plain"), SESSION, "pi", None).await;
+
+    assert_eq!(listed(&daemon).await, Some((in_digest_order(expected), 0)));
+    daemon.shutdown().await;
+}
+
+/// The store of another machine: none of its five directories ever stood on this one.
+#[tokio::test]
+async fn a_store_from_another_machine_lists_its_projects_with_every_directory_gone() {
+    let daemon = KernelDaemon::start().await;
+    let mut expected = Vec::new();
+    for at in 0..5 {
+        let root = PathBuf::from(format!("/made-up-home/another/project-{at}"));
+        let session = format!("made-up-session-{at}");
+        open(&daemon, &root, &session, "opencode", None).await;
+        pass(&daemon, &session).await;
+        commit(&daemon, &root, &session, &session, memories(&session, 31)).await;
+        wait(&daemon, &session, 4).await;
+        expected.push(at_path(&root, "absent", 31, json!({"opencode": 4})));
+    }
+    assert_eq!(listed(&daemon).await, Some((in_digest_order(expected), 0)));
+    daemon.shutdown().await;
+}
+
+/// A root whose session row the store pruned at its next open, and one that only a tool's route wrote to, which never
+/// had a row.
+///
+/// Rejects a join from the session roots, which loses both.
+#[tokio::test]
+async fn a_project_without_a_path_is_named_by_its_digest() {
+    let daemon = KernelDaemon::start().await;
+    let base = home(&daemon);
+    let [pruned, tool, recent] = ["pruned", "tool", "recent"].map(|name| base.join(name));
+    for root in [&pruned, &tool, &recent] {
+        std::fs::create_dir(root).unwrap();
+    }
+    open(&daemon, &pruned, "old", "pi", None).await;
+    pass(&daemon, "old").await;
+    commit(&daemon, &pruned, "old", "old", memories("old", 2)).await;
+    open(&daemon, &tool, "of-the-tool", "cli", None).await;
+    commit(&daemon, &tool, "of-the-tool", "tool", memories("tool", 3)).await;
+    open(&daemon, &recent, "recent", "pi", None).await;
+    pass(&daemon, "recent").await;
+    let store = daemon.memory_store().unwrap();
+    let aged = store.with_fenced_conn_for_test(|conn| {
+        conn.execute(
+            "UPDATE cache_state SET last_activity_at=0 WHERE session_id='old'",
+            [],
+        )?;
+        conn.execute(
+            "UPDATE transform_session_roots SET observed_at=0 WHERE session_id='old'",
+            [],
+        )
+    });
+    assert_eq!(aged.unwrap(), 1);
+    drop(store);
+    let daemon = KernelDaemon::start_in(daemon.shutdown_keeping_data().await, None).await;
+    let without_path = |root: &Path, memories: usize| json!({"digest": digest(root), "memories": memories, "waiting": {}});
+    let expected = vec![
+        without_path(&pruned, 2),
+        without_path(&tool, 3),
+        at_path(&recent, "present", 0, json!({})),
+    ];
+    assert_eq!(listed(&daemon).await, Some((in_digest_order(expected), 0)));
+    daemon.shutdown().await;
+}
+
+/// 257 projects answer the first 256 by digest and one left out, whichever store holds them.
+#[tokio::test]
+async fn projects_past_256_are_counted_and_not_shown() {
+    let daemon = KernelDaemon::start().await;
+    let roots: Vec<String> = (0..256).map(|at| format!("/made-up/{at}")).collect();
+    let store = daemon.memory_store().unwrap();
+    let written = store.with_fenced_conn_for_test(|conn| {
+        let row = "INSERT INTO transform_session_roots(session_id,project_root,observed_at) VALUES(?1,?1,1)";
+        let mut statement = conn.prepare(row)?;
+        roots.iter().try_for_each(|root| statement.execute([root]).map(drop))
+    });
+    written.unwrap();
+    // One of the 257 stands in the Kernel's store alone.
+    let tool = home(&daemon).join("tool");
+    open(&daemon, &tool, "of-the-tool", "cli", None).await;
+    commit(&daemon, &tool, "of-the-tool", "tool", memories("tool", 1)).await;
+    let mut digests: Vec<String> = roots.iter().map(|root| digest(Path::new(root))).collect();
+    digests.push(digest(&tool));
+    digests.sort();
+
+    let (objects, more) = listed(&daemon).await.unwrap();
+    let shown: Vec<&str> = objects
+        .iter()
+        .map(|object| object["digest"].as_str().unwrap())
+        .collect();
+    assert_eq!(shown, digests[..256]);
+    assert_eq!(more, 1);
+    daemon.shutdown().await;
+}
+
+/// Both stores are read and neither is written: a connection of the test's own sees no commit of another one behind the
+/// read, and sees the one that follows. Rejects a look that takes a lease, sends or settles what waits.
+#[tokio::test]
+async fn the_read_writes_to_no_store() {
+    let daemon = KernelDaemon::start().await;
+    let root = home(&daemon).join("busy");
+    open(&daemon, &root, "waits", "pi", None).await;
+    pass(&daemon, "waits").await;
+    wait(&daemon, "waits", 2).await;
+    commit(&daemon, &root, "waits", "one", memories("one", 1)).await;
+    let memory_path: String = (daemon.memory_store().unwrap())
+        .with_conn_for_test(|conn| {
+            conn.query_row("SELECT file FROM pragma_database_list", [], |row| {
+                row.get(0)
+            })
+        })
+        .unwrap();
+    let kernel_path = daemon.store().db_path_for_test().to_owned();
+    let watched =
+        [Connection::open(memory_path), Connection::open(kernel_path)].map(Result::unwrap);
+    let versions = || {
+        watched.each_ref().map(|conn| {
+            conn.query_row("PRAGMA data_version", [], |row| row.get::<_, i64>(0))
+                .unwrap()
+        })
+    };
+    let before = versions();
+    assert!(listed(&daemon).await.is_some());
+    assert_eq!(versions(), before);
+    commit(&daemon, &root, "waits", "two", memories("two", 1)).await;
+    wait(&daemon, "waits", 3).await;
+    let behind = versions();
+    assert!(
+        behind[0] != before[0] && behind[1] != before[1],
+        "{before:?} {behind:?}"
+    );
+    daemon.shutdown().await;
+}
+
+/// No list, and so no count that a person could take for the whole: behind the deadline, where a scope of the Kernel's
+/// store is damaged, and with the stores closed.
+#[tokio::test]
+async fn there_is_no_list_where_a_store_cannot_be_read_in_time() {
+    let daemon = KernelDaemon::start().await;
+    let root = home(&daemon).join("one");
+    open(&daemon, &root, SESSION, "pi", None).await;
+    commit(&daemon, &root, SESSION, "one", memories("one", 1)).await;
+    assert!(listed(&daemon).await.is_some());
+    assert!(daemon.handler().projects(Instant::now()).await.is_none());
+
+    let raw = Connection::open(daemon.store().db_path_for_test()).unwrap();
+    let damage = "INSERT INTO scope_term(scope_id,ordinal,dimension,operator,exact_value)
+                  SELECT scope_id,1,'project','exact','another' FROM scope_term";
+    assert_eq!(raw.execute(damage, []), Ok(1));
+    assert_eq!(listed(&daemon).await, None);
+    assert_eq!(
+        raw.execute("DELETE FROM scope_term WHERE ordinal=1", []),
+        Ok(1)
+    );
+    assert!(listed(&daemon).await.is_some());
+
+    daemon.handler().shutdown().await.unwrap();
+    assert_eq!(listed(&daemon).await, None);
+}
+
+/// What waits under a root whose directory is gone is given to no session that is opened elsewhere on the machine.
+#[tokio::test]
+async fn a_session_elsewhere_is_given_nothing_that_waits_under_a_directory_that_is_gone() {
+    const CHILD: &str = "EIDNARA_TEST_PROJECTS_CHILD";
+    if std::env::var_os(CHILD).is_none() {
+        support::user_tier_child::run_with_user_tier(
+            stringify!(
+                a_session_elsewhere_is_given_nothing_that_waits_under_a_directory_that_is_gone
+            ),
+            CHILD,
+            r#"{"history_summarizer": {"model": "test/model"}}"#,
+        );
+        return;
+    }
+    let daemon = KernelDaemon::start_with(StartOptions {
+        harness: "pi".to_owned(),
+        user_tier: true,
+        ..StartOptions::default()
+    })
+    .await;
+    let [gone, elsewhere] = ["gone", "elsewhere"].map(|name| home(&daemon).join(name));
+    for root in [&gone, &elsewhere] {
+        std::fs::create_dir(root).unwrap();
+    }
+    open(&daemon, &gone, "waits", "pi", None).await;
+    pass(&daemon, "waits").await;
+    wait(&daemon, "waits", 1).await;
+    std::fs::remove_dir(&gone).unwrap();
+    let next = async |session: &str| {
+        let request =
+            json!({"method": "memory.capture.next", "session_id": session, "model": "test/model"});
+        daemon.call_on(ROUTE, request).await
+    };
+    open(&daemon, &elsewhere, "another", "pi", None).await;
+    let work = next("another").await;
+    assert_eq!(
+        (&work["state"], &work["pending"]),
+        (&json!("ready"), &json!(0)),
+        "{work}"
+    );
+    let expected = at_path(&gone, "absent", 0, json!({"pi": 1}));
+    assert_eq!(listed(&daemon).await, Some((vec![expected], 0)));
+    open(&daemon, &gone, "waits", "pi", None).await;
+    // The row can be given: a session of that root, as one that was open ahead of the removal, gets it.
+    assert_eq!(next("waits").await["state"], "work");
+    daemon.shutdown().await;
+}

@@ -1,5 +1,7 @@
 # Sub-part 2e lens B: claims and checks
 
+<!-- line anchors: pinned -->
+
 Attention focus: what the request path *claims* about itself, and what
 mechanically holds those claims. Claim sources are doc comments in
 `dispatch.rs` (1,539 lines), `control.rs` (1,180), `routing.rs` (833),
@@ -239,9 +241,9 @@ Six, each stated somewhere and checked by no build step.
    Nothing cross-checks the two spellings, and `ci.yml:211`'s Bun suite tests
    the TypeScript client against its own constants.
 
-4. **The four operation names are byte literals on both sides.**
-   `control.rs:22-25` (`route.open`, `catalog.list`, `host.shutdown`,
-   `host.status`) against the document's Sections 7.2, 7.3, 7.6, and the
+4. **The five operation names are byte literals on both sides.**
+   `crates/host-runtime/src/control.rs:23-27` (`route.open`, `catalog.list`, `host.shutdown`,
+   `host.status`, `host.projects`) against the document's Sections 7.2, 7.3, 7.6, 7.20, and the
    `host.shutdown` request and response examples at `:541` and `:545`. A rename
    on either side changes the wire and fails no build.
 

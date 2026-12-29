@@ -736,6 +736,20 @@ impl Envelope<'_> {
             .map_err(map_sqlite)
     }
 
+    /// The digest of each project of which [`Self::count_project_decisions`] counts a decision of the domain `domain_id`.
+    /// That count checks the scopes, and this read does not.
+    pub fn projects_with_decisions(&self, domain_id: &str) -> Result<Vec<String>, KernelError> {
+        self.tx
+            .prepare_cached(
+                "SELECT DISTINCT t.exact_value FROM scope_term t
+                 WHERE t.dimension='project' AND t.operator='exact' AND EXISTS(
+                     SELECT 1 FROM decisions d CROSS JOIN object_registry o ON o.object_id=d.object_id
+                     WHERE d.scope_id=t.scope_id AND o.domain_id=?1 AND o.invalidated_commit_seq IS NULL)",
+            )
+            .and_then(|mut statement| statement.query_map([domain_id], |row| row.get(0))?.collect())
+            .map_err(map_sqlite)
+    }
+
     /// One matching term is no proof: a damaged scope can name a second project, whose rows are not this one's.
     fn check_project_scopes(&self, project: &ProjectScope) -> Result<(), KernelError> {
         let scopes: Vec<String> = self

@@ -68,6 +68,7 @@ export {
     type ConnectOptions,
     type ConsumerIdentity,
     type CredentialDifferences,
+    type HostProjectsSnapshot,
     type HostStatusSnapshot,
     type ManagedCallOptions,
     type ManagedRouteKind,
@@ -76,5 +77,6 @@ export {
     type PublicationDiagnostics,
     type RequestOptions,
     type RouteTarget,
+    type StoredProject,
     sameDaemonId,
 } from "./types";
