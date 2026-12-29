@@ -104,10 +104,10 @@ References consulted and why:
 
 Every record is labelled individually. The shared evidence for
 `default-production` on the route is one fact: the method match at
-`crates/daemon/src/lib.rs:16453` dispatches `"kernel.commit"` to
+`crates/daemon/src/lib.rs:16476` dispatches `"kernel.commit"` to
 `handle_kernel_commit` with no `#[cfg]` attribute, in a default build with
 no configuration. The TypeScript command is registered in both harnesses:
-`packages/pi-plugin/src/index.ts:1126` and
+`packages/pi-plugin/src/index.ts:1153` and
 `packages/opencode-plugin/src/features/builtin-commands/commands.ts:50-53`,
 which `packages/opencode-plugin/src/index.ts:619` installs.
 Records on Kernel internals name the production writer that reaches them.
@@ -143,7 +143,7 @@ preconditions, never the violation.
 ### disposition-admission-copies-the-subjects-prior-classes
 
 Type: safety
-Reachability: default-production - `crates/daemon/src/lib.rs:16453` dispatch; the five
+Reachability: default-production - `crates/daemon/src/lib.rs:16476` dispatch; the five
 `DispositionEvent` variants parse from any plugin `kernel.commit` body.
 Status: active
 Exercised: partial - route tests land all five events under
@@ -203,7 +203,7 @@ Open questions:
 ### disposition-never-raises-maturity-and-withdraws-effective-support
 
 Type: safety
-Reachability: default-production - `crates/daemon/src/lib.rs:16453`; every disposition event
+Reachability: default-production - `crates/daemon/src/lib.rs:16476`; every disposition event
 reaches `evaluate_admission` through `record_admission`
 (`crates/kernel/src/admission.rs#record_admission`).
 Status: active
@@ -253,7 +253,7 @@ Open questions:
 ### disposition-approval-requirement-follows-the-restrictiveness-order
 
 Type: safety
-Reachability: default-production - `crates/daemon/src/lib.rs:16453`; `approval_object_id` is
+Reachability: default-production - `crates/daemon/src/lib.rs:16476`; `approval_object_id` is
 an optional request field (`commit.rs:184-185`).
 Status: active
 Exercised: partial - route tests cover Active to each of the five
@@ -305,7 +305,7 @@ Open questions:
 ### disposition-operation-carries-no-evidence-and-refuses-unknown-fields
 
 Type: safety
-Reachability: default-production - `crates/daemon/src/lib.rs:16453`; strict parsing applies
+Reachability: default-production - `crates/daemon/src/lib.rs:16476`; strict parsing applies
 to every body after envelope keys are stripped (`mod.rs:487-500`).
 Status: invalidated
 Exercised: not yet - the record was invalidated by PR A before a test
@@ -511,7 +511,7 @@ Open questions:
 ### disposition-subject-is-a-live-admitted-decision-in-the-bound-project
 
 Type: safety
-Reachability: default-production - `crates/daemon/src/lib.rs:16453`; `disposition_request`
+Reachability: default-production - `crates/daemon/src/lib.rs:16476`; `disposition_request`
 runs for every disposition in both preview and commit.
 Status: active
 Exercised: partial - route tests cover retired (`not_found`), unadmitted
@@ -677,7 +677,7 @@ Open questions:
 
 Type: safety
 Reachability: default-production - command registered in both plugins
-(`packages/pi-plugin/src/index.ts:1126`;
+(`packages/pi-plugin/src/index.ts:1153`;
 `packages/opencode-plugin/src/features/builtin-commands/commands.ts:50-53`).
 Status: active
 Exercised: partial - the suite at `memory-mark-command.test.ts:488` covers
@@ -924,7 +924,7 @@ Open questions:
 Type: safety
 Reachability: default-production - every `kernel.commit` body carries an
 intent (`IntentRequest`, `crates/daemon/src/kernel_routes/project.rs:138-146`)
-and a `source_kind` (`CommitRequest`, `commit.rs:125-144`); `crates/daemon/src/lib.rs:16453`
+and a `source_kind` (`CommitRequest`, `commit.rs:125-144`); `crates/daemon/src/lib.rs:16476`
 dispatches the route. Portfolio gap G1.
 Status: active
 Exercised: partial - PR A's `crates/daemon/tests/kernel_routes.rs#a_dispute_citing_live_project_evidence_lands_with_the_id_and_the_reporter` sends `actor`
@@ -969,7 +969,7 @@ claim below `user_explicit`, so the claim cannot raise standing, but a
 reader cannot tell the command arm from a client asserting it.
 Open questions:
 - Should the route bind `actor` to `RouteScope.harness`
-  (`crates/daemon/src/kernel_routes/mod.rs:514`) and `source_kind` to the calling surface? (needs
+  (`crates/daemon/src/kernel_routes/mod.rs:644`) and `source_kind` to the calling surface? (needs
   human input)
 - The bound session is checked and then discarded; no Kernel row records
   it. PR B ([#1162](https://github.com/ahrav/eidnara/issues/1162)) adds
