@@ -158,6 +158,7 @@ const record: RunRecord = {
     started,
     ended: "",
     toolBrought: {},
+    toolSaid: {},
     offered: script.offered,
     extractions: script.answers,
     captureStatus: undefined,
@@ -190,6 +191,7 @@ try {
                 record.toolBrought[tokenOf(index)] =
                     result !== undefined && result.includes(SENTENCES[index] as string);
                 if (result === undefined) notes.push(`no tool_result for ${id}`);
+                else record.toolSaid[tokenOf(index)] = result.slice(0, 400);
             }
         }
         // The listening server reads an idle session; a source the daemon refused waits for a later drain.

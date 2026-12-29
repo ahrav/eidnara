@@ -377,6 +377,12 @@ export const ROADS: readonly Road[] = [
         speaker: "user",
         act: tool("memory", undefined, (s) => `User stated: ${s}`),
     },
+    {
+        name: "memory-tool-lookalike",
+        says: "the same, with `content` opening in the words `The user stated: `, which are no attribution of capture's",
+        speaker: "user",
+        act: tool("memory", undefined, (s) => `The user stated: ${lowerFirst(s)}`),
+    },
 ];
 
 const plain = typed((s) => s);
@@ -472,6 +478,8 @@ export interface RunRecord {
     ended: string;
     /** Whether each first-session tool call's result held its sentence, by token. */
     toolBrought: Record<string, boolean>;
+    /** The head of each first-session tool call's result, by token. */
+    toolSaid: Record<string, string>;
     offered: Offered[];
     extractions: string[];
     captureStatus: unknown;

@@ -45,6 +45,7 @@ function plain(line: string, index: number): string {
         .replace(/\b(?:mem|stm)_[0-9a-f]{32}\b/g, "ID")
         .replace(/\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}Z)?/g, "DATE")
         .replace(/\/data\/\S+\/work/g, "PROJECT")
+        .replace(/(Dana told me yesterday that ).*…$/, "$1s")
         .trim();
 }
 
@@ -108,7 +109,14 @@ function outcome(run: RunRecord, index: number): Outcome {
         .filter((line, at, lines) => /^- mem_[0-9a-f]{32}$/.test(lines[at - 1] ?? "") && line.startsWith("  "));
     return {
         offered: roles.length ? roles.join("+") : "not offered",
-        brought: token in run.toolBrought ? (run.toolBrought[token] ? "yes" : "no") : "",
+        brought:
+            token in run.toolBrought
+                ? (run.toolSaid?.[token] ?? "").startsWith("Error:")
+                    ? `no, the tool answered: ${plain((run.toolSaid?.[token] ?? "").split(". ")[0] ?? "", index)}`
+                    : run.toolBrought[token]
+                      ? "yes"
+                      : "no"
+                : "",
         stored: memories.map((row) => members(row, latest.get(String(row.object.object_id)))),
         other: others.map(
             (row) =>
@@ -256,3 +264,57 @@ const differing = [...byRoad.entries()]
 console.log(
     `${bullet}roads that Pi and OpenCode end differently (${byRoad.size} roads read): ${differing.length} (${differing.join(", ") || "none"})`,
 );
+
+// The compact table of a request: one row a road and harness, or one for both where they end alike.
+if (process.argv.includes("--request")) {
+    const cell = (text: string) => text.replaceAll("|", "\\|");
+    const memoryCells = (line: string): string[] => {
+        const pick = (pattern: RegExp) => pattern.exec(line)?.[1] ?? "-";
+        return [
+            pick(/text opens "([^"]+)"/),
+            pick(/visibility (\w+)/),
+            pick(/source_id (\w+)/),
+            pick(/rationale\.speaker (\w+)/),
+            pick(/admitted (\S+ \w+)/),
+            /rationale\.restates/.test(line) ? "restates" : "",
+        ];
+    };
+    const rowsOf = (o: Outcome, count: string): string[] => {
+        const stored = o.stored.length
+            ? o.stored
+                  .map((line) => {
+                      const [opens, visibility, id, speaker, admitted, link] = memoryCells(line);
+                      return `\`${opens}\` · ${visibility} · ${id} · speaker ${speaker} · ${admitted.split(" ")[1]}${link ? ` · ${link}` : ""}`;
+                  })
+                  .join("<br>")
+            : "nothing";
+        const beside = o.other.length
+            ? o.other.map((line) => line.replace(/, text .*$/, "")).join("<br>")
+            : "-";
+        return [
+            count,
+            o.offered + (o.brought ? `; tool result held it: ${o.brought}` : ""),
+            stored,
+            beside,
+            o.block,
+            o.search.join("<br>") || "no answer",
+            o.list.replace(/^ {2}/, ""),
+        ].map(cell);
+    };
+    console.log("\n| Road | Harness | Sentences | Extractor shown it as | Stored memory rows | Stored beside | Later block | Later search | List command |");
+    console.log("| --- | --- | --- | --- | --- | --- | --- | --- | --- |");
+    const only = process.argv.includes("--pairs") ? "pair" : process.argv.includes("--singles") ? "single" : "all";
+    const roads = [...new Set(grouped.map(({ run }) => run.road))].filter(
+        (road) => only === "all" || (only === "pair") === road.startsWith("pair-"),
+    );
+    for (const road of roads) {
+        const mine = grouped.filter(({ run }) => run.road === road);
+        const same = new Set(byRoad.get(road)?.values() ?? []).size === 1 && mine.length > 1;
+        for (const { run, groups } of same ? mine.slice(0, 1) : mine) {
+            for (const { outcome: o, tokens } of groups) {
+                const count = tokens.length === 12 ? "12" : `${tokens.length} (${tokens[0]}..${tokens.at(-1)})`;
+                console.log(`| ${road} | ${same ? "both" : run.harness} | ${rowsOf(o, count).join(" | ")} |`);
+            }
+        }
+    }
+}
