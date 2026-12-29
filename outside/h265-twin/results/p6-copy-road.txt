@@ -1,0 +1,31 @@
+# the copy road: the whole root copied with the daemon stopped, then the other workspace deleted on the copy
+$ 16:18:07 eidnara-host workspace delete-memory --workspace any --directory /w/zeta/app --operator op-h265
+{"cause":"claim_artifacts","joined":[],"state":"pending"}
+exit=1
+$ 16:18:12 eidnara-host workspace delete-memory --workspace any --directory /w/zeta/app --operator op-h265
+{"joined":[],"state":"done"}
+exit=0
+$ 16:18:12 eidnara-host workspace delete-memory --workspace tenant-zeta --operator op-h265
+{"cause":"claim_artifacts","joined":[],"state":"pending"}
+exit=1
+$ 16:18:18 eidnara-host workspace delete-memory --workspace tenant-zeta --operator op-h265
+{"joined":[],"state":"done"}
+exit=0
+# session.delete zeta-day-1 at zeta
+{"deleted_rows":24,"ok":true}
+# session.delete zeta-day-2 at zeta
+{"deleted_rows":18,"ok":true}
+# session.delete standup at zeta
+{"deleted_rows":10,"ok":true}
+# session.delete of zeta's OpenCode session
+{"deleted_rows":4,"ok":true}
+# what the copy still holds of the deleted neighbour (rows that name it; rows of those that hold a word of its texts)
+all	all	4518	2258	1967	4	40	249
+store	table	rows of the workspace	rows with a word	bytes of those rows
+kernel	commit_log	89	1	364
+kernel	observations	118	7	14567
+kernel	operation_receipts	205	1	397
+kernel	use_outcome_sessions	4	1	108
+kernel	use_outcomes	4	1	366
+store	changefeed	6	6	6464
+all	all	1971	17	22266
