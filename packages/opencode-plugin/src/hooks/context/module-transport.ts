@@ -899,6 +899,12 @@ export class HostModuleTransport {
     private backoffMs = CONNECT_BACKOFF_INITIAL_MS;
     /** The attempt that a request of a session began and did not wait out; see {@link redialBehindPrompt}. */
     private redial: Promise<void> | null = null;
+    /**
+     * A request of a session ran out of time behind its sending, and nothing has answered since. The daemon can stand
+     * still: until one of its answers or a new connection says otherwise, no request of a session waits for it longer
+     * than {@link PROMPT_REDIAL_WAIT_MS} again.
+     */
+    private unanswered = false;
     /** Consecutive dials whose connection-file snapshot deadline expired since the last success. */
     private snapshotExpiries = 0;
     private connectionGeneration = 0;
@@ -1178,11 +1184,21 @@ export class HostModuleTransport {
         const isOpen = (): boolean => !sessionClosedSinceStart();
         this.callsUnderWay.add(isOpen);
         let releaseLane: (() => void) | undefined;
+        // The unanswered request holds the session's lane until the daemon answers its cancel or the connection is retired.
+        const laneDeadline =
+            isPromptPath && this.unanswered
+                ? Deadline.start(Math.min(PROMPT_REDIAL_WAIT_MS, operationTimeoutMs))
+                : deadline;
         try {
-            releaseLane = await this.acquireCorrectnessLane(laneKey, args.signal, deadline);
+            releaseLane = await this.acquireCorrectnessLane(laneKey, args.signal, laneDeadline);
         } catch (error) {
             finishWrapupTracking();
             this.callsUnderWay.delete(isOpen);
+            if (laneDeadline !== deadline && laneDeadline.isExpired() && !args.signal?.aborted) {
+                throw this.connectionBackoffError(
+                    "the daemon gave the session's last request no answer, and this one does not wait for it",
+                );
+            }
             throw error;
         }
         // An abort or an expiry behind the write creates a bounded cleanup ticket.
@@ -1265,6 +1281,7 @@ export class HostModuleTransport {
                             "connection_changed",
                         );
                     }
+                    this.unanswered = false;
                     return response;
                 } catch (error) {
                     const callerAborted = args.signal?.aborted === true;
@@ -1274,6 +1291,8 @@ export class HostModuleTransport {
                         throw error;
                     }
                     cleanupTicket = cleanupTicketOf(error);
+                    if (isPromptPath && requestInvoked && errorCodeOf(error) === "request_deadline")
+                        this.unanswered = true;
                     const kind = hostCallErrorKind(error);
                     // The retry path evicts the route and retries once when the host proves no dispatch.
                     const unknownChannel =
@@ -2137,6 +2156,7 @@ export class HostModuleTransport {
                 this.backoffMs = CONNECT_BACKOFF_INITIAL_MS;
                 this.nextProbeMs = 0;
                 this.snapshotExpiries = 0;
+                this.unanswered = false;
                 return this.connectionOver(candidate);
             } catch (error) {
                 const superseded = generation !== this.connectionGeneration;
@@ -2178,7 +2198,8 @@ export class HostModuleTransport {
      * inside the pause does. A call of any other kind makes its attempt itself, as before.
      */
     private async redialBehindPrompt(): Promise<void> {
-        if (this.client || this.backoffMs <= CONNECT_BACKOFF_INITIAL_MS) return;
+        if (this.client) return;
+        if (this.backoffMs <= CONNECT_BACKOFF_INITIAL_MS && !this.unanswered) return;
         if (!this.redial) {
             // Inside the pause `ensureConnected` refuses by itself, and a call that does not start a daemon has none to wait for.
             if (performance.now() < this.nextProbeMs) return;

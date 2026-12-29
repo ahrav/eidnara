@@ -4873,6 +4873,33 @@ describe("a request of a session behind an attempt that did not reach the daemon
         expect(attempts.count).toBe(1);
     });
 
+    test("behind a request that the daemon gave no answer, the next one does not wait for the session's lane", async () => {
+        const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
+        const route = { channel: 7, epoch: 1 } as unknown as RouteHandle;
+        // The request runs out of time behind its sending, and the daemon never answers its cancel.
+        const unanswered = Object.assign(
+            new HostCallError(
+                "outcome_unknown",
+                "module transport deadline expired waiting for the module response",
+                "request_deadline",
+            ),
+            { cleanup: new Promise<void>(() => {}) },
+        );
+        const client = { request: () => Promise.reject(unanswered) } as unknown as HostClient;
+        transport.client = client;
+        transport.ensureRoute = async () => ({ client, route, routeKey: "s\0/tmp", generation: 0 });
+        await expect(transform(transport)).rejects.toBe(unanswered);
+
+        const outcome = await Promise.race([
+            transform(transport).then(
+                () => "answered",
+                (error: { code?: string }) => error.code,
+            ),
+            Bun.sleep(1_000).then(() => "waits for the lane"),
+        ]);
+        expect(outcome).toBe("EIDNARA_HOST_CONNECTION_BACKOFF");
+    });
+
     test("a first request, with no failed attempt behind it, waits for its attempt", async () => {
         const { transport, reach } = held();
         let settled = false;
