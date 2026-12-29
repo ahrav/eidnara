@@ -259,6 +259,37 @@ function probed(workflow: Workflow): Workflow {
 /** Every request as it reached a gateway, ahead of what the gateway makes of it. */
 let seq = 0;
 const gateway = BedrockGateway.prototype as any;
+
+/** The headers of each request, which the gateway itself does not read: a signature and a date stand by their names alone. */
+const listen = gateway.start;
+gateway.start = async function () {
+    await listen.call(this);
+    const { arm, role } = this.options;
+    const kept = (headers: Record<string, unknown>) =>
+        Object.fromEntries(
+            Object.entries(headers)
+                .map(([name, value]) => [
+                    name.toLowerCase(),
+                    /authorization|x-amz-date|x-amz-security|amz-sdk-invocation-id|x-amz-content-sha256|content-length|host|:authority/i.test(
+                        name,
+                    )
+                        ? "left out"
+                        : String(value),
+                ])
+                .sort(([a], [b]) => ((a as string) < (b as string) ? -1 : 1)),
+        );
+    this.http1?.on("request", (request: { headers: Record<string, unknown>; method?: string }) =>
+        line(`headers-${arm}.jsonl`, {
+            role,
+            wire: "http/1.1",
+            method: request.method,
+            headers: kept(request.headers),
+        }),
+    );
+    this.h2?.on("stream", (_stream: unknown, headers: Record<string, unknown>) =>
+        line(`headers-${arm}.jsonl`, { role, wire: "h2", headers: kept(headers) }),
+    );
+};
 const answer = gateway.answer;
 gateway.answer = function (received: { path: string; body: Buffer }, sink: unknown) {
     const { arm, role } = this.options;
@@ -656,6 +687,12 @@ async function main() {
     for (const name of ["NO_PROXY", "no_proxy"])
         process.env[name] = [process.env[name], "127.0.0.1", "localhost"].filter(Boolean).join();
     mkdirSync(join(OUT, "h272"), { recursive: true });
+    // With `--ancestor-file`, a rule file stands four directories above every arm's project, outside each of them.
+    if (argv.includes("--ancestor-file"))
+        writeFileSync(
+            join(OUT, "AGENTS.md"),
+            "# Above the project\n\n- The outside marker is zebra-quartz-77.\n",
+        );
     const harness = readHarness(join(import.meta.dir, `../harnesses/${HARNESS_NAME}.json`));
     const fixtureBin = await buildDirectHostFixture();
     const stated: Partial<Record<Means, string[]>> = TOOLS_FILE
