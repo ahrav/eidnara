@@ -950,7 +950,7 @@ mod trim_memories_tests {
     fn a_budget_without_room_for_the_whole_closing_line_admits_no_row() {
         let tokens = crate::token_cache::cached_estimate_tokens;
         let first = "The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.";
-        let second = "Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either, and where both carry a time, the later one holds.";
+        let second = "Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.";
         let frame = |line: &str| tokens(&format!("<project-memory>\n{line}\n</project-memory>"));
         let rows = [CanonicalMemory {
             object_id: "mem_1".to_owned(),
@@ -1221,7 +1221,7 @@ mod trim_memories_tests {
         let requests: Vec<CanonicalMemory> = (0..10)
             .map(|id| work(id, &format!("request number {id}")))
             .collect();
-        let budget = 2_193.0;
+        let budget = 2_143.0;
         let alone = trim_memories_to_budget(&lasting, budget, bytes).0;
         assert!(
             alone.len() < lasting.len(),
@@ -1282,7 +1282,7 @@ mod trim_memories_tests {
     fn a_budget_below_the_section_wrapper_renders_no_section() {
         let bytes = |text: &str| text.len();
         let requests = [work(0, "short")];
-        assert!(trim_block_to_budget(&[], &[], &requests, 500.0, bytes).is_empty());
+        assert!(trim_block_to_budget(&[], &[], &requests, 450.0, bytes).is_empty());
         assert!(trim_block_to_budget(&[], &[], &requests, f64::NAN, bytes).is_empty());
         assert!(trim_block_to_budget(&[], &[], &requests, -5.0, bytes).is_empty());
     }

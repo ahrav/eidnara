@@ -4011,11 +4011,11 @@ mod tests {
             assert_eq!(reviewed(1_000_000.0, numbered_block, "pi").len(), RULES);
         }
 
-        let numbered = reviewed(400.0, true, "pi");
-        let by_id = reviewed(400.0, true, "claude-code");
-        assert_eq!(ids(&reviewed(400.0, true, "opencode")), ids(&numbered));
-        assert_eq!(ids(&reviewed(400.0, false, "pi")), ids(&by_id));
-        assert_eq!(ids(&reviewed(400.0, false, "opencode")), ids(&by_id));
+        let numbered = reviewed(430.0, true, "pi");
+        let by_id = reviewed(430.0, true, "claude-code");
+        assert_eq!(ids(&reviewed(430.0, true, "opencode")), ids(&numbered));
+        assert_eq!(ids(&reviewed(430.0, false, "pi")), ids(&by_id));
+        assert_eq!(ids(&reviewed(430.0, false, "opencode")), ids(&by_id));
         assert!(
             by_id.len() < numbered.len() && numbered.len() < RULES,
             "{} by id, {} numbered, of {RULES}",

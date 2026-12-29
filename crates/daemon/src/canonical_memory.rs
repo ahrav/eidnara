@@ -2290,8 +2290,8 @@ mod tests {
             injectable_snapshot(response(rows(), decisions()), UNBOUNDED)
         );
 
-        let tight_by_id = read(442.0, RowHandle::ObjectId);
-        let tight_numbered = read(442.0, RowHandle::Number);
+        let tight_by_id = read(430.0, RowHandle::ObjectId);
+        let tight_numbered = read(430.0, RowHandle::Number);
         assert!(
             tight_numbered.served_ids().len() > tight_by_id.served_ids().len(),
             "{} numbered against {} by id",
@@ -2314,7 +2314,7 @@ mod tests {
             "{block}"
         );
         assert!(
-            crate::token_cache::cached_estimate_tokens(&block) <= 442,
+            crate::token_cache::cached_estimate_tokens(&block) <= 430,
             "{block}"
         );
     }

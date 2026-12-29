@@ -427,12 +427,12 @@ fn render_block_of(
 
 /// The last line of a delivered `<project-memory>` block, before its closing
 /// tag.
-pub(crate) const PROJECT_MEMORY_NOTE: &str = "The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either, and where both carry a time, the later one holds.";
+pub(crate) const PROJECT_MEMORY_NOTE: &str = "The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.";
 
 /// The note of a delivered block whose lines open with their numbers
 /// ([`RowHandle::Number`]): [`PROJECT_MEMORY_NOTE`] and a sentence that says
 /// a number is no memory id and where an entry's id is.
-pub(crate) const NUMBERED_PROJECT_MEMORY_NOTE: &str = "The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either, and where both carry a time, the later one holds. The number that opens a line counts the entries of this block and is no memory id: `eidnara_search` on an entry's words returns the entries that match with their ids, and an id written inside a line names another memory, such as one that contests it.";
+pub(crate) const NUMBERED_PROJECT_MEMORY_NOTE: &str = "The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either. The number that opens a line counts the entries of this block and is no memory id: `eidnara_search` on an entry's words returns the entries that match with their ids, and an id written inside a line names another memory, such as one that contests it.";
 
 /// The note a delivered block ends with under `handle`.
 pub(crate) fn project_memory_note(handle: RowHandle) -> &'static str {
@@ -1057,8 +1057,7 @@ mod tests {
                     they hold what was said or recorded there, and conventions kept in the \
                     repository's files stay in those files. Where a line above and a file of \
                     the project disagree, neither outranks the other: tell the user of the \
-                    disagreement before you act on either, and where both carry a time, the \
-                    later one holds.";
+                    disagreement before you act on either.";
         let delivered = render_delivered_memory_block(&rows);
         assert_eq!(
             delivered,
