@@ -1,0 +1,19 @@
+== 1. memory tool create: the daemon is stopped, the call is cancelled 400 ms in, the daemon goes on 1 s later
+{"answer":"Error: The memory request was cancelled before it completed.","aborted":true,"elapsed_ms":402}
+rows that hold the word while the daemon is stopped: 0|0
+rows 1.5 s behind the daemon's SIGCONT: 0|0
+== 2. the mark: the daemon is stopped, the command is cancelled 400 ms in
+refused / ## Eidnara Memory: Preview Refused  The memory request was cancelled before it completed. (cancelled)
+receipts with a disposition of that memory: before 0, behind the SIGCONT 0
+== 3. a note: the daemon is stopped, the call is cancelled 400 ms in
+{"threw":"AbortError: The operation was aborted.","code":20,"elapsed_ms":401}
+notes of the session that hold the word behind the SIGCONT: 0
+== 4. seeding put: the daemon is stopped, the command is ended (SIGKILL) 400 ms in
+command status 137; stdout [] stderr []
+rows behind the SIGCONT: 0|0
+== 5. erase-record: the daemon is stopped, the command is ended (SIGKILL) 400 ms in
+command status 137; stdout [] stderr []
+rows that still hold the word behind the SIGCONT: 1|1
+== 6. delete-memory: the daemon is stopped, the command is ended (SIGKILL) 400 ms in
+command status 137; stdout [] stderr []
+rows that still hold the word behind the SIGCONT: 3|3

@@ -1,0 +1,7 @@
+== memory tool create, cancelled 400 ms after it was sent to a stopped daemon
+the driver said on standard error: [warm ]
+the tool answered: {"answer":"Error: The memory request was interrupted after it was sent and may have been applied; read the memory back to see whether it took effect.","aborted":true,"elapsed_ms":402}
+while the daemon is stopped: rows that hold the word 0|0
+1.5 s behind the daemon's SIGCONT: rows that hold the word 0|0
+-- the model asks again in a new turn (a new call id): {"answer":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":11,\"knownAsOf\":11,\"objectId\":\"mem_fa0e0f809d43958987465dd5ac8a8317\",\"served\":\"search_only\",\"note\":\"Stored for search. It has 
+rows that hold the word now: 1|1

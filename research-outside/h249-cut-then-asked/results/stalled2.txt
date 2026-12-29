@@ -1,0 +1,16 @@
+== memory tool create, cancelled 400 ms after it was sent to a stopped daemon
+the driver said on standard error: [warm ]
+the tool answered: {"answer":"Error: The memory request was cancelled before it completed.","aborted":true,"elapsed_ms":403}
+while the daemon is stopped: rows that hold the word 0|0
+1.5 s behind the daemon's SIGCONT: rows that hold the word 0|0
+-- asked again under the same call id: {"answer":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":8,\"knownAsOf\":8,\"objectId\":\"mem_94dc51e1b2894f9ebc9309f0ced33113\",\"served\":\"search_only\",\"note\":\"Stored for search.
+== mark_stale --yes, cancelled 400 ms after it was sent to a stopped daemon
+the driver said on standard error: [warm ]
+the tool answered: {"outcome":"refused","answer":"## Eidnara Memory: Preview Refused\n\nThe memory request was cancelled before it completed. (cancelled)","aborted":true,"elapsed_ms":402}
+while the daemon is stopped: receipts with a disposition of the memory 0
+1.5 s behind the daemon's SIGCONT: receipts with a disposition of the memory 0
+== memory tool archive, cancelled 400 ms after it was sent to a stopped daemon
+the driver said on standard error: [warm ]
+the tool answered: {"answer":"Error: The memory request was cancelled before it completed.","aborted":true,"elapsed_ms":402}
+while the daemon is stopped: rows that hold the word (all|live) 1|1
+1.5 s behind the daemon's SIGCONT: rows that hold the word (all|live) 1|1

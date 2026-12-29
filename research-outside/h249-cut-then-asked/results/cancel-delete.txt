@@ -1,0 +1,23 @@
+== 1. the delete of a workspace of 1,500 memories, ended by SIGTERM 60 ms in (cancel-delete.sh)
+1 ms: before: rows that hold the word (all|live) = 1500|1500
+62 ms: SIGTERM sent to the delete command
+64 ms: the command ended with status 143; its standard output: []; its standard error: []
+69 ms: rows that hold the word (all|live) = 1244|1244
+129 ms: rows that hold the word (all|live) = 1244|1244
+190 ms: rows that hold the word (all|live) = 1244|1244
+1758 ms: rows that hold the word (all|live) = 1244|1244
+== timeout --preserve-status -s INT 0.06 eidnara-host workspace delete-memory --workspace ws-big2 --operator me
+exit status: 130; standard output: []; standard error: []
+rows that hold the word (all|live) 0.5 s later: 732|732
+1.5 s later: 732|732
+== timeout --preserve-status -s HUP 0.06 eidnara-host workspace delete-memory --workspace ws-big2 --operator me
+exit status: 129; standard output: []; standard error: []
+rows that hold the word (all|live) 0.5 s later: 476|476
+1.5 s later: 476|476
+== a memory stored between the cancel and the second ask, then the same command again
+{"object_id":"mem_015353f573ba795eb3119fd43e49442c","revision":1}
+rows that hold the word: 477|477; the latecomer: 1|1
+{"joined":[],"state":"done"}
+eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file
+exit status: 0
+rows that hold the word: 0|0; the latecomer: 0|0

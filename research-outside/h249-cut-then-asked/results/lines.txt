@@ -1,0 +1,85 @@
+== A. each line once, then again, on one gateway
+>> {"bind":{"request_id":"b-1","versions":[2],"workspace":"ws-1","principal":"p-1","host_session":"s-1","sources":["memory","team"],"operations":["find","read","reach","end","write","capture"]}}
+<< {"request_id":"b-1","version":2,"handle":"<handle>","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"ws-1","principal":"p-1"}}
+>> {"bind":{"request_id":"b-1","versions":[2],"workspace":"ws-1","principal":"p-1","host_session":"s-1","sources":["memory","team"],"operations":["find","read","reach","end","write","capture"]}}
+<< {"request_id":"b-1","refusal":"already_bound"}
+>> {"bind":{"request_id":"b-2","versions":[2],"workspace":"ws-1","principal":"p-1","host_session":"s-1","sources":["memory","team"],"operations":["find","read","reach","end","write","capture"]}}
+<< {"request_id":"b-2","refusal":"already_bound"}
+>> {"reach":{"request_id":"h-1","handle":"<handle>","sources":[{"source":"team","workspace":"ws-9"}]}}
+<< {"request_id":"h-1","outcome":"reached"}
+>> {"reach":{"request_id":"h-1","handle":"<handle>","sources":[{"source":"team","workspace":"ws-9"}]}}
+<< {"request_id":"h-1","outcome":"denied"}
+>> {"reach":{"request_id":"h-1b","handle":"<handle>","sources":[{"source":"team","workspace":"ws-9"}]}}
+<< {"request_id":"h-1b","outcome":"denied"}
+>> {"find":{"request_id":"f-1","handle":"<handle>","query":"teamword","sources":["team"],"limit":5,"deadline_ms":5000}}
+<< {"request_id":"f-1","results":[{"source":"team","key":"mem_95994afda0f86bf735d0f7dc5dd4f8b0","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"team","outcome":"complete","freshness":"current"}]}
+>> {"write":{"request_id":"w-1","handle":"<handle>","source":"memory","write_id":"wid-1","deadline_ms":5000,"put":{"content":{"category":"FACT","summary":"the writeword rule","rationale":""}}}}
+<< {"request_id":"w-1","outcome":"denied"}
+>> {"write":{"request_id":"w-2","handle":"<handle>","source":"memory","write_id":"wid-1","deadline_ms":5000,"put":{"content":{"category":"FACT","summary":"the writeword rule","rationale":""}}}}
+<< {"request_id":"w-2","outcome":"denied"}
+>> {"capture":{"request_id":"c-1","handle":"<handle>","source":"memory","deadline_ms":5000}}
+<< {"request_id":"c-1","refusal":"malformed_request"}
+>> {"end":{"request_id":"e-1","handle":"<handle>","source":"team"}}
+<< {"request_id":"e-1","outcome":"ended"}
+>> {"end":{"request_id":"e-1","handle":"<handle>","source":"team"}}
+<< {"request_id":"e-1","outcome":"ended"}
+>> {"find":{"request_id":"f-2","handle":"<handle>","query":"teamword","sources":["team"],"limit":5,"deadline_ms":5000}}
+<< {"request_id":"f-2","results":[],"sources":[{"source":"team","outcome":"denied"}]}
+>> {"reach":{"request_id":"h-2","handle":"<handle>","sources":[{"source":"team","workspace":"ws-9"}]}}
+<< {"request_id":"h-2","outcome":"denied"}
+>> {"end":{"request_id":"e-2","handle":"<handle>"}}
+<< {"request_id":"e-2","outcome":"ended"}
+>> {"end":{"request_id":"e-2","handle":"<handle>"}}
+<< {"request_id":"e-2","outcome":"denied"}
+>> {"bind":{"request_id":"b-1","versions":[2],"workspace":"ws-1","principal":"p-1","host_session":"s-1","sources":["memory","team"],"operations":["find","read","reach","end","write","capture"]}}
+<< {"request_id":"b-1","refusal":"already_bound"}
+gateway exit: 0
+-- gateway log:
+{"event":"answered","request_id":"b-1","outcome":"bound","duration_us":7856,"wait_us":773}
+{"event":"answered","request_id":"b-1","outcome":"already_bound","duration_us":226,"wait_us":41}
+{"event":"answered","request_id":"b-2","outcome":"already_bound","duration_us":151,"wait_us":46}
+{"event":"answered","request_id":"h-1","outcome":"reached","duration_us":2274,"wait_us":62}
+{"event":"answered","request_id":"h-1","outcome":"denied","duration_us":68,"wait_us":46}
+{"event":"answered","request_id":"h-1b","outcome":"denied","duration_us":81,"wait_us":38}
+{"event":"answered","request_id":"f-1","outcome":"complete","duration_us":8953,"wait_us":44}
+{"event":"answered","request_id":"w-1","outcome":"denied","duration_us":150,"wait_us":156}
+{"event":"answered","request_id":"w-2","outcome":"denied","duration_us":72,"wait_us":54}
+{"event":"answered","request_id":"c-1","outcome":"malformed_request","fault":{"what":"no_operation"},"duration_us":74,"wait_us":29}
+{"event":"answered","request_id":"e-1","outcome":"ended","duration_us":93,"wait_us":62}
+{"event":"answered","request_id":"e-1","outcome":"ended","duration_us":69,"wait_us":36}
+{"event":"answered","request_id":"f-2","outcome":"denied","duration_us":145,"wait_us":38}
+{"event":"answered","request_id":"h-2","outcome":"denied","duration_us":61,"wait_us":44}
+{"event":"answered","request_id":"e-2","outcome":"ended","duration_us":72,"wait_us":62}
+{"event":"answered","request_id":"e-2","outcome":"denied","duration_us":59,"wait_us":46}
+{"event":"answered","request_id":"b-1","outcome":"already_bound","duration_us":159,"wait_us":24}
+{"event":"input_ended"}
+
+== B. the reach written and the input closed at once (the caller leaves; the output stays readable)
+>> {"bind":{"request_id":"b-1","versions":[2],"workspace":"ws-1","principal":"p-1","host_session":"s-1","sources":["memory","team"],"operations":["find","read","reach","end","write","capture"]}}
+<< {"request_id":"b-1","version":2,"handle":"<handle>","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"ws-1","principal":"p-1"}}
+gateway exit: 0
+output behind the input's end:
+{"request_id":"h-1","outcome":"reached"}
+-- gateway log:
+{"event":"answered","request_id":"b-1","outcome":"bound","duration_us":8618,"wait_us":742}
+{"event":"answered","request_id":"h-1","outcome":"reached","duration_us":2039,"wait_us":80}
+{"event":"input_ended"}
+
+== C. Bind written, the gateway's output closed before the answer (a reader that left)
+pipeline exit: 0 3 0
+-- gateway log:
+eidnara-host gateway: broken pipe
+
+== D. the gateway ended by SIGKILL behind a reach; a new gateway asked again
+>> {"bind":{"request_id":"b-1","versions":[2],"workspace":"ws-1","principal":"p-1","host_session":"s-1","sources":["memory","team"],"operations":["find","read","reach","end","write","capture"]}}
+<< {"request_id":"b-1","version":2,"handle":"<handle>","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"ws-1","principal":"p-1"}}
+gateway exit: 137
+output: 
+>> {"reach":{"request_id":"h-1","handle":"<handle>","sources":[{"source":"team","workspace":"ws-9"}]}}
+<< {"request_id":"h-1","outcome":"denied"}
+>> {"bind":{"request_id":"b-1","versions":[2],"workspace":"ws-1","principal":"p-1","host_session":"s-1","sources":["memory","team"],"operations":["find","read","reach","end","write","capture"]}}
+<< {"request_id":"b-1","version":2,"handle":"<handle>","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"ws-1","principal":"p-1"}}
+the handle is a new one
+>> {"reach":{"request_id":"h-1","handle":"<handle>","sources":[{"source":"team","workspace":"ws-9"}]}}
+<< {"request_id":"h-1","outcome":"reached"}
+gateway exit: 0

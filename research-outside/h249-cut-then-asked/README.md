@@ -1,0 +1,28 @@
+# Seat h249 (outside, explore, fields): cancelled halfway, then asked again
+
+The rig and the raw tables behind the requests `OUTSIDE-explore-table-1`, `OUTSIDE-explore-table-2`,
+`OUTSIDE-explore-attempt-keyed-writes` and `OUTSIDE-explore-delete-cancel-says-nothing`. This directory is a seat's
+measurement and belongs to no tree that a ticket lands.
+
+Run on 29 December 2026 on x86_64 Linux (96 cores) against the default branch's tip `532923fca`, debug build:
+`cargo build --locked -p daemon --bin eidnara-host`, the fixture daemon by
+`cargo build --locked -p daemon --example direct_host_fixture --features direct-host-fixture`, and for the two Bun
+drivers the addon by `cargo build --release -p shm-native --locked` copied to `packages/shm-native/shm_native.node`.
+The scripts read the seat's scratch directory from `~/research/outside/scratch-path.txt` and their own files from
+`~/research/outside/`; `lib.sh` names the checkout.
+
+- `lib.sh`: the daemon under a data root of its own, the read-only look into the kernel store, the cut of a caller.
+- `lines.sh`: Bind, `reach`, `end`, `write` and `capture` on one gateway, asked again and cut (`results/lines.txt`).
+- `sweep1.sh`: the five commands, the caller stopped and ended at a swept delay (`results/sweep1-caller-cut.tsv`).
+- `sweep2.sh`: the five commands, the daemon ended at a swept delay and started again (`results/sweep2-daemon-cut.tsv`).
+- `tool.ts`, `sweep3.sh`: the plugin's memory tool and mark command under the cancel key, an ended process and an
+  ended daemon (`results/sweep3-tool-tip.tsv`; `results/sweep3-create-behind-the-change.tsv` for the create behind
+  the commit on this branch).
+- `module.ts`, `sweep4.sh`: the note facade under the same cuts, and a session's delete (`results/sweep4-note.tsv`).
+- `stalled.sh`, `stalled2.sh`, `stalled2-tip.sh`: a daemon that stands still while the caller gives up
+  (`results/stalled*.txt`; `stalled2-tip.sh` ran on the tip's `execute.ts`).
+- `seed-big.sh`, `cancel-delete.sh`: a delete of 1,500 memories ended by a signal (`results/cancel-delete.txt`).
+- `rows.ts`: a project's rows as the plugin's kernel client reads them.
+
+Columns of the sweeps stand at the head of each script. An effect is counted as rows of `decisions` in the kernel
+store whose text holds the trial's made-up word, `all|live`.
