@@ -84,6 +84,8 @@ impl fmt::Display for InstanceError {
                 f,
                 "no data directory: set XDG_DATA_HOME or HOME to an absolute path"
             ),
+            // The harness's side is `resolveLifecycleDataRoot` in the plugins' `host-lifecycle/paths.ts`, whose test holds
+            // the fallback to an absolute `HOME`; the tests of the daemon crate hold the words alone.
             Self::DataHomeNotAbsolute(value) => write!(
                 f,
                 "XDG_DATA_HOME={value:?} is not an absolute path; a harness given this value goes by $HOME/.local/share"
@@ -154,7 +156,9 @@ pub(crate) fn io_err(op: &'static str, path: &Path, source: rustix::io::Errno) -
 }
 
 /// The data root: an absolute override, else the root the environment implies, with the links on the way to it followed.
-/// The setup socket path derives from it, so a relative override and a root too long for that path are refused.
+/// The setup socket path derives from it, so a relative override and a root too long for that path are refused. A root that
+/// the environment spells with a `..` component is refused ahead of its length, as [`InstanceError::DataRootClimbs`]; an
+/// override so spelled is returned as it is, for the walks to judge.
 pub fn data_dir_path(data_dir_override: Option<&Path>) -> Result<PathBuf, InstanceError> {
     let root = match data_dir_override {
         // The setup socket path uses this directory; `ConnectionInfo::validate` rejects relative `setup_socket` paths.
@@ -1244,7 +1248,7 @@ mod tests {
         }
 
         // A set value that is no absolute path is neither joined to cwd, expanded, trimmed, nor replaced by the home root.
-        for refused in ["relative/xdg", "./xdg", "", "~/xdg", " /xdg"] {
+        for refused in ["relative/xdg", "./xdg", "../xdg", "", "~/xdg", " /xdg"] {
             for home in [os("/home-root"), os("relative-home"), os(""), None] {
                 assert!(
                     matches!(
@@ -1284,6 +1288,13 @@ mod tests {
                 PathBuf::from(format!("{root}/eidnara/run"))
             );
         }
+
+        // An accepted value stays as it is spelled. Two paths with these spellings compare equal, so the text is compared.
+        let spelled = default_data_root(DataRootEnv {
+            xdg_data_home: os("/root/.//xdg/"),
+            home: None,
+        });
+        assert_eq!(spelled.expect("xdg").as_os_str(), "/root/.//xdg/");
 
         assert_eq!(
             resolve(None, os("/home-root")).expect("home"),

@@ -47,6 +47,10 @@ absolute, so an empty and a relative `XDG_DATA_HOME` are refused alike.
 `NoDataDir`'s display text (`instance.rs:78-81`) asks for one of the variables
 as an absolute path;
 the refusal's text (`instance.rs:82-84`) holds the value, quoted and escaped.
+What the refusal of a value that is not absolute says of a harness is
+`packages/opencode-plugin/src/shared/host-lifecycle/paths.ts#resolveLifecycleDataRoot`,
+held by the test "unset, empty, or relative XDG_DATA_HOME falls back to absolute
+HOME/.local/share" beside it.
 
 Parent components. Since the change for issue #2281,
 `crates/host-runtime/src/instance.rs#default_data_root` returns
@@ -54,13 +58,15 @@ Parent components. Since the change for issue #2281,
 `XDG_DATA_HOME`, or an absolute `HOME` where `XDG_DATA_HOME` is absent, that
 holds a `..` component. The walks of the root follow no such component, so
 before that change each lifecycle command answered `wedged` with the words of
-insecure evidence, also beside a healthy daemon. The component is not folded
+insecure evidence, also beside a healthy daemon, where the root was within the
+length bound, and `data_dir_too_long` past it. The component is not folded
 out: behind a link, `<link>/..` is the parent of the link's target. The plugins
 refuse the same spelling with the same reason
 (`packages/opencode-plugin/src/shared/host-lifecycle/paths.ts#rootSpellingRefusal`).
 The refusal stands ahead of the length bound, so a value that is too long and
-holds `..` gets it. An override (`Some(dir)`) is not looked at here; the walks
-refuse a `..` in it as `Insecure`.
+holds `..` gets it. An override (`Some(dir)`) is not looked at here: one
+past the length bound is `DataDirTooLong`, and the walks refuse a `..` in a
+shorter one as `Insecure`.
 
 Layout. `MANAGED_DIR_NAME` is `eidnara` (`instance.rs:174`) and
 `RUNTIME_DIR_NAME` is `run` (`instance.rs:178`). `managed_dir_path` joins the
@@ -142,7 +148,9 @@ Three more run the built host under a root spelled with `..`:
 - `a_data_root_spelled_with_a_parent_component_is_refused_by_its_variable_and_left_as_it_is`
   asserts, for each of the two variables, the answer and the line of the five
   commands over an empty root within the length bound and one past it, which stay
-  empty, and beside a healthy daemon, which keeps its identity.
+  empty, and beside a healthy daemon, which keeps its identity, its selection and
+  its publication, and which a gateway binds by the plain spelling alone.
+  `search status` and `install-search-admission` refuse with the same words.
 - `the_refusal_of_a_parent_component_takes_that_component_alone` asserts that
   `status` finds the daemon behind a trailing slash, a `.` component and a doubled
   slash, takes a name that begins or ends with `..`, refuses `../share` as a value
@@ -179,9 +187,11 @@ no longer needs to.
 ## What a test must construct
 
 The record's check is fully constructed: the unit test's table pairs each
-shape of `XDG_DATA_HOME` that holds no `..` with each such shape of `HOME`. An
-absolute value with a `..` component, such as `/root/../root`, is refused for the
-variable that names the root. One with a `.`
+shape of `XDG_DATA_HOME`, but for an absolute one with a `..` component, with
+each of four values of `HOME`. An absolute value with a `..` component, such as
+`/root/../root`, is refused for the variable that names the root. That this comes
+ahead of the length takes one value with both faults, through `data_dir_path`:
+the tests of the built host hold it for both variables. A value with a `.`
 component or a doubled slash is accepted as it is spelled.
 
 ## Investigation log

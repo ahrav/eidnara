@@ -611,8 +611,7 @@ pub fn check_data_root(data_dir_override: Option<&Path>) -> Result<(), InstanceE
         "managed directory ancestor",
         LeafPolicy::SafeAncestor,
     ) {
-        // The label of a root that the walk of a managed directory does not take, behind its anchor check: an
-        // override spelled with `..`, and the file system's root.
+        // The label of the two roots that pass without a walk.
         Err(InstanceError::Insecure {
             what: "managed directory path",
             ..

@@ -1289,7 +1289,7 @@ If that directory is gone already, do steps 2 and 3 all the same, and close ever
 machine, or stop the daemon with its own copy, by `payload/bin/eidnara-host stop`. Behind either,
 `payload/bin/eidnara-host status` says `not_running`. These two take the place of the next section's two commands. Run
 them with the `HOME` that the harness had, and with its `XDG_DATA_HOME` where that was an absolute path. Where it was
-empty or relative, the harness went by `~/.local/share`: run them with the variable unset, as in
+not set, empty or relative, the harness went by `~/.local/share`: run them with the variable unset, as in
 `env -u XDG_DATA_HOME payload/bin/eidnara-host stop`. They lie in the data home, which is `~/.local/share`
 where `XDG_DATA_HOME` is not set, is empty or is no absolute path, in the directory under
 `eidnara/lifecycle/generations/` that `eidnara/lifecycle/current-profile.json` names. The daemon that a harness started
@@ -1317,9 +1317,9 @@ notes.
   an `eidnara.log` and at most one full `eidnara.log.1`, the reports of `eidnara doctor --issue`, and what a run that was
   cut off left there.
 
-Where `XDG_DATA_HOME` is set to an absolute path, the first three are in that directory and not in `~/.local/share`;
-where `TMPDIR` is set, the fourth are there and not in `/tmp`. The settings are apart, in the directory of
-[your user file](#configuration) and in the `.eidnara` directory of a project. What stays are the harness's own
+Where the harness had `XDG_DATA_HOME` set to an absolute path, the first three are in that directory and not in
+`~/.local/share`; where `TMPDIR` is set, the fourth are there and not in `/tmp`. The settings are apart, in the
+directory of [your user file](#configuration) and in the `.eidnara` directory of a project. What stays are the harness's own
 transcripts (which on Pi hold the folds too), any copy that a host made through the gateway's Find and Read and kept outside what you deleted, and your backups. OpenCode's `opencode/opencode.db` and its `-wal` under the data home can keep
 Eidnara's extraction prompts, including your message and any memories it was compared with, even after the sessions and
 Eidnara's files are removed. While the plugin is on, the next session begins to store again. npm's cache,
