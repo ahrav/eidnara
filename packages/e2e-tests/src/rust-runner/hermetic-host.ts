@@ -14,7 +14,6 @@ import {
     readFileSync,
     realpathSync,
     rmSync,
-    writeFileSync,
 } from "node:fs";
 import { createConnection, type Socket } from "node:net";
 import { tmpdir } from "node:os";
@@ -32,6 +31,7 @@ import {
 import { probeCapabilities } from "@eidnara/shm-native";
 import { publishJsonAtomically, requireOwnedPath } from "../atomic-publish";
 import { waitForChildExit } from "../process-exit";
+import { writeUserFile } from "../user-file";
 import {
     cargoBuildExampleArgs,
     type DaemonExample,
@@ -1609,8 +1609,7 @@ export class HermeticHostStack {
         mkdirSync(fixtureConfigRoot, { recursive: true });
         chmodSync(this.fixtureConfigDir, 0o700);
         chmodSync(fixtureConfigRoot, 0o700);
-        writeFileSync(fixtureConfigPath, JSON.stringify(this.daemonConfig), { mode: 0o600 });
-        chmodSync(fixtureConfigPath, 0o600);
+        writeUserFile(fixtureConfigPath, JSON.stringify(this.daemonConfig));
         rmSync(this.logPath, { force: true });
         this.stdout = "";
         this.stderr = "";

@@ -108,9 +108,14 @@ export function opencodeKeepRoot(binary: string): string {
     return dir;
 }
 
+/** Whether the arm loads the plugin and starts a host, its memory on or off. */
+export function runsEidnara({ memory }: Pick<ArmSpec, "memory">): boolean {
+    return memory === "eidnara" || memory === "eidnara_off";
+}
+
 /** A Pi arm runs Pi under Node, and an Eidnara arm's harness closures hold the Node runtime. */
 function launchesNode(spec: ArmSpec): boolean {
-    return spec.memory === "eidnara" || spec.harness === "pi";
+    return runsEidnara(spec) || spec.harness === "pi";
 }
 
 /**
@@ -123,7 +128,7 @@ function launchesNode(spec: ArmSpec): boolean {
 export function sharedKeep(specs: readonly ArmSpec[]): string[] {
     const keep = [REPO_ROOT];
     if (specs.some(launchesNode)) keep.push(nodeRoot(), ensurePiInstall());
-    if (specs.some((spec) => spec.memory === "eidnara" || spec.harness === "opencode")) {
+    if (specs.some((spec) => runsEidnara(spec) || spec.harness === "opencode")) {
         keep.push(opencodeKeepRoot(opencodeBinary()));
     }
     if (specs.some((spec) => spec.memory === "keyed")) keep.push(dirname(process.execPath));

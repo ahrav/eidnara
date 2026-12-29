@@ -4269,6 +4269,7 @@ const CLIENT_MODULES = [
     "shared/record-type-guard.ts",
     "shared/redaction.ts",
     "shared/regular-file.ts",
+    "shared/runner-offer.ts",
     "shared/safe-ancestor.ts",
     "shared/setup-answers.ts",
     "shared/shell-quote.ts",

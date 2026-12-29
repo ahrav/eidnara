@@ -45,7 +45,11 @@ import {
     untilAborted,
     wasSent,
 } from "./module-transport";
-import { buildPagedModuleTransformPayloads, type ModuleMethod } from "./module-wire";
+import {
+    buildPagedModuleTransformPayloads,
+    holdsHalfOfAPair,
+    type ModuleMethod,
+} from "./module-wire";
 import {
     isSummaryRunAlive,
     MOST_BYTES_A_TOKEN,
@@ -1139,7 +1143,7 @@ const REFUSALS_TOLD = { half: 1, form: 2, changed: 2, large: 3, failed: 3 } as c
 
 /**
  * How a message with half of a character leaves the session. OpenCode's `/undo` takes files back too, so the notice
- * leaves it out. In Pi `/compact` is cancelled where Eidnara has folded the session.
+ * leaves it out. In Pi `/compact` asks first where Eidnara has folded the session, and says itself what it takes.
  */
 const HALF_REMEDIES = {
     opencode:
@@ -1175,9 +1179,6 @@ export function refusedNotice(
     const remedy = refusedFor === "half" ? HALF_REMEDIES[harness] : REFUSED_REMEDIES[refusedFor];
     return `Eidnara can take in nothing more of this session, since ${REFUSED_CAUSES[refusedFor]}. ${left} ${remedy}`;
 }
-
-/** Half of a surrogate pair in a JSON text, which writes a whole one as it is, and not a text that spells such an escape. */
-const HALF_OF_A_PAIR = /(?<!\\)(?:\\\\)*\\ud[89a-f][0-9a-f]{2}/;
 
 /** Why a request was refused, where the next one of its session can be refused for the same. */
 function refusalCause(error: unknown): Exclude<RefusalCause, "half"> | undefined {
@@ -3282,9 +3283,7 @@ export function createTransformSessionClient(
             const cause =
                 isOfSession && !deliveries.outcome.isNotUp ? refusalCause(caught) : undefined;
             if (cause) {
-                const half = sentMembers.find((member) =>
-                    HALF_OF_A_PAIR.test(JSON.stringify(member)),
-                );
+                const half = sentMembers.find((member) => holdsHalfOfAPair(JSON.stringify(member)));
                 const last = state.refused;
                 const row = refusedOnceMore(last, half ? "half" : cause, host);
                 state.refused = row;

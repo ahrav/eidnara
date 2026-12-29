@@ -32,9 +32,9 @@ export interface CaptureMessage {
     lead?: never;
     tail?: never;
     /**
-     * When the message was said, by its harness, in epoch milliseconds. In a session that was open while
-     * the user had capture off, the daemon passes over what was said before it was on again, and over a
-     * message that names no time.
+     * When the message was said, by its harness, in epoch milliseconds. The daemon passes over what was said
+     * before the last change of the user's own file and, once it has seen capture off, what was said
+     * before capture was on again and a message that names no time.
      */
     created_at_ms?: number;
 }
@@ -222,23 +222,28 @@ export function memoryAutoCaptureEnabled(config: {
 }
 
 const EXTRACTION_WAITS = "Memory extraction waits for a summarizer model.";
-/** The daemon can clear a queued text that no model has read once it is seven days old, at a later turn of its own project
- * and harness or on its own clock (`CAPTURE_UNPREPARED_MAX_AGE_MS`). Where nobody works in these it can once the text is
- * thirty days old. */
-export const WAITING_MESSAGES_EXPIRE =
-    "Messages that wait can expire after seven days; memories already saved are unaffected.";
+/** When the store can drop a queued text that no model has read: past seven days (`CAPTURE_UNPREPARED_MAX_AGE_MS`) once its
+ * queue, that of its project, harness and principal, has been asked for work for an hour, and past thirty
+ * (`CAPTURE_UNASKED_MAX_AGE_MS`) in any case. */
+const WAITING_CAN_BE_DROPPED =
+    "can be dropped once it has waited more than seven days and you have worked in its project with its harness for an hour, and once it has waited more than 30 days in any case";
+export const WAITING_MESSAGES_EXPIRE = `A message that waits ${WAITING_CAN_BE_DROPPED}; memories already saved are unaffected.`;
 
 /** For a footer, which has one line and cuts what is longer, the command at its end first. */
 export const MEMORY_EXTRACTION_WAITS_STATUS = "Memory waits for a model: run eidnara setup";
 /**
  * What becomes of messages while the `disable` of `block`, the `history_summarizer` of the user's file, is true and capture is
- * on. Without a model beside it nothing reads them once the key is out, either.
+ * on. Without a model beside it nothing reads them once the key is out, either. `isShort` is for a notice that comes by
+ * itself, where the whole rule finds no room.
  */
-export function messagesWaitWhileOff(block: unknown): string {
+export function messagesWaitWhileOff(block: unknown, isShort = false): string {
     const once = namesModel(block)
         ? "take the key out"
         : "take the key out and name a summarizer model";
-    return `What you say still waits for up to seven days, or thirty in a project that you leave, and is read once you ${once}. To keep none of it, set memory.auto_capture to false.`;
+    const drop = isShort
+        ? "it can be dropped after seven days, or 30 where nobody works"
+        : `a message ${WAITING_CAN_BE_DROPPED}`;
+    return `What you say still waits and is read once you ${once}; ${drop}. To keep none of it, set memory.auto_capture to false.`;
 }
 /** The same line where the user has turned the summarizer off. */
 export const MEMORY_EXTRACTION_OFF_STATUS = `${SUMMARIZER_DISABLED}: no memory is taken from new messages`;
@@ -251,12 +256,16 @@ const SETTINGS_REFUSED = "Eidnara's settings are refused";
 export const SETTINGS_REFUSED_STATUS = `${SETTINGS_REFUSED}: run eidnara doctor`;
 export const SETTINGS_REFUSED_NOTICE = `${SETTINGS_REFUSED} as they stand. \`eidnara doctor\` names the file and the reason. Put it right and start again.`;
 
-export const MEMORY_EXTRACTION_WAITS_NOTICE = `${EXTRACTION_WAITS} ${WAITING_MESSAGES_EXPIRE} Run \`eidnara setup\` and answer \`${CHOOSE_MODEL_ANSWER}\`. Restart for a new session.`;
+export const MEMORY_EXTRACTION_WAITS_NOTICE = `${EXTRACTION_WAITS} Run \`eidnara setup\` and answer \`${CHOOSE_MODEL_ANSWER}\`. Restart for a new session. ${WAITING_MESSAGES_EXPIRE}`;
 
 /** Behind a count of what waits: the queue holds each part of a long message as a source of its own. */
 export function countsParts(count: number): string {
     return count === 1 ? " It can be a part of a longer one." : " A long one counts as several.";
 }
+
+/** The seven days of `WAITING_CAN_BE_DROPPED`, for the queue that a status counts. */
+const WAITING_HERE_CAN_BE_DROPPED =
+    "One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.";
 
 /** Why a session gets its own messages alone: the daemon cannot tell which key the others were typed under. */
 const OTHER_KEY = "shows a key that Eidnara's daemon was started without";
@@ -300,12 +309,13 @@ export function projectCaptureOffText(
 }
 
 /**
- * What a status says of memory: how many messages wait for a model and since when, by `waiting_messages` of
- * `session.status`, how many of them this session does not get, and then `notice`.
- * `undefined` where neither is. While capture is off, by `capture`, it says so, also where nothing waits: the user
- * has no other place to see it. Its words then are `projectOff`, of {@link projectCaptureOffText}, where there is one. This
- * session gives nothing to a model for it then, so a model that is missing does not matter. What the store
- * of sources and the reviews do goes by switches of their own, of which this says nothing.
+ * What a status says of memory. Where messages wait: how many and since when, by `waiting_messages` of `session.status`,
+ * how many of them this session does not get, and then `notice` or, where none is handed in, when the store can drop one.
+ * Where none waits: `notice` alone, or `undefined`. While capture is off, by `capture`, it says so and neither `notice` nor
+ * that rule stands, also where nothing waits: the user has no other place to see it. Its words then are `projectOff`, of
+ * {@link projectCaptureOffText}, where there is one. This session gives nothing to a model for it then, so a model that is
+ * missing does not matter. What the store of sources and the reviews do goes by switches of their own, of which this says
+ * nothing.
  */
 export function memoryStatusText(
     status: unknown,
@@ -328,7 +338,7 @@ export function memoryStatusText(
         return `${off} ${count} earlier ${messages} still stored for it, the oldest since ${since}.${countsParts(count)}${elsewhere} This session gives ${them} to no model for it while it is off. To drop ${them}, run: /${MEMORY_MARK_COMMAND} drop-waiting`;
     }
     const waiting = `${waits.text}.${countsParts(count)}${elsewhere}`;
-    return notice === undefined ? waiting : `${waiting} ${notice}`;
+    return `${waiting} ${notice ?? WAITING_HERE_CAN_BE_DROPPED}`;
 }
 
 /**
@@ -364,7 +374,7 @@ export interface UnreadText {
 }
 
 /**
- * Tells the user, once in a process, that what no model has read since `oldestAtMs` will be dropped. `show` answers
+ * Tells the user, once in a process, when what no model has read since `oldestAtMs` can be dropped. `show` answers
  * whether the user could see it, and where that takes a while no other pass tells it meanwhile.
  */
 export function noticeUnreadText(
@@ -391,7 +401,7 @@ export function noticeUnreadText(
         shown[UNREAD_NOTICE_SHOWN] = isShown;
     };
     const isShown = show(
-        `${why} The oldest message has waited ${days} days; after seven it is not kept. ${ways}`,
+        `${why} The oldest message has waited ${days} days. Eidnara can drop one after more than seven days once you have worked in its project with its harness for an hour, and after 30 in any case. ${ways}`,
     );
     settle(isShown !== false);
     if (typeof isShown !== "boolean") void isShown.then(settle, () => settle(false));
@@ -1207,7 +1217,8 @@ function flushOutcome(state: string | undefined): MemoryCaptureFlushResult | "wo
  * message for one. `unopened` of them waited for their own session, which the daemon did not see ask for them. It does
  * not see each one, so the notice says nothing of what the user opened. `elsewhere` others still waited after more than thirty
  * days, in another project or harness or in one that the user was away from, and the notice names no path, since it can
- * reach any terminal. A model gave no answer where some waited for neither, and none reads anything where `cause`
+ * reach any terminal. Where the user's file names a model and some waited for neither, its key is the first thing to check.
+ * That can be the wrong step, since no answer of the daemon says why it gave one of these up. None reads anything where `cause`
  * ({@link emptyChainCause}) says why the user's file has none. */
 function givenUpParts(
     count: number,
@@ -1218,7 +1229,9 @@ function givenUpParts(
     const reader =
         cause === SUMMARIZER_DISABLED
             ? `No model reads them, because ${SUMMARIZER_DISABLED} in your eidnara.jsonc. Take that key out, and what you say next is read.`
-            : "Run `eidnara setup` to choose the model that reads them.";
+            : cause !== undefined
+              ? "Run `eidnara setup` to choose the model that reads them."
+              : "Check the key or sign-in of the summarizer model, and that its account has credit; for another model, run `eidnara setup`.";
     const parts: [text: string, rank: number, isSaid?: boolean][] = [
         [
             `Eidnara gave up on ${count} ${count === 1 ? "message or part of a long one" : "messages or parts of long ones"}: ` +
@@ -1232,7 +1245,7 @@ function givenUpParts(
         ],
         [`${elsewhere} of ${count} still waited after more than thirty days.`, 2, elsewhere > 0],
         [
-            "What still waits is read once you open its project in its harness, under the same `principal` or none, and send a message.",
+            "Anything that still waits is read once you open its project in its harness, under the same `principal` or none, and send a message.",
             4,
             elsewhere > 0 && cause === undefined,
         ],
@@ -1262,19 +1275,43 @@ function rejectedRepeats(response: unknown): string[] {
     return [...new Set<string>(memories)].slice(0, MAX_REJECTED_REPEATS);
 }
 
+/** How the sentence that was kept out starts, by the rejected memory it repeats. It is the user's own text, so no log holds it. */
+export type RepeatStarts = ReadonlyMap<string, string>;
+
+/** At most 80 characters in one line. No control character but a tab reaches a terminal, and no embedding, override or
+ * isolate of the text's direction: the cut can have taken its end, and the rest of the notice would read in that order. */
+const REPEAT_START = /^(?:\t|[^\p{Cc}\p{Cs}\p{Zl}\p{Zp}\u202A-\u202E\u2066-\u2069]){1,80}$/u;
+
+/** The starts that an answer gives for `memories`, those it names. */
+function repeatStarts(response: unknown, memories: readonly string[]): RepeatStarts {
+    const starts = record(record(response)?.rejected_repeat_starts) ?? {};
+    const read = new Map<string, string>();
+    for (const id of memories) {
+        const start = starts[id];
+        if (typeof start === "string" && REPEAT_START.test(start)) read.set(id, start);
+    }
+    return read;
+}
+
 /** What the user is told, in the session where they stated them, of the rules kept out. The command and each id have a
- * line to themselves, since the command takes a word whole, a comma behind an id included. */
-export function rejectedRepeatNotice(memories: readonly string[]): string {
+ * line to themselves, since the command takes a word whole, a comma behind an id included. Without `starts` it is the
+ * text for a log. */
+export function rejectedRepeatNotice(
+    memories: readonly string[],
+    starts: RepeatStarts = new Map(),
+): string {
     const mark = `/${MEMORY_MARK_COMMAND} mark_stale`;
+    const quoted = (id: string, before: string) =>
+        starts.has(id) ? `${before}"${starts.get(id)}…"` : "";
     return memories.length === 1
         ? [
-              "You took this rule out of memory before, so it stays out. To bring it back, try this and then state it again:",
+              `You took this rule out of memory before, so it stays out${quoted(memories[0], ": ")}. To bring it back, try this and then state it again:`,
               `${mark} ${memories[0]}`,
           ].join("\n")
         : [
               "You took these rules out of memory before, so they stay out. To bring one back, try this with its id in place of ID and then state it again:",
               `${mark} ID`,
-              ...memories,
+              ...memories.map((id) => id + quoted(id, "\n  ")),
           ].join("\n");
 }
 
@@ -1292,7 +1329,7 @@ export async function flushMemoryCapture(
     signal?: AbortSignal,
     onUnread?: (unread: UnreadText, isUnattended: boolean) => void,
     onGivenUp?: (count: number, unopened: number, elsewhere: number, isUnattended: boolean) => void,
-    onRepeats?: (memories: string[], isUnattended: boolean) => void,
+    onRepeats?: (memories: string[], isUnattended: boolean, starts: RepeatStarts) => void,
 ): Promise<MemoryCaptureFlushResult> {
     // A toast of OpenCode covers the one before it, so what is lost is told alone, and what waits by a later pass.
     let hasToldOfLoss = false;
@@ -1355,7 +1392,8 @@ export async function flushMemoryCapture(
             // `stale` counts as `pending` for the drain and names no memories.
             const names = state === "ready" || state === "pending";
             const repeats = names ? rejectedRepeats(response) : [];
-            if (repeats.length > 0 && !signal?.aborted) onRepeats?.(repeats, answered.isUnattended);
+            if (repeats.length > 0 && !signal?.aborted)
+                onRepeats?.(repeats, answered.isUnattended, repeatStarts(response, repeats));
             return outcome;
         }
         let lease: string;
@@ -1450,8 +1488,13 @@ export interface MemoryCaptureDrainHooks {
         elsewhere: number,
         isUnattended: boolean,
     ): void;
-    /** Receives the rejected memories whose rules the user of `scope.sessionId` stated again. */
-    onRepeats?(scope: MemoryCaptureScope, memories: string[], isUnattended: boolean): void;
+    /** Receives the rejected memories whose rules the user of `scope.sessionId` stated again, and how the repeats start. */
+    onRepeats?(
+        scope: MemoryCaptureScope,
+        memories: string[],
+        isUnattended: boolean,
+        starts: RepeatStarts,
+    ): void;
 }
 
 export interface MemoryCaptureDrain {
