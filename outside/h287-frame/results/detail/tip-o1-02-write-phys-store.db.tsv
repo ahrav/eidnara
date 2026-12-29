@@ -1,0 +1,400 @@
+page	G	1	sqlite_schema:G	sqlite_schema:G
+page	G	2	fence:G	fence:G
+page	B	4	cache_state:B	cache_state:G
+page	AB	5	sqlite_autoindex_cache_state_1:B	sqlite_autoindex_cache_state_1:AB
+page	G	6	cache_state_by_activity:G	cache_state_by_activity:G
+page	AB	7	block_identities:B	block_identities:AB
+page	B	8	block_identities_by_scan_version:B	block_identities_by_scan_version:B
+page	G	11	memory_capture_jobs:G	memory_capture_jobs:G
+page	B	12	sqlite_autoindex_memory_capture_jobs_1:B	sqlite_autoindex_memory_capture_jobs_1:B
+page	B	13	idx_memory_capture_pending:B	idx_memory_capture_pending:B
+page	B	14	idx_memory_capture_session_project:B	idx_memory_capture_session_project:B
+page	B	15	idx_memory_capture_project:B	idx_memory_capture_project:B
+page	G	21	sqlite_sequence:G	sqlite_sequence:G
+page	G	31	pass_trace:G	pass_trace:G
+page	AB	32	sqlite_autoindex_pass_trace_1:B	sqlite_autoindex_pass_trace_1:AB
+page	AB	46	user_hints:B	user_hints:AB
+page	AB	47	sqlite_autoindex_user_hints_1:B	sqlite_autoindex_user_hints_1:AB
+page	AB	48	idx_user_hints_session_created:B	idx_user_hints_session_created:AB
+page	G	62	changefeed:G	changefeed:G
+page	G	63	idx_changefeed_domain_seq:G	idx_changefeed_domain_seq:G
+page	AB	67	notes:B	notes:AB
+page	G	68	sqlite_autoindex_notes_1:G	sqlite_autoindex_notes_1:G
+page	AB	70	idx_notes_scope_status:B	idx_notes_scope_status:AB
+page	AB	71	idx_notes_due:B	idx_notes_due:AB
+page	AB	115	transform_session_roots:B	transform_session_roots:AB
+page	AB	116	transform_session_roots_by_retention:B	transform_session_roots_by_retention:AB
+page	AB	129	facade_mutation_ledger:B	facade_mutation_ledger:AB
+page	AB	130	sqlite_autoindex_facade_mutation_ledger_1:B	sqlite_autoindex_facade_mutation_ledger_1:AB
+page	AB	131	idx_facade_mutation_ledger_scope_newest:B	idx_facade_mutation_ledger_scope_newest:AB
+page	AB	133	idx_notes_project_status_updated:B	idx_notes_project_status_updated:AB
+page	G	152	scan_batches:G	scan_batches:G
+page	G	153	sqlite_autoindex_scan_batches_1:G	sqlite_autoindex_scan_batches_1:G
+page	G	154	scan_owner_scopes:G	scan_owner_scopes:G
+page	G	155	sqlite_autoindex_scan_owner_scopes_1:G	sqlite_autoindex_scan_owner_scopes_1:G
+page	G	156	sqlite_autoindex_scan_owner_scopes_2:G	sqlite_autoindex_scan_owner_scopes_2:G
+page	G	157	scan_domain_owners:G	scan_domain_owners:G
+page	G	158	sqlite_autoindex_scan_domain_owners_1:G	sqlite_autoindex_scan_domain_owners_1:G
+page	G	159	sqlite_autoindex_scan_domain_owners_2:G	sqlite_autoindex_scan_domain_owners_2:G
+page	G	161	field_scans:G	field_scans:G
+page	G	162	sqlite_autoindex_field_scans_1:G	sqlite_autoindex_field_scans_1:G
+page	G	163	idx_field_scans_batch:G	idx_field_scans_batch:G
+page	G	164	scan_owner_copies:G	scan_owner_copies:G
+page	G	165	sqlite_autoindex_scan_owner_copies_1:G	sqlite_autoindex_scan_owner_copies_1:G
+page	G	166	idx_scan_owner_copies_scan:G	idx_scan_owner_copies_scan:G
+page	G	167	idx_scan_owner_copies_domain_owner:G	idx_scan_owner_copies_domain_owner:G
+page	AB	189	block_identities:B	block_identities:A
+page	AB	190	block_identities:B	block_identities:A
+page	G	197	sqlite_autoindex_scan_owner_copies_1:G	sqlite_autoindex_scan_owner_copies_1:G
+page	G	201	sqlite_autoindex_field_scans_1:G	sqlite_autoindex_field_scans_1:G
+page	G	212	sqlite_autoindex_scan_domain_owners_2:G	sqlite_autoindex_scan_domain_owners_2:G
+page	G	213	sqlite_autoindex_scan_domain_owners_2:G	sqlite_autoindex_scan_domain_owners_2:G
+page	AB	214	block_identities:B	block_identities:A
+page	G	224	scan_batches:G	scan_batches:G
+page	G	226	sqlite_autoindex_scan_owner_copies_1:G	sqlite_autoindex_scan_owner_copies_1:G
+page	G	227	sqlite_autoindex_field_scans_1:G	sqlite_autoindex_field_scans_1:G
+page	G	228	scan_batches:G	scan_batches:G
+page	G	229	scan_domain_owners:G	scan_domain_owners:G
+page	G	233	idx_scan_owner_copies_domain_owner:G	idx_scan_owner_copies_domain_owner:G
+page	G	234	idx_scan_owner_copies_scan:G	idx_scan_owner_copies_scan:G
+page	G	236	idx_field_scans_batch:G	idx_field_scans_batch:G
+page	AB	238	memory_capture_jobs:B	memory_capture_jobs:AB
+page	G	242	scan_owner_copies:G	scan_owner_copies:G
+page	G	244	idx_scan_owner_copies_scan:G	idx_scan_owner_copies_scan:G
+page	G	245	idx_scan_owner_copies_domain_owner:G	idx_scan_owner_copies_domain_owner:G
+page	G	250	idx_field_scans_batch:G	idx_field_scans_batch:G
+page	G	251	sqlite_autoindex_scan_domain_owners_2:G	sqlite_autoindex_scan_domain_owners_2:G
+page	B	252	(none):G	cache_state:B
+page	G	253	scan_domain_owners:G	scan_domain_owners:G
+page	G	254	field_scans:G	field_scans:G
+page	G	256	sqlite_autoindex_scan_owner_copies_1:G	sqlite_autoindex_scan_owner_copies_1:G
+page	G	257	scan_owner_copies:G	scan_owner_copies:G
+page	G	258	(none):G	scan_owner_copies:G
+page	G	260	sqlite_autoindex_field_scans_1:G	sqlite_autoindex_field_scans_1:G
+page	G	261	idx_scan_owner_copies_scan:G	idx_scan_owner_copies_scan:G
+page	G	262	idx_scan_owner_copies_domain_owner:G	idx_scan_owner_copies_domain_owner:G
+page	G	264	field_scans:G	field_scans:G
+page	G	265	(none):G	field_scans:G
+page	G	266	idx_field_scans_batch:G	idx_field_scans_batch:G
+page	G	267	sqlite_autoindex_scan_batches_1:G	sqlite_autoindex_scan_batches_1:G
+page	G	268	sqlite_autoindex_scan_batches_1:G	sqlite_autoindex_scan_batches_1:G
+page	G	269	(none):G	field_scans:G
+page	G	270	-:-	idx_scan_owner_copies_scan:G
+page	AB	272	-:-	idx_memory_capture_session_project:AB
+page	B	273	-:-	block_identities:B
+page	B	274	-:-	idx_memory_capture_session_project:B
+page	G	275	-:-	field_scans:G
+page	G	277	-:-	idx_scan_owner_copies_domain_owner:G
+page	G	279	-:-	scan_owner_copies:G
+page	G	280	-:-	idx_field_scans_batch:G
+page	G	281	-:-	scan_owner_copies:G
+page	AB	282	-:-	sqlite_autoindex_memory_capture_jobs_1:AB
+page	AB	283	-:-	idx_memory_capture_project:AB
+page	B	284	-:-	idx_memory_capture_project:B
+page	G	285	-:-	scan_domain_owners:G
+page	AB	286	-:-	sqlite_autoindex_memory_capture_jobs_1:AB
+page	G	287	-:-	field_scans:G
+page	G	288	-:-	scan_batches:G
+page	G	289	-:-	field_scans:G
+page	G	290	-:-	sqlite_autoindex_scan_owner_copies_1:G
+page	B	291	-:-	block_identities:B
+page	G	292	-:-	idx_scan_owner_copies_scan:G
+page	G	293	-:-	field_scans:G
+page	G	294	-:-	sqlite_autoindex_field_scans_1:G
+page	G	295	-:-	scan_owner_copies:G
+page	B	296	-:-	block_identities:B
+page	G	297	-:-	sqlite_autoindex_scan_domain_owners_1:G
+page	G	298	-:-	sqlite_autoindex_scan_domain_owners_1:G
+page	G	299	-:-	idx_scan_owner_copies_domain_owner:G
+page	B	301	-:-	block_identities:B
+page	G	302	-:-	sqlite_autoindex_scan_domain_owners_2:G
+page	G	303	-:-	field_scans:G
+page	G	304	-:-	scan_owner_copies:G
+page	G	305	-:-	idx_field_scans_batch:G
+page	AB	306	-:-	block_identities_by_scan_version:AB
+page	G	307	-:-	field_scans:G
+page	G	308	-:-	scan_owner_copies:G
+page	G	309	-:-	scan_domain_owners:G
+page	B	310	-:-	block_identities_by_scan_version:B
+page	G	311	-:-	idx_scan_owner_copies_domain_owner:G
+page	G	312	-:-	field_scans:G
+page	G	313	-:-	scan_owner_copies:G
+page	G	314	-:-	idx_scan_owner_copies_scan:G
+page	G	316	-:-	field_scans:G
+page	G	317	-:-	field_scans:G
+page	G	318	-:-	sqlite_autoindex_scan_owner_copies_1:G
+page	G	319	-:-	idx_field_scans_batch:G
+page	G	320	-:-	field_scans:G
+page	B	321	-:-	block_identities:B
+page	G	322	-:-	idx_scan_owner_copies_scan:G
+page	G	323	-:-	sqlite_autoindex_field_scans_1:G
+page	G	324	-:-	idx_scan_owner_copies_domain_owner:G
+page	G	325	-:-	scan_owner_copies:G
+page	G	326	-:-	scan_owner_copies:G
+page	AB	327	-:-	block_identities:AB
+page	G	329	-:-	field_scans:G
+page	G	331	-:-	idx_field_scans_batch:G
+page	G	332	-:-	scan_owner_copies:G
+page	G	333	-:-	field_scans:G
+page	G	334	-:-	field_scans:G
+page	G	336	-:-	sqlite_autoindex_scan_domain_owners_2:G
+page	G	337	-:-	scan_domain_owners:G
+page	G	338	-:-	scan_batches:G
+page	G	339	-:-	idx_scan_owner_copies_scan:G
+page	G	340	-:-	(none):G
+page	G	341	-:-	scan_owner_copies:G
+page	G	342	-:-	idx_scan_owner_copies_domain_owner:G
+page	G	343	-:-	sqlite_autoindex_scan_owner_copies_1:G
+page	G	344	-:-	(none):G
+cell	G	changed	fence	0	2@4090	2@4090
+cell	B	moved	cache_state	1	4@3600	252@3600
+cell	B	moved	cache_state	2	4@2945	252@2945
+cell	B	moved	cache_state	3	4@2395	252@2395
+cell	B	moved	cache_state	4	4@1697	252@1697
+cell	B	moved	cache_state	6	4@176	252@176
+cell	G	changed	sqlite_sequence	1	21@4055	21@4055
+cell	G	changed	sqlite_sequence	2	21@4085	21@4085
+cell	G	moved	scan_batches	85	228@3077	228@1914
+cell	G	moved	scan_batches	86	228@3022	228@1859
+cell	G	moved	scan_batches	87	228@2957	228@1794
+cell	G	moved	scan_batches	88	228@2902	228@1739
+cell	G	moved	scan_batches	89	228@2837	228@1674
+cell	G	moved	scan_batches	91	228@2782	228@1619
+cell	G	moved	scan_batches	93	228@2717	228@1554
+cell	G	moved	scan_batches	96	228@2662	228@1499
+cell	G	moved	scan_batches	97	228@2597	228@1434
+cell	G	moved	scan_batches	98	228@2542	228@1379
+cell	G	moved	scan_batches	100	228@2477	228@1314
+cell	G	moved	scan_batches	103	228@2422	228@1259
+cell	G	moved	scan_batches	105	228@2357	228@1194
+cell	G	moved	scan_batches	106	228@2302	228@1139
+cell	G	moved	scan_batches	107	228@2237	228@4031
+cell	G	moved	scan_batches	111	228@2182	228@3976
+cell	G	moved	scan_batches	112	228@2117	228@3911
+cell	G	moved	scan_batches	113	228@2062	228@3856
+cell	G	moved	scan_batches	114	228@1997	228@3791
+cell	G	moved	scan_batches	118	228@1942	228@3736
+cell	G	moved	scan_batches	119	228@1877	228@3671
+cell	G	moved	scan_batches	120	228@1818	228@3612
+cell	G	moved	scan_batches	122	228@1763	228@3557
+cell	G	moved	scan_batches	123	228@1698	228@3492
+cell	G	moved	scan_batches	127	228@1643	228@3437
+cell	G	moved	scan_batches	128	228@1577	228@3371
+cell	G	moved	scan_batches	131	228@1521	228@3315
+cell	G	moved	scan_batches	132	228@1455	228@3249
+cell	G	moved	scan_batches	133	228@1399	228@3193
+cell	G	moved	scan_batches	134	228@1333	228@3127
+cell	G	moved	scan_batches	136	228@1277	228@3071
+cell	G	moved	scan_batches	138	228@1211	228@3005
+cell	G	moved	scan_batches	141	228@1155	228@2949
+cell	G	moved	scan_batches	142	228@1089	228@2883
+cell	G	moved	scan_batches	144	228@1029	228@2823
+cell	G	moved	scan_batches	145	228@973	228@2767
+cell	G	moved	scan_batches	146	228@907	228@2701
+cell	G	moved	scan_batches	149	228@851	228@2645
+cell	G	moved	scan_batches	150	228@785	228@2579
+cell	G	moved	scan_batches	151	228@729	228@2523
+cell	G	moved	scan_batches	152	228@663	228@2457
+cell	G	moved	scan_batches	163	228@4036	228@2397
+cell	G	moved	scan_batches	167	228@305	228@2338
+cell	G	moved	scan_batches	168	228@3914	228@2282
+cell	G	moved	scan_batches	169	228@3858	228@2226
+cell	G	moved	scan_batches	170	228@3792	228@2160
+cell	G	moved	scan_batches	172	228@3674	228@2101
+cell	B	moved	memory_capture_jobs	35	238@3352	238@3732
+cell	B	moved	memory_capture_jobs	36	238@3727	238@3549
+cell	B	moved	memory_capture_jobs	37	238@3548	238@3371
+cell	B	moved	memory_capture_jobs	38	238@2973	238@3188
+cell	B	moved	memory_capture_jobs	39	238@3174	238@3010
+cell	B	moved	memory_capture_jobs	40	238@1639	238@2825
+cell	B	moved	memory_capture_jobs	45	238@1824	238@2609
+cell	B	moved	memory_capture_jobs	46	238@2040	238@2428
+cell	G	moved	scan_owner_copies	1033	242@3558	242@3966
+cell	G	moved	scan_owner_copies	1034	242@3432	242@3840
+cell	G	moved	scan_owner_copies	1035	242@3308	242@3716
+cell	G	moved	scan_owner_copies	1036	242@3183	242@3591
+cell	G	moved	scan_owner_copies	1037	242@3053	242@3461
+cell	G	moved	scan_owner_copies	1038	242@2927	242@3335
+cell	G	moved	scan_owner_copies	1039	242@2807	242@3215
+cell	G	moved	scan_owner_copies	1040	242@3958	242@3077
+cell	G	moved	scan_owner_copies	1041	242@3825	242@2944
+cell	G	moved	scan_owner_copies	1042	242@3688	242@2807
+cell	G	moved	scan_owner_copies	1111	242@834	242@2681
+cell	G	moved	scan_owner_copies	1112	242@710	242@2557
+cell	G	moved	scan_owner_copies	1113	242@584	242@2431
+cell	G	moved	scan_owner_copies	1114	242@454	242@2301
+cell	G	moved	scan_owner_copies	1115	242@319	242@2166
+cell	G	moved	scan_owner_copies	1116	242@2680	242@2039
+cell	G	moved	scan_owner_copies	1117	242@2553	242@1912
+cell	G	moved	scan_owner_copies	1118	242@2417	242@1776
+cell	G	moved	scan_owner_copies	1119	242@2281	242@1640
+cell	G	moved	scan_owner_copies	1120	242@2147	242@1506
+cell	G	moved	scan_owner_copies	1121	242@2013	242@1372
+cell	G	moved	scan_domain_owners	155	253@2884	229@950
+cell	G	moved	scan_domain_owners	157	253@3500	253@3944
+cell	G	moved	scan_domain_owners	161	253@2735	253@1679
+cell	G	moved	scan_domain_owners	162	253@2586	253@1530
+cell	G	moved	scan_domain_owners	163	253@2437	253@1381
+cell	G	moved	scan_domain_owners	177	253@1530	253@1228
+cell	G	moved	scan_domain_owners	178	253@1377	253@3791
+cell	G	moved	scan_domain_owners	182	253@3189	253@3639
+cell	G	moved	scan_domain_owners	184	253@1228	253@3490
+cell	G	moved	scan_domain_owners	185	253@1079	253@3341
+cell	G	moved	scan_domain_owners	186	253@930	253@3192
+cell	G	moved	scan_domain_owners	187	253@3037	253@3043
+cell	G	moved	scan_domain_owners	188	253@771	253@2884
+cell	G	moved	scan_domain_owners	190	253@467	253@2732
+cell	G	moved	scan_owner_copies	1142	257@625	242@1246
+cell	G	moved	scan_owner_copies	1143	257@496	242@1117
+cell	G	moved	scan_owner_copies	1144	257@1391	242@988
+cell	G	moved	scan_owner_copies	1145	257@1268	242@865
+cell	G	moved	scan_owner_copies	1146	257@1143	242@740
+cell	G	moved	scan_owner_copies	1148	257@1015	257@1545
+cell	G	moved	scan_owner_copies	1149	257@880	257@3961
+cell	G	moved	scan_owner_copies	1150	257@755	257@3836
+cell	G	moved	scan_owner_copies	1161	257@3958	257@896
+cell	G	moved	scan_owner_copies	1162	257@3825	257@763
+cell	G	moved	field_scans	1151	264@3885	254@1353
+cell	G	moved	field_scans	1152	264@3674	254@1142
+cell	G	moved	field_scans	1153	264@3463	254@931
+cell	G	moved	field_scans	1154	264@3252	264@1986
+cell	G	moved	field_scans	1155	264@3041	264@1775
+cell	G	moved	field_scans	1156	264@2830	264@1564
+cell	G	new	user_hints	53	-	46@1909
+cell	G	new	user_hints	54	-	46@1882
+cell	G	new	scan_owner_scopes	20	-	154@2561
+cell	G	new	scan_owner_scopes	22	-	154@2452
+cell	G	new	scan_owner_scopes	23	-	154@2342
+cell	G	new	scan_owner_scopes	24	-	154@2890
+cell	G	new	scan_owner_scopes	25	-	154@2233
+cell	G	new	scan_owner_scopes	27	-	154@2013
+cell	G	new	scan_owner_scopes	29	-	154@1904
+cell	G	new	scan_owner_scopes	31	-	154@1794
+cell	G	new	scan_batches	174	-	228@2045
+cell	G	new	scan_batches	176	-	228@1979
+cell	G	new	scan_batches	179	-	228@1083
+cell	G	new	scan_domain_owners	193	-	253@2583
+cell	G	new	scan_domain_owners	194	-	253@2434
+cell	G	new	scan_domain_owners	195	-	253@2285
+cell	G	new	scan_domain_owners	197	-	253@2126
+cell	G	new	scan_domain_owners	201	-	253@1977
+cell	G	new	scan_domain_owners	207	-	253@1828
+cell	G	new	scan_domain_owners	209	-	253@1079
+cell	G	new	scan_domain_owners	214	-	253@930
+cell	G	new	scan_owner_copies	1189	-	257@1294
+cell	G	new	scan_owner_copies	1190	-	257@1159
+cell	G	new	scan_owner_copies	1191	-	257@1034
+cell	G	new	scan_owner_copies	1202	-	257@625
+cell	G	new	scan_owner_copies	1203	-	257@492
+cell	G	new	scan_owner_copies	1215	-	257@355
+cell	G	new	scan_owner_copies	1228	-	257@220
+cell	G	new	scan_owner_copies	1229	-	257@95
+cell	G	new	scan_owner_copies	1240	-	258@3447
+cell	G	new	scan_owner_copies	1241	-	258@3314
+cell	G	new	scan_owner_copies	1242	-	258@3177
+cell	G	new	scan_owner_copies	1261	-	258@3042
+cell	G	new	scan_owner_copies	1262	-	258@2917
+cell	G	new	scan_owner_copies	1273	-	258@2779
+cell	G	new	scan_owner_copies	1274	-	258@2646
+cell	G	new	scan_owner_copies	1275	-	258@2509
+cell	G	new	scan_owner_copies	1288	-	258@2371
+cell	G	new	scan_owner_copies	1289	-	258@2238
+cell	G	new	scan_owner_copies	1290	-	258@2101
+cell	G	new	scan_owner_copies	1306	-	258@1966
+cell	G	new	scan_owner_copies	1307	-	258@1841
+cell	G	new	scan_owner_copies	1318	-	258@1703
+cell	G	new	scan_owner_copies	1319	-	258@1570
+cell	G	new	scan_owner_copies	1320	-	258@1433
+cell	G	new	scan_owner_copies	1333	-	258@1295
+cell	G	new	scan_owner_copies	1334	-	258@1162
+cell	G	new	scan_owner_copies	1335	-	258@1025
+cell	G	new	scan_owner_copies	1351	-	258@3961
+cell	G	new	scan_owner_copies	1352	-	258@3836
+cell	G	new	scan_owner_copies	1363	-	258@633
+cell	G	new	scan_owner_copies	1364	-	258@500
+cell	G	new	scan_owner_copies	1365	-	258@363
+cell	G	new	scan_owner_copies	1378	-	258@887
+cell	G	new	field_scans	1174	-	264@3885
+cell	G	new	field_scans	1175	-	264@3674
+cell	G	new	field_scans	1176	-	264@3463
+cell	G	new	field_scans	1187	-	264@3041
+cell	G	new	field_scans	1188	-	264@2830
+cell	G	new	field_scans	1200	-	264@3252
+cell	G	new	field_scans	1213	-	264@298
+cell	G	new	field_scans	1214	-	265@2619
+cell	G	new	field_scans	1225	-	265@2408
+cell	G	new	field_scans	1226	-	265@2197
+cell	G	new	field_scans	1227	-	265@3463
+cell	G	new	field_scans	1246	-	265@509
+cell	G	new	field_scans	1247	-	265@3252
+cell	G	new	field_scans	1258	-	265@931
+cell	G	new	field_scans	1259	-	265@3885
+cell	G	new	field_scans	1260	-	265@3674
+cell	G	new	field_scans	1273	-	265@1986
+cell	G	new	field_scans	1274	-	265@1775
+cell	G	new	field_scans	1275	-	265@1564
+cell	G	new	field_scans	1291	-	265@720
+cell	G	new	field_scans	1292	-	265@1353
+cell	G	new	field_scans	1303	-	269@720
+cell	G	new	field_scans	1304	-	269@1142
+cell	G	new	field_scans	1305	-	269@931
+cell	G	new	field_scans	1318	-	269@1775
+cell	G	new	field_scans	1319	-	269@1564
+cell	G	new	field_scans	1320	-	269@1353
+cell	G	new	field_scans	1336	-	269@509
+cell	G	new	field_scans	1337	-	269@298
+cell	G	new	field_scans	1348	-	269@3252
+cell	G	new	field_scans	1349	-	269@3041
+cell	G	new	field_scans	1350	-	269@2830
+cell	G	new	field_scans	1363	-	269@2619
+cell	G	new	field_scans	1364	-	269@2408
+cell	G	new	field_scans	1365	-	269@2197
+cell	G	new	field_scans	1381	-	269@1986
+cell	G	new	field_scans	1382	-	269@3885
+cell	G	new	field_scans	1393	-	269@3674
+cell	G	new	field_scans	1394	-	269@3463
+cell	G	new	field_scans	1395	-	269@87
+cell	G	new	field_scans	1396	-	275@2197
+cell	G	new	field_scans	1397	-	275@1986
+cell	G	new	field_scans	1398	-	275@1775
+cell	G	new	field_scans	1399	-	275@1564
+cell	G	new	field_scans	1400	-	275@1353
+cell	G	new	field_scans	1401	-	275@1142
+cell	G	new	field_scans	1402	-	275@931
+cell	G	new	field_scans	1403	-	275@720
+cell	G	new	field_scans	1416	-	275@3885
+cell	G	new	field_scans	1417	-	275@3674
+cell	G	new	field_scans	1418	-	275@3463
+cell	G	new	field_scans	1434	-	275@3252
+cell	G	new	field_scans	1435	-	275@3041
+cell	G	new	field_scans	1446	-	275@2408
+cell	G	new	field_scans	1447	-	275@509
+cell	G	new	field_scans	1448	-	275@2830
+cell	G	new	scan_owner_copies	1379	-	279@1189
+cell	G	new	scan_owner_copies	1380	-	279@1052
+cell	G	new	scan_owner_copies	1396	-	279@917
+cell	G	new	scan_owner_copies	1397	-	279@3971
+cell	G	new	scan_owner_copies	1408	-	279@3833
+cell	G	new	scan_owner_copies	1409	-	279@3700
+cell	G	new	scan_owner_copies	1410	-	279@3563
+cell	G	new	scan_owner_copies	1411	-	279@3437
+cell	G	new	scan_owner_copies	1412	-	279@3313
+cell	G	new	scan_owner_copies	1413	-	279@3187
+cell	G	new	scan_owner_copies	1414	-	279@3057
+cell	G	new	scan_owner_copies	1415	-	279@2922
+cell	G	new	scan_owner_copies	1416	-	279@2795
+cell	G	new	scan_owner_copies	1417	-	279@2668
+cell	G	new	scan_owner_copies	1418	-	279@2532
+cell	G	new	scan_owner_copies	1419	-	279@2396
+cell	G	new	scan_owner_copies	1420	-	279@2262
+cell	G	new	scan_owner_copies	1421	-	279@2128
+cell	G	new	scan_owner_copies	1434	-	279@1990
+cell	G	new	scan_owner_copies	1435	-	279@1857
+cell	G	new	scan_owner_copies	1436	-	279@1720
+cell	G	new	scan_owner_copies	1452	-	279@1585
+cell	G	new	scan_owner_copies	1453	-	279@1460
+cell	G	new	scan_owner_copies	1464	-	279@1322
+cell	G	new	scan_owner_copies	1465	-	281@815
+cell	G	new	scan_owner_copies	1466	-	281@1974
+cell	G	new	scan_owner_copies	1479	-	281@1836
+cell	G	new	scan_owner_copies	1480	-	281@3584

@@ -1,0 +1,48 @@
+# build draft: B's ten answer files at each asking against the first idle asking of the order's baseline
+b1.i1	10 of 10 equal	
+b1.i2	10 of 10 equal	
+b1.i3	10 of 10 equal	
+o1-01-create.t1	10 of 10 equal	
+o1-02-write.t1	8 of 10 equal	pi-notes.jsonl DIFFERENT 2 lines differ;pi-status-counts.jsonl DIFFERENT 6 lines differ;
+o1-03-bulk.t1	8 of 10 equal	pi-notes.jsonl DIFFERENT 2 lines differ;pi-status-counts.jsonl DIFFERENT 6 lines differ;
+o1-04-show.t1	8 of 10 equal	pi-notes.jsonl DIFFERENT 2 lines differ;pi-status-counts.jsonl DIFFERENT 6 lines differ;
+o1-05-archive.t1	8 of 10 equal	pi-notes.jsonl DIFFERENT 2 lines differ;pi-status-counts.jsonl DIFFERENT 6 lines differ;
+o1-06-restore.t1	8 of 10 equal	pi-notes.jsonl DIFFERENT 2 lines differ;pi-status-counts.jsonl DIFFERENT 6 lines differ;
+o1-07-reach.t1	8 of 10 equal	pi-notes.jsonl DIFFERENT 2 lines differ;pi-status-counts.jsonl DIFFERENT 6 lines differ;
+o1-08-copy.t1	8 of 10 equal	pi-notes.jsonl DIFFERENT 2 lines differ;pi-status-counts.jsonl DIFFERENT 6 lines differ;
+o1-09-erase.t1	8 of 10 equal	pi-notes.jsonl DIFFERENT 2 lines differ;pi-status-counts.jsonl DIFFERENT 6 lines differ;
+o1-10-sessiondelete.t1	8 of 10 equal	pi-notes.jsonl DIFFERENT 2 lines differ;pi-status-counts.jsonl DIFFERENT 4 lines differ;
+o1-11-delete.t1	8 of 10 equal	pi-notes.jsonl DIFFERENT 2 lines differ;pi-status-counts.jsonl DIFFERENT 4 lines differ;
+o1-12-create.r.t1	8 of 10 equal	pi-notes.jsonl DIFFERENT 2 lines differ;pi-status-counts.jsonl DIFFERENT 4 lines differ;
+o1-12-create.t1	8 of 10 equal	pi-notes.jsonl DIFFERENT 2 lines differ;pi-status-counts.jsonl DIFFERENT 4 lines differ;
+o2-01-idle.t1	8 of 10 equal	pi-notes.jsonl DIFFERENT 2 lines differ;pi-status-counts.jsonl DIFFERENT 6 lines differ;
+o2-02-archive.t1	8 of 10 equal	pi-notes.jsonl DIFFERENT 2 lines differ;pi-status-counts.jsonl DIFFERENT 6 lines differ;
+o2-03-erase.t1	8 of 10 equal	pi-notes.jsonl DIFFERENT 2 lines differ;pi-status-counts.jsonl DIFFERENT 6 lines differ;
+o2-04-delete.t1	8 of 10 equal	pi-notes.jsonl DIFFERENT 2 lines differ;pi-status-counts.jsonl DIFFERENT 6 lines differ;
+o2-05-restore.t1	8 of 10 equal	pi-notes.jsonl DIFFERENT 2 lines differ;pi-status-counts.jsonl DIFFERENT 6 lines differ;
+o2-06-create.t1	8 of 10 equal	pi-notes.jsonl DIFFERENT 2 lines differ;pi-status-counts.jsonl DIFFERENT 6 lines differ;
+o2-07-moveroot.t1	8 of 10 equal	pi-notes.jsonl DIFFERENT 2 lines differ;pi-status-counts.jsonl DIFFERENT 6 lines differ;
+o3-01-idle.i1	10 of 10 equal	
+o3-01-idle.i2	9 of 10 equal	pi-search.json DIFFERENT 6 lines differ;
+o3-01-idle.i3	9 of 10 equal	pi-search.json DIFFERENT 2 lines differ;
+o3-02-archive.t1	9 of 10 equal	pi-search.json DIFFERENT 12 lines differ;
+o3-03-rebuild.t1	10 of 10 equal	
+o3-04-restore.t1	9 of 10 equal	pi-search.json DIFFERENT 10 lines differ;
+o3-05-rebuild.t1	9 of 10 equal	pi-search.json DIFFERENT 6 lines differ;
+o3-06-erase.t1	9 of 10 equal	pi-search.json DIFFERENT 14 lines differ;
+o3-07-rebuild.r.t2	9 of 10 equal	pi-search.json DIFFERENT 4 lines differ;
+o3-07-rebuild.r.t3	9 of 10 equal	pi-search.json DIFFERENT 16 lines differ;
+o3-07-rebuild.r.t4	9 of 10 equal	pi-search.json DIFFERENT 60 lines differ;
+o3-07-rebuild.r.t5	9 of 10 equal	pi-search.json DIFFERENT 12 lines differ;
+o3-07-rebuild.r.t6	9 of 10 equal	pi-search.json DIFFERENT 14 lines differ;
+o3-07-rebuild.t1	9 of 10 equal	pi-search.json DIFFERENT 14 lines differ;
+o3-08-delete.r.t2	9 of 10 equal	pi-search.json DIFFERENT 2 lines differ;
+o3-08-delete.r.t3	9 of 10 equal	pi-search.json DIFFERENT 58 lines differ;
+o3-08-delete.t1	9 of 10 equal	pi-search.json DIFFERENT 100 lines differ;
+o3-08-delete.t2	9 of 10 equal	pi-search.json DIFFERENT 100 lines differ;
+o3-08-delete.t3	9 of 10 equal	pi-search.json DIFFERENT 16 lines differ;
+o3-08-delete.t4	9 of 10 equal	pi-search.json DIFFERENT 16 lines differ;
+o3-08-delete.t5	9 of 10 equal	pi-search.json DIFFERENT 2 lines differ;
+o3-08-delete.t6	9 of 10 equal	pi-search.json DIFFERENT 16 lines differ;
+o3-09-rebuild.r.t1	9 of 10 equal	pi-search.json DIFFERENT 16 lines differ;
+o3-09-rebuild.t1	9 of 10 equal	pi-search.json DIFFERENT 16 lines differ;

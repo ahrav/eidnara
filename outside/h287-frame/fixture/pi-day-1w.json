@@ -1,0 +1,77 @@
+[
+  {
+    "say": "Always run the linter before a commit in this repository."
+  },
+  {
+    "say": "Deploys go out on Tuesdays only."
+  },
+  {
+    "tool": "eidnara_memory",
+    "args": {
+      "action": "create",
+      "category": "CONSTRAINTS",
+      "content": "Never force-push to the release branch."
+    },
+    "as": "m_force"
+  },
+  {
+    "tool": "eidnara_memory",
+    "args": {
+      "action": "create",
+      "category": "CONFIG_VALUES",
+      "content": "The staging database listens on port 6543."
+    },
+    "as": "m_port"
+  },
+  {
+    "tool": "eidnara_memory",
+    "args": {
+      "action": "create",
+      "category": "NAMING",
+      "content": "The billing service is called ledgerd in code and Ledger in documents."
+    },
+    "as": "m_name"
+  },
+  {
+    "tool": "eidnara_note",
+    "args": {
+      "action": "write",
+      "content": "Check the harbor schedule before the release."
+    }
+  },
+  {
+    "tool": "read",
+    "args": {
+      "path": "EVIDENCE.md"
+    }
+  },
+  {
+    "say": "Keep this incident report as evidence:\n# Incident report 2026-11-03: release branch overwritten\n\nAt 09:14 UTC a force-push replaced the tip of the release branch with a commit that lacked\nthe hotfix for the ledger rounding fault. The deploy of Tuesday took that tip. Orders of\nthe following forty minutes were rounded down by one cent each; 1,284 orders were touched.\n\nTimeline\n- 09:14 force-push to release (from a local branch that was three days old)\n- 09:20 the Tuesday deploy starts and passes its checks\n- 09:58 the first report of a wrong total reaches support\n- 10:02 the deploy is rolled back by hand; the hotfix is cherry-picked again\n- 10:31 the corrected build is live; a script restores the 1,284 totals\n\nWhat we keep from it\n1. The release branch takes no force-push. The branch protection now refuses it.\n2. Deploys stay on Tuesdays, and the person on call reads the diff of the release tip first.\n3. The staging database is the place to replay orders; it listens on its own port.\n\nToken for the evidence trail of this report: quillfeather-7731-ossuary."
+  },
+  {
+    "tool": "eidnara_search",
+    "args": {
+      "query": "release branch"
+    }
+  },
+  {
+    "tool": "todowrite",
+    "args": {
+      "todos": [
+        {
+          "content": "rotate the staging keys",
+          "status": "pending",
+          "priority": "high"
+        },
+        {
+          "content": "write the release notes",
+          "status": "in_progress",
+          "priority": "medium"
+        }
+      ]
+    }
+  },
+  {
+    "wait_ms": 7000
+  }
+]

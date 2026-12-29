@@ -1,0 +1,19 @@
+o4-01-idle	1	start 0.62 s	first complete Find 0.06 s behind it	0 Finds not complete before (last outcome complete)	kernel.sqlite 3125248 bytes
+o4-02-create	1	start 0.62 s	first complete Find 0.06 s behind it	0 Finds not complete before (last outcome complete)	kernel.sqlite 3420160 bytes
+o4-03-bulkbig	1	start 0.72 s	first complete Find 0.36 s behind it	1 Finds not complete before (last outcome complete)	kernel.sqlite 270397440 bytes
+o4-04-delete	1	start 0.74 s	first complete Find 3.88 s behind it	13 Finds not complete before (last outcome complete)	kernel.sqlite 358449152 bytes
+o4-04-delete.r	1	start 0.62 s	first complete Find 3.88 s behind it	13 Finds not complete before (last outcome complete)	kernel.sqlite 358449152 bytes
+o4-05-create2.r	1	start 0.77 s	first complete Find 3.88 s behind it	13 Finds not complete before (last outcome complete)	kernel.sqlite 358449152 bytes
+o4-01-idle	2	start 0.63 s	first complete Find 0.06 s behind it	0 Finds not complete before (last outcome complete)	kernel.sqlite 3125248 bytes
+o4-02-create	2	start 0.62 s	first complete Find 0.06 s behind it	0 Finds not complete before (last outcome complete)	kernel.sqlite 3420160 bytes
+o4-03-bulkbig	2	start 0.71 s	first complete Find 0.35 s behind it	1 Finds not complete before (last outcome complete)	kernel.sqlite 270397440 bytes
+o4-04-delete	2	start 0.75 s	first complete Find 3.88 s behind it	13 Finds not complete before (last outcome complete)	kernel.sqlite 358449152 bytes
+o4-04-delete.r	2	start 0.76 s	first complete Find 3.89 s behind it	13 Finds not complete before (last outcome complete)	kernel.sqlite 358449152 bytes
+o4-05-create2.r	2	start 0.62 s	first complete Find 3.88 s behind it	13 Finds not complete before (last outcome complete)	kernel.sqlite 358449152 bytes
+o4-01-idle	3	start 0.62 s	first complete Find 0.06 s behind it	0 Finds not complete before (last outcome complete)	kernel.sqlite 3125248 bytes
+o4-02-create	3	start 0.61 s	first complete Find 0.06 s behind it	0 Finds not complete before (last outcome complete)	kernel.sqlite 3420160 bytes
+o4-03-bulkbig	3	start 0.72 s	first complete Find 0.35 s behind it	1 Finds not complete before (last outcome complete)	kernel.sqlite 270397440 bytes
+o4-04-delete	3	start 0.75 s	first complete Find 3.87 s behind it	13 Finds not complete before (last outcome complete)	kernel.sqlite 358449152 bytes
+o4-04-delete.r	3	start 0.61 s	first complete Find 3.88 s behind it	13 Finds not complete before (last outcome complete)	kernel.sqlite 358449152 bytes
+o4-05-create2.r	3	start 0.61 s	first complete Find 3.87 s behind it	13 Finds not complete before (last outcome complete)	kernel.sqlite 358449152 bytes
+done 21:32:15

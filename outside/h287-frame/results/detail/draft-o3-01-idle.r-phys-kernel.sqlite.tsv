@@ -1,0 +1,353 @@
+page	G	1	sqlite_schema:G	sqlite_schema:G
+page	AB	3	sqlite_autoindex_commit_log_1:B	sqlite_autoindex_commit_log_1:AB
+page	G	4	sqlite_sequence:G	sqlite_sequence:G
+page	AB	5	idx_commit_operation:AB	idx_commit_operation:AB
+page	AB	9	idx_change_event_operation:AB	idx_change_event_operation:AB
+page	AB	16	sqlite_autoindex_operation_receipts_1:AB	sqlite_autoindex_operation_receipts_1:AB
+page	G	25	writer_fence:G	writer_fence:G
+page	G	26	outbox_consumers:G	outbox_consumers:G
+page	G	27	sqlite_autoindex_outbox_consumers_1:G	sqlite_autoindex_outbox_consumers_1:G
+page	G	28	idx_consumers_checkpoint:G	idx_consumers_checkpoint:G
+page	X	43	capture_pins:X	capture_pins:X
+page	X	44	sqlite_autoindex_capture_pins_1:X	sqlite_autoindex_capture_pins_1:X
+page	G	46	idx_capture_pins_commit_fk:G	idx_capture_pins_commit_fk:G
+page	X	47	idx_capture_pins_ttl:X	idx_capture_pins_ttl:X
+page	G	48	idx_capture_pins_owner_active:G	idx_capture_pins_owner_active:G
+page	X	49	idx_capture_pins_purge_degraded:X	idx_capture_pins_purge_degraded:X
+page	G	51	capture_pin_refs:G	capture_pin_refs:G
+page	AB	52	sqlite_autoindex_capture_pin_refs_1:AB	sqlite_autoindex_capture_pin_refs_1:AB
+page	AB	53	idx_capture_pin_refs_evidence_fk:AB	idx_capture_pin_refs_evidence_fk:AB
+page	AB	250	idx_change_event_operation:AB	idx_change_event_operation:AB
+page	AB	252	idx_change_event_operation:AB	idx_change_event_operation:AB
+page	AB	253	idx_change_event_operation:AB	idx_change_event_operation:AB
+page	AB	254	sqlite_autoindex_operation_receipts_2:AB	sqlite_autoindex_operation_receipts_2:AB
+page	AB	261	idx_commit_operation:AB	idx_commit_operation:AB
+page	AB	262	idx_commit_operation:AB	idx_commit_operation:AB
+page	AB	263	idx_commit_operation:AB	idx_commit_operation:AB
+page	AB	295	sqlite_autoindex_operation_receipts_1:AB	sqlite_autoindex_operation_receipts_1:AB
+page	AB	296	sqlite_autoindex_operation_receipts_1:AB	sqlite_autoindex_operation_receipts_1:AB
+page	AB	335	sqlite_autoindex_commit_log_1:AB	sqlite_autoindex_commit_log_1:AB
+page	AB	336	sqlite_autoindex_commit_log_1:AB	sqlite_autoindex_commit_log_1:AB
+page	AB	343	idx_change_event_object_known_as_of:AB	idx_change_event_object_known_as_of:AB
+page	AB	456	idx_change_event_object_known_as_of:AB	idx_change_event_object_known_as_of:AB
+page	AB	611	idx_change_event_operation:AB	idx_change_event_operation:AB
+page	AB	719	idx_change_event_operation:AB	idx_change_event_operation:AB
+page	AB	725	sqlite_autoindex_commit_log_1:AB	sqlite_autoindex_commit_log_1:AB
+page	G	785	idx_receipts_commit_fk:G	idx_receipts_commit_fk:G
+page	AB	844	idx_change_event_operation:AB	idx_change_event_operation:AB
+page	G	882	sqlite_autoindex_change_event_1:G	sqlite_autoindex_change_event_1:G
+page	AB	991	sqlite_autoindex_operation_receipts_1:AB	sqlite_autoindex_operation_receipts_1:AB
+page	AB	1024	sqlite_autoindex_commit_log_1:AB	sqlite_autoindex_commit_log_1:AB
+page	G	1036	sqlite_autoindex_outbox_1:G	sqlite_autoindex_outbox_1:G
+page	G	1061	idx_outbox_poll:G	idx_outbox_poll:G
+page	AB	1072	sqlite_autoindex_operation_receipts_1:AB	sqlite_autoindex_operation_receipts_1:AB
+page	G	1158	idx_outbox_prune:G	idx_outbox_prune:G
+page	AB	1203	sqlite_autoindex_operation_receipts_1:AB	sqlite_autoindex_operation_receipts_1:AB
+page	X	1215	commit_log:G	commit_log:X
+page	AB	1216	capture_pin_refs:AB	capture_pin_refs:AB
+page	AB	1217	capture_pin_refs:AB	capture_pin_refs:AB
+page	AB	1218	idx_capture_pin_refs_evidence_fk:AB	idx_capture_pin_refs_evidence_fk:AB
+page	AB	1219	idx_capture_pin_refs_evidence_fk:AB	idx_capture_pin_refs_evidence_fk:AB
+page	AB	1220	sqlite_autoindex_capture_pin_refs_1:AB	sqlite_autoindex_capture_pin_refs_1:AB
+page	AB	1221	sqlite_autoindex_capture_pin_refs_1:AB	sqlite_autoindex_capture_pin_refs_1:AB
+page	AB	1222	capture_pin_refs:AB	capture_pin_refs:AB
+page	AB	1223	idx_capture_pin_refs_evidence_fk:AB	idx_capture_pin_refs_evidence_fk:AB
+page	AB	1224	sqlite_autoindex_capture_pin_refs_1:AB	sqlite_autoindex_capture_pin_refs_1:AB
+page	AB	1225	capture_pin_refs:AB	capture_pin_refs:AB
+page	AB	1226	idx_capture_pin_refs_evidence_fk:AB	idx_capture_pin_refs_evidence_fk:AB
+page	AB	1228	capture_pin_refs:AB	capture_pin_refs:AB
+page	AB	1229	idx_capture_pin_refs_evidence_fk:AB	idx_capture_pin_refs_evidence_fk:AB
+page	AB	1231	capture_pin_refs:AB	capture_pin_refs:AB
+page	AB	1232	idx_capture_pin_refs_evidence_fk:AB	idx_capture_pin_refs_evidence_fk:AB
+page	AB	1234	capture_pin_refs:AB	capture_pin_refs:AB
+page	AB	1235	idx_capture_pin_refs_evidence_fk:AB	idx_capture_pin_refs_evidence_fk:AB
+page	AB	1237	capture_pin_refs:AB	capture_pin_refs:AB
+page	G	1238	change_event:G	change_event:G
+page	G	1239	outbox:G	outbox:G
+page	AB	1240	-:-	idx_capture_pin_refs_evidence_fk:AB
+page	AB	1241	-:-	sqlite_autoindex_capture_pin_refs_1:AB
+page	AB	1242	-:-	idx_capture_pin_refs_evidence_fk:AB
+page	AB	1243	-:-	sqlite_autoindex_capture_pin_refs_1:AB
+page	AB	1244	-:-	capture_pin_refs:AB
+page	AB	1245	-:-	sqlite_autoindex_capture_pin_refs_1:AB
+page	AB	1246	-:-	capture_pin_refs:AB
+page	AB	1247	-:-	sqlite_autoindex_capture_pin_refs_1:AB
+page	AB	1248	-:-	idx_capture_pin_refs_evidence_fk:AB
+page	AB	1249	-:-	capture_pin_refs:AB
+page	AB	1250	-:-	sqlite_autoindex_capture_pin_refs_1:AB
+page	AB	1251	-:-	idx_capture_pin_refs_evidence_fk:AB
+page	AB	1252	-:-	capture_pin_refs:AB
+page	AB	1253	-:-	sqlite_autoindex_capture_pin_refs_1:AB
+page	AB	1254	-:-	idx_capture_pin_refs_evidence_fk:AB
+page	AB	1255	-:-	sqlite_autoindex_capture_pin_refs_1:AB
+page	AB	1256	-:-	capture_pin_refs:AB
+page	AB	1257	-:-	idx_capture_pin_refs_evidence_fk:AB
+page	AB	1258	-:-	sqlite_autoindex_capture_pin_refs_1:AB
+page	AB	1259	-:-	capture_pin_refs:AB
+page	AB	1260	-:-	idx_capture_pin_refs_evidence_fk:AB
+page	AB	1261	-:-	sqlite_autoindex_capture_pin_refs_1:AB
+page	AB	1262	-:-	capture_pin_refs:AB
+page	AB	1263	-:-	capture_pin_refs:AB
+cell	G	changed	sqlite_sequence	1	4@4066	4@4066
+cell	G	changed	sqlite_sequence	2	4@4083	4@4083
+cell	G	changed	writer_fence	0	25@4090	25@4090
+cell	G	gone	outbox_consumers	2	26@4038	-
+cell	X	changed	capture_pins	1	43@3989	43@3767
+cell	B	changed	capture_pin_refs	1	1216@3980	1216@1422
+cell	B	changed	capture_pin_refs	2	1216@3864	1216@1300
+cell	B	changed	capture_pin_refs	4	1216@3632	1216@1056
+cell	B	changed	capture_pin_refs	11	1216@2820	1216@202
+cell	B	changed	capture_pin_refs	17	1216@2124	1216@3852
+cell	B	changed	capture_pin_refs	19	1216@1892	1216@3608
+cell	B	changed	capture_pin_refs	20	1216@1776	1216@3486
+cell	B	changed	capture_pin_refs	21	1216@1660	1216@3364
+cell	B	changed	capture_pin_refs	25	1216@1196	1216@2876
+cell	B	changed	capture_pin_refs	27	1216@964	1216@2632
+cell	B	changed	capture_pin_refs	30	1216@616	1216@2266
+cell	B	changed	capture_pin_refs	32	1216@384	1217@1074
+cell	B	changed	capture_pin_refs	34	1216@152	1217@830
+cell	B	changed	capture_pin_refs	36	1217@3864	1217@3974
+cell	B	changed	capture_pin_refs	37	1217@3748	1217@3852
+cell	B	changed	capture_pin_refs	39	1217@3516	1217@3608
+cell	B	changed	capture_pin_refs	40	1217@3400	1217@3486
+cell	B	changed	capture_pin_refs	42	1217@3168	1217@3242
+cell	B	changed	capture_pin_refs	43	1217@3052	1217@3120
+cell	B	changed	capture_pin_refs	47	1217@2588	1217@2632
+cell	B	changed	capture_pin_refs	48	1217@2472	1217@2510
+cell	B	changed	capture_pin_refs	50	1217@2240	1217@2266
+cell	B	changed	capture_pin_refs	52	1217@2008	1217@2022
+cell	B	changed	capture_pin_refs	54	1217@1776	1217@1776
+cell	B	changed	capture_pin_refs	55	1217@1660	1217@366
+cell	B	changed	capture_pin_refs	57	1217@1428	1217@1532
+cell	B	changed	capture_pin_refs	59	1217@1196	1217@1288
+cell	B	changed	capture_pin_refs	60	1217@1080	1222@958
+cell	B	changed	capture_pin_refs	63	1217@732	1222@1758
+cell	B	changed	capture_pin_refs	64	1217@616	1222@1636
+cell	B	changed	capture_pin_refs	67	1217@268	1222@1270
+cell	B	changed	capture_pin_refs	68	1217@152	1222@1148
+cell	B	changed	capture_pin_refs	69	1222@3980	1222@836
+cell	B	changed	capture_pin_refs	70	1222@3864	1222@3974
+cell	B	changed	capture_pin_refs	72	1222@3632	1222@3730
+cell	B	changed	capture_pin_refs	73	1222@3516	1222@3608
+cell	B	changed	capture_pin_refs	75	1222@3284	1222@3364
+cell	B	changed	capture_pin_refs	78	1222@2936	1222@2998
+cell	B	changed	capture_pin_refs	82	1222@2472	1222@2510
+cell	B	changed	capture_pin_refs	84	1222@2240	1222@2266
+cell	B	changed	capture_pin_refs	90	1222@1544	1225@3608
+cell	B	changed	capture_pin_refs	91	1222@1428	1225@3486
+cell	B	changed	capture_pin_refs	95	1222@964	1225@2998
+cell	B	changed	capture_pin_refs	105	1225@3748	1225@1636
+cell	B	changed	capture_pin_refs	108	1225@3400	1225@1270
+cell	B	changed	capture_pin_refs	109	1225@3284	1225@1148
+cell	B	changed	capture_pin_refs	110	1225@3168	1225@1026
+cell	B	changed	capture_pin_refs	112	1225@2936	1225@782
+cell	B	changed	capture_pin_refs	114	1225@2704	1225@538
+cell	B	changed	capture_pin_refs	117	1225@2356	1228@3735
+cell	B	changed	capture_pin_refs	118	1225@2240	1228@3613
+cell	B	changed	capture_pin_refs	120	1225@2008	1228@3369
+cell	B	changed	capture_pin_refs	125	1225@1428	1228@2759
+cell	B	changed	capture_pin_refs	126	1225@1312	1228@2637
+cell	B	changed	capture_pin_refs	127	1225@1196	1228@2515
+cell	B	changed	capture_pin_refs	128	1225@1079	1228@2392
+cell	B	changed	capture_pin_refs	129	1225@962	1228@2269
+cell	B	changed	capture_pin_refs	130	1225@845	1228@2146
+cell	B	changed	capture_pin_refs	132	1225@611	1228@1900
+cell	B	changed	capture_pin_refs	136	1225@143	1228@1530
+cell	B	changed	capture_pin_refs	138	1228@3862	1228@1407
+cell	B	changed	capture_pin_refs	139	1228@3745	1228@1284
+cell	B	changed	capture_pin_refs	140	1228@3628	1228@1161
+cell	B	changed	capture_pin_refs	142	1228@3394	1228@915
+cell	B	changed	capture_pin_refs	145	1228@3043	1228@546
+cell	B	changed	capture_pin_refs	147	1228@2809	1231@3850
+cell	B	changed	capture_pin_refs	150	1228@2458	1231@3481
+cell	B	changed	capture_pin_refs	152	1228@2224	1231@3235
+cell	B	changed	capture_pin_refs	153	1228@2107	1231@3112
+cell	B	changed	capture_pin_refs	155	1228@1873	1231@2866
+cell	B	changed	capture_pin_refs	157	1228@1639	1231@2620
+cell	B	changed	capture_pin_refs	158	1228@1522	1231@2497
+cell	B	changed	capture_pin_refs	159	1228@1405	1231@2374
+cell	B	changed	capture_pin_refs	162	1228@1054	1231@2005
+cell	B	changed	capture_pin_refs	166	1228@586	1231@1513
+cell	B	changed	capture_pin_refs	167	1228@469	1231@1390
+cell	B	changed	capture_pin_refs	168	1228@352	1231@1267
+cell	B	changed	capture_pin_refs	169	1228@235	1231@1144
+cell	B	changed	capture_pin_refs	171	1231@3979	1231@898
+cell	B	changed	capture_pin_refs	172	1231@3862	1231@775
+cell	B	changed	capture_pin_refs	173	1231@3745	1231@652
+cell	B	changed	capture_pin_refs	174	1231@3628	1231@529
+cell	B	changed	capture_pin_refs	175	1231@3511	1231@406
+cell	B	changed	capture_pin_refs	176	1231@3394	1231@283
+cell	B	changed	capture_pin_refs	177	1231@3277	1234@3973
+cell	B	changed	capture_pin_refs	178	1231@3160	1234@3850
+cell	B	changed	capture_pin_refs	179	1231@3043	1234@3727
+cell	B	changed	capture_pin_refs	180	1231@2926	1234@3604
+cell	B	changed	capture_pin_refs	182	1231@2692	1234@3358
+cell	B	changed	capture_pin_refs	183	1231@2575	1234@3235
+cell	B	changed	capture_pin_refs	184	1231@2458	1234@3112
+cell	B	changed	capture_pin_refs	185	1231@2341	1234@2989
+cell	B	changed	capture_pin_refs	186	1231@2224	1234@2866
+cell	B	changed	capture_pin_refs	187	1231@2107	1234@2743
+cell	B	changed	capture_pin_refs	188	1231@1990	1234@2620
+cell	B	changed	capture_pin_refs	191	1231@1639	1234@2251
+cell	B	changed	capture_pin_refs	194	1231@1288	1234@1882
+cell	B	changed	capture_pin_refs	197	1231@937	1234@1513
+cell	B	changed	capture_pin_refs	199	1231@703	1234@1267
+cell	B	changed	capture_pin_refs	200	1231@586	1234@1144
+cell	B	changed	capture_pin_refs	202	1231@352	1234@898
+cell	B	changed	capture_pin_refs	208	1234@3628	1234@160
+cell	B	changed	capture_pin_refs	211	1234@3277	1263@3727
+cell	B	changed	capture_pin_refs	213	1234@3043	1263@3481
+cell	B	changed	capture_pin_refs	215	1234@2809	1263@3235
+cell	B	changed	capture_pin_refs	216	1234@2692	1263@3112
+cell	B	changed	capture_pin_refs	220	1234@2224	1263@2620
+cell	B	changed	capture_pin_refs	221	1234@2107	1263@2497
+cell	B	changed	capture_pin_refs	223	1234@1873	1263@2251
+cell	B	changed	capture_pin_refs	224	1234@1756	1263@2128
+cell	B	changed	capture_pin_refs	225	1234@1639	1263@2005
+cell	B	changed	capture_pin_refs	226	1234@1522	1263@1882
+cell	B	changed	capture_pin_refs	229	1234@1171	1263@1513
+cell	B	changed	capture_pin_refs	230	1234@1054	1263@1390
+cell	B	changed	capture_pin_refs	233	1234@703	1263@1021
+cell	B	changed	capture_pin_refs	234	1234@586	1263@898
+cell	B	changed	capture_pin_refs	235	1234@469	1263@775
+cell	B	changed	capture_pin_refs	236	1234@352	1263@652
+cell	B	changed	capture_pin_refs	238	1234@118	1263@406
+cell	B	changed	capture_pin_refs	240	1237@3862	1237@223
+cell	G	new	outbox_consumers	4	-	26@4005
+cell	X	new	capture_pins	2	-	43@3880
+cell	G	new	operation_receipts	732	-	1209@1977
+cell	G	new	operation_receipts	733	-	1209@1782
+cell	X	new	operation_receipts	734	-	1209@1550
+cell	G	new	operation_receipts	735	-	1209@1344
+cell	G	new	commit_log	275	-	1215@3137
+cell	G	new	commit_log	276	-	1215@2916
+cell	X	new	commit_log	277	-	1215@2648
+cell	G	new	commit_log	278	-	1215@2410
+cell	B	new	capture_pin_refs	242	-	1237@3979
+cell	B	new	capture_pin_refs	243	-	1237@3862
+cell	B	new	capture_pin_refs	245	-	1237@3628
+cell	B	new	capture_pin_refs	252	-	1237@2809
+cell	B	new	capture_pin_refs	258	-	1237@2107
+cell	B	new	capture_pin_refs	260	-	1237@1873
+cell	B	new	capture_pin_refs	261	-	1237@1756
+cell	B	new	capture_pin_refs	262	-	1237@1639
+cell	B	new	capture_pin_refs	266	-	1237@1171
+cell	B	new	capture_pin_refs	268	-	1237@937
+cell	B	new	capture_pin_refs	271	-	1237@586
+cell	G	new	change_event	1050	-	1238@3002
+cell	G	new	change_event	1051	-	1238@2433
+cell	G	new	change_event	1052	-	1238@1844
+cell	G	new	change_event	1053	-	1238@1295
+cell	G	new	outbox	1050	-	1239@3050
+cell	G	new	outbox	1051	-	1239@2498
+cell	G	new	outbox	1052	-	1239@1930
+cell	G	new	outbox	1053	-	1239@1406
+cell	B	new	capture_pin_refs	273	-	1244@3979
+cell	B	new	capture_pin_refs	275	-	1244@3745
+cell	B	new	capture_pin_refs	277	-	1244@3511
+cell	B	new	capture_pin_refs	278	-	1244@3394
+cell	B	new	capture_pin_refs	280	-	1244@3160
+cell	B	new	capture_pin_refs	281	-	1244@3043
+cell	B	new	capture_pin_refs	283	-	1244@2809
+cell	B	new	capture_pin_refs	284	-	1244@2692
+cell	B	new	capture_pin_refs	288	-	1244@2224
+cell	B	new	capture_pin_refs	289	-	1244@2107
+cell	B	new	capture_pin_refs	291	-	1244@1873
+cell	B	new	capture_pin_refs	293	-	1244@1639
+cell	B	new	capture_pin_refs	295	-	1244@1405
+cell	B	new	capture_pin_refs	296	-	1244@1288
+cell	B	new	capture_pin_refs	298	-	1244@1054
+cell	B	new	capture_pin_refs	300	-	1244@820
+cell	B	new	capture_pin_refs	301	-	1244@703
+cell	B	new	capture_pin_refs	304	-	1244@352
+cell	B	new	capture_pin_refs	305	-	1244@235
+cell	B	new	capture_pin_refs	308	-	1246@3862
+cell	B	new	capture_pin_refs	309	-	1246@3745
+cell	B	new	capture_pin_refs	310	-	1246@3628
+cell	B	new	capture_pin_refs	311	-	1246@3511
+cell	B	new	capture_pin_refs	313	-	1246@3277
+cell	B	new	capture_pin_refs	314	-	1246@3160
+cell	B	new	capture_pin_refs	316	-	1246@2926
+cell	B	new	capture_pin_refs	319	-	1246@2575
+cell	B	new	capture_pin_refs	323	-	1246@2107
+cell	B	new	capture_pin_refs	325	-	1246@1873
+cell	B	new	capture_pin_refs	331	-	1246@1171
+cell	B	new	capture_pin_refs	332	-	1246@1054
+cell	B	new	capture_pin_refs	336	-	1246@586
+cell	B	new	capture_pin_refs	346	-	1249@3394
+cell	B	new	capture_pin_refs	349	-	1249@3043
+cell	B	new	capture_pin_refs	350	-	1249@2926
+cell	B	new	capture_pin_refs	351	-	1249@2809
+cell	B	new	capture_pin_refs	353	-	1249@2575
+cell	B	new	capture_pin_refs	355	-	1249@2341
+cell	B	new	capture_pin_refs	358	-	1249@1990
+cell	B	new	capture_pin_refs	359	-	1249@1873
+cell	B	new	capture_pin_refs	361	-	1249@1639
+cell	B	new	capture_pin_refs	366	-	1249@1054
+cell	B	new	capture_pin_refs	367	-	1249@937
+cell	B	new	capture_pin_refs	368	-	1249@820
+cell	B	new	capture_pin_refs	369	-	1249@703
+cell	B	new	capture_pin_refs	370	-	1249@586
+cell	B	new	capture_pin_refs	371	-	1249@469
+cell	B	new	capture_pin_refs	373	-	1249@235
+cell	B	new	capture_pin_refs	377	-	1252@3745
+cell	B	new	capture_pin_refs	379	-	1252@3511
+cell	B	new	capture_pin_refs	380	-	1252@3394
+cell	B	new	capture_pin_refs	381	-	1252@3277
+cell	B	new	capture_pin_refs	383	-	1252@3043
+cell	B	new	capture_pin_refs	386	-	1252@2692
+cell	B	new	capture_pin_refs	388	-	1252@2458
+cell	B	new	capture_pin_refs	391	-	1252@2107
+cell	B	new	capture_pin_refs	393	-	1252@1873
+cell	B	new	capture_pin_refs	394	-	1252@1756
+cell	B	new	capture_pin_refs	396	-	1252@1522
+cell	B	new	capture_pin_refs	398	-	1252@1288
+cell	B	new	capture_pin_refs	399	-	1252@1171
+cell	B	new	capture_pin_refs	400	-	1252@1054
+cell	B	new	capture_pin_refs	403	-	1252@703
+cell	B	new	capture_pin_refs	407	-	1252@235
+cell	B	new	capture_pin_refs	408	-	1252@118
+cell	B	new	capture_pin_refs	409	-	1256@3979
+cell	B	new	capture_pin_refs	410	-	1256@3862
+cell	B	new	capture_pin_refs	412	-	1256@3628
+cell	B	new	capture_pin_refs	413	-	1256@3511
+cell	B	new	capture_pin_refs	414	-	1256@3394
+cell	B	new	capture_pin_refs	415	-	1256@3277
+cell	B	new	capture_pin_refs	416	-	1256@3160
+cell	B	new	capture_pin_refs	417	-	1256@3043
+cell	B	new	capture_pin_refs	418	-	1256@2926
+cell	B	new	capture_pin_refs	419	-	1256@2809
+cell	B	new	capture_pin_refs	420	-	1256@2692
+cell	B	new	capture_pin_refs	421	-	1256@2575
+cell	B	new	capture_pin_refs	423	-	1256@2341
+cell	B	new	capture_pin_refs	424	-	1256@2224
+cell	B	new	capture_pin_refs	425	-	1256@2107
+cell	B	new	capture_pin_refs	426	-	1256@1990
+cell	B	new	capture_pin_refs	427	-	1256@1873
+cell	B	new	capture_pin_refs	428	-	1256@1756
+cell	B	new	capture_pin_refs	429	-	1256@1639
+cell	B	new	capture_pin_refs	432	-	1256@1288
+cell	B	new	capture_pin_refs	435	-	1256@937
+cell	B	new	capture_pin_refs	438	-	1256@586
+cell	B	new	capture_pin_refs	440	-	1256@352
+cell	B	new	capture_pin_refs	441	-	1256@235
+cell	B	new	capture_pin_refs	443	-	1259@3979
+cell	B	new	capture_pin_refs	449	-	1259@3277
+cell	B	new	capture_pin_refs	452	-	1259@2926
+cell	B	new	capture_pin_refs	454	-	1259@2692
+cell	B	new	capture_pin_refs	456	-	1259@2458
+cell	B	new	capture_pin_refs	457	-	1259@2341
+cell	B	new	capture_pin_refs	461	-	1259@1873
+cell	B	new	capture_pin_refs	462	-	1259@1756
+cell	B	new	capture_pin_refs	464	-	1259@1522
+cell	B	new	capture_pin_refs	465	-	1259@1405
+cell	B	new	capture_pin_refs	466	-	1259@1288
+cell	B	new	capture_pin_refs	467	-	1259@1171
+cell	B	new	capture_pin_refs	470	-	1259@820
+cell	B	new	capture_pin_refs	471	-	1259@703
+cell	B	new	capture_pin_refs	474	-	1259@352
+cell	B	new	capture_pin_refs	475	-	1259@235
+cell	B	new	capture_pin_refs	476	-	1259@118
+cell	B	new	capture_pin_refs	477	-	1262@3979
+cell	B	new	capture_pin_refs	479	-	1262@3745
+cell	B	new	capture_pin_refs	481	-	1262@3511

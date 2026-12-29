@@ -1,0 +1,48 @@
+# build tip: B's ten answer files at each asking against the first idle asking of the order's baseline
+b1.c1	10 of 10 equal	
+b1.c2	10 of 10 equal	
+b1.c3	10 of 10 equal	
+b1.i1	10 of 10 equal	
+b1.i2	10 of 10 equal	
+b1.i3	10 of 10 equal	
+b1.t1	10 of 10 equal	
+o1-01-create.t1	10 of 10 equal	
+o1-02-write.c1	8 of 10 equal	pi-notes.jsonl DIFFERENT 2 lines differ;pi-status-counts.jsonl DIFFERENT 2 lines differ;
+o1-02-write.t1	8 of 10 equal	pi-notes.jsonl DIFFERENT 2 lines differ;pi-status-counts.jsonl DIFFERENT 2 lines differ;
+o1-03-bulk.t1	8 of 10 equal	pi-notes.jsonl DIFFERENT 2 lines differ;pi-status-counts.jsonl DIFFERENT 2 lines differ;
+o1-04-reach.t1	8 of 10 equal	pi-notes.jsonl DIFFERENT 2 lines differ;pi-status-counts.jsonl DIFFERENT 2 lines differ;
+o1-05-copy.t1	8 of 10 equal	pi-notes.jsonl DIFFERENT 2 lines differ;pi-status-counts.jsonl DIFFERENT 2 lines differ;
+o1-06-erase.t1	8 of 10 equal	pi-notes.jsonl DIFFERENT 2 lines differ;pi-status-counts.jsonl DIFFERENT 2 lines differ;
+o1-07-sessiondelete.t1	8 of 10 equal	pi-notes.jsonl DIFFERENT 2 lines differ;pi-status-counts.jsonl DIFFERENT 2 lines differ;
+o1-08-delete.c1	8 of 10 equal	pi-notes.jsonl DIFFERENT 2 lines differ;pi-status-counts.jsonl DIFFERENT 2 lines differ;
+o1-08-delete.t1	8 of 10 equal	pi-notes.jsonl DIFFERENT 2 lines differ;pi-status-counts.jsonl DIFFERENT 2 lines differ;
+o1-09-create.r.t1	8 of 10 equal	pi-notes.jsonl DIFFERENT 2 lines differ;pi-status-counts.jsonl DIFFERENT 2 lines differ;
+o1-09-create.t1	8 of 10 equal	pi-notes.jsonl DIFFERENT 2 lines differ;pi-status-counts.jsonl DIFFERENT 2 lines differ;
+o2-01-idle.t1	8 of 10 equal	pi-notes.jsonl DIFFERENT 2 lines differ;pi-status-counts.jsonl DIFFERENT 2 lines differ;
+o2-02-delete.t1	8 of 10 equal	pi-notes.jsonl DIFFERENT 2 lines differ;pi-status-counts.jsonl DIFFERENT 2 lines differ;
+o2-03-erase.t1	8 of 10 equal	pi-notes.jsonl DIFFERENT 2 lines differ;pi-status-counts.jsonl DIFFERENT 2 lines differ;
+o2-04-create.t1	8 of 10 equal	pi-notes.jsonl DIFFERENT 2 lines differ;pi-status-counts.jsonl DIFFERENT 2 lines differ;
+o2-05-sessiondelete.t1	8 of 10 equal	pi-notes.jsonl DIFFERENT 2 lines differ;pi-status-counts.jsonl DIFFERENT 2 lines differ;
+o2-06-reach.t1	8 of 10 equal	pi-notes.jsonl DIFFERENT 2 lines differ;pi-status-counts.jsonl DIFFERENT 2 lines differ;
+o2-07-moveroot.t1	8 of 10 equal	pi-notes.jsonl DIFFERENT 2 lines differ;pi-status-counts.jsonl DIFFERENT 2 lines differ;
+o4-01-idle.c1	10 of 10 equal	
+o4-01-idle.i1	10 of 10 equal	
+o4-01-idle.i2	10 of 10 equal	
+o4-01-idle.i3	10 of 10 equal	
+o4-01-idle.w1	10 of 10 equal	
+o4-01-idle.w2	10 of 10 equal	
+o4-02-create.t1	10 of 10 equal	
+o4-03-bulkbig.r.t1	10 of 10 equal	
+o4-03-bulkbig.c1	10 of 10 equal	
+o4-03-bulkbig.t1	10 of 10 equal	
+o4-03-bulkbig.w1	10 of 10 equal	
+o4-03-bulkbig.w2	10 of 10 equal	
+o4-04-delete.r.t1	5 of 10 equal	gateway-v1-sam.jsonl DIFFERENT 200 lines differ;gateway-v2-pat.jsonl DIFFERENT 203 lines differ;gateway-v2-unmapped.jsonl DIFFERENT 150 lines differ;gateway-v2-bound.jsonl DIFFERENT 203 lines differ;pi-kernel-read.jsonl DIFFERENT 126 lines differ;
+o4-04-delete.c1	10 of 10 equal	
+o4-04-delete.t1	5 of 10 equal	gateway-v1-sam.jsonl DIFFERENT 200 lines differ;gateway-v2-pat.jsonl DIFFERENT 203 lines differ;gateway-v2-unmapped.jsonl DIFFERENT 150 lines differ;gateway-v2-bound.jsonl DIFFERENT 203 lines differ;pi-kernel-read.jsonl DIFFERENT 126 lines differ;
+o4-04-delete.w1	10 of 10 equal	
+o4-04-delete.w2	10 of 10 equal	
+o4-05-create2.r.t1	5 of 10 equal	gateway-v1-sam.jsonl DIFFERENT 200 lines differ;gateway-v2-pat.jsonl DIFFERENT 203 lines differ;gateway-v2-unmapped.jsonl DIFFERENT 150 lines differ;gateway-v2-bound.jsonl DIFFERENT 203 lines differ;pi-kernel-read.jsonl DIFFERENT 126 lines differ;
+o4-05-create2.r.w1	10 of 10 equal	
+o4-05-create2.r.w2	10 of 10 equal	
+o4-05-create2.t1	5 of 10 equal	gateway-v1-sam.jsonl DIFFERENT 200 lines differ;gateway-v2-pat.jsonl DIFFERENT 203 lines differ;gateway-v2-unmapped.jsonl DIFFERENT 150 lines differ;gateway-v2-bound.jsonl DIFFERENT 203 lines differ;pi-kernel-read.jsonl DIFFERENT 126 lines differ;

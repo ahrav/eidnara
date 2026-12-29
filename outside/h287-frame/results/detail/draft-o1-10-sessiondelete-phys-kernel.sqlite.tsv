@@ -1,0 +1,87 @@
+page	G	1	sqlite_schema:G	sqlite_schema:G
+page	G	2	commit_log:G	commit_log:G
+page	G	4	sqlite_sequence:G	sqlite_sequence:G
+page	G	11	sqlite_autoindex_outbox_1:G	sqlite_autoindex_outbox_1:G
+page	AB	16	sqlite_autoindex_operation_receipts_1:AB	sqlite_autoindex_operation_receipts_1:AB
+page	G	24	alignment_projection_state:G	alignment_projection_state:G
+page	G	25	writer_fence:G	writer_fence:G
+page	G	54	artifact_ingestion_reservations:G	artifact_ingestion_reservations:G
+page	G	55	sqlite_autoindex_artifact_ingestion_reservations_1:G	sqlite_autoindex_artifact_ingestion_reservations_1:G
+page	G	56	idx_reservations_digest:G	idx_reservations_digest:G
+page	G	57	idx_reservations_reference:G	idx_reservations_reference:G
+page	G	59	idx_reservations_reclaim:G	idx_reservations_reclaim:G
+page	AB	128	idx_evidence_known_as_of:AB	idx_evidence_known_as_of:AB
+page	AB	192	idx_observations_known_as_of:AB	idx_observations_known_as_of:AB
+page	AB	210	use_outcomes:AB	use_outcomes:AB
+page	AB	254	sqlite_autoindex_operation_receipts_2:AB	sqlite_autoindex_operation_receipts_2:AB
+page	AB	256	sqlite_autoindex_operation_receipts_2:AB	sqlite_autoindex_operation_receipts_2:AB
+page	AB	261	idx_commit_operation:AB	idx_commit_operation:AB
+page	AB	262	idx_commit_operation:AB	idx_commit_operation:AB
+page	AB	263	idx_commit_operation:AB	idx_commit_operation:AB
+page	AB	386	idx_change_event_operation:AB	idx_change_event_operation:AB
+page	AB	450	idx_observations_live_evidence_scope:AB	idx_observations_live_evidence_scope:AB
+page	AB	652	sqlite_autoindex_operation_receipts_1:AB	sqlite_autoindex_operation_receipts_1:AB
+page	AB	725	sqlite_autoindex_commit_log_1:AB	sqlite_autoindex_commit_log_1:AB
+page	AB	948	idx_observations_live_evidence_scope:AB	idx_observations_live_evidence_scope:AB
+page	AB	966	idx_change_event_object_known_as_of:AB	idx_change_event_object_known_as_of:AB
+page	AB	973	idx_change_event_object_known_as_of:AB	idx_change_event_object_known_as_of:AB
+page	AB	998	idx_commit_operation:AB	idx_commit_operation:AB
+page	AB	1142	idx_change_event_object_known_as_of:AB	idx_change_event_object_known_as_of:AB
+page	AB	1252	idx_change_event_operation:AB	idx_change_event_operation:AB
+page	AB	1399	sqlite_autoindex_operation_receipts_2:AB	sqlite_autoindex_operation_receipts_2:AB
+page	AB	1539	idx_change_event_object_known_as_of:AB	idx_change_event_object_known_as_of:AB
+page	AB	1573	sqlite_autoindex_operation_receipts_1:AB	sqlite_autoindex_operation_receipts_1:AB
+page	AB	1578	sqlite_autoindex_commit_log_1:AB	sqlite_autoindex_commit_log_1:AB
+page	AB	1758	sqlite_autoindex_operation_receipts_1:AB	sqlite_autoindex_operation_receipts_1:AB
+page	AB	1844	sqlite_autoindex_operation_receipts_1:AB	sqlite_autoindex_operation_receipts_1:AB
+page	AB	1885	idx_change_event_object_known_as_of:AB	idx_change_event_object_known_as_of:AB
+page	AB	1894	idx_change_event_object_known_as_of:AB	idx_change_event_object_known_as_of:AB
+page	AB	2260	idx_observations_live_evidence_scope:AB	idx_observations_live_evidence_scope:AB
+page	AB	2306	idx_change_event_object_known_as_of:AB	idx_change_event_object_known_as_of:AB
+page	AB	2355	idx_change_event_object_known_as_of:AB	idx_change_event_object_known_as_of:AB
+page	AB	2502	sqlite_autoindex_operation_receipts_1:AB	sqlite_autoindex_operation_receipts_1:AB
+page	AB	2730	idx_change_event_operation:AB	idx_change_event_operation:AB
+page	G	2773	change_event:G	change_event:G
+page	AB	2814	idx_change_event_object_known_as_of:AB	idx_change_event_object_known_as_of:AB
+page	AB	2955	sqlite_autoindex_commit_log_1:AB	sqlite_autoindex_commit_log_1:AB
+page	AB	3129	idx_observations_live_evidence_scope:AB	idx_observations_live_evidence_scope:AB
+page	AB	3167	idx_change_event_object_known_as_of:AB	idx_change_event_object_known_as_of:AB
+page	G	3297	outbox:G	outbox:G
+page	AB	3350	sqlite_autoindex_operation_receipts_2:AB	sqlite_autoindex_operation_receipts_2:AB
+page	AB	3508	idx_change_event_object_known_as_of:AB	idx_change_event_object_known_as_of:AB
+page	AB	3568	idx_change_event_object_known_as_of:AB	idx_change_event_object_known_as_of:AB
+page	G	3606	sqlite_autoindex_outbox_1:G	sqlite_autoindex_outbox_1:G
+page	AB	3729	idx_commit_operation:AB	idx_commit_operation:AB
+page	G	3780	idx_receipts_commit_fk:G	idx_receipts_commit_fk:G
+page	AB	3863	idx_observations_live_evidence_scope:AB	idx_observations_live_evidence_scope:AB
+page	AB	3908	idx_observations_live_evidence_scope:AB	idx_observations_live_evidence_scope:AB
+page	AB	3944	sqlite_autoindex_operation_receipts_1:AB	sqlite_autoindex_operation_receipts_1:AB
+page	AB	4008	idx_change_event_object_known_as_of:AB	idx_change_event_object_known_as_of:AB
+page	AB	4031	idx_change_event_object_known_as_of:AB	idx_change_event_object_known_as_of:AB
+page	AB	4078	idx_change_event_object_known_as_of:AB	idx_change_event_object_known_as_of:AB
+page	AB	4082	idx_change_event_object_known_as_of:AB	idx_change_event_object_known_as_of:AB
+page	AB	4099	idx_change_event_object_known_as_of:AB	idx_change_event_object_known_as_of:AB
+page	G	4118	sqlite_autoindex_outbox_1:G	sqlite_autoindex_outbox_1:G
+page	G	4182	sqlite_autoindex_outbox_1:G	sqlite_autoindex_outbox_1:G
+page	G	4187	idx_outbox_poll:G	idx_outbox_poll:G
+page	G	4234	sqlite_autoindex_change_event_1:G	sqlite_autoindex_change_event_1:G
+page	G	4238	idx_outbox_prune:G	idx_outbox_prune:G
+page	AB	4247	idx_change_event_operation:AB	idx_change_event_operation:AB
+page	AB	4258	-:-	idx_change_event_object_known_as_of:AB
+page	AB	4263	-:-	sqlite_autoindex_operation_receipts_1:AB
+cell	G	changed	sqlite_sequence	1	4@4066	4@4066
+cell	G	changed	sqlite_sequence	2	4@4083	4@4083
+cell	G	changed	alignment_projection_state	1	24@4089	24@4089
+cell	G	changed	writer_fence	0	25@4090	25@4090
+cell	B	moved	use_outcomes	5	210@1950	210@2245
+cell	B	moved	use_outcomes	6	210@2255	210@2550
+cell	G	moved	object_registry	627	1177@2492	1177@2716
+cell	G	moved	object_registry	629	1177@2254	1177@2478
+cell	G	new	commit_log	687	-	3747@129
+cell	G	new	change_event	4070	-	4253@3002
+cell	G	new	operation_receipts	2635	-	4254@3686
+cell	G	new	operation_receipts	2638	-	4254@2848
+cell	G	new	outbox	4070	-	4255@3574
+cell	G	new	commit_log	690	-	4256@3187
+cell	G	new	change_event	4085	-	4259@1011
+cell	G	new	outbox	4085	-	4262@1565

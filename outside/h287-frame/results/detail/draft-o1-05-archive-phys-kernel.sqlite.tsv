@@ -1,0 +1,53 @@
+page	G	1	sqlite_schema:G	sqlite_schema:G
+page	G	2	commit_log:G	commit_log:G
+page	G	4	sqlite_sequence:G	sqlite_sequence:G
+page	AB	5	idx_commit_operation:AB	idx_commit_operation:AB
+page	G	7	sqlite_autoindex_change_event_1:G	sqlite_autoindex_change_event_1:G
+page	AB	16	sqlite_autoindex_operation_receipts_1:AB	sqlite_autoindex_operation_receipts_1:AB
+page	G	25	writer_fence:G	writer_fence:G
+page	AB	254	sqlite_autoindex_operation_receipts_2:AB	sqlite_autoindex_operation_receipts_2:AB
+page	AB	256	sqlite_autoindex_operation_receipts_2:AB	sqlite_autoindex_operation_receipts_2:AB
+page	AB	261	idx_commit_operation:AB	idx_commit_operation:AB
+page	AB	262	idx_commit_operation:AB	idx_commit_operation:AB
+page	AB	263	idx_commit_operation:AB	idx_commit_operation:AB
+page	AB	336	sqlite_autoindex_commit_log_1:AB	sqlite_autoindex_commit_log_1:AB
+page	AB	455	sqlite_autoindex_operation_receipts_1:AB	sqlite_autoindex_operation_receipts_1:AB
+page	AB	520	idx_change_event_operation:AB	idx_change_event_operation:AB
+page	AB	928	sqlite_autoindex_operation_receipts_1:AB	sqlite_autoindex_operation_receipts_1:AB
+page	AB	998	idx_commit_operation:AB	idx_commit_operation:AB
+page	AB	1024	sqlite_autoindex_commit_log_1:AB	sqlite_autoindex_commit_log_1:AB
+page	AB	1109	idx_commit_operation:AB	idx_commit_operation:AB
+page	AB	1237	sqlite_autoindex_operation_receipts_1:AB	sqlite_autoindex_operation_receipts_1:AB
+page	B	1399	sqlite_autoindex_operation_receipts_2:B	sqlite_autoindex_operation_receipts_2:B
+page	AB	1467	sqlite_autoindex_commit_log_1:AB	sqlite_autoindex_commit_log_1:AB
+page	AB	1527	sqlite_autoindex_commit_log_1:AB	sqlite_autoindex_commit_log_1:AB
+page	AB	1758	sqlite_autoindex_operation_receipts_1:AB	sqlite_autoindex_operation_receipts_1:AB
+page	AB	1844	sqlite_autoindex_operation_receipts_1:AB	sqlite_autoindex_operation_receipts_1:AB
+page	AB	2114	sqlite_autoindex_operation_receipts_1:AB	sqlite_autoindex_operation_receipts_1:AB
+page	AB	2500	sqlite_autoindex_operation_receipts_1:AB	sqlite_autoindex_operation_receipts_1:AB
+page	AB	2561	sqlite_autoindex_operation_receipts_2:AB	sqlite_autoindex_operation_receipts_2:AB
+page	G	2776	sqlite_autoindex_change_event_1:G	sqlite_autoindex_change_event_1:G
+page	AB	2955	sqlite_autoindex_commit_log_1:AB	sqlite_autoindex_commit_log_1:AB
+page	G	3073	idx_receipts_commit_fk:G	idx_receipts_commit_fk:G
+page	G	3162	sqlite_autoindex_change_event_1:G	sqlite_autoindex_change_event_1:G
+page	G	3242	sqlite_autoindex_change_event_1:G	sqlite_autoindex_change_event_1:G
+page	AB	3350	sqlite_autoindex_operation_receipts_2:AB	sqlite_autoindex_operation_receipts_2:AB
+page	AB	3555	idx_change_event_object_known_as_of:AB	idx_change_event_object_known_as_of:AB
+page	G	3592	idx_outbox_poll:G	idx_outbox_poll:G
+page	G	3606	sqlite_autoindex_outbox_1:G	sqlite_autoindex_outbox_1:G
+page	G	3628	idx_outbox_prune:G	idx_outbox_prune:G
+page	G	3640	change_event:G	change_event:G
+page	G	3641	outbox:G	outbox:G
+page	G	3643	-:-	sqlite_autoindex_change_event_1:G
+page	AB	3645	-:-	sqlite_autoindex_operation_receipts_1:AB
+cell	G	changed	sqlite_sequence	1	4@4066	4@4066
+cell	G	changed	sqlite_sequence	2	4@4083	4@4083
+cell	G	changed	writer_fence	0	25@4090	25@4090
+cell	G	new	commit_log	585	-	1650@403
+cell	G	new	change_event	3455	-	3640@814
+cell	G	new	change_event	3456	-	3640@265
+cell	G	new	outbox	3455	-	3641@2528
+cell	G	new	outbox	3456	-	3641@2004
+cell	G	new	operation_receipts	2237	-	3642@3686
+cell	G	new	operation_receipts	2242	-	3642@2216
+cell	G	new	commit_log	590	-	3644@2826

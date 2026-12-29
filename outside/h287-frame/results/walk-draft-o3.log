@@ -1,0 +1,193 @@
+== o3-01-idle 21:11:54
+{"schema":"eidnara.daemon/v1","command":"stop","ok":true,"state":"stopped","reason":"stopped","remediation":null,"effects":null,"checks":[{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"skip","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":null,"daemon":null,"wire":null,"context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"}}
+o3-01-idle: 113 files, 7278 rows
+o3-01-idle: 4 SQLite files
+{"schema":"eidnara.daemon/v1","command":"start","ok":true,"state":"running","reason":"started","remediation":null,"effects":null,"checks":[{"id":"artifact.current_generation","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"pass","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":"current","daemon":"eidnara-host/0.1.0","wire":"a2e6a380465abe59e4e56df18ca536cae0074a3bcb76f6c3bfc346ea85d43d52","context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"}}
+{"schema":"eidnara.daemon/v1","command":"stop","ok":true,"state":"stopped","reason":"stopped","remediation":null,"effects":null,"checks":[{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"skip","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":null,"daemon":null,"wire":null,"context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"}}
+o3-01-idle.r: 114 files, 7814 rows
+o3-01-idle.r: 4 SQLite files
+{"schema":"eidnara.daemon/v1","command":"start","ok":true,"state":"running","reason":"started","remediation":null,"effects":null,"checks":[{"id":"artifact.current_generation","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"pass","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":"current","daemon":"eidnara-host/0.1.0","wire":"a2e6a380465abe59e4e56df18ca536cae0074a3bcb76f6c3bfc346ea85d43d52","context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"}}
+== o3-02-archive 21:12:27
+$ 21:12:27 eidnara-host workspace archive --workspace any --directory /data/tsw/tmp/h287.7JVS/dr/w/acme/app --operator op-h287
+{"state":"archived","at":"2026-12-29T21:12:27Z"}
+eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off; `workspace restore` ends it
+exit=0
+$ 21:12:27 eidnara-host workspace archive --workspace tenant-acme --operator op-h287
+{"state":"archived","at":"2026-12-29T21:12:27Z"}
+eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off; `workspace restore` ends it
+exit=0
+{"schema":"eidnara.daemon/v1","command":"stop","ok":true,"state":"stopped","reason":"stopped","remediation":null,"effects":null,"checks":[{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"skip","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":null,"daemon":null,"wire":null,"context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"}}
+o3-02-archive: 114 files, 7830 rows
+o3-02-archive: 4 SQLite files
+{"schema":"eidnara.daemon/v1","command":"start","ok":true,"state":"running","reason":"started","remediation":null,"effects":null,"checks":[{"id":"artifact.current_generation","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"pass","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":"current","daemon":"eidnara-host/0.1.0","wire":"a2e6a380465abe59e4e56df18ca536cae0074a3bcb76f6c3bfc346ea85d43d52","context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"}}
+{"schema":"eidnara.daemon/v1","command":"stop","ok":true,"state":"stopped","reason":"stopped","remediation":null,"effects":null,"checks":[{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"skip","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":null,"daemon":null,"wire":null,"context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"}}
+o3-02-archive.r: 115 files, 7847 rows
+o3-02-archive.r: 4 SQLite files
+{"schema":"eidnara.daemon/v1","command":"start","ok":true,"state":"running","reason":"started","remediation":null,"effects":null,"checks":[{"id":"artifact.current_generation","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"pass","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":"current","daemon":"eidnara-host/0.1.0","wire":"a2e6a380465abe59e4e56df18ca536cae0074a3bcb76f6c3bfc346ea85d43d52","context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"}}
+== o3-03-rebuild 21:13:00
+$ 21:13:00 eidnara-host search rebuild
+{"kind":"terminal","reason":"the projection gate denied the transition: the evidence was gathered under another identity","terminal":"refused"}
+exit=1
+$ 21:13:05 eidnara-host search status
+{"admission":{"state":"admitted"},"kind":"status","progress":{"blocked":null,"checkpoint":287,"lag_commits":3,"rebuilds":{"completed":0,"recorded":1,"renewed":0},"tip":290},"record":{"attempt_id":"rebuild-search-projection-3","cause":"CatchUpHoldLost","consumer_id":"search-projection-3","episodes":{"allowance":3,"consumed":1,"deadline":1798593185611},"generation_id":"gen-1","recovery_target":null,"state":"intent","transition":"Rebuilding"}}
+exit=0
+{"schema":"eidnara.daemon/v1","command":"stop","ok":true,"state":"stopped","reason":"stopped","remediation":null,"effects":null,"checks":[{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"skip","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":null,"daemon":null,"wire":null,"context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"}}
+o3-03-rebuild: 116 files, 7864 rows
+o3-03-rebuild: 4 SQLite files
+{"schema":"eidnara.daemon/v1","command":"start","ok":true,"state":"running","reason":"started","remediation":null,"effects":null,"checks":[{"id":"artifact.current_generation","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"pass","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":"current","daemon":"eidnara-host/0.1.0","wire":"a2e6a380465abe59e4e56df18ca536cae0074a3bcb76f6c3bfc346ea85d43d52","context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"}}
+{"schema":"eidnara.daemon/v1","command":"stop","ok":true,"state":"stopped","reason":"stopped","remediation":null,"effects":null,"checks":[{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"skip","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":null,"daemon":null,"wire":null,"context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"}}
+o3-03-rebuild.r: 117 files, 7881 rows
+o3-03-rebuild.r: 4 SQLite files
+{"schema":"eidnara.daemon/v1","command":"start","ok":true,"state":"running","reason":"started","remediation":null,"effects":null,"checks":[{"id":"artifact.current_generation","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"pass","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":"current","daemon":"eidnara-host/0.1.0","wire":"a2e6a380465abe59e4e56df18ca536cae0074a3bcb76f6c3bfc346ea85d43d52","context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"}}
+== o3-04-restore 21:13:38
+$ 21:13:38 eidnara-host workspace restore --workspace any --directory /data/tsw/tmp/h287.7JVS/dr/w/acme/app --operator op-h287
+{"state":"open"}
+eidnara-host workspace: the workspace is open again with what it held at the archive
+exit=0
+$ 21:13:38 eidnara-host workspace restore --workspace tenant-acme --operator op-h287
+{"state":"open"}
+eidnara-host workspace: the workspace is open again with what it held at the archive
+exit=0
+{"schema":"eidnara.daemon/v1","command":"stop","ok":true,"state":"stopped","reason":"stopped","remediation":null,"effects":null,"checks":[{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"skip","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":null,"daemon":null,"wire":null,"context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"}}
+o3-04-restore: 117 files, 7897 rows
+o3-04-restore: 4 SQLite files
+{"schema":"eidnara.daemon/v1","command":"start","ok":true,"state":"running","reason":"started","remediation":null,"effects":null,"checks":[{"id":"artifact.current_generation","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"pass","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":"current","daemon":"eidnara-host/0.1.0","wire":"a2e6a380465abe59e4e56df18ca536cae0074a3bcb76f6c3bfc346ea85d43d52","context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"}}
+{"schema":"eidnara.daemon/v1","command":"stop","ok":true,"state":"stopped","reason":"stopped","remediation":null,"effects":null,"checks":[{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"skip","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":null,"daemon":null,"wire":null,"context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"}}
+o3-04-restore.r: 118 files, 7914 rows
+o3-04-restore.r: 4 SQLite files
+{"schema":"eidnara.daemon/v1","command":"start","ok":true,"state":"running","reason":"started","remediation":null,"effects":null,"checks":[{"id":"artifact.current_generation","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"pass","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":"current","daemon":"eidnara-host/0.1.0","wire":"a2e6a380465abe59e4e56df18ca536cae0074a3bcb76f6c3bfc346ea85d43d52","context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"}}
+== o3-05-rebuild 21:14:10
+$ 21:14:10 eidnara-host search rebuild
+{"kind":"terminal","reason":"the projection gate denied the transition: the evidence was gathered under another identity","terminal":"refused"}
+exit=1
+$ 21:14:15 eidnara-host search status
+{"admission":{"state":"admitted"},"kind":"status","progress":{"blocked":null,"checkpoint":305,"lag_commits":3,"rebuilds":{"completed":0,"recorded":1,"renewed":0},"tip":308},"record":{"attempt_id":"rebuild-search-projection-6","cause":"CatchUpHoldLost","consumer_id":"search-projection-6","episodes":{"allowance":3,"consumed":1,"deadline":1798593255778},"generation_id":"gen-1","recovery_target":null,"state":"intent","transition":"Rebuilding"}}
+exit=0
+{"schema":"eidnara.daemon/v1","command":"stop","ok":true,"state":"stopped","reason":"stopped","remediation":null,"effects":null,"checks":[{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"skip","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":null,"daemon":null,"wire":null,"context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"}}
+o3-05-rebuild: 119 files, 7931 rows
+o3-05-rebuild: 4 SQLite files
+{"schema":"eidnara.daemon/v1","command":"start","ok":true,"state":"running","reason":"started","remediation":null,"effects":null,"checks":[{"id":"artifact.current_generation","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"pass","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":"current","daemon":"eidnara-host/0.1.0","wire":"a2e6a380465abe59e4e56df18ca536cae0074a3bcb76f6c3bfc346ea85d43d52","context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"}}
+{"schema":"eidnara.daemon/v1","command":"stop","ok":true,"state":"stopped","reason":"stopped","remediation":null,"effects":null,"checks":[{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"skip","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":null,"daemon":null,"wire":null,"context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"}}
+o3-05-rebuild.r: 120 files, 7948 rows
+o3-05-rebuild.r: 4 SQLite files
+{"schema":"eidnara.daemon/v1","command":"start","ok":true,"state":"running","reason":"started","remediation":null,"effects":null,"checks":[{"id":"artifact.current_generation","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"pass","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":"current","daemon":"eidnara-host/0.1.0","wire":"a2e6a380465abe59e4e56df18ca536cae0074a3bcb76f6c3bfc346ea85d43d52","context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"}}
+== o3-06-erase 21:14:48
+$ 21:14:48 eidnara-host workspace erase-record --workspace any --directory /data/tsw/tmp/h287.7JVS/dr/w/acme/app --key mem_107a14f3b66cbff270aa3d0af8b33478 --operator op-h287
+{"cause":"search_projection","joined":[],"state":"pending"}
+eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=1
+$ 21:14:53 eidnara-host workspace erase-record --workspace any --directory /data/tsw/tmp/h287.7JVS/dr/w/acme/app --key mem_107a14f3b66cbff270aa3d0af8b33478 --operator op-h287
+{"cause":"search_projection","joined":[],"state":"pending"}
+eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=1
+$ 21:14:58 eidnara-host workspace erase-record --workspace any --directory /data/tsw/tmp/h287.7JVS/dr/w/acme/app --key mem_107a14f3b66cbff270aa3d0af8b33478 --operator op-h287
+{"joined":[],"state":"done"}
+eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit=0
+{"schema":"eidnara.daemon/v1","command":"stop","ok":true,"state":"stopped","reason":"stopped","remediation":null,"effects":null,"checks":[{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"skip","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":null,"daemon":null,"wire":null,"context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"}}
+o3-06-erase: 121 files, 7972 rows
+o3-06-erase: 4 SQLite files
+{"schema":"eidnara.daemon/v1","command":"start","ok":true,"state":"running","reason":"started","remediation":null,"effects":null,"checks":[{"id":"artifact.current_generation","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"pass","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":"current","daemon":"eidnara-host/0.1.0","wire":"a2e6a380465abe59e4e56df18ca536cae0074a3bcb76f6c3bfc346ea85d43d52","context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"}}
+{"schema":"eidnara.daemon/v1","command":"stop","ok":true,"state":"stopped","reason":"stopped","remediation":null,"effects":null,"checks":[{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"skip","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":null,"daemon":null,"wire":null,"context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"}}
+o3-06-erase.r: 122 files, 7989 rows
+o3-06-erase.r: 4 SQLite files
+{"schema":"eidnara.daemon/v1","command":"start","ok":true,"state":"running","reason":"started","remediation":null,"effects":null,"checks":[{"id":"artifact.current_generation","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"pass","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":"current","daemon":"eidnara-host/0.1.0","wire":"a2e6a380465abe59e4e56df18ca536cae0074a3bcb76f6c3bfc346ea85d43d52","context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"}}
+== o3-07-rebuild 21:15:30
+$ 21:15:30 eidnara-host search rebuild
+{"kind":"terminal","reason":"the projection gate denied the transition: the evidence was gathered under another identity","terminal":"refused"}
+exit=1
+$ 21:15:35 eidnara-host search status
+{"admission":{"state":"admitted"},"kind":"status","progress":{"blocked":null,"checkpoint":324,"lag_commits":3,"rebuilds":{"completed":0,"recorded":1,"renewed":0},"tip":327},"record":{"attempt_id":"rebuild-search-projection-10","cause":"CatchUpHoldLost","consumer_id":"search-projection-10","episodes":{"allowance":3,"consumed":1,"deadline":1798593335491},"generation_id":"gen-1","recovery_target":null,"state":"intent","transition":"Rebuilding"}}
+exit=0
+{"schema":"eidnara.daemon/v1","command":"stop","ok":true,"state":"stopped","reason":"stopped","remediation":null,"effects":null,"checks":[{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"skip","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":null,"daemon":null,"wire":null,"context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"}}
+o3-07-rebuild: 123 files, 8006 rows
+o3-07-rebuild: 4 SQLite files
+{"schema":"eidnara.daemon/v1","command":"start","ok":true,"state":"running","reason":"started","remediation":null,"effects":null,"checks":[{"id":"artifact.current_generation","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"pass","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":"current","daemon":"eidnara-host/0.1.0","wire":"a2e6a380465abe59e4e56df18ca536cae0074a3bcb76f6c3bfc346ea85d43d52","context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"}}
+{"schema":"eidnara.daemon/v1","command":"stop","ok":true,"state":"stopped","reason":"stopped","remediation":null,"effects":null,"checks":[{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"skip","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":null,"daemon":null,"wire":null,"context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"}}
+o3-07-rebuild.r: 124 files, 8023 rows
+o3-07-rebuild.r: 4 SQLite files
+{"schema":"eidnara.daemon/v1","command":"start","ok":true,"state":"running","reason":"started","remediation":null,"effects":null,"checks":[{"id":"artifact.current_generation","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"pass","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":"current","daemon":"eidnara-host/0.1.0","wire":"a2e6a380465abe59e4e56df18ca536cae0074a3bcb76f6c3bfc346ea85d43d52","context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"}}
+== o3-08-delete 21:16:07
+$ 21:16:07 eidnara-host workspace delete-memory --workspace any --directory /data/tsw/tmp/h287.7JVS/dr/w/acme/app --operator op-h287
+{"cause":"search_projection","joined":[],"state":"pending"}
+eidnara-host workspace: the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the cause names may still hold a text; a delete does not reach the stored history and prompt text of a session, the project's notes, a stored source message, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file
+exit=1
+$ 21:16:12 eidnara-host workspace delete-memory --workspace any --directory /data/tsw/tmp/h287.7JVS/dr/w/acme/app --operator op-h287
+{"cause":"search_projection","joined":[],"state":"pending"}
+eidnara-host workspace: the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the cause names may still hold a text; a delete does not reach the stored history and prompt text of a session, the project's notes, a stored source message, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file
+exit=1
+$ 21:16:17 eidnara-host workspace delete-memory --workspace any --directory /data/tsw/tmp/h287.7JVS/dr/w/acme/app --operator op-h287
+{"joined":[],"state":"done"}
+eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file
+exit=0
+$ 21:16:17 eidnara-host workspace delete-memory --workspace tenant-acme --operator op-h287
+{"cause":"search_projection","joined":[],"state":"pending"}
+eidnara-host workspace: the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the cause names may still hold a text; a delete does not reach the stored history and prompt text of a session, the project's notes, a stored source message, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file
+exit=1
+$ 21:16:23 eidnara-host workspace delete-memory --workspace tenant-acme --operator op-h287
+{"cause":"search_projection","joined":[],"state":"pending"}
+eidnara-host workspace: the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the cause names may still hold a text; a delete does not reach the stored history and prompt text of a session, the project's notes, a stored source message, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file
+exit=1
+$ 21:16:28 eidnara-host workspace delete-memory --workspace tenant-acme --operator op-h287
+{"cause":"search_projection","joined":[],"state":"pending"}
+eidnara-host workspace: the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the cause names may still hold a text; a delete does not reach the stored history and prompt text of a session, the project's notes, a stored source message, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file
+exit=1
+$ 21:16:33 eidnara-host workspace delete-memory --workspace tenant-acme --operator op-h287
+{"cause":"search_projection","joined":[],"state":"pending"}
+eidnara-host workspace: the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the cause names may still hold a text; a delete does not reach the stored history and prompt text of a session, the project's notes, a stored source message, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file
+exit=1
+$ 21:16:38 eidnara-host workspace delete-memory --workspace tenant-acme --operator op-h287
+{"cause":"search_projection","joined":[],"state":"pending"}
+eidnara-host workspace: the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the cause names may still hold a text; a delete does not reach the stored history and prompt text of a session, the project's notes, a stored source message, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file
+exit=1
+$ 21:16:43 eidnara-host workspace delete-memory --workspace tenant-acme --operator op-h287
+{"cause":"search_projection","joined":[],"state":"pending"}
+eidnara-host workspace: the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the cause names may still hold a text; a delete does not reach the stored history and prompt text of a session, the project's notes, a stored source message, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file
+exit=1
+$ 21:16:48 eidnara-host workspace delete-memory --workspace tenant-acme --operator op-h287
+{"cause":"search_projection","joined":[],"state":"pending"}
+eidnara-host workspace: the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the cause names may still hold a text; a delete does not reach the stored history and prompt text of a session, the project's notes, a stored source message, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file
+exit=1
+$ 21:16:53 eidnara-host workspace delete-memory --workspace tenant-acme --operator op-h287
+{"cause":"search_projection","joined":[],"state":"pending"}
+eidnara-host workspace: the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the cause names may still hold a text; a delete does not reach the stored history and prompt text of a session, the project's notes, a stored source message, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file
+exit=1
+$ 21:16:58 eidnara-host workspace delete-memory --workspace tenant-acme --operator op-h287
+{"cause":"search_projection","joined":[],"state":"pending"}
+eidnara-host workspace: the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the cause names may still hold a text; a delete does not reach the stored history and prompt text of a session, the project's notes, a stored source message, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file
+exit=1
+$ 21:17:03 eidnara-host workspace delete-memory --workspace tenant-acme --operator op-h287
+{"cause":"search_projection","joined":[],"state":"pending"}
+eidnara-host workspace: the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the cause names may still hold a text; a delete does not reach the stored history and prompt text of a session, the project's notes, a stored source message, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file
+exit=1
+$ 21:17:08 eidnara-host workspace delete-memory --workspace tenant-acme --operator op-h287
+{"cause":"search_projection","joined":[],"state":"pending"}
+eidnara-host workspace: the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the cause names may still hold a text; a delete does not reach the stored history and prompt text of a session, the project's notes, a stored source message, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file
+exit=1
+$ 21:17:13 eidnara-host workspace delete-memory --workspace tenant-acme --operator op-h287
+{"cause":"search_projection","joined":[],"state":"pending"}
+eidnara-host workspace: the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the cause names may still hold a text; a delete does not reach the stored history and prompt text of a session, the project's notes, a stored source message, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file
+exit=1
+{"schema":"eidnara.daemon/v1","command":"stop","ok":true,"state":"stopped","reason":"stopped","remediation":null,"effects":null,"checks":[{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"skip","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":null,"daemon":null,"wire":null,"context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"}}
+o3-08-delete: 121 files, 7502 rows
+o3-08-delete: 4 SQLite files
+{"schema":"eidnara.daemon/v1","command":"start","ok":true,"state":"running","reason":"started","remediation":null,"effects":null,"checks":[{"id":"artifact.current_generation","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"pass","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":"current","daemon":"eidnara-host/0.1.0","wire":"a2e6a380465abe59e4e56df18ca536cae0074a3bcb76f6c3bfc346ea85d43d52","context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"}}
+{"schema":"eidnara.daemon/v1","command":"stop","ok":true,"state":"stopped","reason":"stopped","remediation":null,"effects":null,"checks":[{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"skip","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":null,"daemon":null,"wire":null,"context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"}}
+o3-08-delete.r: 122 files, 7449 rows
+o3-08-delete.r: 4 SQLite files
+{"schema":"eidnara.daemon/v1","command":"start","ok":true,"state":"running","reason":"started","remediation":null,"effects":null,"checks":[{"id":"artifact.current_generation","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"pass","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":"current","daemon":"eidnara-host/0.1.0","wire":"a2e6a380465abe59e4e56df18ca536cae0074a3bcb76f6c3bfc346ea85d43d52","context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"}}
+== o3-09-rebuild 21:17:50
+$ 21:17:50 eidnara-host search rebuild
+{"kind":"terminal","reason":"the projection gate denied the transition: the evidence was gathered under another identity","terminal":"refused"}
+exit=1
+$ 21:17:55 eidnara-host search status
+{"admission":{"state":"admitted"},"kind":"status","progress":{"blocked":null,"checkpoint":348,"lag_commits":3,"rebuilds":{"completed":0,"recorded":1,"renewed":0},"tip":351},"record":{"attempt_id":"rebuild-search-projection-14","cause":"CatchUpHoldLost","consumer_id":"search-projection-14","episodes":{"allowance":3,"consumed":1,"deadline":1798593475634},"generation_id":"gen-1","recovery_target":null,"state":"intent","transition":"Rebuilding"}}
+exit=0
+{"schema":"eidnara.daemon/v1","command":"stop","ok":true,"state":"stopped","reason":"stopped","remediation":null,"effects":null,"checks":[{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"skip","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":null,"daemon":null,"wire":null,"context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"}}
+o3-09-rebuild: 123 files, 7466 rows
+o3-09-rebuild: 4 SQLite files
+{"schema":"eidnara.daemon/v1","command":"start","ok":true,"state":"running","reason":"started","remediation":null,"effects":null,"checks":[{"id":"artifact.current_generation","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"pass","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":"current","daemon":"eidnara-host/0.1.0","wire":"a2e6a380465abe59e4e56df18ca536cae0074a3bcb76f6c3bfc346ea85d43d52","context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"}}
+{"schema":"eidnara.daemon/v1","command":"stop","ok":true,"state":"stopped","reason":"stopped","remediation":null,"effects":null,"checks":[{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"skip","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":null,"daemon":null,"wire":null,"context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"}}
+o3-09-rebuild.r: 124 files, 7483 rows
+o3-09-rebuild.r: 4 SQLite files
+{"schema":"eidnara.daemon/v1","command":"start","ok":true,"state":"running","reason":"started","remediation":null,"effects":null,"checks":[{"id":"artifact.current_generation","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"pass","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":"current","daemon":"eidnara-host/0.1.0","wire":"a2e6a380465abe59e4e56df18ca536cae0074a3bcb76f6c3bfc346ea85d43d52","context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"}}

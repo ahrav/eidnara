@@ -1,0 +1,7 @@
+store	table	-A	+A	-B	+B	-AB	+AB	-X	+X	-G	+G
+kernel	change_event	0	0	0	0	0	0	0	0	0	2
+kernel	commit_log	0	4	0	0	0	0	0	0	0	2
+kernel	operation_receipts	0	4	0	0	0	0	0	0	0	2
+kernel	outbox	0	0	0	0	0	0	0	0	0	2
+kernel	writer_fence	0	0	0	0	0	0	0	0	1	1
+store	fence	0	0	0	0	0	0	0	0	1	1

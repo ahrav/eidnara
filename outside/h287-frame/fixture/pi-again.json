@@ -1,0 +1,1 @@
+[{"say":"Reviews happen on Thursdays."},{"tool":"eidnara_note","args":{"action":"write","content":"A note in the session that B opens again."}},{"tool":"eidnara_note","args":{"action":"read"}},{"wait_ms":6000}]

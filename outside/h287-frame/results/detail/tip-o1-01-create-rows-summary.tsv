@@ -1,0 +1,15 @@
+store	table	-A	+A	-B	+B	-AB	+AB	-X	+X	-G	+G
+kernel	admission_decisions	0	56	0	0	0	0	0	0	0	0
+kernel	alignment_projection_state	0	0	0	0	0	0	0	0	1	1
+kernel	change_event	0	170	0	0	0	0	0	0	0	2
+kernel	commit_log	0	21	0	0	0	0	0	0	0	2
+kernel	decisions	0	16	0	0	0	0	0	0	0	0
+kernel	evidence_meta	0	40	0	0	0	0	0	0	0	0
+kernel	object_registry	0	100	0	0	0	0	0	0	0	0
+kernel	observations	0	40	0	0	0	0	0	0	0	0
+kernel	operation_receipts	0	26	0	0	0	0	0	0	0	78
+kernel	outbox	0	154	7	0	0	0	0	0	3	17
+kernel	scope_term	0	6	0	0	0	0	0	0	0	0
+kernel	scopes	0	4	0	0	0	0	0	0	0	0
+kernel	writer_fence	0	0	0	0	0	0	0	0	1	1
+store	fence	0	0	0	0	0	0	0	0	1	1

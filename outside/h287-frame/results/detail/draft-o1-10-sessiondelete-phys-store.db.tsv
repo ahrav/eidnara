@@ -1,0 +1,339 @@
+page	G	1	sqlite_schema:G	sqlite_schema:G
+page	G	2	fence:G	fence:G
+page	AB	5	sqlite_autoindex_cache_state_1:AB	sqlite_autoindex_cache_state_1:AB
+page	G	6	cache_state_by_activity:G	cache_state_by_activity:G
+page	AB	7	block_identities:AB	block_identities:AB
+page	B	12	sqlite_autoindex_memory_capture_jobs_1:B	sqlite_autoindex_memory_capture_jobs_1:B
+page	B	14	idx_memory_capture_session_project:B	idx_memory_capture_session_project:B
+page	G	31	pass_trace:G	pass_trace:G
+page	AB	32	sqlite_autoindex_pass_trace_1:AB	sqlite_autoindex_pass_trace_1:AB
+page	AB	46	user_hints:AB	user_hints:AB
+page	AB	47	sqlite_autoindex_user_hints_1:AB	sqlite_autoindex_user_hints_1:AB
+page	AB	48	idx_user_hints_session_created:AB	idx_user_hints_session_created:AB
+page	AB	115	transform_session_roots:AB	transform_session_roots:AB
+page	AB	116	transform_session_roots_by_retention:AB	transform_session_roots_by_retention:AB
+page	G	154	scan_owner_scopes:G	scan_owner_scopes:G
+page	G	155	sqlite_autoindex_scan_owner_scopes_1:G	sqlite_autoindex_scan_owner_scopes_1:G
+page	G	156	sqlite_autoindex_scan_owner_scopes_2:G	sqlite_autoindex_scan_owner_scopes_2:G
+page	G	159	sqlite_autoindex_scan_domain_owners_2:G	sqlite_autoindex_scan_domain_owners_2:G
+page	G	161	field_scans:G	field_scans:G
+page	G	162	sqlite_autoindex_field_scans_1:G	sqlite_autoindex_field_scans_1:G
+page	G	163	idx_field_scans_batch:G	idx_field_scans_batch:G
+page	G	164	scan_owner_copies:G	scan_owner_copies:G
+page	G	165	sqlite_autoindex_scan_owner_copies_1:G	sqlite_autoindex_scan_owner_copies_1:G
+page	G	166	idx_scan_owner_copies_scan:G	idx_scan_owner_copies_scan:G
+page	G	167	idx_scan_owner_copies_domain_owner:G	idx_scan_owner_copies_domain_owner:G
+page	G	214	sqlite_autoindex_scan_domain_owners_2:G	sqlite_autoindex_scan_domain_owners_2:G
+page	G	226	scan_owner_copies:G	scan_owner_copies:G
+page	G	227	scan_batches:G	scan_batches:G
+page	G	228	sqlite_autoindex_scan_owner_copies_1:G	sqlite_autoindex_scan_owner_copies_1:G
+page	G	229	sqlite_autoindex_field_scans_1:G	sqlite_autoindex_field_scans_1:G
+page	G	232	idx_scan_owner_copies_domain_owner:G	idx_scan_owner_copies_domain_owner:G
+page	B	234	pass_trace:B	pass_trace:B
+page	G	235	idx_scan_owner_copies_scan:G	idx_scan_owner_copies_scan:G
+page	G	236	scan_domain_owners:G	scan_domain_owners:G
+page	G	237	idx_field_scans_batch:G	idx_field_scans_batch:G
+page	G	238	field_scans:G	field_scans:G
+page	G	239	field_scans:G	field_scans:G
+page	G	240	idx_scan_owner_copies_scan:G	idx_scan_owner_copies_scan:G
+page	G	241	scan_owner_copies:G	scan_owner_copies:G
+page	G	242	scan_owner_copies:G	(none):G
+page	G	243	idx_field_scans_batch:G	idx_field_scans_batch:G
+page	G	245	idx_scan_owner_copies_domain_owner:G	idx_scan_owner_copies_domain_owner:G
+page	G	248	field_scans:G	field_scans:G
+page	G	251	sqlite_autoindex_scan_domain_owners_2:G	sqlite_autoindex_scan_domain_owners_2:G
+page	AB	252	cache_state:AB	cache_state:AB
+page	G	253	scan_domain_owners:G	scan_domain_owners:G
+page	AB	255	memory_capture_jobs:AB	memory_capture_jobs:AB
+page	G	256	sqlite_autoindex_scan_owner_copies_1:G	sqlite_autoindex_scan_owner_copies_1:G
+page	G	268	sqlite_autoindex_scan_batches_1:G	sqlite_autoindex_scan_batches_1:G
+page	G	269	sqlite_autoindex_scan_batches_1:G	sqlite_autoindex_scan_batches_1:G
+page	AB	272	idx_memory_capture_session_project:AB	idx_memory_capture_session_project:AB
+page	B	274	idx_memory_capture_session_project:B	idx_memory_capture_session_project:B
+page	AB	283	idx_memory_capture_project:AB	idx_memory_capture_project:AB
+page	AB	285	sqlite_autoindex_memory_capture_jobs_1:AB	sqlite_autoindex_memory_capture_jobs_1:AB
+page	AB	288	sqlite_autoindex_memory_capture_jobs_1:AB	sqlite_autoindex_memory_capture_jobs_1:AB
+page	B	292	block_identities:B	(none):G
+page	G	297	sqlite_autoindex_scan_domain_owners_1:G	sqlite_autoindex_scan_domain_owners_1:G
+page	B	303	block_identities:B	block_identities:B
+page	B	304	block_identities:B	block_identities:B
+page	B	312	block_identities_by_scan_version:B	block_identities_by_scan_version:B
+page	G	320	sqlite_autoindex_scan_owner_copies_1:G	sqlite_autoindex_scan_owner_copies_1:G
+page	G	323	idx_scan_owner_copies_scan:G	idx_scan_owner_copies_scan:G
+page	G	325	sqlite_autoindex_field_scans_1:G	sqlite_autoindex_field_scans_1:G
+page	G	327	idx_scan_owner_copies_domain_owner:G	idx_scan_owner_copies_domain_owner:G
+page	G	328	scan_owner_copies:G	scan_owner_copies:G
+page	G	333	field_scans:G	field_scans:G
+page	G	334	idx_field_scans_batch:G	idx_field_scans_batch:G
+page	G	335	scan_owner_copies:G	scan_owner_copies:G
+page	G	336	scan_domain_owners:G	scan_domain_owners:G
+page	G	337	scan_batches:G	scan_batches:G
+page	G	338	idx_scan_owner_copies_scan:G	idx_scan_owner_copies_scan:G
+page	G	339	field_scans:G	field_scans:G
+page	G	341	field_scans:G	(none):G
+page	G	342	scan_owner_copies:G	(none):G
+page	G	343	sqlite_autoindex_scan_owner_copies_1:G	sqlite_autoindex_scan_owner_copies_1:G
+page	G	345	idx_scan_owner_copies_domain_owner:G	idx_scan_owner_copies_domain_owner:G
+page	G	347	idx_field_scans_batch:G	idx_field_scans_batch:G
+page	G	348	field_scans:G	(none):G
+page	G	349	sqlite_autoindex_field_scans_1:G	sqlite_autoindex_field_scans_1:G
+page	G	350	idx_scan_owner_copies_scan:G	(none):G
+cell	G	changed	fence	0	2@4090	2@4090
+cell	G	gone	user_hints	24	46@3055	-
+cell	G	gone	user_hints	25	46@3025	-
+cell	G	gone	user_hints	26	46@2995	-
+cell	G	gone	user_hints	53	46@1906	-
+cell	G	gone	user_hints	54	46@1876	-
+cell	G	gone	user_hints	55	46@1846	-
+cell	G	gone	scan_owner_scopes	13	154@3109	-
+cell	G	gone	scan_owner_copies	915	226@1410	-
+cell	G	gone	scan_owner_copies	916	226@1275	-
+cell	G	gone	scan_owner_copies	917	226@1150	-
+cell	G	gone	scan_owner_copies	928	226@1012	-
+cell	G	gone	scan_owner_copies	929	226@3052	-
+cell	G	gone	scan_owner_copies	941	226@1904	-
+cell	G	gone	scan_owner_copies	954	226@1769	-
+cell	G	gone	scan_owner_copies	955	226@1644	-
+cell	G	gone	scan_owner_copies	966	226@2914	-
+cell	G	gone	scan_owner_copies	967	226@879	-
+cell	G	gone	scan_owner_copies	968	226@742	-
+cell	G	gone	scan_batches	135	227@3072	-
+cell	G	gone	scan_batches	137	227@3006	-
+cell	G	gone	scan_batches	140	227@2950	-
+cell	G	gone	scan_batches	141	227@2884	-
+cell	G	gone	scan_batches	144	227@2768	-
+cell	G	gone	scan_batches	145	227@2702	-
+cell	G	gone	scan_batches	148	227@2646	-
+cell	G	gone	scan_batches	149	227@2580	-
+cell	G	gone	scan_batches	150	227@2524	-
+cell	G	gone	scan_batches	151	227@2458	-
+cell	G	gone	scan_domain_owners	143	236@2005	-
+cell	G	gone	scan_domain_owners	144	236@1856	-
+cell	G	gone	scan_domain_owners	145	236@1707	-
+cell	G	gone	scan_domain_owners	147	236@1548	-
+cell	G	gone	scan_domain_owners	151	236@1247	-
+cell	G	gone	field_scans	906	238@2830	-
+cell	G	gone	field_scans	907	238@2619	-
+cell	G	gone	field_scans	908	238@931	-
+cell	G	gone	field_scans	919	238@720	-
+cell	G	gone	field_scans	920	238@509	-
+cell	G	gone	field_scans	932	238@1353	-
+cell	G	gone	field_scans	945	238@1142	-
+cell	G	gone	field_scans	946	238@2408	-
+cell	G	gone	field_scans	957	238@2197	-
+cell	G	gone	field_scans	958	238@3041	-
+cell	G	gone	field_scans	959	238@298	-
+cell	G	gone	field_scans	983	239@931	-
+cell	G	gone	field_scans	984	239@2830	-
+cell	G	gone	field_scans	985	239@3885	-
+cell	G	gone	field_scans	998	239@3674	-
+cell	G	gone	field_scans	999	239@3463	-
+cell	G	gone	field_scans	1010	239@3041	-
+cell	G	gone	field_scans	1011	239@720	-
+cell	G	gone	field_scans	1012	239@509	-
+cell	G	moved	scan_owner_copies	973	241@3972	226@1917
+cell	G	moved	scan_owner_copies	974	241@3846	226@1791
+cell	G	moved	scan_owner_copies	975	241@3716	226@1661
+cell	G	moved	scan_owner_copies	976	241@3581	226@1526
+cell	G	moved	scan_owner_copies	977	241@3454	226@1399
+cell	G	moved	scan_owner_copies	978	241@3327	226@1272
+cell	G	moved	scan_owner_copies	979	241@3191	226@1136
+cell	G	moved	scan_owner_copies	980	241@3055	226@1000
+cell	G	moved	scan_owner_copies	981	241@2921	226@866
+cell	G	moved	scan_owner_copies	982	241@2787	226@3051
+cell	G	gone	scan_owner_copies	995	241@2649	-
+cell	G	gone	scan_owner_copies	996	241@2516	-
+cell	G	gone	scan_owner_copies	997	241@2379	-
+cell	G	gone	scan_owner_copies	1010	241@2244	-
+cell	G	gone	scan_owner_copies	1011	241@2119	-
+cell	G	gone	scan_owner_copies	1022	241@1981	-
+cell	G	gone	scan_owner_copies	1023	241@1848	-
+cell	G	gone	scan_owner_copies	1024	241@1711	-
+cell	G	gone	scan_owner_copies	1037	242@3077	-
+cell	G	gone	scan_owner_copies	1038	242@2944	-
+cell	G	gone	scan_owner_copies	1039	242@2807	-
+cell	G	moved	scan_owner_copies	1108	242@2681	241@3837
+cell	G	moved	scan_owner_copies	1109	242@2557	241@3713
+cell	G	moved	scan_owner_copies	1110	242@2431	241@3587
+cell	G	moved	scan_owner_copies	1111	242@2301	241@3457
+cell	G	moved	scan_owner_copies	1112	242@2166	241@3322
+cell	G	moved	scan_owner_copies	1113	242@2039	241@3195
+cell	G	moved	scan_owner_copies	1114	242@1912	241@3068
+cell	G	moved	scan_owner_copies	1115	242@1776	241@2932
+cell	G	moved	scan_owner_copies	1116	242@1640	241@2796
+cell	G	moved	scan_owner_copies	1117	242@1506	241@2662
+cell	G	moved	scan_owner_copies	1118	242@1372	241@2528
+cell	G	moved	scan_owner_copies	1139	242@1246	241@2402
+cell	G	moved	scan_owner_copies	1140	242@1117	241@2273
+cell	G	moved	scan_owner_copies	1141	242@988	241@2144
+cell	G	moved	scan_owner_copies	1142	242@865	241@2021
+cell	G	moved	scan_owner_copies	1143	242@740	241@1896
+cell	G	moved	scan_owner_copies	1145	242@612	241@1768
+cell	G	moved	scan_owner_copies	1146	242@477	241@1633
+cell	G	moved	scan_owner_copies	1147	242@352	241@1508
+cell	G	moved	scan_owner_copies	1158	242@214	241@1370
+cell	G	moved	scan_owner_copies	1159	242@81	241@1237
+cell	G	gone	pass_trace	4	244@1908	-
+cell	G	moved	pass_trace	6	244@1594	234@1097
+cell	G	gone	field_scans	1025	248@1986	-
+cell	G	gone	field_scans	1026	248@1775	-
+cell	G	gone	field_scans	1027	248@1564	-
+cell	G	gone	scan_domain_owners	156	253@1678	-
+cell	G	gone	scan_domain_owners	160	253@1529	-
+cell	G	gone	scan_domain_owners	162	253@1231	-
+cell	B	gone	memory_capture_jobs	35	255@3918	-
+cell	B	gone	memory_capture_jobs	36	255@3735	-
+cell	B	gone	memory_capture_jobs	37	255@3557	-
+cell	B	gone	memory_capture_jobs	38	255@3374	-
+cell	B	gone	memory_capture_jobs	39	255@3196	-
+cell	B	gone	memory_capture_jobs	40	255@3011	-
+cell	G	moved	scan_owner_copies	1980	328@1449	328@3970
+cell	G	moved	scan_owner_copies	1981	328@1319	328@3840
+cell	G	moved	scan_owner_copies	1982	328@1064	328@3705
+cell	G	moved	scan_owner_copies	1983	328@937	328@3578
+cell	G	moved	scan_owner_copies	1984	328@810	328@3451
+cell	G	moved	scan_owner_copies	1985	328@674	328@3315
+cell	G	moved	scan_owner_copies	1986	328@538	328@3179
+cell	G	moved	scan_owner_copies	1987	328@2891	328@3045
+cell	G	moved	scan_owner_copies	1988	328@2757	328@2911
+cell	G	moved	scan_owner_copies	2001	328@3558	328@2773
+cell	G	moved	scan_owner_copies	2002	328@3425	328@2640
+cell	G	moved	scan_owner_copies	2003	328@3288	328@2503
+cell	G	moved	scan_owner_copies	2019	328@2622	328@2368
+cell	G	moved	scan_owner_copies	2020	328@2497	328@2243
+cell	G	moved	scan_owner_copies	2031	328@2359	328@2105
+cell	G	moved	scan_owner_copies	2032	328@2226	328@1972
+cell	G	moved	scan_owner_copies	2033	328@2089	328@1835
+cell	G	moved	scan_owner_copies	2046	328@1954	328@1700
+cell	G	moved	scan_owner_copies	2047	328@1829	328@1575
+cell	G	moved	scan_owner_copies	2058	328@3150	328@1437
+cell	G	moved	scan_owner_copies	2059	328@3963	328@1304
+cell	G	moved	scan_owner_copies	2060	328@3826	328@1167
+cell	G	moved	scan_owner_copies	2061	328@1703	328@1041
+cell	G	moved	scan_owner_copies	2062	328@1575	328@913
+cell	G	moved	scan_owner_copies	2063	328@3696	328@786
+cell	G	moved	scan_owner_copies	2064	328@3025	328@662
+cell	G	moved	scan_owner_copies	2065	328@413	328@537
+cell	G	moved	scan_owner_copies	2066	328@283	328@407
+cell	G	moved	scan_owner_copies	2067	328@157	328@281
+cell	G	gone	field_scans	2053	333@2619	-
+cell	G	gone	field_scans	2054	333@2408	-
+cell	G	gone	field_scans	2055	333@1564	-
+cell	G	gone	field_scans	2066	333@1353	-
+cell	G	gone	field_scans	2067	333@1142	-
+cell	G	gone	field_scans	2068	333@931	-
+cell	G	moved	scan_owner_copies	2068	335@3972	328@157
+cell	G	moved	scan_owner_copies	2069	335@3847	335@3971
+cell	G	moved	scan_owner_copies	2070	335@3717	335@3841
+cell	G	moved	scan_owner_copies	2071	335@3591	335@3715
+cell	G	moved	scan_owner_copies	2072	335@3471	335@3595
+cell	G	moved	scan_owner_copies	2073	335@3333	335@3457
+cell	G	moved	scan_owner_copies	2074	335@3200	335@3324
+cell	G	moved	scan_owner_copies	2075	335@3063	335@3187
+cell	G	gone	scan_owner_copies	2077	335@2935	-
+cell	G	gone	scan_owner_copies	2078	335@2800	-
+cell	G	gone	scan_owner_copies	2079	335@2675	-
+cell	G	gone	scan_owner_copies	2090	335@2537	-
+cell	G	gone	scan_owner_copies	2091	335@2404	-
+cell	G	gone	scan_owner_copies	2092	335@2267	-
+cell	G	gone	scan_owner_copies	2095	335@2132	-
+cell	G	gone	scan_owner_copies	2096	335@2007	-
+cell	G	gone	scan_owner_copies	2107	335@1869	-
+cell	G	gone	scan_owner_copies	2108	335@1736	-
+cell	G	gone	scan_owner_copies	2109	335@1599	-
+cell	G	gone	scan_owner_copies	2122	335@1461	-
+cell	G	gone	scan_owner_copies	2123	335@1328	-
+cell	G	gone	scan_owner_copies	2124	335@1191	-
+cell	G	gone	scan_owner_copies	2127	335@1056	-
+cell	G	gone	scan_owner_copies	2128	335@931	-
+cell	G	gone	scan_owner_copies	2139	335@793	-
+cell	G	gone	scan_owner_copies	2140	335@660	-
+cell	G	gone	scan_owner_copies	2141	335@523	-
+cell	G	gone	scan_owner_copies	2142	335@397	-
+cell	G	gone	scan_owner_copies	2143	335@269	-
+cell	G	gone	scan_domain_owners	331	336@2300	-
+cell	G	gone	scan_domain_owners	333	336@2151	-
+cell	G	gone	scan_domain_owners	335	336@3947	-
+cell	G	gone	scan_domain_owners	337	336@3649	-
+cell	G	gone	scan_domain_owners	338	336@2002	-
+cell	G	gone	scan_domain_owners	339	336@1853	-
+cell	G	gone	scan_batches	301	337@4037	-
+cell	G	gone	scan_batches	302	337@2081	-
+cell	G	gone	scan_batches	303	337@2025	-
+cell	G	gone	scan_batches	304	337@1959	-
+cell	G	gone	scan_batches	305	337@1903	-
+cell	G	gone	scan_batches	306	337@1837	-
+cell	G	gone	scan_batches	307	337@1781	-
+cell	G	gone	scan_batches	308	337@1715	-
+cell	G	gone	scan_batches	309	337@1659	-
+cell	G	gone	scan_batches	310	337@1593	-
+cell	G	gone	field_scans	2071	339@3041	-
+cell	G	gone	field_scans	2072	339@3885	-
+cell	G	gone	field_scans	2083	339@3674	-
+cell	G	gone	field_scans	2084	339@3463	-
+cell	G	gone	field_scans	2085	339@3252	-
+cell	G	gone	field_scans	2098	339@2197	-
+cell	G	gone	field_scans	2099	339@1986	-
+cell	G	gone	field_scans	2100	339@1775	-
+cell	G	gone	field_scans	2103	339@2619	-
+cell	G	gone	field_scans	2104	339@2408	-
+cell	G	gone	field_scans	2115	339@1564	-
+cell	G	gone	field_scans	2116	339@1353	-
+cell	G	gone	field_scans	2117	339@1142	-
+cell	G	gone	field_scans	2118	339@2830	-
+cell	G	gone	field_scans	2119	339@931	-
+cell	G	gone	field_scans	2120	339@720	-
+cell	G	gone	field_scans	2121	341@1353	-
+cell	G	gone	field_scans	2122	341@1142	-
+cell	G	gone	field_scans	2123	341@931	-
+cell	G	gone	field_scans	2124	341@3885	-
+cell	G	gone	field_scans	2125	341@3674	-
+cell	G	gone	field_scans	2126	341@3463	-
+cell	G	gone	field_scans	2127	341@3252	-
+cell	G	gone	field_scans	2128	341@3041	-
+cell	G	gone	field_scans	2129	341@2830	-
+cell	G	gone	field_scans	2130	341@2619	-
+cell	G	gone	field_scans	2131	341@2408	-
+cell	G	gone	field_scans	2132	341@2197	-
+cell	G	moved	field_scans	2139	341@1986	333@2408
+cell	G	moved	field_scans	2140	341@1775	333@1564
+cell	G	moved	field_scans	2141	341@1564	333@1353
+cell	G	moved	field_scans	2152	341@720	333@1142
+cell	G	gone	scan_owner_copies	2144	342@2431	-
+cell	G	gone	scan_owner_copies	2145	342@3972	-
+cell	G	gone	scan_owner_copies	2146	342@3847	-
+cell	G	gone	scan_owner_copies	2147	342@3717	-
+cell	G	gone	scan_owner_copies	2148	342@3591	-
+cell	G	gone	scan_owner_copies	2149	342@3467	-
+cell	G	gone	scan_owner_copies	2150	342@3342	-
+cell	G	gone	scan_owner_copies	2151	342@3212	-
+cell	G	gone	scan_owner_copies	2152	342@3086	-
+cell	G	gone	scan_owner_copies	2153	342@2966	-
+cell	G	gone	scan_owner_copies	2154	342@2828	-
+cell	G	gone	scan_owner_copies	2155	342@2695	-
+cell	G	gone	scan_owner_copies	2156	342@2558	-
+cell	G	moved	scan_owner_copies	2163	342@1796	335@1415
+cell	G	moved	scan_owner_copies	2164	342@1661	335@1280
+cell	G	moved	scan_owner_copies	2165	342@1536	335@1155
+cell	G	moved	scan_owner_copies	2176	342@1398	335@1017
+cell	G	moved	scan_owner_copies	2177	342@1265	335@884
+cell	G	moved	scan_owner_copies	2189	342@1128	335@747
+cell	G	moved	scan_owner_copies	2202	342@868	335@612
+cell	G	moved	scan_owner_copies	2203	342@743	335@487
+cell	G	moved	scan_owner_copies	2214	342@605	335@349
+cell	G	moved	scan_owner_copies	2215	342@472	335@216
+cell	G	moved	scan_owner_copies	2216	342@335	335@79
+cell	G	moved	field_scans	2153	348@1986	339@3885
+cell	G	moved	field_scans	2165	348@1775	339@3674
+cell	G	moved	field_scans	2178	348@1564	339@3463
+cell	G	moved	field_scans	2179	348@1353	339@3252
+cell	G	moved	field_scans	2190	348@3252	339@3041
+cell	G	moved	field_scans	2191	348@1142	339@2830
+cell	G	moved	field_scans	2192	348@931	339@2619
+cell	G	moved	field_scans	2193	348@3885	339@2408
+cell	G	moved	field_scans	2194	348@3674	339@2197
+cell	G	moved	field_scans	2195	348@3463	339@1986
+cell	G	moved	field_scans	2196	348@720	339@1775
+cell	G	moved	field_scans	2197	348@509	339@1564
+cell	G	moved	field_scans	2198	348@298	339@1353
+cell	G	moved	field_scans	2199	348@87	339@1142
