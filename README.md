@@ -1410,11 +1410,12 @@ the store holds the same words. With `"state":"pending"` it exits 1:
   been built before the erase still stands. Run `eidnara-host search rebuild`, run `eidnara-host search status`
   until its `record` has the state `current`, and run the same command again. Where the rebuild answers
   `not_current` or `unavailable`, see [Disable and recovery](docs/search-projection.md#disable-and-recovery).
-- The memory's text is replaced in the store, and with the cause `claim_artifacts` a copy made for search may still
-  stand. Run the same command again after a few seconds; where it keeps answering so, `eidnara-host search status`
-  shows whether search is blocked or was disabled. Where its `record` has the state `disabled` and `deregistered`
-  is `false`, run `eidnara-host search abandon --operator <id> --reason <text>`, which stores both values, so put
-  no text of the memory in them; where it answers `abandoned`, run the same erase command again.
+- The memory's text is replaced in the store, and with the cause `claim_artifacts` the daemon had yet to finish its work
+  behind the erase when its wait ended, or a copy made for search may still stand. Run the same command again after a few
+  seconds; where it keeps answering so for a minute, `eidnara-host search status` shows whether search is blocked or was
+  disabled. Where its `record` has the state `disabled` and `deregistered` is `false`, run
+  `eidnara-host search abandon --operator <id> --reason <text>`, which stores both values, so put no text of the
+  memory in them; where it answers `abandoned`, run the same erase command again.
 
 Any other cause means that the text is replaced, and the same command is run again.
 
@@ -1468,8 +1469,8 @@ says what a delete leaves; that line is no error. Where it prints nothing on sta
 as for one memory. It exits 0 for `"state":"done"` alone. With `"state":"pending"` it exits 1, and the memories that
 it took have their text replaced: with the cause `records` memories or waiting messages can be left, so run the same
 command again; every other cause is one of an erase, and that section says what to do. The same command with the same
-`--operator` goes on to take what is left. It also deletes what was stored since the last run, so do not leave it in a
-script that runs again by itself.
+`--operator` goes on to take what is left. It also deletes what was stored since the last run, so run it again by
+hand until it prints `done`, and do not leave it in a script that runs on a timer.
 
 A delete does not reach what an erase does not reach, but for four things that it takes: every statement of the
 workspace, whoever it is kept for; the list of files that your messages named; the text of each message that waited; and

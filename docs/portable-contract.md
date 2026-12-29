@@ -1883,9 +1883,10 @@ says so.
   belongs to a family the daemon can tell was built from Kernel state at or after the erase commit, and no artifact
   that the daemon published from the record still stands, unless other live evidence names the same bytes. An applied
   erase that does not pass those checks answers `pending`, with `search_projection` if the projection check fails,
-  `claim_artifacts` if the artifact check fails, and `write_ahead_log` otherwise. A repeat of the same request under
-  the same operation key, with the same `--principal` as the first, or with none where the first had none, makes no
-  further commit of the request and checks again.
+  `claim_artifacts` if the claim consumer has yet to pass the erase's commit or the artifact check fails, and
+  `write_ahead_log` otherwise. A repeat of the same request under the same operation key, with the same
+  `--principal` as the first, or with none where the first had none, makes no further commit of the request and
+  checks again.
 
   Neither answer certifies that the text is absent from every file. The erase does not reach copies in store pages
   freed by earlier builds or in gaps left by moved rows, the Memory Store's capture queue and write-ahead log, stored
