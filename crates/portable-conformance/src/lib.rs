@@ -26,20 +26,23 @@
 //! of a workspace it mapped under the alias that reaches it, or state in whose name a memory is written and who alone
 //! reads it. It can send `end` ([`EndCall`]) there too, behind which a
 //! source it ended is held to reach nothing, and `write` ([`WriteCall`]), which is held to `denied` wherever its binding
-//! does not allow it. A build lists its capabilities for each version alone, so the
+//! does not allow it, and each later step to the record as a `write` that is `written` left it. A build lists its capabilities for each version alone, so the
 //! run compares a Bind answer's list with those of its own version, with every other of the case in the sources that
 //! take candidates, which are the same under each version, and with the run's first in the operations of `memory` beside
 //! Find and Read, which a build lists for every binding of either version. No case of the release is one:
-//! [`ScriptedProvider::optional_operations`] serves this crate's own. [`ScriptedProvider::both_versions`] and the gateway
-//! of the same commit serve those that need none of `capture`, `select`, `summarize` and `edit`, words that a build lists
-//! for `memory` once it serves them; a case of these holds what Bind's answer names under `unsupported`
+//! [`ScriptedProvider::optional_operations`] serves this crate's own once [`ScriptedProvider::with_write`] lets it serve a
+//! `write`. [`ScriptedProvider::both_versions`] and the gateway of the same commit, which lists no `write`, serve those
+//! whose binding allows no `write` and that need none of `capture`, `select`, `summarize` and `edit`, words that a build
+//! lists for `memory` once it serves them; a case of these words holds what Bind's answer names under `unsupported`
 //! ([`BindExpect::Bound`]). Each case that binds version 2 or sends a `reach`, an `end` or a `write` fails behind
-//! [`ThroughClient`] and [`ThroughProgram`], which carry version 1 alone, and five of version 2's cases ask more
-//! than the contract. `four-workspaces`, `end-of-an-alias` and `host-records-change-between-finds` rank records by their
-//! count of terms, where the contract leaves scoring to the provider. The last of these and
-//! `host-records-key-and-revision` expect no result for a candidate that holds no term, which the contract says of a
+//! [`ThroughClient`] and [`ThroughProgram`], which carry version 1 alone. A case that
+//! expects a result takes each word of its query as a term, which the contract leaves to the provider, and nine of
+//! version 2's cases ask more beside. `four-workspaces`, `end-of-an-alias` and `host-records-change-between-finds` rank records
+//! by their count of terms, where the contract leaves scoring to the provider. The last of these and//! `host-records-key-and-revision` expect no result for a candidate that holds no term, which the contract says of a
 //! record of `memory`. `class-of-each-source` expects a
-//! retention class of each capability, which a build may leave out.
+//! retention class of each capability, which a build may leave out. `write-put`, `write-correct`, `write-retire` and
+//! `write-at-an-older-revision` correct or retire records that a provider may protect, and a Find behind their `write`s
+//! expects `current`, where a source of derived state may answer `stale`.
 //!
 //! [`ThroughClient`] runs the cases through a client in front of any provider: a client that implements
 //! [`CaseClient`], such as the contract crate's own, speaks to each gateway over pipes whose far end the wrapped
@@ -124,8 +127,9 @@ pub fn fixtures_dir() -> PathBuf {
 }
 
 /// The directory of this crate's cases of version 2 of the contract, which no release names yet.
-/// [`ScriptedProvider::optional_operations`] serves them, and the gateway of the same commit those whose capabilities it
-/// lists. A repository that takes
+/// [`ScriptedProvider::optional_operations`] serves them in the mode of [`ScriptedProvider::with_write`], and the gateway
+/// of the same commit those whose capabilities it lists, which leaves out each whose `write` a binding allows. A
+/// repository that takes
 /// this crate as a dependency passes this path to [`run_dir`] with a provider that binds version 2; the crate's page
 /// names the cases that ask more than the contract.
 ///

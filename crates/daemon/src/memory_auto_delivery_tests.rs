@@ -10002,6 +10002,32 @@ async fn a_command_that_failed_while_capture_was_off_leaves_no_record() {
     assert!(handler.failure_checkpoint(&binding, &window()).is_none());
 }
 
+/// No look met a no, and the user's file was changed at 1,980, which is over by 2,000. A command that was called ahead of
+/// that leaves no record, also where it failed behind it. One that was called and failed behind it leaves one. Where the
+/// call gives no time, the time at which it failed decides alone.
+#[tokio::test]
+async fn a_command_that_was_called_ahead_of_the_files_change_leaves_no_record() {
+    for (called_at, failed_at, records) in [
+        (Some(1_979), 2_001, 0),
+        (Some(2_001), 2_001, 1),
+        (None, 2_001, 1),
+        (None, 2_000, 0),
+    ] {
+        let (handler, _store, _dir, project) = delivery_handler(failure_config()).await;
+        handler.capture_changed_ms.store(1_980, Ordering::SeqCst);
+        let mut rows = command_rows(&[failed_run("call-1", "make lint", failed_at)]);
+        let call = rows[1]["message"].as_object_mut().unwrap();
+        assert_eq!(call["role"], "assistant");
+        match called_at {
+            Some(at) => call["timestamp"] = json!(at),
+            None => assert!(call.remove("timestamp").is_some()),
+        }
+        let window = native_window("s1", rows);
+        let written = record_window(&handler, &project, "s1", &window).await;
+        assert_eq!(written, records, "{called_at:?} {failed_at}");
+    }
+}
+
 /// A pass copies at most 8 MiB of command lines and marked outputs for its
 /// task. Marked results of 64 KiB each fill that after 127 of them, so the
 /// pass hands off those and leaves the later ones, a small one included,
@@ -15460,13 +15486,13 @@ async fn a_stale_observation_is_not_quoted_but_an_active_labeled_one_is() {
     mark_contesting_observation(&handler, &project, &observation, "mark_stale").await;
     assert!(
         kernel
-            .contest_marked_ids_as_of(before_mark, ids)
+            .contest_marked_ids_as_of(before_mark, ids, None)
             .unwrap()
             .is_empty()
     );
     assert_eq!(
         kernel
-            .contest_marked_ids_as_of(kernel.tip().unwrap(), ids)
+            .contest_marked_ids_as_of(kernel.tip().unwrap(), ids, None)
             .unwrap()
             .as_slice(),
         ids

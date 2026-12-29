@@ -746,16 +746,16 @@ repository.
   when the first was taken away. The mark keeps which of the two it was. No writer of memory takes a message that was
   said earlier or that names no time: capture, the failed commands, the named files, and the session review, which sends
   none to its model either. A look without an answer is neither. It takes nothing and leaves nothing behind it: the
-  harness offers its messages again, and a slow disk costs nobody one. An answer that comes behind the two seconds in
-  which somebody waits for it is none either and moves no mark. The looks run one at a time and are taken in in that
-  order, under one lock, and a yes counts once the store holds what it settled. Where the store fails, the answer says
-  so, and not that the user turned capture off. A pass of a session that was opened with capture off has the file looked
-  at, since the plugin of such a session offers nothing. A look that found a no does for all of them for a minute;
-  behind a yes the next pass can be the only one that meets a short no. The passes have one such look under way at a
-  time, so a disk that hangs holds one thread and not one for each pass. A mark in each session was tried and is gone: a
-  session without one behind a restart, a fork and a link that was put back let messages through, and each new session
-  lost its first message behind a no of long ago. The mark has no end: Pi offers a reply for as long as it is in the
-  context window.
+  harness offers its messages again, and a slow disk costs nobody one, unless the file was changed behind it. A file
+  that takes two seconds or longer to read gives no answer either and moves no mark; a look that began late can still
+  move it when its asker has gone. The looks run one at a time and are taken in in that order, under one lock, and a yes
+  counts once the store holds what it settled. Where the store fails, the answer says so, and not that the user turned
+  capture off. A pass of a session that was opened with capture off has the file looked at, since the plugin of such a
+  session offers nothing. A look that found a no does for all of them for a minute; behind a yes the next pass can be
+  the only one that meets a short no. The passes have one such look under way at a time, so a disk that hangs holds one
+  thread and not one for each pass. A mark in each session was tried and is gone: a session without one behind a
+  restart, a fork and a link that was put back let messages through, and each new session lost its first message behind
+  a no of long ago. The mark has no end: Pi offers a reply for as long as it is in the context window.
 - Reason: someone who writes `"enabled": false` and loses a brace got the defaults, and memory was on: her messages
   were queued, and what was stored before was put into the next session. A mistaken off costs statements that can be
   said again. Memory that has gone into a prompt cannot be taken back. A tool that keeps settings in a repository puts
@@ -769,20 +769,22 @@ repository.
   leaves no mark, so capture can read what was said under it once it is out. The review of whole sessions sends none of
   that project's messages while the no stands, and takes each session that it meets then for read.
   A plugin reads `enabled` as it starts, so an open session goes on with its folds and its
-  tools behind `"enabled": false`, and capture stops there. A harness that starts with it tells the daemon nothing, so
-  no look need fall into that time, and then what was said in it can be read later. Source capture has a switch of its
-  own and keeps no such mark: turned on in a session, it retains what the window still holds. An answer that began while
-  capture was off counts as said then. A message in Pi is of the time of its `input` event, since Pi stamps it only
-  behind a compaction and the handlers of other extensions. Where the stamp comes within a second of the event it counts
-  in the place of it, so that not every prompt gets a record in Pi's session file, and a prompt that is sent less than a
-  second ahead of capture coming on can be read. One that Pi's terminal holds back during a compaction has its event
-  when that is over, and one that the plugin can lay to no event keeps Pi's stamp, so either can be read though it was
-  typed while capture was off. Once capture was seen off, a turn whose first message another extension changes on its
-  way to the model, or that came with no input that the plugin can lay to it, records no named file: nothing sure says
-  when it was typed. Only a no that Eidnara has seen counts: a switch that went off and on again
-  between two messages is none, and neither is one that stood in a file that did not answer. A no that the store did not
-  take is lost if the daemon ends ahead of the next look. The time is that of the last change ahead of the first yes, so
-  another edit behind the switch moves it, and passes over what was said between the two. Where the clock is set back,
+  tools behind `"enabled": false`, and capture stops there. A harness that starts with it tells the daemon nothing; the
+  first yes behind it reads from the file's last change on, also where no no was seen, so what was said in that time is
+  not read. A file that was removed bears no stamp, and what was said under it can be read where no look met the no.
+  Source capture has a switch of its own and keeps no such mark: turned on in a session, it retains what the window
+  still holds. An answer that began while capture was off counts as said then. A message in Pi is of the time of its
+  `input` event, since Pi stamps it only behind a compaction and the handlers of other extensions. Where the stamp comes
+  within a second of the event it counts in the place of it, so that not every prompt gets a record in Pi's session
+  file, and a prompt that is sent less than a second ahead of capture coming on can be read. One that Pi's terminal
+  holds back during a compaction has its event when that is over, and one that the plugin can lay to no event keeps Pi's
+  stamp, so either can be read though it was typed while capture was off. Once capture was seen off, a turn whose first
+  message another extension changes on its way to the model, or that came with no input that the plugin can lay to it,
+  records no named file: nothing sure says when it was typed. A no that Eidnara has not seen, as a switch that went off
+  and on again between two messages or one in a file that did not answer, leaves no mark: the change that ended it
+  counts alone, and not for a message that gives no time. A no that the store did not take is lost if the daemon ends
+  ahead of the next look. The mark's time is that of the last change ahead of the first yes. Each later change of the
+  file, of whatever key, passes over what was said ahead of it and was not yet taken in. Where the clock is set back,
   what is said until it has caught up is passed over, and a message from the time that capture was off can be read where
   it bears a later time than the last look. A directory or a disk that is put in the place of another tells of no
   change, nor does a link that another link leads through, so a file in it that is newer than the last no counts from
@@ -805,7 +807,9 @@ repository.
   `crates/daemon/src/capture_consent_tests.rs`, `a_command_that_failed_while_capture_was_off_leaves_no_record` in
   `crates/daemon/src/memory_auto_delivery_tests.rs`, `a_file_that_was_named_while_capture_was_off_is_not_recorded` in
   `crates/daemon/src/named_files_tests.rs` and `a_message_said_while_capture_was_off_replaces_no_statement` in
-  `crates/daemon/src/memory_reviewer_switch_tests.rs`.
+  `crates/daemon/src/memory_reviewer_switch_tests.rs`, and for the last change of the file
+  `nothing_said_ahead_of_the_files_change_is_read` and `what_the_floor_does_not_touch` in
+  `crates/daemon/src/memory_capture/switch.rs`.
 
 ### D40. Capture offers no stored message of an OpenCode session before OpenCode has named it
 
@@ -2160,13 +2164,13 @@ repository.
   anew. The sources of a review, and whose keys it runs under, go by the models at the opening of the session. While no
   summarizer model is named, nobody knows which provider will read what waits (D51). So any provider that is called
   elsewhere keeps the session's messages out of the queue, also one that nobody uses. No notice says so: the status says
-  that nothing is learned until a model is named. Once one of another provider is named, a session that goes on has its
-  last 48 hours read. Where `models.json` cannot be read, Pi itself calls the providers' own addresses and says so, and
-  Eidnara goes by that. Of Bedrock's address by a variable the host alone is compared, since the daemon tells no more of
-  its own. Not seen are a plugin of OpenCode's that puts its own `fetch` in the place of the provider's, `endpoint_url`
-  and `use_fips_endpoint` in the AWS config file, a client library in the place of the provider's own that passes over
-  the address that is named, an extension of Pi's that makes the calls itself, an address that Pi gets with a sign-in,
-  and a gateway that only the name server or the network knows.
+  that nothing is learned until a model is named. Once one of another provider is named, a session that goes on is read
+  from that change of the file on, and at most its last 48 hours. Where `models.json` cannot be read, Pi itself calls
+  the providers' own addresses and says so, and Eidnara goes by that. Of Bedrock's address by a variable the host alone
+  is compared, since the daemon tells no more of its own. Not seen are a plugin of OpenCode's that puts its own `fetch`
+  in the place of the provider's, `endpoint_url` and `use_fips_endpoint` in the AWS config file, a client library in the
+  place of the provider's own that passes over the address that is named, an extension of Pi's that makes the calls
+  itself, an address that Pi gets with a sign-in, and a gateway that only the name server or the network knows.
 - Tests: the harnesses of the end-to-end tests call the tests' own peers, so the test host takes the zeros for a
   credential like another, unless `EIDNARA_FIXTURE_MOVED_CLAIMS_DIFFER` is `1`.
 - Evidence: measured with OpenCode 1.19.6 against a listener: which settings and variables move its calls, and what
@@ -2669,3 +2673,78 @@ exception and no precedent.
 - Choice: the pieces go on as ordinary changes of this repository, one by one, each with a run of its own. The first are
   those that cure a fault that users of the last release have.
 - What the campaign measured about memory stays in its own records, apart from what was shipped.
+
+### D132. A rule comes back to its own session with the summary that takes its message
+
+- State: in force with the pull request that adds this entry.
+- Choice: a session's block leaves out what was captured from its own messages. Where Eidnara composes m0 behind a
+  summary, it asks the Kernel once which lasting statements of this session come from a message that the request does
+  not send behind that summary. Those have a line in the block. The pass knows the answer at that moment and at no
+  other: the end of the summaries that go into this very m0 is in hand, and so are the messages that go out behind it.
+- Reason: every other session of the project was shown the rule, and the one in which it was said was not. There it
+  was gone with its message, unless the summary happened to repeat it. And the summarizer is asked to leave standing
+  rules out of a summary.
+- Beside m0 the store keeps the ids of these statements. Each later pass reads those and no other. One that was
+  withdrawn, or corrected, changes the block in that very pass, as any other line does. A pass of a session with none
+  in its block asks nothing.
+- Their room: a quarter of the block's budget at most, inside it. The budget is a bound that somebody chose. Work in
+  progress gives way first and then the last statements, which is the order in which a full block pays for any new
+  line. A line that finds no room is passed over, so a shorter one behind it can stay.
+- They join where m0 is shorter than 256 KiB with them, half of what the store keeps in one text. A copy of the session
+  scans m0 with all that stands beside it, escaped as JSON. From there on the pass goes as for a session without such
+  statements, so a summary that can stand behind the m0 of before does, and the request is served.
+- Only what is to last comes back. A block heads open work as work from earlier sessions, and the agent would begin
+  anew what this session has done.
+- A statement that is stored behind the summary of its message comes with the next one, since each summary asks for
+  all that is not sent.
+- The walk tests no visibility, so what it finds is read by pieces of 64 ids until 64 statements that a block may hold
+  are in hand. A session records much that is for the search alone, and with one piece a rule fell out of the block once
+  64 of those were newer.
+- Where the walk fails, the statements that stood are read by their ids and judged by the messages that are sent, for
+  250 ms more at most. Where that fails too, or the reads of what the walk found, the block keeps what stood there. A
+  failed look at the ids at the head of a pass does not prove that a statement still stands, so the pass goes as with
+  any read of the memory that fails: m0 has no memory in it for that request, and has it again with the next that can
+  read. Where such a pass composes m0 behind a summary and that question succeeds, the block has them at once.
+- Rejected: to read these statements at the head of the pass, with the common read. That was built, and it came back
+  from review more than once. The end of the summary and the messages that are sent are not known there, so the read
+  had to guess which statements would join, keep room for both guesses and carry both through a wait for a summary.
+  Most of the findings were places where the guess and the answer did not agree.
+- Rejected: to hide a rule whose message the user undid. Undo changes the conversation, and the memory of the project
+  keeps the rule and shows it to every other session. README says what ends it.
+- Cost: a summary that takes the message of such a rule writes m0 into the cache once more. All summaries are then
+  rendered in the history's budget, as at each composition of m0. So an old one can be shortened, or go out for the line
+  that tells of it, one or a few summaries sooner than the pressure of m1 would have done it. The question walks the
+  decisions of the project's scope, newest first, 8,192 of them, and takes 250 ms at most with the reads behind it. The
+  walk's own statement took 5 to 8 ms at the median over 4,000 decisions, in SQLite alone and on an ARM host. No
+  measurement in the daemon exists.
+- An earlier release that goes on with such a store reads no own statement. Its first pass in a session that Eidnara
+  folds sees another revision than the stored one, and composes m0 without them.
+- Behind a compaction by the harness itself (`/compact` in OpenCode, or where Pi compacts by itself) Eidnara's
+  summaries of the session are deleted, and a rule whose message went with it is in neither place until Eidnara's next
+  summary. With `compaction.enabled` set to `false` it stays out of its own session. A session that has no summary yet
+  asks nothing either, so a rule that the user has just undone there does not come into the block.
+- Known limits: a statement stands for a whole message alone. One from an answer to a question, a comment on a line,
+  the line of a command that runs in a subagent or a piece of a long text stays out of its own session. Of rules that find no room in the
+  quarter no line says that a search finds more. Their lines carry no day where the block lists a file. A walk that
+  does not come to an end in its time finds nothing new, at each composition of that project. A return to a branch
+  above the same summary can send a message again whose rule stands in the block, until the next composition. A pass
+  that a lineage check defers replays the block as it is stored, with these lines as with all others.
+- Known limit, for every statement of the project: a pass goes by one read of the memory. What is erased, retired or
+  corrected while it works, up to some three seconds in an emergency, can go out with that request. The next one is
+  without it.
+- Evidence: `a_sessions_own_statements_come_into_the_block_with_the_fold_that_takes_their_messages`,
+  `a_statement_is_left_out_until_a_fold_finds_its_message_gone`,
+  `a_rule_that_was_corrected_in_its_session_comes_back_in_its_new_words_alone`,
+  `more_own_statements_than_a_quarter_of_the_budget_bring_the_newest_and_move_nothing_later`,
+  `an_own_statement_keeps_its_line_behind_many_that_are_for_the_search_alone`,
+  `a_look_that_fails_goes_on_with_the_own_statements_that_stood`,
+  `the_reads_behind_a_look_for_own_statements_end_by_its_time`,
+  `an_own_statement_that_the_store_has_no_room_for_fails_no_fold`,
+  `a_summary_behind_a_long_m0_goes_the_way_it_goes_without_an_own_statement` and
+  `work_in_progress_and_the_parts_of_a_message_stay_out_of_their_own_session` in
+  `crates/daemon/src/pi_native_serving_tests.rs`;
+  `a_failed_question_for_own_statements_keeps_what_stood_and_a_failed_look_at_those_withholds_the_read` in
+  `crates/daemon/src/transform.rs`; `a_sessions_own_statements_take_the_place_of_work_and_then_of_the_last_statements`
+  in `crates/daemon/src/canonical_memory.rs`; `an_emergency_pass_records_the_set_that_its_answer_has_and_no_other` and
+  `an_emergency_pass_whose_rerun_has_no_block_records_none` in
+  `crates/daemon/src/use_outcome_writer_tests.rs`.

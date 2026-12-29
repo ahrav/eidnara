@@ -1,7 +1,7 @@
 import { describe, expect, setSystemTime, test } from "bun:test";
 import vector from "../../../../../crates/daemon/tests/fixtures/memory-tool-ids.json";
 import { HostCallError } from "../../shared/host-client/errors";
-import { KernelClient } from "../../shared/kernel-client";
+import { KernelClient, LaneFullError } from "../../shared/kernel-client";
 import { MemoryInputError, renderAntiMemoryContent } from "../../shared/kernel-client/anti-memory";
 import { FakeKernel, FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
 import { EIDNARA_MEMORY_RESPONSE_BUDGET_BYTES } from "./constants";
@@ -266,6 +266,52 @@ describe("executeEidnaraMemory", () => {
         });
         await expect(archive("mem_never", "call-other")).rejects.toThrow(
             "memory not found or not visible from this project: mem_never",
+        );
+    });
+
+    test("a redelivered archive whose receipt check finds the lane full says that nothing answered it, and does not ask for a new one", async () => {
+        const { kernel, transport, client } = harness();
+        kernel.seedDecision({ object_id: "mem_a", decision_kind: "NAMING", summary: "A." });
+        const archive = () => run(client, "archive", { objectId: "mem_a" }, "call-archive");
+        expect(JSON.parse(await archive())).toMatchObject({ outcome: "applied" });
+        const send = transport.call.bind(transport);
+        transport.call = async (call) => {
+            if (call.method !== "kernel.commit") return send(call);
+            throw new LaneFullError();
+        };
+        expect(await archive()).toBe(
+            "Error: The daemon did not answer whether mem_a is there or was archived by an earlier delivery of this call (unavailable:lane_full).",
+        );
+        transport.call = send;
+        expect(JSON.parse(await archive())).toMatchObject({ outcome: "already applied" });
+    });
+
+    test("the busy answer of a create alone names the memory that an earlier delivery would have stored", async () => {
+        const busy =
+            "Error: Memory is busy with other calls. Nothing is wrong: send this call again by itself.";
+        const text = { category: "NAMING", content: "Made up.", reason: "made up" };
+        const { kernel, transport, client } = harness();
+        for (const object_id of ["mem_a", "mem_b"])
+            kernel.seedDecision({ object_id, decision_kind: "NAMING", summary: object_id });
+        const send = transport.call.bind(transport);
+        transport.call = async (call) => {
+            if (call.method === "kernel.commit") throw new LaneFullError();
+            return send(call);
+        };
+        for (const [action, args] of [
+            ["revise", { ...text, objectId: "mem_a" }],
+            ["merge", { ...text, objectIds: ["mem_a", "mem_b"] }],
+            ["archive", { objectId: "mem_a" }],
+        ] as const) {
+            const answer = await run(client, action, args as EidnaraMemoryArgs, "call-busy");
+            expect([action, answer]).toEqual([action, busy]);
+        }
+        const create = () => run(client, "create", text, "call-create");
+        const refused = await create();
+        transport.call = send;
+        const { objectId } = JSON.parse(await create()) as CommitReply;
+        expect(refused).toBe(
+            `${busy} If an earlier delivery of this call was stored, its memory is \`${objectId}\`: read it before you send the call again.`,
         );
     });
 

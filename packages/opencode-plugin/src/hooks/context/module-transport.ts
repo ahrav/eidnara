@@ -610,8 +610,12 @@ const PASSING: ReadonlySet<string> = new Set([
     "server_busy",
     "store_unavailable",
 ]);
-/** The name of the error of a session whose own calls fill its lane. The file system has the code `EBUSY` too. */
+/** The name of the error of a call that has to wait and finds each place taken, in its own lane or over all sessions. The file system has the code `EBUSY` too. */
 const LANE_FULL = "ModuleLaneFullError";
+/** Whether `error` refused the call for want of a place in its lane, ahead of any send. */
+export function isLaneFull(error: unknown): boolean {
+    return error instanceof Error && error.name === LANE_FULL && errorCodeOf(error) === "EBUSY";
+}
 /**
  * Whether `error` refused the call ahead of any work for a place that comes free by itself: in the session's lane, in the
  * ring to the daemon, or behind the pages of another pass. The connection is sound, so it is no failure of that.
@@ -622,7 +626,7 @@ function isOutOfPlace(error: unknown): boolean {
         return error.kind === "terminal"
             ? code === "authority_transform_page_in_progress"
             : error.kind === "not_sent" && code === "ring_full";
-    return code === "EBUSY" && error instanceof Error && error.name === LANE_FULL;
+    return isLaneFull(error);
 }
 /** What the native addon says of a dial that no daemon took up, or that another one answered. It gives no code. */
 const DIAL_FAILED = /^shared-memory (?:setup failed|identity mismatch)/;

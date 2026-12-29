@@ -1140,8 +1140,8 @@ Existing check: `a_hard_fold_records_its_frozen_composition_once_per_served_set`
 (`crates/daemon/src/use_outcome_writer_tests.rs#every_kernel_error_maps_to_a_closed_outcome`);
 `an_emergency_pass_that_reruns_records_one_serve`
 (`crates/daemon/src/use_outcome_writer_tests.rs#an_emergency_pass_that_reruns_records_one_serve`);
-`only_an_unready_kernel_leaves_the_pass_to_retry_its_serve`
-(`crates/daemon/src/use_outcome_writer_tests.rs#only_an_unready_kernel_leaves_the_pass_to_retry_its_serve`);
+`a_pass_that_reruns_hands_its_serve_to_the_kernel_once`
+(`crates/daemon/src/use_outcome_writer_tests.rs#a_pass_that_reruns_hands_its_serve_to_the_kernel_once`);
 `a_hard_fold_answers_while_another_writer_holds_the_kernel_writer`
 (`crates/daemon/src/use_outcome_writer_tests.rs#a_hard_fold_answers_while_another_writer_holds_the_kernel_writer`);
 `a_fold_past_the_writes_in_flight_counts_a_deadline_and_a_later_fold_repairs_it`
@@ -1160,10 +1160,9 @@ Open questions:
   session id served under two harnesses at one served set is a lasting conflict;
   the design takes session ids as unique within a project (needs human input).
 - A deadline, an unready Kernel, or a lost fence leaves the serve for a later
-  write at its digest: a rerun in the same pass when the Kernel was not Ready at
-  the hand-off and no write was handed off (a write handed to a Ready Kernel
-  settles the pass whatever its outcome), or a later HARD fold that another
-  input requests over the same served set, such as context pressure. The pass
+  write at its digest: a later HARD fold that another input requests over the
+  same served set, such as context pressure. A pass hands its serve over once,
+  as it ends, that of the block in its answer: a rerun does not retry it. The pass
   hands the write to a tracked blocking job and answers while the job waits for
   the Kernel writer; when every write slot is taken, the write is counted
   `deadline` and repaired the same way. A session whose composition never folds

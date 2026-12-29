@@ -19,7 +19,8 @@ use portable_contract::{
     EndOutcome, EndRequest, FindAnswer, FindBody, FindRequest, FindResult, Freshness, Gap,
     HOST_RECORDS_SOURCE, LIMIT, Label, MAX_LINEAGE_BYTES, MAX_SOURCE_KIND_BYTES,
     MAX_TEXT_FIELD_BYTES, MemoryContent, Operation, Provenance, ReadAnswer, ReadBody, ReadOutcome,
-    ReadRequest, Refusal, Scope, SourceReport, decode_request, query_terms,
+    ReadRequest, Refusal, Request, Scope, SourceReport, WriteBody, WriteOutcome, decode_request,
+    query_terms,
 };
 use serde_json::{Map, Value, json};
 
@@ -330,6 +331,73 @@ fn an_end_of_the_binding_drops_what_the_provider_held_of_it() {
         !held.contains(&handle) && !held.contains("principal"),
         "{held}"
     );
+}
+
+/// Built without its mode the provider lists no `write`, for a binding of either version, and denies one that the binding
+/// allows; in the mode it lists `write` for both and serves it on one of version 2, whichever versions it served ahead of
+/// it, and stores an assistant's statement. A binding made ahead of the mode does not outlive it. Behind the loss of the
+/// store a served `write` answers `unavailable`.
+#[test]
+fn a_write_is_listed_and_served_in_its_mode_alone() {
+    let both = ScriptedProvider::both_versions;
+    let denied = || WriteBody::Answered(WriteOutcome::Denied);
+    for (provider, serves) in [
+        (both(), false),
+        (both().with_write(), true),
+        (ScriptedProvider::new().with_write(), true),
+    ] {
+        let mut provider = reopened(provider);
+        let bound = |provider: &mut ScriptedProvider, gateway, version| {
+            let answer = bind_on(
+                provider,
+                gateway,
+                "b",
+                &["memory"],
+                &["read", "write"],
+                vec![version],
+            );
+            let BindBody::Bound {
+                handle,
+                capabilities,
+                ..
+            } = answer.body
+            else {
+                panic!("the Bind is refused");
+            };
+            let listed = capabilities[0].operations.contains(&Operation::Write);
+            assert_eq!(listed, serves, "version {version}");
+            handle
+        };
+        bound(&mut provider, "h", 1);
+        let handle = bound(&mut provider, "g", 2);
+        let line = format!(
+            r#"{{"write":{{"request_id":"w","handle":"{handle}","source":"memory","write_id":"a-lamp","deadline_ms":1000,"put":{{"content":{{"category":"DECISION","summary":"delta","rationale":""}}}}}}}}"#
+        );
+        let Ok(Request::Write(request)) = decode_request(line.as_bytes()) else {
+            panic!("a `write` decodes");
+        };
+        let answered = |provider: &mut ScriptedProvider| {
+            let answer = provider.write("g", &sent(request.clone()));
+            answer.expect("an answer").body
+        };
+        match answered(&mut provider) {
+            WriteBody::Answered(WriteOutcome::Written { key, revision }) if serves => {
+                let answer = read(&mut provider, &handle, &key, revision).body;
+                let ReadBody::Answered(ReadOutcome::Content { provenance, .. }) = answer else {
+                    panic!("the record is read: {answer:?}");
+                };
+                assert_eq!(provenance.source_kind, "assistant");
+            }
+            body => assert_eq!((body, serves), (denied(), false)),
+        }
+        provider
+            .set_store(&StoreState::Unavailable)
+            .expect("the store is lost");
+        let lost = [WriteOutcome::Denied, WriteOutcome::Unavailable][usize::from(serves)].clone();
+        assert_eq!(answered(&mut provider), WriteBody::Answered(lost));
+        let mut anew = provider.with_write();
+        assert_eq!(answered(&mut anew), denied());
+    }
 }
 
 fn sent<T>(request: T) -> Sent<T> {

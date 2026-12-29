@@ -388,7 +388,8 @@ export async function runMemoryMarkCommand(input: MemoryMarkInput): Promise<Memo
     const isDone = outcome.kind === "applied" || outcome.kind === "unchanged";
     const key = unsettledKey(input);
     const isOpen = unsettledCommits.has(key) || commitsUnderWay.includes(key);
-    return isDone || !isOpen ? outcome : { open: "sent", ...outcome };
+    // A commit that is only under way tells the tool nothing: its `open` stands for a send that was lost, or a receipt that was seen.
+    return isDone || !isOpen || !input.repeats ? outcome : { open: "sent", ...outcome };
 }
 
 type MarkIntent = Omit<MarkCommit, "operations"> & { sourceKind: "user" | "assistant" };
@@ -501,7 +502,7 @@ async function judgeMark(input: MemoryMarkInput): Promise<MemoryMarkOutcome> {
         }
     }
     wayBack ??= await judgeWayBack(input, intent, operation);
-    const recorded = earlier !== undefined && previewed.receipt !== undefined;
+    const recorded = previewed.receipt !== undefined;
     const outcome = await commitMark(
         input,
         // As the reads of the user's command do, its commit keeps no token: the agent's tool would pass with it over a change that the agent has not read.
