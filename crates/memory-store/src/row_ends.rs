@@ -391,7 +391,7 @@ impl DurableWriteFamily {
                 Kernel("change_event", Words, REFUSED),
                 Kernel("operation_receipts", Words, REFUSED),
                 OBJECTS,
-                Kernel("outbox", Words, &[Uncalled("prune_outbox")]),
+                Kernel("outbox", Words, &[Delivered("prune_outbox")]),
                 KernelKind(
                     "durable_text_redactions",
                     "of a commit and what it writes",
@@ -402,7 +402,7 @@ impl DurableWriteFamily {
                     "durable_text_redactions",
                     "of the outbox",
                     Neither,
-                    &[Uncalled("prune_outbox")],
+                    &[Delivered("prune_outbox")],
                 ),
             ],
             // The overwrite of the name. The row itself stays.
@@ -503,7 +503,7 @@ impl DurableWriteFamily {
             ],
             // The first two kinds hold the text, which each of their ends but the session's own empties: the row is then of
             // the third. A failure or a refusal does so at the cap of attempts alone, and a conflict below the cap turns the
-            // second kind into the first. Of the product's calls a later enqueue alone reads the clocks.
+            // second kind into the first. Of the product's calls a later enqueue and the daemon's pass read the clocks.
             Self::MemoryCapture => &[
                 Kind(
                     "memory_capture_jobs",

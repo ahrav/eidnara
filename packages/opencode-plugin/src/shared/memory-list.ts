@@ -26,6 +26,7 @@ import {
     unavailable,
 } from "./kernel-client";
 import { ANTI_MEMORY_CATEGORY } from "./kernel-client/anti-memory";
+import { waitingMessagesText } from "./memory-capture";
 import {
     commandLine,
     formatMemoryMarkOutcome,
@@ -279,6 +280,11 @@ interface MemoryListInput {
     request: MemoryListRequest;
     /** Says why no message is being read for memories, when none is. */
     memoryNotice?: string;
+    /**
+     * Reads `session.status` on the session's route, for how many messages wait. Only an empty list asks, and a read that
+     * fails says nothing. The caller bounds its time, ends it with `signal` and sends no `looks`, which can write.
+     */
+    readStatus?: () => Promise<unknown>;
     /** The `memory.auto_inject.enabled` that the plugin loaded; on where it is left out. */
     autoInject?: boolean;
     /** Ends the list between and inside its reads: one for a session that is gone would open its route again. */
@@ -342,10 +348,16 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
         return `The newest rows of ${project} hold no memory${wanted}. Older rows were not read, so there may be one.`;
     }
     if (stored.length === 0) {
+        const waiting = waitingMessagesText(await input.readStatus?.().catch(() => undefined));
+        if (input.signal?.aborted) return undefined;
+        const first =
+            waiting === undefined
+                ? "has no memory to list."
+                : `has no memory to list yet: ${waiting}. /eidnara-status says why.`;
         return [
-            `${project} has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list.`,
-            // A read of a route whose memory is off gives no row of any kind.
-            ...(read.rows.length > 0 ? [] : [DAEMON_MAY_READ_OFF]),
+            `${project} ${first} A rejected memory is not listed, and files that a session named are no part of this list.`,
+            // A read of a route whose memory is off gives no row of any kind. A count comes with a capture that is not off.
+            ...(read.rows.length > 0 || waiting !== undefined ? [] : [DAEMON_MAY_READ_OFF]),
             ...(input.memoryNotice === undefined ? [] : [input.memoryNotice]),
             'To store a rule, state it as a plain sentence in a message of its own, such as "From now on always run clippy." With memory.auto_capture on and a summarizer model configured and not turned off, that model can read it after the turn, and a rule it finds is normally listed here.',
         ].join("\n");

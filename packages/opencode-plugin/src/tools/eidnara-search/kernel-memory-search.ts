@@ -271,7 +271,7 @@ function contestingMemoryOf(row: ReadRow, decision: ReadDecision): string | unde
     return whole ? (contest.memory as string) : undefined;
 }
 
-function isCaptureRow(row: ReadRow): boolean {
+export function isCaptureRow(row: ReadRow): boolean {
     return (
         isMemoryDecisionRow(row) &&
         row.object.source_id === CAPTURE_SOURCE_ID &&
