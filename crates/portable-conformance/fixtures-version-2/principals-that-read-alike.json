@@ -1,5 +1,5 @@
 {
-  "name": "two principals that read alike and differ in bytes each find and read their own note alone, under version 2",
+  "name": "two principals that read alike and differ in bytes each find their own note alone and read nothing of the other's, under version 2",
   "steps": [
     {"workspace": {"name": "a"}},
     {"put": {"memory": "letter-one", "workspace": "a", "category": "DECISION", "summary": "delta", "rationale": "a note of its own of the principal whose letter has a combining mark", "writer": "assistant", "lineage": "notes", "author": "Jose\u0301", "own": true}},

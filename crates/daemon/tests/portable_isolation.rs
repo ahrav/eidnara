@@ -53,8 +53,8 @@
 //! conformance suite's real-build provider starts one. The switch serves Linux x64 gnu alone: on another Linux
 //! `start` answers `unsupported_platform`, and off Linux a case fails before it starts a daemon. Both daemons print
 //! the same rows but for 1.8, 1.9, 1.10, 1.11 and 1.13, which do not run on a real build's daemon: it gets no user
-//! configuration here, and capture issues no lease until one names a model; but for 1.15 and 1.16, which ask their
-//! Binds alone there for that reason; and but for 6.20, whose cell `answered
+//! configuration here, and capture issues no lease until one names a model; but for 1.15 and 1.16, which leave out a
+//! plugin's sessions there for that reason; and but for 6.20, whose cell `answered
 //! today` says there that the wrap-up and the drop do not act. Outside case 1, four probes differ. With no model a real
 //! build's daemon folds no session: behind the switch 6.13 is served no history segment, and in the control 6.20 the
 //! daemon fails the wrap-up, answers `bad_request` to the drop of a message with no number, and changes no row for

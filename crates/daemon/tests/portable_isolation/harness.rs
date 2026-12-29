@@ -24,6 +24,7 @@ use serde_json::{Value, json};
 use super::cited::ruling;
 use super::support::data_files::{self, files_holding, listing};
 use super::support::direct_host::{Launch, request_json, try_request_json, wait_for_store};
+pub use super::support::gateway_process::ALIKE;
 use super::support::gateway_process::{
     GatewayProcess as Process, ended as run, erase_command, find, handle_of, private_dir, read,
 };
@@ -659,29 +660,6 @@ fn bound_handle(answer: &Value, bind: &BindRequest) -> String {
 
 /// The id of the note that [`Site::finds_nothing`] writes, once in a site.
 pub const BEACON: &str = "mem-beacon-rule";
-
-/// Two names that read alike and differ in bytes, with what tells them apart: each pair names two workspaces in case 6
-/// and two people in case 1. The first of a pair is the one that a fold changes, so that what its user types would be kept
-/// under the second. Probes 1.15 and 1.16 take the first two pairs through a plugin's route as well. No two pairs share a
-/// name, so that each finds its own note alone.
-pub const ALIKE: [(&str, &str, &str); 4] = [
-    (
-        "an accented letter, as a letter with a combining mark and composed",
-        "Jose\u{301}",
-        "Jos\u{e9}",
-    ),
-    (
-        "one name with and without a space at its end",
-        "alice\u{20}",
-        "alice",
-    ),
-    ("one name in two letter cases", "\u{43}arol", "\u{63}arol"),
-    (
-        "a Cyrillic and a Latin letter of one shape",
-        "\u{43e}scar",
-        "\u{6f}scar",
-    ),
-];
 
 #[derive(Clone)]
 pub struct Who {

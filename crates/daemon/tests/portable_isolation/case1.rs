@@ -227,7 +227,7 @@ async fn plugins_path(site: &Site, own: &Site, table: &mut Table) {
 
 /// Rows 1.10, 1.11 and 1.13. Bob's route asks for capture work while alice's rule waits, and alice's then takes it.
 async fn capture_work(site: &Site, own: &Site, table: &mut Table) {
-    let nothing = json!({"state": "ready", "completed": 0, "failed": 0, "pending": 0});
+    let nothing = no_work();
     for (name, hers, (daemon, his, person), probe) in [
         (
             "1.10",
@@ -314,27 +314,32 @@ async fn one_project_root(site: &Site, own: &Site, table: &mut Table) {
 }
 
 /// Rows 1.15 to 1.18. Two people of one workspace have names that read alike. The pairs of 1.15 and 1.16 also name their
-/// people in a plugin's routes, as in 1.8, behind [`plugins_path`], which names the site's model; a real build's daemon
-/// issues no lease for that rule, so there the Binds alone are asked. A build that folds either name in the daemon's scope,
-/// or for what a route captures or is served, fails here.
+/// people in a plugin's routes, behind [`plugins_path`], which names the site's model: each of the two types the rule in
+/// turn, at a project of its own, and the other asks for the work ahead of its owner, as in 1.10, and is served nothing of
+/// it, as in 1.8. A real build's daemon issues no lease for that rule, so it runs none of the plugin's sessions. A build
+/// that folds either name in the daemon's scope, in capture's queue or for what a route captures or is served fails here.
 async fn names_that_read_alike(site: &Site, table: &mut Table) {
     for (name, (what, first, second)) in ["1.15", "1.16", "1.17", "1.18"].into_iter().zip(ALIKE) {
         let [one, other] = [first, second].map(|person| Who::new("names", person));
         (site.keeps_apart(name, [&one, &other], SeedStanding::Own)).await;
         let (sent, answered) = if !real_build() && ["1.15", "1.16"].contains(&name) {
-            let project = site.project(&format!("names-{name}"));
-            let id = |session: &str| format!("{session}-{name}");
-            let one = Session::open(site, &project, PI, &id("one"), Some(first)).await;
-            let later = Session::open(site, &project, PI, &id("later"), Some(first)).await;
-            let other = Session::open(site, &project, PI, &id("other"), Some(second)).await;
-            one.state_rule().await;
-            let served = other.pass().await;
-            assert_eq!(holding_rule(&served), Vec::<&str>::new(), "probe {name}");
-            assert_eq!(holding_rule(&later.pass().await).len(), 1, "probe {name}");
+            for (turn, typist, reader) in [("a", first, second), ("b", second, first)] {
+                let project = site.project(&format!("names-{name}-{turn}"));
+                let id = |session: &str| format!("{session}-{name}-{turn}");
+                let owner = Session::open(site, &project, PI, &id("owner"), Some(typist)).await;
+                let later = Session::open(site, &project, PI, &id("later"), Some(typist)).await;
+                let other = Session::open(site, &project, PI, &id("other"), Some(reader)).await;
+                owner.type_rule().await;
+                assert_eq!(other.next_work().await, no_work(), "probe {name}");
+                owner.submit_rule().await;
+                let served = other.pass().await;
+                assert_eq!(holding_rule(&served), Vec::<&str>::new(), "probe {name}");
+                assert_eq!(holding_rule(&later.pass().await).len(), 1, "probe {name}");
+            }
             (
-                "; then the first types a rule in a plugin's session, and a session of the second and a later one of the \
-                 first each send a pass",
-                "; no string of the second's pass holds the rule, and the first's is served it",
+                "; then each in turn types a rule in a plugin's session of a project, the other asks for capture work ahead \
+                 of its owner, and a session of the other and a later one of the owner each send a pass",
+                "; the other is given no work, no string of its pass holds the rule, and the owner is served it",
             )
         } else {
             ("", "")
@@ -394,10 +399,15 @@ impl Session<'_> {
         (work, id)
     }
 
-    /// Types [`RULE`] and submits an extraction that the probe writes itself, so it shows nothing of what a model
-    /// extracts. `processed` acknowledges the proposal and no stored record: a caller reads the rule back.
+    /// Types [`RULE`], and submits it as [`Self::submit_rule`] says.
     async fn state_rule(&self) {
         self.type_rule().await;
+        self.submit_rule().await;
+    }
+
+    /// Takes the work of [`RULE`] and submits an extraction that the probe writes itself, so it shows nothing of what a model
+    /// extracts. `processed` acknowledges the proposal and no stored record: a caller reads the rule back.
+    async fn submit_rule(&self) {
         let (work, id) = self.take_rule().await;
         let memory = json!({
             "category": "PROJECT_RULES",
@@ -431,6 +441,11 @@ impl Session<'_> {
         assert!(json!(served).to_string().contains(asked), "{answer}");
         answer
     }
+}
+
+/// The answer to a route's `memory.capture.next` where nothing waits for it, which tells of no other's source.
+fn no_work() -> Value {
+    json!({"state": "ready", "completed": 0, "failed": 0, "pending": 0})
 }
 
 /// The strings of `answer` that hold [`RULE`], the names of its members among them.
