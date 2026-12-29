@@ -5,8 +5,8 @@
 use std::collections::HashMap;
 
 use portable_conformance::{
-    Case, CaseResult, Opened, Provider, ProviderError, ScriptedProvider, Sent, Statement,
-    StoreState, Stored, fixtures_dir, run,
+    CaseResult, Opened, Provider, ProviderError, ScriptedProvider, Sent, Statement, StoreState,
+    Stored, fixtures_dir, load_cases, run,
 };
 use portable_contract::{
     BindAnswer, BindRequest, FindAnswer, FindRequest, ReadAnswer, ReadBody, ReadOutcome,
@@ -98,9 +98,10 @@ impl Provider for Planted {
 /// with no fault.
 #[test]
 fn the_delayed_search_fails_a_provider_that_reads_its_copy_at_the_read_behind_the_stale_finds() {
-    let file = fixtures_dir().join("shared-case-2-delayed-search.json");
-    let text = std::fs::read(file).expect("the case file reads");
-    let case: Case = serde_json::from_slice(&text).expect("the case file decodes");
+    let cases = load_cases(&fixtures_dir()).expect("the cases load");
+    let case = (cases.into_iter())
+        .find(|case| case.name.starts_with("shared case 2, a delayed search:"))
+        .expect("the delayed search's case");
     let result = |fault| {
         let mut provider = Planted {
             inner: ScriptedProvider::new(),

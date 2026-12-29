@@ -6,39 +6,43 @@
 use std::path::{Path, PathBuf};
 
 use portable_conformance::{
-    Case, ScriptedProvider, Step, StoreState, fixtures_dir, fixtures_version_2_dir,
+    Case, ScriptedProvider, Step, StoreState, fixtures_dir, fixtures_version_2_dir, load_cases,
 };
 use portable_contract::DEADLINE_MS;
 
 use super::{Build, sequences};
 
-/// The files of the shared cases in `dir`, in the order of their paths.
-fn shared_cases(dir: &Path) -> Vec<PathBuf> {
+/// The shared cases of `dir` as the loader reads and checks them, each with its file, in the order of their paths. The
+/// loader takes no entry but a case file, so the listing beside it holds the same files where nothing changes the
+/// directory between the two.
+fn shared_cases(dir: &Path) -> Vec<(PathBuf, Case)> {
+    let cases = load_cases(dir).expect("the cases load");
     let mut files: Vec<PathBuf> = std::fs::read_dir(dir)
         .expect("the directory lists")
         .map(|entry| entry.expect("an entry").path())
-        .filter(|file| {
-            (file.file_name().and_then(|name| name.to_str()))
-                .is_some_and(|name| name.starts_with("shared-case-"))
-        })
         .collect();
     files.sort();
-    files
+    assert_eq!(files.len(), cases.len());
+    (files.into_iter().zip(cases))
+        .filter(|(file, _)| {
+            let name = file.file_name().expect("a file's name");
+            name.as_encoded_bytes().starts_with(b"shared-case-")
+        })
+        .collect()
 }
 
-/// Whether the runner of the generated lane and a real build take each step of the case: the runner sends no `reach`, `end`
-/// or `write` and refuses a caution and a hide, and the build has no source of derived state to put behind.
+/// Whether the runner of the generated lane and a real build take each step of the case as it stands but for a valid
+/// deadline. The runner sends no `reach`, `end` or `write`, refuses a caution and a hide, and leaves out a member that the
+/// contract does not define; and the build has no source of derived state to put behind.
 fn carried(case: &Case) -> bool {
-    !case.steps.iter().any(|step| {
-        matches!(
-            step,
-            Step::Caution(_)
-                | Step::Hide(_)
-                | Step::Reach(_)
-                | Step::End(_)
-                | Step::Write(_)
-                | Step::Store(StoreState::Behind { .. })
-        )
+    let valid = |deadline_ms| (DEADLINE_MS.0..=DEADLINE_MS.1).contains(&deadline_ms);
+    case.steps.iter().all(|step| match step {
+        Step::Bind(bind) => bind.extra.is_empty(),
+        Step::Find(find) => find.extra.is_empty() && valid(find.deadline_ms),
+        Step::Read(read) => read.extra.is_empty() && valid(read.deadline_ms),
+        Step::Caution(_) | Step::Hide(_) | Step::Reach(_) | Step::End(_) | Step::Write(_) => false,
+        Step::Store(state) => !matches!(state, StoreState::Behind { .. }),
+        _ => true,
     })
 }
 
@@ -46,16 +50,15 @@ fn carried(case: &Case) -> bool {
 /// and a record's provenance among the members compared, and of a Bind's capabilities those of `memory` alone. The files
 /// are named here, so that one that the runner no longer carries fails the test. Each deadline is the contract's longest,
 /// since the scripted provider holds no request to one. Rejects two providers that each pass a file while one answers
-/// another label, in a result or in a record's provenance.
+/// another label, in a result or in a record's provenance. The file outside a repository binds two workspaces that map
+/// no existing project, so it holds nothing of a mapped directory with no `.git` entry; the real build's provider makes one.
 #[test]
 fn the_shared_cases_answer_alike_on_the_scripted_provider_and_a_real_build() {
     let build = Build::new();
     let mut real = build.provider();
     let mut compared = Vec::new();
-    let files = [fixtures_dir(), fixtures_version_2_dir()].map(|dir| shared_cases(&dir));
-    for (seed, file) in (0..).zip(files.iter().flatten()) {
-        let text = std::fs::read(file).expect("the case file reads");
-        let mut case: Case = serde_json::from_slice(&text).expect("the case file decodes");
+    let cases = [fixtures_dir(), fixtures_version_2_dir()].map(|dir| shared_cases(&dir));
+    for (seed, (file, mut case)) in (0..).zip(cases.into_iter().flatten()) {
         if !carried(&case) {
             continue;
         }
@@ -75,19 +78,22 @@ fn the_shared_cases_answer_alike_on_the_scripted_provider_and_a_real_build() {
         if let Err(difference) = sequences::run(seed, &sequence, &mut scripted, &mut real) {
             panic!("{}\n{difference}", case.name);
         }
-        compared.push(file.file_stem().and_then(|name| name.to_str()));
+        compared.push(
+            file.file_name()
+                .and_then(|name| name.to_str().map(str::to_owned)),
+        );
     }
     real.stop()
         .expect("the last case's gateways close and the daemon stops");
     assert_eq!(build.state(), "stopped", "the run left its daemon running");
     let named = [
-        "shared-case-2-in-a-repository-shared-record",
-        "shared-case-2-outside-a-repository",
-        "shared-case-3-fresh-run-behind-a-retirement",
-        "shared-case-3-replay-and-fresh-work",
-        "shared-case-2-in-a-repository-under-a-scan-bound",
-        "shared-case-2-in-a-repository",
-        "shared-case-3-transient-input",
+        "shared-case-2-in-a-repository-shared-record.json",
+        "shared-case-2-outside-a-repository.json",
+        "shared-case-3-fresh-run-behind-a-retirement.json",
+        "shared-case-3-replay-and-fresh-work.json",
+        "shared-case-2-in-a-repository-under-a-scan-bound.json",
+        "shared-case-2-in-a-repository.json",
+        "shared-case-3-transient-input.json",
     ];
-    assert_eq!(compared, named.map(Some));
+    assert_eq!(compared, named.map(|name| Some(name.to_owned())));
 }
