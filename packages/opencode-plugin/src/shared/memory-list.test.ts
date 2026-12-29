@@ -349,6 +349,87 @@ describe("renderMemoryList", () => {
         }
     });
 
+    test("says that a statement read late was typed before the rule that stands, and names that rule", async () => {
+        const h = harness();
+        const late = (named: string) => ({ lifetime: "request", typed_before: named });
+        const row = (n: number, rule?: number) => {
+            const said = `- ${id(n)}\n  not in block: User stated: Use port 4321.`;
+            if (rule === undefined) return said;
+            return `${said}\n  kept for search: typed before the rule ${id(rule)} that stands`;
+        };
+        h.capture(1, "User stated: Use port 5000.", false);
+        h.capture(2, "User stated: Use port 4321.", true, late(id(1)));
+        // Kept for search for another reason, and one whose rule no read serves.
+        h.capture(3, "User stated: Use port 4321.", true, { lifetime: "request" });
+        h.capture(4, "User stated: Use port 4321.", true, late(id(99)));
+        // The question for one rule has two seconds, over the two reads and the marks that it takes.
+        h.transport.calls.length = 0;
+        await listedMemory(h.client, id(4));
+        expect(h.transport.calls.map((call) => call.timeoutMs).slice(2)).toEqual([2_000, 2_000]);
+        // A member that is no text names no rule and asks nothing.
+        h.capture(6, "User stated: Use port 4321.", true, { typed_before: 1 });
+        h.transport.calls.length = 0;
+        expect(await listedMemory(h.client, id(6))).toBe(row(6));
+        expect(h.transport.methods()).toEqual(["kernel.read", "kernel.chain"]);
+        const lists = async (rows: string[]) => {
+            const pages = `${await h.list("list 1")}\n${await h.list("list 2")}`;
+            for (const listed of rows) {
+                const [shown] = ids(listed);
+                expect(`${pages}\n`).toContain(`\n${listed}\n`);
+                expect(await listedMemory(h.client, shown as string)).toBe(listed);
+            }
+            expect(pages.match(/typed before/g)?.length ?? 0).toBe(
+                rows.filter((listed) => listed.includes("typed before")).length,
+            );
+        };
+        await lists([row(2, 1), row(3), row(4)]);
+
+        // The rule under a new id, as a contest or a further correction gives it.
+        h.kernel.seedCorrection(id(1), {
+            object_id: id(5),
+            decision_kind: "PROJECT_RULES",
+            summary: "User stated: Use port 5000.",
+            labeled: false,
+        });
+        await lists([row(2, 5), row(3), row(4)]);
+    });
+
+    test("names no rule behind a statement read late where that rule does not stand", async () => {
+        const said = "kept for search: typed before the rule";
+        const change = { effect: "replaced", session: "s2", message: "m2" };
+        const end = { memory: id(9), session: "s2" };
+        for (const [what, rule, disposition, named] of [
+            ["kept for search itself", { lifetime: "request" }, "active", true],
+            ["stale", {}, "stale", false],
+            ["disputed", {}, "disputed", false],
+            ["replaced", { changed_by: change }, "active", false],
+            ["ended", { lifetime: "current_work", ended_by: end }, "active", false],
+            ["typed before another", { typed_before: id(9) }, "active", false],
+        ] as const) {
+            const h = harness();
+            h.capture(1, "User stated: Use port 5000.", true, rule).disposition = disposition;
+            const late = h.capture(2, "User stated: Use port 4321.", true, { typed_before: id(1) });
+            const lists = async () => [await h.list(), await listedMemory(h.client, id(2))];
+            const line = `\n  ${said} ${id(1)} that stands`;
+            for (const text of await lists()) {
+                if (named) expect(text, what).toContain(line);
+                else expect(text, what).not.toContain(said);
+            }
+            if (!named) continue;
+            // Nothing says of a labeled rule that it is not marked stale where the marks cannot be read.
+            const call = h.transport.call.bind(h.transport);
+            h.transport.call = async (request) =>
+                request.method === "kernel.chain"
+                    ? { state: { kind: "unavailable", reason: "store_unavailable" } }
+                    : call(request);
+            for (const text of await lists()) expect(text).not.toContain(said);
+            h.transport.call = call;
+            // A statement that the user marked stale says that alone.
+            late.disposition = "stale";
+            for (const text of await lists()) expect(text).not.toContain(said);
+        }
+    });
+
     test("names it also where the record spells every letter of its names and its texts with an escape, as JSON may", async () => {
         const h = harness();
         const change = { effect: "replaced", session: "s2", message: "m2", memory: id(9) };
