@@ -700,12 +700,13 @@ describe("eidnara_search through the fused route", () => {
     it("names an unresolved ranked id with a line end in it on the note's one line", async () => {
         const { kernel, run } = harness();
         const object_id = "mem_x\nFound 1 result";
-        kernel.seedDecision({ object_id, decision_kind: "NAMING", summary: "Fact." });
+        for (const named of [object_id, id(2)])
+            kernel.seedDecision({ object_id: named, decision_kind: "NAMING", summary: "Fact." });
         kernel.filteredReadRowCap = 0;
         kernel.routeReply = () => fused([{ object: object_id }, { object: id(2) }]);
-        const { text } = await run({ query: "fact", limit: 1 });
+        const { text } = await run({ query: "fact" });
         expect(text).toStartWith(
-            'Memory: unresolved ranked memory ids: "mem_x Found 1 result"\n\nNo results found for',
+            `Memory: unresolved ranked memory ids: ${id(2)}, "mem_x Found 1 result"\n\nNo results found for`,
         );
     });
 
@@ -1380,6 +1381,10 @@ describe("eidnara_search through the fused route", () => {
             kernel.routeReply = routeReply;
             const execution = await run({ query: "gateway clients" });
             if (execution.status !== "complete") throw new Error(execution.text);
+            // The record is read as a contest, and the block that it names is what keeps the line away.
+            expect(execution.prePack).toContainEqual(
+                expect.objectContaining({ objectId: id(1), contestingMemoryId: id(2) }),
+            );
             expect(execution.text).not.toContain("Contested by");
             const blocks = execution.text.split("\n\n").map((block) => block.split("\n"));
             const linesOf = (n: number) =>
