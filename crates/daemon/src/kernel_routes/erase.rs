@@ -475,7 +475,21 @@ fn retire_claims(
     commit_seq: i64,
     (deadline, stopped): Until,
 ) -> Result<BTreeSet<String>, KernelError> {
-    let (descriptors, evidence) = published_ids(decisions.iter())?;
+    let (descriptors, mut evidence) = published_ids(decisions.iter())?;
+    // A prototype of outside seat h227: the harness captures that the erased revisions cited. Each is retired below
+    // only where no live row cites it any more, a live descriptor of its session among those rows, so the capture of
+    // a session that stands is left, and the one of a deleted session ends with its last citing record.
+    let cited = store.preview(Instant::now() + READ_WAIT, |preview| {
+        let mut cited = Vec::new();
+        for row in decisions {
+            cited.extend(preview.evidence_cited_by_decision(
+                &row.object_id,
+                kernel::HARNESS_CAPTURE_RETENTION_CLASS,
+            )?);
+        }
+        Ok(cited)
+    })?;
+    evidence.extend(cited.1);
     let (tip, (owed, digests)) = store.preview(Instant::now() + READ_WAIT, |preview| {
         let mut owed = false;
         for id in &descriptors {

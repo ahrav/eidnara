@@ -654,6 +654,33 @@ impl Envelope<'_> {
             .map_err(map_sqlite)
     }
 
+    /// The object ids of the evidence of `retention_class` that the decision `object_id` cites, by its own row and
+    /// by its events, whatever the decision's and the evidence's state. A prototype of outside seat h227: what an
+    /// erase of the record may leave uncited.
+    pub fn evidence_cited_by_decision(
+        &self,
+        object_id: &str,
+        retention_class: &str,
+    ) -> Result<Vec<String>, KernelError> {
+        self.tx
+            .prepare_cached(
+                "SELECT e.object_id FROM decisions d
+                 JOIN evidence_meta e ON e.evidence_id=d.evidence_id
+                 WHERE d.object_id=?1 AND e.retention_class=?2
+                 UNION
+                 SELECT e.object_id FROM decisions d
+                 JOIN decision_events de ON de.decision_id=d.decision_id
+                 JOIN evidence_meta e ON e.evidence_id=de.evidence_id
+                 WHERE d.object_id=?1 AND e.retention_class=?2",
+            )
+            .and_then(|mut statement| {
+                statement
+                    .query_map([object_id, retention_class], |row| row.get(0))?
+                    .collect()
+            })
+            .map_err(map_sqlite)
+    }
+
     /// Every live evidence object that names the artifact `digest`. The read passes each row of the digest, the ended ones too.
     pub fn live_evidence_of(&self, digest: &str) -> Result<Vec<String>, KernelError> {
         self.tx
