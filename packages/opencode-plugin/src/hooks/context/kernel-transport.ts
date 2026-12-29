@@ -97,7 +97,7 @@ export function createKernelTransport(transport: HostModuleTransport): KernelTra
             } catch (error) {
                 const reason = storeLifecycleReason(error);
                 if (reason !== undefined) throw new StoreLifecycleError(reason);
-                if (isLaneFull(error)) throw new LaneFullError(error.message);
+                if (isLaneFull(error)) throw new LaneFullError();
                 throw error;
             }
             if (isModuleTransportGenerationChangedResult(result)) {

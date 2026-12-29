@@ -810,7 +810,11 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
                     : `${renderCommit(action, result, [])} ${unmatchedWriteText(spec.object_id)}`;
             }
         }
-        return renderCommit(action, result, [], spec.object_id);
+        const answer = renderCommit(action, result, [], spec.object_id);
+        // A create sent again as a new call stores a second memory, so the answer names the one that an earlier delivery would have stored.
+        return stateKey(result.state) === "unavailable:lane_full"
+            ? `${answer} If an earlier delivery of this call was stored, its memory is \`${spec.object_id}\`: read it before you send the call again.`
+            : answer;
     }
 
     if (action === "archive") {
@@ -836,12 +840,12 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
                 return renderCommit(action, probe, []);
             }
             const refusal = isAvailable(probe) ? "available" : stateKey(probe.state);
-            if (refusal === "unavailable:lane_full") return renderCommit(action, probe, []);
             if (
                 refusal === "invalid:admission_policy" ||
+                refusal === "unavailable:lane_full" ||
                 refusal === "unavailable:outcome_unknown"
             ) {
-                // A route whose memory is off reads no row and refuses the probe ahead of the receipt ledger, so neither answer tells of the target or of an earlier delivery.
+                // A route whose memory is off reads no row and refuses the probe ahead of the receipt ledger, and a probe that found no place to wait was never sent, so none of these answers tells of the target or of an earlier delivery.
                 return `Error: The daemon did not answer whether ${target} is there or was archived by an earlier delivery of this call (${refusal}).`;
             }
             throw new MemoryInputError(

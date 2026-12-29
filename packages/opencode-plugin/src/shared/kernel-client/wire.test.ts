@@ -46,6 +46,8 @@ describe("parseKernelResponse", () => {
         ["state not an object", { state: "available" }],
         ["unknown kind", { state: { kind: "degraded" } }],
         ["unknown unavailable reason", { state: { kind: "unavailable", reason: "rebooting" } }],
+        // A state of the client's own, which no daemon may send.
+        ["client-only unavailable reason", { state: { kind: "unavailable", reason: "lane_full" } }],
         ["unknown conflict reason", { state: { kind: "conflict", reason: "locked" } }],
         ["unknown invalid reason", { state: { kind: "invalid", reason: "nope" } }],
         ["reason of wrong type", { state: { kind: "unavailable", reason: 7 } }],

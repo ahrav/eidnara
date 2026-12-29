@@ -121,7 +121,7 @@ describe("eidnara_search through the fused route", () => {
         ] as const) {
             class FullLane extends FakeKernelTransport {
                 override async call(args: Parameters<FakeKernelTransport["call"]>[0]) {
-                    if (args.method === method) throw new LaneFullError("made up");
+                    if (args.method === method) throw new LaneFullError();
                     return super.call(args);
                 }
             }

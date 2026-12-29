@@ -552,12 +552,28 @@ describe("KernelClient transport mapping", () => {
         const answers = () =>
             new FakeTransport().queue(
                 new HostCallError("outcome_unknown", "deadline", "request_deadline"),
-                new LaneFullError("made up"),
+                new LaneFullError(),
             );
         const write = await client(answers()).create(spec, intent);
         expect(write.state).toEqual({ kind: "unavailable", reason: "outcome_unknown" });
         const read = await client(answers()).read({ surface: "auto_inject" });
         expect(read.state).toEqual({ kind: "unavailable", reason: "lane_full" });
+    });
+
+    test("a full lane is answered at once, and the same call sent again is answered", async () => {
+        for (const [call, reply] of [
+            [(kernel: KernelClient) => kernel.read({ surface: "auto_inject" }), readReply(3)],
+            [(kernel: KernelClient) => kernel.create(spec, intent), commitReply(4, false)],
+        ] as const) {
+            const transport = new FakeTransport().queue(new LaneFullError(), reply);
+            const kernel = client(transport);
+            const refused = await call(kernel);
+            expect([refused.state, transport.calls.length]).toEqual([
+                { kind: "unavailable", reason: "lane_full" },
+                1,
+            ]);
+            expect([isAvailable(await call(kernel)), transport.calls.length]).toEqual([true, 2]);
+        }
     });
 
     test("an error whose members cannot be read is invalid(internal)", async () => {

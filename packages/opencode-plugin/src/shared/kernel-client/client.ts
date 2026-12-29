@@ -94,6 +94,7 @@ export class ConnectionIdentityChangedError extends Error {
 /** Thrown by a transport that had no place for the call to wait in. Nothing was sent, so the same call can be made again. */
 export class LaneFullError extends Error {
     override readonly name = "LaneFullError";
+    override readonly message = "module transport queue is full";
 }
 
 export type Surface = "auto_inject" | "auto_search" | "explicit_search";

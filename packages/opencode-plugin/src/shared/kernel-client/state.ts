@@ -3,8 +3,8 @@
  * one to one; the literal sets below must stay byte-identical to that file's
  * serde output. The client-only members describe outcomes the daemon never
  * sees: the feature is off, the caller cancelled, a start was refused for the
- * build beside a running daemon or behind an update, or no daemon could be
- * reached. `MEMORY_STATE_GUIDANCE` is total over `StateKey`, so adding a member
+ * build beside a running daemon or behind an update, a call found no place to
+ * wait, or no daemon could be reached. `MEMORY_STATE_GUIDANCE` is total over `StateKey`, so adding a member
  * without guidance is a compile error.
  */
 

@@ -331,13 +331,17 @@ describe("createKernelTransport full lane translation", () => {
     }
 
     test("of twelve reads in one step, the three without a place read as busy", async () => {
-        const kernel = client(createKernelTransport(heldTransport()));
+        const module = heldTransport();
+        const sends = spyOn(module, "call");
+        const kernel = client(createKernelTransport(module));
         const caller = new AbortController();
         const { signal } = caller;
         const answers = Array.from({ length: 12 }, () =>
             kernel.read({ surface: "explicit_search", signal }).then(told),
         );
         const refused = await Promise.all(answers.slice(9));
+        // No refused call is tried again behind the model's back.
+        expect(sends).toHaveBeenCalledTimes(12);
         caller.abort();
         const placed = await Promise.all(answers.slice(0, 9));
         expect(refused).toEqual(Array(3).fill(["unavailable:lane_full", BUSY]));
@@ -356,11 +360,13 @@ describe("createKernelTransport full lane translation", () => {
         );
         const third = of("three");
         held.push(third.read({ surface: "auto_inject", signal }));
-        const write = await third.archive("mem_made_up", {
+        // With its token in hand, the write is the one call that is refused.
+        const write = await third.commit({
             actor: "agent",
             operationId: "made-up",
             cause: "made up",
             tokens: [{ object_id: "mem_made_up", known_as_of: 1 }],
+            operations: [{ op: "retire_decision", object_id: "mem_made_up" }],
         });
         caller.abort();
         const placed = await Promise.all(held);
@@ -374,11 +380,13 @@ describe("createKernelTransport full lane translation", () => {
             "Memory is unavailable because the daemon is not running.",
         ];
         const internal = ["invalid:internal", INTERNAL];
-        const named = Object.assign(new Error("made up"), { name: "MadeUpError", code: "EBUSY" });
+        const named = (name: string, code: string) =>
+            Object.assign(new Error("made up"), { name, code });
         for (const [error, today] of [
             [new HostCallError("terminal", "made up", "internal_error"), internal],
             [Object.assign(new Error("made up"), { code: "EBUSY" }), internal],
-            [named, internal],
+            [named("MadeUpError", "EBUSY"), internal],
+            [named("ModuleLaneFullError", "EIO"), internal],
             // The two further errors of a call out of place.
             [new HostCallError("not_sent", "made up", "ring_full"), absent],
             [
@@ -433,10 +441,7 @@ describe("createKernelTransport full lane translation", () => {
     });
 
     test("the plugin's log names the full queue and holds no text of the query", async () => {
-        const lines: unknown[] = [];
-        const warn = spyOn(logger.sessionLog, "warn").mockImplementation((_session, ...line) => {
-            lines.push(...line);
-        });
+        const warn = spyOn(logger.sessionLog, "warn").mockImplementation(() => {});
         const kernel = client(createKernelTransport(heldTransport()));
         const caller = new AbortController();
         const ask = {
@@ -449,12 +454,15 @@ describe("createKernelTransport full lane translation", () => {
             await kernel.query(ask);
             caller.abort();
             await Promise.all(held);
+            expect(warn.mock.calls).toEqual([
+                [
+                    SESSION,
+                    "memory retrieval.query failed as unavailable:lane_full: module transport queue is full",
+                ],
+            ]);
         } finally {
             warn.mockRestore();
         }
-        expect(lines).toEqual([
-            "memory retrieval.query failed as unavailable:lane_full: module transport queue is full",
-        ]);
     });
 });
 
