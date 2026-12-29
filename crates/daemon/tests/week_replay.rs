@@ -44,10 +44,19 @@ const CHILD: &str = "EIDNARA_TEST_WEEK_REPLAY_CHILD";
 /// Whether this process is the parent of the test `name`: it then runs the test in a child whose user tier is
 /// [`USER_TIER`], prints what the child printed, and fails where the child fails.
 fn ran_in_a_child(name: &str) -> bool {
+    ran_in_a_child_under(name, USER_TIER)
+}
+
+/// The user tier of the tests that turn the statement reading and its change reading on, which are off where the
+/// user's file does not name them.
+const READING_TIER: &str = r#"{"history_summarizer": {"model": "test/model"}, "memory": {"enabled": true, "auto_capture": true, "statement_reading": {"enabled": true, "changes": true}}}"#;
+
+/// [`ran_in_a_child`] with `tier` as the user's configuration file.
+fn ran_in_a_child_under(name: &str, tier: &str) -> bool {
     if std::env::var_os(CHILD).is_some() {
         return false;
     }
-    let output = support::user_tier_child::run_with_user_tier(name, CHILD, USER_TIER);
+    let output = support::user_tier_child::run_with_user_tier(name, CHILD, tier);
     print!("{}", String::from_utf8_lossy(&output.stdout));
     true
 }
@@ -329,9 +338,11 @@ fn change_answer(prompt: &Value) -> String {
     let mut changes = Vec::new();
     if let (true, Some(topic), Some(old)) = (is_correction(text), topic(text), old_value(text)) {
         let delivered = prompt["delivered"].as_array().unwrap();
+        // "Words that say the same as a delivered statement change none": a delivered statement is changed where
+        // it holds the old value as its own, and not where it is this correction, which names that value too.
         let changed = delivered.iter().find(|row| {
             let shown = row["text"].as_str().unwrap_or("");
-            names(shown, topic) && names(shown, old)
+            names(shown, topic) && names(shown, old) && old_value(shown) != Some(old)
         });
         if let Some(row) = changed {
             changes.push(
@@ -2097,5 +2108,57 @@ async fn a_rule_that_rests_behind_three_failed_calls_does_not_stand_again() {
             format!("{part}: {relation}\n    {}", detail.join("\n    "))
         })
         .collect();
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// With the statement reading on (`memory.statement_reading` of the user's file, with its change reading), a rule
+/// and its correction that the daemon reads in one batch both stand. The session's harness ends before its model has
+/// read either message, and the next drain of that harness reads the two together. The extraction of the batch keeps
+/// the correction alone, as its prompt asks; the reading of the first message, which sees that message alone, calls
+/// its sentence a statement of the user, and it is stored as a memory of its own. With the reading off the same two
+/// plays end equal.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_rule_and_its_correction_read_in_one_batch_end_as_one_by_one_with_the_reading_on() {
+    const NAME: &str =
+        "a_rule_and_its_correction_read_in_one_batch_end_as_one_by_one_with_the_reading_on";
+    if ran_in_a_child_under(NAME, READING_TIER) {
+        return;
+    }
+    play_briskly();
+    let project = project_dir();
+    let week = [
+        typed("stated", 3, rule_text(3)),
+        typed("corrected", 3, correction_text(3)),
+    ];
+    let blocks = |part: &str, relation: &str| !part.starts_with("block") || relation == "equal";
+    let failures = broken(&week, (Change::Held, 5), blocks, project.path()).await;
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// The relation that holds with the reading off holds with it on: a generated week ends the same under each change
+/// that keeps the order of reading.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_generated_week_ends_the_same_with_the_reading_on() {
+    if ran_in_a_child_under(
+        "a_generated_week_ends_the_same_with_the_reading_on",
+        READING_TIER,
+    ) {
+        return;
+    }
+    play_briskly();
+    let project = project_dir();
+    let changes = [
+        (Change::Twice, 0),
+        (Change::Twice, 3),
+        (Change::Lost, 0),
+        (Change::Restart, 2),
+        (Change::Faster, 0),
+    ];
+    let week = generated_week(1, 4, 8);
+    let mut failures = Vec::new();
+    for change in changes {
+        let equal = |_: &str, relation: &str| relation == "equal";
+        failures.extend(broken(&week, change, equal, project.path()).await);
+    }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
