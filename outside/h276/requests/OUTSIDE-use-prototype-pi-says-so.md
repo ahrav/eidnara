@@ -6,7 +6,7 @@ Nothing. This is an outside seat's finding for the lead: the prototype that belo
 
 ## What I have
 
-Seat h276 (use, usability). Branch `eid-outside/eid-1/outside-h276-usability`, commit `7a6b56f61` on top of origin/main `d8ffb485e`, the build of the walk. It opens no pull request.
+Seat h276 (use, usability). Branch `eid-outside/eid-1/outside-h276-usability`, commit `7a6b56f61` on top of origin/main `d8ffb485e`, the build of the walk. It opens no pull request. At 19:13 UTC the branch also holds the default branch as it stood then (`22e6d2f01`, merge `8e615f6ca`): one conflict, the line of `loadedFromPaths` behind the new field in `packages/pi-plugin/src/config/index.ts`, where both lines stay; on the merged tree the Pi plugin's lint and typecheck pass and `bun test` has 1592 pass, 0 fail. Against that default branch the change is the same three files (67 lines added). The end-to-end runs below are of `d8ffb485e` and were not run again on the merged tree.
 
 **What it does.** The README says of a `retention.transient_tools` that cannot be read: "the session and `eidnara doctor` say so once, with the file and the cause." In Pi the session said nothing (the finding). The prototype makes the sentence true for a Pi session that has an interface: the loaded configuration carries the warning by itself (`LoadPiConfigResult.unreadTransientTools`, `packages/pi-plugin/src/config/index.ts`, 5 lines), and one more `session_start` handler beside those that already show a configuration notice shows it once (`packages/pi-plugin/src/index.ts`, 16 lines). The words are the doctor's and the daemon's log's own; nothing new is worded.
 
