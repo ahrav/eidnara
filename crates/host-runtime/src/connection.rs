@@ -815,8 +815,12 @@ pub(crate) async fn handle_control<H: HostHandler>(
                 let _pending_permit = pending_permit;
                 let deadline = Instant::now() + shared_task.timing.projects_bound;
                 let read = redact_sync(|| shared_task.handler.projects(deadline.into_std()));
-                let list = timeout_at(deadline, redact(read)).await.ok().flatten();
-                let body = crate::projects::response_json(list);
+                let list = timeout_at(deadline, redact(read)).await;
+                if list.is_err() {
+                    // Also a directory that never answers comes to this line, which the handler cannot write then.
+                    crate::reportln!("eidnara-host: a store or a project's directory is too slow for host.projects");
+                }
+                let body = crate::projects::response_json(list.ok().flatten());
                 if emit_catalog_response(
                     &shared_task.egress_budget,
                     &gen_task,
