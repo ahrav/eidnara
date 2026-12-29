@@ -1,0 +1,5 @@
+== p04 said (notices, errors, and status lines that name the list):
+tool calls run: 3
+  zqp04c  eidnara: context/store.db-wal   | tmp: none | harness-store files: 1
+  zqp04t  eidnara: context/store.db-wal   | tmp: none | harness-store files: 1
+  zqp04b  eidnara: context/store.db-wal   | tmp: none | harness-store files: 1

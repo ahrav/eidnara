@@ -1,0 +1,74 @@
+[0.4s] PI-UI setStatus: ""
+[0.4s] PI-UI-DETAIL {}
+[0.4s] PI-UI setStatus: ""
+[0.4s] PI-UI-DETAIL {}
+[0.4s] PI-OPEN session=01a2c31e-89f6-76d2-bfd5-792ea8a57332 file=/data/tsw/tmp/h276.wfD0Fp/p/h/.pi/agent/sessions/--data-tsw-tmp-h276.wfD0Fp-p-w--/2026-12-29T18-44-48-247Z_01a2c31e-89f6-76d2-bfd5-792ea8a57332.jsonl
+[0.4s] YOU: Good morning. ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballas
+[0.5s] PI-UI setStatus: ""
+[0.5s] PI-UI-DETAIL {}
+[0.5s] PI-MSG system: 
+[0.7s] PI-UI setStatus: ""
+[0.7s] PI-UI-DETAIL {}
+[0.7s] PI-UI setStatus: ""
+[0.7s] PI-UI-DETAIL {}
+[0.7s] PI-MSG assistant: Understood.
+[0.7s] PI-UI setStatus: ""
+[0.7s] PI-UI-DETAIL {}
+[0.8s] PI-UI setStatus: ""
+[0.8s] PI-UI-DETAIL {}
+[0.8s] PI-UI setStatus: ""
+[0.8s] PI-UI-DETAIL {}
+[2.2s] YOU: !printf %s n23pqz | rev
+[2.2s] PI-BANG {"output":"zqp32n","exitCode":0,"cancelled":false,"truncated":false}
+[2.2s] YOU: More work. ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast w
+[2.2s] PI-UI setStatus: ""
+[2.2s] PI-UI-DETAIL {}
+[2.3s] PI-UI setStatus: ""
+[2.3s] PI-UI-DETAIL {}
+[2.3s] PI-MSG assistant: Understood.
+[2.3s] PI-UI setStatus: ""
+[2.3s] PI-UI-DETAIL {}
+[2.3s] PI-UI setStatus: ""
+[2.3s] PI-UI-DETAIL {}
+[3.8s] YOU: More work still. ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words bal
+[3.8s] PI-UI setStatus: ""
+[3.8s] PI-UI-DETAIL {}
+[3.8s] PI-UI setStatus: ""
+[3.8s] PI-UI-DETAIL {}
+[3.8s] PI-MSG assistant: Understood.
+[3.8s] PI-UI setStatus: ""
+[3.8s] PI-UI-DETAIL {}
+[3.9s] PI-UI setStatus: ""
+[3.9s] PI-UI-DETAIL {}
+[5.3s] YOU: And more. ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast wo
+[5.4s] PI-UI setStatus: ""
+[5.4s] PI-UI-DETAIL {}
+[5.4s] PI-UI setStatus: ""
+[5.4s] PI-UI-DETAIL {}
+[5.4s] PI-MSG assistant: Understood.
+[5.4s] PI-UI setStatus: ""
+[5.4s] PI-UI-DETAIL {}
+[5.4s] PI-UI setStatus: ""
+[5.4s] PI-UI-DETAIL {}
+[21.9s] YOU: One more. ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast wo
+[21.9s] PI-UI setStatus: ""
+[21.9s] PI-UI-DETAIL {}
+[21.9s] PI-UI setStatus: ""
+[21.9s] PI-UI-DETAIL {}
+[21.9s] PI-MSG assistant: Understood.
+[21.9s] PI-UI setStatus: ""
+[21.9s] PI-UI-DETAIL {}
+[22.0s] PI-UI setStatus: ""
+[22.0s] PI-UI-DETAIL {}
+[31.5s] YOU: /eidnara-status
+[31.5s] PI-UI notify(info): "## Eidnara Status\n\n### Module Cache\n- Usage: 21,000 / 22,500 tokens\n- Boundary: present\n- Coverage ordinal: 7\n- HistorySegments: 4\n- AWS credentials: environment ready\n- Context: 21k / 22.5k usable (93.3%) — window 30k − 7.5k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 2,411 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h276.wfD0Fp/p/w\n- Memories: 0\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.\n\n### Model calls of Eidnara's daemon since it started, Dec 29, 2026, 6:05 PM\n- Summaries of this session: 4 calls, 40 tokens read, 40 output tokens, with the model's reasoning.\n- Not counted: what your harness calls itself, to read your messages for memory and for /eidnara-aug. A call or a report can be missing, so this is no bill."
+[31.5s] PI-UI-DETAIL {}
+[31.5s] PI-CMD disposition="handled"
+[39.5s] PI-UI setWidget: ""
+[39.5s] PI-UI-DETAIL {}
+[39.5s] PI-UI setStatus: ""
+[39.5s] PI-UI-DETAIL {}
+[39.5s] PI-UI setStatus: ""
+[39.5s] PI-UI-DETAIL {}
+[39.5s] PI-EXIT code=0 signal=null
+[39.5s] DONE

@@ -1,0 +1,22 @@
+[0.6s] OC-SERVE Warning: OPENCODE_SERVER_PASSWORD is not set; server is unsecured.
+[0.7s] OC-SERVE opencode server listening on http://127.0.0.1:31128
+[5.0s] OC-OPEN session=ses_d3cf7bc5affek7dB2jhi0vUVsZ port=31128
+[5.0s] YOU: Good morning.
+[6.0s] OC-MSG assistant: Understood.
+[7.5s] YOU: Look up the customer.
+CALL crm_customer_lookup {"id": "c52oqz"}
+[7.6s] OC-TOOL crm_customer_lookup status=completed output="customer record: CUSQzqo25cQEND, Jane Example, 12 Sample Street"
+[7.6s] OC-MSG assistant: The tool ran. I have noted its result.
+[9.1s] YOU: Get a token.
+CALL crm_issue_token {"id": "t52oqz"}
+[9.2s] OC-TOOL crm_issue_token status=completed output="access token issued: TOKQzqo25tQEND"
+[9.2s] OC-MSG assistant: The tool ran. I have noted its result.
+[10.7s] YOU: Now the shell.
+CALL bash {"command": "printf %s b52oqz | rev", "description": "print"}
+[10.8s] OC-TOOL bash status=completed output="zqo25b"
+[10.8s] OC-MSG assistant: The tool ran. I have noted its result.
+[12.3s] YOU: /eidnara-status 
+[12.4s] OC-CMD-ANSWER {"name":"UnknownError","data":{"message":"Unexpected server error. Check server logs for details.","ref":"err_923e8170"}}
+[12.4s] OC-SESSION-ERROR {"sessionID":"ses_d3cf7bc5affek7dB2jhi0vUVsZ","error":{"name":"UnknownError","data":{"message":"Command not found: \"eidnara-status\". Available commands: init, review, customize-opencode"}}}
+[19.9s] OC-EXIT code=null signal=SIGTERM
+[19.9s] DONE

@@ -1,0 +1,8 @@
+[
+ {"say":"Good morning."},
+ {"say":"Look up.\nCALL crm_customer_lookup {\"id\":\"a91oqz\"}"},
+ {"sh":"/data/tsw/tmp/h276.wfD0Fp/rig/userfile.sh o '[\"crm_*\"]'; grep transient $XDG_CONFIG_HOME/eidnara/eidnara.jsonc"},
+ {"restart":true},
+ {"say":"Again in the same session, behind a restart of OpenCode.\nCALL crm_customer_lookup {\"id\":\"b91oqz\"}"},
+ {"wait":2000}
+]

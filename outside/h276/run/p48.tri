@@ -1,0 +1,6 @@
+== p48 said (notices, errors, and status lines that name the list):
+[0.4s] PI-UI notify(warning): "Eidnara config warning: configuration unresolved. While it is refused, Eidnara folds no new session, and a folded one may get no new summary; its daemon can go by older settings or the defaults. If the file gives no JSON object, memory can be off for new sessions. (/data/tsw/tmp/h276.wfD0Fp/p/c/eidnara/eidnara.jsonc: failed to load config: Invalid JSONC; using defaults for this file.) Run `eidnara doctor` for details. Restart Pi after fixing the file to retry loading it."
+tool calls run: 3
+  zqp48c  eidnara: NONE  | tmp: none | harness-store files: 1
+  zqp48t  eidnara: NONE  | tmp: none | harness-store files: 1
+  zqp48b  eidnara: NONE  | tmp: none | harness-store files: 1

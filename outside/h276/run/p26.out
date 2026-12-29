@@ -1,0 +1,41 @@
+[0.4s] PI-UI setStatus: ""
+[0.4s] PI-UI-DETAIL {}
+[0.4s] PI-UI setStatus: ""
+[0.4s] PI-UI-DETAIL {}
+[0.4s] PI-OPEN session=01a2c30d-306c-75af-8a65-1c5f4e64a367 file=/data/tsw/tmp/h276.wfD0Fp/p/h/.pi/agent/sessions/--data-tsw-tmp-h276.wfD0Fp-p-w--/2026-12-29T18-25-51-213Z_01a2c30d-306c-75af-8a65-1c5f4e64a367.jsonl
+[0.4s] YOU: Good morning.
+[0.5s] PI-UI setStatus: ""
+[0.5s] PI-UI-DETAIL {}
+[0.5s] PI-MSG system: 
+[0.6s] PI-UI setStatus: ""
+[0.6s] PI-UI-DETAIL {}
+[0.7s] PI-UI setStatus: ""
+[0.7s] PI-UI-DETAIL {}
+[0.7s] PI-UI setStatus: ""
+[0.7s] PI-UI-DETAIL {}
+[0.7s] PI-MSG assistant: Understood.
+[0.7s] PI-UI setStatus: ""
+[0.7s] PI-UI-DETAIL {}
+[0.8s] PI-UI setStatus: ""
+[0.8s] PI-UI-DETAIL {}
+[2.2s] YOU: Now the shell, a command that fails.
+CALL bash {"command": "printf %s f62pqz | rev; printf %s e62pqz | rev >&2; exit 3"}
+[2.2s] PI-UI setStatus: ""
+[2.2s] PI-UI-DETAIL {}
+[2.2s] PI-UI setStatus: ""
+[2.2s] PI-UI-DETAIL {}
+[2.3s] PI-MSG assistant: <toolCall bash>
+[2.3s] PI-TOOL bash isError=true result={"content":[{"type":"text","text":"zqp26fzqp26e\n\nCommand exited with code 3"}],"structuredContent":{"output":"zqp26fzqp26e","truncated":false,"exit_code":3,"wall_time_seconds":0},"isError":true}
+[2.3s] PI-MSG assistant: The tool ran. I have noted its result.
+[2.3s] PI-UI setStatus: ""
+[2.3s] PI-UI-DETAIL {}
+[2.4s] PI-UI setStatus: ""
+[2.4s] PI-UI-DETAIL {}
+[7.8s] PI-UI setWidget: ""
+[7.8s] PI-UI-DETAIL {}
+[7.8s] PI-UI setStatus: ""
+[7.8s] PI-UI-DETAIL {}
+[7.8s] PI-UI setStatus: ""
+[7.8s] PI-UI-DETAIL {}
+[7.8s] PI-EXIT code=0 signal=null
+[7.8s] DONE

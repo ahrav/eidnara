@@ -1,0 +1,75 @@
+Script started on 2026-12-29 18:20:45+00:00 [<not executed on terminal>]
+[90m┌[39m  Eidnara setup (dry run)
+[90m│[39m
+[32m◇[39m  Configuring OpenCode (@eidnara/opencode)…
+[90m┌[39m  Eidnara — Setup
+[90m│[39m
+[33m▲[39m  Dry run — no files will be written and no config will be changed.
+[?25l[90m│[39m
+[32m◇[39m  OpenCode 1.19.6 detected
+[?25h[?25l[90m│[39m
+[32m◇[39m  Found 192 models
+[?25h[90m│[39m
+[32m◇[39m  [0mHistorySummarizer[0m [90m────────────────────────────────────────────────────────────────────────────────╮[39m
+[90m│[39m                                                                                                    [90m│[39m
+[90m│[39m  The daemon uses this chain to fold history and sort stored statements under its own credentials.  [90m│[39m
+[90m│[39m  When automatic capture is on, the harness uses the chain to read captured messages and replies    [90m│[39m
+[90m│[39m  after turns, to keep rules for later sessions. A small, inexpensive model works well here.        [90m│[39m
+[90m│[39m  A new choice is written to history_summarizer.model.                                              [90m│[39m
+[90m│[39m  Without a model no history is folded, and no memory is taken from what you say.                   [90m│[39m
+[90m│[39m                                                                                                    [90m│[39m
+[90m├────────────────────────────────────────────────────────────────────────────────────────────────────╯[39m
+[?25l[90m│[39m
+[36m◆[39m  History summarizer
+[36m│[39m  [32m●[39m Keep the existing summarizer settings (no model is configured)
+[36m│[39m  [2m○[22m [2mChoose a summarizer model[22m
+[36m│[39m  [2m○[22m [2mNo summarizer: remove every summarizer model field[22m
+[36m│[39m  [2m↑/↓[22m to navigate • [2mEnter:[22m confirm
+[36m└[39m
+[999D[7A[1B[J[32m◇[39m  History summarizer
+[90m│[39m  [2mKeep the existing summarizer settings (no model is configured)[22m
+[?25h[?25l[90m│[39m
+[36m◆[39m  Enable context_researcher?
+[36m│[39m  [2m○ Yes[22m[2m / [22m[32m●[39m No
+[36m└[39m
+[999D[4A[1B[J[32m◇[39m  Enable context_researcher?
+[90m│[39m  [2mNo[22m
+[?25h[90m│[39m
+[34m●[39m  Fold authority: OpenCode's native compaction folds (no summarizer model is configured)
+[90m│[39m
+[33m▲[39m  The proposed user configuration names no summarizer model. Until it names one, memory extraction waits. A message that waits can be dropped once it has waited more than seven days and you have worked in its project with its harness for an hour, and once it has waited more than 30 days in any case; memories already saved are unaffected.
+[90m│[39m
+[90m│[39m  [dry-run] proposed /data/tsw/tmp/h276.wfD0Fp/s/c/eidnara/eidnara.jsonc:
+[90m│[39m  {
+[90m│[39m    "$schema": "https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json",
+[90m│[39m    "context_researcher": {
+[90m│[39m      "disable": true
+[90m│[39m    }
+[90m│[39m  }
+[90m│[39m
+[90m│[39m
+[90m│[39m  [dry-run] would add the plugin to /data/tsw/tmp/h276.wfD0Fp/s/c/opencode/opencode.jsonc; OpenCode compaction.auto=true, compaction.prune left as found (OpenCode's native compaction folds; prune is OpenCode's own tool-output policy)
+[90m│[39m
+[90m│[39m  [dry-run] would write Eidnara config to /data/tsw/tmp/h276.wfD0Fp/s/c/eidnara/eidnara.jsonc (OpenCode's native compaction folds (no summarizer model is configured))
+[90m│[39m
+[90m│[39m  [dry-run] would add the TUI sidebar plugin to /data/tsw/tmp/h276.wfD0Fp/s/c/opencode/tui.jsonc
+[90m│[39m
+[32m◇[39m  [0mConfiguration (dry run — not written)[0m [90m──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮[39m
+[90m│[39m                                                                                                                                                              [90m│[39m
+[90m│[39m  Plugin: @eidnara/opencode                                                                                                                                   [90m│[39m
+[90m│[39m  Fold authority: OpenCode's native compaction folds (no summarizer model is configured)                                                                      [90m│[39m
+[90m│[39m  Compaction: OpenCode compaction.auto=true, compaction.prune left as found (OpenCode's native compaction folds; prune is OpenCode's own tool-output policy)  [90m│[39m
+[90m│[39m  HistorySummarizer: kept as it stands, without a model                                                                                                       [90m│[39m
+[90m│[39m  ContextResearcher: disabled                                                                                                                                 [90m│[39m
+[90m│[39m                                                                                                                                                              [90m│[39m
+[90m├──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯[39m
+[90m│[39m
+[90m│[39m  Dry run complete — nothing was written.
+[90m│[39m
+[90m└[39m  No summarizer model is named: Eidnara makes no summaries and no memories. To name one, run this again and choose "Choose a summarizer model".
+
+[90m│[39m
+[90m└[39m  Dry run done — no changes were made.
+
+
+Script done on 2026-12-29 18:20:51+00:00 [COMMAND_EXIT_CODE="0"]

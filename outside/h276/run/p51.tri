@@ -1,0 +1,5 @@
+== p51 said (notices, errors, and status lines that name the list):
+tool calls run: 3
+  zqp51c  eidnara: NONE  | tmp: none | harness-store files: 1
+  zqp51t  eidnara: context/store.db-wal   | tmp: none | harness-store files: 1
+  zqp51b  eidnara: context/store.db-wal   | tmp: none | harness-store files: 1

@@ -1,0 +1,6 @@
+== p09 said (notices, errors, and status lines that name the list):
+[0.7s] PI-UI notify(warning): "Eidnara takes what you say into memory again. It was off, and your configuration file (most likely /data/tsw/tmp/h276.wfD0Fp/p/c/eidnara/eidnara.jsonc) turns it off no longer. Capture passes over what you said while it was off. If you want it off, set memory.auto_capture to false in that file."
+tool calls run: 3
+  zqp09c  eidnara: NONE  | tmp: none | harness-store files: 1
+  zqp09t  eidnara: NONE  | tmp: none | harness-store files: 1
+  zqp09b  eidnara: NONE  | tmp: none | harness-store files: 1

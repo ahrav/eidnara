@@ -1,0 +1,6 @@
+{
+  "$schema": "https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json",
+  "history_summarizer": { "model": "amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0" },
+  // the customer tool and the shell must not be kept
+  "retention": { "transient_tools": ["mcp__crm__*", "bash"] }
+}

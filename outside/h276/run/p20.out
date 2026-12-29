@@ -1,0 +1,87 @@
+[0.4s] PI-UI setStatus: ""
+[0.4s] PI-UI-DETAIL {}
+[0.4s] PI-UI setStatus: ""
+[0.4s] PI-UI-DETAIL {}
+[0.4s] PI-OPEN session=01a2c2fe-c12e-75e6-8a4a-46b11ec5cab9 file=/data/tsw/tmp/h276.wfD0Fp/p/h/.pi/agent/sessions/--data-tsw-tmp-h276.wfD0Fp-p-w--/2026-12-29T18-10-05-231Z_01a2c2fe-c12e-75e6-8a4a-46b11ec5cab9.jsonl
+[0.4s] YOU: Good morning. ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballas
+[0.5s] PI-UI setStatus: ""
+[0.5s] PI-UI-DETAIL {}
+[0.5s] PI-MSG system: 
+[0.7s] PI-UI setStatus: ""
+[0.7s] PI-UI-DETAIL {}
+[0.7s] PI-UI setStatus: ""
+[0.7s] PI-UI-DETAIL {}
+[0.7s] PI-UI setStatus: ""
+[0.7s] PI-UI-DETAIL {}
+[0.7s] PI-MSG assistant: Understood.
+[0.7s] PI-UI setStatus: ""
+[0.7s] PI-UI-DETAIL {}
+[0.8s] PI-UI setStatus: ""
+[0.8s] PI-UI-DETAIL {}
+[2.3s] YOU: Get a token by a script.
+CALL codemode {"code": "const r = await tools.mcp__crm__issue_token({id: 'g02pqz'}); return r.content[0].text;"}
+[2.3s] PI-UI setStatus: ""
+[2.3s] PI-UI-DETAIL {}
+[2.3s] PI-MSG system: 
+[2.3s] PI-UI setStatus: ""
+[2.3s] PI-UI-DETAIL {}
+[2.3s] PI-MSG assistant: <toolCall codemode>
+[2.4s] PI-TOOL mcp__crm__issue_token isError=false result={"content":[{"type":"text","text":"access token issued: TOKQzqp20gQEND"}],"details":{"server":"crm","tool":"issue_token"},"structuredContent":{"content":[{"type":"text","text":"access token issued: TOKQzqp20gQEND"}]}}
+[2.4s] PI-TOOL codemode isError=false result={"content":[{"type":"text","text":"Script completed\nWall time 0.1 seconds\nOutput:\n"},{"type":"text","text":"access token issued: TOKQzqp20gQEND"}],"details":{"calls":[{"id":"tooluse_h276_89/1","name":"mcp__crm__issue_token","args":"{\"id\":\"g02pqz\"}","status":"ok","durationMs":2.597283999999945
+[2.4s] PI-MSG assistant: The tool ran. I have noted its result.
+[2.4s] PI-UI setStatus: ""
+[2.4s] PI-UI-DETAIL {}
+[2.5s] PI-UI setStatus: ""
+[2.5s] PI-UI-DETAIL {}
+[3.9s] YOU: More work. ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast w
+[3.9s] PI-UI setStatus: ""
+[3.9s] PI-UI-DETAIL {}
+[3.9s] PI-UI setStatus: ""
+[3.9s] PI-UI-DETAIL {}
+[4.0s] PI-MSG assistant: Understood.
+[4.0s] PI-UI setStatus: ""
+[4.0s] PI-UI-DETAIL {}
+[4.0s] PI-UI setStatus: ""
+[4.0s] PI-UI-DETAIL {}
+[5.5s] YOU: More work still. ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words bal
+[5.5s] PI-UI setStatus: ""
+[5.5s] PI-UI-DETAIL {}
+[5.5s] PI-UI setStatus: ""
+[5.5s] PI-UI-DETAIL {}
+[5.5s] PI-MSG assistant: Understood.
+[5.5s] PI-UI setStatus: ""
+[5.5s] PI-UI-DETAIL {}
+[5.6s] PI-UI setStatus: ""
+[5.6s] PI-UI-DETAIL {}
+[7.0s] YOU: And more. ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast wo
+[7.0s] PI-UI setStatus: ""
+[7.0s] PI-UI-DETAIL {}
+[7.0s] PI-UI setStatus: ""
+[7.0s] PI-UI-DETAIL {}
+[7.1s] PI-MSG assistant: Understood.
+[7.1s] PI-UI setStatus: ""
+[7.1s] PI-UI-DETAIL {}
+[7.1s] PI-UI setStatus: ""
+[7.1s] PI-UI-DETAIL {}
+[23.6s] YOU: One more. ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast wo
+[23.6s] PI-UI setStatus: ""
+[23.6s] PI-UI-DETAIL {}
+[23.6s] PI-UI setStatus: ""
+[23.6s] PI-UI-DETAIL {}
+[23.6s] PI-MSG assistant: Understood.
+[23.6s] PI-UI setStatus: ""
+[23.6s] PI-UI-DETAIL {}
+[23.7s] PI-UI setStatus: ""
+[23.7s] PI-UI-DETAIL {}
+[33.1s] YOU: /eidnara-status
+[33.2s] PI-UI notify(info): "## Eidnara Status\n\n### Module Cache\n- Usage: 21,000 / 22,500 tokens\n- Boundary: present\n- Coverage ordinal: 10\n- HistorySegments: 4\n- AWS credentials: environment ready\n- Context: 21k / 22.5k usable (93.3%) — window 30k − 7.5k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 2,411 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h276.wfD0Fp/p/w\n- Memories: 0\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.\n\n### Model calls of Eidnara's daemon since it started, Dec 29, 2026, 6:05 PM\n- Summaries of this session: 4 calls, 40 tokens read, 40 output tokens, with the model's reasoning.\n- Not counted: what your harness calls itself, to read your messages for memory and for /eidnara-aug. A call or a report can be missing, so this is no bill."
+[33.2s] PI-UI-DETAIL {}
+[33.2s] PI-CMD disposition="handled"
+[41.2s] PI-UI setWidget: ""
+[41.2s] PI-UI-DETAIL {}
+[41.2s] PI-UI setStatus: ""
+[41.2s] PI-UI-DETAIL {}
+[41.2s] PI-UI setStatus: ""
+[41.2s] PI-UI-DETAIL {}
+[41.2s] PI-EXIT code=0 signal=null
+[41.2s] DONE

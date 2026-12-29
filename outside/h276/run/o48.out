@@ -1,0 +1,55 @@
+[0.6s] OC-SERVE Warning: OPENCODE_SERVER_PASSWORD is not set; server is unsecured.
+[0.7s] OC-SERVE opencode server listening on http://127.0.0.1:30497
+[5.0s] OC-OPEN session=ses_d3cdf71c0ffe1ezTuVWk0Ztbki port=30497
+[5.0s] YOU: Good morning.
+[6.2s] OC-MSG assistant: Understood.
+[7.7s] YOU: Look up the customer.
+CALL crm_customer_lookup {"id": "c84oqz"}
+[7.9s] OC-TOOL crm_customer_lookup status=completed output="customer record: CUSQzqo48cQEND, Jane Example, 12 Sample Street"
+[7.9s] OC-MSG assistant: The tool ran. I have noted its result.
+[9.4s] YOU: Get a token.
+CALL crm_issue_token {"id": "t84oqz"}
+[9.5s] OC-TOOL crm_issue_token status=completed output="access token issued: TOKQzqo48tQEND"
+[9.5s] OC-MSG assistant: The tool ran. I have noted its result.
+[11.0s] YOU: Now the shell.
+CALL bash {"command": "printf %s b84oqz | rev", "description": "print"}
+[11.2s] OC-TOOL bash status=completed output="zqo48b"
+[11.2s] OC-MSG assistant: The tool ran. I have noted its result.
+[12.7s] YOU: /eidnara-status 
+[12.7s] OC-CMD-ANSWER Eidnara Status
+
+**Compaction:** disabled at plugin startup (the configuration is refused; see `eidnara doctor`) — the Fold Authority section shows the authority the daemon applies.
+
+### Module Cache
+- Usage: 3,000 / 22,500 tokens
+- Boundary: absent
+- Coverage ordinal: none
+- HistorySegments: 0
+- Pending: 0 drops, 0 tags, m1 delta none
+- Wrapup: idle
+- HistorySummarizer publish health: ok (0 consecutive publish failures)
+- AWS credentials: environment ready
+- Search admission: refused (no_manifest)
+- Passes: 7 received, 0 rejected
+- Daemon: fold authority unadopted (intent native); user config encoded:/data/tsw/tmp/h276.wfD0Fp/o/c/eidnara/eidnara.jsonc; session ses_d3cdf71c (last active 1s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 0 tags, pending m1 delta false, last history_summarizer: none, publish failures: 0, surface inactive
+
+### Fold Authority
+- On disk: ` unresolved (/data/tsw/tmp/h276.wfD0Fp/o/c/eidnara/eidnara.jsonc: failed to load config: Invalid JSONC) `
+- Plugin startup: unresolved (/data/tsw/tmp/h276.wfD0Fp/o/c/eidnara/eidnara.jsonc: failed to load config: Invalid JSONC)
+- Daemon applied (session.status): not adopted yet; the session's first committed pass adopts it
+- User config: daemon /data/tsw/tmp/h276.wfD0Fp/o/c/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h276.wfD0Fp/o/c/eidnara/eidnara.jsonc
+- Context: 3k / 22.5k usable (13.3%) — window 30k − 7.5k output reserve [shared_upfront]
+
+### Compaction Timing
+- Firings 0, published 0, superseded before activation 0
+- Best effort: validation rejected 0, invalidated 0, connect failed 0
+- Pass reasons: HARD epoch_change ×1, HARD first_render ×1, SOFT+ - ×5
+
+### Memory Project
+- /data/tsw/tmp/h276.wfD0Fp/o/w
+
+**Memory:** Memory is off (Eidnara cannot read your own file eidnara.jsonc; `eidnara doctor` says why), and nothing you say in this session is stored as a memory while it is off. Automatic capture is off: it takes nothing from what you say in this session now.
+[12.7s] OC-TOAST [info] Eidnara Status: /eidnara-status was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:
+eidnara doctor
+[20.3s] OC-EXIT code=null signal=SIGTERM
+[20.3s] DONE

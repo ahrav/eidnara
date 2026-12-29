@@ -1,0 +1,10 @@
+[
+  {"say": "Good morning."},
+  {"cmd": "/eidnara-status"},
+  {"say": "Look up the customer.\nCALL mcp__crm__customer_lookup {\"id\": \"c10pqz\"}"},
+  {"say": "Get a token.\nCALL mcp__crm__issue_token {\"id\": \"t10pqz\"}"},
+  {"say": "Now the shell.\nCALL bash {\"command\": \"printf %s b10pqz | rev\"}"},
+  {"cmd": "/eidnara-status"},
+  {"sh": "eidnara doctor --harness pi 2>&1 | grep -i -B1 -A2 'transient\\|retention\\|tool' | head -30"},
+  {"wait": 3000}
+]

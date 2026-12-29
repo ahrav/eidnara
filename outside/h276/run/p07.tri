@@ -1,0 +1,5 @@
+== p07 said (notices, errors, and status lines that name the list):
+tool calls run: 3
+  zqp07c  eidnara: context/store.db   | tmp: none | harness-store files: 1
+  zqp07t  eidnara: context/store.db   | tmp: none | harness-store files: 1
+  zqp07b  eidnara: context/store.db   | tmp: none | harness-store files: 1

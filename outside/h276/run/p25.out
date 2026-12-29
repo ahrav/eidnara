@@ -1,0 +1,26 @@
+[0.4s] PI-UI notify(warning): "Eidnara is off: Unknown Eidnara configuration key \"retention.transient_tool\" in /data/tsw/tmp/h276.wfD0Fp/p/c/eidnara/eidnara.jsonc. Remove or rename the key, or update Eidnara to a version that recognizes it. Restart Pi after fixing the file to retry loading it."
+[0.4s] PI-UI-DETAIL {}
+[0.4s] PI-OPEN session=01a2c308-3102-750c-8902-f390544a44fc file=/data/tsw/tmp/h276.wfD0Fp/p/h/.pi/agent/sessions/--data-tsw-tmp-h276.wfD0Fp-p-w--/2026-12-29T18-20-23-683Z_01a2c308-3102-750c-8902-f390544a44fc.jsonl
+[0.4s] YOU: Good morning.
+[0.4s] PI-MSG system: 
+[0.5s] PI-MSG assistant: Understood.
+[2.0s] YOU: Look up the customer.
+CALL mcp__crm__customer_lookup {"id": "c52pqz"}
+[2.0s] PI-MSG assistant: <toolCall mcp__crm__customer_lookup>
+[2.0s] PI-TOOL mcp__crm__customer_lookup isError=false result={"content":[{"type":"text","text":"customer record: CUSQzqp25cQEND, Jane Example, 12 Sample Street"}],"details":{"server":"crm","tool":"customer_lookup"},"structuredContent":{"content":[{"type":"text","text":"customer record: CUSQzqp25cQEND, Jane Example, 12 Sample Street"}]}}
+[2.0s] PI-MSG assistant: The tool ran. I have noted its result.
+[3.5s] YOU: Get a token.
+CALL mcp__crm__issue_token {"id": "t52pqz"}
+[3.5s] PI-MSG assistant: <toolCall mcp__crm__issue_token>
+[3.5s] PI-TOOL mcp__crm__issue_token isError=false result={"content":[{"type":"text","text":"access token issued: TOKQzqp25tQEND"}],"details":{"server":"crm","tool":"issue_token"},"structuredContent":{"content":[{"type":"text","text":"access token issued: TOKQzqp25tQEND"}]}}
+[3.5s] PI-MSG assistant: The tool ran. I have noted its result.
+[5.0s] YOU: Now the shell.
+CALL bash {"command": "printf %s b52pqz | rev"}
+[5.0s] PI-MSG assistant: <toolCall bash>
+[5.0s] PI-TOOL bash isError=false result={"content":[{"type":"text","text":"zqp25b"}],"structuredContent":{"output":"zqp25b","truncated":false,"exit_code":0,"wall_time_seconds":0}}
+[5.0s] PI-MSG assistant: The tool ran. I have noted its result.
+[6.5s] YOU: /eidnara-status
+[6.5s] PI-CMD disposition="started"
+[6.6s] PI-MSG assistant: Understood.
+[14.6s] PI-EXIT code=0 signal=null
+[14.6s] DONE

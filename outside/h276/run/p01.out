@@ -1,0 +1,51 @@
+[0.4s] PI-UI setStatus: ""
+[0.4s] PI-UI setStatus: ""
+[0.4s] PI-OPEN session=01a2c2ea-3773-7251-8fe2-8b08ca55cf0e file=/data/tsw/tmp/h276.wfD0Fp/p/h/.pi/agent/sessions/--data-tsw-tmp-h276.wfD0Fp-p-w--/2026-12-29T17-47-39-252Z_01a2c2ea-3773-7251-8fe2-8b08ca55cf0e.jsonl
+[0.4s] YOU: Good morning.
+[0.5s] PI-UI setStatus: ""
+[0.5s] PI-MSG system: 
+[1.2s] PI-UI setStatus: ""
+[1.2s] PI-UI setStatus: ""
+[1.2s] PI-UI setStatus: ""
+[1.2s] PI-MSG assistant: Understood.
+[1.2s] PI-UI setStatus: ""
+[1.3s] PI-UI setStatus: ""
+[2.7s] YOU: /eidnara-status
+[2.8s] PI-UI notify(info): "## Eidnara Status\n\n### Module Cache\n- Usage: 0 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 0 / 22.5k usable (0.0%) — window 30k − 7.5k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 3 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h276.wfD0Fp/p/w\n- Memories: 0\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory."
+[2.8s] PI-CMD disposition="handled"
+[6.8s] YOU: Look up the customer.
+CALL mcp__crm__customer_lookup {"id": "c10pqz"}
+[6.8s] PI-UI setStatus: ""
+[6.8s] PI-UI setStatus: ""
+[6.8s] PI-MSG assistant: <toolCall mcp__crm__customer_lookup>
+[6.8s] PI-TOOL mcp__crm__customer_lookup isError=false result={"content":[{"type":"text","text":"customer record: CUSQzqp01cQEND, Jane Example, 12 Sample Street"}],"details":{"server":"crm","tool":"customer_lookup"},"structuredContent":{"content":[{"type":"text","text":"customer record: CUSQzqp01cQEND, Jane Example, 12 Sample Street"}]}}
+[6.8s] PI-MSG assistant: The tool ran. I have noted its result.
+[6.8s] PI-UI setStatus: ""
+[6.9s] PI-UI setStatus: ""
+[8.4s] YOU: Get a token.
+CALL mcp__crm__issue_token {"id": "t10pqz"}
+[8.4s] PI-UI setStatus: ""
+[8.4s] PI-UI setStatus: ""
+[8.4s] PI-MSG assistant: <toolCall mcp__crm__issue_token>
+[8.4s] PI-TOOL mcp__crm__issue_token isError=false result={"content":[{"type":"text","text":"access token issued: TOKQzqp01tQEND"}],"details":{"server":"crm","tool":"issue_token"},"structuredContent":{"content":[{"type":"text","text":"access token issued: TOKQzqp01tQEND"}]}}
+[8.4s] PI-MSG assistant: The tool ran. I have noted its result.
+[8.4s] PI-UI setStatus: ""
+[8.5s] PI-UI setStatus: ""
+[9.9s] YOU: Now the shell.
+CALL bash {"command": "printf %s b10pqz | rev"}
+[9.9s] PI-UI setStatus: ""
+[9.9s] PI-UI setStatus: ""
+[10.0s] PI-MSG assistant: <toolCall bash>
+[10.0s] PI-TOOL bash isError=false result={"content":[{"type":"text","text":"zqp01b"}],"structuredContent":{"output":"zqp01b","truncated":false,"exit_code":0,"wall_time_seconds":0}}
+[10.0s] PI-MSG assistant: The tool ran. I have noted its result.
+[10.0s] PI-UI setStatus: ""
+[10.0s] PI-UI setStatus: ""
+[11.5s] YOU: /eidnara-status
+[11.5s] PI-UI notify(info): "## Eidnara Status\n\n### Module Cache\n- Usage: 3,000 / 22,500 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 3k / 22.5k usable (13.3%) — window 30k − 7.5k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 3 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h276.wfD0Fp/p/w\n- Memories: 0\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory."
+[11.5s] PI-CMD disposition="handled"
+[15.5s] SHELL: eidnara doctor --harness pi 2>&1 | grep -i -B1 -A2 'transient\|retention\|tool' | head -30
+[21.5s] PI-UI setWidget: ""
+[21.5s] PI-UI setStatus: ""
+[21.5s] PI-UI setStatus: ""
+[21.5s] PI-EXIT code=0 signal=null
+[21.5s] DONE

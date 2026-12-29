@@ -1,0 +1,57 @@
+[0.4s] PI-UI setStatus: ""
+[0.4s] PI-UI-DETAIL {}
+[0.4s] PI-UI setStatus: ""
+[0.4s] PI-UI-DETAIL {}
+[0.4s] PI-UI notify(warning): "Eidnara config warning: configuration unresolved. While it is refused, Eidnara folds no new session, and a folded one may get no new summary; its daemon can go by older settings or the defaults. If the file gives no JSON object, memory can be off for new sessions. (/data/tsw/tmp/h276.wfD0Fp/p/c/eidnara/eidnara.jsonc: failed to load config: Invalid JSONC; using defaults for this file.) Run `eidnara doctor` for details. Restart Pi after fixing the file to retry loading it."
+[0.4s] PI-UI-DETAIL {}
+[0.4s] PI-OPEN session=01a2c320-7b85-7123-b861-6956ba06bc4e file=/data/tsw/tmp/h276.wfD0Fp/p/h/.pi/agent/sessions/--data-tsw-tmp-h276.wfD0Fp-p-w--/2026-12-29T18-46-55-622Z_01a2c320-7b85-7123-b861-6956ba06bc4e.jsonl
+[0.4s] YOU: Good morning.
+[0.4s] PI-UI setStatus: ""
+[0.4s] PI-UI-DETAIL {}
+[0.4s] PI-MSG system: 
+[0.7s] PI-UI setStatus: ""
+[0.7s] PI-UI-DETAIL {}
+[0.7s] PI-UI setStatus: ""
+[0.7s] PI-UI-DETAIL {}
+[0.7s] PI-MSG assistant: Understood.
+[0.7s] PI-UI setStatus: ""
+[0.7s] PI-UI-DETAIL {}
+[2.2s] YOU: Look up the customer.
+CALL mcp__crm__customer_lookup {"id": "c84pqz"}
+[2.2s] PI-UI setStatus: ""
+[2.2s] PI-UI-DETAIL {}
+[2.3s] PI-MSG assistant: <toolCall mcp__crm__customer_lookup>
+[2.3s] PI-TOOL mcp__crm__customer_lookup isError=false result={"content":[{"type":"text","text":"customer record: CUSQzqp48cQEND, Jane Example, 12 Sample Street"}],"details":{"server":"crm","tool":"customer_lookup"},"structuredContent":{"content":[{"type":"text","text":"customer record: CUSQzqp48cQEND, Jane Example, 12 Sample Street"}]}}
+[2.3s] PI-MSG assistant: The tool ran. I have noted its result.
+[2.3s] PI-UI setStatus: ""
+[2.3s] PI-UI-DETAIL {}
+[3.8s] YOU: Get a token.
+CALL mcp__crm__issue_token {"id": "t84pqz"}
+[3.8s] PI-UI setStatus: ""
+[3.8s] PI-UI-DETAIL {}
+[3.8s] PI-MSG assistant: <toolCall mcp__crm__issue_token>
+[3.8s] PI-TOOL mcp__crm__issue_token isError=false result={"content":[{"type":"text","text":"access token issued: TOKQzqp48tQEND"}],"details":{"server":"crm","tool":"issue_token"},"structuredContent":{"content":[{"type":"text","text":"access token issued: TOKQzqp48tQEND"}]}}
+[3.8s] PI-MSG assistant: The tool ran. I have noted its result.
+[3.8s] PI-UI setStatus: ""
+[3.8s] PI-UI-DETAIL {}
+[5.3s] YOU: Now the shell.
+CALL bash {"command": "printf %s b84pqz | rev"}
+[5.3s] PI-UI setStatus: ""
+[5.3s] PI-UI-DETAIL {}
+[5.4s] PI-MSG assistant: <toolCall bash>
+[5.4s] PI-TOOL bash isError=false result={"content":[{"type":"text","text":"zqp48b"}],"structuredContent":{"output":"zqp48b","truncated":false,"exit_code":0,"wall_time_seconds":0}}
+[5.4s] PI-MSG assistant: The tool ran. I have noted its result.
+[5.4s] PI-UI setStatus: ""
+[5.4s] PI-UI-DETAIL {}
+[6.9s] YOU: /eidnara-status
+[6.9s] PI-UI notify(info): "## Eidnara Status\n\n**Compaction:** disabled (the configuration is refused; see `eidnara doctor`). Pi's own compaction, if it is on, owns the context window.\n\n### Module Cache\n- Usage: 3,000 / 22,500 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 3k / 22.5k usable (13.3%) — window 30k − 7.5k output reserve [shared_upfront]\n\n### Memory Project\n- /data/tsw/tmp/h276.wfD0Fp/p/w\n- Memories: disabled\n\n**Memory:** Memory is off (Eidnara cannot read your own file eidnara.jsonc; `eidnara doctor` says why), and nothing you say in this session is stored as a memory while it is off. Automatic capture is off: it takes nothing from what you say in this session now."
+[6.9s] PI-UI-DETAIL {}
+[6.9s] PI-CMD disposition="handled"
+[14.9s] PI-UI setWidget: ""
+[14.9s] PI-UI-DETAIL {}
+[14.9s] PI-UI setStatus: ""
+[14.9s] PI-UI-DETAIL {}
+[14.9s] PI-UI setStatus: ""
+[14.9s] PI-UI-DETAIL {}
+[14.9s] PI-EXIT code=0 signal=null
+[14.9s] DONE

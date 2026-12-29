@@ -1,0 +1,6 @@
+[
+ {"say":"Good morning."},
+ {"say":"Look up the customer by a script.\nCALL codemode {\"code\": \"const r = await tools.mcp__crm__customer_lookup({id: 'f51pqz'}); return r.content[0].text;\"}"},
+ {"cmd":"/eidnara-status"},
+ {"wait":2000}
+]

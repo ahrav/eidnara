@@ -1,0 +1,16 @@
+[
+ {"say":"Good morning."},
+ {"say":"Look up.\nCALL mcp__crm__customer_lookup {\"id\":\"a31pqz\"}"},
+ {"sh":"/data/tsw/tmp/h276.wfD0Fp/rig/userfile.sh p '[\"mcp__crm__*\", \"bash\"]'; grep transient $XDG_CONFIG_HOME/eidnara/eidnara.jsonc"},
+ {"say":"Again.\nCALL mcp__crm__customer_lookup {\"id\":\"b31pqz\"}"},
+ {"cmd":"/eidnara-status"},
+ {"newinproc":true},
+ {"say":"Again in a new session of the same Pi.\nCALL mcp__crm__customer_lookup {\"id\":\"f31pqz\"}"},
+ {"restart":true},
+ {"say":"Again.\nCALL mcp__crm__customer_lookup {\"id\":\"c31pqz\"}"},
+ {"bang":"printf %s d31pqz | rev"},
+ {"say":"What did the shell print?"},
+ {"newsession":true},
+ {"say":"Again.\nCALL mcp__crm__customer_lookup {\"id\":\"e31pqz\"}"},
+ {"wait":2000}
+]

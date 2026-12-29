@@ -1,0 +1,47 @@
+[0.4s] PI-UI setStatus: ""
+[0.4s] PI-UI-DETAIL {}
+[0.4s] PI-UI setStatus: ""
+[0.4s] PI-UI-DETAIL {}
+[0.4s] PI-OPEN session=01a2c2f5-3b28-750c-9d26-dfdba9d2be8b file=/data/tsw/tmp/h276.wfD0Fp/p/h/.pi/agent/sessions/--data-tsw-tmp-h276.wfD0Fp-p-w--/2026-12-29T17-59-41-097Z_01a2c2f5-3b28-750c-9d26-dfdba9d2be8b.jsonl
+[0.4s] YOU: Good morning.
+[0.5s] PI-UI setStatus: ""
+[0.5s] PI-UI-DETAIL {}
+[0.5s] PI-MSG system: 
+[0.7s] PI-UI setStatus: ""
+[0.7s] PI-UI-DETAIL {}
+[0.7s] PI-UI setStatus: ""
+[0.7s] PI-UI-DETAIL {}
+[0.7s] PI-UI setStatus: ""
+[0.7s] PI-UI-DETAIL {}
+[0.7s] PI-MSG assistant: Understood.
+[0.7s] PI-UI setStatus: ""
+[0.7s] PI-UI-DETAIL {}
+[0.8s] PI-UI setStatus: ""
+[0.8s] PI-UI-DETAIL {}
+[2.3s] YOU: Look up the customer by a script.
+CALL codemode {"code": "const r = await tools.mcp__crm__customer_lookup({id: 'd51pqz'}); return r.content[0].text;"}
+[2.3s] PI-UI setStatus: ""
+[2.3s] PI-UI-DETAIL {}
+[2.3s] PI-MSG system: 
+[2.3s] PI-UI setStatus: ""
+[2.3s] PI-UI-DETAIL {}
+[2.3s] PI-MSG assistant: <toolCall codemode>
+[2.4s] PI-TOOL mcp__crm__customer_lookup isError=false result={"content":[{"type":"text","text":"customer record: CUSQzqp15dQEND, Jane Example, 12 Sample Street"}],"details":{"server":"crm","tool":"customer_lookup"},"structuredContent":{"content":[{"type":"text","text":"customer record: CUSQzqp15dQEND, Jane Example, 12 Sample Street"}]}}
+[2.4s] PI-TOOL codemode isError=false result={"content":[{"type":"text","text":"Script completed\nWall time 0.1 seconds\nOutput:\n"},{"type":"text","text":"customer record: CUSQzqp15dQEND, Jane Example, 12 Sample Street"}],"details":{"calls":[{"id":"tooluse_h276_66/1","name":"mcp__crm__customer_lookup","args":"{\"id\":\"d51pqz\"}","status":"ok
+[2.4s] PI-MSG assistant: The tool ran. I have noted its result.
+[2.4s] PI-UI setStatus: ""
+[2.4s] PI-UI-DETAIL {}
+[2.4s] PI-UI setStatus: ""
+[2.4s] PI-UI-DETAIL {}
+[3.9s] YOU: /eidnara-status
+[3.9s] PI-UI notify(info): "## Eidnara Status\n\n### Module Cache\n- Usage: 3,000 / 22,500 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 3k / 22.5k usable (13.3%) — window 30k − 7.5k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 56 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h276.wfD0Fp/p/w\n- Memories: 0\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory."
+[3.9s] PI-UI-DETAIL {}
+[3.9s] PI-CMD disposition="handled"
+[11.9s] PI-UI setWidget: ""
+[11.9s] PI-UI-DETAIL {}
+[12.0s] PI-UI setStatus: ""
+[12.0s] PI-UI-DETAIL {}
+[12.0s] PI-UI setStatus: ""
+[12.0s] PI-UI-DETAIL {}
+[12.0s] PI-EXIT code=0 signal=null
+[12.0s] DONE

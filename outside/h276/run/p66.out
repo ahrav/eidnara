@@ -1,0 +1,73 @@
+[3.0s] PI-UI setStatus: ""
+[3.0s] PI-UI-DETAIL {}
+[3.0s] PI-UI setStatus: ""
+[3.0s] PI-UI-DETAIL {}
+[3.0s] PI-UI notify(warning): "Eidnara config warning: /data/tsw/tmp/h276.wfD0Fp/p/c/eidnara/eidnara.jsonc: entry 2 of /retention/transient_tools is not a tool name of 1 to 256 bytes, or the beginning of one with a single * behind it, without control characters or {env:} or {file:} references, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again"
+[3.0s] PI-UI-DETAIL {}
+[3.0s] PI-OPEN session=01a2c329-852a-72d3-802f-2554a326bf7c file=/data/tsw/tmp/h276.wfD0Fp/p/h/.pi/agent/sessions/--data-tsw-tmp-h276.wfD0Fp-p-w--/2026-12-29T18-56-47-915Z_01a2c329-852a-72d3-802f-2554a326bf7c.jsonl
+[3.0s] YOU: Good morning.
+[3.1s] PI-UI setStatus: ""
+[3.1s] PI-UI-DETAIL {}
+[3.1s] PI-MSG system: 
+[3.3s] PI-UI setStatus: ""
+[3.3s] PI-UI-DETAIL {}
+[3.3s] PI-UI setStatus: ""
+[3.3s] PI-UI-DETAIL {}
+[3.3s] PI-UI setStatus: ""
+[3.3s] PI-UI-DETAIL {}
+[3.3s] PI-MSG assistant: Understood.
+[3.3s] PI-UI setStatus: ""
+[3.3s] PI-UI-DETAIL {}
+[3.5s] PI-UI setStatus: ""
+[3.5s] PI-UI-DETAIL {}
+[4.9s] YOU: Look up the customer.
+CALL mcp__crm__customer_lookup {"id": "c66pqz"}
+[4.9s] PI-UI setStatus: ""
+[4.9s] PI-UI-DETAIL {}
+[4.9s] PI-UI setStatus: ""
+[4.9s] PI-UI-DETAIL {}
+[4.9s] PI-MSG assistant: <toolCall mcp__crm__customer_lookup>
+[4.9s] PI-TOOL mcp__crm__customer_lookup isError=false result={"content":[{"type":"text","text":"customer record: CUSQzqp66cQEND, Jane Example, 12 Sample Street"}],"details":{"server":"crm","tool":"customer_lookup"},"structuredContent":{"content":[{"type":"text","text":"customer record: CUSQzqp66cQEND, Jane Example, 12 Sample Street"}]}}
+[4.9s] PI-MSG assistant: The tool ran. I have noted its result.
+[4.9s] PI-UI setStatus: ""
+[4.9s] PI-UI-DETAIL {}
+[5.0s] PI-UI setStatus: ""
+[5.0s] PI-UI-DETAIL {}
+[6.4s] YOU: Get a token.
+CALL mcp__crm__issue_token {"id": "t66pqz"}
+[6.4s] PI-UI setStatus: ""
+[6.4s] PI-UI-DETAIL {}
+[6.5s] PI-UI setStatus: ""
+[6.5s] PI-UI-DETAIL {}
+[6.5s] PI-MSG assistant: <toolCall mcp__crm__issue_token>
+[6.5s] PI-TOOL mcp__crm__issue_token isError=false result={"content":[{"type":"text","text":"access token issued: TOKQzqp66tQEND"}],"details":{"server":"crm","tool":"issue_token"},"structuredContent":{"content":[{"type":"text","text":"access token issued: TOKQzqp66tQEND"}]}}
+[6.5s] PI-MSG assistant: The tool ran. I have noted its result.
+[6.5s] PI-UI setStatus: ""
+[6.5s] PI-UI-DETAIL {}
+[6.5s] PI-UI setStatus: ""
+[6.5s] PI-UI-DETAIL {}
+[8.0s] YOU: Now the shell.
+CALL bash {"command": "printf %s b66pqz | rev"}
+[8.0s] PI-UI setStatus: ""
+[8.0s] PI-UI-DETAIL {}
+[8.0s] PI-UI setStatus: ""
+[8.0s] PI-UI-DETAIL {}
+[8.0s] PI-MSG assistant: <toolCall bash>
+[8.0s] PI-TOOL bash isError=false result={"content":[{"type":"text","text":"zqp66b"}],"structuredContent":{"output":"zqp66b","truncated":false,"exit_code":0,"wall_time_seconds":0}}
+[8.1s] PI-MSG assistant: The tool ran. I have noted its result.
+[8.1s] PI-UI setStatus: ""
+[8.1s] PI-UI-DETAIL {}
+[8.1s] PI-UI setStatus: ""
+[8.1s] PI-UI-DETAIL {}
+[9.6s] YOU: /eidnara-status
+[9.6s] PI-UI notify(info): "## Eidnara Status\n\n### Module Cache\n- Usage: 3,000 / 22,500 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 3k / 22.5k usable (13.3%) — window 30k − 7.5k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 3 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h276.wfD0Fp/p/w\n- Memories: 0\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory."
+[9.6s] PI-UI-DETAIL {}
+[9.6s] PI-CMD disposition="handled"
+[17.6s] PI-UI setWidget: ""
+[17.6s] PI-UI-DETAIL {}
+[17.6s] PI-UI setStatus: ""
+[17.6s] PI-UI-DETAIL {}
+[17.6s] PI-UI setStatus: ""
+[17.6s] PI-UI-DETAIL {}
+[17.6s] PI-EXIT code=0 signal=null
+[17.6s] DONE

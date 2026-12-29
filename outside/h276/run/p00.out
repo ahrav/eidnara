@@ -1,0 +1,43 @@
+[3.1s] PI-UI setStatus: ""
+[3.1s] PI-UI setStatus: ""
+[3.1s] PI-OPEN session=01a2c2d5-eda6-7232-a94f-a0279ef3c0fe file=/data/tsw/tmp/h276.wfD0Fp/p/h/.pi/agent/sessions/--data-tsw-tmp-h276.wfD0Fp-p-w--/2026-12-29T17-25-29-639Z_01a2c2d5-eda6-7232-a94f-a0279ef3c0fe.jsonl
+[3.1s] YOU: Good morning. Always run the linter before a commit.
+[3.3s] PI-UI setStatus: ""
+[3.3s] PI-MSG system: 
+[6.3s] PI-UI setStatus: ""
+[6.4s] PI-UI notify(warning): "This request went out without the project's memory: Eidnara's daemon is not up yet."
+[6.4s] PI-UI setStatus: ""
+[6.4s] PI-MSG assistant: Understood.
+[6.4s] PI-UI setStatus: ""
+[6.5s] PI-UI setStatus: ""
+[6.6s] PI-UI setStatus: ""
+[7.9s] YOU: /eidnara-status
+[7.9s] PI-UI notify(info): "## Eidnara Status\n\n### Module Cache\n- Usage: 0 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 0 / 22.5k usable (0.0%) — window 30k − 7.5k output reserve [shared_upfront]\n\n### Memory Project\n- /data/tsw/tmp/h276.wfD0Fp/p/w\n- Memories: 0\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory."
+[7.9s] PI-CMD disposition="handled"
+[11.9s] YOU: Look up the customer.
+CALL mcp__crm__customer_lookup {"id": "c00pqz"}
+[11.9s] PI-UI setStatus: ""
+[11.9s] PI-UI setStatus: ""
+[12.0s] PI-UI setStatus: ""
+[12.0s] PI-MSG assistant: <toolCall mcp__crm__customer_lookup>
+[12.0s] PI-TOOL mcp__crm__customer_lookup isError=false result={"content":[{"type":"text","text":"customer record: CUSQzqp00cQEND, Jane Example, 12 Sample Street"}],"details":{"server":"crm","tool":"customer_lookup"},"structuredContent":{"content":[{"type":"text","text":"customer record: CUSQzqp00cQEND, Jane Example, 12 Sample Street"}]}}
+[12.0s] PI-MSG assistant: The tool ran. I have noted its result.
+[12.0s] PI-UI setStatus: ""
+[12.0s] PI-UI setStatus: ""
+[13.5s] YOU: Now the shell.
+CALL bash {"command": "printf %s b00pqz | rev"}
+[13.5s] PI-UI setStatus: ""
+[13.5s] PI-UI setStatus: ""
+[13.5s] PI-MSG assistant: <toolCall bash>
+[13.5s] PI-TOOL bash isError=false result={"content":[{"type":"text","text":"zqp00b"}],"structuredContent":{"output":"zqp00b","truncated":false,"exit_code":0,"wall_time_seconds":0}}
+[13.6s] PI-MSG assistant: The tool ran. I have noted its result.
+[13.6s] PI-UI setStatus: ""
+[13.6s] PI-UI setStatus: ""
+[15.1s] YOU: /eidnara-status
+[15.1s] PI-UI notify(info): "## Eidnara Status\n\n### Module Cache\n- Usage: 3,000 / 22,500 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 3k / 22.5k usable (13.3%) — window 30k − 7.5k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 39 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h276.wfD0Fp/p/w\n- Memories: 0\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory."
+[15.1s] PI-CMD disposition="handled"
+[26.1s] PI-UI setWidget: ""
+[26.1s] PI-UI setStatus: ""
+[26.1s] PI-UI setStatus: ""
+[26.1s] PI-EXIT code=0 signal=null
+[26.1s] DONE

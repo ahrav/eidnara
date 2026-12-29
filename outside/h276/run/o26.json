@@ -1,0 +1,5 @@
+[
+ {"say":"Good morning."},
+ {"say":"Now the shell, a command that fails.\nCALL bash {\"command\": \"printf %s f62oqz | rev; printf %s e62oqz | rev >&2; exit 3\", \"description\": \"print\"}"},
+ {"wait":2000}
+]

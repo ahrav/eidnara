@@ -1,0 +1,21 @@
+[0.6s] OC-SERVE Warning: OPENCODE_SERVER_PASSWORD is not set; server is unsecured.
+[0.7s] OC-SERVE opencode server listening on http://127.0.0.1:34290
+[5.0s] OC-OPEN session=ses_d3d012c19ffesvFZTVbPBY2B1t port=34290
+[5.0s] YOU: Good morning.
+[6.2s] OC-MSG assistant: Understood.
+[7.7s] YOU: Look up.
+CALL crm_customer_lookup {"id":"a91oqz"}
+[7.8s] OC-TOOL crm_customer_lookup status=completed output="customer record: CUSQzqo19aQEND, Jane Example, 12 Sample Street"
+[7.8s] OC-MSG assistant: The tool ran. I have noted its result.
+[9.3s] SHELL: /data/tsw/tmp/h276.wfD0Fp/rig/userfile.sh o '["crm_*"]'; grep transient $XDG_CONFIG_HOME/eidnara/eidnara.jsonc
+[9.4s]   |   "retention": { "transient_tools": ["crm_*"] }
+[10.9s] OC-EXIT code=null signal=SIGTERM
+[11.5s] OC-SERVE Warning: OPENCODE_SERVER_PASSWORD is not set; server is unsecured.
+[11.6s] OC-SERVE opencode server listening on http://127.0.0.1:24764
+[15.9s] OC-OPEN session=ses_d3d012c19ffesvFZTVbPBY2B1t port=24764
+[15.9s] YOU: Again in the same session, behind a restart of OpenCode.
+CALL crm_customer_lookup {"id":"b91oqz"}
+[17.1s] OC-TOOL crm_customer_lookup status=completed output="customer record: CUSQzqo19bQEND, Jane Example, 12 Sample Street"
+[17.1s] OC-MSG assistant: The tool ran. I have noted its result.
+[24.2s] OC-EXIT code=null signal=SIGTERM
+[24.2s] DONE

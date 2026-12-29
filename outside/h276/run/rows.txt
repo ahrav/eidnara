@@ -1,0 +1,126 @@
+#### rows of every SQLite table under the data root that hold each word (bun rig/rows.ts ROOT WORD), read 18:40:39 UTC 29 December
+== Pi zqp16a
+   rows with zqp16a: 0
+   files: 
+== Pi zqp16b
+   context/store.db cache_state.core_state: 1 row(s)
+   context/store.db history_segments.content: 1 row(s)
+   context/store.db history_segments.p1: 1 row(s)
+   context/store.db history_segments.p2: 1 row(s)
+   rows with zqp16b: 4
+   files: context/store.db 
+== Pi zqp16c
+   context/store.db cache_state.core_state: 1 row(s)
+   context/store.db history_segments.content: 1 row(s)
+   context/store.db history_segments.p1: 1 row(s)
+   context/store.db history_segments.p2: 1 row(s)
+   context/store.db tags.source_bytes: 1 row(s)
+   rows with zqp16c: 5
+   files: context/store.db 
+== Pi zqp16d
+   context/store.db cache_state.core_state: 1 row(s)
+   context/store.db history_segments.content: 1 row(s)
+   context/store.db history_segments.p1: 1 row(s)
+   context/store.db history_segments.p2: 1 row(s)
+   context/store.db tags.source_bytes: 1 row(s)
+   rows with zqp16d: 5
+   files: context/store.db 
+== Pi zqp16e
+   context/store.db cache_state.core_state: 1 row(s)
+   context/store.db history_segments.content: 1 row(s)
+   context/store.db history_segments.p1: 1 row(s)
+   context/store.db history_segments.p2: 1 row(s)
+   context/store.db tags.source_bytes: 1 row(s)
+   rows with zqp16e: 5
+   files: context/store.db 
+== Pi zqp13a
+   context/store.db tags.source_bytes: 1 row(s)
+   rows with zqp13a: 1
+   files: context/store.db 
+== Pi zqp13b
+   context/store.db tags.source_bytes: 1 row(s)
+   rows with zqp13b: 1
+   files: context/store.db 
+== Pi zqp13f
+   rows with zqp13f: 0
+   files: 
+== Pi zqp13c
+   rows with zqp13c: 0
+   files: 
+== Pi zqp13d
+   context/store.db tags.source_bytes: 1 row(s)
+   rows with zqp13d: 1
+   files: context/store.db 
+== Pi zqp13e
+   rows with zqp13e: 0
+   files: 
+== Pi zqp20g
+   rows with zqp20g: 0
+   files: 
+== Pi zqp23m
+   rows with zqp23m: 0
+   files: 
+== Pi zqp23n
+   context/store.db history_segments.content: 1 row(s)
+   context/store.db history_segments.p1: 1 row(s)
+   context/store.db history_segments.p2: 1 row(s)
+   context/store.db tags.source_bytes: 1 row(s)
+   rows with zqp23n: 4
+   files: context/store.db 
+== Pi zqp00c
+   rows with zqp00c: 0
+   files: 
+== OpenCode zqo16a
+   rows with zqo16a: 0
+   files: 
+== OpenCode zqo16b
+   context/store.db history_segments.content: 1 row(s)
+   context/store.db history_segments.p1: 1 row(s)
+   context/store.db history_segments.p2: 1 row(s)
+   context/store.db tags.source_bytes: 1 row(s)
+   rows with zqo16b: 4
+   files: context/store.db 
+== OpenCode zqo16c
+   context/store.db history_segments.content: 1 row(s)
+   context/store.db history_segments.p1: 1 row(s)
+   context/store.db history_segments.p2: 1 row(s)
+   context/store.db tags.source_bytes: 1 row(s)
+   rows with zqo16c: 4
+   files: context/store.db 
+== OpenCode zqo16e
+   context/store.db history_segments.content: 1 row(s)
+   context/store.db history_segments.p1: 1 row(s)
+   context/store.db history_segments.p2: 1 row(s)
+   context/store.db tags.source_bytes: 1 row(s)
+   rows with zqo16e: 4
+   files: context/store.db 
+== OpenCode zqo13a
+   context/store.db tags.source_bytes: 1 row(s)
+   rows with zqo13a: 1
+   files: context/store.db 
+== OpenCode zqo13b
+   context/store.db tags.source_bytes: 1 row(s)
+   rows with zqo13b: 1
+   files: context/store.db 
+== OpenCode zqo13f
+   rows with zqo13f: 0
+   files: 
+== OpenCode zqo13c
+   rows with zqo13c: 0
+   files: 
+== OpenCode zqo13d
+   rows with zqo13d: 0
+   files: 
+== OpenCode zqo13e
+   rows with zqo13e: 0
+   files: 
+== OpenCode zqo19a
+   context/store.db tags.source_bytes: 1 row(s)
+   rows with zqo19a: 1
+   files: context/store.db 
+== OpenCode zqo19b
+   rows with zqo19b: 0
+   files: 
+== OpenCode zqo00c
+   rows with zqo00c: 0
+   files: 

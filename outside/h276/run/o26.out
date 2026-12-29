@@ -1,0 +1,11 @@
+[0.6s] OC-SERVE Warning: OPENCODE_SERVER_PASSWORD is not set; server is unsecured.
+[0.7s] OC-SERVE opencode server listening on http://127.0.0.1:29977
+[5.0s] OC-OPEN session=ses_d3cf2bcd3ffe7Y6fvYPSvbhMce port=29977
+[5.0s] YOU: Good morning.
+[6.2s] OC-MSG assistant: Understood.
+[7.7s] YOU: Now the shell, a command that fails.
+CALL bash {"command": "printf %s f62oqz | rev; printf %s e62oqz | rev >&2; exit 3", "description": "print"}
+[7.8s] OC-TOOL bash status=completed output="zqo26fzqo26e"
+[7.8s] OC-MSG assistant: The tool ran. I have noted its result.
+[14.9s] OC-EXIT code=null signal=SIGTERM
+[14.9s] DONE

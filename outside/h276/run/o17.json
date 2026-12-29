@@ -1,0 +1,7 @@
+[
+ {"say":"Good morning."},
+ {"deletesession":"ses_d3d226fd6ffeSpkJKaC2K0bwgz"},
+ {"wait":6000},
+ {"say":"Thanks."},
+ {"wait":3000}
+]

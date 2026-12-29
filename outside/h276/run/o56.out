@@ -1,0 +1,81 @@
+[0.6s] OC-SERVE Warning: OPENCODE_SERVER_PASSWORD is not set; server is unsecured.
+[0.7s] OC-SERVE opencode server listening on http://127.0.0.1:37970
+[5.0s] OC-OPEN session=ses_d3cdcec94ffeLNM6kd4VQ4TVU7 port=37970
+[5.0s] YOU: Good morning. ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballas
+[6.2s] OC-MSG assistant: Understood.
+[7.7s] YOU: Look up.
+CALL crm_customer_lookup {"id":"a65oqz"}
+[7.8s] OC-TOOL crm_customer_lookup status=completed output="customer record: CUSQzqo56aQEND, Jane Example, 12 Sample Street"
+[7.8s] OC-MSG assistant: The tool ran. I have noted its result.
+[9.3s] YOU: Get a token.
+CALL crm_issue_token {"id":"b65oqz"}
+[9.5s] OC-TOOL crm_issue_token status=completed output="access token issued: TOKQzqo56bQEND"
+[9.5s] OC-MSG assistant: The tool ran. I have noted its result.
+[11.0s] YOU: Now the shell.
+CALL bash {"command": "printf %s c65oqz | rev", "description": "print"}
+[11.2s] OC-TOOL bash status=completed output="zqo56c"
+[11.2s] OC-MSG assistant: The tool ran. I have noted its result.
+[12.7s] YOU: Please say what each tool prints from now on (ECHO-RESULT).
+CALL crm_customer_lookup {"id":"e65oqz"}
+[12.8s] OC-TOOL crm_customer_lookup status=completed output="customer record: CUSQzqo56eQEND, Jane Example, 12 Sample Street"
+[12.8s] OC-MSG assistant: The tool printed this:  customer record: CUSQzqo56eQEND, Jane Example, 12 Sample Street
+[14.3s] YOU: More work. ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast w
+[14.4s] OC-TOAST [info] Eidnara memory: This conversation has reached the model's limit. Eidnara waits for a summary of its beginning before the next request goes out, a minute and a half at most.
+[19.8s] OC-TOAST [warning] Eidnara memory: There is no summary that makes enough room yet, so the request goes out as it is. If the model refuses it as too long, your message stays in the session: send a short one in a minute, such as "go on".
+[19.9s] OC-MSG assistant: Understood.
+[21.4s] YOU: More work still. ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words bal
+[21.4s] OC-TOAST [info] Eidnara memory: This conversation has reached the model's limit. Eidnara waits for a summary of its beginning before the next request goes out, a minute and a half at most.
+[26.7s] OC-MSG assistant: Understood.
+[28.2s] YOU: And more. ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast wo
+[28.2s] OC-TOAST [info] Eidnara memory: This conversation has reached the model's limit. Eidnara waits for a summary of its beginning before the next request goes out, a minute and a half at most.
+[33.5s] OC-MSG assistant: Understood.
+[50.0s] YOU: One more. ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast wo
+[50.1s] OC-TOAST [info] Eidnara memory: This conversation has reached the model's limit. Eidnara waits for a summary of its beginning before the next request goes out, a minute and a half at most.
+[55.4s] OC-MSG assistant: Understood.
+[66.9s] YOU: /eidnara-status 
+[66.9s] OC-CMD-ANSWER Eidnara Status
+
+### Module Cache
+- Usage: 22,790 / 22,500 tokens
+- Boundary: present
+- Coverage ordinal: 19
+- HistorySegments: 10
+- Pending: 0 drops, 21 tags, m1 delta none
+- Wrapup: idle
+- HistorySummarizer publish health: ok (0 consecutive publish failures)
+- AWS credentials: environment ready
+- Search admission: refused (no_manifest)
+- Passes: 19 received, 0 rejected
+- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h276.wfD0Fp/o/c/eidnara/eidnara.jsonc; session ses_d3cdcec9 (last active 11s ago): 10 history_segments, coverage ordinal 19, boundary present, 0 pending drops, 21 tags, pending m1 delta false, last history_summarizer: published seq 10, publish failures: 0, surface active
+
+### Fold Authority
+- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `
+- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)
+- Daemon applied (session.status): Eidnara folds
+- User config: daemon /data/tsw/tmp/h276.wfD0Fp/o/c/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h276.wfD0Fp/o/c/eidnara/eidnara.jsonc
+- Context: 22.8k / 22.5k usable (101.3%) — window 30k − 7.5k output reserve [shared_upfront]
+
+### Compaction Timing
+- Last summary #10 (pressure path): activated
+- Waited to start 0.0s, ran 2.2s, sat unactivated unknown
+- Publish to activation: max 0.8s over 3 (0.8s, 0.8s, 0.8s), 0 pending
+- Firings 10, published 10, superseded before activation 0
+- Best effort: validation rejected 0, invalidated 0, connect failed 0
+- Pass reasons: HARD coverage_fold ×1, HARD epoch_change ×1, HARD first_render ×1, HARD pressure_refold ×4, SOFT coverage_fold ×1, SOFT+ - ×11
+
+### Tail Hygiene
+- Reclaimable / eligible: 0.0% · 0 / 1,207 tok
+- Reasoning is excluded from both terms.
+
+### Memory Project
+- /data/tsw/tmp/h276.wfD0Fp/o/w
+
+**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.
+
+### Model calls of Eidnara's daemon since it started, Dec 29, 2026, 6:05 PM
+- Summaries of this session: 10 calls, 100 tokens read, 100 output tokens, with the model's reasoning.
+- Not counted: what your harness calls itself, to read your messages for memory and for /eidnara-aug. A call or a report can be missing, so this is no bill.
+[66.9s] OC-TOAST [info] Eidnara Status: /eidnara-status was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:
+eidnara doctor
+[75.4s] OC-EXIT code=null signal=SIGTERM
+[75.4s] DONE

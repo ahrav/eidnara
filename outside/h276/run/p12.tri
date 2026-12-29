@@ -1,0 +1,5 @@
+== p12 said (notices, errors, and status lines that name the list):
+tool calls run: 3
+  zqp12c  eidnara: context/store.db context/store.db-wal   | tmp: none | harness-store files: 1
+  zqp12t  eidnara: context/store.db context/store.db-wal   | tmp: none | harness-store files: 1
+  zqp12b  eidnara: NONE  | tmp: none | harness-store files: 1

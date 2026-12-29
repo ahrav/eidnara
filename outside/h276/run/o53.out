@@ -1,0 +1,77 @@
+[0.6s] OC-SERVE Warning: OPENCODE_SERVER_PASSWORD is not set; server is unsecured.
+[0.7s] OC-SERVE opencode server listening on http://127.0.0.1:21215
+[5.0s] OC-OPEN session=ses_d3cdd75c5ffekvrDowkGimkJSE port=21215
+[5.0s] YOU: Good morning.
+[6.2s] OC-MSG assistant: Understood.
+[7.7s] YOU: Look up.
+CALL crm_customer_lookup {"id":"a35oqz"}
+[7.8s] OC-TOOL crm_customer_lookup status=completed output="customer record: CUSQzqo53aQEND, Jane Example, 12 Sample Street"
+[7.8s] OC-MSG assistant: The tool ran. I have noted its result.
+[9.3s] SHELL: /data/tsw/tmp/h276.wfD0Fp/rig/userfile.sh o '["crm_*", "bash"]'; grep transient $XDG_CONFIG_HOME/eidnara/eidnara.jsonc
+[9.3s]   |   "retention": { "transient_tools": ["crm_*", "bash"] }
+[9.3s] YOU: Again.
+CALL crm_customer_lookup {"id":"b35oqz"}
+[9.5s] OC-TOOL crm_customer_lookup status=completed output="customer record: CUSQzqo53bQEND, Jane Example, 12 Sample Street"
+[9.5s] OC-MSG assistant: The tool ran. I have noted its result.
+[11.0s] YOU: /eidnara-status 
+[11.0s] OC-CMD-ANSWER Eidnara Status
+
+### Module Cache
+- Usage: 3,000 / 22,500 tokens
+- Boundary: absent
+- Coverage ordinal: none
+- HistorySegments: 0
+- Pending: 0 drops, 7 tags, m1 delta none
+- Wrapup: idle
+- HistorySummarizer publish health: ok (0 consecutive publish failures)
+- AWS credentials: environment ready
+- Search admission: refused (no_manifest)
+- Passes: 5 received, 0 rejected
+- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h276.wfD0Fp/o/c/eidnara/eidnara.jsonc; session ses_d3cdd75c (last active 1s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 7 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~4k,ctx_limit=22500}, publish failures: 0, surface active
+
+### Fold Authority
+- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `
+- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)
+- Daemon applied (session.status): Eidnara folds
+- User config: daemon /data/tsw/tmp/h276.wfD0Fp/o/c/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h276.wfD0Fp/o/c/eidnara/eidnara.jsonc
+- Context: 3k / 22.5k usable (13.3%) — window 30k − 7.5k output reserve [shared_upfront]
+
+### Compaction Timing
+- Firings 0, published 0, superseded before activation 0
+- Best effort: validation rejected 0, invalidated 0, connect failed 0
+- Pass reasons: HARD epoch_change ×1, HARD first_render ×1, SOFT+ - ×3
+
+### Tail Hygiene
+- Reclaimable / eligible: 0.0% · 0 / 25 tok
+- Reasoning is excluded from both terms.
+
+### Memory Project
+- /data/tsw/tmp/h276.wfD0Fp/o/w
+
+**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.
+[11.0s] OC-TOAST [info] Eidnara Status: /eidnara-status was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:
+eidnara doctor
+[13.0s] OC-NEW session=ses_d3cdd5666ffe2wArqXsmdKBQI6
+[13.0s] YOU: Again in a new session of the same server.
+CALL crm_customer_lookup {"id":"f35oqz"}
+[13.2s] OC-TOOL crm_customer_lookup status=completed output="customer record: CUSQzqo53fQEND, Jane Example, 12 Sample Street"
+[13.2s] OC-MSG assistant: The tool ran. I have noted its result.
+[16.2s] OC-EXIT code=null signal=SIGTERM
+[16.8s] OC-SERVE Warning: OPENCODE_SERVER_PASSWORD is not set; server is unsecured.
+[16.9s] OC-SERVE opencode server listening on http://127.0.0.1:39995
+[21.2s] OC-OPEN session=ses_d3cdd5666ffe2wArqXsmdKBQI6 port=39995
+[21.2s] YOU: Again.
+CALL crm_customer_lookup {"id":"c35oqz"}
+[22.4s] OC-TOOL crm_customer_lookup status=completed output="customer record: CUSQzqo53cQEND, Jane Example, 12 Sample Street"
+[22.4s] OC-MSG assistant: The tool ran. I have noted its result.
+[23.9s] YOU: !printf %s d35oqz | rev
+[24.1s] OC-BANG {"info":{"id":"msg_2c322d437001aWOxTvCwcO97fR","sessionID":"ses_d3cdd5666ffe2wArqXsmdKBQI6","role":"assistant","time":{"created":1798570169399,"completed":1798570169560},"parentID":"msg_2c322d435001u1uzihsukmY9Wy","modelID":"us.anthropic.claude-haiku-4-5-20251001-v1:0","providerID":"amazon-bedrock","mode":"build","agent":"build","path":{"cwd":"/data/tsw/tmp/h276.wfD0Fp/o/w","root":"/data/tsw/tmp/h276.wfD0Fp/o/w"},"cost":0,"tokens":{"input":0,"output":0,"reasoning":0,"cache":{"read":0,"write":0}}
+[24.1s] YOU: What did the shell print?
+[24.2s] OC-MSG assistant: The tool ran. I have noted its result.
+[25.7s] OC-NEW session=ses_d3cdd24dfffe7Gu8M8GeckoJH0
+[25.7s] YOU: Again.
+CALL crm_customer_lookup {"id":"e35oqz"}
+[25.8s] OC-TOOL crm_customer_lookup status=completed output="customer record: CUSQzqo53eQEND, Jane Example, 12 Sample Street"
+[25.8s] OC-MSG assistant: The tool ran. I have noted its result.
+[32.9s] OC-EXIT code=null signal=SIGTERM
+[32.9s] DONE

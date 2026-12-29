@@ -1,0 +1,7 @@
+== p50 said (notices, errors, and status lines that name the list):
+[0.4s] PI-UI notify(warning): "Eidnara is off: Unknown Eidnara configuration key \"retention.transient_tools\" in /data/tsw/tmp/h276.wfD0Fp/p/c/eidnara/eidnara.jsonc. A name with a dot is no key: write \"block\": { \"key\": … } for \"block.key\". Remove or rename the key, or update Eidnara to a version that recognizes it. Restart Pi after fixing the file to retry loading it."
+1:[0.4s] PI-UI notify(warning): "Eidnara is off: Unknown Eidnara configuration key \"retention.transient_tools\" in /data/tsw/tmp/h276.wfD0Fp/p/c/eidnara/eidnara.jsonc. A name with a dot is no key: write \"block\": { \"key\": … } for \"block.key\". Remove or rename the key, or update Eidnara to a version that recognizes it. Restart Pi after fixing the file to retry loading it."
+tool calls run: 3
+  zqp50c  eidnara: NONE  | tmp: none | harness-store files: 1
+  zqp50t  eidnara: NONE  | tmp: none | harness-store files: 1
+  zqp50b  eidnara: NONE  | tmp: none | harness-store files: 1

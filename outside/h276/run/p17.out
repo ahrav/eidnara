@@ -1,0 +1,40 @@
+[0.4s] PI-UI setStatus: ""
+[0.4s] PI-UI-DETAIL {}
+[0.4s] PI-UI setStatus: ""
+[0.4s] PI-UI-DETAIL {}
+[0.4s] PI-OPEN session=01a2c2fb-6f3b-73b5-9f5e-590195624196 file=/data/tsw/tmp/h276.wfD0Fp/p/h/.pi/agent/sessions/--data-tsw-tmp-h276.wfD0Fp-p-w--/2026-12-29T18-06-27-644Z_01a2c2fb-6f3b-73b5-9f5e-590195624196.jsonl
+[0.4s] YOU: Good morning.
+[0.5s] PI-UI setStatus: ""
+[0.5s] PI-UI-DETAIL {}
+[0.5s] PI-MSG system: 
+[0.6s] PI-UI setStatus: ""
+[0.6s] PI-UI-DETAIL {}
+[0.7s] PI-UI setStatus: ""
+[0.7s] PI-UI-DETAIL {}
+[0.7s] PI-UI setStatus: ""
+[0.7s] PI-UI-DETAIL {}
+[0.7s] PI-MSG assistant: Understood.
+[0.7s] PI-UI setStatus: ""
+[0.7s] PI-UI-DETAIL {}
+[0.8s] PI-UI setStatus: ""
+[0.8s] PI-UI-DETAIL {}
+[2.2s] SHELL: rm -v /data/tsw/tmp/h276.wfD0Fp/p/h/.pi/agent/sessions/--data-tsw-tmp-h276.wfD0Fp-p-w--/2026-12-29T17-25-29-639Z_01a2c2d5-eda6-7232-a94f-a0279ef3c0fe.jsonl
+[2.2s]   | removed '/data/tsw/tmp/h276.wfD0Fp/p/h/.pi/agent/sessions/--data-tsw-tmp-h276.wfD0Fp-p-w--/2026-12-29T17-25-29-639Z_01a2c2d5-eda6-7232-a94f-a0279ef3c0fe.jsonl'
+[2.2s] YOU: /eidnara-forget
+[2.2s] PI-UI input: "Pi has no file any more at:\n1. /data/tsw/tmp/h276.wfD0Fp/p/h/.pi/agent/sessions/--data-tsw-tmp-h276.wfD0Fp-p-w--/2026-12-29T17-25-29-639Z_01a2c2d5-eda6-7232-a94f-a0279ef3c0fe.jsonl\nThe session's id is 01a2c2d5-eda6-7232-a94f-a0279ef3c0fe.\nA file that you moved looks the same, and so does one on a disk that is not mounted now. If it can be either, answer no.\nIf this session is still open in another Pi, answer no and close that one first: it would store the session anew.\nA yes deletes what Eidnara's daemon stored of this session: the summaries, the messages and the text that the model was shown. A message that still waits to be read for memory goes with them. It does not come back. What stays: the memories made of what you typed there, the text of the agent's notes, a message or an output of a tool that a memory cites, with source capture on also the records of failed commands, which can quote what a command printed, and your backups.\nType yes to delete:"
+[2.2s] PI-UI-DETAIL {"placeholder":"yes","title":"Pi has no file any more at:\n1. /data/tsw/tmp/h276.wfD0Fp/p/h/.pi/agent/sessions/--data-tsw-tmp-h276.wfD0Fp-p-w--/2026-12-29T17-25-29-639Z_01a2c2d5-eda6-7232-a94f-a0279ef3c0fe.jsonl\nThe session's id is 01a2c2d5-eda6-7232-a94f-a0279ef3c0fe.\nA file that you moved looks the same, and so does one on a disk that is not mounted now. If it can be either, answer no.\nIf this session is still open in another Pi, answer no and close that one first: it would store the session anew.\nA yes deletes what Eidnara's daemon stored of this session: the summaries, the messages and the text that the model was shown. A message that still waits to be read for memory goes with them. It does not come back. What stays: the memories made of what you typed there, the text of the agent's notes, a message or an output of a tool that a memory cites, with source capture on also the records of failed commands, which can quote what a command printed, and your backups.\nType yes to delete:"}
+[2.2s] YOU-ANSWER {"value":"*first"}
+[2.2s] PI-CMD disposition="handled"
+[10.2s] YOU: /eidnara-forget
+[10.2s] PI-UI input: "Pi has no file any more at:\n1. /data/tsw/tmp/h276.wfD0Fp/p/h/.pi/agent/sessions/--data-tsw-tmp-h276.wfD0Fp-p-w--/2026-12-29T17-25-29-639Z_01a2c2d5-eda6-7232-a94f-a0279ef3c0fe.jsonl\nThe session's id is 01a2c2d5-eda6-7232-a94f-a0279ef3c0fe.\nA file that you moved looks the same, and so does one on a disk that is not mounted now. If it can be either, answer no.\nIf this session is still open in another Pi, answer no and close that one first: it would store the session anew.\nA yes deletes what Eidnara's daemon stored of this session: the summaries, the messages and the text that the model was shown. A message that still waits to be read for memory goes with them. It does not come back. What stays: the memories made of what you typed there, the text of the agent's notes, a message or an output of a tool that a memory cites, with source capture on also the records of failed commands, which can quote what a command printed, and your backups.\nType yes to delete:"
+[10.2s] PI-UI-DETAIL {"placeholder":"yes","title":"Pi has no file any more at:\n1. /data/tsw/tmp/h276.wfD0Fp/p/h/.pi/agent/sessions/--data-tsw-tmp-h276.wfD0Fp-p-w--/2026-12-29T17-25-29-639Z_01a2c2d5-eda6-7232-a94f-a0279ef3c0fe.jsonl\nThe session's id is 01a2c2d5-eda6-7232-a94f-a0279ef3c0fe.\nA file that you moved looks the same, and so does one on a disk that is not mounted now. If it can be either, answer no.\nIf this session is still open in another Pi, answer no and close that one first: it would store the session anew.\nA yes deletes what Eidnara's daemon stored of this session: the summaries, the messages and the text that the model was shown. A message that still waits to be read for memory goes with them. It does not come back. What stays: the memories made of what you typed there, the text of the agent's notes, a message or an output of a tool that a memory cites, with source capture on also the records of failed commands, which can quote what a command printed, and your backups.\nType yes to delete:"}
+[10.2s] YOU-ANSWER {"value":"yes"}
+[10.3s] PI-CMD disposition="handled"
+[19.3s] PI-UI setWidget: ""
+[19.3s] PI-UI-DETAIL {}
+[19.3s] PI-UI setStatus: ""
+[19.3s] PI-UI-DETAIL {}
+[19.3s] PI-UI setStatus: ""
+[19.3s] PI-UI-DETAIL {}
+[19.3s] PI-EXIT code=0 signal=null
+[19.3s] DONE

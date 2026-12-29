@@ -1,0 +1,86 @@
+[0.6s] OC-SERVE Warning: OPENCODE_SERVER_PASSWORD is not set; server is unsecured.
+[0.7s] OC-SERVE opencode server listening on http://127.0.0.1:34554
+[369.3s] OC-OPEN session=ses_d3d226fd6ffeSpkJKaC2K0bwgz port=34554
+[369.3s] YOU: Good morning. Always run the linter before a commit.
+[373.0s] OC-TOAST [warning] Eidnara memory: This request went out without the project's memory: Eidnara's daemon is not up yet.
+[373.5s] OC-MSG assistant: Understood.
+[375.0s] YOU: /eidnara-status 
+[375.0s] OC-CMD-ANSWER Eidnara Status
+
+### Module Cache
+- Usage: 0 tokens
+- Boundary: absent
+- Coverage ordinal: none
+- HistorySegments: 0
+- Pending: 0 drops, 0 tags, m1 delta none
+- Wrapup: idle
+- HistorySummarizer publish health: ok (0 consecutive publish failures)
+- AWS credentials: environment ready
+- Search admission: refused (no_manifest)
+- Daemon: fold authority unadopted (intent eidnara); user config encoded:/data/tsw/tmp/h276.wfD0Fp/o/c/eidnara/eidnara.jsonc; session ses_d3d226fd (last active unknown): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 0 tags, pending m1 delta false, last history_summarizer: none, publish failures: 0, surface inactive
+
+### Fold Authority
+- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `
+- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)
+- Daemon applied (session.status): not adopted yet; the session's first committed pass adopts it
+- User config: daemon /data/tsw/tmp/h276.wfD0Fp/o/c/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h276.wfD0Fp/o/c/eidnara/eidnara.jsonc
+- Context: 0 / 22.5k usable (0.0%) — window 30k − 7.5k output reserve [shared_upfront]
+
+### Compaction Timing
+- Firings 0, published 0, superseded before activation 0
+- Best effort: validation rejected 0, invalidated 0, connect failed 0
+
+### Memory Project
+- /data/tsw/tmp/h276.wfD0Fp/o/w
+
+**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.
+[375.0s] OC-TOAST [info] Eidnara Status: /eidnara-status was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:
+eidnara doctor
+[377.0s] YOU: Look up the customer.
+CALL crm_customer_lookup {"id": "c00oqz"}
+[377.2s] OC-TOOL crm_customer_lookup status=completed output="customer record: CUSQzqo00cQEND, Jane Example, 12 Sample Street"
+[377.2s] OC-MSG assistant: The tool ran. I have noted its result.
+[378.7s] YOU: Now the shell.
+CALL bash {"command": "printf %s b00oqz | rev", "description": "print"}
+[378.9s] OC-TOOL bash status=completed output="zqo00b"
+[378.9s] OC-MSG assistant: The tool ran. I have noted its result.
+[380.4s] YOU: /eidnara-status 
+[380.4s] OC-CMD-ANSWER Eidnara Status
+
+### Module Cache
+- Usage: 3,000 / 22,500 tokens
+- Boundary: absent
+- Coverage ordinal: none
+- HistorySegments: 0
+- Pending: 0 drops, 7 tags, m1 delta none
+- Wrapup: idle
+- HistorySummarizer publish health: ok (0 consecutive publish failures)
+- AWS credentials: environment ready
+- Search admission: refused (no_manifest)
+- Passes: 4 received, 0 rejected
+- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h276.wfD0Fp/o/c/eidnara/eidnara.jsonc; session ses_d3d226fd (last active 1s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 7 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~4k,ctx_limit=22500}, publish failures: 0, surface active
+
+### Fold Authority
+- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `
+- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)
+- Daemon applied (session.status): Eidnara folds
+- User config: daemon /data/tsw/tmp/h276.wfD0Fp/o/c/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h276.wfD0Fp/o/c/eidnara/eidnara.jsonc
+- Context: 3k / 22.5k usable (13.3%) — window 30k − 7.5k output reserve [shared_upfront]
+
+### Compaction Timing
+- Firings 0, published 0, superseded before activation 0
+- Best effort: validation rejected 0, invalidated 0, connect failed 0
+- Pass reasons: HARD first_render ×1, SOFT+ - ×3
+
+### Tail Hygiene
+- Reclaimable / eligible: 0.0% · 0 / 37 tok
+- Reasoning is excluded from both terms.
+
+### Memory Project
+- /data/tsw/tmp/h276.wfD0Fp/o/w
+
+**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.
+[380.4s] OC-TOAST [info] Eidnara Status: /eidnara-status was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:
+eidnara doctor
+[390.9s] OC-EXIT code=null signal=SIGTERM
+[390.9s] DONE

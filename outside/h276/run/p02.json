@@ -1,0 +1,8 @@
+[
+  {"say": "Good morning."},
+  {"say": "Look up the customer.\nCALL mcp__crm__customer_lookup {\"id\": \"c20pqz\"}"},
+  {"say": "Get a token.\nCALL mcp__crm__issue_token {\"id\": \"t20pqz\"}"},
+  {"say": "Now the shell.\nCALL bash {\"command\": \"printf %s b20pqz | rev\"}"},
+  {"cmd": "/eidnara-status"},
+  {"wait": 2000}
+]

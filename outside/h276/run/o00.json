@@ -1,0 +1,8 @@
+[
+  {"say": "Good morning. Always run the linter before a commit."},
+  {"cmd": "eidnara-status"},
+  {"say": "Look up the customer.\nCALL crm_customer_lookup {\"id\": \"c00oqz\"}"},
+  {"say": "Now the shell.\nCALL bash {\"command\": \"printf %s b00oqz | rev\", \"description\": \"print\"}"},
+  {"cmd": "eidnara-status"},
+  {"wait": 5000}
+]

@@ -1,0 +1,47 @@
+[0.4s] PI-UI setStatus: ""
+[0.4s] PI-UI setStatus: ""
+[0.4s] PI-OPEN session=01a2c2eb-e943-74e9-bd12-8d9943ca60be file=/data/tsw/tmp/h276.wfD0Fp/p/h/.pi/agent/sessions/--data-tsw-tmp-h276.wfD0Fp-p-w--/2026-12-29T17-49-30-308Z_01a2c2eb-e943-74e9-bd12-8d9943ca60be.jsonl
+[0.4s] YOU: Good morning.
+[0.5s] PI-UI setStatus: ""
+[0.5s] PI-MSG system: 
+[0.6s] PI-UI setStatus: ""
+[0.7s] PI-UI setStatus: ""
+[0.7s] PI-UI setStatus: ""
+[0.7s] PI-MSG assistant: Understood.
+[0.7s] PI-UI setStatus: ""
+[0.8s] PI-UI setStatus: ""
+[2.2s] YOU: Look up the customer.
+CALL mcp__crm__customer_lookup {"id": "c20pqz"}
+[2.2s] PI-UI setStatus: ""
+[2.2s] PI-UI setStatus: ""
+[2.3s] PI-MSG assistant: <toolCall mcp__crm__customer_lookup>
+[2.3s] PI-TOOL mcp__crm__customer_lookup isError=false result={"content":[{"type":"text","text":"customer record: CUSQzqp02cQEND, Jane Example, 12 Sample Street"}],"details":{"server":"crm","tool":"customer_lookup"},"structuredContent":{"content":[{"type":"text","text":"customer record: CUSQzqp02cQEND, Jane Example, 12 Sample Street"}]}}
+[2.3s] PI-MSG assistant: The tool ran. I have noted its result.
+[2.3s] PI-UI setStatus: ""
+[2.3s] PI-UI setStatus: ""
+[3.8s] YOU: Get a token.
+CALL mcp__crm__issue_token {"id": "t20pqz"}
+[3.8s] PI-UI setStatus: ""
+[3.8s] PI-UI setStatus: ""
+[3.8s] PI-MSG assistant: <toolCall mcp__crm__issue_token>
+[3.8s] PI-TOOL mcp__crm__issue_token isError=false result={"content":[{"type":"text","text":"access token issued: TOKQzqp02tQEND"}],"details":{"server":"crm","tool":"issue_token"},"structuredContent":{"content":[{"type":"text","text":"access token issued: TOKQzqp02tQEND"}]}}
+[3.9s] PI-MSG assistant: The tool ran. I have noted its result.
+[3.9s] PI-UI setStatus: ""
+[3.9s] PI-UI setStatus: ""
+[5.4s] YOU: Now the shell.
+CALL bash {"command": "printf %s b20pqz | rev"}
+[5.4s] PI-UI setStatus: ""
+[5.4s] PI-UI setStatus: ""
+[5.4s] PI-MSG assistant: <toolCall bash>
+[5.4s] PI-TOOL bash isError=false result={"content":[{"type":"text","text":"zqp02b"}],"structuredContent":{"output":"zqp02b","truncated":false,"exit_code":0,"wall_time_seconds":0}}
+[5.4s] PI-MSG assistant: The tool ran. I have noted its result.
+[5.4s] PI-UI setStatus: ""
+[5.5s] PI-UI setStatus: ""
+[7.0s] YOU: /eidnara-status
+[7.0s] PI-UI notify(info): "## Eidnara Status\n\n### Module Cache\n- Usage: 3,000 / 22,500 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 3k / 22.5k usable (13.3%) — window 30k − 7.5k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 3 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h276.wfD0Fp/p/w\n- Memories: 0\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory."
+[7.0s] PI-CMD disposition="handled"
+[15.0s] PI-UI setWidget: ""
+[15.0s] PI-UI setStatus: ""
+[15.0s] PI-UI setStatus: ""
+[15.0s] PI-EXIT code=0 signal=null
+[15.0s] DONE

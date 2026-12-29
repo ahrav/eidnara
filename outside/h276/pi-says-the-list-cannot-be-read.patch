@@ -1,0 +1,118 @@
+diff --git a/packages/pi-plugin/src/config/index.ts b/packages/pi-plugin/src/config/index.ts
+index ea1c64f2b..6a37c6db6 100644
+--- a/packages/pi-plugin/src/config/index.ts
++++ b/packages/pi-plugin/src/config/index.ts
+@@ -79,6 +79,8 @@ export interface LoadPiConfigResult {
+     /** Whether the user's file itself says no to the home directory as a project; `config` reads the same where the key is absent. */
+     isHomeDeclined: boolean;
+     warnings: string[];
++    /** Why the user's list of transient tools cannot be read, as its warning words it; `undefined` where it can be read. */
++    unreadTransientTools?: string;
+     loadedFromPaths: string[];
+     admission: ConfigAdmission;
+ }
+@@ -462,6 +464,7 @@ export function loadPiConfig(opts: LoadPiConfigOptions = {}): LoadPiConfigResult
+         registrationPromptSurface,
+         isHomeDeclined,
+         warnings,
++        unreadTransientTools,
+         loadedFromPaths,
+         admission,
+     } = loadPiConfigDetailed(opts);
+@@ -470,6 +473,7 @@ export function loadPiConfig(opts: LoadPiConfigOptions = {}): LoadPiConfigResult
+         registrationPromptSurface,
+         isHomeDeclined,
+         warnings,
++        unreadTransientTools,
+         loadedFromPaths,
+         admission,
+     };
+@@ -622,6 +626,7 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
+         registrationPromptSurface: trustedBaseConfig.prompt_surface,
+         isHomeDeclined: userRaw?.allow_home_project === false,
+         warnings,
++        unreadTransientTools: unread,
+         loadedFromPaths: loadedFiles.map((loaded) => loaded.path),
+         loadOutcome: combinedOutcome({
+             sources,
+diff --git a/packages/pi-plugin/src/index-config-refusal.test.ts b/packages/pi-plugin/src/index-config-refusal.test.ts
+index 0097b03b7..c12e7999c 100644
+--- a/packages/pi-plugin/src/index-config-refusal.test.ts
++++ b/packages/pi-plugin/src/index-config-refusal.test.ts
+@@ -417,3 +417,49 @@ describe("Pi factory with a configuration that the daemon refuses", () => {
+         expect(await refusedInRpc()).toEqual([notice(RESTART)] as never);
+     }, 30_000);
+ });
++
++describe("Pi factory with a list of transient tools that cannot be read", () => {
++    // Rejects a plugin that leaves the warning in its log alone, as before, and one that says it at every start of a
++    // session. The sentence is the daemon's own (`unread_line` in crates/daemon/src/transient.rs), written out here.
++    it("tells its session once that no tool's result is kept, with the file and the cause, and nothing of a list that reads", async () => {
++        const root = isolateXdgEnv();
++        process.chdir(root);
++        const configPath = userConfigPath(root);
++        const started = async (tools: string[]) => {
++            __test.clearPiEidnaraActive();
++            writeConfig(configPath, { retention: { transient_tools: tools } });
++            const { pi, allHandlers } = createCountingPi();
++            await eidnaraPiExtension(pi);
++            const notify = mock((_text: string, _level: string) => undefined);
++            const ctx = {
++                ...fakeContext("ses-unread-list", root),
++                mode: "tui",
++                ui: { notify, setStatus: () => undefined },
++                modelRegistry: { find: () => undefined },
++            };
++            return async () => {
++                for (const handler of allHandlers.get("session_start") ?? []) {
++                    await (handler as (event: unknown, ctx: unknown) => unknown)(
++                        { reason: "startup" },
++                        ctx,
++                    );
++                }
++                return notify.mock.calls.filter(([text]) => text.includes("transient"));
++            };
++        };
++        const readable = await started(["bash", "mcp__crm__*"]);
++        const unreadable = await started(["mcp__crm__*", "bash(printf *)"]);
++
++        expect(await readable()).toEqual([]);
++        const notice = [
++            `Eidnara config warning: ${configPath}: entry 1 of /retention/transient_tools is not a tool name of ` +
++                "1 to 256 bytes, or the beginning of one with a single * behind it, without control characters or " +
++                "{env:} or {file:} references, so retention.transient_tools cannot be read and every tool's result " +
++                "is transient: Eidnara keeps, summarizes and captures none until you repair the file and start " +
++                "your harness again",
++            "warning",
++        ];
++        expect(await unreadable()).toEqual([notice] as never);
++        expect(await unreadable()).toEqual([notice] as never);
++    }, 30_000);
++});
+diff --git a/packages/pi-plugin/src/index.ts b/packages/pi-plugin/src/index.ts
+index bc2751457..9dc1c4622 100644
+--- a/packages/pi-plugin/src/index.ts
++++ b/packages/pi-plugin/src/index.ts
+@@ -1151,6 +1151,22 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
+             warnFailed(readableSessionId(ctx), "unread settings file notice not shown:", error);
+         }
+     });
++    // The daemon keeps no tool's result while the user's list of transient tools cannot be read, and nothing else of a
++    // session shows that.
++    let isUnreadListShown = false;
++    pi.on("session_start", (_event, ctx) => {
++        const unread = loaded.unreadTransientTools;
++        if (!ctx.hasUI || unread === undefined || isUnreadListShown) return;
++        try {
++            ctx.ui.notify(
++                `Eidnara config warning: ${shownPlainText(unread, MAX_SHOWN_REFUSAL_CHARS)}`,
++                "warning",
++            );
++            isUnreadListShown = true;
++        } catch (error) {
++            warnFailed(readableSessionId(ctx), "transient tools notice not shown:", error);
++        }
++    });
+ 
+     registerCtxFlushCommand(pi, daemonSessionDeps);
+     info("registered /eidnara-flush");

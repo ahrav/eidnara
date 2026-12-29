@@ -1,0 +1,6 @@
+== o50 said (notices, errors, and status lines that name the list):
+[12.3s] OC-SESSION-ERROR {"sessionID":"ses_d3cdec7f3ffeM6MseE92beAykN","error":{"name":"UnknownError","data":{"message":"Command not found: \"eidnara-status\". Available commands: init, review, customize-opencode"}}}
+tool calls run: 3
+  zqo50c  eidnara: NONE  | tmp: none | harness-store files: 1
+  zqo50t  eidnara: NONE  | tmp: none | harness-store files: 1
+  zqo50b  eidnara: NONE  | tmp: none | harness-store files: 1

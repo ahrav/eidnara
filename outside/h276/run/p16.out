@@ -1,0 +1,128 @@
+[0.4s] PI-UI setStatus: ""
+[0.4s] PI-UI-DETAIL {}
+[0.4s] PI-UI setStatus: ""
+[0.4s] PI-UI-DETAIL {}
+[0.4s] PI-OPEN session=01a2c2f7-72d5-74bc-830c-dd87b3c07bcc file=/data/tsw/tmp/h276.wfD0Fp/p/h/.pi/agent/sessions/--data-tsw-tmp-h276.wfD0Fp-p-w--/2026-12-29T18-02-06-422Z_01a2c2f7-72d5-74bc-830c-dd87b3c07bcc.jsonl
+[0.4s] YOU: Good morning. ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballas
+[0.5s] PI-UI setStatus: ""
+[0.5s] PI-UI-DETAIL {}
+[0.5s] PI-MSG system: 
+[0.6s] PI-UI setStatus: ""
+[0.6s] PI-UI-DETAIL {}
+[0.7s] PI-UI setStatus: ""
+[0.7s] PI-UI-DETAIL {}
+[0.7s] PI-UI setStatus: ""
+[0.7s] PI-UI-DETAIL {}
+[0.7s] PI-MSG assistant: Understood.
+[0.7s] PI-UI setStatus: ""
+[0.7s] PI-UI-DETAIL {}
+[0.8s] PI-UI setStatus: ""
+[0.8s] PI-UI-DETAIL {}
+[2.2s] YOU: Look up.
+CALL mcp__crm__customer_lookup {"id":"a61pqz"}
+[2.2s] PI-UI setStatus: ""
+[2.2s] PI-UI-DETAIL {}
+[2.2s] PI-MSG system: 
+[2.2s] PI-UI setStatus: ""
+[2.2s] PI-UI-DETAIL {}
+[2.3s] PI-MSG assistant: <toolCall mcp__crm__customer_lookup>
+[2.3s] PI-TOOL mcp__crm__customer_lookup isError=false result={"content":[{"type":"text","text":"customer record: CUSQzqp16aQEND, Jane Example, 12 Sample Street"}],"details":{"server":"crm","tool":"customer_lookup"},"structuredContent":{"content":[{"type":"text","text":"customer record: CUSQzqp16aQEND, Jane Example, 12 Sample Street"}]}}
+[2.3s] PI-MSG assistant: The tool ran. I have noted its result.
+[2.3s] PI-UI setStatus: ""
+[2.3s] PI-UI-DETAIL {}
+[2.3s] PI-UI setStatus: ""
+[2.3s] PI-UI-DETAIL {}
+[3.8s] YOU: Get a token by a script.
+CALL codemode {"code": "const r = await tools.mcp__crm__issue_token({id: 'b61pqz'}); return r.content[0].text;"}
+[3.8s] PI-UI setStatus: ""
+[3.8s] PI-UI-DETAIL {}
+[3.8s] PI-UI setStatus: ""
+[3.8s] PI-UI-DETAIL {}
+[3.8s] PI-MSG assistant: <toolCall codemode>
+[3.9s] PI-TOOL mcp__crm__issue_token isError=false result={"content":[{"type":"text","text":"access token issued: TOKQzqp16bQEND"}],"details":{"server":"crm","tool":"issue_token"},"structuredContent":{"content":[{"type":"text","text":"access token issued: TOKQzqp16bQEND"}]}}
+[3.9s] PI-TOOL codemode isError=false result={"content":[{"type":"text","text":"Script completed\nWall time 0.1 seconds\nOutput:\n"},{"type":"text","text":"access token issued: TOKQzqp16bQEND"}],"details":{"calls":[{"id":"tooluse_h276_70/1","name":"mcp__crm__issue_token","args":"{\"id\":\"b61pqz\"}","status":"ok","durationMs":1.628918999999768
+[3.9s] PI-MSG assistant: The tool ran. I have noted its result.
+[3.9s] PI-UI setStatus: ""
+[3.9s] PI-UI-DETAIL {}
+[4.0s] PI-UI setStatus: ""
+[4.0s] PI-UI-DETAIL {}
+[5.5s] YOU: Now the shell.
+CALL bash {"command": "printf %s c61pqz | rev"}
+[5.5s] PI-UI setStatus: ""
+[5.5s] PI-UI-DETAIL {}
+[5.5s] PI-UI setStatus: ""
+[5.5s] PI-UI-DETAIL {}
+[5.5s] PI-MSG assistant: <toolCall bash>
+[5.5s] PI-TOOL bash isError=false result={"content":[{"type":"text","text":"zqp16c"}],"structuredContent":{"output":"zqp16c","truncated":false,"exit_code":0,"wall_time_seconds":0}}
+[5.5s] PI-MSG assistant: The tool ran. I have noted its result.
+[5.5s] PI-UI setStatus: ""
+[5.5s] PI-UI-DETAIL {}
+[5.6s] PI-UI setStatus: ""
+[5.6s] PI-UI-DETAIL {}
+[7.0s] YOU: !printf %s d61pqz | rev
+[7.0s] PI-BANG {"output":"zqp16d","exitCode":0,"cancelled":false,"truncated":false}
+[7.0s] YOU: Please say what each tool prints from now on (ECHO-RESULT).
+CALL mcp__crm__customer_lookup {"id":"e61pqz"}
+[7.1s] PI-UI setStatus: ""
+[7.1s] PI-UI-DETAIL {}
+[7.1s] PI-UI setStatus: ""
+[7.1s] PI-UI-DETAIL {}
+[7.1s] PI-MSG assistant: <toolCall mcp__crm__customer_lookup>
+[7.1s] PI-TOOL mcp__crm__customer_lookup isError=false result={"content":[{"type":"text","text":"customer record: CUSQzqp16eQEND, Jane Example, 12 Sample Street"}],"details":{"server":"crm","tool":"customer_lookup"},"structuredContent":{"content":[{"type":"text","text":"customer record: CUSQzqp16eQEND, Jane Example, 12 Sample Street"}]}}
+[7.1s] PI-MSG assistant: The tool printed this:  customer record: CUSQzqp16eQEND, Jane Example, 12 Sample Street
+[7.1s] PI-UI setStatus: ""
+[7.1s] PI-UI-DETAIL {}
+[7.1s] PI-UI setStatus: ""
+[7.1s] PI-UI-DETAIL {}
+[8.6s] YOU: More work. ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast w
+[8.6s] PI-UI setStatus: ""
+[8.6s] PI-UI-DETAIL {}
+[8.6s] PI-UI setStatus: ""
+[8.6s] PI-UI-DETAIL {}
+[8.7s] PI-MSG assistant: Understood.
+[8.7s] PI-UI setStatus: ""
+[8.7s] PI-UI-DETAIL {}
+[8.7s] PI-UI setStatus: ""
+[8.7s] PI-UI-DETAIL {}
+[10.2s] YOU: More work still. ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words bal
+[10.2s] PI-UI setStatus: ""
+[10.2s] PI-UI-DETAIL {}
+[10.2s] PI-UI setStatus: ""
+[10.2s] PI-UI-DETAIL {}
+[10.2s] PI-MSG assistant: Understood.
+[10.2s] PI-UI setStatus: ""
+[10.2s] PI-UI-DETAIL {}
+[10.2s] PI-UI setStatus: ""
+[10.2s] PI-UI-DETAIL {}
+[11.7s] YOU: And more. ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast wo
+[11.7s] PI-UI setStatus: ""
+[11.7s] PI-UI-DETAIL {}
+[11.7s] PI-UI setStatus: ""
+[11.7s] PI-UI-DETAIL {}
+[11.7s] PI-MSG assistant: Understood.
+[11.7s] PI-UI setStatus: ""
+[11.7s] PI-UI-DETAIL {}
+[11.8s] PI-UI setStatus: ""
+[11.8s] PI-UI-DETAIL {}
+[28.3s] YOU: One more. ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast words ballast wo
+[28.3s] PI-UI setStatus: ""
+[28.3s] PI-UI-DETAIL {}
+[28.3s] PI-UI setStatus: ""
+[28.3s] PI-UI-DETAIL {}
+[28.3s] PI-MSG assistant: Understood.
+[28.3s] PI-UI setStatus: ""
+[28.3s] PI-UI-DETAIL {}
+[28.4s] PI-UI setStatus: ""
+[28.4s] PI-UI-DETAIL {}
+[39.8s] YOU: /eidnara-status
+[39.9s] PI-UI notify(info): "## Eidnara Status\n\n### Module Cache\n- Usage: 21,000 / 22,500 tokens\n- Boundary: present\n- Coverage ordinal: 21\n- HistorySegments: 4\n- AWS credentials: environment ready\n- Context: 21k / 22.5k usable (93.3%) — window 30k − 7.5k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 3,619 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h276.wfD0Fp/p/w\n- Memories: 0\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.\n\n### Model calls of Eidnara's daemon since it started, Dec 29, 2026, 5:47 PM\n- Summaries of this session: 4 calls, 40 tokens read, 40 output tokens, with the model's reasoning.\n- Not counted: what your harness calls itself, to read your messages for memory and for /eidnara-aug. A call or a report can be missing, so this is no bill."
+[39.9s] PI-UI-DETAIL {}
+[39.9s] PI-CMD disposition="handled"
+[48.9s] PI-UI setWidget: ""
+[48.9s] PI-UI-DETAIL {}
+[48.9s] PI-UI setStatus: ""
+[48.9s] PI-UI-DETAIL {}
+[48.9s] PI-UI setStatus: ""
+[48.9s] PI-UI-DETAIL {}
+[48.9s] PI-EXIT code=0 signal=null
+[48.9s] DONE

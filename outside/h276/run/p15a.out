@@ -1,0 +1,28 @@
+[0.4s] PI-UI setStatus: ""
+[0.4s] PI-UI-DETAIL {}
+[0.4s] PI-UI setStatus: ""
+[0.4s] PI-UI-DETAIL {}
+[0.4s] PI-OPEN session=01a2c2f4-97dd-708a-8dce-94979f00c369 file=/data/tsw/tmp/h276.wfD0Fp/p/h/.pi/agent/sessions/--data-tsw-tmp-h276.wfD0Fp-p-w--/2026-12-29T17-58-59-293Z_01a2c2f4-97dd-708a-8dce-94979f00c369.jsonl
+[0.4s] YOU: Good morning.
+[0.5s] PI-UI setStatus: ""
+[0.5s] PI-UI-DETAIL {}
+[0.5s] PI-MSG system: 
+[0.7s] PI-UI setStatus: ""
+[0.7s] PI-UI-DETAIL {}
+[0.7s] PI-UI setStatus: ""
+[0.7s] PI-UI-DETAIL {}
+[0.7s] PI-UI setStatus: ""
+[0.7s] PI-UI-DETAIL {}
+[0.7s] PI-MSG assistant: Understood.
+[0.7s] PI-UI setStatus: ""
+[0.7s] PI-UI-DETAIL {}
+[0.8s] PI-UI setStatus: ""
+[0.8s] PI-UI-DETAIL {}
+[4.3s] PI-UI setWidget: ""
+[4.3s] PI-UI-DETAIL {}
+[4.3s] PI-UI setStatus: ""
+[4.3s] PI-UI-DETAIL {}
+[4.3s] PI-UI setStatus: ""
+[4.3s] PI-UI-DETAIL {}
+[4.3s] PI-EXIT code=0 signal=null
+[4.3s] DONE

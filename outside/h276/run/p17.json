@@ -1,0 +1,8 @@
+[
+ {"say":"Good morning."},
+ {"sh":"rm -v /data/tsw/tmp/h276.wfD0Fp/p/h/.pi/agent/sessions/--data-tsw-tmp-h276.wfD0Fp-p-w--/2026-12-29T17-25-29-639Z_01a2c2d5-eda6-7232-a94f-a0279ef3c0fe.jsonl"},
+ {"answers":["*first","yes"]},
+ {"cmd":"/eidnara-forget","settle":8000},
+ {"cmd":"/eidnara-forget","settle":5000},
+ {"wait":2000}
+]

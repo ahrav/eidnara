@@ -1,0 +1,7 @@
+[0.6s] OC-SERVE Warning: OPENCODE_SERVER_PASSWORD is not set; server is unsecured.
+[0.7s] OC-SERVE opencode server listening on http://127.0.0.1:28338
+[5.0s] OC-OPEN session=ses_d3d056445ffevxKPLVATd3aefO port=28338
+[5.0s] YOU: Good morning.
+[6.9s] OC-MSG assistant: Understood.
+[13.9s] OC-EXIT code=null signal=SIGTERM
+[13.9s] DONE

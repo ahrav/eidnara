@@ -1,0 +1,5 @@
+== o47 said (notices, errors, and status lines that name the list):
+tool calls run: 3
+  zqo47c  eidnara: context/store.db context/store.db-wal   | tmp: none | harness-store files: 2
+  zqo47t  eidnara: context/store.db context/store.db-wal   | tmp: none | harness-store files: 2
+  zqo47b  eidnara: context/store.db context/store.db-wal   | tmp: none | harness-store files: 1
