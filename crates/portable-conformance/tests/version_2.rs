@@ -725,6 +725,12 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
             "shared-case-3-fresh-run-behind-an-end",
             22,
         ),
+        // The `reach` behind the end, which the file's last step holds to have mapped nothing.
+        (
+            Fault::MapsASecondReach,
+            "shared-case-3-fresh-run-behind-an-end",
+            24,
+        ),
         (
             Fault::NamesNoClassForMemory,
             "shared-case-3-transient-input",
