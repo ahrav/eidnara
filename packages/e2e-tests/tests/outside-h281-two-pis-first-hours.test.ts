@@ -705,7 +705,9 @@ describe.skipIf(!active)("outside h281: two Pis, one long session, and the first
                         );
                 }
             } finally {
-                for (const proc of [...others, first]) await proc.end("kill").catch(() => "");
+                // Each process ends by its own shutdown, so that it removes the scratch directory of its test preload;
+                // one that does not answer in time is ended by a signal.
+                for (const proc of [...others, first]) await proc.end("quit").catch(() => "");
                 await stack.stop().catch(() => undefined);
             }
         }, 3_600_000);
