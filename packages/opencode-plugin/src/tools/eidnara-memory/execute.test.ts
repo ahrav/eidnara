@@ -1293,9 +1293,9 @@ describe("executeEidnaraMemory under an id that the read does not serve", () => 
     test("a newest version's words are bounded as a get bounds a field", async () => {
         const h = harness();
         h.kernel.seedDecision(seed("1"));
-        h.kernel.seedCorrection(id("1"), seed("2", "w".repeat(1_025)));
+        h.kernel.seedCorrection(id("1"), seed("2", `${"é".repeat(512)}w`));
         expect(await refusal(h, "archive", { objectId: id("1") })).toBe(
-            reads("1", id("2"), `${"w".repeat(1_024)}… [truncated]`),
+            reads("1", id("2"), `${"é".repeat(512)}… [truncated]`),
         );
     });
 
@@ -1324,9 +1324,9 @@ describe("executeEidnaraMemory under an id that the read does not serve", () => 
         kernel.seedCorrection(id("1"), { ...seed("2"), ...newest });
     };
     /** The harness of an earlier id whose newest version is served, with `kernel.chain` answered by `lookup`. */
-    const lookupAnswers = (lookup: (h: ReturnType<typeof harness>) => unknown) => {
+    const lookupAnswers = (lookup: (h: ReturnType<typeof harness>) => unknown, newest = {}) => {
         const h = harness();
-        corrected({})(h.kernel);
+        corrected(newest)(h.kernel);
         const send = h.transport.call.bind(h.transport);
         h.transport.call = async (call) => {
             const answer = await send(call);
@@ -1337,6 +1337,14 @@ describe("executeEidnaraMemory under an id that the read does not serve", () => 
     const seeded = (act: (kernel: FakeKernel) => void) => {
         const h = harness();
         act(h.kernel);
+        return h;
+    };
+    /** The harness of an earlier id whose newest version is served, with another daemon behind each call of `method`. */
+    const daemonChangesWith = (method: string) => {
+        const h = seeded(corrected({}));
+        const connectionIdentity = () =>
+            String(h.transport.methods().filter((sent) => sent === method).length);
+        Object.assign(h.transport, { connectionIdentity });
         return h;
     };
     const chains = (...entries: object[]) => ({ state: { kind: "available" }, chains: entries });
@@ -1394,13 +1402,12 @@ describe("executeEidnaraMemory under an id that the read does not serve", () => 
                 }),
         ],
         [
-            "whose lookup went to another daemon than the read of its newest version",
-            () =>
-                lookupAnswers(({ transport }) => {
-                    let asked = 0;
-                    Object.assign(transport, { connectionIdentity: () => String(asked++) });
-                    return chains(head);
-                }),
+            "whose lookup another daemon answered than the one before it",
+            () => daemonChangesWith("kernel.chain"),
+        ],
+        [
+            "whose newest version another daemon served than the one that named it",
+            () => daemonChangesWith("kernel.read"),
         ],
     ])("an id %s is told as one that never was", async (_kind, open) => {
         for (const action of ["revise", "archive"] as const) {
@@ -1408,6 +1415,27 @@ describe("executeEidnaraMemory under an id that the read does not serve", () => 
             const args = { objectId: id("1"), content: "Version 9" };
             expect(await refusal(h, action, args)).toBe(notFound("1"));
             expect(h.transport.methods()).toContain("kernel.chain");
+        }
+    });
+
+    test("a newest version that expires behind the lookup is told as one that never was", async () => {
+        try {
+            const expiresAt = Date.parse("2026-03-01T12:00:00Z");
+            setSystemTime(expiresAt - 1_000);
+            const newest = {
+                decision_kind: "REJECTED_APPROACH",
+                summary: renderAntiMemoryContent({ ...ANTI_MEMORY, expiresAt }),
+            };
+            const args = { objectId: id("1") };
+            const still = lookupAnswers(() => chains(head), newest);
+            expect(await refusal(still, "archive", args)).toBe(reads("1", id("2"), newest.summary));
+            const h = lookupAnswers(() => {
+                setSystemTime(expiresAt);
+                return chains(head);
+            }, newest);
+            expect(await refusal(h, "archive", args)).toBe(notFound("1"));
+        } finally {
+            setSystemTime();
         }
     });
 
@@ -1497,6 +1525,7 @@ describe("executeEidnaraMemory revise that changes nothing", () => {
     });
 
     test.each<[string, typeof seed, Record<string, unknown>, string]>([
+        ["the stored words in another case", seed, { content: "a" }, "why"],
         ["an empty reason", seed, { content: "A", reason: "" }, ""],
         ["new evidence alone for a finding", finding, { evidence: "second run" }, "second run"],
     ])("one that states %s is applied", async (_states, stored, stated, rationale) => {
@@ -1527,11 +1556,12 @@ describe("executeEidnaraMemory conflict", () => {
         ],
     ] as const)("%s names the ids to read again, and asks for a retry only where they still stand", async (reason, text, end) => {
         const { kernel, client } = harness();
-        kernel.seedDecision({ object_id: "mem_a", decision_kind: "NAMING", summary: "A" });
+        for (const object_id of ["mem_a", "mem_b"])
+            kernel.seedDecision({ object_id, decision_kind: "NAMING", summary: object_id });
         kernel.nextCommitState = { kind: "conflict", reason };
-        const args = { objectId: "mem_a", content: "B" };
-        expect(await run(client, "revise", args, "call-revise")).toBe(
-            `Error: ${text} Re-read mem_a with ${end}`,
+        const args = { objectIds: ["mem_a", "mem_b"], content: "B" };
+        expect(await run(client, "merge", args, "call-merge")).toBe(
+            `Error: ${text} Re-read mem_a, mem_b with ${end}`,
         );
     });
 });
