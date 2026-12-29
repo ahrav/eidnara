@@ -221,6 +221,10 @@ export interface PiRunnerOptions {
     };
     /** The file of the session that Pi goes on with; a new session when unset. */
     sessionFile?: string;
+    /** Pi begins a fork of `sessionFile` (`pi --fork`) and leaves that session as it is. */
+    isFork?: boolean;
+    /** Starts Pi over the files that `writeConfigs` and a step since have left, and writes none. */
+    keepsConfigs?: boolean;
 }
 
 export function createPiIsolatedEnv(): PiIsolatedEnv {
