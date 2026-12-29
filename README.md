@@ -972,7 +972,7 @@ A seeding statement is one JSON object:
   or `correct` that last changed that memory printed. A `put` prints the memory's key, which the memory keeps. A
   `correct` prints the id of the new version, which is no key: a Read of that pair answers `changed` and names the key,
   and a Read of the key with the printed revision answers the content. The key with that revision, as Find and Read give
-  them, is refused here with `not_found`. A successful seeding `retire` prints only the `object_id` and `revision` it
+  them, is refused here with `not_found`, or with `admission_policy` where an `author` is refused as above. A successful seeding `retire` prints only the `object_id` and `revision` it
   was given, the same line as the `put` or `correct` that supplied them, and exits 0. Find then omits the record and
   Read of its key answers `missing`; its text stays in the store. A statement sent again to the
   same project in the same store prints what its first send printed, unless the memory it wrote was erased since, and

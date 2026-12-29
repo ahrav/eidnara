@@ -4689,9 +4689,9 @@ fn selected_proposal(
     )
 }
 
-/// `review.accept` from a route that names a person applies a proposal to a statement of the project: it is a person's
-/// act on the reviewer's proposal, as the person's own mark is, and is not held to the rule that `kernel.commit` keeps
-/// on such a route. The statement leaves what a session that names nobody finds.
+/// `review.accept` from a route that names a person applies a proposal to a statement of the project. Its gate is the
+/// owner's acceptance record, and it is not held to the rule that `kernel.commit` keeps on such a route. The statement
+/// leaves what a session that names nobody finds.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_acceptance_from_a_named_route_retires_a_statement_of_the_project() {
     use crate::memory_reviewer::activation::{ACCEPTANCE_RECORD, ACTIVATION_DIR};

@@ -729,9 +729,10 @@ async fn an_agent_on_a_named_route_changes_no_record_that_the_daemon_wrote_for_t
     daemon.shutdown().await;
 }
 
-/// A decision that the user stated takes no successor, of whichever `principal_only`. On a route that names a person the
-/// admission policy says so ahead of the look at that member, for the project's decision and for one that she alone
-/// reads. A route that names nobody may not send `true` at all, and is told so first.
+/// A decision that the user stated takes no successor, of whichever `principal_only`, also on the memory tool's lineage.
+/// On a route that names a person the admission policy says so ahead of the look at that member, for the project's
+/// decision and for one that she alone reads. A route that names nobody may not send `true` at all, and is told so
+/// first.
 #[tokio::test]
 async fn the_other_mark_on_a_stated_decision_is_judged_behind_the_admission_policy() {
     use daemon::kernel_route_fixtures::{intent, memory_decision_spec};
@@ -747,7 +748,7 @@ async fn the_other_mark_on_a_stated_decision_is_judged_behind_the_admission_poli
     let written = daemon.store().commit(intent("stated"), |envelope| {
         for (id, scope) in [("stated", &project), ("stated-hers", &her_scope)] {
             let mut spec = memory_decision_spec(id, scope, "PROJECT_RULES", id);
-            spec.source_id = "lineage".to_owned();
+            spec.source_id = "eidnara_memory".to_owned();
             envelope.insert_decision(spec)?;
             envelope.record_admission(AdmissionRequest {
                 candidate_id: None,
@@ -767,7 +768,7 @@ async fn the_other_mark_on_a_stated_decision_is_judged_behind_the_admission_poli
     });
     written.unwrap();
     let tip = daemon.tip();
-    let next = row("next", 9, "next");
+    let next = of_the_tool(row("next", 9, "next"));
     for (reader, target, spec, word) in [
         (&alice, "stated", alone(next.clone()), "admission_policy"),
         (&alice, "stated-hers", next.clone(), "admission_policy"),
