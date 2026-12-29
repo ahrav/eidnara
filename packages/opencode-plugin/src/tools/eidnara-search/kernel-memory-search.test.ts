@@ -2501,7 +2501,7 @@ describe("the scan's order among rows of one score", () => {
         ]);
     });
 
-    test("a rule stands ahead of a statement kept for search that was stored later and typed before it", () => {
+    test("a rule stands ahead of newer labeled rows that say otherwise: a statement typed before it and stored later, and an agent's note", () => {
         const rows = [
             captured(
                 1,
@@ -2519,10 +2519,17 @@ describe("the scan's order among rows of one score", () => {
                 },
                 true,
             ),
+            readRow({
+                objectId: id(3),
+                decisionKind: "PROJECT_RULES",
+                summary: "The valve belongs in slot two.",
+                seq: 3,
+            }),
         ];
-        // Newest first alone gives 2, 1.
+        // Newest first alone gives 3, 2, 1.
         expect(ranked(rows, "valve slot")).toEqual([
             [1, 1],
+            [3, 1],
             [2, 1],
         ]);
     });
