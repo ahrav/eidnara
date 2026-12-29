@@ -32,7 +32,7 @@ Read from the "Checked by the daemon" lines below, with each "not sure" counted 
 | nowhere found | 20 | K01, K05, K06, K13, K18, K23, M01, M02, Q01, Q03, Q04, Q05, X02, X04, U01, U02, D01, S04, S07, S11 |
 
 The rules that a run of the product's own roads broke are U01, Q03 and Q05 (a session's delete cut by a kill, and
-what capture then stores), S01 (the README's copy put back beside a newer search family), and the residues K12 and
+what capture then stores), S01 and S04 to S07 (the README's two copies put back beside a newer search family), and the residues K12 and
 K22 (which the next start cleans), K13, S08 and S11 (which nothing takes). `../README.md` has the table.
 
 ## The rules

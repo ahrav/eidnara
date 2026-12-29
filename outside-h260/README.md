@@ -18,7 +18,8 @@ what must hold between the stores of a data root, read whole roots against it, a
 - `rootcheck/rootcheck.ts`: the checker. `bun rootcheck.ts ROOT [--json] [--no-hash] [--only=RULE,...]` on a stopped
   root or a copy. It opens copies of the SQLite files, so the root keeps its bytes. It prints by rule: checked,
   breaks, up to three examples (ids, digests, commit numbers; no text of a stored statement). Exit 1 where a break
-  rule is broken.
+  rule is broken. Checked on a killed root with its logs in place (`L5/k023-before`): the names, sizes and times of its
+  505 files and the SHA-256 of the 502 under the stores were the same before and behind a check.
 - `rootcheck/plant.ts`: one planted break for each rule, in a copy of a root, and the checker's answer to it.
   `rootcheck/run-many.sh` and `table.sh` run the checker over many roots and fold the JSON lines.
   `rootcheck/make-rules.ts` writes the body of `RULES.md` from the checker's rule list and the two lookups.
@@ -26,8 +27,9 @@ what must hold between the stores of a data root, read whole roots against it, a
   the next start and behind it), `roads/` (a fresh root, 1,000 and 50,000 memories, a session delete, an erase of a
   record and of a workspace, a search rebuild, the README's restore, an update from release `eidnara-2026.12.28.4`),
   `week/` (what was added to seat h203's scripted week to run it here, and the one-line change of its model for
-  the half-delete run), `roads2/` (the seat's own three runs: the restore beside an admitted search, what the
-  product says of a half-deleted session, and what capture stores from one). `build-rest.sh` is the README's
+  the half-delete run), `roads2/` (the seat's own runs: the restore beside an admitted search, what the
+  product says of a half-deleted session, what capture stores from one, and the two readers of the stores that
+  those runs end with; the fourth run, deletes through OpenCode with a kill behind each, is `week/week-hd.diff`). `build-rest.sh` is the README's
   install steps behind the cargo build. The three helpers that wrote `kill/`, `roads/` and `week/` worked from the
   briefs in `briefs/`.
 - `evidence/`: `tables.txt` (the checker over every root, by root and by rule), the JSON lines behind it
@@ -45,8 +47,8 @@ what must hold between the stores of a data root, read whole roots against it, a
 | Rules | 54: 36 breaks, 13 residue, 5 notes |
 | Checked by the daemon at start / at a use / nowhere found | 10 / 24 / 20 |
 | Planted breaks named by their rule | 54 of 54 |
-| Roots read | 445 killed roots before their next start and 445 behind it; 20 roots behind nine roads; the scripted week and a killed pair of it; 22 roots of seat h227; 7 roots of the seat's own runs |
-| Break rules that a root of the product's roads broke | 4: U01, Q03's residue beside it, Q05 (a session's delete cut by a kill), S01 (the README's copy of `eidnara` put back beside a newer search family) |
+| Roots read | 445 killed roots before their next start and 445 behind it; 20 roots behind nine roads; the scripted week and a killed pair of it; 22 roots of seat h227; 11 roots of the seat's own runs |
+| Break rules that a root of the product's roads broke | 7: U01 and Q05, with the residue Q03 beside them (a `session.delete` over the wire cut by a kill; on OpenCode's own road the plugin's noted deletion closed it in 20 of 20 kills), S01 (the README's copy of `eidnara` put back beside a newer search family), and S04 to S07 (the README's copy of `eidnara/context` put back) |
 | Of these, repaired by the next start | 0 |
 | Residue that the next start cleans | K12 (69 of 445 killed roots), K22 (32 of 445), F01 (445 of 445) |
 | Residue that nothing takes | K13, S08, S11 |
@@ -68,6 +70,6 @@ from `packages/e2e-tests` so that the package's imports resolve; each names its 
 The rules were written from the schema and from two read-only lookups of the source in one afternoon; the lookups
 found twelve premises of the first list wrong or too wide, ten rules were changed and two carry a note. A rule that
 read 0 on every root shows that these roads did not break it. The kill roots have no model: capture stored nothing
-in them (the week and seat h227's roots cover capture). No run cut power, moved a clock or put one store back
-alone. The 50,000-memory root holds no sessions and no search. Three of the 445 "behind the start" copies were
+in them (the week and seat h227's roots cover capture). No run cut power or moved a clock; the one run that put a part back
+alone is the `context` restore. The 50,000-memory root holds no sessions and no search. Three of the 445 "behind the start" copies were
 taken from a daemon that had not ended (`evidence/k-NOTES.txt`).

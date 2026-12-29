@@ -1,0 +1,36 @@
+95c95
+< const RULE = /Remember this rule: ([^.\n]+\.)/g;
+---
+> const RULE = /^([^\n]{9,120})/g;
+301a302
+> let hdKills = 0;
+361c362,384
+<             await client.session.delete({ path: { id }, query });
+---
+>             // Seat h260: OpenCode's own delete of the session (its plugin notes it and sends the wire's delete), and a
+>             // SIGKILL of this root's daemon a few milliseconds behind it.
+>             const delays = [0, 3, 6, 10, 15, 20, 30, 45, 70, 100];
+>             const delay = delays[hdKills % delays.length] as number;
+>             hdKills += 1;
+>             const pids = daemonPids();
+>             const sent = performance.now();
+>             const pending = client.session.delete({ path: { id }, query }).then(
+>                 () => "deleted in OpenCode",
+>                 (error: unknown) => `OpenCode's delete failed: ${String(error).slice(0, 80)}`,
+>             );
+>             await Bun.sleep(delay);
+>             for (const pid of pids) {
+>                 try {
+>                     process.kill(pid, "SIGKILL");
+>                 } catch {
+>                     // the daemon had ended
+>                 }
+>             }
+>             const killedAt = Math.round(performance.now() - sent);
+>             const answer = await pending;
+>             record("hd.jsonl", { id, delay, killedAt, pids, answer });
+>             note(`h260: delete of ${id} through OpenCode, daemon ${pids.join(",")} killed ${killedAt} ms behind it: ${answer}`);
+767c790
+<         const remove = kind === "oc" && project === "p2" && index < 2;
+---
+>         const remove = kind === "oc";

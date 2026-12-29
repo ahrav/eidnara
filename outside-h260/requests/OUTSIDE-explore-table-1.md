@@ -38,9 +38,11 @@ Each root was made by the product's own roads, stopped, copied, and read by the 
 | Search admitted, 240 memories, 20 corrected, 20 retired; then `eidnara-host search rebuild` | `search-rebuild-pre`, `search-rebuild` | clean; before: S08 40; behind: S08 0, S11 2, K13 80 |
 | The README's way back with a copy of `eidnara/context` (no search) | `restore-pre-start`, `restore` | clean; K13 144 |
 | A copy of `eidnara` put back beside an admitted search (my run) | `rss-pre-start`, `rss-after` | **S01 broken** before the start and behind it; S11 1 |
+| A copy of `eidnara/context` put back beside an admitted search (my run) | `rsc-pre-start`, `rsc-after` | **S04, S05 (260), S06 (60, then 180), S07 (260) broken** before the start and behind it |
 | Release `eidnara-2026.12.28.4` (`a932e6fb7f44`) writes 300 memories and 6 sessions, the tip starts it once | `update-pre`, `update` | clean; K13 144 |
 | 445 kills under load, each before the next start and behind it | section 3 | **U01** in 38 and 38 |
 | A delete cut by a kill, then capture with a model (my run) | `hc-half-deleted`, `hc-after-week` | **U01** 1, Q03 60; then **Q05** 59, U01 1 |
+| 20 OpenCode sessions deleted through OpenCode, the daemon killed 0 to 101 ms behind each (my run) | `week-hd-final` | clean, nothing left |
 | Seat h227's 22 roots of 29 December (deletes, erases, rebuilds, kills, on the tip of that morning) | `copies/*` | clean; S08 in 4, S11 in 11, X04 in 3 |
 
 ### 3. The kills
@@ -69,17 +71,18 @@ The one F01 behind a start is a copy taken from a daemon that had not ended (`ev
 | | |
 | --- | --- |
 | Rules | 54 |
-| Rules that a root of the product's roads ever broke | 14: 3 breaks (U01, Q05, S01), 7 residue (F01, K12, K13, K22, Q03, S08, S11), 4 notes (F02, K25, Q04, X04) |
-| Rules that read 0 on every root | 40 (33 breaks, 6 residue, 1 note) |
+| Rules that a root of the product's roads ever broke | 18: 7 breaks (U01, Q05, S01, S04, S05, S06, S07), 7 residue (F01, K12, K13, K22, Q03, S08, S11), 4 notes (F02, K25, Q04, X04) |
+| Rules that read 0 on every root | 36 (29 breaks, 6 residue, 1 note) |
 | Broken states that the next start repairs | F01, K12, K22, K25 |
-| Broken states that stay behind the next start | U01 and Q03 (until the delete is sent again), Q05 (for good), S01 (through every start and every `search` command I ran), K13, S08, S11 (until an erase or a rebuild), and the notes Q04, F02 |
+| Broken states that stay behind the next start | U01 and Q03 (until the delete is sent again), Q05 (for good), S01 and S04 to S07 (through every start and every `search` command I ran), K13, S08, S11 (until an erase or a rebuild), and the notes Q04, F02 |
 | Planted breaks named by their rule | 54 of 54 (`evidence/plants.log`) |
 
 What a person or an agent is told or given that is untrue, for each state that stays:
 
 - **U01, Q03**: `memory.capture.status` counted 68 pending messages where 4 were a deleted session's (64 behind the second delete); `eidnara-host status` read healthy; nothing says that a delete stands half done. Finding `half-delete-comes-back`.
-- **Q05**: thirty live memories, stored as the user's statements, from a session whose delete the kernel had recorded two minutes before; every later session of the project is given them. Same finding.
+- **Q05**: thirty live memories, stored as the user's statements, from a session whose delete the kernel had recorded two minutes before; every later session of the project is given them. Same finding. The delete came over the wire from my client, which did not send it again; on OpenCode's own road the plugin's noted deletion closed the gap in 20 of 20 kills (finding `half-delete-opencode-road`).
 - **S01**: `eidnara-host status` read healthy while the search was refused (`no_family`) and `search rebuild`, `disable` and `recover` each ended refused; 130 payloads (7,675 bytes) of memories that the restored kernel does not hold stay in a family that nothing selects. Finding `restore-leaves-search-dead`.
+- **S04 to S07**: the same with a copy of `eidnara/context`: the daemon names the family `Corruption`, its rebuild spends its episodes without advancing, `search rebuild` answers `not_current`, and the status reads healthy. Finding `restore-context-variant`.
 - **K13, S08, S11**: nothing untrue is told; text and files of ended things are kept with no owner. Finding `residue-no-pass-takes`.
 
 The things the lead named, each with its count:
@@ -88,7 +91,7 @@ The things the lead named, each with its count:
 | --- | --- | --- |
 | evidence that no memory names and that nothing collects | K13 (and K09 for files with no row) | K13: 12,000 of 110,000 rows at 50,000 memories; K09: 0 files on every root |
 | a memory whose evidence is gone | K14, K07 | 0 on every root |
-| a search row for a memory that no longer stands, or the reverse, that stays behind a rebuild | S05, S06 | 0 on every root; the text of ended rows (S08) goes at a rebuild |
+| a search row for a memory that no longer stands, or the reverse, that stays behind a rebuild | S05, S06 | 0 on every root but the `context` restore (260 and 180, with no rebuild that advances); the text of ended rows (S08) goes at a rebuild |
 | a queue entry for a session that was deleted | Q03 | 131 jobs in 38 of 445 killed roots; 60 in my half-delete run |
 | two live heads of one chain | K05 | 0 on every root (5,000 corrections in `m50000`) |
 | an approval of a revision that is gone | K17 | 0 on every root; the kill load's memories are the assistant's and carry no approval, so only seat h227's roots (1 to 26 approvals in 16 of them) and the root of my half-delete run (264) tested it |
@@ -108,4 +111,4 @@ At 50,000: copy of the stores 0.13 s, derived tables 2.5 s, reading and hashing 
 
 ### 6. What a pass leaves unestablished
 
-The rules were written from the schema and two lookups in one afternoon; the lookups found twelve premises of the first list wrong or too wide (ten rules changed, two carry a note). A rule that read 0 shows that these roads did not break it. No model answered in the kill roots, so no capture commit was ever cut by a kill there (Q01, Q02 read 0 on roots where no job was stored); the week's killed pair is one kill with a model. No run cut power, moved a clock, filled a disk, or put one store back alone. The 50,000-memory root holds no sessions and no search. The kill load corrects and retires about half of its memories and deletes sessions far more often than a person does: the shares are the load's.
+The rules were written from the schema and two lookups in one afternoon; the lookups found twelve premises of the first list wrong or too wide (ten rules changed, two carry a note). A rule that read 0 shows that these roads did not break it. No model answered in the kill roots, so no capture commit was ever cut by a kill there (Q01, Q02 read 0 on roots where no job was stored); the week's killed pair is one kill with a model. No run cut power, moved a clock or filled a disk; the one run that put a part back alone is the `context` restore. The 50,000-memory root holds no sessions and no search. The kill load corrects and retires about half of its memories and deletes sessions far more often than a person does: the shares are the load's.

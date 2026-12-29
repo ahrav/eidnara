@@ -15,7 +15,7 @@ Seat h260 (explore, fields), build of the default branch at `6b2eedd55`, host x8
 **That it can fail.** `plant.ts` plants one break for each rule in a copy of a root (a row edited with the copy's triggers dropped, a file written, changed or removed) and runs the checker: 54 of 54 plants were named by their rule (`evidence/plants.log`, last line: "54 plants named, 0 missed, of 54"). The first run named 48; the five misses were faults of the plants or of rules that did not apply to a cleanly stopped root, and are fixed.
 
 **What it found on roots the product made** (the table: request `OUTSIDE-explore-table-1`):
-- breaks that a start does not repair: U01, Q03 and Q05 (finding `half-delete-comes-back`), S01 (finding `restore-leaves-search-dead`);
+- breaks that a start does not repair: U01, Q03 and Q05 (findings `half-delete-comes-back` and `half-delete-opencode-road`), S01 (finding `restore-leaves-search-dead`), S04 to S07 (finding `restore-context-variant`);
 - residue that a start cleans: K12 (staging files, 69 of 445 killed roots), K22 (open reservations, 32 of 445);
 - residue that nothing takes: K13, S08, S11 (finding `residue-no-pass-takes`);
 - every other break rule read 0 on every root of every road.
@@ -40,7 +40,7 @@ At 50,000 the time is: copy 0.13 s, derived tables 2.5 s, reading and hashing th
 | D01 | no noted deletion waits under `context/deletions` | a daemon that was off when OpenCode deleted a session (by design; a count tells the person that a delete is still owed) | under 1 ms |
 | S01 | the selected search family stands and holds its file | the README's copy of `eidnara` put back: stays | under 1 ms |
 | S03 | the projection was built from this kernel store | one store put back alone | under 1 ms |
-| S04 | the projection's checkpoint is not beyond the kernel's tip | one store put back alone; no check found in the source | under 1 ms |
+| S04 | the projection's checkpoint is not beyond the kernel's tip | the README's copy of `eidnara/context` put back: stays (the daemon notices, as `Corruption`, and cannot rebuild) | under 1 ms |
 | Q01 | each stored capture job has the kernel's receipt, and names no commit beyond the tip | one store put back alone; no check found | 1 to 4 ms |
 | Q02 | each job the kernel holds a receipt for is marked stored | a kill between the kernel commit and the mark (repaired at the next publication) | under 1 ms |
 | K07 | each live evidence row has its object file of the recorded length (no hashing) | a store put back without its objects; checked only when a read meets the row | 0.6 s at 110,000 rows |
@@ -49,4 +49,4 @@ Beside them, as counts of what is kept: K13, S08, S11 and K10's note (bytes of e
 
 **The smallest change that would carry them.** The ten are SQL over tables the daemon already holds open, plus two directory reads. The daemon could answer them behind one wire request that `doctor` asks (the stores are open and consistent there, so no copy is needed), each as a check with a count and a remediation: for U01 and Q03 "send the delete again", for S01 "remove `search-families` and rebuild". I did not build that; the prototype is the offline program.
 
-**Limits.** The rules were written from the schema and two lookups of the source in one afternoon; the lookups found twelve premises of the first list wrong or too wide, ten rules were changed and two carry a note (`RULES.md`, "Seat's note"). A rule that reads 0 on every root shows that these roads did not break it, not that it cannot break. The kill roots have no model, so capture stored nothing in them; the scripted week and seat h227's 22 roots cover capture. No run cut power, moved a clock, or put one store back alone, which is where S03, S04, Q01 and K07 would speak. The 50,000-memory root holds no sessions and no search.
+**Limits.** The rules were written from the schema and two lookups of the source in one afternoon; the lookups found twelve premises of the first list wrong or too wide, ten rules were changed and two carry a note (`RULES.md`, "Seat's note"). A rule that reads 0 on every root shows that these roads did not break it, not that it cannot break. The kill roots have no model, so capture stored nothing in them; the scripted week and seat h227's 22 roots cover capture. No run cut power or moved a clock, and only the `context` restore put a part back alone, which is where S03, Q01 and K07 would speak. The 50,000-memory root holds no sessions and no search.
