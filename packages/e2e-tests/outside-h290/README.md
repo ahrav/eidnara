@@ -53,3 +53,8 @@ Later additions of the same day:
   `--hinted` has the reader search once where the request lacks the value and the message it answers carries the
   product's search hint; with `--reads 48` and the threshold halved the note has left the request, which is the case the
   hint is for. `--dump` writes the first request of each caller beside the run.
+- A second prototype outside this directory: `crates/daemon/src/transform.rs` (`maybe_decide_live_user_hint`) leaves out
+  a search hint for a segment whose first paraphrase the history of the request still renders whole, where the daemon's
+  environment sets `EIDNARA_H290_HINT_FILTER`; the driver hands its environment to the fixture, so
+  `EIDNARA_H290_HINT_FILTER=1 bun outside-h290/day.ts <run dir>` runs it. `outside/h290/tables/hint-filter-prototype-runs.tsv`
+  holds its runs beside one of the same build without the variable.
