@@ -1412,7 +1412,8 @@ Update, 2026-12-29 (#2073): where the user lists a transient tool, a native
 session has the `block_identities` rows of its transient answers and of the
 results of their to-do calls, and of no other message (`crates/daemon/src/transform.rs#new_answer_identities`). Each
 has the word `transient` for what is withheld, by which a later pass knows the
-answer once the harness's compaction has taken its result.
+answer once the harness's compaction has taken its result. A reset of the folds
+keeps the rows that hold the word, in a session of either authority, and deletes the others.
 `crates/daemon/src/transient_answer_tests.rs#an_answer_stays_withheld_once_its_result_has_left_the_window`
 reads the rows. Without a listed tool the guarantee stands as written, and so
 what the evidence record, FA-E01 and FA-N12 say of the additive path.

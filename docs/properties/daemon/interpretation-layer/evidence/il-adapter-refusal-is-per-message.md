@@ -19,9 +19,9 @@ every sibling unit of its message.
 - Budget stop: `Kept::keep` (`harness_sources.rs:463-482`) returns `false`
   when the copy budget refuses; the adapter returns `Ok(None)` at `:321`,
   `:354`, `:435`, `:443`, or `:454`.
-- Counting: `CaptureJob::units` (`crates/daemon/src/source_capture.rs:1411-1452`)
-  counts each `Err` once (`:1442`) and adds the count to `adapter_refused`
-  (`:1445-1448`), also when a later record stops the pass (`:1438-1441`).
+- Counting: `CaptureJob::units` (`crates/daemon/src/source_capture.rs:1428-1469`)
+  counts each `Err` once (`:1459`) and adds the count to `adapter_refused`
+  (`:1462-1465`), also when a later record stops the pass (`:1455-1458`).
 - Pi shape: `crates/daemon/tests/harness_sources.rs:757-762` sets the second
   content item of a `toolResult` whose first item is text (`TOOL_BYTES`,
   `harness_sources.rs:433`) to an `image` item and asserts the whole record

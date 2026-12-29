@@ -228,7 +228,7 @@ anchors above identify each branch.
   or closed payoff gap is claimed for the integrated workload.
 
 [flatten]: ../../../../../crates/daemon/src/wire.rs#L656-L665
-[token-count]: ../../../../../crates/daemon/src/lib.rs#L2606-L2640
+[token-count]: ../../../../../crates/daemon/src/lib.rs#L2635-L2669
 [hyg-output]: ../../../../../crates/daemon/src/tail_hygiene.rs#L574-L593
 [part-measure]: ../../../../../crates/daemon/src/tail_hygiene.rs#L601-L626
 [th-cwd]: ../../../../../crates/daemon/src/tail_hygiene.rs#L616
@@ -247,5 +247,5 @@ anchors above identify each branch.
 [t-hyg-golden]: ../../../../../crates/daemon/src/tail_hygiene.rs#L2573
 [count-digest]: ../../../../../crates/daemon/src/token_cache.rs#L171-L185
 [memo]: ../../../../../crates/daemon/src/tail_hygiene.rs#L71-L419
-[caller]: ../../../../../crates/daemon/src/transform.rs#L6464-L6478
-[declaration]: ../../../../../crates/daemon/src/lib.rs#L2864-L2899
+[caller]: ../../../../../crates/daemon/src/transform.rs#L6602-L6619
+[declaration]: ../../../../../crates/daemon/src/lib.rs#L2893-L2929

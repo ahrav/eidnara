@@ -1552,16 +1552,19 @@ A transient tool is one whose results Eidnara keeps nowhere. List it in `retenti
 by the name your harness reports or by a prefix that ends in `*` (`github_*` in OpenCode, `mcp__github__*` in Pi; a
 tool that a Pi script calls runs as `codemode`). Of such a tool's result, and of the model's first answer to a request
 that carried it, Eidnara writes no text and no digest: not into the session's stored history, a summary, a captured
-source, a memory, a log or a temporary file. It keeps the call with its arguments as it keeps any call, unless the call
-is part of such an answer, whether the call failed, and how long the result and the answer were, and a summary can say
-that much. Eidnara does not keep out what it does not write: your harness's own transcript holds each result and the
-whole conversation, and the provider of your model received both. If a later answer or a later tool call repeats the
-content, Eidnara keeps that as it keeps any text. While a tool is listed, an answer of the model is offered for memory
-only when a later request of its session follows it, so a session's last answer is not remembered. A change of the list
-holds from the next start of your harness, and listing a tool removes nothing that Eidnara stored before. Where Eidnara
-cannot read the list, or cannot read your file whole, it treats every tool's result as transient until you repair the
-file: no tool result of the session is kept, summarized or captured, nor is the answer to one, and the session and
-`eidnara doctor` say so once, with the file and the cause.
+source, a memory, a log or a temporary file. A memory or a note that the model writes inside that answer is refused,
+but Eidnara can take one where it has not seen the result yet or where later messages already followed it. It keeps
+the call with its arguments as it keeps any call, unless the call is part of such an answer, whether the call failed,
+and how long the result and the answer were, and a summary can say that much. Eidnara does not keep out what it does
+not write: your harness's own transcript holds each result and the whole conversation, and the provider of your model
+received both. If a later answer or a later tool call repeats the content, Eidnara keeps that as it keeps any text.
+While a tool is listed, an answer of the model is offered for memory only when a later request of its session follows
+it, so a session's last answer is not remembered. Where `question` is listed, what you type into OpenCode's question
+tool is not taken for memory, and neither are the parts of a line comment or of a subagent command's line above 16
+KiB. A change of the list holds from the next start of your harness, and listing a tool removes nothing that Eidnara
+stored before. Where Eidnara cannot read the list, or cannot read your file whole, it treats every tool's result as
+transient until you repair the file: no tool result of the session is kept, summarized or captured, nor is the answer
+to one, and the session and `eidnara doctor` say so once, with the file and the cause.
 
 The daemon also turns memory off for a switch in another spelling or place, where its value is `false` or no boolean:
 `enabled` at the top level, `memory.enabled` written as one key there, and `enabled` inside `memory`, each name in any
