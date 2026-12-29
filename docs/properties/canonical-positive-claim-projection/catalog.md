@@ -113,18 +113,22 @@ classification merging rewrites `evidence_meta.sensitivity_class` in place
 them for an older S. That is fail-closed serving, not a snapshot fact.
 `payload_id` and `artifact_digest` of an occurrence are excluded behind an
 erase, which overwrites both in place for every S
-(`crates/kernel/src/slice/write.rs#forget_artifact_address`).
+(`crates/kernel/src/cas/forget.rs#forget_artifact_address`), and so is the
+causality of a `DirectObservation` whose evidence was overwritten so: it reads
+as `Unknown(EvidenceUnavailable)` at every S.
 Check: `always` - for each returned claim, own and lineage admission fields,
 decision fields, and registry fields equal the rows selected at S by an
 independent query; re-reading S after further commits yields an equal value
 for the revisioned fields; re-reading S after the cited evidence is tightened
 may change `served` and `supporting_approval.valid_at_snapshot`, but no
-revisioned field.
+revisioned field; re-reading S after an erase has overwritten the cited
+evidence's address changes the fields that the guarantee excludes, and no other.
 Fault/timing angle: a write between two reads of the same S; a snapshot before
 the object existed; evidence reclassified after S.
 Required faults and enabling state: at least one later commit after S touching
 the same lineage; one request naming an id created after S; the same artifact
-re-ingested as secret after S.
+re-ingested as secret after S; the address of retired evidence overwritten
+after S.
 Confidence: medium - [evidence](evidence/canonical-claim-fields-match-fenced-source.md).
 Verified `claim_facts_copy_stored_values_and_stay_bound_to_their_snapshot` in
 `crates/kernel/tests/kernel_claim_facts.rs` writes through the public API and

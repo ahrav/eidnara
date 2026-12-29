@@ -13,8 +13,9 @@ use daemon::claim_sources::{
 use daemon::harness_sources::SourcePublisher;
 use daemon::kernel_route_fixtures::{egress_request, ingest_request, intent, sha256_hex};
 use kernel::{
-    ArtifactErrorKind, ArtifactIngestRequest, ArtifactStorageStep, CommitIntent, CommitPageBounds,
-    DecisionEventPayload, DecisionEventSpec, KernelStore, ProviderEgress, Sensitivity,
+    ArtifactErrorKind, ArtifactIngestRequest, ArtifactStorageStep, BackupRequest, CommitIntent,
+    CommitPageBounds, DecisionEventPayload, DecisionEventSpec, KernelStore, ProviderEgress,
+    Sensitivity,
 };
 use serde_json::json;
 
@@ -66,7 +67,7 @@ pub fn published(daemon: &KernelDaemon, text: &str) -> bool {
 }
 
 /// What the Kernel store under `root` still tells of the deleted `texts`: how many retired rows of evidence hold the
-/// SHA-256 or the byte length of one, and how often the digits of such a digest stand in the store's file and its log,
+/// SHA-256 or the byte length of one, a row counted for each text whose length it has, and how often the digits of such a digest stand in the store's file and its log,
 /// also behind the `/` that splits the first two off in an artifact's reference.
 pub fn traces(root: &Path, texts: &[impl AsRef<str>]) -> (i64, usize) {
     let texts = texts.iter().map(AsRef::as_ref);
@@ -147,6 +148,31 @@ pub fn evidence_of(root: &Path, text: &str) -> String {
     kernel(root)
         .query_row(sql, [sha256_hex(text.as_bytes())], |row| row.get(0))
         .unwrap()
+}
+
+/// The object id of [`evidence_of`].
+fn evidence_object_of(root: &Path, text: &str) -> String {
+    let sql = "SELECT object_id FROM evidence_meta WHERE evidence_id=?1";
+    let of = kernel(root).query_row(sql, [evidence_of(root, text)], |row| row.get(0));
+    of.unwrap()
+}
+
+/// The ingest of `text` under the receipt of the one that the materializer made.
+fn receipted(root: &Path, text: &str) -> ArtifactIngestRequest {
+    let sql = "SELECT producer,operation_key,request_digest FROM operation_receipts
+               WHERE CAST(result_payload AS TEXT)=?1";
+    let sent = kernel(root).query_row(sql, [evidence_of(root, text)], |row| {
+        Ok(CommitIntent {
+            producer: row.get(0)?,
+            operation_key: row.get(1)?,
+            request_digest: row.get(2)?,
+            ..intent("again")
+        })
+    });
+    ArtifactIngestRequest {
+        intent: sent.unwrap(),
+        ..ingest_request("again", text.as_bytes(), Sensitivity::Sensitive)
+    }
 }
 
 /// Has the live decision `decision_id` cite the evidence.
@@ -292,7 +318,7 @@ async fn an_erase_that_an_earlier_build_answered_is_cleared_by_its_repeat() {
 
 /// A publication of an erased revision, sent again behind `done`: the whole one is answered from its receipt, and row and
 /// descriptor still agree for that. The ingest of its bytes under its own receipt, as a publication that lost its
-/// descriptor's commit sends it, is refused, and the object that it published is gone. Neither leaves a file of the bytes
+/// descriptor's commit sends it, is refused ahead of its publication. Neither leaves a file of the bytes
 /// or a row with their address. It rejects an ingest that answers a handle by the receipt alone, and an overwrite of the
 /// evidence's row alone. `kernel_cas.rs` holds the same of a row that an earlier build wrote.
 #[tokio::test]
@@ -304,23 +330,9 @@ async fn a_publication_sent_again_behind_done_leaves_no_file_and_no_address() {
     materialize(&store);
     let texts = [prose("note", 12), prose("notewhy", 12)];
     let requests = texts.each_ref().map(|text| {
-        let evidence_id = evidence_of(root, text);
-        let sql = "SELECT producer,operation_key,request_digest FROM operation_receipts
-                   WHERE CAST(result_payload AS TEXT)=?1";
-        let sent = kernel(root).query_row(sql, [&evidence_id], |row| {
-            Ok(CommitIntent {
-                producer: row.get(0)?,
-                operation_key: row.get(1)?,
-                request_digest: row.get(2)?,
-                ..intent("again")
-            })
-        });
-        let request = ArtifactIngestRequest {
-            intent: sent.unwrap(),
-            ..ingest_request("again", text.as_bytes(), Sensitivity::Sensitive)
-        };
+        let request = receipted(root, text);
         let replayed = store.ingest_exact_artifact(request.clone()).unwrap();
-        assert_eq!(replayed.evidence_id, evidence_id);
+        assert_eq!(replayed.evidence_id, evidence_of(root, text));
         request
     });
     erased_record(&daemon, "note").await;
@@ -340,8 +352,7 @@ async fn a_publication_sent_again_behind_done_leaves_no_file_and_no_address() {
         assert_eq!(refused.kind(), ArtifactErrorKind::InvalidInput);
     }
     assert!(texts.iter().all(|text| !object(&daemon, text).exists()));
-    assert_eq!(traces(root, &texts).0, 0);
-    // Each refused ingest wrote a reservation and removed it, which the log can hold until the next checkpoint.
+    assert_eq!(traces(root, &texts), (0, 0));
     let answer = write(&daemon, "erase", vec![erase("note")]).await;
     assert_eq!(answer["erase"], done());
     assert_eq!(traces(root, &texts), (0, 0));
@@ -570,12 +581,169 @@ async fn a_log_that_is_held_leaves_the_address_until_the_repeat() {
     assert_eq!(traces(root, &texts), (0, 0));
 }
 
-/// The request's deadline passes in the overwrite's commit, which runs to its end: the rows are overwritten, no second
-/// checkpoint runs, and the answer names the log. The repeat is `done`. A trigger of the test's own, whose work is
-/// measured on this host first, makes the commit outlast the deadline. It rejects a `done` by the commit alone where the
-/// checkpoint could not run.
+/// The request's deadline passes between the overwrite's commit and the second checkpoint: the rows are overwritten, the
+/// checkpoint does not run, and the answer names the log. The repeat is `done`. It rejects a `done` by the commit alone
+/// where the checkpoint could not run.
 #[tokio::test]
 async fn a_deadline_between_the_overwrite_and_its_checkpoint_is_pending() {
+    let daemon = start().await;
+    let (root, store) = (daemon.data_home(), daemon.store());
+    let texts = [prose("note", 12), prose("notewhy", 12)];
+    write(&daemon, "note", vec![insert("note", "note")]).await;
+    materialize(&store);
+    write(&daemon, "erase", vec![erase("note")]).await;
+    materialize(&store);
+    let mut checkpoints = 0;
+    store.on_storage_step_for_test(ArtifactStorageStep::LogTruncate, move || {
+        checkpoints += 1;
+        if checkpoints == 2 {
+            std::thread::sleep(std::time::Duration::from_millis(3_100));
+        }
+        None
+    });
+    let mut request = commit_request(daemon.project(), "erase", "erase", vec![erase("note")]);
+    request["deadline_ms"] = json!(3_000);
+    let late = daemon.call(request).await;
+    assert_eq!(erased(&late), &pending("write_ahead_log"));
+    let (retired, found) = traces(root, &texts);
+    assert!(retired == 0 && found > 0, "{retired} rows, {found} times");
+    let tip = daemon.tip();
+    let answer = write(&daemon, "erase", vec![erase("note")]).await;
+    assert_eq!((&answer["erase"], daemon.tip()), (&done(), tip));
+    assert_eq!(traces(root, &texts), (0, 0));
+}
+
+/// Has `act` run once in the next truncating checkpoint, which stands behind the settlement's reads and ahead of the
+/// overwrite.
+fn at_the_next_checkpoint(
+    store: &Arc<KernelStore>,
+    act: impl FnOnce(&KernelStore) + Send + 'static,
+) {
+    let (weak, mut act) = (Arc::downgrade(store), Some(act));
+    store.on_storage_step_for_test(ArtifactStorageStep::LogTruncate, move || {
+        if let Some(act) = act.take() {
+            act(&weak.upgrade().unwrap());
+        }
+        None
+    });
+}
+
+/// Between the settlement's reads and the overwrite the object is published again under its own receipt, or the other
+/// live evidence that named it ends. The overwrite asks again in its own commit: the answer names the claims, the row
+/// keeps the address, and the repeat finds the object by it and removes it. It rejects an overwrite that rests on the
+/// reads ahead of it, which would answer `done` over a file that nothing finds any more.
+#[tokio::test]
+async fn an_object_that_nobody_names_at_the_overwrite_is_pending_and_a_repeat_removes_it() {
+    for published_again in [true, false] {
+        let daemon = start().await;
+        let (root, store) = (daemon.data_home(), daemon.store());
+        let texts = [prose("same", 12)];
+        let note = |id: &str| json!({"op": "insert_decision", "spec": spec(id, 1, &texts[0], "")});
+        write(&daemon, "note", vec![note("note")]).await;
+        materialize(&store);
+        let again = receipted(root, &texts[0]);
+        if !published_again {
+            write(&daemon, "twin", vec![note("twin")]).await;
+            materialize(&store);
+        }
+        write(&daemon, "erase", vec![erase("note")]).await;
+        materialize(&store);
+        let live: Vec<String> = {
+            let reader = kernel(root);
+            let sql = "SELECT object_id FROM object_registry WHERE invalidated_commit_seq IS NULL
+                       AND object_kind IN ('observation','evidence') ORDER BY object_kind DESC";
+            let mut statement = reader.prepare(sql).unwrap();
+            let ids = statement.query_map([], |row| row.get(0)).unwrap();
+            ids.map(Result::unwrap).collect()
+        };
+        at_the_next_checkpoint(&store, move |store| {
+            if published_again {
+                store.ingest_exact_artifact(again).unwrap();
+                return;
+            }
+            let [descriptor, evidence] = &live[..] else {
+                panic!("{live:?}");
+            };
+            let ended = store.commit(intent("end-the-twin"), |envelope| {
+                envelope.retire_observation(descriptor)?;
+                envelope.retire_evidence(evidence)?;
+                Ok(String::new())
+            });
+            ended.unwrap();
+        });
+        let kept = write(&daemon, "erase", vec![erase("note")]).await;
+        assert_eq!(
+            kept["erase"],
+            pending("claim_artifacts"),
+            "{published_again}"
+        );
+        assert!(published(&daemon, &texts[0]), "{published_again}");
+        assert!(traces(root, &texts).0 > 0, "{published_again}");
+        materialize(&store);
+        let answer = write(&daemon, "erase", vec![erase("note")]).await;
+        assert_eq!(answer["erase"], done(), "{published_again}");
+        assert!(!object(&daemon, &texts[0]).exists(), "{published_again}");
+    }
+}
+
+/// Another call overwrites the rows between this one's reads and its commit: the commit that has nothing left to change
+/// is rolled back, and the answer is `done`.
+#[tokio::test]
+async fn an_overwrite_that_another_call_made_first_writes_nothing() {
+    let daemon = start().await;
+    let (root, store) = (daemon.data_home(), daemon.store());
+    let texts = [prose("note", 12)];
+    let note = json!({"op": "insert_decision", "spec": spec("note", 1, &texts[0], "")});
+    write(&daemon, "note", vec![note]).await;
+    materialize(&store);
+    let evidence = evidence_object_of(root, &texts[0]);
+    write(&daemon, "erase", vec![erase("note")]).await;
+    materialize(&store);
+    let tip = daemon.tip();
+    at_the_next_checkpoint(&store, move |store| {
+        let first = store.commit(intent("first"), |envelope| {
+            assert!(store.forget_artifact_address(envelope, &evidence)?);
+            Ok(String::new())
+        });
+        first.unwrap();
+    });
+    let answer = write(&daemon, "erase", vec![erase("note")]).await;
+    assert_eq!((&answer["erase"], daemon.tip()), (&done(), tip + 1));
+    assert_eq!(traces(root, &texts), (0, 0));
+}
+
+/// A receipt stands under the key and the very digest of the overwrite's commit, from ahead of it, so that the Kernel
+/// answers it and runs nothing: the answer names the claims and the row keeps the address. It rejects a `done` that
+/// takes any receipt for the step.
+#[tokio::test]
+async fn a_receipt_from_ahead_of_the_overwrite_stands_for_none() {
+    let daemon = start().await;
+    let (root, store) = (daemon.data_home(), daemon.store());
+    let texts = [prose("note", 12)];
+    let note = json!({"op": "insert_decision", "spec": spec("note", 1, &texts[0], "")});
+    write(&daemon, "note", vec![note]).await;
+    materialize(&store);
+    let evidence = evidence_object_of(root, &texts[0]);
+    let first = write(&daemon, "erase", vec![erase("note")]).await;
+    materialize(&store);
+    let erased_at = &first["receipt"]["commit_seq"];
+    let mut spent = intent(&format!("addresses:{erased_at}@{}", daemon.tip() + 1));
+    spent.producer = "eidnara-daemon/kernel-erase".to_string();
+    spent.request_digest = sha256_hex(evidence.as_bytes());
+    store.commit(spent, |_| Ok(String::new())).unwrap();
+    let refused = write(&daemon, "erase", vec![erase("note")]).await;
+    assert_eq!(refused["erase"], pending("claim_artifacts"));
+    assert_eq!(traces(root, &texts).0, 1);
+    write(&daemon, "next", vec![insert("next", "next")]).await;
+    let answer = write(&daemon, "erase", vec![erase("note")]).await;
+    assert_eq!(answer["erase"], done());
+    assert_eq!(traces(root, &texts), (0, 0));
+}
+
+/// A restore between the reads and the overwrite puts another history in the store: nothing of it is overwritten, and
+/// the answer names the claims. The repeat reads that history and is `done`.
+#[tokio::test]
+async fn an_overwrite_touches_no_history_but_the_one_that_was_read() {
     let daemon = start().await;
     let (root, store) = (daemon.data_home(), daemon.store());
     let texts = [prose("note", 12)];
@@ -584,37 +752,84 @@ async fn a_deadline_between_the_overwrite_and_its_checkpoint_is_pending() {
     materialize(&store);
     write(&daemon, "erase", vec![erase("note")]).await;
     materialize(&store);
-    let counting = |steps: u128| {
-        format!(
-            "SELECT (WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM n LIMIT {steps})
-                     SELECT COUNT(*) FROM n)"
-        )
-    };
-    let writer = rusqlite::Connection::open(root.join(KERNEL_STORE)).unwrap();
-    let (begun, measured) = (std::time::Instant::now(), 1_000_000);
-    let counted: i64 = writer
-        .query_row(&counting(measured), [], |row| row.get(0))
-        .unwrap();
-    assert_eq!(counted as u128, measured);
-    let steps = measured * 5_000 / begun.elapsed().as_millis().max(1);
-    let slow = format!(
-        "CREATE TRIGGER slow AFTER UPDATE OF byte_length ON evidence_meta BEGIN {}; END",
-        counting(steps)
-    );
-    writer.execute_batch(&slow).unwrap();
-
-    let mut request = commit_request(daemon.project(), "erase", "erase", vec![erase("note")]);
-    request["deadline_ms"] = json!(2_000);
-    let late = daemon.call(request).await;
-    assert_eq!(erased(&late), &pending("write_ahead_log"));
-    let (retired, found) = traces(root, &texts);
-    assert!(retired == 0 && found > 0, "{retired} rows, {found} times");
-    writer.execute_batch("DROP TRIGGER slow").unwrap();
-    drop(writer);
-    let tip = daemon.tip();
+    let (directory, pin) = backup(&store);
+    assert_eq!(pin, None, "no evidence is live");
+    let taken = std::fs::read_dir(directory.path()).unwrap().next();
+    let taken = taken.unwrap().unwrap().path();
+    at_the_next_checkpoint(&store, move |store| {
+        store.restore(&taken).unwrap();
+    });
+    let other = write(&daemon, "erase", vec![erase("note")]).await;
+    assert_eq!(other["erase"], pending("claim_artifacts"));
+    assert_eq!(traces(root, &texts).0, 1);
     let answer = write(&daemon, "erase", vec![erase("note")]).await;
-    assert_eq!((&answer["erase"], daemon.tip()), (&done(), tip));
+    assert_eq!(answer["erase"], done());
     assert_eq!(traces(root, &texts), (0, 0));
+}
+
+/// A backup in a directory of its own, and the pin that keeps the artifacts it needs.
+fn backup(store: &KernelStore) -> (tempfile::TempDir, Option<String>) {
+    let directory = tempfile::tempdir().unwrap();
+    let private = std::fs::Permissions::from_mode(0o700);
+    std::fs::set_permissions(directory.path(), private).unwrap();
+    let request = BackupRequest {
+        destination_directory: directory.path().to_owned(),
+        deadline: std::time::Instant::now() + std::time::Duration::from_secs(30),
+        capture_pin_expires_at: None,
+    };
+    let manifest = store.backup(request).unwrap();
+    (directory, manifest.capture_pin_id)
+}
+
+/// A backup pins the record's evidence, and a record written behind it has the same words. Neither erase is `done` while
+/// the pin stands, and the backup's artifact stays through both. Behind the pin's release both are, and nothing is left.
+/// It rejects an overwrite that takes another's live evidence for enough: the collector finds a pin by the address.
+#[tokio::test]
+async fn a_backups_pin_keeps_the_address_and_the_artifact_beside_a_live_twin() {
+    let daemon = start().await;
+    let (root, store) = (daemon.data_home(), daemon.store());
+    let texts = [prose("same", 12)];
+    let note = |id: &str| json!({"op": "insert_decision", "spec": spec(id, 1, &texts[0], "")});
+    write(&daemon, "note", vec![note("note")]).await;
+    materialize(&store);
+    let (_directory, pin) = backup(&store);
+    write(&daemon, "twin", vec![note("twin")]).await;
+    materialize(&store);
+    let erased = async |id: &str| {
+        write(&daemon, id, vec![erase(id)]).await;
+        materialize(&store);
+        write(&daemon, id, vec![erase(id)]).await["erase"].clone()
+    };
+    for id in ["note", "twin"] {
+        assert_eq!(erased(id).await, pending("claim_artifacts"), "{id}");
+        assert!(published(&daemon, &texts[0]), "{id}");
+    }
+    store.release_capture_pin(&pin.unwrap(), NOW).unwrap();
+    for id in ["note", "twin"] {
+        assert_eq!(erased(id).await, done(), "{id}");
+    }
+    assert!(!object(&daemon, &texts[0]).exists());
+    assert_eq!(traces(root, &texts), (0, 0));
+}
+
+/// An entry at the object's path that is no regular file is one the daemon cannot take for a removed object.
+#[tokio::test]
+async fn an_entry_that_is_no_file_at_the_objects_path_is_pending() {
+    let daemon = start().await;
+    let (root, store) = (daemon.data_home(), daemon.store());
+    write(&daemon, "note", vec![insert("note", "note")]).await;
+    materialize(&store);
+    write(&daemon, "erase", vec![erase("note")]).await;
+    materialize(&store);
+    let path = object(&daemon, &prose("note", 12));
+    assert!(!path.exists(), "the first erase removed the object");
+    std::fs::create_dir(&path).unwrap();
+    let unread = write(&daemon, "erase", vec![erase("note")]).await;
+    assert_eq!(unread["erase"], pending("claim_artifacts"));
+    assert!(traces(root, &[prose("note", 12)]).0 > 0);
+    std::fs::remove_dir(&path).unwrap();
+    let answer = write(&daemon, "erase", vec![erase("note")]).await;
+    assert_eq!(answer["erase"], done());
 }
 
 /// The overwrite's own commit is refused, its operation key spent by a direct writer, behind the four facts: the answer

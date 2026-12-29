@@ -11,8 +11,9 @@ use std::time::{Duration, Instant};
 use kernel::applicability::EvalBudget;
 use kernel::source_identity::identity_digest;
 use kernel::{
-    CommitIntent, Envelope, KernelError, KernelStore, ObjectRow, ObjectState, RemediationTarget,
-    SupersessionPredecessor, SupersessionPredecessors, is_forgotten_address,
+    CommitIntent, CommitReadIncarnation, Envelope, KernelError, KernelStore, ObjectRow,
+    ObjectState, RemediationTarget, SupersessionPredecessor, SupersessionPredecessors,
+    is_forgotten_address,
 };
 use memory_store::MemoryStore;
 use serde_json::{Value, json};
@@ -224,7 +225,7 @@ pub(super) fn settle(
         .chain(record.copies)
         .collect();
     let until: Until = (deadline, &|| false);
-    let cause = left_outside(store, &decisions, false, commit_seq, data_home, until);
+    let cause = left_outside(store, &decisions, false, commit_seq, data_home, true, until);
     Ok(erase_member(cause, &record.joined))
 }
 
@@ -242,13 +243,15 @@ type Until<'a> = (Instant, &'a dyn Fn() -> bool);
 /// the first cause for which a file may still hold a text of theirs, or a row its address. `commit_seq` is the commit
 /// that the claim consumer must have passed and a projection's snapshot must hold. Where `stopped` says so, the claims'
 /// step ends early and no checkpoint runs. Only where no cause is left are the addresses overwritten: until then a repeat
-/// finds a late publication, an ingest in flight and an unreadable object file by them.
+/// finds a late publication, an ingest in flight and an unreadable object file by them. `memory_log_is_empty` says of a
+/// project's delete whether the log of the store that held its waiting messages was truncated; a cause like the Kernel's.
 fn left_outside(
     store: &KernelStore,
     decisions: &[ObjectRow],
     project: bool,
     commit_seq: i64,
     data_home: Option<&Path>,
+    memory_log_is_empty: bool,
     (deadline, stopped): Until,
 ) -> Option<&'static str> {
     // The claim consumer's checkpoint is read ahead of the artifacts: behind it the consumer publishes nothing more of
@@ -270,7 +273,8 @@ fn left_outside(
             Vec::new(),
         ));
     let truncated = || !stopped() && store.checkpoint_truncate(deadline) == Ok(true);
-    let log_is_empty = truncated();
+    let log_is_empty = truncated() && memory_log_is_empty;
+    let history = consumer.as_ref().map(|read| read.target.incarnation);
     let projection_is_clean = data_home
         .zip(consumer)
         .is_some_and(|(home, read)| built_from(home, &read, clean_from).unwrap_or(false));
@@ -282,7 +286,8 @@ fn left_outside(
         Some("write_ahead_log")
     } else if addressed.is_empty() {
         None
-    } else if forget_addresses(store, &addressed, commit_seq, (deadline, stopped)).is_err() {
+    } else if forget_addresses(store, &addressed, history, commit_seq, (deadline, stopped)).is_err()
+    {
         Some("claim_artifacts")
     } else {
         // The store's file holds the rows as they were until the log is moved into it.
@@ -405,8 +410,15 @@ pub(super) fn erase_project(
         retired.chain(newest).fold(commit_seq, i64::max)
     };
     let until: Until = (budget.deadline(), &|| budget.is_exhausted());
-    let outside = left_outside(store, &decisions, true, ended, data_home, until);
-    answer(outside.or((!log_is_truncated).then_some("write_ahead_log")))
+    answer(left_outside(
+        store,
+        &decisions,
+        true,
+        ended,
+        data_home,
+        log_is_truncated,
+        until,
+    ))
 }
 
 /// Retires the source descriptors and the evidence that the claim materializer published from the decisions, those of a
@@ -458,8 +470,8 @@ fn clear_claims(
         }
         let (descriptors, evidence) = published_ids(decisions.iter())?;
         store.preview(Instant::now() + READ_WAIT, |preview| {
-            for id in &evidence {
-                let Some(standing) = preview.evidence_standing(id)? else {
+            for id in evidence {
+                let Some(standing) = preview.evidence_standing(&id)? else {
                     continue;
                 };
                 let is_held = held.contains(&standing.artifact_digest);
@@ -468,7 +480,7 @@ fn clear_claims(
                         && (preview.live_evidence_of(&standing.artifact_digest)?.iter())
                             .all(|id| own.contains(id));
                 if !standing.live && !is_forgotten_address(&standing.artifact_digest) {
-                    addressed.push(id.clone());
+                    addressed.push(id);
                 }
             }
             for id in &descriptors {
@@ -483,28 +495,35 @@ fn clear_claims(
 }
 
 /// Overwrites the address and the length in the rows of the retired `evidence`, each with the descriptors that
-/// cite it.
+/// cite it, in the `history` of the store that they were read in. A commit whose rows another call has overwritten
+/// meanwhile is rolled back.
 fn forget_addresses(
     store: &KernelStore,
     evidence: &[String],
+    history: Option<CommitReadIncarnation>,
     commit_seq: i64,
     until: Until,
 ) -> Result<(), KernelError> {
-    for evidence in evidence.chunks(COMMIT_OBJECTS / 2) {
-        let (tip, ()) = store.preview(Instant::now() + READ_WAIT, |_| Ok(()))?;
-        commit_owed(
-            store,
-            "addresses",
-            evidence,
-            (commit_seq, tip),
-            until,
-            |envelope| {
-                for id in evidence {
-                    envelope.forget_artifact_address(id)?;
-                }
-                Ok(String::new())
-            },
-        )?;
+    let history = history.ok_or(KernelError::NotFound)?;
+    for (index, evidence) in evidence.chunks(COMMIT_OBJECTS / 2).enumerate() {
+        if index > 0 {
+            std::thread::sleep(WRITER_TURN);
+        }
+        let (tip, ()) = store.preview(until.0, |_| Ok(()))?;
+        let mut none_owed = false;
+        let step = ("addresses", evidence);
+        let forgot = commit_owed(store, step, (commit_seq, tip), until, |envelope| {
+            store.require_incarnation(history)?;
+            let mut changed = false;
+            for id in evidence {
+                changed |= store.forget_artifact_address(envelope, id)?;
+            }
+            none_owed = !changed;
+            changed.then(String::new).ok_or(KernelError::NotFound)
+        });
+        if !none_owed {
+            forgot?;
+        }
     }
     Ok(())
 }
@@ -536,28 +555,21 @@ fn retire_claims(
         Ok((owed, digests))
     })?;
     if owed {
-        commit_owed(
-            store,
-            "claims",
-            &evidence,
-            (commit_seq, tip),
-            until,
-            |envelope| {
-                retire_descriptors(envelope, &descriptors)?;
-                retire_uncited_evidence(envelope, &evidence)?;
-                Ok(String::new())
-            },
-        )?;
+        let step = ("claims", &evidence[..]);
+        commit_owed(store, step, (commit_seq, tip), until, |envelope| {
+            retire_descriptors(envelope, &descriptors)?;
+            retire_uncited_evidence(envelope, &evidence)?;
+            Ok(String::new())
+        })?;
     }
     Ok(digests)
 }
 
 /// Commits a step that the erase behind `commit_seq` owes for `evidence`, under a key of its `kind`, which a later tip
-/// makes anew.
+/// makes anew. A receipt that stood at that tip already is none of this step's, and `Conflict`.
 fn commit_owed(
     store: &KernelStore,
-    kind: &str,
-    evidence: &[String],
+    (kind, evidence): (&str, &[String]),
     (commit_seq, tip): (i64, i64),
     (deadline, stopped): Until,
     operation: impl FnOnce(&mut Envelope<'_>) -> Result<String, KernelError>,
@@ -570,7 +582,10 @@ fn commit_owed(
         cause: "erased record retirement".to_owned(),
     };
     let budget = EvalBudget::new(Some(deadline), Arc::default());
-    store.commit_with_cancellable_wait(&budget, stopped, intent, false, operation)?;
+    let receipt = store.commit_with_cancellable_wait(&budget, stopped, intent, false, operation)?;
+    if receipt.commit_seq <= tip {
+        return Err(KernelError::Conflict);
+    }
     Ok(())
 }
 

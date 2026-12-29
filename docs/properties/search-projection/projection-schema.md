@@ -334,7 +334,7 @@ Each row records completed removal for one authoritative source revision or
 old-consumer barrier. Recovery compares every field against the bounded kernel
 inventory, including satisfied barriers and invalidated source revisions, but
 for the digest of a source whose address the kernel has overwritten since, behind
-an erase (`crates/kernel/src/cas/mod.rs#is_forgotten_address`).
+an erase (`crates/kernel/src/consumer_obligations.rs#confirms`).
 Missing or extra rows refuse acknowledgement even when the count matches.
 
 | Column | Type | Not null | Primary key | Column constraints |

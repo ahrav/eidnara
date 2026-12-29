@@ -68,12 +68,18 @@ fn a_forgotten_address_is_the_one_digest_that_may_differ_from_the_receipt() {
         ..obligation("ended", 3)
     };
     let forgotten = || ended(format!("{}{}", "b".repeat(32), "0".repeat(32)));
-    let recorded = [ended("a".repeat(64)), obligation("live", 5)];
+    let barrier = |digest: String| ConsumerObligation {
+        kind: "barrier".to_string(),
+        ..ended(digest)
+    };
+    let kept = barrier("a".repeat(64));
+    let recorded = [kept.clone(), ended("a".repeat(64)), obligation("live", 5)];
     store
         .with_conn_fenced(|conn| {
             record_receipt(conn, &receipt(5), &recorded, 1).unwrap();
             let verify = |ended: ConsumerObligation| {
-                verify_receipt(conn, &receipt(5), &[ended, obligation("live", 5)])
+                let authority = [kept.clone(), ended, obligation("live", 5)];
+                verify_receipt(conn, &receipt(5), &authority)
             };
             assert!(verify(forgotten()).unwrap());
             for differs in [
@@ -100,6 +106,21 @@ fn a_forgotten_address_is_the_one_digest_that_may_differ_from_the_receipt() {
                     "{differs:?}: {answer:?}"
                 );
             }
+            // Of a barrier no address is overwritten.
+            let of_a_barrier = [
+                barrier(forgotten().artifact_digest),
+                ended("a".repeat(64)),
+                obligation("live", 5),
+            ];
+            let of_a_barrier = verify_receipt(conn, &receipt(5), &of_a_barrier);
+            assert!(matches!(of_a_barrier, Err(ProjectionError::CorruptRow)));
+            // A recorded digest that is none is damage, also of the right length.
+            conn.execute(
+                "UPDATE retirement_dispositions SET artifact_digest=?1 WHERE kind='source' AND identity='ended'",
+                ["x".repeat(64)],
+            )?;
+            let damaged = verify(forgotten());
+            assert!(matches!(damaged, Err(ProjectionError::CorruptRow)));
             let missing = verify_receipt(conn, &receipt(5), &[forgotten()]);
             assert!(matches!(missing, Err(ProjectionError::MutationConflict)));
             Ok(())

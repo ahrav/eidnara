@@ -316,28 +316,108 @@ async fn a_later_commit_of_the_overwrite_that_failed_is_pending() {
     let mut spent = intent(&format!("addresses:{ended}@{}", daemon.tip() + 2));
     spent.producer = DAEMON.to_owned();
     store.commit(spent, |_| Ok(String::new())).unwrap();
-    let overwritten = || {
-        let zeros = "0".repeat(32);
-        let sql = "SELECT COUNT(*) FROM evidence_meta WHERE byte_length";
-        [
-            count(
-                root,
-                &format!("{sql}=0 AND artifact_digest GLOB '*{zeros}'"),
-            ),
-            count(
-                root,
-                &format!("{sql}>0 AND artifact_digest NOT GLOB '*{zeros}'"),
-            ),
-        ]
-    };
     let refused = write(&daemon, "delete", vec![delete()]).await;
     assert_eq!(refused["erase"], pending("claim_artifacts"));
-    assert_eq!(overwritten(), [128, 12]);
+    assert_eq!(overwritten(root), [128, 12]);
     let later = store.commit(intent("later"), |_| Ok(String::new()));
     later.unwrap();
     let answer = write(&daemon, "delete", vec![delete()]).await;
     assert_eq!(answer["erase"], done());
-    assert_eq!(overwritten(), [140, 0]);
+    assert_eq!(overwritten(root), [140, 0]);
+}
+
+/// A cancel that arrives while the overwrite waits for the writer between two of its commits ends the call there, with
+/// the writer still held: the rows of the commits ahead of it are overwritten, the others hold the address, and the repeat
+/// takes them.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_cancel_ends_the_overwrite_between_two_of_its_commits() {
+    let daemon = KernelDaemon::start().await;
+    let (root, store) = (daemon.data_home(), daemon.store());
+    ClaimMaterializer::register(&store, NOW).unwrap();
+    fill(&daemon, 0..420).await;
+    materialize(&store);
+    write(&daemon, "delete", vec![delete()]).await;
+    materialize(&store);
+    let cancel = CancellationToken::new();
+    let holder = std::thread::spawn({
+        let (root, cancel) = (root.to_owned(), cancel.clone());
+        move || {
+            let writer = hold_behind(&root, || overwritten(&root)[0] > 0);
+            cancel.cancel();
+            (writer, overwritten(&root), Instant::now())
+        }
+    });
+    let mut request = commit_request(daemon.project(), "delete", "delete", vec![delete()]);
+    request["deadline_ms"] = json!(30_000);
+    daemon.outcome_cancellable(request, cancel).await;
+    let (writer, stood, cancelled) = holder.join().unwrap();
+    assert!(cancelled.elapsed() < Duration::from_secs(3));
+    assert!((128..840).contains(&stood[0]), "{stood:?}");
+    assert_eq!(overwritten(root), stood);
+    drop(writer);
+    let answer = write(&daemon, "delete", vec![delete()]).await;
+    assert_eq!((&answer["erase"], overwritten(root)), (&done(), [840, 0]));
+}
+
+/// Another writer that waits for the store gets it between two commits of the overwrite: with a second thread that commits
+/// one after the other meanwhile, no more than a third of the overwrite's commits stand right behind another.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_waiting_writer_commits_between_the_overwrites() {
+    let daemon = KernelDaemon::start().await;
+    let (root, store) = (daemon.data_home(), daemon.store());
+    ClaimMaterializer::register(&store, NOW).unwrap();
+    fill(&daemon, 0..420).await;
+    materialize(&store);
+    write(&daemon, "delete", vec![delete()]).await;
+    materialize(&store);
+    let ended = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let writer = std::thread::spawn({
+        let ended = Arc::clone(&ended);
+        move || {
+            let deadline = Instant::now() + Duration::from_secs(30);
+            for at in 0.. {
+                if ended.load(std::sync::atomic::Ordering::SeqCst) {
+                    return;
+                }
+                let beside = intent(&format!("beside-{at}"));
+                let written = store.commit_before(deadline, beside, |_| Ok(String::new()));
+                written.unwrap();
+            }
+        }
+    });
+    let mut request = commit_request(daemon.project(), "delete", "delete", vec![delete()]);
+    request["deadline_ms"] = json!(30_000);
+    let answer = daemon.call(request).await;
+    ended.store(true, std::sync::atomic::Ordering::SeqCst);
+    writer.join().unwrap();
+    assert_eq!((erased(&answer), overwritten(root)), (&done(), [840, 0]));
+    let of = "a.operation_key GLOB 'addresses:*'";
+    let commits = count(
+        root,
+        &format!("SELECT COUNT(*) FROM commit_log a WHERE {of}"),
+    );
+    assert_eq!(commits, 7);
+    let back_to_back = count(
+        root,
+        &format!(
+            "SELECT COUNT(*) FROM commit_log a JOIN commit_log b ON b.commit_seq=a.commit_seq+1
+             WHERE {of} AND b.operation_key GLOB 'addresses:*'"
+        ),
+    );
+    assert!(back_to_back <= 2, "{back_to_back} of {commits} commits");
+}
+
+/// How many rows of evidence are overwritten, and how many hold an address and a length.
+fn overwritten(root: &Path) -> [i64; 2] {
+    let forgotten = format!("GLOB '*{}'", "0".repeat(32));
+    let sql = "SELECT COUNT(*) FROM evidence_meta WHERE byte_length";
+    [
+        count(root, &format!("{sql}=0 AND artifact_digest {forgotten}")),
+        count(
+            root,
+            &format!("{sql}>0 AND artifact_digest NOT {forgotten}"),
+        ),
+    ]
 }
 
 /// A delete that a build ahead of the overwrite answered with `done` is cleared by the same delete under its own key, as
@@ -454,6 +534,11 @@ async fn a_deadline_with_rows_left_and_a_held_off_log_are_pending() {
     assert_eq!((left(root), live(root, "evidence")), (0, 0));
     materialize(&store);
     assert_eq!(within(30_000).await, pending("write_ahead_log"));
+    // The Memory Store's log is a cause as the Kernel's is: no address is overwritten beside it.
+    assert_eq!(
+        traces(root, &[prose("note", 12), prose("notewhy", 12)]).0,
+        2
+    );
     assert_ne!(holding(root, &[said]), [Vec::<String>::new()]);
     drop(reader);
     assert_eq!(within(30_000).await, done());

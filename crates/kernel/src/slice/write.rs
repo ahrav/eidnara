@@ -705,72 +705,6 @@ impl Envelope<'_> {
         })
     }
 
-    /// Overwrites what the retired evidence object `object_id` tells of its artifact's bytes: the digest, the reference
-    /// and the length in its row, and the digest in the payload of each source descriptor that cites it. In the digest's
-    /// place stands a value made of `object_id` alone, which [`crate::is_forgotten_address`] tells. A row overwritten
-    /// before is left. No change event records it.
-    ///
-    /// Row and descriptor still agree where the descriptor selects the whole bytes and has no tool's outcome, whose own
-    /// digest and length would stay; the caller names evidence of such descriptors alone. Behind the overwrite a pin on
-    /// this evidence keeps no artifact, so the caller has had the artifact reclaimed, or other live evidence names it.
-    ///
-    /// # Errors
-    ///
-    /// `NotFound` when no evidence has the id; `Conflict` when the evidence is live, whose artifact is read by the digest.
-    pub fn forget_artifact_address(&mut self, object_id: &str) -> Result<(), KernelError> {
-        self.guarded(|envelope| {
-            let (digest, live): (String, bool) = envelope
-                .tx
-                .query_row_cached(
-                    "SELECT artifact_digest,invalidated_commit_seq IS NULL
-                     FROM evidence_meta WHERE object_id=?1",
-                    [object_id],
-                    |row| Ok((row.get(0)?, row.get(1)?)),
-                )
-                .optional()
-                .map_err(map_sqlite)?
-                .ok_or(KernelError::NotFound)?;
-            if live {
-                return Err(KernelError::Conflict);
-            }
-            if crate::is_forgotten_address(&digest) {
-                return Ok(());
-            }
-            let address = crate::cas::forgotten_address(object_id);
-            // The members `artifact_digest` and `payload_id`, as the detail's JSON stands in the payload's. An identity value
-            // is an item of a list and stands behind a comma: a caller's id that holds the digest stays, as in its tuple.
-            let member = |value: &str| format!(r#":\"{value}\""#);
-            envelope
-                .tx
-                .execute_cached(
-                    "UPDATE observations SET observation_payload=
-                         CAST(replace(CAST(observation_payload AS TEXT),?1,?2) AS BLOB)
-                     WHERE observation_kind=?3
-                       AND evidence_id=(SELECT evidence_id FROM evidence_meta WHERE object_id=?4)",
-                    params![
-                        member(&digest),
-                        member(&address),
-                        crate::SOURCE_DESCRIPTOR_KIND,
-                        object_id
-                    ],
-                )
-                .map_err(map_sqlite)?;
-            envelope
-                .tx
-                .execute_cached(
-                    "UPDATE evidence_meta SET artifact_digest=?1,artifact_reference=?2,byte_length=0
-                     WHERE object_id=?3",
-                    params![
-                        address,
-                        format!("objects/{}/{}", &address[..2], &address[2..]),
-                        object_id
-                    ],
-                )
-                .map_err(map_sqlite)?;
-            Ok(())
-        })
-    }
-
     fn retire_slice_object(
         &mut self,
         object_id: &str,
@@ -816,6 +750,7 @@ impl Envelope<'_> {
 /// An evidence object as [`Envelope::evidence_standing`] reads it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EvidenceStanding {
+    /// The artifact's digest, or in a retired row the value behind its overwrite ([`crate::is_forgotten_address`]).
     pub artifact_digest: String,
     pub live: bool,
     /// Whether [`Envelope::retire_evidence`] would retire it: it is live, and no live observation, decision, decision
