@@ -2130,3 +2130,84 @@ async fn a_late_statement_is_kept_for_search_whatever_class_its_answer_gives() {
         daemon.shutdown().await;
     }
 }
+
+/// A road with no failed call and no closed session. The first statement corrects an older rule, and while the model
+/// answers for it the user corrects that rule in OpenCode: the first statement's plan meets a conflict at its commit
+/// and takes nothing. A third statement, typed in OpenCode behind both, replaces the correction. Pi then reads the
+/// first statement again, and its answer names the third as replaced. Its row stands ahead of the third's, so it
+/// replaces nothing: it is kept for search as typed before the third, which stands alone in the block.
+#[tokio::test]
+async fn a_statement_read_again_behind_a_conflict_replaces_no_rule_typed_behind_it() {
+    if ran_in_a_child("a_statement_read_again_behind_a_conflict_replaces_no_rule_typed_behind_it") {
+        return;
+    }
+    const OLDER: &str = "Use port 1234 for the staging server.";
+    const THIRD: &str = "Use port 6000 for the staging server, not 5000.";
+    let daemon = start().await;
+    let opencode = (bind_opencode(&daemon).await, SECOND);
+    offer_on(&daemon, PI_SESSION, ("typed-0", "user", OLDER)).await;
+    extract_on(&daemon, PI_SESSION, no_links).await;
+    offer_on(&daemon, PI_SESSION, ("typed-1", "user", FIRST)).await;
+    let work = next(&daemon).await;
+    assert_eq!(work["state"], "work", "{work}");
+    offer_on(&daemon, opencode, ("typed-2", "user", CORRECTION)).await;
+    extract_on(&daemon, opencode, replaces).await;
+    assert_eq!(
+        (
+            stored_of(&daemon, OLDER).await,
+            delivered_of(&daemon, CORRECTION).await
+        ),
+        (0, 1),
+        "the correction replaced the older rule while the model answered"
+    );
+    let prompt: Value = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();
+    let mut answer: Value = serde_json::from_str(&whole_answer(&work)).unwrap();
+    answer["decisions"][0]["memories"][0]["replaces"] =
+        offered_id(&prompt["existing_memories"], OLDER);
+    daemon
+        .call(
+            json!({"method": "memory.capture.submit", "session_id": SESSION, "lease": work["lease"],
+            "model": work["model"], "output": answer.to_string()}),
+        )
+        .await;
+    assert_eq!(
+        stored_of(&daemon, FIRST).await,
+        0,
+        "the plan met a conflict at its commit and took nothing"
+    );
+    offer_on(&daemon, opencode, ("typed-3", "user", THIRD)).await;
+    extract_on(
+        &daemon,
+        opencode,
+        |offered| json!({"replaces": offered_id(offered, CORRECTION)}),
+    )
+    .await;
+    kernel::test_clock::step(PAST_THE_BACKOFF_MS);
+    let prompt = extract_on(
+        &daemon,
+        PI_SESSION,
+        |offered| json!({"replaces": offered_id(offered, THIRD)}),
+    )
+    .await;
+    assert_eq!(prompt["messages"][0]["text"], FIRST, "{prompt}");
+    let (third, _) = record_of(&daemon, THIRD).await;
+    let (_, record) = record_of(&daemon, FIRST).await;
+    assert_eq!(
+        (&record["typed_before"], &record["lifetime"]),
+        (&third, &json!("request")),
+        "{record}"
+    );
+    assert_eq!(
+        (
+            delivered_of(&daemon, FIRST).await,
+            delivered_of(&daemon, THIRD).await,
+            stored_of(&daemon, CORRECTION).await,
+            stored_of(&daemon, OLDER).await
+        ),
+        (0, 1, 0, 0)
+    );
+    let block = next_block(&daemon).await;
+    assert!(block.contains(THIRD), "{block}");
+    assert!(!block.contains("port 4321"), "{block}");
+    daemon.shutdown().await;
+}
