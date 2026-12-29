@@ -467,6 +467,8 @@ enum Change {
     Late,
     /// The same sessions in other harnesses: all in Pi, all in OpenCode, or the two swapped.
     Harness,
+    /// The sessions in any order the person could have lived them in, event by event.
+    Shuffle,
 }
 
 impl Change {
@@ -483,6 +485,7 @@ impl Change {
             "clock" => Self::Clock,
             "late" => Self::Late,
             "harness" => Self::Harness,
+            "shuffle" => Self::Shuffle,
             other => panic!("no change is named {other}"),
         }
     }
@@ -874,6 +877,26 @@ impl Lcg {
     }
 }
 
+/// Whether `event` answers `earlier`, an event of another session: a correction and an end answer the statement of
+/// their topic, a mark every message about its topic, and a delete every event of the session it deletes. The person
+/// cannot do it sooner.
+fn answers(event: &Event, earlier: &Event) -> bool {
+    let about = |topic: &str, statements_alone: bool| match &earlier.act {
+        Act::Typed(text) => {
+            names(text, topic) && !(statements_alone && (is_correction(text) || is_ending(text)))
+        }
+        _ => false,
+    };
+    match &event.act {
+        Act::Typed(text) if is_correction(text) || is_ending(text) => {
+            topic(text).is_some_and(|topic| about(topic, true))
+        }
+        Act::Mark(topic) => about(topic, false),
+        Act::Delete(session) => earlier.session == *session,
+        _ => false,
+    }
+}
+
 fn is_typed(event: &&Event) -> bool {
     matches!(event.act, Act::Typed(_))
 }
@@ -987,6 +1010,35 @@ fn schedule(week: &[Event], change: Change, run: usize) -> Vec<Step<'_>> {
                     };
                     steps.push(Step::Event(sides[pick].pop_front().unwrap()));
                 }
+            }
+        }
+        Change::Shuffle => {
+            // Any order in which the person could have lived the week: each session keeps its own order, and a
+            // correction, an end, a mark and a delete come behind what they answer.
+            let mut random = Lcg(0x2545_f491_4f6c_dd1d ^ u64::try_from(run).unwrap());
+            let mut queues: BTreeMap<usize, std::collections::VecDeque<&Event>> = BTreeMap::new();
+            for event in week {
+                queues.entry(event.session).or_default().push_back(event);
+            }
+            loop {
+                let ready: Vec<usize> = (queues.iter())
+                    .filter(|(session, queue)| {
+                        queue.front().is_some_and(|front| {
+                            !queues.iter().any(|(other, waiting)| {
+                                other != *session
+                                    && waiting.iter().any(|earlier| answers(front, earlier))
+                            })
+                        })
+                    })
+                    .map(|(session, _)| *session)
+                    .collect();
+                if ready.is_empty() {
+                    break;
+                }
+                let session = ready[usize::try_from(random.next()).unwrap() % ready.len()];
+                steps.push(Step::Event(
+                    queues.get_mut(&session).unwrap().pop_front().unwrap(),
+                ));
             }
         }
         Change::Held if run >= 3 => {
@@ -1278,7 +1330,9 @@ impl Play {
     }
 }
 
-/// Twenty questions of the next session: sixteen about the topic of a rule, four about a plan.
+/// Twenty questions of the next session: sixteen about the topic of a rule, four about a plan. A question shares
+/// more of its words with the rows of its topic than with any other row, so its first result is no tie: the
+/// contract's ranking counts the distinct words a row holds and breaks a tie by recency, which follows arrival.
 fn questions() -> Vec<String> {
     let asked = [
         "prefix for files of the {t} kind",
@@ -1291,7 +1345,7 @@ fn questions() -> Vec<String> {
     let mut questions: Vec<String> = (rules.iter())
         .map(|rule| {
             let about = asked[rule % 5].replace("{t}", &format!("zq{rule:02}"));
-            format!("Which {about} holds now?")
+            format!("Which {about}?")
         })
         .collect();
     questions.extend((1..=4).map(|plan| {
@@ -1316,7 +1370,7 @@ async fn play(week: &[Event], change: Change, run: usize, project: &std::path::P
     // The person types at the play's pace, in the week's order, or in the order of the two windows side by side.
     // A message that reaches the daemon later was still said then.
     let typed_in_order: Vec<&Event> = match change {
-        Change::Interleave => (schedule(week, change, run).iter())
+        Change::Interleave | Change::Shuffle => (schedule(week, change, run).iter())
             .filter_map(|step| match step {
                 Step::Event(event) => Some(*event),
                 _ => None,
