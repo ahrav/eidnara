@@ -368,7 +368,10 @@ async fn deleted_session(table: &mut Table) {
         site.await_capture(neighbour, UNCITED).await;
     }
     gone.state(CITED, "Tide tables are in fathoms.").await;
-    let memory = site.captured_memory();
+    let memories = site.captured_memories();
+    let [memory] = &memories[..] else {
+        panic!("not one captured memory: {memories:?}");
+    };
     let said_by = || [&gone, &beside, &apart].map(|session| site.capture(session, UNCITED));
     let (stands, ended) = (Some([true, true]), Some([false, false]));
     assert_eq!(said_by(), [stands, stands, stands]);
@@ -376,6 +379,12 @@ async fn deleted_session(table: &mut Table) {
     let stored = |rows: &SessionRows| rows.contains_key("cache_state");
     assert!(neighbours.iter().all(stored), "{neighbours:?}");
     assert!(stored(&gone.rows()), "{:?}", gone.rows());
+    // The places of a scan where the words themselves stand, and no digest of them.
+    let words = |found: Vec<String>| -> Vec<String> {
+        let found = found.into_iter();
+        found.filter(|place| place.ends_with(": value")).collect()
+    };
+    let ahead = words(assert_found(UNCITED));
 
     let deleted = gone.call("session.delete", json!({})).await;
     assert_eq!(deleted.expect("an answer")["ok"], true);
@@ -389,7 +398,11 @@ async fn deleted_session(table: &mut Table) {
         "the message ends with its session",
     );
     assert_eq!(captures, [ended, stands, stands]);
-    assert_found(UNCITED);
+    let behind = words(assert_found(UNCITED));
+    assert!(
+        behind.iter().all(|place| ahead.contains(place)),
+        "{behind:?}"
+    );
     assert_eq!([beside.rows(), apart.rows()], neighbours);
     table.same(
         "1.17",
@@ -401,13 +414,9 @@ async fn deleted_session(table: &mut Table) {
     // The words that this session alone said stand in the kernel's directory alone: in the message's file and, until the
     // erase overwrites it, in the memory's row, as its quotation. The evidence row outlives its ended descriptor.
     let quotation = format!("{KERNEL_STORE}: cell decisions.decision_payload: value");
-    let words = |found: &[String]| -> Vec<String> {
-        let found = found.iter().filter(|place| place.ends_with(": value"));
-        found.cloned().collect()
-    };
     let cited = Some([false, true]);
     assert_eq!(site.capture(&gone, CITED.1), cited);
-    let found = words(&assert_found(CITED.1));
+    let found = words(assert_found(CITED.1));
     let is_kernels = |place: &String| place.starts_with("eidnara/context/kernel/");
     assert!(
         found.contains(&quotation) && found.iter().all(is_kernels),
@@ -417,9 +426,10 @@ async fn deleted_session(table: &mut Table) {
     let erased = site.plugin_commit(&project, "erase", vec![erase]).await;
     let done = json!({"state": "done", "joined": []});
     assert_eq!(erased["erase"], done, "{erased}");
+    assert_eq!(site.captured_memories(), Vec::<String>::new());
     assert_eq!(site.capture(&gone, CITED.1), cited);
     let [file, ..] = captured_at(CITED.1);
-    assert_eq!(words(&assert_found(CITED.1)), [file]);
+    assert_eq!(words(assert_found(CITED.1)), [file]);
     table.registered(
         "1.18",
         "prohibited_retention",

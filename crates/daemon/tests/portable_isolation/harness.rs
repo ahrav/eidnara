@@ -664,13 +664,15 @@ impl Site {
         .unwrap_or_else(|error| panic!("the store {file} does not open: {error}"))
     }
 
-    /// The object id of the one live memory that the capture's queue made in this site.
-    pub fn captured_memory(&self) -> String {
+    /// The object ids of the live memories that the capture's queue made in this site.
+    pub fn captured_memories(&self) -> Vec<String> {
         let store = self.store(KERNEL_STORE);
         let sql = "SELECT object_id FROM object_registry WHERE object_kind = 'decision' \
                    AND source_id = 'memory_capture' AND invalidated_commit_seq IS NULL";
-        let id = store.query_one(sql, [], |row| row.get(0));
-        id.expect("one captured memory")
+        let mut statement = store.prepare(sql).expect("a query of the memories");
+        let ids = statement.query_map([], |row| row.get(0));
+        let ids: rusqlite::Result<_> = ids.expect("the memories").collect();
+        ids.expect("the memories' ids")
     }
 
     /// The commits of the gateway library's `seed` that the kernel's store holds.
