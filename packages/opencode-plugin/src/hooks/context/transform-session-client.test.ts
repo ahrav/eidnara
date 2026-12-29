@@ -16,6 +16,7 @@ import {
 import {
     createTransformSessionClient,
     isOtherFront,
+    overLimitNotice,
     type RustModeModuleClient,
     type TransformPassOutcome,
     type TransformPassSource,
@@ -1299,7 +1300,11 @@ describe("transform session client invocation gate before the window", () => {
 
     it("counts what the user sent last no further than the share allows", async () => {
         for (const [bytes, asked, outcome] of [
-            [40_000, [9, 8], { kind: "declined", servedLastApplied: false, overLimit: true }],
+            [
+                40_000,
+                [9, 8],
+                { kind: "declined", servedLastApplied: false, overLimit: expect.anything() },
+            ],
             [9, [9, 8, 7, 6, 5, 4, 3, 2, 1, 0], { kind: "applied", boundary: null, grew: true }],
         ] as const) {
             const host = plainHost(10);
@@ -1341,7 +1346,7 @@ describe("transform session client invocation gate before the window", () => {
         expect(await gatedPass(host, anchor)).toEqual({
             kind: "declined",
             servedLastApplied: false,
-            overLimit: true,
+            overLimit: expect.anything(),
         });
         expect(host.published).toEqual([]);
         expect(host.windows).toEqual([
@@ -1366,7 +1371,7 @@ describe("transform session client invocation gate before the window", () => {
         expect(await gatedPass(host, null, { reply: wideFoldReply(9), source: gate })).toEqual({
             kind: "declined",
             servedLastApplied: false,
-            overLimit: true,
+            overLimit: expect.anything(),
         });
         // A fold that takes away more than it adds goes out, though the request stays over the limit.
         const folded = await gatedPass(host, null, {
@@ -1414,7 +1419,7 @@ describe("transform session client invocation gate before the window", () => {
         expect(await gatedPass(host, anchor)).toEqual({
             kind: "declined",
             servedLastApplied: false,
-            overLimit: true,
+            overLimit: expect.anything(),
         });
         expect(host.published).toEqual([]);
     });
@@ -1428,7 +1433,7 @@ describe("transform session client invocation gate before the window", () => {
         expect(await gatedPass(host, anchor)).toEqual({
             kind: "declined",
             servedLastApplied: false,
-            overLimit: true,
+            overLimit: expect.anything(),
         });
         expect(host.published).toEqual([]);
     });
@@ -1473,7 +1478,11 @@ describe("transform session client invocation gate before the window", () => {
                 release: () => lease.release(),
             }),
         });
-        expect(outcome).toEqual({ kind: "declined", servedLastApplied: false, overLimit: true });
+        expect(outcome).toEqual({
+            kind: "declined",
+            servedLastApplied: false,
+            overLimit: expect.anything(),
+        });
         expect(host.published).toEqual([]);
         expect(host.windows.filter(([, end]) => end <= 190)).toHaveLength(1);
     });
@@ -1597,6 +1606,7 @@ describe("a request that would pass the model's limit", () => {
         const turn = new AbortController();
         const fields = { geometry: { usable_soft: LIMIT, usable_hard: LIMIT } };
         return {
+            client,
             told,
             turn,
             settled,
@@ -2293,7 +2303,7 @@ describe("a request that would pass the model's limit", () => {
                     expect(outcome).toEqual({
                         kind: "declined",
                         servedLastApplied: false,
-                        overLimit: true,
+                        overLimit: expect.anything(),
                     });
                     expect(host.published).toEqual([]);
                     expect(asked()).toEqual(["pass", "look"]);
@@ -2316,7 +2326,7 @@ describe("a request that would pass the model's limit", () => {
             expect(outcome).toEqual({
                 kind: "declined",
                 servedLastApplied: false,
-                overLimit: true,
+                overLimit: expect.anything(),
             });
             expect(asked()).toEqual(["pass"]);
             expect(told).toEqual([]);
@@ -2337,6 +2347,414 @@ describe("a request that would pass the model's limit", () => {
                 expect(asked()).toEqual(["pass"]);
                 expect(told).toEqual([]);
             }
+        });
+    });
+
+    describe("under a gate that has the provider's count", () => {
+        const USABLE = 27_904;
+        /** 46 percent of a window of 32,000 tokens. */
+        const COUNTED = 14_720;
+        const ENGLISH = "The harbour crew paints the northern pier before the winter storms. ";
+        const JAPANESE = "港の作業員は冬の嵐が来る前に北の桟橋を塗る。";
+        /** 1,750 bytes are 500 tokens, at 3.5 bytes each. */
+        const RULES = "Name each boat by its berth. ".repeat(70).slice(0, 1_750);
+
+        /** `bytes` of text at least, an answer to a request of `tokens`, and 7 bytes since: 2 tokens. */
+        function talk(sentence: string, bytes: number, tokens?: number): CountedHost {
+            const host: CountedHost = plainHost(8);
+            const times = Math.ceil(bytes / 8 / Buffer.byteLength(sentence));
+            for (const value of host.values) value.text = sentence.repeat(times);
+            host.values.push(
+                { id: "m9", text: "ok", ...(tokens === undefined ? {} : { tokens }) },
+                { id: "m10", text: "go on" },
+            );
+            return host;
+        }
+        const english = (tokens?: number) => talk(ENGLISH, 78_000, tokens);
+        const japanese = (tokens?: number, bytes = 44_000) => talk(JAPANESE, bytes, tokens);
+
+        /** The next answer and the next message, 7 bytes again. */
+        const goOn = (host: CountedHost, at: number, tokens?: number) =>
+            host.values.push(
+                { id: `a${at}`, text: "ok", ...(tokens === undefined ? {} : { tokens }) },
+                { id: `u${at}`, text: "go on" },
+            );
+
+        /** How an end of the request before is reported: whether it was answered, and the id of the row that ended. */
+        type Ended = [answered: boolean, rowId?: string];
+        /** A session whose daemon puts one of `blocks` in front of each request, and what its log says of it. */
+        function gated(host: CountedHost, blocks: (string | Reply)[], anchors: unknown[] = []) {
+            const { send, discoveries, client } = edge(
+                host,
+                blocks.map((block) => (typeof block === "string" ? withBlock(IDLE, block) : block)),
+            );
+            discoveries.splice(0, 1, ...blocks.map(() => () => ({ anchors })));
+            return async (changes: Partial<TransformPassSource> = {}, ends: Ended[] = [[true]]) => {
+                const lines: string[] = [];
+                const log = (["info", "warn", "debug"] as const).map((level) =>
+                    spyOn(logger.sessionLog, level).mockImplementation((_, line) => {
+                        lines.push(line);
+                    }),
+                );
+                try {
+                    for (const end of ends) client.settle("ses", ...end);
+                    const outcome = await send({
+                        ...stays,
+                        contextLimit: () => USABLE,
+                        longestInput: () => undefined,
+                        prepare: async () => ({ fields: {} }),
+                        ...changes,
+                    });
+                    const passLine = lines.find((line) => line.startsWith("rust pass:")) ?? "";
+                    const [, branch, charged] =
+                        /admission=(\w+) .*invocation_charged=(\d+)/.exec(passLine) ?? [];
+                    return {
+                        outcome,
+                        branch,
+                        charged: Number(charged),
+                        decline: lines.find((line) => line.includes("invocation_budget")),
+                    };
+                } finally {
+                    for (const spy of log) spy.mockRestore();
+                }
+            };
+        }
+        /** The charge of `host` behind a block, worked from the JSON of its rows. */
+        const chargeOf = (host: CountedHost, block: string) => {
+            const rows = [{ id: "eidnara:synthetic:memory", text: block }, ...host.values];
+            const bytes = rows.reduce(
+                (sum, row) => sum + Buffer.byteLength(JSON.stringify(row)),
+                0,
+            );
+            return Math.ceil(Math.ceil(bytes / 3.5) * 1.25);
+        };
+        const over = (tokens: number, isAloneOver = false) => ({
+            kind: "declined",
+            servedLastApplied: false,
+            overLimit: { tokens, usable: USABLE, isAloneOver },
+        });
+
+        // Rejects the charge as the judge. Any other divisor that lets the English one in lets the shorter Japanese one of
+        // the next test in as well, which the provider's count puts over the limit.
+        it("keeps the block of a request under the usable tokens, in English and in Japanese, also behind a declined one", async () => {
+            for (const [make, isOver] of [
+                [english, true],
+                [japanese, false],
+            ] as const) {
+                const first = make(COUNTED);
+                const grew = isOver ? { grew: true } : {};
+                expect(await gated(first, [RULES])()).toEqual({
+                    outcome: { kind: "applied", boundary: null, ...grew },
+                    branch: "fits",
+                    charged: chargeOf(first, RULES),
+                    decline: undefined,
+                });
+                expect(chargeOf(first, RULES) > USABLE).toBe(isOver);
+
+                const host = make(COUNTED);
+                const request = gated(host, [RULES, RULES]);
+                const declined = await request({ contextLimit: () => 14_000 });
+                expect(declined.outcome).toEqual({
+                    ...over(15_222),
+                    overLimit: { tokens: 15_222, usable: 14_000, isAloneOver: false },
+                });
+                goOn(host, 1, COUNTED + 40);
+                const { outcome, branch } = await request();
+                expect([outcome.kind, branch]).toEqual(["applied", "fits"]);
+                expect(ids(host.published.at(-1))[0]).toBe("eidnara:synthetic:memory");
+            }
+        });
+
+        // Rejects a gate that reads the count only to admit, and one that puts the headroom on it. Each total is the count,
+        // 2 tokens since, and 500 of the block.
+        it("does not take a request for fitting that the count puts over the limit, though its charge is under it", async () => {
+            for (const [tokens, total] of [
+                [27_402, 27_904],
+                [27_403, 27_905],
+                [27_500, 28_002],
+                [USABLE + 1_000, 29_406],
+            ] as const) {
+                const host = japanese(tokens, 70_000);
+                const charge = chargeOf(host, RULES);
+                expect(charge).toBeLessThan(USABLE);
+                const { outcome, branch, charged, decline } = await gated(host, [RULES])();
+                expect(charged).toBe(charge);
+                if (total <= USABLE) expect([outcome.kind, branch]).toEqual(["applied", "fits"]);
+                else {
+                    expect([outcome, branch]).toEqual([over(total), "declined"]);
+                    expect(decline).toContain(
+                        `(${charge} charged tokens, ${total} counted, over ${USABLE}, growing from`,
+                    );
+                    expect(decline).toContain("under pi-heuristic utf8-bytes-div-3.5-v1");
+                }
+            }
+        });
+
+        // Rejects a gate that counts the block once more behind each request that carried it.
+        it("counts the block once where the request before had it", async () => {
+            for (const [tokens, total] of [
+                [27_902, 27_904],
+                [27_903, 27_905],
+            ] as const) {
+                const host = japanese(COUNTED);
+                const request = gated(host, [RULES, RULES]);
+                expect((await request()).branch).toBe("fits");
+                goOn(host, 1, tokens);
+                const { outcome, branch } = await request();
+                if (total <= USABLE) expect([outcome.kind, branch]).toEqual(["applied", "fits"]);
+                else expect([outcome, branch]).toEqual([over(total), "declined"]);
+            }
+        });
+
+        // Rejects a count that is left alone once a session has folds. By the charge both requests are over the limit.
+        it("keeps the count in a session with summaries, where the request before is on record", async () => {
+            for (const [tokens, total] of [
+                [27_902, 27_904],
+                [27_903, 27_905],
+            ] as const) {
+                const host = talk(ENGLISH, 100_000, COUNTED);
+                host.values[0] = { id: "m1", text: "hi" };
+                const fold = foldedWith(IDLE, "m1");
+                const request = gated(host, [fold, fold]);
+                expect((await request()).outcome.kind).toBe("applied");
+                goOn(host, 1, tokens);
+                const { outcome, branch, charged } = await request();
+                expect(charged).toBeGreaterThan(USABLE);
+                if (total <= USABLE) expect([outcome.kind, branch]).toEqual(["applied", "fits"]);
+                else expect([outcome, branch]).toEqual([over(total), "declined"]);
+            }
+        });
+
+        // Rejects a charge as the judge of what is sent again. The English one is over the usable tokens by it.
+        it("judges the last output by the count too, where the daemon is busy", async () => {
+            const busy: Reply = () => ({ status: "session_busy" });
+            for (const [tokens, total] of [
+                [COUNTED, 14_722],
+                [27_903, 27_905],
+            ] as const) {
+                const host = english(COUNTED);
+                const request = gated(host, [RULES, busy]);
+                expect((await request()).branch).toBe("fits");
+                goOn(host, 1, tokens);
+                const { outcome, branch } = await request();
+                const isServed = total <= USABLE;
+                expect([outcome, branch]).toEqual(
+                    isServed
+                        ? [{ kind: "declined", servedLastApplied: true }, "fits"]
+                        : [over(total), "declined"],
+                );
+                expect(host.published).toHaveLength(isServed ? 2 : 1);
+            }
+        });
+
+        // Rejects a fold that is taken for one of before this answer, by which the count could not be compared.
+        it("judges the last output by the count behind an answer that brings the session's first fold", async () => {
+            const host = english(COUNTED);
+            const unreadable: Reply = (body) => {
+                const reply = unread(body) as { operations: unknown[] };
+                return { ...reply, boundary: { mid: "m9", sequence: 1 } };
+            };
+            const request = gated(host, [RULES, RULES, unreadable]);
+            expect((await request()).branch).toBe("fits");
+            goOn(host, 1, COUNTED);
+            expect((await request({ contextLimit: () => 14_000 })).branch).toBe("declined");
+            goOn(host, 2, COUNTED);
+            const { outcome, branch } = await request();
+            expect([outcome, branch]).toEqual([
+                { kind: "declined", servedLastApplied: true },
+                "fits",
+            ]);
+        });
+
+        // The first request is let in by its count alone. Rejects a hold that such a request does not begin, one that the end
+        // of an older row begins or keeps from beginning, also behind a message of more than 70,000 bytes, and one that sets
+        // the count aside where that is over the limit.
+        it("holds additions back by the charge behind a counted request without an answer, and lets no count over the limit in", async () => {
+            for (const [ends, latest, tokens, limit, expected] of [
+                [[[true]], 5, COUNTED, 16_000, "fits"],
+                [[[false]], 5, COUNTED, 16_000, "declined"],
+                [[[false]], 5, 15_998, 16_000, "declined"],
+                [[[false, "m9"], [true]], 5, COUNTED, 16_000, "fits"],
+                [[[false, "m9"], [true]], 80_000, 38_100, 40_000, "fits"],
+                [[[true, "m9"], [false]], 80_000, 38_100, 40_000, "declined"],
+                [[[false]], 5, COUNTED, USABLE, "fits"],
+                [[[false]], 5, 27_903, USABLE, "declined"],
+            ] as [Ended[], number, number, number, string][]) {
+                const host = japanese(COUNTED);
+                host.values[9] = { id: "m10", text: "w".repeat(latest) };
+                const rows = (contextLimit: number): Partial<TransformPassSource> => ({
+                    contextLimit: () => contextLimit,
+                    userBytesAt: (index) => {
+                        const { id = "", text = "" } = host.values[index] ?? {};
+                        return id === "m9" || id.startsWith("a") ? null : text.length;
+                    },
+                });
+                const request = gated(host, [RULES, RULES]);
+                const first = await request(rows(latest > 5 ? 40_000 : 16_000));
+                expect([first.outcome, first.branch]).toEqual([
+                    { kind: "applied", boundary: null, grew: true },
+                    "fits",
+                ]);
+                goOn(host, 1, tokens);
+                const { branch } = await request(rows(limit), ends);
+                expect([ends, latest, tokens, branch]).toEqual([ends, latest, tokens, expected]);
+            }
+        });
+
+        // Its count is under the limit and its charge is over it, and by the charge alone it goes out as one that shrinks.
+        // Rejects a record of growth for it, which would hold memory back once its request got no answer.
+        it("takes no fold that makes the request shorter for a growth", async () => {
+            const host = talk(ENGLISH, 100_000, COUNTED);
+            const fold = foldedWith(IDLE, "m1");
+            const { outcome, branch, charged } = await gated(host, [fold])();
+            expect(charged).toBeGreaterThan(USABLE);
+            expect([outcome, branch]).toEqual([
+                { kind: "applied", boundary: { mid: "m1", sequence: 1 } },
+                "fits",
+            ]);
+
+            // Behind a later fold what it takes away stands ahead of the window.
+            const later = talk(ENGLISH, 120_000, COUNTED);
+            later.values[1] = { id: "m2", text: "hi" };
+            const again = foldedWith(IDLE, "m2");
+            const request = gated(later, [again, again], [{ mid: "m2", sequence: 1 }]);
+            expect((await request()).branch).toBe("shrinks");
+            goOn(later, 1, COUNTED);
+            const next = await request();
+            expect([next.outcome, next.branch]).toEqual([
+                { kind: "applied", boundary: { mid: "m2", sequence: 1 } },
+                "fits",
+            ]);
+        });
+
+        // Rejects a count that leaves out what another plugin puts beside the window: 350 bytes are 100 tokens.
+        it("counts what goes out beside the window", async () => {
+            for (const [tokens, kind] of [
+                [27_302, "applied"],
+                [27_303, "declined"],
+            ] as const) {
+                const request = gated(japanese(tokens, 44_000), [RULES]);
+                const { outcome } = await request({ besideBytes: () => 350 });
+                expect([tokens, outcome.kind]).toEqual([tokens, kind]);
+            }
+        });
+
+        // Rejects a gate that lets everything in without a count, and one that takes a count that it cannot compare.
+        it.each<[string, number | undefined, Partial<TransformPassSource>, unknown[]]>([
+            ["before a first answer", undefined, {}, []],
+            ["where the harness states no count", COUNTED, { requestTokensAt: undefined }, []],
+            ["behind a change of the model", COUNTED, { requestTokensAt: () => undefined }, []],
+            ["for a summary call", COUNTED, { summarizes: true }, []],
+            ["behind a compaction of the harness", COUNTED, { isCompacted: () => true }, []],
+            [
+                "in a session with summaries behind a restart",
+                COUNTED,
+                {},
+                [{ mid: "m1", sequence: 1 }],
+            ],
+        ])("decides by the charge as before: %s", async (_, tokens, changes, anchors) => {
+            for (const [host, isOver] of [
+                [english(tokens), true],
+                [japanese(tokens), false],
+            ] as const) {
+                const charge = chargeOf(host, RULES);
+                const { outcome, branch, charged, decline } = await gated(
+                    host,
+                    [RULES],
+                    anchors,
+                )(changes);
+                expect(charged).toBe(charge);
+                expect([outcome.kind, branch]).toEqual(
+                    isOver ? ["declined", "declined"] : ["applied", "fits"],
+                );
+                if (!isOver) continue;
+                expect(decline).toContain(`(${charge} charged tokens over ${USABLE}, growing from`);
+                expect(decline).toContain("under pi-heuristic utf8-bytes-div-3.5-v1");
+                expect(outcome).toEqual(
+                    changes.summarizes
+                        ? { kind: "declined", servedLastApplied: false }
+                        : over(charge),
+                );
+            }
+        });
+
+        const noticeOf = (outcome: TransformPassOutcome): string | undefined =>
+            outcome.kind === "declined" && outcome.overLimit
+                ? overLimitNotice(outcome.overLimit)
+                : undefined;
+
+        // Rejects a text without figures, and a promise that the session's room cannot keep. The document's 100,000 bytes
+        // are 28,571 tokens, and 35,740 charged with the message.
+        it("names what a declined request takes and what the model can use, and says that they come back only where they can", async () => {
+            const long = await gated(japanese(27_500, 70_000), [RULES])();
+            expect(noticeOf(long.outcome)).toBe(
+                "Eidnara's memory and project documents do not fit this model's context window beside this session: with them the request is about 28,002 tokens, and the model can use 27,904, so its requests go out without them. They come back with a later message that leaves room, or once a summary or a compaction has made room. A smaller memory.injection_budget_tokens, or fewer or shorter files in project_docs.files, makes them take less of it.",
+            );
+
+            const host: CountedHost = plainHost(0);
+            host.values.push({ id: "m1", text: "go on" });
+            const request = gated(host, ["d".repeat(100_000), "d".repeat(100_000)]);
+            expect(noticeOf((await request()).outcome)).toBe(
+                "Eidnara's memory and project documents do not fit this model's context window beside this session: with them the request is about 35,740 tokens, and the model can use 27,904, so its requests go out without them. They cannot come back while they are this large. A smaller memory.injection_budget_tokens, or fewer or shorter files in project_docs.files, makes them take less of it.",
+            );
+            goOn(host, 1, 100);
+            expect((await request()).outcome).toEqual(over(28_674, true));
+
+            // Two messages of 49,500 bytes and 16,500 characters each: 28,286 tokens together, and 14,143 for one.
+            const rules = "港".repeat(16_500);
+            const two: Reply = (body) => {
+                const reply = withBlock(IDLE, rules)(body) as { operations: unknown[] };
+                const value = { id: "eidnara:synthetic:m1", text: rules };
+                return {
+                    ...reply,
+                    operations: [{ op: "insert", values: [value] }, ...reply.operations],
+                };
+            };
+            const short: CountedHost = plainHost(1);
+            expect((await gated(short, [two])()).outcome).toMatchObject({
+                overLimit: { isAloneOver: true },
+            });
+            expect((await gated(short, [rules])()).branch).toBe("fits");
+        });
+
+        // Rejects a judgment by the charge of what is added: 96,775 bytes are 27,650 tokens, and over the usable ones with
+        // the headroom.
+        it("lets a document come back that fits beside the session's first answer", async () => {
+            const document = "d".repeat(96_775);
+            const host: CountedHost = plainHost(0);
+            host.values.push({ id: "m1", text: "go on" });
+            const request = gated(host, [document, document]);
+            const { outcome } = await request();
+            expect(outcome).toEqual(over(34_588));
+            expect(noticeOf(outcome)).toContain(
+                "They come back with a later message that leaves room,",
+            );
+            goOn(host, 1, 100);
+            const next = await request();
+            expect([next.outcome.kind, next.branch]).toEqual(["applied", "fits"]);
+        });
+
+        // Rejects a document that is measured without the headroom where the charge has it for good: 90,000 bytes are 25,715
+        // tokens, and 32,144 charged.
+        it("promises no document back that the charge alone keeps out, where no request is ever counted", async () => {
+            const host: CountedHost = plainHost(0);
+            host.values.push({ id: "m1", text: "go on" });
+            const request = gated(host, ["d".repeat(90_000), "d".repeat(90_000)]);
+            const uncounted = { requestTokensAt: undefined };
+            for (const { outcome } of [await request(uncounted), await request(uncounted)])
+                expect(outcome).toEqual(over(32_168, true));
+        });
+
+        // Rejects the measure without the headroom while the charge decides: the document's own charge never fits.
+        it("promises no document back that a hold keeps out", async () => {
+            const document = "d".repeat(96_775);
+            const host: CountedHost = plainHost(0);
+            goOn(host, 1, 100);
+            const request = gated(host, [document, document]);
+            expect((await request()).outcome).toMatchObject({ kind: "applied", grew: true });
+            goOn(host, 2, 27_752);
+            const { outcome } = await request({}, [[false]]);
+            expect(outcome).toEqual(over(chargeOf(host, document), true));
         });
     });
 
@@ -2401,7 +2819,7 @@ describe("a request that would pass the model's limit", () => {
             expect(outcome).toEqual({
                 kind: "declined",
                 servedLastApplied: false,
-                overLimit: true,
+                overLimit: expect.anything(),
             });
             expect(host.published).toHaveLength(2);
         });

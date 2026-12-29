@@ -2340,7 +2340,7 @@ describe("a host longer than the window cap by fold authority", () => {
             expect(await serve([...OVER, row("next", "user", text(9))])).toBe(false);
             expect(outcomes.slice(1)).toEqual([
                 { kind: "declined", servedLastApplied: true },
-                { kind: "declined", servedLastApplied: false, overLimit: true },
+                { kind: "declined", servedLastApplied: false, overLimit: expect.anything() },
             ]);
         });
 

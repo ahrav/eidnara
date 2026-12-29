@@ -24,6 +24,7 @@ import {
 import { endsInMemory, isPlaceholder, lacksHistory, summariesSince } from "./history-blocks";
 import {
     BYTE_BUDGET_BYTES_PER_TOKEN,
+    chargeInvocation,
     type HarnessProfileIdentity,
     type InvocationValidation,
     MAX_LATEST_INPUT_BYTES,
@@ -395,7 +396,7 @@ export function isOtherFront(then: RequestFront, now: RequestFront): boolean {
     );
 }
 
-/** A request that went out only because its growth is small. */
+/** A request that went out over the limit by its charge, since its count fits or its growth is small. */
 interface GrownRequest {
     readonly front: RequestFront;
     /**
@@ -1080,11 +1081,15 @@ export interface TransformSessionClientOptions {
 }
 
 /** Shown once in a session whose pass was declined with `overLimit`. */
-export const OVER_LIMIT_NOTICE =
+export const overLimitNotice = ({ tokens, usable, isAloneOver }: OverLimit): string =>
     "Eidnara's memory and project documents do not fit this model's context window beside this " +
-    "session, so its requests go out without them. They can come back with a later message or " +
-    "once a compaction has made room. A smaller memory.injection_budget_tokens, or fewer or " +
-    "shorter files in project_docs.files, makes them take less of it.";
+    `session: with them the request is about ${tokens.toLocaleString("en-US")} tokens, and the model can use ` +
+    `${usable.toLocaleString("en-US")}, so its requests go out without them. ` +
+    (isAloneOver
+        ? "They cannot come back while they are this large. "
+        : "They come back with a later message that leaves room, or once a summary or a compaction has made room. ") +
+    "A smaller memory.injection_budget_tokens, or fewer or shorter files in project_docs.files, " +
+    "makes them take less of it.";
 
 /** Shown once in a session whose pass was declined with `isBareAgain`. */
 export const BARE_NOTICE =
@@ -1188,6 +1193,15 @@ export const NOT_UP_NOTICE =
 export const UP_AGAIN_NOTICE =
     "Eidnara's daemon is up: this request carries the project's memory again.";
 
+/** What the gate read of a request that it declined, for {@link overLimitNotice}. */
+export interface OverLimit {
+    /** The request with what Eidnara adds: the provider's count where that decided, and the charge elsewhere. */
+    readonly tokens: number;
+    readonly usable: number;
+    /** What Eidnara adds is over `usable` by itself, so no room that the session makes is enough. */
+    readonly isAloneOver: boolean;
+}
+
 /** How one pass ended. */
 export type TransformPassOutcome =
     | {
@@ -1202,7 +1216,7 @@ export type TransformPassOutcome =
           readonly hasMemoryBlock?: true;
           /** Present on a Pi session's pass while its configuration names a model that Pi does not have. */
           readonly refusedModels?: RefusedModels;
-          /** The output is over the limit and went out only because its growth is small. */
+          /** The output is over the limit by its charge, and its count or its small growth let it out. */
           readonly grew?: true;
           /** The output has a placeholder in the place of the history, since the conversation is too long to go out whole. */
           readonly isWithoutHistory?: true;
@@ -1214,7 +1228,7 @@ export type TransformPassOutcome =
           /** What was served so has a placeholder in the place of the history. */
           readonly isWithoutHistory?: true;
           /** What Eidnara adds does not fit the model's window. */
-          readonly overLimit?: true;
+          readonly overLimit?: OverLimit;
           /** The daemon's build does not know the session's stored state, and refused the pass for it. */
           readonly sessionStateUnsupported?: true;
           /**
@@ -1262,6 +1276,16 @@ export interface TransformSessionClient {
     readonly retainedOutputs: RetainedOutputs;
 }
 
+/** What the gate reads a candidate's tokens from where the provider has counted a request before it. */
+interface JudgedText {
+    /** Read alone for the size of what the daemon puts ahead of the harness's messages. */
+    readonly values: readonly unknown[];
+    readonly textBytes: () => number;
+    readonly window: CapturedWindow;
+    /** Whether the session had a fold ahead of the daemon's answer to this pass. */
+    readonly hadFolds: boolean;
+}
+
 /** The window as the pass captured it, with the host slot of its first member. */
 interface CapturedWindow {
     readonly start: number;
@@ -1285,9 +1309,15 @@ function withUsage(
     return { ...fields, usage: { ...usage, current_total_input_tokens: tokens } };
 }
 
-/** For the line of a declined pass: its size alone does not say why a small addition stays out. */
-function heldBack(state: TransformSessionState): string {
-    return state.growthHold ? " while additions are held back" : "";
+/** The figures of a declined pass for its line, and whether a hold keeps a small addition out. */
+function declineDetail(
+    invocation: Extract<InvocationValidation, { ok: false }>,
+    state: TransformSessionState,
+): string {
+    const { candidate, incoming, limit, countedTokens } = invocation;
+    const counted = countedTokens === undefined ? "" : `, ${countedTokens} counted,`;
+    const held = state.growthHold ? " while additions are held back" : "";
+    return `${candidate.chargedTokens} charged tokens${counted} over ${limit}, growing from ${incoming.bytes} to ${candidate.bytes} bytes${held}`;
 }
 
 /** Keeps further additions over the limit out of a session whose last one got no answer. */
@@ -1501,6 +1531,7 @@ export function createTransformSessionClient(
         let projectMemoryEpoch = "none";
         let servedFrom = "none";
         let admission = NO_ADMISSION;
+        let overLimit: OverLimit | undefined;
         let historyBudgetTokens: number | undefined;
         let moduleElapsedMs = 0;
         let emergencyWaitMs = 0;
@@ -1743,6 +1774,8 @@ export function createTransformSessionClient(
                 throw error;
             }
         };
+        /** What was judged last goes out over the limit by its charge, by its count or as a small growth, and is no shorter. */
+        let grows = false;
         let hostHead: string | undefined;
         let newestId: string | undefined;
         /** The size of what stands behind the window and goes out with it, up to the context limit. */
@@ -1872,13 +1905,17 @@ export function createTransformSessionClient(
             }
             return { newest: -1, sent: undefined };
         };
-        /** The tokens of a request by the provider's count of the one before it, where the two can be compared. */
+        /**
+         * The tokens of a request by the provider's count of the one before it, where the two can be compared. Where
+         * no record says what that one held, what this one puts in is left out unless `countsAll`.
+         */
         const countSince = (
             answer: number,
             counted: number | undefined,
             captured: CapturedWindow,
             hadFolds: boolean,
             bytesOfRequest: () => number | undefined,
+            countsAll = false,
         ): number | undefined => {
             if (counted === undefined) return undefined;
             const { newest: known, sent } = requestOf(answer);
@@ -1902,38 +1939,87 @@ export function createTransformSessionClient(
             const bytes = bytesOfRequest();
             if (bytes === undefined) return undefined;
             const grown = bytes - before;
-            // Without `sent` the two cannot be told apart, so what is put in counts against a known request alone.
-            return counted + inTokens(since + (sent ? grown : Math.min(grown, 0)));
+            // Without `sent` what is put in can stand in the counted request already.
+            return counted + inTokens(since + (sent || countsAll ? grown : Math.min(grown, 0)));
         };
-        /** Whether a candidate may go out in the place of what came in. It changes nothing of the pass. */
-        const verdictOn = (
+        /**
+         * The tokens of a candidate for the gate. What it puts in and what another plugin put beside the window count
+         * whole where the request before can have held them already, so those are rather too many than too few.
+         */
+        const countOf = ({ window, hadFolds, textBytes }: JudgedText): number | undefined => {
+            if (source.summarizes) return undefined;
+            const { answer, counted } = latestCount();
+            const tokens = countSince(answer, counted, window, hadFolds, textBytes, true);
+            if (tokens === undefined) return undefined;
+            return Math.ceil(tokens + (source.besideBytes?.() ?? 0) / BYTE_BUDGET_BYTES_PER_TOKEN);
+        };
+        /** The texts of the messages that the daemon put ahead of the harness's own. */
+        const textsAhead = (values: readonly unknown[]): string[] =>
+            values.slice(0, MESSAGES_AHEAD).flatMap((value) => source.textAhead?.(value) ?? []);
+        /** Judges whether a candidate may go out in the place of what came in, and keeps what the pass says of that. */
+        const judge = (
             candidateLengths: readonly number[],
             incomingLengths: readonly number[],
             maxTokens: number | undefined,
             servedBefore: (needed: number) => number | undefined,
+            text: JudgedText,
         ): InvocationValidation => {
             // A note is acknowledged once it is published, so a pass that carries one takes no
             // chance on its answer.
             const mayGrow =
                 !state.growthHold && !source.summarizes && deliveries.attempted.size === 0;
-            return validateInvocation(
+            const lengths = [
                 [...candidateLengths, restBytes],
                 [...incomingLengths, restBytes],
+            ] as const;
+            const byCharge = {
+                maxTokens,
+                headroomPermille: INVOCATION_HEADROOM_PERMILLE,
+                profile: source.invocationProfile,
+            };
+            const invocation = validateInvocation(
+                ...lengths,
                 {
-                    maxTokens,
-                    headroomPermille: INVOCATION_HEADROOM_PERMILLE,
-                    profile: source.invocationProfile,
+                    ...byCharge,
                     ...(mayGrow ? { latestInputBytes } : {}),
+                    // While additions are held back, the count alone lets nothing in.
+                    countedTokens: () => {
+                        const counted = countOf(text);
+                        const isLetIn = counted !== undefined && counted <= (maxTokens ?? 0);
+                        return state.growthHold && isLetIn ? undefined : counted;
+                    },
                 },
                 servedBefore,
             );
-        };
-        const judge = (...asked: Parameters<typeof verdictOn>): InvocationValidation => {
-            const invocation = verdictOn(...asked);
             admission = admissionOf(invocation);
+            overLimit = invocation.ok
+                ? undefined
+                : {
+                      tokens: invocation.countedTokens ?? invocation.candidate.chargedTokens,
+                      usable: invocation.limit,
+                      // The charge with its headroom decides for good where no request is ever counted, and during a hold.
+                      isAloneOver:
+                          chargeInvocation(
+                              textsAhead(text.values).map((ahead) => Buffer.byteLength(ahead)),
+                              {
+                                  headroomPermille:
+                                      source.requestTokensAt && !state.growthHold
+                                          ? 0
+                                          : INVOCATION_HEADROOM_PERMILLE,
+                                  profile: source.invocationProfile,
+                              },
+                          ).chargedTokens > invocation.limit,
+                  };
+            // A fold that makes the request shorter goes out by the charge as well, so it is no growth.
+            const isByCount =
+                admission.branch === "fits" &&
+                !validateInvocation(...lengths, byCharge, servedBefore).ok;
+            grows = admission.branch === "small_growth" || isByCount;
+            if (isByCount)
+                for (newestAnswer = host.length - 1; newestAnswer >= 0; newestAnswer -= 1)
+                    if (source.userBytesAt?.(newestAnswer) === null) break;
             // Read ahead of the publication, which can write into the host's own array, and only
             // where `noteServed` asks: the first id can be a walk over the whole session.
-            const grows = admission.branch === "small_growth";
             newestId = grows && newestAnswer >= 0 ? host.idAt(newestAnswer) : undefined;
             hostHead =
                 grows || (state.growthHold && admission.branch === "fits")
@@ -1951,7 +2037,7 @@ export function createTransformSessionClient(
         ): void => {
             if (!invocation.ok || source.summarizes) return;
             const front = { boundary, hostHead };
-            state.grown = invocation.reason === "small_growth" ? { front, newestId } : undefined;
+            state.grown = grows ? { front, newestId } : undefined;
             const hold = state.growthHold;
             if (hold && invocation.reason === "fits" && isOtherFront(hold, front)) {
                 state.growthHold = undefined;
@@ -1972,6 +2058,8 @@ export function createTransformSessionClient(
                   servedBeforeWindow: (needed: number) => number | undefined;
                   /** The trusted limit the main publication's invocation gate reads. */
                   contextLimit: number | undefined;
+                  /** Whether the session had a fold ahead of the daemon's answer. */
+                  hadFolds: boolean;
                   /** Leading applied values the fallback serves; the rest come from the capture. */
                   prefix: number;
                   /** The pass's measured lengths of `captured.members`. */
@@ -2019,12 +2107,18 @@ export function createTransformSessionClient(
                         incoming,
                         failOpen.contextLimit,
                         failOpen.servedBeforeWindow,
+                        {
+                            values: served,
+                            textBytes: () => textBytesOf(served),
+                            window: { start: failOpen.boundaryIndex, members },
+                            hadFolds: failOpen.hadFolds,
+                        },
                     );
                     judged = invocation;
                     if (!invocation.ok) {
                         sessionLog.debug(
                             sessionId,
-                            `rust transform fail-open declined: invocation_budget (${invocation.candidate.chargedTokens} charged tokens over ${invocation.limit}, growing from ${invocation.incoming.bytes} to ${invocation.candidate.bytes} bytes${heldBack(state)})`,
+                            `rust transform fail-open declined: invocation_budget (${declineDetail(invocation, state)})`,
                         );
                         return false;
                     }
@@ -2525,6 +2619,7 @@ export function createTransformSessionClient(
                     recheck: recheckCapture,
                     servedBeforeWindow,
                     contextLimit: reportedContextLimit,
+                    hadFolds: state.hasFolded === true || boundary !== null,
                     prefix: servedPrefix,
                 };
             if (ended) throw ended.error;
@@ -2788,9 +2883,7 @@ export function createTransformSessionClient(
                 );
                 const candidate = application.values;
                 // The two messages of the history, behind a system message at the most.
-                const [m0 = "", m1 = ""] = candidate
-                    .slice(0, MESSAGES_AHEAD)
-                    .flatMap((value) => source.textAhead?.(value) ?? []);
+                const [m0 = "", m1 = ""] = textsAhead(candidate);
                 const passIds = noteDeliveryPassIds(response);
                 // The notes stand in m1. Where a placeholder stands for all of it, the model gets none, and the daemon hears
                 // nothing of them: by a `nack` it would render m1 anew for each request.
@@ -2822,6 +2915,7 @@ export function createTransformSessionClient(
                     inputLengths.map((bytes, at) => bytes - typedLineBytes(messages[at])),
                     reportedContextLimit,
                     servedBeforeWindow,
+                    { values: candidate, textBytes: candidateBytes, window, hadFolds },
                 ] as const;
                 const boundaryId = response.boundary_id;
                 if (typeof boundaryId === "string" && boundaryId.length > 0) {
@@ -2944,7 +3038,7 @@ export function createTransformSessionClient(
                     throw new PassDeclined(
                         sessionId,
                         "invocation_budget",
-                        `${invocation.candidate.chargedTokens} charged tokens over ${invocation.limit}, growing from ${invocation.incoming.bytes} to ${invocation.candidate.bytes} bytes${heldBack(state)}, under ${invocation.candidate.profile.identity} ${invocation.candidate.profile.revision}`,
+                        `${declineDetail(invocation, state)}, under ${invocation.candidate.profile.identity} ${invocation.candidate.profile.revision}`,
                         "warn",
                     );
                 }
@@ -3045,7 +3139,7 @@ export function createTransformSessionClient(
                         : {}),
                     ...(hasMemoryBlock ? { hasMemoryBlock } : {}),
                     ...(refusedModels ? { refusedModels } : {}),
-                    ...(invocation.reason === "small_growth" ? { grew: true as const } : {}),
+                    ...(grows ? { grew: true as const } : {}),
                     ...(isWithoutHistory ? { isWithoutHistory } : {}),
                 };
                 deliveries.outcome = outcome;
@@ -3137,10 +3231,10 @@ export function createTransformSessionClient(
                     : {}),
                 // The last candidate's verdict: a retained output can be the one that is too large.
                 ...(servedFrom === "raw" &&
-                admission.branch === "declined" &&
+                overLimit &&
                 !source.summarizes &&
                 deliveries.attempted.size === 0
-                    ? { overLimit: true as const }
+                    ? { overLimit }
                     : {}),
                 ...(isHostCallError(error) && error.code === "session_state_unsupported"
                     ? { sessionStateUnsupported: true as const }

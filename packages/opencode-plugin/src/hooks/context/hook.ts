@@ -130,7 +130,7 @@ import { readOwnDataProperty } from "./transform-capture";
 import {
     BARE_NOTICE,
     NOT_UP_NOTICE,
-    OVER_LIMIT_NOTICE,
+    overLimitNotice,
     type RustModeModuleClient,
     refusedNotice,
     type TransformPassOutcome,
@@ -1669,7 +1669,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             const holds = () => Boolean(declined.peek(sessionId)?.[reason]);
             noticeOnce(noticed, sessionId, message, false, holds);
         };
-        tell("overLimit", overLimitNoticed, OVER_LIMIT_NOTICE);
+        if (outcome.overLimit)
+            tell("overLimit", overLimitNoticed, overLimitNotice(outcome.overLimit));
         if (refused) tell("refusedFor", refusedNoticed, refused);
         else tell("isBareAgain", bareNoticed, BARE_NOTICE);
         tell("sessionStateUnsupported", stateNoticed, SESSION_STATE_UNSUPPORTED_NOTICE);
