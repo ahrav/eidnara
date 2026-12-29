@@ -380,13 +380,31 @@ describe("registerRpcHandlers", () => {
     test("status-detail says how many messages wait for a model, and since when", async () => {
         const waiting_messages = { count: 2, oldest_at_ms: Date.now() - 60_000 };
         const chain = { history_summarizer: { model: "provider/summarizer" } };
-        const { handlers } = register(chain, { ...DAEMON_STATUS, waiting_messages });
-        const detail = (await handlers.get("status-detail")?.({
-            sessionId: "ses-handler-waiting-messages",
-        })) as unknown as StatusDetail;
-        expect(detail.memoryNotice).toStartWith(
-            "2 messages wait to be read for memory, the oldest",
-        );
+        const counts = " A long one counts as several.";
+        for (const [config, said, admission] of [
+            [
+                chain,
+                "One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.",
+            ],
+            [{}, MEMORY_EXTRACTION_WAITS_NOTICE],
+            // The loader gives no chain for a file that is refused.
+            [
+                {},
+                "Eidnara's settings are refused as they stand. `eidnara doctor` names the file and the reason. Put it right and start again.",
+                { status: "unresolved", reason: "eidnara.jsonc: a comma" },
+            ],
+        ] as const) {
+            const none = [undefined, undefined, undefined, undefined, undefined] as const;
+            const status = { ...DAEMON_STATUS, waiting_messages };
+            const { handlers } = register(config, status, ...none, admission);
+            const detail = (await handlers.get("status-detail")?.({
+                sessionId: "ses-handler-waiting-messages",
+            })) as unknown as StatusDetail;
+            expect(detail.memoryNotice).toStartWith(
+                "2 messages wait to be read for memory, the oldest",
+            );
+            expect(detail.memoryNotice).toEndWith(`${counts} ${said}`);
+        }
     });
 
     test("status-detail says that capture is on, and not where this instance was started with it off", async () => {
@@ -1984,6 +2002,9 @@ describe("buildStatusDetail", () => {
         });
 
         expect(detail.compactionTiming).toBeUndefined();
+        expect(detail.modelUsage).toBeUndefined();
+        const tokens = { input: 5_000, output: 900, cache_read: 0, cache_write: 0 };
+        const row = { kind: "summary", calls: 2, ...tokens };
         const timed = buildStatusDetail(
             "ses-status-timed",
             process.cwd(),
@@ -1993,6 +2014,7 @@ describe("buildStatusDetail", () => {
             undefined,
             {
                 ...DAEMON_STATUS,
+                model_usage: { session: [row] },
                 history_summarizer: {
                     recent_firings: [
                         {
@@ -2014,6 +2036,32 @@ describe("buildStatusDetail", () => {
             "- Waited to start unknown, ran 1.5s, sat unactivated still",
             "- Publish to activation: max unknown over 0 (none), 1 pending",
         ]);
+        expect(timed.modelUsage?.slice(0, 2)).toEqual([
+            "### Model calls of Eidnara's daemon since it started",
+            "- Summaries of this session: 2 calls, 5,000 tokens read, 900 output tokens, with the model's reasoning.",
+        ]);
+        const project = [{ ...row, kind: "sorting" }];
+        const usageWith = (memory: KernelMemorySnapshot | undefined) =>
+            buildStatusDetail(
+                "ses-status-project",
+                process.cwd(),
+                undefined,
+                undefined,
+                undefined,
+                memory,
+                { ...DAEMON_STATUS, model_usage: { session: [row], project } },
+            ).modelUsage?.join("\n");
+        const memory: KernelMemorySnapshot = {
+            state: { kind: "available" },
+            rows: [],
+            knownAsOf: null,
+        };
+        expect(usageWith(memory)).toContain("- Sorting of memories, for the whole project: ");
+        // OpenCode has not named the folder of this session, so the daemon was asked for another one perhaps.
+        for (const unknown of [{ ...memory, blockRootUnknown: true }, undefined]) {
+            expect(usageWith(unknown)).toContain("- Summaries of this session: ");
+            expect(usageWith(unknown)).not.toContain("for the whole project");
+        }
 
         const bare = buildStatusDetail("ses-status-neutral", process.cwd());
         expect(bare.isSubagent).toBe(false);

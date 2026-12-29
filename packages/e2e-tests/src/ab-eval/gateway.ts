@@ -739,7 +739,8 @@ export class BedrockGateway {
 
     private scriptedStep(body: ConverseBody, turn: Turn): AnswerEvents | null {
         const messages = body.messages ?? [];
-        const anchor = turnStart(messages);
+        // Behind a turn that was stopped at a tool's result, the prompt stands in one message with that result.
+        const anchor = Math.max(turnStart(messages), promptAt(messages, turn.user));
         if (anchor < 0) return null;
         // A block of memory can stand in the same message, ahead of the prompt's own text.
         const prompt = messages[anchor]?.content

@@ -5,7 +5,7 @@
 
 use std::collections::{BTreeSet, HashSet};
 use std::path::Path;
-use std::sync::{Arc, TryLockError};
+use std::sync::{Arc, Mutex, PoisonError, TryLockError};
 use std::time::{Duration, Instant};
 
 use kernel::applicability::EvalBudget;
@@ -41,15 +41,16 @@ const CLAIMED_DECISIONS: usize = 256 / PUBLISHED_OBJECTS;
 struct Record {
     /// Oldest first; each passed the bound project's scope test.
     revisions: Vec<ObjectRow>,
-    /// The other decisions that hold a revision's text: the statement records on whose approval one was admitted, and
-    /// the verifier's attestations of one.
+    /// The other decisions under the record's own scope that hold a revision's text: the statement records on whose
+    /// approval one was admitted, and the verifier's attestations of one. A statement record under another scope that the
+    /// route reads, as the workspace's behind a principal's memory, is none: another record may rest on it.
     copies: Vec<ObjectRow>,
     /// The first ids of the records merged or folded into this one, and of the one it was merged or folded into.
     joined: BTreeSet<String>,
 }
 
 /// The decision a caller may name in an erase. A statement record is refused as a row of the daemon's own domains is:
-/// it goes with the memory it approves.
+/// it goes with the memory of its own scope that it approves.
 fn target(
     envelope: &Envelope<'_>,
     filter: &mut ScopeFilter,
@@ -130,7 +131,8 @@ impl Record {
         }
         let mut record = Self::default();
         while let Some(id) = next.take() {
-            let revision = target(envelope, filter, &id)?.object;
+            let state = target(envelope, filter, &id)?;
+            let revision = state.object;
             // Every decision linked with this one but the revision before it.
             let mut linked = superseded_into(envelope, &id, None)?;
             let before = record.revisions.last().map(|row| &row.object_id);
@@ -165,8 +167,12 @@ impl Record {
                 copies.extend(attestation.map(|state| state.object));
             }
             for copy in copies {
-                if !record.copies.contains(&copy) {
-                    scoped_object_state(envelope, filter, &copy.object_id)?;
+                if record.copies.contains(&copy) {
+                    continue;
+                }
+                // A copy that the route does not read ends the erase; one that stands under another scope stays.
+                let held = scoped_object_state(envelope, filter, &copy.object_id)?;
+                if held.scope_id == state.scope_id {
                     record.copies.push(copy);
                 }
             }
@@ -212,15 +218,21 @@ pub(super) fn settle(
     store: &KernelStore,
     project: &ProjectBinding,
     (object_id, commit_seq): (&str, i64),
+    waiting: &WaitingMessages,
     data_home: Option<&Path>,
     deadline: Instant,
 ) -> Result<Value, KernelError> {
-    let (_, record) = store.preview(Instant::now() + READ_WAIT, |preview| {
+    let read = store.preview(Instant::now() + READ_WAIT, |preview| {
         Record::read(preview, &mut ScopeFilter::new(project), object_id)
-    })?;
+    });
+    // The erase stands. Where its rows cannot be read, each start of the project goes, and the ids are told alone.
+    let (_, record) = read.inspect_err(|_| waiting.drop_starts(project, |_| true))?;
     let decisions: Vec<_> = (record.revisions.into_iter())
         .chain(record.copies)
         .collect();
+    waiting.drop_starts(project, |id| {
+        decisions.iter().any(|row| row.object_id == id)
+    });
     let until: Until = (deadline, &|| false);
     let cause = left_outside(store, &decisions, false, commit_seq, data_home, until);
     Ok(erase_member(cause, &record.joined))
@@ -278,13 +290,21 @@ fn left_outside(
     }
 }
 
-/// The queue of captured messages that wait to become records, and the gate that its publications take.
+/// The queue of captured messages that wait to become records, the gate that its publications take, and what is held of
+/// the messages for the sessions they came from.
 pub(super) struct WaitingMessages {
     pub(super) store: Option<Arc<MemoryStore>>,
     pub(super) gate: Arc<CommitGate>,
+    pub(super) held: Arc<Mutex<crate::memory_capture::NativeCaptureState>>,
 }
 
 impl WaitingMessages {
+    /// Drops the starts of kept-out sentences that wait to be told, where `is_erased` names their memory or their row.
+    fn drop_starts(&self, project: &ProjectBinding, is_erased: impl Fn(&str) -> bool) {
+        let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
+        held.drop_starts(project.digest(), is_erased);
+    }
+
     /// Abandons each message of `project` that waits and truncates the log that still holds its text. Answers whether it
     /// found one and whether the log was truncated; `None` where the budget ended ahead of either step, the write failed
     /// or no store is open.
@@ -365,7 +385,13 @@ pub(super) fn erase_project(
     let abandoned = waiting.abandon(project.digest(), budget);
     loop {
         // Each batch refuses a spent budget ahead of its commit, which is the check between two of them.
-        match take_batch(store, project, by, budget) {
+        #[cfg(test)]
+        crate::memory_capture::step_for_test(&waiting.held, "batch");
+        let taken = take_batch(store, project, by, budget);
+        // Behind each batch and ahead of each way out, since a sentence that was kept out during the batches is erased by
+        // one of them too. The starts of rows that no batch took yet go along, and their ids are told alone.
+        waiting.drop_starts(project, |_| true);
+        match taken {
             Ok(true) => std::thread::sleep(WRITER_TURN),
             Ok(false) => break,
             Err(KernelError::Deadline) => return answer(Some("records")),
@@ -549,6 +575,7 @@ mod tests {
             let waiting = WaitingMessages {
                 store: store.cloned(),
                 gate: Arc::clone(&gate),
+                held: Arc::default(),
             };
             let by = ("operator", 2);
             let home = Some(dir.path());
@@ -585,5 +612,41 @@ mod tests {
         assert_eq!(found["cause"], "claim_artifacts");
         assert_eq!(asked(Some(&queue), 30_000, false)["state"], "done");
         assert_eq!(pending(), 0);
+    }
+
+    /// Where the record behind a commit cannot be read, no start of the project says whether it was erased, so each goes.
+    /// Those of another project stay. The lock of the held repeats is poisoned here, as a holder that panicked leaves it:
+    /// the erase stands, so its clear goes past that.
+    #[test]
+    fn an_erased_record_that_cannot_be_read_takes_each_start_of_its_project() {
+        let dir = tempfile::tempdir().unwrap();
+        let kernel = KernelStore::open(dir.path().join("kernel")).unwrap();
+        let project = ProjectBinding::new(dir.path());
+        let waiting = WaitingMessages {
+            store: None,
+            gate: Arc::default(),
+            held: Arc::default(),
+        };
+        let other = ProjectBinding::new(&dir.path().join("kernel"));
+        std::thread::scope(|scope| {
+            let holder = scope.spawn(|| {
+                let mut held = waiting.held.lock().unwrap();
+                held.hold_start_for_test(project.digest(), "own");
+                held.hold_start_for_test(&format!("{}:principal:a", project.digest()), "person's");
+                held.hold_start_for_test(other.digest(), "elsewhere");
+                panic!("a holder of the lock panics in this test");
+            });
+            assert!(holder.join().is_err());
+        });
+        assert!(waiting.held.is_poisoned());
+        let deadline = Instant::now() + READ_WAIT;
+        let settled = settle(&kernel, &project, ("absent", 1), &waiting, None, deadline);
+        assert_eq!(settled, Err(KernelError::NotFound));
+        let held = waiting.held.lock().unwrap_or_else(PoisonError::into_inner);
+        assert_eq!(held.held_starts_for_test(), ["elsewhere"]);
+        assert_eq!(
+            held.held_repeats_for_test(),
+            ["own", "person's", "elsewhere"]
+        );
     }
 }

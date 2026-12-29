@@ -1,7 +1,9 @@
 //! The scripted provider: a provider of the contract that keeps a case's statements in memory and answers Bind,
 //! Find and Read by the contract's rules, with no daemon and no harness. It serves version 1, and where
 //! [`ScriptedProvider::both_versions`] makes it, version 2 with its `reach`, its `end` and its records of one principal as
-//! well, where it answers each `write` `denied`.
+//! well. Under version 2 it answers each `write` `denied`, but serves those that a binding allows where
+//! [`ScriptedProvider::with_write`] built it. [`ScriptedProvider::optional_operations`] makes the one that lists
+//! `capture`, `select`, `summarize` and `edit` too.
 //!
 //! It serves every case of the release, the `stale` cases among them: beside the workspace's memory it lists
 //! [`DERIVED_SOURCE`], a copy of that memory served from derived state, which a case puts behind its records,
@@ -16,7 +18,8 @@
 //! where the gateway answers `complete` for results it can vouch for at the bound. And it answers and matches a
 //! rationale as the case states it, where the gateway answers and matches what was said in one that has the form of
 //! the product's capture's own record; no case of the release states one. It holds no request to its deadline. It
-//! serves no `write` of the contract; `seed` is its test path, and nothing it holds outlives the process.
+//! keeps no `write_id`, so it judges a `write` sent again as a first one, where the contract gives it the first answer.
+//! `seed` is its test path, and nothing it holds outlives the process.
 
 use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
@@ -24,16 +27,19 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use portable_contract::{
     Attribution, BindAnswer, BindBody, BindRequest, BindingScope, CONTRACT_VERSION,
-    CONTRACT_VERSION_2, Candidate, Capability, Coverage, EndAnswer, EndBody, EndOutcome,
-    EndRequest, FindAnswer, FindBody, FindRequest, FindResult, Freshness, Gap, HOST_RECORDS_SOURCE,
-    Label, MAX_LINEAGE_BYTES, MAX_REVISION, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, Malformed,
-    NAME_BYTES, Operation, Provenance, RankEntry, ReachAnswer, ReachBody, ReachOutcome,
-    ReachRequest, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Retention, Scope,
-    SourceReport, WriteAnswer, WriteBody, WriteOutcome, WriteRequest, choose_version,
-    decode_request, expired, query_terms, rank,
+    CONTRACT_VERSION_2, Candidate, Capability, CorrectForm, Coverage, EndAnswer, EndBody,
+    EndOutcome, EndRequest, FindAnswer, FindBody, FindRequest, FindResult, Freshness, Gap,
+    HOST_RECORDS_SOURCE, Label, MAX_LINEAGE_BYTES, MAX_REVISION, MAX_SOURCE_KIND_BYTES,
+    MAX_TEXT_FIELD_BYTES, Malformed, NAME_BYTES, Operation, Provenance, PutForm, RankEntry,
+    ReachAnswer, ReachBody, ReachOutcome, ReachRequest, ReadAnswer, ReadBody, ReadOutcome,
+    ReadRequest, Refusal, Retention, RetireForm, Scope, SourceReport, WriteAnswer, WriteBody,
+    WriteForm, WriteOutcome, WriteRequest, choose_version, decode_request, expired, query_terms,
+    rank,
 };
 
-use crate::case::{CAUTIONED_SOURCE, END_WORD, MEMORY_SOURCE, REACH_WORD, of_contract};
+use crate::case::{
+    CAUTIONED_SOURCE, END_WORD, MEMORY_SOURCE, REACH_WORD, lacking_inference, of_contract,
+};
 use crate::provider::{
     Caution, Memory, OWN_WITHOUT_AUTHOR, Opened, Provider, ProviderError, Sent, Statement,
     StoreState, Stored,
@@ -52,6 +58,10 @@ const DEFAULT_SCAN_BOUND: usize = 131_072;
 /// The root under which the case's directories stand. The provider makes no file: a directory exists where a
 /// workspace statement says it does.
 const ROOT: &str = "/scripted";
+
+/// What the provider answers as the source kind and the lineage of a record that a `write` put: an assistant's statement,
+/// under a lineage that no build of the product names.
+const WRITTEN_BY: [&str; 2] = ["assistant", "scripted_write"];
 
 /// The revision a put gives a memory.
 const FIRST_REVISION: u64 = 100_003;
@@ -171,6 +181,41 @@ impl ScriptedProvider {
         }
     }
 
+    /// The same provider with version 2 and with `write`, over a fresh store: it lists `write` of `memory` for every binding,
+    /// behind what it listed there, and serves it on one of version 2 whose Bind listed `write` and `memory`. It keeps no
+    /// `write_id`, so it tells no `write` sent again: it judges each as a first one, and a client's retry of a `put` stores a
+    /// second record.
+    #[must_use]
+    pub fn with_write(self) -> Self {
+        let mut listed = Self::listing(self.capabilities).with_version_2();
+        for memory in listed
+            .capabilities
+            .iter_mut()
+            .filter(|of| of.source == MEMORY_SOURCE)
+        {
+            memory
+                .operations
+                .retain(|listed| *listed != Operation::Write);
+            memory.operations.push(Operation::Write);
+        }
+        listed
+    }
+
+    /// The provider of [`both_versions`](Self::both_versions), which lists `capture`, `select`, `summarize` and `edit`
+    /// among the operations of `memory` too, for every binding, and names under `unsupported` what a binding of version 2
+    /// lacks. It serves no request of any of the four, since the contract defines none.
+    #[must_use]
+    pub fn optional_operations() -> Self {
+        let mut provider = Self::both_versions();
+        provider.capabilities[0].operations.extend([
+            Operation::Capture,
+            Operation::Select,
+            Operation::Summarize,
+            Operation::Edit,
+        ]);
+        provider
+    }
+
     fn listing(capabilities: Vec<Capability>) -> Self {
         Self {
             versions: &[CONTRACT_VERSION],
@@ -212,6 +257,99 @@ impl ScriptedProvider {
         binding.request.allows(operation)
             && binding.names(source)
             && self.lists(binding.version, listed, operation)
+    }
+
+    /// Whether the binding serves a `write` of the source. The provider lists it for `memory` alone, so no alias passes,
+    /// unlike in [`serves`](Self::serves).
+    fn serves_write(&self, binding: &Binding, source: &str) -> bool {
+        binding.takes(Operation::Write.word())
+            && binding.names(source)
+            && self.lists(binding.version, source, Operation::Write)
+    }
+
+    /// The visible row that holds the key, on which a Read of the key and a `write` of it rest alike.
+    fn head(&self, binding: &Binding, source: &str, key: &str) -> Option<&Row> {
+        let owner = binding.reached(source);
+        (self.store.rows.iter())
+            .find(|row| row.key == key && row.visible_to(owner, binding.reader()))
+    }
+
+    /// Applies a `write` whose pair, where it names one, is the head's. A `put` stores a row as a statement does, a
+    /// `correct` states the category as well, and the author of either revision is the binding's principal.
+    fn apply(
+        &mut self,
+        owner: Owner,
+        author: Option<String>,
+        form: WriteForm,
+    ) -> Result<Stored, ProviderError> {
+        match form {
+            WriteForm::Put(PutForm { content }) => {
+                let [writer, lineage] = WRITTEN_BY.map(str::to_owned);
+                let own = false;
+                self.put(
+                    owner,
+                    Memory {
+                        content,
+                        writer,
+                        lineage,
+                        author,
+                        own,
+                    },
+                )
+            }
+            WriteForm::Correct(CorrectForm {
+                key,
+                revision,
+                content,
+            }) => {
+                let row = self.advance(&key, revision)?;
+                row.memory.content = content;
+                row.memory.author = author;
+                let revision = row.revision;
+                Ok(Stored { key, revision })
+            }
+            WriteForm::Retire(RetireForm { key, revision }) => {
+                self.row(&key, revision)?.live = false;
+                Ok(Stored { key, revision })
+            }
+        }
+    }
+
+    /// Gives the row its next revision, whose text the caller then states.
+    fn advance(&mut self, key: &str, revision: u64) -> Result<&mut Row, ProviderError> {
+        let corrected = (self.row(key, revision)?.revision)
+            .checked_add(REVISION_STEP)
+            .filter(|corrected| *corrected <= MAX_REVISION)
+            .ok_or_else(|| ProviderError(format!("{key:?} has no revision left")))?;
+        let written = self.next_write();
+        let row = self.row(key, revision)?;
+        row.revision = corrected;
+        row.written = written;
+        row.caution = None;
+        Ok(row)
+    }
+
+    /// Stores a new row of the owner.
+    fn put(&mut self, owner: Owner, memory: Memory) -> Result<Stored, ProviderError> {
+        // Key generation is independent of write order.
+        let key = format!("scripted/{}", random_hex()?);
+        if self.store.rows.iter().any(|row| row.key == key) {
+            return Err(ProviderError("the random source repeated a key".into()));
+        }
+        let written = self.next_write();
+        self.store.rows.push(Row {
+            owner,
+            key: key.clone(),
+            revision: FIRST_REVISION,
+            written,
+            memory,
+            live: true,
+            caution: None,
+        });
+        Ok(Stored {
+            key,
+            revision: FIRST_REVISION,
+        })
     }
 
     /// The answer of a `reach`, an `end` or a `write` that does nothing for its form or for the versions served: under the
@@ -516,25 +654,7 @@ impl Provider for ScriptedProvider {
             Statement::Put { workspace, memory } => {
                 let owner = (self.store.owners.get(workspace).cloned())
                     .ok_or_else(|| ProviderError(format!("no statement names {workspace:?}")))?;
-                // Key generation is independent of write order.
-                let key = format!("scripted/{}", random_hex()?);
-                if self.store.rows.iter().any(|row| row.key == key) {
-                    return Err(ProviderError("the random source repeated a key".into()));
-                }
-                let written = self.next_write();
-                self.store.rows.push(Row {
-                    owner,
-                    key: key.clone(),
-                    revision: FIRST_REVISION,
-                    written,
-                    memory: memory.clone(),
-                    live: true,
-                    caution: None,
-                });
-                Ok(Some(Stored {
-                    key,
-                    revision: FIRST_REVISION,
-                }))
+                self.put(owner, memory.clone()).map(Some)
             }
             Statement::Correct {
                 key,
@@ -542,20 +662,12 @@ impl Provider for ScriptedProvider {
                 summary,
                 rationale,
             } => {
-                let corrected = (self.row(key, *revision)?.revision)
-                    .checked_add(REVISION_STEP)
-                    .filter(|corrected| *corrected <= MAX_REVISION)
-                    .ok_or_else(|| ProviderError(format!("{key:?} has no revision left")))?;
-                let written = self.next_write();
-                let row = self.row(key, *revision)?;
-                row.revision = corrected;
-                row.written = written;
-                row.caution = None;
+                let row = self.advance(key, *revision)?;
                 row.memory.content.summary.clone_from(summary);
                 row.memory.content.rationale.clone_from(rationale);
                 Ok(Some(Stored {
                     key: key.clone(),
-                    revision: corrected,
+                    revision: row.revision,
                 }))
             }
             Statement::Retire { key, revision } => {
@@ -629,6 +741,10 @@ impl Provider for ScriptedProvider {
             Err(refusal) => return refused(refusal, None),
         };
         let handle = random_hex()?;
+        let mut unsupported = lacking_inference(&request.operations);
+        unsupported.retain(|entry| {
+            version == CONTRACT_VERSION_2 && self.lists(version, MEMORY_SOURCE, entry.operation)
+        });
         let scope = BindingScope {
             workspace: request.workspace.clone(),
             principal: request.principal.clone(),
@@ -650,6 +766,7 @@ impl Provider for ScriptedProvider {
             version,
             handle,
             capabilities: self.listed(version).map(named).collect(),
+            unsupported,
             scope,
         };
         Ok(BindAnswer { request_id, body })
@@ -708,15 +825,55 @@ impl Provider for ScriptedProvider {
         Ok(EndAnswer { request_id, body })
     }
 
-    fn write(&mut self, _: &str, sent: &Sent<WriteRequest>) -> Result<WriteAnswer, ProviderError> {
-        let own = &sent.request.request_id;
-        let (request_id, body) = match self.unserved(&sent.line(), own) {
-            Some(request_id) => {
-                let refusal = Refusal::MalformedRequest;
-                (request_id, WriteBody::Refused { refusal })
+    fn write(
+        &mut self,
+        gateway: &str,
+        sent: &Sent<WriteRequest>,
+    ) -> Result<WriteAnswer, ProviderError> {
+        let request = &sent.request;
+        if let Some(request_id) = self.unserved(&sent.line(), &request.request_id) {
+            let refusal = Refusal::MalformedRequest;
+            let body = WriteBody::Refused { refusal };
+            return Ok(WriteAnswer { request_id, body });
+        }
+        // As for a Read, `denied` is decided from the binding alone, before any row is looked at.
+        let binding = self
+            .binding(gateway, &request.handle)
+            .filter(|binding| self.serves_write(binding, &request.source));
+        let outcome = match binding {
+            None => WriteOutcome::Denied,
+            Some(_) if self.store.unavailable => WriteOutcome::Unavailable,
+            Some(binding) => {
+                let pair = match &request.form {
+                    WriteForm::Put(_) => None,
+                    WriteForm::Correct(form) => Some((&form.key, form.revision)),
+                    WriteForm::Retire(form) => Some((&form.key, form.revision)),
+                };
+                // What a Read of the pair answers, where that is not the pair's content.
+                let unmet =
+                    pair.and_then(
+                        |(key, sent)| match self.head(binding, &request.source, key) {
+                            None => Some(WriteOutcome::Missing),
+                            Some(row) => (row.revision != sent).then(|| WriteOutcome::Changed {
+                                key: key.clone(),
+                                revision: row.revision,
+                            }),
+                        },
+                    );
+                let author = Some(binding.request.principal.clone());
+                let owner = binding.owner.clone();
+                match unmet {
+                    Some(outcome) => outcome,
+                    None => {
+                        let written = self.apply(owner, author, request.form.clone())?;
+                        let Stored { key, revision } = written;
+                        WriteOutcome::Written { key, revision }
+                    }
+                }
             }
-            None => (Some(own.clone()), WriteBody::Answered(WriteOutcome::Denied)),
         };
+        let request_id = Some(request.request_id.clone());
+        let body = WriteBody::Answered(outcome);
         Ok(WriteAnswer { request_id, body })
     }
 
@@ -852,23 +1009,18 @@ impl Provider for ScriptedProvider {
         let outcome = match binding {
             None => ReadOutcome::Denied,
             Some(_) if self.store.unavailable => ReadOutcome::Unavailable,
-            Some(binding) => {
-                let owner = binding.reached(&request.source);
-                let found = (self.store.rows.iter())
-                    .find(|row| row.key == request.key && row.visible_to(owner, binding.reader()));
-                match found {
-                    None => ReadOutcome::Missing,
-                    Some(row) if row.revision == request.revision => ReadOutcome::Content {
-                        revision: row.revision,
-                        content: row.memory.content.clone(),
-                        provenance: row.provenance(binding.reader().is_some()),
-                    },
-                    Some(row) => ReadOutcome::Changed {
-                        key: row.key.clone(),
-                        revision: row.revision,
-                    },
-                }
-            }
+            Some(binding) => match self.head(binding, &request.source, &request.key) {
+                None => ReadOutcome::Missing,
+                Some(row) if row.revision == request.revision => ReadOutcome::Content {
+                    revision: row.revision,
+                    content: row.memory.content.clone(),
+                    provenance: row.provenance(binding.reader().is_some()),
+                },
+                Some(row) => ReadOutcome::Changed {
+                    key: row.key.clone(),
+                    revision: row.revision,
+                },
+            },
         };
         Ok(ReadAnswer {
             request_id: Some(request.request_id.clone()),

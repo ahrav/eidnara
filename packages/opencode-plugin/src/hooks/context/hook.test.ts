@@ -54,6 +54,7 @@ import {
 import { TimeoutError } from "../../shared/with-timeout";
 import { CAPTURE_OFF_FILES, writeCaptureOffFiles } from "../../testing/capture-off-files";
 import { answerOf, expectSentinel } from "../../testing/command-answer";
+import { everyLogCall } from "../../testing/every-log-call";
 import { QUOTA_REFUSAL } from "../../testing/quota-refusal";
 import { movedTurnClock, noNoticeWaits } from "../../testing/turn-clock";
 import { summariesCall } from "../../tools/eidnara-search/session-summaries";
@@ -2872,7 +2873,18 @@ describe("eidnara hook", () => {
             }
         });
 
-        it("warns with a toast where no model has read what waits for four days", async () => {
+        it.each([
+            [
+                "no model is set for that",
+                "run `eidnara setup` and answer `Choose a summarizer model`.",
+                { history_summarizer: {} },
+            ],
+            [
+                "history_summarizer.disable is true",
+                "take history_summarizer.disable out of it.",
+                { history_summarizer: { ...FOLDING_SUMMARIZER, disable: true } },
+            ],
+        ])("warns with a toast where no model has read what waits for four days, because %s", async (why, way, named) => {
             useTempDataHome("capture-unread-");
             const shown = globalThis as Record<symbol, unknown>;
             const UNREAD_NOTICE_SHOWN = Symbol.for("eidnara.unread-notice-shown");
@@ -2882,9 +2894,11 @@ describe("eidnara hook", () => {
                     ? { state: "pending", pending: 1, oldest_unread_at_ms: Date.now() - 5 * DAY_MS }
                     : { state: "accepted" },
             );
-            const { hook, client } = createCaptureHook(fake, [
-                assistantMessage("native-answer", [{ type: "text", text: "A decision." }]),
-            ]);
+            const { hook, client } = createCaptureHook(
+                fake,
+                [assistantMessage("native-answer", [{ type: "text", text: "A decision." }])],
+                named,
+            );
             try {
                 await hook.event({
                     event: { type: "session.idle", properties: { sessionID: SESSION } },
@@ -2893,7 +2907,7 @@ describe("eidnara hook", () => {
                 expect(client.tui.showToast).toHaveBeenCalledTimes(1);
                 expect(client.tui.showToast).toHaveBeenCalledWith({
                     body: expect.objectContaining({
-                        message: expect.stringContaining("The oldest message has waited 5 days"),
+                        message: `Eidnara cannot make memories of what you say yet, because ${why}. The oldest message has waited 5 days. Eidnara can drop one after more than seven days once you have worked in its project with its harness for an hour, and after 30 in any case. If you want no memories, set memory.auto_capture to false in eidnara.jsonc. To have them, ${way}`,
                         variant: "warning",
                     }),
                 });
@@ -3080,50 +3094,75 @@ describe("eidnara hook", () => {
             const memory = `mem_${"b".repeat(32)}`;
             const fake = createFakeModuleClient(({ method }) =>
                 method === "memory.capture.next"
-                    ? { state: "ready", rejected_repeats: [memory] }
+                    ? {
+                          state: "ready",
+                          rejected_repeats: [memory],
+                          rejected_repeat_starts: { [memory]: "Zebras count lanterns" },
+                      }
                     : { state: "accepted" },
             );
-            const { hook, client } = createCaptureHook(
-                fake,
-                [assistantMessage("native-answer", [{ type: "text", text: "A decision." }])],
-                { host },
-            );
-            createKernelClient({ sessionId: SESSION, projectRoot: "/project", config: { host } });
-            const shared = sharedStateForTest({ host })?.module;
-            if (!shared) throw new Error("the kernel client must resolve a shared transport");
-            const kernel = new FakeKernel();
-            shared.call = async (request) => kernel.reply(request);
+            const logged = everyLogCall(spyOn);
+            try {
+                const { hook, client } = createCaptureHook(
+                    fake,
+                    [assistantMessage("native-answer", [{ type: "text", text: "A decision." }])],
+                    { host },
+                );
+                createKernelClient({
+                    sessionId: SESSION,
+                    projectRoot: "/project",
+                    config: { host },
+                });
+                const shared = sharedStateForTest({ host })?.module;
+                if (!shared) throw new Error("the kernel client must resolve a shared transport");
+                const kernel = new FakeKernel();
+                shared.call = async (request) => kernel.reply(request);
 
-            await hook.event({
-                event: { type: "session.idle", properties: { sessionID: SESSION } },
-            });
-            await hook.memoryCaptureDrain.settle();
-            expect(__waitingAnswersForTests(SESSION)).toMatchObject([
-                {
-                    type: "toast",
-                    payload: {
-                        message: `${rejectedRepeatNotice([memory])}\nYou find this again behind /eidnara-memory-mark`,
-                        duration: 30_000,
+                await hook.event({
+                    event: { type: "session.idle", properties: { sessionID: SESSION } },
+                });
+                await hook.memoryCaptureDrain.settle();
+                expect(__waitingAnswersForTests(SESSION)).toMatchObject([
+                    {
+                        type: "toast",
+                        payload: {
+                            message: `${rejectedRepeatNotice([memory], new Map([[memory, "Zebras count lanterns"]]))}\nYou find this again behind /eidnara-memory-mark`,
+                            duration: 30_000,
+                        },
                     },
-                },
-            ]);
-            // No terminal is connected, so OpenCode's own toast tells of it and names no memory.
-            await Bun.sleep(0);
-            const { showToast } = client.tui as unknown as { showToast: ReturnType<typeof mock> };
-            expect(showToast).toHaveBeenCalledTimes(1);
-            expect(JSON.stringify(showToast.mock.calls)).toContain("had taken out of memory");
-            expect(JSON.stringify(showToast.mock.calls)).not.toContain(memory);
+                ]);
+                // A start of 80 characters holds 40 words at most, 37 more than this one, and a sign behind the last can stand alone.
+                const [{ payload }] = __waitingAnswersForTests(SESSION);
+                const words = String(payload.message).split(/\s+/).length;
+                expect(words + 37 + 1).toBeLessThanOrEqual(75);
+                // No terminal is connected, so OpenCode's own toast tells of it and names no memory.
+                await Bun.sleep(0);
+                const { showToast } = client.tui as unknown as {
+                    showToast: ReturnType<typeof mock>;
+                };
+                expect(showToast).toHaveBeenCalledTimes(1);
+                expect(JSON.stringify(showToast.mock.calls)).toContain("had taken out of memory");
+                expect(JSON.stringify(showToast.mock.calls)).not.toContain(memory);
+                expect(JSON.stringify(showToast.mock.calls)).not.toMatch(/zebras|lanterns/i);
+                // The log has the id and none of the user's words.
+                logged.restore();
+                expect(logged.calls).toContainEqual([SESSION, rejectedRepeatNotice([memory])]);
+                expect(logged.text()).not.toMatch(/zebras|lanterns/i);
 
-            const answer = await answerOf(
-                hook["command.execute.before"](
-                    { command: "eidnara-memory-mark", sessionID: SESSION, arguments: "list" },
-                    { parts: [] } as never,
-                ),
-            );
-            expect(answer).toContain(`that repeat was kept out:\n- ${memory}\n`);
-            // A row of the session would make an undo final that the user has waiting.
-            for (const send of [client.session.prompt, client.session.promptAsync])
-                expect(send).not.toHaveBeenCalled();
+                const answer = await answerOf(
+                    hook["command.execute.before"](
+                        { command: "eidnara-memory-mark", sessionID: SESSION, arguments: "list" },
+                        { parts: [] } as never,
+                    ),
+                );
+                expect(answer).toContain(`that repeat was kept out:\n- ${memory}\n`);
+                expect(answer).not.toMatch(/zebras|lanterns/i);
+                // A row of the session would make an undo final that the user has waiting.
+                for (const send of [client.session.prompt, client.session.promptAsync])
+                    expect(send).not.toHaveBeenCalled();
+            } finally {
+                logged.restore();
+            }
             __resetNotificationStateForTests();
         });
 
@@ -3358,7 +3397,12 @@ describe("eidnara hook", () => {
             const UNREAD_NOTICE_SHOWN = Symbol.for("eidnara.unread-notice-shown");
             delete shown[UNREAD_NOTICE_SHOWN];
             const loss = { state: "ready", given_up: 1 };
-            const repeat = { state: "ready", rejected_repeats: [`mem_${"e".repeat(32)}`] };
+            const memory = `mem_${"e".repeat(32)}`;
+            const repeat = {
+                state: "ready",
+                rejected_repeats: [memory],
+                rejected_repeat_starts: { [memory]: "Zebras count lanterns" },
+            };
             const waits = { state: "pending", oldest_unread_at_ms: 1 };
             const nexts: unknown[] = [loss, repeat, waits, waits, waits];
             const fake = createFakeModuleClient(({ method }) =>
@@ -3369,7 +3413,7 @@ describe("eidnara hook", () => {
                 [assistantMessage("native-answer", [{ type: "text", text: "A decision." }])],
                 { processArgv: startedAs("serve") },
             );
-            const logged = spyOn(logger.log, "warn").mockImplementation(() => undefined);
+            const logged = everyLogCall(spyOn);
             const held = screenHeld(client);
             const idle = async (times: number) => {
                 for (let pass = 0; pass < times; pass++) {
@@ -3388,10 +3432,12 @@ describe("eidnara hook", () => {
                     await held.move(ANSWER_WAIT_MS);
                     expect(held.said()).toEqual([]);
                     // The daemon says it in each answer, and the log has it once.
-                    const lines = logged.mock.calls.filter(([line]) =>
-                        String(line).includes("has waited"),
-                    );
-                    expect(lines).toHaveLength(1);
+                    for (const taken of [logged.calls, logged.warned]) {
+                        const lines = taken.filter(([line]) => String(line).includes("has waited"));
+                        expect(lines).toHaveLength(1);
+                    }
+                    expect(logged.calls).toContainEqual([SESSION, rejectedRepeatNotice([memory])]);
+                    expect(logged.text()).not.toMatch(/zebras|lanterns/i);
                 });
                 await inHost(undefined, true, async () => {
                     await idle(1);
@@ -3399,7 +3445,7 @@ describe("eidnara hook", () => {
                     expect(held.said()).toEqual([expect.stringContaining("has waited")]);
                 });
             } finally {
-                logged.mockRestore();
+                logged.restore();
                 delete shown[UNREAD_NOTICE_SHOWN];
             }
         });
@@ -3649,9 +3695,21 @@ describe("eidnara hook", () => {
             await hook.event({
                 event: { type: "session.deleted", properties: { info: { id: SESSION } } },
             });
-            next.resolve({ state: "ready", rejected_repeats: [`mem_${"d".repeat(32)}`] });
-            await hook.memoryCaptureDrain.settle();
-            await Bun.sleep(0);
+            const memory = `mem_${"d".repeat(32)}`;
+            const logged = everyLogCall(spyOn);
+            try {
+                next.resolve({
+                    state: "ready",
+                    rejected_repeats: [memory],
+                    rejected_repeat_starts: { [memory]: "Zebras count lanterns" },
+                });
+                await hook.memoryCaptureDrain.settle();
+                await Bun.sleep(0);
+            } finally {
+                logged.restore();
+            }
+            expect(logged.calls).toContainEqual([SESSION, rejectedRepeatNotice([memory])]);
+            expect(logged.text()).not.toMatch(/zebras|lanterns/i);
             expect(__waitingAnswersForTests(SESSION)).toEqual([]);
             expect(client.tui.showToast).not.toHaveBeenCalled();
         });
@@ -3901,7 +3959,7 @@ describe("eidnara hook", () => {
             expect(told).toEqual([0, 1, 2]);
             const why =
                 "saving memories from them failed nine times, or they waited for more than seven days. " +
-                "Capture saved no memory from them. Run `eidnara setup` to choose the model that reads them.";
+                "Capture saved no memory from them. Check the key or sign-in of the summarizer model, and that its account has credit; for another model, run `eidnara setup`.";
             expect(
                 showToast.mock.calls.map(
                     ([toast]) =>
@@ -3922,24 +3980,49 @@ describe("eidnara hook", () => {
             ]);
         });
 
-        it("tells of what was given up with the key that turns the summarizer off, and with no setup", async () => {
-            useTempDataHome("capture-given-up-off-");
+        it.each([
+            [
+                "the switch",
+                { ...FOLDING_SUMMARIZER, disable: true },
+                "",
+                "No model reads them, because history_summarizer.disable is true in your eidnara.jsonc. Take that key out, and what you say next is read.",
+                false,
+            ],
+            ["no model", {}, "", "Run `eidnara setup` to choose the model that reads them.", false],
+            [
+                "a model",
+                FOLDING_SUMMARIZER,
+                "Anything that still waits is read once you open its project in its harness, under the same `principal` or none, and send a message. ",
+                "Check the key or sign-in of the summarizer model, and that its account has credit; for another model, run `eidnara setup`.",
+                true,
+            ],
+        ] as const)("tells of what was given up by the user's file, which has %s, and logs the whole of it", async (_, history_summarizer, howRead, step, isCut) => {
+            useTempDataHome("capture-given-up-by-file-");
+            const logged = spyOn(logger.sessionLog, "warn");
             const fake = createFakeModuleClient(({ method }) =>
                 method === "memory.capture.next"
-                    ? { state: "ready", given_up: 2 }
+                    ? { state: "ready", given_up: 2, given_up_elsewhere: 1 }
                     : { state: "accepted" },
             );
-            const history_summarizer = { ...FOLDING_SUMMARIZER, disable: true };
-            const { hook, client } = createCaptureHook(fake, [], { history_summarizer });
+            const { hook, client } = createCaptureHook(fake, [], {
+                history_summarizer: { ...history_summarizer },
+            });
             await hook.event({
                 event: { type: "session.idle", properties: { sessionID: SESSION } },
             });
             await hook.memoryCaptureDrain.settle();
             const showToast = client.tui.showToast as unknown as ReturnType<typeof mock>;
-            const said = JSON.stringify(showToast.mock.calls);
-            expect(said).toContain("Eidnara gave up on 2 messages");
-            expect(said).toContain("history_summarizer.disable is true");
-            expect(said).not.toContain("eidnara setup");
+            const lost =
+                "Eidnara gave up on 2 messages or parts of long ones: saving memories from them failed nine times, or they waited for more than seven days. 1 of 2 still waited after more than thirty days. ";
+            const end = `Capture saved no memory from them. ${step}`;
+            // With a model named the whole of it has 87 words, twelve more than a notice that comes by itself can have.
+            const rest = isCut ? " Eidnara's log has the rest." : "";
+            expect(showToast.mock.calls.map(([toast]) => toast)).toMatchObject([
+                { body: { message: `${lost}${end}${rest}` } },
+            ]);
+            const lines = logged.mock.calls.map(([, line]) => line);
+            logged.mockRestore();
+            expect(lines).toEqual([`memory capture: ${lost}${howRead}${end}`]);
         });
 
         it("leaves a loss on the screen, and tells of the failure of its pass by a later one", async () => {

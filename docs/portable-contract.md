@@ -8,7 +8,9 @@ Find or a Read answers who can find and read it and, where the store names them,
 one principal it applies to, and keeps a record that is one principal's own from every binding of another principal
 and from every version 1 binding.
 Version 2 also defines `write`, by which a caller adds a record to the memory of its binding's own
-workspace, corrects a record there or retires one.
+workspace, corrects a record there or retires one. Version 2 also names four operations that a host turns on for a
+binding, each by a word of its own in Bind's `operations`: `capture`, `select`, `summarize` and `edit`. Version 2 names
+`infer` as well, by which a host allows the provider to hand the binding model work that the host runs.
 What this document says with no version,
 or of version 1, holds for version 2 too, unless a sentence on version 2 says otherwise. It is normative. A client and
 a provider that keep every rule here work together, and the crate `portable-contract` holds the same messages as Rust
@@ -204,7 +206,9 @@ capability can name it: `durable` for `memory`, whose records the daemon keeps, 
 which the provider keeps nothing. No capability lists an alias, and a mapped alias has the retention class of
 `memory`. Version 1 defines the operations `find` and `read`. Version 2 defines `reach`, `end` and
 `write` as well; a host that will send a `reach` or an `end`, or send or forward a `write`, lists the word in Bind's
-`operations`.
+`operations`. Version 2 names `capture`, `select`, `summarize`, `edit` and `infer` too. A host lists each of the first
+four that it turns on for this binding. It lists `infer` where it allows the provider to hand this binding model work,
+which the host then runs on a model of its own; `infer` is no request, and no capability lists it.
 
 - `versions` lists the contract versions the host supports.
 - `workspace` is a stable id the host chooses for the workspace. Two Binds with one workspace id and no statement
@@ -332,6 +336,7 @@ A bound answer:
 | `version` | integer | one of the request's `versions`: the contract version of this binding | yes |
 | `handle` | string | 1 to 128 bytes that name the binding | yes |
 | `capabilities` | list of objects | what the build serves, below | yes |
+| `unsupported` | list of objects | operations that the binding does not serve though the request and the capabilities both list them, each with a reason, below; sent under version 2 alone and left out where empty | no |
 | `scope` | object | `workspace` and `principal`, two strings as Bind named them | yes |
 
 `version` is the highest version that both the request's `versions` and the build's served versions list. Every
@@ -350,12 +355,20 @@ Each capability is an object:
 
 The build lists every source and operation it serves, whatever the request allowed. The binding serves what both
 the request and the capabilities list, and answers `denied` to the rest, as step 4 of the check order gives. Version 2
-makes three exceptions. No capability lists an alias: the binding serves a mapped alias for each of `find` and `read`
+makes four exceptions. No capability lists an alias: the binding serves a mapped alias for each of `find` and `read`
 that Bind's `operations` lists and the build's capability for `memory` lists, whether or not Bind's `sources` lists
 `memory`. No capability lists `reach` or `end`: a build that binds version 2 serves each to a binding whose
 `operations` lists it. A build that serves `write` lists it among the operations of `memory` for every binding, even one
 of version 1, but a binding serves `write` only under version 2, where Bind's `operations` lists `write` and its
-`sources` lists `memory`, and never for an alias.
+`sources` lists `memory`, and never for an alias. A build that serves `capture`, `select`, `summarize` or `edit` lists
+the word among the operations of `memory` for every binding, as it lists `write`. A binding serves `capture` only under
+version 2, where Bind's `operations` lists `capture` and its `sources` lists `memory`, and never for an alias. The
+fourth exception is `unsupported`. A bound answer of version 2 may hold it: a list of objects, each with `operation`, a
+word that Bind's `operations` listed, and `reason`, a word. The binding does not serve an operation that the list
+names, though the request and the capabilities both list it, and the list names an operation once. `needs_inference`
+says that the operation needs model work and that Bind's `operations` did not list `infer`; it is decided from Bind's
+`operations` and the build's capabilities alone, and the provider does that work on no model of its own. `capture` and
+`summarize` need model work, and `select` and `edit` do not. A client reads an unknown reason as not served.
 
 A retention class is the build's statement of what it keeps of a source. A host reads it in Bind's answer before it
 sends anything under the source; no request carries a class, and a request with a member that states one is refused
@@ -1027,6 +1040,8 @@ Read gives:
 - **An erase** is an operator's act, not an operation of this contract; see [Deployment](#deployment). It replaces
   the stored summary and rationale of every revision of the record and retires the record. It removes the stored
   `author` and `applies_to` of every revision with them.
+  An erase of one record reaches a record of scope `principal` only where the operator names the principal that the
+  record is kept for.
   An erased record takes
   no later correction, merge or fold. Under the usual Find and Read rules, Find leaves it out and Read of its key
   answers `missing`, before and after a restart, unless an existing merge or fold leads to a survivor that Read
@@ -1178,7 +1193,8 @@ Requests are closed and answers are open.
 - **Open answers.** A client ignores answer fields and capabilities it does not know, and reads each unknown word
   as its fallback: an unknown outcome as `unavailable`, an unknown gap as partial coverage, an unknown freshness
   as not current, an unknown label as `disputed`, an unknown scope as no wider than the binding, an unknown
-  operation word of a capability as one the build does not serve, and an unknown refusal as not retryable. It drops
+  operation word of a capability as one the build does not serve, and an unknown refusal as not retryable. An unknown
+  reason of `unsupported` reads as not served. A client drops
   an unknown operation word from the capability's `operations` and keeps the capability, also where no word is left.
   In version 2 a client reads an absent `retention` member or an unknown retention word in a capability as `durable`;
   what this document says that a provider keeps of `host_records` holds whether or not its class is named. A word is a
@@ -1199,7 +1215,9 @@ Requests are closed and answers are open.
   answer field a later build adds never makes the line undecodable. An object or a list where the contract defines
   another JSON type is no value of its field, as `null` is. A capability entry that is no object, that lacks `source`
   or `operations`, or that holds a defined member with no value of its type is dropped, and the line reads as it does
-  without that entry; elsewhere the line is undecodable where the answer needs the field. The rules on a member that
+  without that entry; elsewhere the line is undecodable where the answer needs the field. An entry of `unsupported` that
+  is no object, that lacks `operation` or `reason`, or that holds either with no value of its type is dropped in the
+  same way. The rules on a member that
   appears twice and on text hold inside such an entry too. A string the contract
   defines, an entry of a capability's `operations` among them, or a member name of an object the client reads, that
   holds a `\u` escape of a surrogate outside a pair makes the line undecodable; inside the value of an unknown member
@@ -1243,6 +1261,11 @@ serves; it reads a bound answer's `version` first, takes no binding of a version
 rules give, and reads the rest of the answer under that version. Each refusal word of Bind keeps, in every
 version, the action that the table of the caller's actions gives a host for it, and whether it is retryable; a
 later version that needs another action names a new word, which an earlier host reads as an unknown refusal.
+
+This document defines no request of `select`, `summarize` or `edit`. Whatever request of `edit` a later build defines
+keeps this rule: a provider that proposes a change to a host's history records the change as made only when the host
+confirms it with the identity of what it applied. A proposal alone advances no history, and a confirmation sent again
+changes nothing.
 
 ## What is opaque or unspecified
 
@@ -1677,9 +1700,16 @@ says so.
   rule that it passes over no memory of another: it tests no text and counts no record outside those scopes. Its time
   can grow with the whole store, so in a large store it can meet its deadline sooner, and a caller may tell from it
   roughly how many entries the store holds and that others were written, and neither whose they are nor what they
-  hold. A Find for a principal with no such record, and one under version 1, scans as the section above states.
+  hold. A Find for a principal for whom no such record was ever written, and one under version 1, scans as the section
+  above states, but for one case. Where records of their own were ever written for more than 511 principals of one
+  workspace, or for two or more and no shared record ever was, a page of such a Find too can pass over entries of the
+  whole store, with the same effect on its time. A caller may then tell from that time, beside what the sentence on time
+  above says, that records of their own were written for principals of that workspace, and neither for which principals
+  nor what the records hold.
 - No `write` yet: the capability of `memory` lists no `write`, and a `write` that passes shape and ranges answers
   `denied`.
+- No capture yet: the capability of `memory` lists none of `capture`, `select`, `summarize` and `edit`, and no bound
+  answer holds `unsupported`.
 - The host command's `start` and `restart` name on standard error the cause of each refusal with the reason
   `native_payload_invalid`. Where they name no payload and, for `start`, no daemon runs, under a data root whose
   current payload is whole and was staged by a build whose `release/host-release.json` or locked inputs are not the
@@ -1776,24 +1806,31 @@ says so.
   [Erasing one memory](../README.md#erasing-one-memory) describes. It is not an operation of this contract and works
   even where memory is turned off. Both `done` and `pending` mean the erase committed: it replaces the record's stored
   summary and rationale in every revision and retires the record. It removes the stored `author` and `applies_to` of
-  every revision with them. `eidnara-host workspace erase-record` does not reach a note that a principal wrote for
-  itself: the command's route names no principal, so it answers that no memory has that key, while the text stands and
-  its principal reads it.
+  every revision with them. The command reaches the records of scope `workspace`, and where `--principal` names a
+  principal, as its host names it in Bind, the records kept for that principal too. For the key of a record kept for a
+  principal that the command does not name, it answers as for a key that no record has, and the text stands.
   `done` means that this call's checkpoint was not
   held back, the Kernel's write-ahead log is empty, and every search projection family file under the data root
   belongs to a family the daemon can tell was built from Kernel state at or after the erase commit, and no artifact
   that the daemon published from the record still stands, unless other live evidence names the same bytes. An applied
   erase that does not pass those checks answers `pending`, with `search_projection` if the projection check fails,
   `claim_artifacts` if the artifact check fails, and `write_ahead_log` otherwise. A repeat of the same request under
-  the same operation key makes no further commit of the request and checks again.
+  the same operation key, with the same `--principal` as the first, or with none where the first had none, makes no
+  further commit of the request and checks again.
 
   Neither answer certifies that the text is absent from every file. The erase does not reach copies in store pages
   freed by earlier builds or in gaps left by moved rows, the Memory Store's capture queue and write-ahead log, stored
   histories or prompts of sessions that were shown the record, cited source messages, staged review facts, review
-  proposals that wrote no revision of the record, or host copies such as backups. The erase does not reach a copy made by the host through Find and Read or a separate record the host wrote from that copy; Find and Read do not report whether a key that disappears was erased or only retired. The store keeps object ids, source
-  kind, source id, decision kind and links, and each commit's operation key, `request_digest`, `actor` and `cause`. A
-  party that holds the store's file can confirm a guess of an erased text by that digest, where the writer made it over
-  the text; the id of a captured memory is a digest too, over the text it was taken from among other members. A party
+  proposals that wrote no revision of the record, a statement record (the store's own record of words that it approved
+  as the user's own statement) that stands under another scope than the record and on whose approval a revision of the
+  record was admitted, or host copies such as backups.
+  The erase does not reach a copy made by the host through Find and Read or a separate record the host wrote from that copy; Find and Read do not report whether a key that disappears was erased or only retired. The store keeps object ids, source
+  kind, source id, decision kind and links, the record's scope, which for a record kept for one principal holds a digest
+  of that principal's name, and each commit's operation key, `request_digest`, `actor` and `cause`. The operation key of
+  a commit that names a principal holds a digest of that name too, so a party that holds the store's file can confirm a
+  guess of a principal's name by either digest, also behind an erase. A party that holds the store's file can confirm a
+  guess of an erased text by that `request_digest`, where the writer made it over the text; the id of a captured memory
+  is a digest too, over the text it was taken from among other members. A party
   that holds the daemon's key and not the file is never answered that `request_digest`. A build whose host wire refuses
   a `kernel.commit` sent again behind the erase of the text it wrote, as Section 7.16 of `docs/host-wire-protocol.md`
   states, answers it no receipt of that commit. Each build from `eidnara-2026.12.27.2` on whose Section 7.16 does not
@@ -1821,7 +1858,9 @@ says so.
   mistyped id answers in the same way. Behind a restore of the store, a delete of a workspace that the restored store
   holds nothing of can answer `done` while a search projection built from the discarded history still holds that
   workspace's text, once the store has reached that history's commit number again. A delete leaves for every record what
-  an erase leaves. Of a captured message whose text it cleared, it can leave a copy of that text in a gap left by a
+  an erase leaves, but for the statement records, which it takes under every scope of the workspace, the text of each
+  captured message that it cleared, and the Memory Store's write-ahead log where it truncated it.
+  Of a captured message whose text it cleared, it can leave a copy of that text in a gap left by a
   moved row in the Memory Store's file. It does not take observations, captured source messages, or the records of which
   memories a session was served; and for a workspace mapped to a project it does not take what the harness's sessions
   stored outside the Kernel: their histories and summaries and the project's notes. The delete retires the source

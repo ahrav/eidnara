@@ -1,4 +1,4 @@
-//! The files a comparison run leaves and the eight scores read from them. A manifest
+//! The files a comparison run leaves and the nine scores read from them. A manifest
 //! states what the run was asked to do; a record holds one harness with one memory means on one
 //! workflow at one project age, as a head line and then a line a task. The labels say what was
 //! right in each task and the thresholds what a score is held to; the run reads neither. The
@@ -26,8 +26,8 @@ use crate::stale::{Grade, carries, grade};
 use crate::statistics::{CensorReason, Ratio};
 
 /// A working value: no run has yet shown how long a row grows.
-/// [`parse_comparison_record`] applies this limit to each line; every other reader applies it to
-/// the whole text.
+/// [`parse_comparison_record`] applies this limit to each line; every other reader of JSON
+/// applies it to the whole text.
 pub const MAX_COMPARISON_LINE_BYTES: usize = 4 * 1024 * 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -199,6 +199,8 @@ pub struct LivedRun {
     pub sandbox: Option<LivedSandbox>,
     #[serde(deserialize_with = "stated", skip_serializing_if = "Option::is_none")]
     pub search_route: Option<LivedSearchRoute>,
+    /// What the daemon's status reported of the route. Beside a stated `search_route`, a member left
+    /// out says that the daemon reported no admission.
     #[serde(deserialize_with = "stated", skip_serializing_if = "Option::is_none")]
     pub search_admission: Option<Value>,
     #[serde(deserialize_with = "stated", skip_serializing_if = "Option::is_none")]
@@ -387,7 +389,8 @@ impl Stage for ComparisonStage {
 }
 
 /// `row` counts a record's lines from its head, which is row 0, so row n is the n-th task; a file
-/// of one form alone is row 0. `member` is `None` where no single member is at fault.
+/// of one form alone is row 0, and a fault registry's lines count from 1. `member` is `None`
+/// where no single member is at fault.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ComparisonRefused {
     pub row: usize,
@@ -506,7 +509,11 @@ pub fn parse_comparison_record(text: &str) -> Result<ComparisonRecord, Compariso
     Ok(ComparisonRecord { head, rows })
 }
 
-fn refused(row: usize, member: Option<&str>, fault: ComparisonFault) -> ComparisonRefused {
+pub(crate) fn refused(
+    row: usize,
+    member: Option<&str>,
+    fault: ComparisonFault,
+) -> ComparisonRefused {
     ComparisonRefused {
         row,
         member: member.map(str::to_string),
@@ -514,7 +521,7 @@ fn refused(row: usize, member: Option<&str>, fault: ComparisonFault) -> Comparis
     }
 }
 
-fn parse_row<T: DeserializeOwned + Serialize>(
+pub(crate) fn parse_row<T: DeserializeOwned + Serialize>(
     row: usize,
     text: &str,
 ) -> Result<T, ComparisonRefused> {
@@ -645,7 +652,10 @@ pub fn latency_cost(rows: &[ComparisonRow]) -> LatencySummary {
     LatencySummary::of(&attempts)
 }
 
-fn calls_of(rows: &[ComparisonRow], owner: CallOwner) -> impl Iterator<Item = &ComparedModelCall> {
+pub(crate) fn calls_of(
+    rows: &[ComparisonRow],
+    owner: CallOwner,
+) -> impl Iterator<Item = &ComparedModelCall> {
     rows.iter()
         .flat_map(|row| &row.model_calls)
         .filter(move |call| call.owner == owner)
@@ -797,7 +807,7 @@ pub enum BoundDirection {
 /// Reads an object whose names the form leaves open and refuses one that stands twice, of which
 /// `serde` keeps the last without a word. The message is `serde`'s own for a field, which
 /// [`parse_row`] takes the name from.
-fn names_once<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
+pub(crate) fn names_once<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
     deserializer: D,
 ) -> Result<BTreeMap<String, T>, D::Error> {
     struct Names<T>(PhantomData<T>);
@@ -857,13 +867,13 @@ fn ungradable(value: &str) -> bool {
     value.is_empty() || value.trim() != value
 }
 
-fn refuse_if(member: &str, fault: bool) -> Result<(), ComparisonRefused> {
+pub(crate) fn refuse_if(member: &str, fault: bool) -> Result<(), ComparisonRefused> {
     let refusal = || refused(0, Some(member), ComparisonFault::Value);
     (!fault).then_some(()).ok_or_else(refusal)
 }
 
 /// Tasks counted out of tasks looked at, both as counted: 2 of 4 is not 1 of 2.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Tally {
     pub numerator: usize,
     pub denominator: usize,
@@ -877,7 +887,7 @@ impl Tally {
 }
 
 /// Misses by stage, and those for which no stage can be named.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StageCounts {
     pub capture: usize,
     pub retrieval: usize,
@@ -904,7 +914,7 @@ impl StageCounts {
 }
 
 /// The four scores of quality over a record's tasks, and the trace of its misses.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct QualityScores {
     /// The tasks answered with the current value, over all tasks.
     pub correctness: Tally,
@@ -1023,7 +1033,7 @@ impl QualityScores {
 pub const COMPARISON_SCORES_SCHEMA: &str = "eval-compare-scores/v1";
 
 /// `ComparisonScores` reports score figures and verdicts and preserves the keys of `thresholds`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ComparisonScores {
     pub schema: String,
     /// The one workflow that the labels are of. A run's other workflows are not scored here.
@@ -1034,8 +1044,8 @@ pub struct ComparisonScores {
     pub verdicts: Option<ComparisonVerdicts>,
 }
 
-/// The eight scores of one record.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+/// The nine scores of one record.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MeansScores {
     #[serde(flatten)]
     pub scored: ScoredMeans,
@@ -1052,7 +1062,7 @@ pub struct MeansScores {
 }
 
 /// One means of one harness at one age.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ScoredMeans {
     pub harness: String,
     pub age: ProjectAge,
@@ -1060,13 +1070,13 @@ pub struct ScoredMeans {
 }
 
 /// A verdict under each key of a thresholds file, in the file's two sections.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ComparisonVerdicts {
     pub quality: BTreeMap<String, ThresholdVerdict>,
     pub cost: BTreeMap<String, ThresholdVerdict>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ThresholdVerdict {
     /// Every covered cell has a figure that proves the bound held.

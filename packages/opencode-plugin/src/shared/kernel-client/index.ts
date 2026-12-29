@@ -25,6 +25,7 @@ export {
     type KernelTransport,
     type KernelTransportCall,
     kernelMemorySnapshotFrom,
+    LaneFullError,
     type MutationArgs,
     type NonAvailableState,
     OPERATION_KEY_SEPARATOR,

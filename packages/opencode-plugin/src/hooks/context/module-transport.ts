@@ -610,8 +610,12 @@ const PASSING: ReadonlySet<string> = new Set([
     "server_busy",
     "store_unavailable",
 ]);
-/** The name of the error of a session whose own calls fill its lane. The file system has the code `EBUSY` too. */
+/** The name of the error of a call that has to wait and finds each place taken, in its own lane or over all sessions. The file system has the code `EBUSY` too. */
 const LANE_FULL = "ModuleLaneFullError";
+/** Whether `error` refused the call for want of a place in its lane, ahead of any send. */
+export function isLaneFull(error: unknown): boolean {
+    return error instanceof Error && error.name === LANE_FULL && errorCodeOf(error) === "EBUSY";
+}
 /**
  * Whether `error` refused the call ahead of any work for a place that comes free by itself: in the session's lane, in the
  * ring to the daemon, or behind the pages of another pass. The connection is sound, so it is no failure of that.
@@ -622,7 +626,7 @@ function isOutOfPlace(error: unknown): boolean {
         return error.kind === "terminal"
             ? code === "authority_transform_page_in_progress"
             : error.kind === "not_sent" && code === "ring_full";
-    return code === "EBUSY" && error instanceof Error && error.name === LANE_FULL;
+    return isLaneFull(error);
 }
 /** What the native addon says of a dial that no daemon took up, or that another one answered. It gives no code. */
 const DIAL_FAILED = /^shared-memory (?:setup failed|identity mismatch)/;
@@ -1116,6 +1120,8 @@ export class HostModuleTransport {
         expectedGeneration?: number;
         /** Producer-backed calls can outlive the default transport budget. */
         timeoutMs?: number;
+        /** Asked in the moment ahead of each send, a replay's too. A `false` ends the call with nothing sent. */
+        mayGo?: () => boolean;
     }): Promise<unknown> {
         // Deadline and wrapup policy key off `args.method`; a facade's body uses name/arguments instead of a method discriminator.
         if (!isModuleCallBodyValid(args.method, args.body)) {
@@ -1231,6 +1237,8 @@ export class HostModuleTransport {
                             current_generation: ensuredRoute.generation,
                         } satisfies ModuleTransportGenerationChangedResult;
                     }
+                    if (args.mayGo?.() === false)
+                        throw new Error(`module transport ${args.method} was withdrawn unsent`);
                     requestInvoked = true;
                     // The daemon accepts the bytes of the root the route was opened with or of its resolved form and resolves nothing, while a caller names the directory as its harness reports it. Any other root of a body is the daemon's to refuse, and so is a body whose route's root was no UTF-8 name: its string, which holds the replacement character, can name another directory.
                     const body =
@@ -1385,13 +1393,20 @@ export class HostModuleTransport {
         }
     }
 
-    async deleteSession(sessionId: string, projectRoot: string): Promise<void> {
-        await this.call({
+    async deleteSession(
+        sessionId: string,
+        projectRoot: string,
+        mayGo?: () => boolean,
+    ): Promise<void> {
+        const answer = await this.call({
             sessionId,
             projectRoot,
             method: "session.delete",
             body: { method: "session.delete", session_id: sessionId },
+            mayGo,
         });
+        if (!isRecord(answer) || answer.ok !== true)
+            throw new Error("the daemon did not say that it deleted the session");
     }
 
     /** From here on no call of this transport asks for a managed start, also where it meets a lost connection. */
@@ -2321,7 +2336,7 @@ export function createHostModuleClient(
     });
     return {
         call: (args) => transport.call(args),
-        deleteSession: (sessionId, projectRoot) => transport.deleteSession(sessionId, projectRoot),
+        deleteSession: (...args) => transport.deleteSession(...args),
         closeSession: (sessionId) => transport.closeSession(sessionId),
         hasSessionRoute: (sessionId) => transport.hasSessionRoute(sessionId),
         endStarts: () => transport.endStarts(),
@@ -2334,6 +2349,12 @@ export function createHostModuleClient(
 
 /** The daemon client plus the teardown its owner calls when the runtime that created it is disposed. A disposed runtime that only closed its sessions would leave the transport's socket, channel poller, and ring mappings cached for the process lifetime, and a reload with a different connection file would then hold one live transport per reload. */
 export interface HostModuleClient extends RustModeModuleClient {
+    /**
+     * Resolves with the daemon's own yes alone. `mayGo` is asked in the moment ahead of each send, and rejects the call
+     * with nothing sent where it answers `false`.
+     */
+    deleteSession(sessionId: string, projectRoot: string, mayGo?: () => boolean): Promise<void>;
+    closeSession(sessionId: string): void;
     disconnect(): void;
     /** Ends the client with its instance. No later call begins. */
     end(): void;
