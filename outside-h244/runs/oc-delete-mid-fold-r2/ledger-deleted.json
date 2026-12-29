@@ -1,0 +1,285 @@
+{
+  "label": "deleted",
+  "at": "2026-12-29T09:25:22.283Z",
+  "harness": "opencode",
+  "sessions": {
+    "A1": {
+      "open": true,
+      "id": "ses_d3ee1dc4fffe4tKO4xCqnBwa36",
+      "workdir": "/data/tsw/tmp/opencode-e2e-my8i2rxplx58/work",
+      "model_usage": {
+        "project": [
+          {
+            "cache_read": 0,
+            "cache_write": 0,
+            "calls": 4,
+            "input": 22142,
+            "kind": "extraction",
+            "output": 259,
+            "refused": 0,
+            "unreported": 0
+          }
+        ],
+        "since_ms": 1798536302299
+      },
+      "recorded_review_usage_excluded": null,
+      "statusLines": [
+        "### Model calls of Eidnara's daemon since it started, Dec 29, 2026, 9:25 AM",
+        "- Reading of your messages for memory, by your harness, for the whole project: 4 calls, 22,142 tokens read, 259 output tokens, with the model's reasoning.",
+        "- Not counted: what your harness calls itself for /eidnara-aug. A call or a report can be missing, so this is no bill."
+      ],
+      "harnessTotals": {
+        "assistantMessages": 0,
+        "input": 0,
+        "output": 0,
+        "reasoning": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "cost": 0
+      },
+      "statusCommand": {
+        "error": {
+          "name": "NotFoundError",
+          "data": {
+            "message": "Session not found: ses_d3ee1dc4fffe4tKO4xCqnBwa36"
+          }
+        },
+        "request": {
+          "timeout": false
+        },
+        "response": {}
+      },
+      "sessionStatus": {
+        "boundary_present": false,
+        "coverage_ordinal": null,
+        "epochs": {
+          "history_segment_render_epoch": 2,
+          "memory_render_epoch": 2,
+          "profile_epoch": 2,
+          "state_sync_deltas": true,
+          "state_sync_epoch": 1,
+          "tagger_epoch": 3
+        },
+        "fake_compaction": {
+          "compaction_answered": 0,
+          "compaction_seen": 0,
+          "descent_completed": false,
+          "descent_pending": {
+            "build_skew": 0,
+            "no_responses": 0
+          },
+          "dispositions": {
+            "already_bootstrapped": 0,
+            "cycle_detected": 0,
+            "descended": 0,
+            "not_compaction_shape": 0,
+            "observed_flag_missing_shape_present": 0,
+            "unknown_ancestor": 0
+          },
+          "fork_arm": 0,
+          "last_disposition": ""
+        },
+        "history_segment_count": 0,
+        "history_segment_tokens": 0,
+        "history_summarizer": {
+          "consecutive_publish_failures": 0,
+          "counters": {
+            "connect_failed": 0,
+            "firings": 0,
+            "invalidated": 0,
+            "published": 0,
+            "superseded_before_activation": 0,
+            "validation_rejected": 0
+          },
+          "pending_eligibility": null,
+          "publish_health_degraded": false,
+          "recent_firings": [],
+          "run_alive": false
+        },
+        "model_usage": {
+          "project": [
+            {
+              "cache_read": 0,
+              "cache_write": 0,
+              "calls": 4,
+              "input": 22142,
+              "kind": "extraction",
+              "output": 259,
+              "refused": 0,
+              "unreported": 0
+            }
+          ],
+          "since_ms": 1798536302299
+        },
+        "ok": true,
+        "pass_trace": null,
+        "pending_drop_count": 0,
+        "pending_m1_age_ms": null,
+        "pending_m1_delta": false,
+        "row_version": null,
+        "summary": "fold authority unadopted (intent eidnara); user config encoded:/data/tsw/tmp/opencode-e2e-my8i2rxplx58/data/fixture-config/eidnara/eidnara.jsonc; session ses_d3ee1dc4 (last active unknown): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 0 tags, pending m1 delta false, last history_summarizer: none, publish failures: 0, surface inactive",
+        "tag_count": 0,
+        "tail_hygiene": null,
+        "tail_identity_re_adopt_count": 0,
+        "usage": {
+          "context_limit_tokens": 0,
+          "current_total_input_tokens": 0
+        },
+        "wrapup_active": false,
+        "wrapup_rounds": null
+      },
+      "status": {
+        "epochs": {
+          "history_segment_render_epoch": 2,
+          "memory_render_epoch": 2,
+          "profile_epoch": 2,
+          "state_sync_deltas": true,
+          "state_sync_epoch": 1,
+          "tagger_epoch": 3
+        },
+        "history_summarizer": {
+          "chunk_fingerprint": "",
+          "chunk_range": null,
+          "consecutive_publish_failures": 0,
+          "consecutive_refusals": 0,
+          "counters": {
+            "connect_failed": 0,
+            "firings": 0,
+            "invalidated": 0,
+            "published": 0,
+            "superseded_before_activation": 0,
+            "validation_rejected": 0
+          },
+          "expected_revert_epoch": 0,
+          "failure_backoff_at_ms": null,
+          "fired_at_ms": null,
+          "firing_seq": 0,
+          "history_segment_set_generation": {
+            "count": 0,
+            "max_sequence": 0
+          },
+          "last_failure": null,
+          "last_no_fire": null,
+          "memory_reviewer_nonadmission": {
+            "count": 0,
+            "latest": null
+          },
+          "producer_harness": null,
+          "producer_run_id": null,
+          "producer_session_id": null,
+          "side_channel_last_failure": null,
+          "side_channel_pending_count": 0,
+          "state": "idle"
+        },
+        "initialized": false,
+        "kernel": {
+          "artifact_cap_bytes": 4294967296,
+          "artifact_ingestion_fail_closed": false,
+          "artifact_usage_bytes": 0,
+          "artifact_warn": false,
+          "commit_refused_for_storage": false,
+          "core_file_bytes": 892928,
+          "core_file_warn": false,
+          "kernel_state": "ready",
+          "lag_threshold_tripped": false,
+          "oldest_unconsumed_age_ms": null,
+          "outbox_position_lag": null,
+          "required_consumer_count": 0,
+          "retained_outbox_rows": 0,
+          "sampled_at_ms": 1798536302451
+        },
+        "ok": true,
+        "pass_trace": null,
+        "publication_floor_ordinal": null,
+        "row_version": null,
+        "session_id": "ses_d3ee1dc4fffe4tKO4xCqnBwa36",
+        "store_open": true,
+        "tail_identity_re_adopt_count": 0
+      },
+      "captureStatus": {
+        "completed": 0,
+        "failed": 0,
+        "pending": 0,
+        "prepared": 0,
+        "state": "available"
+      },
+      "diagnostics": {
+        "epochs": {
+          "history_segment_render_epoch": 2,
+          "memory_render_epoch": 2,
+          "profile_epoch": 2,
+          "state_sync_deltas": true,
+          "state_sync_epoch": 1,
+          "tagger_epoch": 3
+        },
+        "history_summarizer": {
+          "chunk_fingerprint": "",
+          "chunk_range": null,
+          "consecutive_publish_failures": 0,
+          "consecutive_refusals": 0,
+          "counters": {
+            "connect_failed": 0,
+            "firings": 0,
+            "invalidated": 0,
+            "published": 0,
+            "superseded_before_activation": 0,
+            "validation_rejected": 0
+          },
+          "expected_revert_epoch": 0,
+          "failure_backoff_at_ms": null,
+          "fired_at_ms": null,
+          "firing_seq": 0,
+          "history_segment_set_generation": {
+            "count": 0,
+            "max_sequence": 0
+          },
+          "last_failure": null,
+          "last_no_fire": null,
+          "memory_reviewer_nonadmission": {
+            "count": 0,
+            "latest": null
+          },
+          "producer_harness": null,
+          "producer_run_id": null,
+          "producer_session_id": null,
+          "side_channel_last_failure": null,
+          "side_channel_pending_count": 0,
+          "state": "idle"
+        },
+        "initialized": false,
+        "kernel": {
+          "artifact_cap_bytes": 4294967296,
+          "artifact_ingestion_fail_closed": false,
+          "artifact_usage_bytes": 0,
+          "artifact_warn": false,
+          "commit_refused_for_storage": false,
+          "core_file_bytes": 892928,
+          "core_file_warn": false,
+          "kernel_state": "ready",
+          "lag_threshold_tripped": false,
+          "oldest_unconsumed_age_ms": null,
+          "outbox_position_lag": null,
+          "required_consumer_count": 0,
+          "retained_outbox_rows": 0,
+          "sampled_at_ms": 1798536302451
+        },
+        "ok": true,
+        "pass_trace": null,
+        "publication_floor_ordinal": null,
+        "row_version": null,
+        "session_id": "ses_d3ee1dc4fffe4tKO4xCqnBwa36",
+        "store_open": true,
+        "tail_identity_re_adopt_count": 0
+      }
+    }
+  },
+  "backendCounters": {
+    "started": 0,
+    "completed": 0,
+    "blocked": 0,
+    "released": 0,
+    "failed": 0,
+    "cancelled": 0,
+    "cassetteRefused": 0
+  }
+}

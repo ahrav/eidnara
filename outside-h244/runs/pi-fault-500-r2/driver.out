@@ -1,0 +1,16 @@
+[pi-fault-500-r2] 2026-12-29T09:25:02.353Z daemon up, data root /data/tsw/tmp/h244-d-RCTLAX
+[pi-fault-500-r2] 2026-12-29T09:25:03.166Z open A1 = 01a2c11e-116f-714c-9c88-6974d7b01c4f in /data/tsw/tmp/pi-e2e-1798536301547-00l6em/work
+[pi-fault-500-r2] 2026-12-29T09:25:03.362Z turn A1 "Standing rule 1: Keep every temporary fi" 196 ms
+[pi-fault-500-r2] 2026-12-29T09:25:03.408Z turn A1 "filler turn 2: ballast words ballast wor" 46 ms
+[pi-fault-500-r2] 2026-12-29T09:25:03.453Z turn A1 "filler turn 3: ballast words ballast wor" 45 ms
+[pi-fault-500-r2] 2026-12-29T09:25:03.515Z turn A1 "filler turn 4: ballast words ballast wor" 62 ms
+[pi-fault-500-r2] 2026-12-29T09:25:03.556Z turn A1 "filler turn 5: ballast words ballast wor" 41 ms
+[pi-fault-500-r2] 2026-12-29T09:25:03.606Z turn A1 "filler turn 6: ballast words ballast wor" 50 ms
+[pi-fault-500-r2] 2026-12-29T09:25:03.644Z turn A1 "filler turn 7: ballast words ballast wor" 38 ms
+[pi-fault-500-r2] 2026-12-29T09:25:03.681Z turn A1 "the turn that fills the window: ballast " 37 ms
+[pi-fault-500-r2] 2026-12-29T09:25:03.681Z control {"fail":{"history_summarizer_fold":{"times":3,"status":500,"type":"InternalServerException","message":"The system encountered an unexpected error."}}}
+[pi-fault-500-r2] 2026-12-29T09:25:03.683Z turn A1 "behind the full window: go on." 2 ms
+[pi-fault-500-r2] 2026-12-29T09:25:06.729Z waitFold A1 1: reached, 2 segments, 3046 ms
+[pi-fault-500-r2] 2026-12-29T09:25:13.779Z read end
+[pi-fault-500-r2] 2026-12-29T09:25:13.866Z done
+EXIT 0

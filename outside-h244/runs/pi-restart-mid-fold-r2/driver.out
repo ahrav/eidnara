@@ -1,0 +1,23 @@
+[pi-restart-mid-fold-r2] 2026-12-29T09:25:02.356Z daemon up, data root /data/tsw/tmp/h244-d-CdL0sJ
+[pi-restart-mid-fold-r2] 2026-12-29T09:25:03.169Z open A1 = 01a2c11e-116f-73a0-92ae-c3cc58fe718d in /data/tsw/tmp/pi-e2e-1798536301539-s3qh4p/work
+[pi-restart-mid-fold-r2] 2026-12-29T09:25:03.371Z turn A1 "Standing rule 1: Keep every temporary fi" 202 ms
+[pi-restart-mid-fold-r2] 2026-12-29T09:25:03.417Z turn A1 "filler turn 2: ballast words ballast wor" 46 ms
+[pi-restart-mid-fold-r2] 2026-12-29T09:25:03.460Z turn A1 "filler turn 3: ballast words ballast wor" 43 ms
+[pi-restart-mid-fold-r2] 2026-12-29T09:25:03.509Z turn A1 "filler turn 4: ballast words ballast wor" 48 ms
+[pi-restart-mid-fold-r2] 2026-12-29T09:25:03.554Z turn A1 "filler turn 5: ballast words ballast wor" 45 ms
+[pi-restart-mid-fold-r2] 2026-12-29T09:25:03.597Z turn A1 "filler turn 6: ballast words ballast wor" 43 ms
+[pi-restart-mid-fold-r2] 2026-12-29T09:25:03.628Z turn A1 "filler turn 7: ballast words ballast wor" 31 ms
+[pi-restart-mid-fold-r2] 2026-12-29T09:25:03.662Z turn A1 "the turn that fills the window: ballast " 34 ms
+[pi-restart-mid-fold-r2] 2026-12-29T09:25:03.663Z control {"stallMidStream":{"history_summarizer_fold":{"ms":60000,"times":1}}}
+[pi-restart-mid-fold-r2] 2026-12-29T09:25:03.664Z turn A1 "behind the full window: go on." 1 ms
+[pi-restart-mid-fold-r2] 2026-12-29T09:25:04.417Z waitMeter history_summarizer_fold/arrived x1: reached (1), 753 ms
+[pi-restart-mid-fold-r2] 2026-12-29T09:25:13.466Z read held
+[pi-restart-mid-fold-r2] 2026-12-29T09:25:13.717Z daemon restarted, 251 ms
+[pi-restart-mid-fold-r2] 2026-12-29T09:26:27.787Z read restarted
+[pi-restart-mid-fold-r2] 2026-12-29T09:26:27.792Z turn A1 "behind the full window: go on." 5 ms
+[pi-restart-mid-fold-r2] 2026-12-29T09:26:37.798Z turn A1 "behind the full window: go on." 5 ms
+[pi-restart-mid-fold-r2] 2026-12-29T09:28:37.879Z NOT REACHED within 120000 ms: fold 1 of A1
+[pi-restart-mid-fold-r2] 2026-12-29T09:28:37.880Z waitFold A1 1: NOT reached, 0 segments, 120082 ms
+[pi-restart-mid-fold-r2] 2026-12-29T09:28:44.901Z read end
+[pi-restart-mid-fold-r2] 2026-12-29T09:28:44.996Z done
+EXIT 0

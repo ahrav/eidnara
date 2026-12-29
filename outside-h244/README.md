@@ -47,6 +47,9 @@ One directory a run, `pi-*` and `oc-*`: `meter.jsonl` (the supplier's ledger), `
 - `*-aug-hold`, `*-extraction-hold`, `*-day-sorting-hold`: `/eidnara-aug`, the harness's extraction and the first
   sorting call of the day held at the supplier.
 
+- `*-r2`: every fault cell a second time, on the prototype's build (its summary, sorting and extraction paths are
+  the tip's). Each gave the outcome of its first run.
+
 Read a run with `bun outside-h244/ledger.ts outside-h244/runs/<run> [label]`.
 
 ## The prototype on this branch

@@ -1,0 +1,7 @@
+[pi-extraction-hold-r2] 2026-12-29T09:25:02.353Z daemon up, data root /data/tsw/tmp/h244-d-iOadjp
+[pi-extraction-hold-r2] 2026-12-29T09:25:02.354Z control {"hold":{"capture_extraction":{"ms":600000,"times":1000}}}
+[pi-extraction-hold-r2] 2026-12-29T09:25:03.172Z open A1 = 01a2c11e-1171-70ab-b182-3240e5ee48ea in /data/tsw/tmp/pi-e2e-1798536301549-fqzqgz/work
+[pi-extraction-hold-r2] 2026-12-29T09:25:03.371Z turn A1 "Standing rule 1: Keep every temporary fi" 199 ms
+[pi-extraction-hold-r2] 2026-12-29T09:32:07.422Z read end
+[pi-extraction-hold-r2] 2026-12-29T09:32:07.507Z done
+EXIT 0

@@ -1,0 +1,19 @@
+[oc-stall-long-r2] 2026-12-29T09:25:02.354Z daemon up, data root /data/tsw/tmp/opencode-e2e-my8i2rxtyg3s/data
+[oc-stall-long-r2] 2026-12-29T09:25:07.693Z open A1 = ses_d3ee1dc19ffeAoFmcDKLaulncT in /data/tsw/tmp/opencode-e2e-my8i2rxtyg3s/work
+[oc-stall-long-r2] 2026-12-29T09:25:08.811Z turn A1 "Standing rule 1: Keep every temporary fi" 1118 ms
+[oc-stall-long-r2] 2026-12-29T09:25:08.917Z turn A1 "filler turn 2: ballast words ballast wor" 106 ms
+[oc-stall-long-r2] 2026-12-29T09:25:08.983Z turn A1 "filler turn 3: ballast words ballast wor" 66 ms
+[oc-stall-long-r2] 2026-12-29T09:25:09.393Z turn A1 "filler turn 4: ballast words ballast wor" 410 ms
+[oc-stall-long-r2] 2026-12-29T09:25:09.450Z turn A1 "filler turn 5: ballast words ballast wor" 57 ms
+[oc-stall-long-r2] 2026-12-29T09:25:09.519Z turn A1 "filler turn 6: ballast words ballast wor" 69 ms
+[oc-stall-long-r2] 2026-12-29T09:25:09.929Z turn A1 "filler turn 7: ballast words ballast wor" 410 ms
+[oc-stall-long-r2] 2026-12-29T09:25:10.005Z turn A1 "the turn that fills the window: ballast " 76 ms
+[oc-stall-long-r2] 2026-12-29T09:25:10.007Z control {"stallMidStream":{"history_summarizer_fold":{"ms":1500000,"times":1}}}
+[oc-stall-long-r2] 2026-12-29T09:25:10.007Z turn A1 "behind the full window: go on." 0 ms
+[oc-stall-long-r2] 2026-12-29T09:36:10.249Z waitMeter history_summarizer_fold/cut_by_caller_mid_stream x1: reached (1), 660242 ms
+[oc-stall-long-r2] 2026-12-29T09:36:40.307Z read cut
+[oc-stall-long-r2] 2026-12-29T09:40:40.441Z NOT REACHED within 240000 ms: fold 1 of A1
+[oc-stall-long-r2] 2026-12-29T09:40:40.441Z waitFold A1 1: NOT reached, 0 segments, 240134 ms
+[oc-stall-long-r2] 2026-12-29T09:40:43.468Z read end
+[oc-stall-long-r2] 2026-12-29T09:40:43.637Z done
+EXIT 0

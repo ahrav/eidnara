@@ -1,0 +1,18 @@
+[oc-stop-mid-fold-r2] 2026-12-29T09:25:02.353Z daemon up, data root /data/tsw/tmp/opencode-e2e-my8i2rxyjm7z/data
+[oc-stop-mid-fold-r2] 2026-12-29T09:25:05.787Z open A1 = ses_d3ee1e38bffeQD1B0mr8hivkhW in /data/tsw/tmp/opencode-e2e-my8i2rxyjm7z/work
+[oc-stop-mid-fold-r2] 2026-12-29T09:25:06.937Z turn A1 "Standing rule 1: Keep every temporary fi" 1150 ms
+[oc-stop-mid-fold-r2] 2026-12-29T09:25:07.066Z turn A1 "filler turn 2: ballast words ballast wor" 125 ms
+[oc-stop-mid-fold-r2] 2026-12-29T09:25:07.145Z turn A1 "filler turn 3: ballast words ballast wor" 79 ms
+[oc-stop-mid-fold-r2] 2026-12-29T09:25:07.586Z turn A1 "filler turn 4: ballast words ballast wor" 440 ms
+[oc-stop-mid-fold-r2] 2026-12-29T09:25:07.665Z turn A1 "filler turn 5: ballast words ballast wor" 79 ms
+[oc-stop-mid-fold-r2] 2026-12-29T09:25:07.720Z turn A1 "filler turn 6: ballast words ballast wor" 55 ms
+[oc-stop-mid-fold-r2] 2026-12-29T09:25:07.786Z turn A1 "filler turn 7: ballast words ballast wor" 66 ms
+[oc-stop-mid-fold-r2] 2026-12-29T09:25:08.222Z turn A1 "the turn that fills the window: ballast " 436 ms
+[oc-stop-mid-fold-r2] 2026-12-29T09:25:08.223Z control {"stallMidStream":{"history_summarizer_fold":{"ms":60000,"times":1}}}
+[oc-stop-mid-fold-r2] 2026-12-29T09:25:08.223Z turn A1 "behind the full window: go on." 0 ms
+[oc-stop-mid-fold-r2] 2026-12-29T09:25:10.481Z waitMeter history_summarizer_fold/arrived x1: reached (1), 2258 ms
+[oc-stop-mid-fold-r2] 2026-12-29T09:25:15.556Z daemon terminated, 75 ms
+[oc-stop-mid-fold-r2] 2026-12-29T09:26:25.802Z daemon restarted, 245 ms
+[oc-stop-mid-fold-r2] 2026-12-29T09:26:28.847Z read restarted
+[oc-stop-mid-fold-r2] 2026-12-29T09:26:28.982Z done
+EXIT 0

@@ -1,0 +1,7 @@
+[oc-extraction-hold-r2] 2026-12-29T09:25:02.352Z daemon up, data root /data/tsw/tmp/opencode-e2e-my8i2rxth90u/data
+[oc-extraction-hold-r2] 2026-12-29T09:25:05.258Z control {"hold":{"capture_extraction":{"ms":600000,"times":1000}}}
+[oc-extraction-hold-r2] 2026-12-29T09:25:07.629Z open A1 = ses_d3ee1dc58ffeChU9mbJpNRkUGf in /data/tsw/tmp/opencode-e2e-my8i2rxth90u/work
+[oc-extraction-hold-r2] 2026-12-29T09:25:08.708Z turn A1 "Standing rule 1: Keep every temporary fi" 1079 ms
+[oc-extraction-hold-r2] 2026-12-29T09:32:08.753Z read end
+[oc-extraction-hold-r2] 2026-12-29T09:32:08.936Z done
+EXIT 0
