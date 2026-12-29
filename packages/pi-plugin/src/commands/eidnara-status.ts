@@ -11,6 +11,7 @@ import { errorFields } from "@eidnara/opencode/shared/log-facts";
 import { logFact, sessionLog } from "@eidnara/opencode/shared/logger";
 import { captureStatusText, memoryStatusText } from "@eidnara/opencode/shared/memory-capture";
 import { statusProjectLines } from "@eidnara/opencode/shared/memory-project";
+import { modelUsageLines } from "@eidnara/opencode/shared/model-usage";
 import { personLine } from "@eidnara/opencode/shared/named-person";
 import {
     formatTailHygiene,
@@ -125,7 +126,8 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
 
             try {
                 // The dialog renders a missing daemon answer as zero counts and cannot render
-                // compaction-off status, so both cases use the text path. Pi draws no dialog over RPC.
+                // compaction-off status, so both cases use the text path, as does a terminal with too few rows for it.
+                // Pi draws no dialog over RPC.
                 if (ctx.hasUI && ctx.mode !== "rpc" && daemonStatus && !deps.compactionOff) {
                     // The daemon looks at the user's file as the dialog opens, and not each second that it is open. What that
                     // look found stands until a later answer says another word, or until another connection takes the place of
@@ -134,7 +136,7 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                     const { capture } = daemonStatus;
                     const connection = deps.moduleClient.generation?.();
                     let found = capture === "off" ? {} : { capture };
-                    await showStatusDialog(pi, ctx, dialogDeps, {
+                    const isShown = await showStatusDialog(pi, ctx, dialogDeps, {
                         initial: daemonStatus,
                         read: async () => {
                             const answer = await readDaemonStatus(false);
@@ -143,7 +145,7 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                             return { ...found, ...answer };
                         },
                     });
-                    return;
+                    if (isShown) return;
                 }
 
                 const usage = ctx.getContextUsage?.();
@@ -208,9 +210,15 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                     dialogDeps.storedMemoryOff,
                     dialogDeps.standingNotice,
                     captureStatusText(daemonStatus, dialogDeps.offersCapture === true),
-                    memoryStatusText(daemonStatus, dialogDeps.memoryNotice),
+                    memoryStatusText(
+                        daemonStatus,
+                        dialogDeps.memoryNotice,
+                        dialogDeps.storedProjectCaptureOff,
+                    ),
                 ].filter((text) => text !== undefined);
                 if (memory.length > 0) lines.push("", `**Memory:** ${memory.join(" ")}`);
+                const spent = modelUsageLines(daemonStatus, true);
+                if (spent.length > 0) lines.push("", ...spent);
                 if (dialogDeps.unreadFileNotice) lines.push("", dialogDeps.unreadFileNotice);
                 const details = { sessionId, daemonStatus };
                 const logged = lines.filter((line) => line !== name).join("\n");

@@ -39,7 +39,11 @@ import {
     untilAborted,
     wasSent,
 } from "./module-transport";
-import { buildPagedModuleTransformPayloads, type ModuleMethod } from "./module-wire";
+import {
+    buildPagedModuleTransformPayloads,
+    holdsHalfOfAPair,
+    type ModuleMethod,
+} from "./module-wire";
 import {
     isSummaryRunAlive,
     MOST_BYTES_A_TOKEN,
@@ -351,6 +355,12 @@ export function parseRefusedModels(value: unknown): RefusedModels | undefined {
 function reportedRefusedModels(response: Record<string, unknown>): RefusedModels | undefined {
     const diagnostics = response.history_summarizer;
     return isRecord(diagnostics) ? parseRefusedModels(diagnostics.refused_models) : undefined;
+}
+
+function reportedKeepsFailing(response: Record<string, unknown>): boolean | undefined {
+    const diagnostics = response.history_summarizer;
+    const says = isRecord(diagnostics) ? diagnostics.keeps_failing : undefined;
+    return typeof says === "boolean" ? says : undefined;
 }
 
 /** One `transform.boundary` page, newest first and strictly below `before`; `undefined` when malformed or over the page cap. */
@@ -1105,7 +1115,7 @@ const REFUSALS_TOLD = { half: 1, form: 2, changed: 2, large: 3, failed: 3 } as c
 
 /**
  * How a message with half of a character leaves the session. OpenCode's `/undo` takes files back too, so the notice
- * leaves it out. In Pi `/compact` is cancelled where Eidnara has folded the session.
+ * leaves it out. In Pi `/compact` asks first where Eidnara has folded the session, and says itself what it takes.
  */
 const HALF_REMEDIES = {
     opencode:
@@ -1141,9 +1151,6 @@ export function refusedNotice(
     const remedy = refusedFor === "half" ? HALF_REMEDIES[harness] : REFUSED_REMEDIES[refusedFor];
     return `Eidnara can take in nothing more of this session, since ${REFUSED_CAUSES[refusedFor]}. ${left} ${remedy}`;
 }
-
-/** Half of a surrogate pair in a JSON text, which writes a whole one as it is, and not a text that spells such an escape. */
-const HALF_OF_A_PAIR = /(?<!\\)(?:\\\\)*\\ud[89a-f][0-9a-f]{2}/;
 
 /** Why a request was refused, where the next one of its session can be refused for the same. */
 function refusalCause(error: unknown): Exclude<RefusalCause, "half"> | undefined {
@@ -1204,6 +1211,8 @@ export type TransformPassOutcome =
           readonly hasMemoryBlock?: true;
           /** Present on a Pi session's pass while its configuration names a model that Pi does not have. */
           readonly refusedModels?: RefusedModels;
+          /** Whether eight runs of the summarizer in a row gave this session no summary. Absent where the daemon did not look. */
+          readonly keepsFailing?: boolean;
           /** The output is over the limit and went out only because its growth is small. */
           readonly grew?: true;
           /** The output has a placeholder in the place of the history, since the conversation is too long to go out whole. */
@@ -3036,6 +3045,7 @@ export function createTransformSessionClient(
                 const kernelStoreRefused = reportsKernelStoreRefused(response);
                 const memory = response.project_memory;
                 const refusedModels = reportedRefusedModels(response);
+                const keepsFailing = reportedKeepsFailing(response);
                 const isRequest = !source.summarizes && !source.turn?.aborted;
                 const hasMemoryBlock = isRequest && !kernelStoreRefused && endsInMemory(m0);
                 const outcome = {
@@ -3047,6 +3057,10 @@ export function createTransformSessionClient(
                         : {}),
                     ...(hasMemoryBlock ? { hasMemoryBlock } : {}),
                     ...(refusedModels ? { refusedModels } : {}),
+                    // That Pi has none of the models is a notice of its own.
+                    ...(keepsFailing === undefined
+                        ? {}
+                        : { keepsFailing: keepsFailing && !refusedModels?.summarizerStopped }),
                     ...(invocation.reason === "small_growth" ? { grew: true as const } : {}),
                     ...(isWithoutHistory ? { isWithoutHistory } : {}),
                 };
@@ -3234,9 +3248,7 @@ export function createTransformSessionClient(
             const cause =
                 isOfSession && !deliveries.outcome.isNotUp ? refusalCause(caught) : undefined;
             if (cause) {
-                const half = sentMembers.find((member) =>
-                    HALF_OF_A_PAIR.test(JSON.stringify(member)),
-                );
+                const half = sentMembers.find((member) => holdsHalfOfAPair(JSON.stringify(member)));
                 const last = state.refused;
                 const row = refusedOnceMore(last, half ? "half" : cause, host);
                 state.refused = row;

@@ -23,6 +23,9 @@ import { getDataDir } from "@eidnara/opencode/shared/data-path";
 import { managedSubtreePath } from "@eidnara/opencode/shared/host-lifecycle/paths";
 import { parse as parseJsonc } from "comment-json";
 import productionInputs from "../../../../release/production-inputs.lock.json";
+import * as opencodeAdapter from "../adapters/opencode";
+import * as atomicWrite from "../lib/atomic-write";
+import * as paths from "../lib/paths";
 import { log, type PromptIO, type PromptSpinner, type SelectOption } from "../lib/prompts";
 import { proposeEidnaraConfig, QUALIFIED_OPENCODE_VERSION, runSetup } from "./setup-opencode";
 
@@ -940,10 +943,10 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         });
     });
 
-    it("says that messages wait for a model and can expire where the proposed file names none", async () => {
+    it("says that messages wait for a model and when they can be dropped where the proposed file names none", async () => {
         const warning =
             "warn:The proposed user configuration names no summarizer model. Until it names one, memory extraction waits. " +
-            "Messages that wait can expire after seven days; memories already saved are unaffected.";
+            "A message that waits can be dropped once it has waited more than seven days and you have worked in its project with its harness for an hour, and once it has waited more than 30 days in any case; memories already saved are unaffected.";
         for (const [existing, selections, warned] of [
             [{}, ["remove"], true],
             [{}, ["keep"], true],
@@ -1426,6 +1429,66 @@ await runSetup(false, { io, betweenWrites: () => process.kill(process.pid, "SIGK
         expect(text).toContain("rolled back OpenCode changes");
     });
 
+    it.if(process.platform !== "win32")(
+        "takes back the user file that it wrote, where a link led to another one of the same text by then",
+        async () => {
+            writeFileSync(
+                opencodeConfig,
+                JSON.stringify({ compaction: { auto: false, prune: false } }),
+            );
+            // OpenCode folds by this file, so its own settings are written first.
+            const own = JSON.stringify({
+                history_summarizer: { model: MODEL },
+                compaction: { enabled: false },
+            });
+            const [first, second] = ["first.jsonc", "second.jsonc"].map((name) =>
+                join(dirname(eidnaraConfig), name),
+            ) as [string, string];
+            for (const file of [first, second]) writeFileSync(file, own);
+            rmSync(eidnaraConfig, { force: true });
+            symlinkSync(first, eidnaraConfig);
+            const prompts = new ScriptedPrompts([false, false, true], ["keep"]);
+            prompts.keepPasted = true;
+            let written = "";
+            prompts.log.success = (message) => {
+                if (message.startsWith("TUI")) {
+                    written = readFileSync(second, "utf-8");
+                    throw new Error("simulated failure behind the user file");
+                }
+                return prompts.messages.push(`success:${message}`);
+            };
+            const { getSharedUserConfigPath } = paths;
+            let isBetween = false;
+            // Setup asks for the name of the file at the start of the step that writes it.
+            const asked = spyOn(paths, "getSharedUserConfigPath").mockImplementation(() => {
+                if (isBetween) {
+                    isBetween = false;
+                    rmSync(eidnaraConfig);
+                    symlinkSync(second, eidnaraConfig);
+                }
+                return getSharedUserConfigPath();
+            });
+            let code: number;
+            try {
+                code = await runSetup(false, {
+                    io: prompts,
+                    betweenWrites: () => {
+                        isBetween = true;
+                    },
+                });
+            } finally {
+                asked.mockRestore();
+            }
+
+            expect(code).toBe(1);
+            expect(written).not.toBe(own);
+            for (const file of [first, second]) expect(readFileSync(file, "utf-8")).toBe(own);
+            expect(prompts.messages.at(-1)).toBe(
+                "outro:Setup stopped: rolled back OpenCode changes.",
+            );
+        },
+    );
+
     it("takes back no file that somebody has saved since, and says which one setup had written", async () => {
         writeFileSync(
             opencodeConfig,
@@ -1453,6 +1516,127 @@ await runSetup(false, { io, betweenWrites: () => process.kill(process.pid, "SIGK
         );
         expect(text).not.toContain(`left as it is: ${opencodeConfig}`);
         expect(text).toContain("only partly rolled back");
+    });
+
+    it.each([
+        "opencode.jsonc",
+        "tui.jsonc",
+    ])("setup_stops_and_says_which_file_it_left: %s", async (name) => {
+        const host = JSON.stringify({ compaction: { auto: true } });
+        writeFileSync(opencodeConfig, host);
+        const own = `{ "language": "fr" } // mine\n`;
+        writeFileSync(eidnaraConfig, own);
+        const tuiConfig = join(dirname(opencodeConfig), "tui.jsonc");
+        const left = join(dirname(opencodeConfig), name);
+        const saved = `{ "plugin": ["theirs"] } // saved meanwhile\n`;
+        // Eidnara folds, so the user file is written by now, and ahead of the TUI file OpenCode's too.
+        const written: boolean[] = [];
+        const entry = opencodeAdapter.installedPluginEntry();
+        const asked = spyOn(opencodeAdapter, "installedPluginEntry").mockImplementation(() => {
+            written.push(readFileSync(eidnaraConfig, "utf-8") !== own);
+            if (left === opencodeConfig || readFileSync(opencodeConfig, "utf-8") !== host)
+                writeFileSync(left, saved);
+            return entry;
+        });
+        const prompts = new ScriptedPrompts([false, false, true], ["model", MODEL]);
+        let code: number;
+        try {
+            code = await runSetup(false, { io: prompts });
+        } finally {
+            asked.mockRestore();
+        }
+
+        expect(code).toBe(1);
+        expect(written).toEqual(left === opencodeConfig ? [true] : [true, true]);
+        expect(readFileSync(left, "utf-8")).toBe(saved);
+        expect(readFileSync(eidnaraConfig, "utf-8")).toBe(own);
+        if (left === opencodeConfig) expect(existsSync(tuiConfig)).toBe(false);
+        else expect(readFileSync(opencodeConfig, "utf-8")).toBe(host);
+        const refusal = prompts.messages.indexOf(
+            `error:${left} changed while setup was running, so setup wrote nothing there and that edit is kept. Run \`eidnara setup\` again.`,
+        );
+        expect(refusal).toBeGreaterThan(-1);
+        expect(prompts.messages.slice(refusal + 1).filter((m) => m.startsWith("error:"))).toEqual(
+            [],
+        );
+        expect(prompts.messages.at(-1)).toBe("outro:Setup stopped: rolled back OpenCode changes.");
+    });
+
+    it("takes back none of its files that another program saved right behind setup's write", async () => {
+        const tuiConfig = join(dirname(opencodeConfig), "tui.jsonc");
+        writeFileSync(
+            opencodeConfig,
+            JSON.stringify({ compaction: { auto: false, prune: false } }),
+        );
+        writeFileSync(eidnaraConfig, "{}");
+        const newer = `{ "plugin": ["theirs"] } // saved meanwhile\n`;
+        const { replaceFileAtomic } = atomicWrite;
+        const write = spyOn(atomicWrite, "replaceFileAtomic").mockImplementation((path, text) => {
+            replaceFileAtomic(path, text);
+            writeFileSync(path, newer);
+        });
+        const prompts = new ScriptedPrompts([false, false], ["model", MODEL]);
+        prompts.log.success = (message) => {
+            if (message.startsWith("TUI")) {
+                // The rollback's own writes are seen as they are.
+                write.mockRestore();
+                throw new Error("simulated failure behind each write");
+            }
+            return prompts.messages.push(`success:${message}`);
+        };
+        let code: number;
+        try {
+            code = await runSetup(false, { io: prompts });
+        } finally {
+            write.mockRestore();
+        }
+
+        expect(code).toBe(1);
+        for (const path of [eidnaraConfig, opencodeConfig, tuiConfig])
+            expect(readFileSync(path, "utf-8")).toBe(newer);
+        expect(prompts.messages).toContain(
+            `error:Changed after setup wrote it, so left as it is: ${tuiConfig}, ${opencodeConfig}, ${eidnaraConfig}`,
+        );
+    });
+
+    it.each([
+        ["the conflict fixes", JSON.stringify({ plugin: ["oh-my-opencode"] }), "TUI sidebar"],
+        ["a first setup's change of the hooks", null, "Hooks disabled"],
+    ])("takes back %s when a later step fails", async (_what, host, failing) => {
+        if (host !== null) writeFileSync(opencodeConfig, host);
+        const omo = join(dirname(opencodeConfig), "oh-my-opencode.json");
+        const hooks = JSON.stringify({ disabled_hooks: ["mine"] });
+        writeFileSync(omo, hooks);
+        const prompts = new ScriptedPrompts([false, false, true], ["model", MODEL]);
+        let repaired = "";
+        prompts.log.success = (message) => {
+            if (message.startsWith(failing)) {
+                repaired = readFileSync(omo, "utf-8");
+                throw new Error("simulated failure behind the repair");
+            }
+            return prompts.messages.push(`success:${message}`);
+        };
+
+        expect(await runSetup(false, { io: prompts })).toBe(1);
+
+        expect(repaired).toContain("preemptive-compaction");
+        expect(readFileSync(omo, "utf-8")).toBe(hooks);
+        expect(existsSync(opencodeConfig) ? readFileSync(opencodeConfig, "utf-8") : null).toBe(
+            host,
+        );
+        expect(prompts.messages.at(-1)).toBe("outro:Setup stopped: rolled back OpenCode changes.");
+    });
+
+    it("a layer that cannot be looked at stops setup before any write", async () => {
+        writeFileSync(join(root, "file"), "");
+        process.env.OPENCODE_CONFIG = join(root, "file", "opencode.json");
+        const prompts = new ScriptedPrompts([false, false, true], ["model", MODEL]);
+
+        expect(await runSetup(false, { io: prompts })).toBe(1);
+
+        expect(prompts.messages.at(-1)).toStartWith("outro:Setup stopped before writing");
+        expect(existsSync(opencodeConfig)).toBe(false);
+        expect(existsSync(eidnaraConfig)).toBe(false);
     });
 
     it("a failure between the two writes reports the read-back of both files", async () => {

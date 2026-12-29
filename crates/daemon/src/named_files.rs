@@ -74,13 +74,12 @@ const SOURCE_ID: &str = "named_file_use";
 pub(crate) const SOURCE_KIND: &str = "named_file_recorder";
 
 /// Whether `id` is an id the recorder derives: a record's object id or
-/// decision id, or an object id of its domain's row. `kernel.commit` and
-/// artifact ingest refuse a caller's row under one, which would keep the
-/// recorder's own write of that id from committing.
+/// decision id, or an object id its domain's row takes beside
+/// `domain:named-files`, which is reserved with every domain's row.
+/// `kernel.commit` and artifact ingest refuse a caller's row under one, which
+/// would keep the recorder's own write of that id from committing.
 pub(crate) fn is_reserved_id(id: &str) -> bool {
-    id.strip_prefix(kernel_routes::commit::DOMAIN_OBJECT_PREFIX) == Some(DOMAIN_ID)
-        || id.starts_with(DOMAIN_ROW_PREFIX)
-        || ID_PREFIXES.iter().any(|prefix| id.starts_with(prefix))
+    id.starts_with(DOMAIN_ROW_PREFIX) || ID_PREFIXES.iter().any(|prefix| id.starts_with(prefix))
 }
 const DECISION_KIND: &str = "named_file_use";
 
@@ -190,6 +189,8 @@ pub(crate) struct Observed {
     paths: Vec<String>,
     /// When the user's message was said, as its harness has it, or typed, where the plugin sent it later.
     said_at_ms: Option<i64>,
+    /// The message's own time. It was said no later, so it can speak against the message where `said_at_ms` is not known.
+    made_at_ms: Option<i64>,
     /// The memo's deletion count before the window was read.
     deletes: u64,
 }
@@ -886,6 +887,7 @@ impl HandlerCore {
         (!paths.is_empty()).then_some(Observed {
             paths,
             said_at_ms: said_at(&native[opener], made_at_ms),
+            made_at_ms,
             deletes,
         })
     }
@@ -912,11 +914,14 @@ impl HandlerCore {
         let consent = self
             .capture_consent
             .for_session(&binding.config.session_keys);
-        let said_at_ms = observed.said_at_ms;
+        let (said_at_ms, made_at_ms) = (observed.said_at_ms, observed.made_at_ms);
         let _ = self
             .admission()
             .spawn_blocking(move || match consent.word() {
-                CaptureWord::Yes { read_from, .. } if read_from.takes(said_at_ms) => {
+                CaptureWord::Yes { read_from, .. }
+                    if read_from.takes(said_at_ms)
+                        && (made_at_ms.is_none() || read_from.takes(made_at_ms)) =>
+                {
                     record.write(&kernel, &gate, &files)
                 }
                 _ => 0,
@@ -2020,6 +2025,7 @@ mod bounds_tests {
                     &Observed {
                         paths: names.clone(),
                         said_at_ms: None,
+                        made_at_ms: None,
                         deletes: 0,
                     },
                     7
@@ -2032,6 +2038,7 @@ mod bounds_tests {
         let observed = Observed {
             paths,
             said_at_ms: None,
+            made_at_ms: None,
             deletes: 0,
         };
         let taken: Vec<_> = (0..4)

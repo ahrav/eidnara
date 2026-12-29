@@ -50,6 +50,15 @@ async fn quiet_transform(handler: &Handler, messages: Vec<IngressMessage>) -> Va
     call_transform_request(handler, request_with_usage(messages, 1_000, 50_000)).await
 }
 
+/// Establish the authority on a fresh row with no eligible head for a summary. A low usage number
+/// on a long history would still leave the test's next write racing a possible firing.
+async fn adopt_eidnara_without_firing(handler: &Handler, store: &MemoryStore) {
+    let response = quiet_transform(handler, vec![ck("m1", 1, "first turn")]).await;
+    assert_eq!(response["status"], "ok", "{response}");
+    assert_eq!(response["history_summarizer"]["fired"], false, "{response}");
+    assert_eq!(stored_authority(store), Some(true));
+}
+
 #[tokio::test(flavor = "current_thread")]
 async fn native_authority_skips_every_fold_step_even_with_a_live_chain() {
     let producer = Arc::new(ProducerState::default());
@@ -252,6 +261,7 @@ async fn a_quiescent_bind_changes_authority_in_both_directions_through_the_reset
 
     bind_with(&handler, &project, 7, default_test_config());
     let _ = quiet_transform(&handler, big_messages()).await;
+    join_transform_firing(&handler).await;
     let eidnara = store.load("ses").unwrap();
     assert_eq!(eidnara.meta.eidnara_folds, Some(true));
     assert_eq!(
@@ -317,8 +327,7 @@ async fn status_names_the_failed_models_by_the_applied_authority() {
     use memory_store::summarizer_timeline::{ModelFailure, ModelFailureCause, ModelFailures};
     let producer = Arc::new(ProducerState::default());
     let (handler, store, _dir, project) = handler_with_store(producer, default_test_config());
-    let _ = quiet_transform(&handler, big_messages()).await;
-    assert_eq!(stored_authority(&store), Some(true));
+    adopt_eidnara_without_firing(&handler, &store).await;
     let fail = |store: &MemoryStore| {
         let loaded = store.load("ses").unwrap();
         let mut meta = loaded.meta;
@@ -330,6 +339,8 @@ async fn status_names_the_failed_models_by_the_applied_authority() {
                 "test/model",
                 ModelFailureCause::Unavailable,
             )],
+            runs: 1,
+            unexplained: false,
         });
         store
             .commit("ses", loaded.row_version, &loaded.core, &meta)
@@ -401,8 +412,7 @@ async fn status_names_the_failed_models_by_the_applied_authority() {
 async fn a_busy_summarizer_keeps_the_change_pending_across_a_restart() {
     let producer = Arc::new(ProducerState::default());
     let (handler, store, _dir, project) = handler_with_store(producer, default_test_config());
-    let _ = quiet_transform(&handler, big_messages()).await;
-    assert_eq!(stored_authority(&store), Some(true));
+    adopt_eidnara_without_firing(&handler, &store).await;
     let loaded = store.load("ses").unwrap();
     let mut busy = loaded.meta.clone();
     busy.history_summarizer.state = HistorySummarizerPhase::AwaitingProducer;
@@ -439,14 +449,13 @@ async fn an_ordinary_recomp_reset_preserves_the_adopted_authority() {
 
 #[tokio::test(flavor = "current_thread")]
 async fn legacy_rows_adopt_by_their_fold_artifacts() {
-    let producer = Arc::new(ProducerState::default());
     let (handler, store, _dir, project) =
-        handler_with_store(Arc::clone(&producer), default_test_config());
-    let _ = call_transform(&handler, big_messages()).await;
-    // Idle ahead of the run's start is the state of before it.
-    wait_for_count(&producer.starts, 1).await;
-    wait_for_idle(&store).await;
+        handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+    let first = call_transform(&handler, big_messages()).await;
+    assert_eq!(first["history_summarizer"]["fired"], true, "{first}");
+    join_transform_firing(&handler).await;
     let _ = quiet_transform(&handler, big_messages()).await;
+    join_transform_firing(&handler).await;
     let folded = store.load("ses").unwrap();
     let folded_identities = store.all_block_identities_for_test("ses");
     assert!(!folded_identities.is_empty());
@@ -955,6 +964,7 @@ async fn authority_changes_survive_restarts_and_serve_first_passes() {
     let (handler, store, dir, project) =
         handler_with_store(Arc::new(ProducerState::default()), default_test_config());
     let _ = quiet_transform(&handler, big_messages()).await;
+    join_transform_firing(&handler).await;
     let folded = store.load("ses").unwrap();
     assert_eq!(folded.meta.eidnara_folds, Some(true));
     assert!(!store.all_block_identities_for_test("ses").is_empty());
@@ -973,6 +983,7 @@ async fn authority_changes_survive_restarts_and_serve_first_passes() {
     let slice = big_messages_from(40);
     let response = quiet_transform(&handler, slice).await;
     assert_eq!(response["status"], "ok", "{response}");
+    join_transform_firing(&handler).await;
     let eidnara = store.load("ses").unwrap();
     assert_eq!(eidnara.meta.eidnara_folds, Some(true));
     assert_eq!(eidnara.meta.revert_epoch, native.meta.revert_epoch + 1);
@@ -1151,9 +1162,8 @@ async fn bounded_operation_histories_follow_the_authority_model() {
 async fn session_status_names_a_stalled_eidnara_summarizer_in_the_authority_prefix() {
     let (handler, store, _dir, _project) =
         handler_with_store(Arc::new(ProducerState::default()), default_test_config());
-    let _ = quiet_transform(&handler, big_messages()).await;
+    adopt_eidnara_without_firing(&handler, &store).await;
     let loaded = store.load("ses").unwrap();
-    assert_eq!(loaded.meta.eidnara_folds, Some(true));
     let mut stalled = loaded.meta.clone();
     stalled.history_summarizer.last_no_fire = Some("no_models".to_string());
     store

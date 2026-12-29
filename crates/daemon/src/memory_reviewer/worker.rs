@@ -1,10 +1,11 @@
-//! The production MemoryReviewer worker: the one place Ready review jobs are claimed and run. Each pass reads the deployment owner's activation record anew; a closed gate runs nothing and sends nothing. With the gate open, the worker walks every route whose memories authority is MODULE, claims each Ready job under the authority's lease, begins or resumes its receipt, and runs the coordinator's investigation, which settles the run through its completed receipt. Both producers' jobs, History Summarizer subjects and Memory Classifier selections, enter here alike. Cancellation ends the pass at the coordinator's next check and the in-flight run is joined before the task returns, so shutdown observes physical completion before the stores are released.
+//! The production MemoryReviewer worker: the one place Ready review jobs are claimed and run. Each pass reads the deployment owner's activation record anew; a closed gate runs nothing and sends nothing. With the gate open, the worker walks every route whose memories authority is MODULE and, for a project whose open routes let it ([`Worker::open_routes`]), claims each Ready job under the authority's lease, begins or resumes its receipt, and runs the coordinator's investigation, which settles the run through its completed receipt. Both producers' jobs, History Summarizer subjects and Memory Classifier selections, enter here alike. Cancellation ends the pass at the coordinator's next check and the in-flight run is joined before the task returns, so shutdown observes physical completion before the stores are released.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
+use host_runtime::model_execution::provider_address::NOT_MOVED;
 use host_runtime::model_execution::subprocess::{CREDENTIAL_VALUE_CAP_BYTES, CREDENTIAL_VARIABLES};
 use host_runtime::model_execution::supervisor::Supervisor;
 use kernel::{ReviewBinding, ReviewOwner, ReviewStagedReference, SourceDependency};
@@ -27,10 +28,10 @@ use super::classifier::{CLASSIFY_WAIT, ClassifierExchange, ClassifierRoute};
 use super::coordinator::{
     Coordinator, InvestigationError, InvestigationPermits, JobContext, Rejection, StageOne,
 };
-use super::disclosure::{DisclosureApproval, ModelProfile};
+use super::disclosure::{Admits, DisclosureApproval, ModelProfile, admitted};
 use super::host_execution::{HOST_CREDENTIAL_ID, HostExecution};
 use super::lifecycle::{ActivationState, MemoryReviewerStatus};
-use super::model_request::{Credential, Provider, Providers, Sender};
+use super::model_request::{BEDROCK_PROVIDER, Credential, Provider, Providers, Sender};
 use super::project_text::{InspectionBinding, ProjectText, ProtectedLocations};
 use super::review_cycle::{self, Applied, ApplyScope, SelectionScope};
 use super::settlement::Settled;
@@ -42,6 +43,7 @@ use crate::config::{ReviewApply, ReviewReads, Stage1Model};
 use crate::history_summarizer_producer::StatedAddresses;
 use crate::memory_capture::UserConsent;
 use crate::memory_capture::switch::CaptureWord;
+use crate::model_usage::ModelUsage;
 use crate::panic_words::how_it_ended;
 
 /// The pause between two stage-1 attempts of one run after one ended without an answer.
@@ -53,6 +55,9 @@ const STAGE_ONE_RETRY_PAUSE: Duration = Duration::from_millis(20);
 const MAX_REMEMBERED_DEFAULTS: usize = 64;
 /// This limit bounds the set of roots tracked for once-per-root `Grant::LeftToOwner` logging.
 const MAX_REPORTED_OWNER_ROOTS: usize = 64;
+
+/// The harnesses whose routes say where the reviewer may call (`docs/host-wire-protocol.md`, 7.2).
+const STATING_HARNESSES: [&str; 2] = ["opencode", "pi"];
 
 /// Idle interval between passes when no job was run.
 pub const IDLE_INTERVAL: Duration = Duration::from_secs(30);
@@ -72,6 +77,8 @@ pub struct MemoryReviewerHost {
     /// Credential identities keyed under the incarnation key; unset until the key exists.
     pub credential_identities: OnceLock<BTreeMap<String, String>>,
     pub worker_instance: String,
+    /// Whether the start's `bedrock` object names an `endpoint`: the user's Bedrock calls go there, and the reviewer's own connection dials the public address alone.
+    pub names_bedrock_endpoint: bool,
 }
 
 /// The operator-facing text of a closed gate. An identity mismatch carries the live value of the term that differs; the credential fingerprint has no entry in [`activation::identity_terms`], so a credential mismatch reports no value.
@@ -128,6 +135,7 @@ pub struct ReviewSwitch {
 pub struct SwitchedReview {
     /// The factory host-routed requests connect through. Without one, a switched project is listed and left unreviewed.
     pub producers: Option<Arc<dyn HistorySummarizerProducerFactory>>,
+    model_usage: Option<Arc<ModelUsage>>,
     /// Whether the search lifecycle owner runs the claim consumer; this worker runs it otherwise.
     pub claims_published: Option<Arc<dyn Fn() -> bool + Send + Sync>>,
     claims: Mutex<ClaimProgress>,
@@ -136,7 +144,7 @@ pub struct SwitchedReview {
     /// Where typed-classifier requests wait for the harness; the daemon's `memory.review.classify` handlers hold the same exchange.
     pub classifiers: Arc<ClassifierExchange>,
     /// The user's consent to capture, which a session review asks for as capture does.
-    capture_consent: UserConsent<CaptureWord>,
+    pub(crate) capture_consent: UserConsent<CaptureWord>,
     /// The review that the user's own file has on as it stands. A pass can last for minutes, and its projects and their settings are those of its start.
     pub(crate) review_reads: UserConsent<ReviewReads>,
     /// Whether the files that decide for a root have memory on as they stand. While memory is off no stored one is reviewed.
@@ -178,6 +186,11 @@ impl SwitchedReview {
             classifiers,
             ..Self::default()
         }
+    }
+
+    pub(crate) fn with_model_usage(mut self, usage: Arc<ModelUsage>) -> Self {
+        self.model_usage = Some(usage);
+        self
     }
 
     /// Whether the stored memories of `root` may be reviewed now. It can wait for the user's file and for the root's.
@@ -269,6 +282,9 @@ pub struct RootScope {
     pub bound: bool,
 }
 
+/// What each open route of Pi or OpenCode in the named project states of where its harness calls each provider, and `None` where nobody can tell.
+pub type OpenRoutes = dyn Fn(&str) -> Option<Vec<StatedAddresses>> + Send + Sync;
+
 pub struct Worker {
     pub host: Arc<MemoryReviewerHost>,
     /// The data home the activation record lives under; also the location a project inspection may never read.
@@ -278,6 +294,8 @@ pub struct Worker {
     pub kernel: Arc<dyn Fn() -> Option<Arc<kernel::KernelStore>> + Send + Sync>,
     /// The projects whose Ready jobs this worker runs.
     pub projects: Arc<dyn Fn() -> Vec<ProjectRoute> + Send + Sync>,
+    /// Asked anew ahead of each job and each request under the owner's record, which belong to no route: each open one has a say.
+    pub open_routes: Arc<OpenRoutes>,
     pub status: Arc<MemoryReviewerStatus>,
     pub permits: Arc<InvestigationPermits>,
     pub providers: Providers,
@@ -397,6 +415,67 @@ pub(crate) fn module_projects(
         }
     }
     projects.into_values().collect()
+}
+
+/// The [`OpenRoutes`] of the daemon. A route is of the project that the store has its root under. One whose root no owner has an authority for is of the project of its directory, which another route can have under another spelling, or the store: each root that the store has under the project is resolved as a route's own is, and one that is gone keeps its spelling. A route that opens or closes under the reading has it done again, and so does a store that does not answer, three times in all.
+pub(crate) fn open_routes(
+    store: Arc<MemoryStore>,
+    bindings: Arc<Mutex<RouteBindings>>,
+) -> Arc<OpenRoutes> {
+    // Each route's root as it was spelled, its directory, and what it states where its harness has a say.
+    let bound_now = move || {
+        let bindings = (bindings.lock()).unwrap_or_else(std::sync::PoisonError::into_inner);
+        let routes = bindings.participating().map(|(_, route)| {
+            let stated = STATING_HARNESSES.contains(&route.harness.as_str());
+            let stated = stated.then(|| route.provider_addresses.clone());
+            let directory = route.kernel_project.root().to_path_buf();
+            (route.project_root.clone(), directory, stated)
+        });
+        let routes: Vec<_> = routes.collect();
+        // A bind raises the first number, and without one a close lowers the second.
+        ((bindings.next_bind_seq, bindings.by_route.len()), routes)
+    };
+    let by_switch = |uuid: &str| uuid == review_cycle::SWITCH_AUTHORITY_STORE;
+    let unread = |error: &_| reportln!("daemon: memory_reviewer open route unread: {error}");
+    let listed = Arc::clone(&store);
+    let project_of = move |root: &Path| {
+        let found = memories_authority_for_route(&store, &root.to_string_lossy());
+        Some(match found.inspect_err(unread).ok()? {
+            MemoriesAuthority::Module(it) if !by_switch(&it.context_store_uuid) => Some(it.project),
+            _ => None,
+        })
+    };
+    let read = move |project: &str| {
+        let (stand, routes) = bound_now();
+        let own = routes.iter().map(|(root, ..)| project_of(root));
+        let own: Vec<Option<String>> = own.collect::<Option<_>>()?;
+        let is_asked = |named: &Option<String>| named.as_deref() == Some(project);
+        // The project's roots in the store, read once a reading, and whether one of them is `directory` and the project's.
+        let stored = std::cell::OnceCell::new();
+        let is_stored = |directory: &Path| {
+            let roots = stored.get_or_init(|| listed.authority_route_roots(project));
+            let roots = roots.as_ref().inspect_err(|error| unread(error)).ok()?;
+            let same = |root: &&String| memory_store::canonical_root(root.as_str()) == directory;
+            for root in roots.iter().filter(same) {
+                if is_asked(&project_of(Path::new(root))?) {
+                    return Some(true);
+                }
+            }
+            Some(false)
+        };
+        let mut say = Vec::new();
+        for ((_, directory, stated), named) in routes.iter().zip(&own) {
+            let is_beside = |((_, other, _), named): (&(_, PathBuf, _), _)| {
+                is_asked(named) && other == directory
+            };
+            let counts = is_asked(named)
+                || (named.is_none()
+                    && (routes.iter().zip(&own).any(is_beside) || is_stored(directory)?));
+            say.extend(stated.clone().filter(|_| counts));
+        }
+        (bound_now().0 == stand).then_some(say)
+    };
+    Arc::new(move |project| (0..3).find_map(|_| read(project)))
 }
 
 /// Whether `job` reviews a stored memory, which is the review the switch selects.
@@ -563,7 +642,7 @@ impl Worker {
         recorded + self.switched_pass(routes, cancel, moment).await
     }
 
-    /// Runs passes until one settles nothing and returns the runs settled. A pass also settles nothing while a project's reviews wait: for 60 seconds after a failed stage-1 request, while its review holds are at their bound, and where the user's file does not load in time.
+    /// Runs passes until one settles nothing and returns the runs settled. A pass also settles nothing while a project's reviews wait: for 60 seconds after a failed stage-1 request, while its review holds are at their bound, where the user's file does not load in time, and, for the owner's record, while its open routes do not let it ([`Self::open_routes`]).
     pub async fn drain(self: &Arc<Self>, cancel: &CancellationToken) -> usize {
         let mut settled = 0;
         loop {
@@ -604,7 +683,8 @@ impl Worker {
             switch.provider_addresses.clone(),
             model.clone(),
         )
-        .ok()?;
+        .ok()?
+        .with_model_usage(self.switched.model_usage.as_ref(), &root.project_digest);
         let sender = Arc::new(Sender::through_host(Arc::new(host)));
         Some(StageOne {
             approval: DisclosureApproval {
@@ -746,6 +826,8 @@ impl Worker {
                 );
                 continue;
             };
+            let host =
+                host.with_model_usage(self.switched.model_usage.as_ref(), &root.project_digest);
             // Under `review: session` the review model reads each session that ended beside the delivered statements, and stored memories are not reviewed one by one. `apply: propose` writes nothing a reader has not accepted, so it keeps the per-memory review, whose proposals wait for a reader.
             if switch.review == crate::config::ReviewScope::Session
                 && switch.apply != ReviewApply::Propose
@@ -841,6 +923,7 @@ impl Worker {
                 now_ms: Arc::new(crate::now_ms),
                 inspection_limit: MAX_ISSUED_INSPECTIONS,
                 stage_one: Some(stage_one),
+                admits: None,
             };
             let route = Arc::new(route);
             let ready = {
@@ -1079,7 +1162,15 @@ impl Worker {
         settled
     }
 
-    /// The pass over projects the owner's activation record admits: nothing runs unless the gate is open; then every Ready job of every project whose authority the owner recorded is claimed and investigated, except a review of a stored memory, which the switched pass runs. Returns how many runs settled. Store and filesystem work runs on the blocking pool; only the investigation itself is awaited on the runtime. A latched rejection closes the gate before the record is read, and every pass stamps it again.
+    /// Whether the calls under the owner's record may go to `provider` for `project` now: it has an open route of Pi or OpenCode, and each one states that its harness calls the provider at the provider's own address. For Bedrock the daemon's start must name no other.
+    pub(crate) fn may_call_for(&self, project: &str, provider: &str) -> bool {
+        let unmoved = |it: &StatedAddresses| it.0.get(provider).is_some_and(|at| at == NOT_MOVED);
+        let goes_elsewhere = provider == BEDROCK_PROVIDER && self.host.names_bedrock_endpoint;
+        let agree = |of: Vec<StatedAddresses>| !of.is_empty() && of.iter().all(unmoved);
+        !goes_elsewhere && (self.open_routes)(project).is_some_and(agree)
+    }
+
+    /// The pass over projects the owner's activation record admits: nothing runs unless the gate is open; then every Ready job of every project whose authority the owner recorded is claimed and investigated, except a review of a stored memory, which the switched pass runs. The jobs of a project stay unclaimed while [`Self::may_call_for`] refuses its calls. Returns how many runs settled. Store and filesystem work runs on the blocking pool; only the investigation itself is awaited on the runtime. A latched rejection closes the gate before the record is read, and every pass stamps it again.
     async fn recorded_pass(
         self: &Arc<Self>,
         routes: &[ProjectRoute],
@@ -1096,6 +1187,17 @@ impl Worker {
         let Some((activation, provider, credential)) = self.recorded_gate(&kernel).await else {
             return 0;
         };
+        let (worker, name) = (Arc::clone(self), provider.route_name());
+        // A route can open or close between two jobs, and between two requests of one, so each asks anew.
+        let admits: Arc<Admits> = Arc::new(move |project| worker.may_call_for(project, name));
+        let mut said_waits = false;
+        let mut say_waits = || {
+            if !std::mem::replace(&mut said_waits, true) {
+                reportln!(
+                    "daemon: memory_reviewer the recorded review waits: {name} is called for a project only while a session of Pi or OpenCode is open in it and each of them says that it calls {name} at the provider's own address, and Bedrock only where the daemon's start named no endpoint for it"
+                );
+            }
+        };
         let coordinator = Coordinator {
             store: Arc::clone(&kernel),
             ledger: Arc::clone(&self.store),
@@ -1111,6 +1213,7 @@ impl Worker {
             now_ms: Arc::new(crate::now_ms),
             inspection_limit: MAX_ISSUED_INSPECTIONS,
             stage_one: None,
+            admits: Some(Arc::clone(&admits)),
         };
         let mut settled = 0;
         for route in routes {
@@ -1163,6 +1266,13 @@ impl Worker {
                 {
                     return settled;
                 }
+                if !admitted(&admits, &route.project).await {
+                    say_waits();
+                    break;
+                }
+                if cancel.is_cancelled() {
+                    return settled;
+                }
                 let outcome = self
                     .run_job(&coordinator, &kernel, &route, Arc::new(job), cancel)
                     .await;
@@ -1183,6 +1293,7 @@ impl Worker {
                         return settled;
                     }
                     Err(InvestigationError::Cancelled) => return settled,
+                    Err(InvestigationError::Withdrawn) => say_waits(),
                     Err(error) => {
                         reportln!("daemon: memory_reviewer run ended without settlement: {error}");
                     }
@@ -1242,8 +1353,17 @@ impl Worker {
                 },
                 cancel,
             )
-            .await?;
-        Ok(Some(settled))
+            .await;
+        // The project's switched reviews take the same slot, and a later pass runs this job again.
+        if matches!(settled, Err(InvestigationError::Withdrawn)) {
+            let (store, claim) = (&self.store, &prepared.claim.claim_id);
+            let (project, instance) = (&route.project, &self.host.worker_instance);
+            tokio::task::block_in_place(|| {
+                store.abandon_memory_reviewer_task(project, claim, instance, 0, crate::now_ms())
+            })
+            .map_err(|error| InvestigationError::Store(error.to_string()))?;
+        }
+        settled.map(Some)
     }
 
     /// The synchronous prefix of a run: the root the job is read under, the lease claim, the receipt, and the project inspection. `Ok(None)` is a job this pass leaves alone.

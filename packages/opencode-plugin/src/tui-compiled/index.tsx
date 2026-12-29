@@ -910,7 +910,7 @@ export const StatusDialog = props => {
         })()), null);
         _$effect(_$p => _$setProp(_el$74, "fg", t().text, _$p));
         return _el$73;
-      })()), _$memo(() => _$memo(() => authorityLines().length > 0)() && (() => {
+      })()), _$memo(() => _$memo(() => (s().modelUsage?.length ?? 0) > 0)() && (() => {
         var _el$78 = _$createElement("box"),
           _el$79 = _$createElement("text"),
           _el$80 = _$createElement("b");
@@ -919,15 +919,33 @@ export const StatusDialog = props => {
         _$setProp(_el$78, "width", "100%");
         _$setProp(_el$78, "flexDirection", "column");
         _$insertNode(_el$79, _el$80);
-        _$insertNode(_el$80, _$createTextNode(`Fold Authority`));
-        _$insert(_el$78, () => authorityLines().filter(line => !isWarning(line)).map(line => (() => {
-          var _el$82 = _$createElement("text");
-          _$insert(_el$82, () => line.replace(/^- /, ""));
-          _$effect(_$p => _$setProp(_el$82, "fg", t().textMuted, _$p));
-          return _el$82;
+        _$insert(_el$80, () => s().modelUsage?.[0]?.replace(/^#+ /, ""));
+        _$insert(_el$78, () => s().modelUsage?.slice(1).map(line => (() => {
+          var _el$81 = _$createElement("text");
+          _$insert(_el$81, () => line.replace(/^( *)- /, "$1"));
+          _$effect(_$p => _$setProp(_el$81, "fg", t().textMuted, _$p));
+          return _el$81;
         })()), null);
         _$effect(_$p => _$setProp(_el$79, "fg", t().text, _$p));
         return _el$78;
+      })()), _$memo(() => _$memo(() => authorityLines().length > 0)() && (() => {
+        var _el$82 = _$createElement("box"),
+          _el$83 = _$createElement("text"),
+          _el$84 = _$createElement("b");
+        _$insertNode(_el$82, _el$83);
+        _$setProp(_el$82, "marginTop", 1);
+        _$setProp(_el$82, "width", "100%");
+        _$setProp(_el$82, "flexDirection", "column");
+        _$insertNode(_el$83, _el$84);
+        _$insertNode(_el$84, _$createTextNode(`Fold Authority`));
+        _$insert(_el$82, () => authorityLines().filter(line => !isWarning(line)).map(line => (() => {
+          var _el$86 = _$createElement("text");
+          _$insert(_el$86, () => line.replace(/^- /, ""));
+          _$effect(_$p => _$setProp(_el$86, "fg", t().textMuted, _$p));
+          return _el$86;
+        })()), null);
+        _$effect(_$p => _$setProp(_el$83, "fg", t().text, _$p));
+        return _el$82;
       })()), (() => {
         var _el$11 = _$createElement("box"),
           _el$12 = _$createElement("text"),
@@ -1125,11 +1143,11 @@ function renderTuiProbeCustomArm(api, result) {
     api.ui.dialog.replace(() => {
       try {
         return (() => {
-          var _el$83 = _$createElement("box"),
-            _el$84 = _$createElement("text");
-          _$insertNode(_el$83, _el$84);
-          _$insertNode(_el$84, _$createTextNode(`probe`));
-          return _el$83;
+          var _el$87 = _$createElement("box"),
+            _el$88 = _$createElement("text");
+          _$insertNode(_el$87, _el$88);
+          _$insertNode(_el$88, _$createTextNode(`probe`));
+          return _el$87;
         })();
       } catch (error) {
         result.customThrew = probeErrorMessage(error);
@@ -1203,11 +1221,11 @@ function reportTuiProbe(api, result) {
   if (result.customThrew === null) {
     try {
       api.ui.dialog.replace(() => (() => {
-        var _el$86 = _$createElement("box"),
-          _el$87 = _$createElement("text");
-        _$insertNode(_el$86, _el$87);
-        _$insert(_el$87, summary);
-        return _el$86;
+        var _el$90 = _$createElement("box"),
+          _el$91 = _$createElement("text");
+        _$insertNode(_el$90, _el$91);
+        _$insert(_el$91, summary);
+        return _el$90;
       })());
       return;
     } catch (error) {

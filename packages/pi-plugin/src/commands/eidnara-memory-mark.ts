@@ -5,6 +5,7 @@ import {
     dropWaitingMessages,
     parseDropWaitingArgs,
 } from "@eidnara/opencode/shared/drop-waiting";
+import { FLUSH_STATUS_TIMEOUT_MS } from "@eidnara/opencode/shared/flush-answer";
 import {
     type DispositionPreview,
     type KernelClientResolver,
@@ -18,7 +19,6 @@ import {
     renderMemoryList,
 } from "@eidnara/opencode/shared/memory-list";
 import {
-    formatMemoryMarkConfirmation,
     formatMemoryMarkUsage,
     MEMORY_MARK_COMMAND,
     MEMORY_MARK_DESCRIPTION,
@@ -27,8 +27,10 @@ import {
     markableId,
     memoryMarkOperationId,
     parseMemoryMarkArgs,
+    parseMemoryShowArgs,
     runMemoryMarkCommand,
 } from "@eidnara/opencode/shared/memory-mark-command";
+import { renderMemoryShow } from "@eidnara/opencode/shared/memory-show";
 import { callDaemonSession, type DaemonSessionDeps } from "./daemon-session-routes";
 import { answerCommand, type CtxStatusLevel, resolveSessionId } from "./pi-command-utils";
 
@@ -39,6 +41,9 @@ const NO_PROJECT =
 
 /** What the session keeps of a list: its rows quote what the user said in other sessions of the project. */
 const LIST_NOT_STORED = `## Eidnara Memory\n\nThe answer was shown when the command ran. It is not kept in the session, whose exports and shares would carry the memories in it. To see them again, run /${MEMORY_MARK_COMMAND} list.`;
+
+/** What the session keeps of an answer of `show`, which quotes another session. The JSON mode has this alone, since the session keeps its events. */
+const SHOW_NOT_STORED = `## Eidnara Memory\n\nWhat show answered is not kept in the session, whose exports and shares would carry what it quotes. The terminal, print mode and RPC mode show it when the command runs, and JSON mode does not. To see it, run /${MEMORY_MARK_COMMAND} show with the memory's id.`;
 
 const DROP_LEVEL: Record<DropWaitingAnswer["kind"], CtxStatusLevel> = {
     dropped: "success",
@@ -163,6 +168,14 @@ export function registerEidnaraMemoryMarkCommand(
                         projectRoot,
                         request: listed,
                         memoryNotice: deps.memoryNotice?.(ctx),
+                        readStatus: () =>
+                            callDaemonSession(
+                                deps.daemon,
+                                { cwd: projectRoot, signal },
+                                "session.status",
+                                { method: "session.status", session_id: sessionId },
+                                FLUSH_STATUS_TIMEOUT_MS,
+                            ),
                         autoInject: deps.autoInject,
                         signal,
                     }),
@@ -182,7 +195,21 @@ export function registerEidnaraMemoryMarkCommand(
                 );
                 return;
             }
-            const parsed = drops?.ok === false ? drops : asked;
+            const show = parseMemoryShowArgs(args ?? "");
+            if (show?.ok) {
+                const shown = await deps.lifetimes.run(sessionId, (signal) => {
+                    const client = deps.kernelClient({ sessionId, projectRoot });
+                    const { objectId } = show;
+                    return renderMemoryShow(client, projectRoot, objectId, signal, deps.autoInject);
+                });
+                if (shown === undefined || isCancelled()) return;
+                const said = `## ${shown.title}\n\n${shown.text}`;
+                const text = ctx.mode === "json" ? SHOW_NOT_STORED : said;
+                const answer = { title, text, stored: SHOW_NOT_STORED, level: "info" } as const;
+                answerCommand(host, ctx, answer, "showed a stored memory", { sessionId });
+                return;
+            }
+            const parsed = drops?.ok === false ? drops : (show ?? asked);
             if (!parsed.ok) {
                 const text = formatMemoryMarkUsage(parsed);
                 answerCommand(host, ctx, { title, text, level: "error" }, "invalid arguments");
@@ -208,10 +235,10 @@ export function registerEidnaraMemoryMarkCommand(
                     // Without a dialog the runner asks for the confirm flag instead.
                     ...(ctx.hasUI
                         ? {
-                              confirm: (preview: DispositionPreview, memory?: string) =>
+                              confirm: (preview: DispositionPreview, question: string) =>
                                   ctx.ui.confirm(
                                       `Apply ${preview.event} to ${markableId(preview.object_id)}`,
-                                      formatMemoryMarkConfirmation(preview, memory, reach),
+                                      reach === undefined ? question : `${question}\n${reach}`,
                                   ),
                           }
                         : {}),

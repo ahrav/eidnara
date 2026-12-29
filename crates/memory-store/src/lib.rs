@@ -2075,7 +2075,7 @@ pub struct PendingRewriteState {
 
 /// The durable identity fingerprint for one block of a message. The transform records
 /// the ordered vector per `mid` and rejects later drift instead of silently applying
-/// frozen reductions to a different block list.
+/// frozen reductions to a different block list. The word `transient` stands for the fingerprint of the result of a tool that the user lists as transient, and says nothing of its content.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BlockIdentity {
     pub kind_tag: String,
@@ -2163,7 +2163,7 @@ pub struct NoteNudgeAnchorSeed {
 }
 
 /// One entry per served block. `content_hash` is the first 128 bits of the block's SHA-256 in
-/// lowercase hex, which is enough to detect a changed block and keeps the O(W) list small.
+/// lowercase hex, which is enough to detect a changed block and keeps the O(W) list small. A result of a tool that the user lists as transient has the word `transient` there and the length 0.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ServedBlockFingerprint {
     pub block_id: String,
@@ -2248,7 +2248,7 @@ pub enum TailHygienePartKind {
 /// passes record newly appended content and update which content is considered recent without
 /// tokenizing the historical prefix again. One entry is stored per live-tail part, so an absent
 /// tag is omitted; a reader without `skip_serializing_if` still reads a missing `Option` as
-/// `None`. `content_hash` is the first 128 bits of the part's SHA-256 in lowercase hex.
+/// `None`. `content_hash` is the first 128 bits of the part's SHA-256 in lowercase hex, or the word `transient` for a result of a tool that the user lists as transient.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TailHygienePartMeasurement {
     pub key: String,
@@ -8351,7 +8351,7 @@ pub struct MemoryStore {
     row_memo: Mutex<RowMemo>,
     /// The highest rowid that the capture queue had when the store was opened: each source above it was queued since.
     pub(crate) memory_capture_rowid_at_open: std::sync::atomic::AtomicI64,
-    /// The caller's clock at the last capture prune; `None` until the first enqueue after open.
+    /// The caller's clock at the last capture prune; `None` until the first prune after open.
     pub(crate) memory_capture_last_prune_ms: Mutex<Option<i64>>,
     /// Which capture queues a harness reads now, and since when.
     pub(crate) memory_capture_asks: Mutex<memory_capture::CaptureAsks>,
@@ -8360,12 +8360,18 @@ pub struct MemoryStore {
     pub(crate) memory_capture_highest_rowid: std::sync::atomic::AtomicI64,
     /// See [`MemoryStore::hold_unread_captures`].
     pub(crate) memory_capture_unread: Mutex<()>,
-    /// The captured messages given up that no answer has named yet.
+    /// The captured messages given up, and which answers named them.
     pub(crate) memory_capture_given_up: Mutex<memory_capture::GivenUpCaptures>,
     /// See [`memory_capture::PlanCounts`].
     pub(crate) memory_capture_plan_counts: Mutex<memory_capture::PlanCounts>,
     /// What left the capture queue, and what it refused, since the store opened.
     pub(crate) memory_capture_since_open: memory_capture::CaptureSinceOpen,
+    /// Whether the store's files can hold a queued message's text that a write cleared: one did since the write-ahead log
+    /// was last truncated, or the store was opened over a log that was not empty. A write sets it under the store's
+    /// connection and a truncation takes it there, so a truncation that takes it stands behind the write that set it. A
+    /// write that is rolled back leaves it set, which costs one truncation. The delete of a session does not set it: its
+    /// caller hears of a truncation that failed and sends the delete again.
+    pub(crate) memory_capture_text_cleared: std::sync::atomic::AtomicBool,
     transform_root_prune: TransformRootPrune,
     #[cfg(any(test, feature = "test-support"))]
     abandon_history_summarizer_hook: AbandonHistorySummarizerHook,
@@ -8730,8 +8736,11 @@ impl MemoryStore {
 
     /// Opens the store that `descriptor` names. A nonempty file that is no database is refused as
     /// [`StoreError::Baseline`] ahead of the engine, so a caller can tell it from an error of the engine's; one beside a
-    /// log or a journal is left to the engine.
+    /// log or a journal is left to the engine. A file that the engine then calls damaged or no database is refused as
+    /// [`StoreError::Damaged`], also where a statement of this function is the first to meet it.
     pub fn open(descriptor: &StorageDescriptor) -> Result<Self, MemoryStoreError> {
+        let inherits_a_log = matches!(&descriptor.backend, storage::StorageBackend::Sqlite { path }
+            if std::fs::metadata(format!("{path}-wal")).is_ok_and(|log| log.len() > 0));
         let inner = open_sqlite_by_header(descriptor, BASELINE)?;
         let note_caller_project = Arc::new(Mutex::new(None::<NoteCallerScope>));
         let facade_authority_scope = Arc::new(Mutex::new(None::<FacadeAuthorityScope>));
@@ -8836,6 +8845,7 @@ impl MemoryStore {
             memory_capture_given_up: Mutex::default(),
             memory_capture_plan_counts: Mutex::default(),
             memory_capture_since_open: memory_capture::CaptureSinceOpen::default(),
+            memory_capture_text_cleared: std::sync::atomic::AtomicBool::new(inherits_a_log),
             transform_root_prune: TransformRootPrune::Pruned(0),
             #[cfg(any(test, feature = "test-support"))]
             abandon_history_summarizer_hook: std::sync::Arc::new(std::sync::Mutex::new(None)),
@@ -8875,7 +8885,7 @@ impl MemoryStore {
         ))?;
         log_transform_root_prune(store.transform_root_prune);
         store.ensure_memory_reviewer_store_identity(current_time_ms())?;
-        store.resume_memory_capture_after_open()?;
+        store.resume_memory_capture_after_open(current_time_ms())?;
         Ok(store)
     }
 
@@ -9351,6 +9361,19 @@ impl MemoryStore {
             .map_err(Into::into)
     }
 
+    /// Each route root that is bound to `project`, as it was spelled. What the project's authority is, each root's own
+    /// reader says ([`Self::module_authority_for_route`]).
+    pub fn authority_route_roots(&self, project: &str) -> Result<Vec<String>, MemoryStoreError> {
+        let sql = "SELECT route_project_root FROM authority_route_bindings WHERE project = ?1";
+        self.inner
+            .with_conn(|conn| {
+                let mut roots = conn.prepare_cached(sql)?;
+                let roots = roots.query_map(params![project], |row| row.get(0))?;
+                roots.collect()
+            })
+            .map_err(Into::into)
+    }
+
     /// Return the authority identity bound to this daemon route only while ownership is active
     /// or draining. PREPARING remains route-keyed so transforms cannot observe a partial seed;
     /// the verified MODULE acknowledgement publishes the identity-key flip.
@@ -9735,7 +9758,9 @@ impl MemoryStore {
     /// Moves the write-ahead log's frames into the database file and truncates the log, which
     /// keeps the frames a deleted row was written with until then. SQLite does not sync the
     /// truncation, so a power cut can bring the frames back. The call drops the connection's cached
-    /// statements, as each maintenance call does: it belongs behind a deletion, not in a pass.
+    /// statements, as each maintenance call does: it belongs behind a deletion. A cleared text of the
+    /// capture queue is one, and a pass runs it only where the mark of one stands
+    /// ([`Self::truncate_cleared_captures`]).
     ///
     /// # Errors
     ///
@@ -9744,9 +9769,25 @@ impl MemoryStore {
     /// connection runs a checkpoint of its own, and when the checkpoint itself fails. The log then
     /// keeps its frames until a later call that nothing holds off.
     pub fn truncate_write_ahead_log(&self) -> Result<(), MemoryStoreError> {
-        let held_off: bool = self.inner.with_conn_unfenced(|conn| {
-            conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| row.get(0))
-        })?;
+        self.truncate_log(None)
+    }
+
+    /// [`Self::truncate_write_ahead_log`], whose waits for the connection and for another connection's locks end at
+    /// `deadline` where there is one. It bounds no copying of pages.
+    pub(crate) fn truncate_log(&self, deadline: Option<Instant>) -> Result<(), MemoryStoreError> {
+        let truncate = |conn: &storage::MaintenanceConn<'_>| {
+            let held_off: bool =
+                conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| row.get(0))?;
+            if !held_off {
+                self.memory_capture_text_cleared
+                    .store(false, Ordering::Relaxed);
+            }
+            Ok(held_off)
+        };
+        let held_off = match deadline {
+            Some(deadline) => self.inner.with_conn_unfenced_within(deadline, truncate),
+            None => self.inner.with_conn_unfenced(truncate),
+        }?;
         if held_off {
             return Err(StoreError::Backend(
                 "another connection held off the write-ahead log's truncation".to_owned(),
@@ -36012,6 +36053,30 @@ mod shadow_tests {
             (None, None),
             "a DRAINING route serves no MODULE row"
         );
+    }
+
+    /// The listing has each spelling that is bound to the project, one whose directory is gone among them, and none of
+    /// another project.
+    #[test]
+    fn the_roots_of_a_project_are_listed_as_they_were_spelled() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = store(dir.path());
+        let gone = dir.path().join("gone/");
+        let mut roots = ["/repo/", "/link/repo", gone.to_str().unwrap()].map(str::to_owned);
+        for root in &roots {
+            store
+                .bind_authority_route("store-uuid", "project", root)
+                .unwrap();
+        }
+        store
+            .bind_authority_route("store-uuid", "another", "/elsewhere")
+            .unwrap();
+        let mut listed = store.authority_route_roots("project").unwrap();
+        listed.sort();
+        roots.sort();
+        assert_eq!(listed, roots);
+        let none = store.authority_route_roots("nobody").unwrap();
+        assert_eq!(none, Vec::<String>::new());
     }
 
     #[test]

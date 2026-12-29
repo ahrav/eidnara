@@ -538,18 +538,27 @@ fn parse_search(args: &[&str]) -> Result<SearchOperation, String> {
     }
 }
 
-/// Parses the arguments of `workspace`. A value is never repeated: the key and the ids are the operator's own words. One
-/// of the four names in a value's place is a value left out, since an erase has no way back.
+/// The arguments of `workspace erase-record`, those of `workspace delete-memory` among them. In a value's place each is a
+/// value left out, for both acts, since neither has a way back.
+const ERASE_NAMES: [&str; 5] = [
+    "--workspace",
+    "--directory",
+    "--key",
+    "--operator",
+    "--principal",
+];
+
+/// Parses the arguments of `workspace`. A value is never repeated: the key and the ids are the operator's own words.
 fn parse_workspace(args: &[&str]) -> Result<Command, String> {
     let rest = match args {
         ["erase-record", rest @ ..] => rest,
         ["delete-memory", rest @ ..] => {
             return parse_delete_memory(rest).map(Command::DeleteMemory);
         }
-        _ => return Err("workspace takes erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id>, or delete-memory --workspace <id> [--directory <dir>] --operator <id>".to_owned()),
+        _ => return Err("workspace takes erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>], or delete-memory --workspace <id> [--directory <dir>] --operator <id>".to_owned()),
     };
-    let names = ["--workspace", "--directory", "--key", "--operator"];
-    let mut values: [Option<String>; 4] = Default::default();
+    let names = ERASE_NAMES;
+    let mut values: [Option<String>; ERASE_NAMES.len()] = Default::default();
     let mut rest = rest.iter();
     while let Some(arg) = rest.next() {
         let at = names.iter().position(|name| name == arg);
@@ -561,7 +570,7 @@ fn parse_workspace(args: &[&str]) -> Result<Command, String> {
             return Err(format!("duplicate {}", names[at]));
         }
     }
-    let [workspace, directory, key, operator] = values;
+    let [workspace, directory, key, operator, principal] = values;
     let required = |value: Option<String>, name| {
         value.ok_or_else(|| format!("workspace erase-record requires {name}"))
     };
@@ -570,6 +579,7 @@ fn parse_workspace(args: &[&str]) -> Result<Command, String> {
         directory,
         key: required(key, "--key")?,
         operator: required(operator, "--operator")?,
+        principal,
     };
     if erase.workspace.len() > portable_contract::NAME_BYTES.1 {
         return Err("--workspace requires 1 to 256 bytes".to_owned());
@@ -582,6 +592,11 @@ fn parse_workspace(args: &[&str]) -> Result<Command, String> {
     if erase.operator.trim().is_empty() || erase.operator.len() > MAX_OPERATOR_ID_BYTES {
         return Err("--operator requires 1 to 512 bytes that are not all blank".to_owned());
     }
+    if (erase.principal.as_deref())
+        .is_some_and(|principal| principal.len() > portable_contract::NAME_BYTES.1)
+    {
+        return Err("--principal requires 1 to 256 bytes".to_owned());
+    }
     Ok(Command::EraseRecord(erase))
 }
 
@@ -593,12 +608,8 @@ fn parse_delete_memory(args: &[&str]) -> Result<portable_gateway::MemoryDelete, 
     while let Some(arg) = rest.next() {
         let at = names.iter().position(|name| name == arg);
         let at = at.ok_or_else(|| refusal("unknown workspace argument", arg))?;
-        // `--key` is a name of the other act: in a value's place it too is a value left out.
         let value = (rest.next())
-            .filter(|value| {
-                let named = names.contains(value) || **value == "--key";
-                !value.is_empty() && !asks_help(value) && !named
-            })
+            .filter(|value| !value.is_empty() && !asks_help(value) && !ERASE_NAMES.contains(value))
             .ok_or_else(|| format!("{} requires a value", names[at]))?;
         if values[at].replace((*value).to_owned()).is_some() {
             return Err(format!("duplicate {}", names[at]));
@@ -1042,7 +1053,7 @@ const ERASE_DONE: &str = "the erase is applied; it does not reach the stored his
 const ERASE_PENDING: &str = "the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed";
 
 /// Deletes the memory of a workspace, with the lines and the status of [`erase_record`]: a line on standard output
-/// where the delete has begun.
+/// where the delete has begun. The refusal of a directory below a checkout's root names the directory and the root.
 fn delete_memory(delete: &portable_gateway::MemoryDelete) -> i32 {
     let unwritten = |reason: String| format!("{reason}; nothing was written");
     let done = (|| {
@@ -1162,8 +1173,9 @@ usage: eidnara-host <command>
   search <status|rebuild|disable>
   search recover --authorization <ref>
   search abandon --operator <id> --reason <text>
-  workspace erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id>
+  workspace erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>]
       (erases one memory's text; --directory names an existing project, which is then meant)
+      (--principal also reaches the memories kept for that principal, by its name in Bind or the user file)
       (prints a line only where the erase is applied, and exits 0 only where that line says done)
   workspace delete-memory --workspace <id> [--directory <dir>] --operator <id>
       (erases every memory of one workspace; --directory names an existing project, which is then meant)
@@ -1177,7 +1189,7 @@ usage: eidnara-host <command>
   --help | -h (also behind gateway)";
 
 /// The options `USAGE` names: the only arguments a refusal repeats, since any other can hold memory text.
-const OPTIONS: [&str; 15] = [
+const OPTIONS: [&str; 16] = [
     "--payload-dir",
     "--payload-manifest-digest",
     "--scan-bound",
@@ -1190,6 +1202,7 @@ const OPTIONS: [&str; 15] = [
     "--workspace",
     "--directory",
     "--key",
+    "--principal",
     "--version",
     "--help",
     "-h",

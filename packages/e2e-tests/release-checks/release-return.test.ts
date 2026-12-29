@@ -276,8 +276,8 @@ async function writeRule(
             await waitFor(
                 `approval of ${fact.typed}`,
                 async () => {
-                    const stored = await storedStatements(host, scope);
-                    return stored.get(shownAs(fact)) === "visible" ? true : undefined;
+                    const stored = await storedStatements(host, scope).catch(() => undefined);
+                    return stored?.get(shownAs(fact)) === "visible" ? true : undefined;
                 },
                 WAIT_MS,
                 () => `${peerDiagnostics(product.peers)}\n${host.hostLog().slice(-4_000)}`,

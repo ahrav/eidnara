@@ -11,13 +11,12 @@ use std::time::Duration;
 
 use portable_conformance::{
     Answers, Case, CaseClient, CaseReport, CaseResult, NO_BINDING, NotServed, Opened, Provider,
-    ProviderError, Report, Requests, Route, Routes, ScriptedProvider, Sent, Statement, StoreState,
-    Stored, ThroughClient, Variation, comparison, fixtures_dir, load_cases, run,
+    ProviderError, Report, Requests, Route, Routes, ScriptedProvider, Sent, Statement, Step,
+    StoreState, Stored, ThroughClient, Variation, comparison, fixtures_dir, load_cases, run,
 };
 use portable_contract::{
     Answer, BindAnswer, BindBody, BindReply, BindRequest, Client, FindAnswer, FindBody,
-    FindRequest, ReachRequest, ReachSource, ReadAnswer, ReadBody, ReadOutcome, ReadRequest,
-    Refusal, Reply, decode_answer,
+    FindRequest, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Reply, decode_answer,
 };
 use serde_json::value::RawValue;
 use serde_json::{Value, json};
@@ -1082,8 +1081,10 @@ enum Writes {
     Find,
     /// A line over the bound, and the Find behind it.
     LongThenFind,
-    /// A `reach` under the Find's request id, and no Find.
-    Reach,
+    /// The request of this word under the Find's request id, and no Find.
+    Instead(&'static str),
+    /// A line whose one member is this word, around the members of the Find behind it, and that Find.
+    WordThenFind(&'static str),
 }
 
 struct Wire {
@@ -1126,33 +1127,42 @@ impl CaseClient for Wire {
     }
 
     fn find(&mut self, request: FindRequest) -> Reply<FindAnswer> {
-        let long = matches!(self.writes, Writes::LongThenFind);
-        if long {
-            let mut long = vec![b'x'; portable_contract::MAX_LINE_BYTES + 1];
-            long.push(b'\n');
-            self.requests
-                .write_all(&long)
-                .expect("the long line is written");
+        let ahead = match self.writes {
+            Writes::LongThenFind => Some("x".repeat(portable_contract::MAX_LINE_BYTES + 1)),
+            Writes::WordThenFind(word) => {
+                let request_id = word.to_owned();
+                let named = FindRequest {
+                    request_id,
+                    ..request.clone()
+                };
+                Some(json!({ word: named }).to_string())
+            }
+            Writes::Find | Writes::Instead(_) => None,
+        };
+        if let Some(line) = &ahead {
+            let written = writeln!(self.requests, "{line}");
+            written.expect("the line ahead is written");
         }
         let request_id = "w".to_owned();
-        if matches!(self.writes, Writes::Reach) {
-            let reach = ReachRequest {
-                request_id,
-                handle: request.handle,
-                sources: vec![ReachSource {
-                    source: "team".to_owned(),
-                    workspace: "w".to_owned(),
-                    directory: None,
-                    existing_project: false,
-                }],
+        if let Writes::Instead(word) = self.writes {
+            let mut members = match word {
+                "reach" => json!({"sources": [{"source": "team", "workspace": "w"}]}),
+                "end" => json!({}),
+                "write" => json!({"source": "memory", "write_id": "a-lamp", "deadline_ms": 9,
+                    "retire": {"key": "k", "revision": 0}}),
+                _ => json!({"deadline_ms": 9,
+                    "offer": {"parts": [{"id": "a-kite", "by": "user", "text": "a paper kite"}]}}),
             };
-            return Reply::Answer(self.exchange(portable_contract::Request::Reach(reach), 1));
+            members["request_id"] = json!(request_id);
+            members["handle"] = json!(request.handle);
+            let other = serde_json::from_value(json!({ word: members })).expect("a request");
+            return Reply::Answer(self.exchange(other, 1));
         }
         let find = FindRequest {
             request_id,
             ..request
         };
-        let lines = if long { 2 } else { 1 };
+        let lines = if ahead.is_some() { 2 } else { 1 };
         Reply::Answer(self.exchange(portable_contract::Request::Find(find), lines))
     }
 
@@ -1167,6 +1177,10 @@ impl CaseClient for Wire {
 }
 
 fn through_wire(writes: Writes, steps: Value) -> (CaseResult, Routes, usize, Vec<Value>) {
+    wired(counted(), writes, case(steps))
+}
+
+fn wired(counted: Counted, writes: Writes, case: Case) -> (CaseResult, Routes, usize, Vec<Value>) {
     let answers_read = Arc::new(std::sync::Mutex::new(Vec::new()));
     let read = Arc::clone(&answers_read);
     let make = move |answers, requests| {
@@ -1178,30 +1192,33 @@ fn through_wire(writes: Writes, steps: Value) -> (CaseResult, Routes, usize, Vec
             answers_read,
         })
     };
-    let mut provider = ThroughClient::new(counted(), make);
-    let report = run(&mut provider, &[case(steps)], HOST_REVISION);
+    let mut provider = ThroughClient::new(counted, make);
+    let report = run(&mut provider, &[case], HOST_REVISION);
     let routes = provider.routes().clone();
     let calls = provider.into_inner().calls;
     let answers_read = answers_read.lock().expect("the answers").clone();
     (report.cases[0].result.clone(), routes, calls, answers_read)
 }
 
-/// A client that writes a `reach` in place of a Find with candidates gets the refusal that such a Find gets, under the
-/// id it wrote, and fails the step: the provider has seen no Find. The same step passes where the client writes the
-/// Find, which reaches the provider. An adapter that paired the `reach`'s id with the step would pass both.
+/// A client that writes a `reach`, an `end`, a `write` or a `capture` in place of a Find with candidates gets the refusal
+/// that such a Find gets, under the id it wrote, and fails the step: the provider has seen no Find. The same step passes
+/// where the client writes the Find, which reaches the provider. An adapter that paired the id of one of the four with
+/// the step would pass both.
 #[test]
-fn a_reach_in_place_of_a_find_with_candidates_fails_the_step() {
+fn another_request_in_place_of_a_find_with_candidates_fails_the_step() {
     let find = json!([{"find": {"gateway": "g", "query": "victor", "sources": ["memory"], "limit": 5,
         "deadline_ms": 1000, "candidates": [], "expect": {"refused": "malformed_request"}}}]);
     let refused = json!({"request_id": "w", "refusal": "malformed_request"});
     let (result, routes, calls, answers_read) = through_wire(Writes::Find, find.clone());
     assert_eq!((result, calls), (CaseResult::Pass, 2));
     assert_eq!((&answers_read[1], routes.left), (&refused, Vec::new()));
-    let (result, _, calls, answers_read) = through_wire(Writes::Reach, find);
-    assert_eq!(answers_read[1], refused);
-    let reason = failed_at(&result, 3);
-    assert!(reason.contains("request id"), "{reason}");
-    assert_eq!(calls, 1, "the Bind alone");
+    for word in ["reach", "end", "write", "capture"] {
+        let (result, _, calls, answers_read) = through_wire(Writes::Instead(word), find.clone());
+        assert_eq!(answers_read[1], refused, "{word}");
+        let reason = failed_at(&result, 3);
+        assert!(reason.contains("request id"), "{word}: {reason}");
+        assert_eq!(calls, 1, "the Bind alone behind a {word}");
+    }
 }
 
 #[test]
@@ -1235,6 +1252,34 @@ fn the_far_end_refuses_a_line_over_the_bound_and_serves_the_next() {
         ]
     );
     assert_eq!(calls, 2, "the Bind and the Find");
+}
+
+/// The line stands behind a Bind that listed all five words, on a provider that lists the four: the far end refuses it
+/// under its own id, no call reaches the provider for it, and the Find behind it finds what it finds without it.
+#[test]
+fn a_line_named_for_a_word_that_has_no_request_is_refused_and_reaches_no_provider() {
+    let words = ["capture", "select", "summarize", "edit", "infer"];
+    for &word in &words[1..] {
+        let mut case = case(json!([find_victor()]));
+        let Step::Bind(bind) = &mut case.steps[2] else {
+            panic!("the case binds at its step 2");
+        };
+        bind.operations.extend(words.map(str::to_owned));
+        let provider = Counted {
+            inner: ScriptedProvider::optional_operations(),
+            ..counted()
+        };
+        let (result, _, calls, answers_read) = wired(provider, Writes::WordThenFind(word), case);
+        assert_eq!(result, CaseResult::Pass, "{word}");
+        let listed = &answers_read[0]["capabilities"][0]["operations"];
+        assert_eq!(
+            *listed,
+            json!(["find", "read", "capture", "select", "summarize", "edit"])
+        );
+        let refused = json!({"request_id": word, "refusal": "malformed_request"});
+        assert_eq!(answers_read[1], refused);
+        assert_eq!(calls, 2, "{word}: the Bind and the Find");
+    }
 }
 
 fn bind_request(request_id: &str) -> BindRequest {

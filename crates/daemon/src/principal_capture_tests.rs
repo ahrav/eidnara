@@ -173,6 +173,20 @@ impl Rig {
         explicit_search(&self.handler, (channel, session), &self.project).await
     }
 
+    /// Writes `text` as the agent does with the memory tool on `route`: `mem-agent`, a memory of the workspace.
+    async fn note(&self, (channel, session, _): Route, text: &str) {
+        let note = json!({"op": "insert_decision", "spec": {
+            "decision_id": "dec-agent", "object_id": "mem-agent", "domain_id": "memory",
+            "decision_kind": "PROJECT_RULES", "payload": {"summary": text, "rationale": ""},
+            "source_id": "eidnara_memory", "source_revision": 1,
+        }});
+        let commit = kernel_route_fixtures::commit_request;
+        let request = commit(&self.project, session, "note", vec![note], Vec::new());
+        let route = test_route(channel);
+        let written = body(self.handler.dispatch_value_for_test(route, request).await);
+        assert_eq!(written["state"]["kind"], "available", "{written}");
+    }
+
     /// Rejects the one live memory that holds `text`, as its user does on `route`.
     async fn reject(&self, (channel, session, _): Route, text: &str) {
         let kernel = self.handler.kernel.kernel_store().unwrap();
@@ -218,12 +232,9 @@ impl Rig {
                 .decisions_for_objects_as_of(&id, tip)
                 .unwrap()
                 .pop()?;
-            let mut said = kernel
-                .decision_attributions_as_of_for_test(&id, tip)
-                .unwrap();
             decision.payload.summary.contains(text).then(|| {
                 let scope = decision.scope_id.unwrap();
-                (object.domain_id, scope, said.pop().unwrap().1)
+                (object.domain_id, scope, decision.attribution)
             })
         })
         .collect()
@@ -534,16 +545,7 @@ async fn a_persons_correction_of_her_own_statement_leaves_the_note_it_was_record
     const NOTE: &str = "Release branches are cut from main on Thursdays.";
     for (first, second, kept) in [(NOBODY, NOBODY_LATER, false), (ALICE, ALICE_LATER, true)] {
         let rig = Rig::new().await;
-        let note = json!({"op": "insert_decision", "spec": {
-            "decision_id": "dec-agent", "object_id": "mem-agent", "domain_id": "memory",
-            "decision_kind": "PROJECT_RULES", "payload": {"summary": NOTE, "rationale": ""},
-            "source_id": "eidnara_memory", "source_revision": 1,
-        }});
-        let commit = kernel_route_fixtures::commit_request;
-        let request = commit(&rig.project, first.1, "note", vec![note], Vec::new());
-        let route = test_route(first.0);
-        let written = body(rig.handler.dispatch_value_for_test(route, request).await);
-        assert_eq!(written["state"]["kind"], "available", "{written}");
+        rig.note(first, NOTE).await;
 
         rig.state(first, ("m1", "user", THURSDAY), |existing| Extracted {
             duplicate_of: Some(offered_id(existing, NOTE, None)),
@@ -574,6 +576,76 @@ async fn a_persons_correction_of_her_own_statement_leaves_the_note_it_was_record
             !page.iter().any(|(text, _)| *text == stated(THURSDAY)),
             "{page:?}"
         );
+    }
+}
+
+/// What ends a row of the workspace where nobody is named leaves it on a named route: her word that the workspace's work
+/// is done, and her correction of a statement that names the workspace's note under `restates`. Each of the two rows
+/// stands byte for byte.
+#[tokio::test]
+async fn a_persons_word_ends_no_work_and_no_restated_note_of_the_workspace() {
+    const NOTE: &str = "Release branches are cut from main on Thursdays.";
+    const WORK: &str = "I am moving the pnpm installs of this repository to bun right now.";
+    const DONE: &str = "The move of the pnpm installs to bun is done.";
+    for (route, stands) in [(NOBODY_LATER, false), (ALICE, true)] {
+        let rig = Rig::new().await;
+        rig.note(NOBODY, NOTE).await;
+        let work = |_: &[Value]| classed(WORK, "current_work");
+        rig.state(NOBODY, ("m1", "user", WORK), work).await;
+        rig.state(route, ("m2", "user", THURSDAY), |existing| Extracted {
+            duplicate_of: Some(offered_id(existing, NOTE, None)),
+            ..classed(THURSDAY, "lasting")
+        })
+        .await;
+        let names_the_note = |said: &String| said.contains(r#""restates":"mem-agent""#);
+        assert!(rig.rationales().iter().any(names_the_note), "{route:?}");
+
+        let kernel = rig.handler.kernel.kernel_store().unwrap();
+        let db = rusqlite::Connection::open(kernel.db_path_for_test()).unwrap();
+        let sql = "SELECT object_id FROM decisions WHERE object_id GLOB 'mem*'
+            AND json_extract(CAST(decision_payload AS TEXT), '$.summary')=?1";
+        let work_id: String = (db.query_row(sql, [stated(WORK)], |row| row.get(0))).unwrap();
+        // Every column of the rows that hold a memory, and of those that judge it.
+        let bytes_of = |id: &str| {
+            let mut held = Vec::new();
+            for of_it in [
+                "object_registry WHERE object_id",
+                "decisions WHERE object_id",
+                "admission_decisions WHERE subject_object_id",
+            ] {
+                let mut rows = db.prepare(&format!("SELECT * FROM {of_it}=?1")).unwrap();
+                let columns = rows.column_count();
+                let mut rows = rows.query([id]).unwrap();
+                while let Some(row) = rows.next().unwrap() {
+                    held.extend((0..columns).map(|at| format!("{:?}", row.get_ref(at).unwrap())));
+                }
+            }
+            held
+        };
+        let before = ["mem-agent", &work_id].map(bytes_of);
+        rig.state(route, ("m3", "user", TUESDAY), |existing| {
+            let said = ids_containing(existing, &stated(THURSDAY)).remove(0);
+            replacing(TUESDAY, &said)
+        })
+        .await;
+        rig.state(route, ("m4", "user", DONE), |existing| Extracted {
+            replaces: vec![offered_id(existing, &stated(WORK), Some(true))],
+            ..classed(DONE, "status")
+        })
+        .await;
+        let after = ["mem-agent", &work_id].map(bytes_of);
+        for (after, before) in after.iter().zip(&before) {
+            assert_eq!(after == before, stands, "{route:?}: {before:?}");
+        }
+        // What was said is stored: neither message was left out.
+        for said in [TUESDAY, DONE] {
+            assert!(!rig.rows_of(said).is_empty(), "{route:?}: {said}");
+        }
+        let page = rig.page(BOB).await;
+        for row in [(NOTE.to_owned(), "labeled"), (stated(WORK), "visible")] {
+            let served = page.contains(&(row.0, row.1.to_owned()));
+            assert_eq!(served, stands, "{route:?}: {page:?}");
+        }
     }
 }
 
@@ -1306,6 +1378,30 @@ async fn an_hour_of_asks_on_another_names_routes_expires_nothing_of_hers() {
     rig.offered_at(ALICE_LATER, "at 5", now + 5 * HOUR_MS);
     let given_up: Option<String> = rig.stored(ALICE, "old", "last_error");
     assert_eq!(given_up.as_deref(), Some("source_expired"));
+}
+
+/// Bob's message is past its 30 days in a project and a harness where alice's sessions alone asked for work within the day.
+/// An enqueue of hers and a pass of the daemon each end it, and her next answer counts it as one that waited elsewhere.
+#[tokio::test]
+async fn what_expires_in_another_names_queue_is_counted_as_elsewhere() {
+    for by_a_pass in [false, true] {
+        let rig = Rig::new().await;
+        let now = now_ms();
+        rig.offered_at(BOB, "old", now - 31 * DAY_MS);
+        assert_eq!(rig.next(ALICE).await["state"], "ready");
+        rig.offered_at(ALICE, "reading", now);
+        if by_a_pass {
+            let ended = rig.store.sweep_memory_captures(now + HOUR_MS);
+            assert_eq!(ended.unwrap(), 1);
+        } else {
+            rig.offered_at(ALICE, "an hour on", now + HOUR_MS);
+        }
+        let given_up: Option<String> = rig.stored(BOB, "old", "last_error");
+        assert_eq!(given_up.as_deref(), Some("source_expired"));
+        let answer = rig.next(ALICE_LATER).await;
+        assert_eq!(answer["given_up"], 1, "{answer}");
+        assert_eq!(answer["given_up_elsewhere"], 1, "{answer}");
+    }
 }
 
 /// A call that the route's own switch answers `disabled` is no ask that lets a source expire by its seven days.

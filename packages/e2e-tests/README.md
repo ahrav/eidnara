@@ -197,6 +197,19 @@ asks this build on the copy. What fails ahead of the tests, in `beforeAll`, was 
 The shared part is `src/standing-rules.ts`. `named-session-pi` changes the name in the user file under an open
 session of Pi, and asks its status and the daemon under whose name it goes on, also at a new session and at a reload.
 
+`compare-scripted` lives one invented workflow in OpenCode on a fresh and an aged project, with each memory means,
+against a scripted model (`src/ab-eval/scripted-model.ts`) that answers from what a request shows it. The driver,
+`src/ab-eval/compare.ts`, takes the workflow, the harnesses as parsed harness files (`harnesses/`, in the form of
+`docs/evaluator.md`), the means, the fixed inputs and the model as values and reads no label. It leaves `records/`, the
+manifest and a record for each harness, age and means in the form of `docs/evaluator.md`, which
+`eval_runner compare-score` reads. Each record's head says under `run` what its arm lived: whether the sandbox stood,
+the search route and what the daemon reported of it, how many distinct texts its memory serves to a search, and what
+each turn of history sent. Beside it stands `work.json`: for each arm the count of tasks with no answer, whether
+Eidnara stored a memory, the state of the daemon's fused search route, and what each turn of history sent. A task's
+turn is stopped at its deadline and recorded as censored. Of the other budgets that a record states the driver enforces
+the context window alone, and it makes no run of record: it adds no command, and a comparison of record is run by the
+command of a later ticket.
+
 ## Prerequisites and skipping
 
 Every fixture-backed Rust-mode test is wrapped in `describe.skipIf(!rustPrereqs.ok)`, with four
@@ -229,7 +242,7 @@ and the built Pi extension. With
 skipping it; the `fixture` part of the `native-addon` job sets it because it provides
 all three, so a skip there would mean a resolution or layout regression.
 
-The Bedrock-only files and those on standing rules also need the pinned OpenCode (`opencode` on `PATH`
+The Bedrock-only files, those on standing rules and `compare-scripted` also need the pinned OpenCode (`opencode` on `PATH`
 resolving to the `opencode.exe` the OpenCode release closure pins), `node`
 on `PATH` matching the Pi closure's interpreter pin, and `npm` with registry
 access: the first run installs `@earendil-works/pi-coding-agent` at the

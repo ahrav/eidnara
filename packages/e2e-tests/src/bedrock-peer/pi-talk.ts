@@ -35,6 +35,8 @@ export function piTalk(
                 ...(command === undefined ? {} : { command }),
                 mockProviderURL: peers.sentinel.http1Url,
                 env,
+                // As a shell has it, which keeps the name of a directory that was entered through a link.
+                extraEnv: { PWD: env.workdir },
                 modelContextLimit: 30_000,
                 bedrock: {
                     baseUrl: peers.live.h2Url,
@@ -67,6 +69,8 @@ export function piTalk(
                 timeoutMs,
                 label: "agent_end",
             });
+            // A prompt that fails is what is thrown below, and nobody waits for its end then.
+            end.catch(() => undefined);
             const response = await client().sendCommand("prompt", { message: text }, { timeoutMs });
             if (response.success === false)
                 throw new Error(`prompt failed: ${JSON.stringify(response)}\n${diagnostics()}`);

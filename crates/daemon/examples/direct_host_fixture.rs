@@ -1680,6 +1680,7 @@ mod unix {
             credentials: Default::default(),
             credential_identities: Default::default(),
             worker_instance: "memory_reviewer-worker:direct-host-fixture".to_owned(),
+            names_bedrock_endpoint: false,
         });
         let handler = daemon::Handler::new_with_connection_file(Some(publication.clone()))
             .with_memory_reviewer_host(memory_reviewer_host);

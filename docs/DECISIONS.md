@@ -173,7 +173,8 @@ repository.
 
 ### D15. A research campaign delivers its landed work while it runs
 
-- State: in force from 2026-12-09. D17 turns off the numbered block's default.
+- State: in force from 2026-12-09 to 2026-12-28, when the owner closed the campaign (D131). D17 turns off the numbered
+  block's default.
 - Choice: the campaign rsw-mem1 (a lead agent and ten helper agents on one workstation, from 2026-12-06 to
   2026-12-13, extended by the owner on 2026-12-11) lands each change on its own branch through the repository's
   checks, a scan for evaluation content, and a review round. Each landed product change reaches `main` as a pull
@@ -352,10 +353,10 @@ repository.
   own config load as one warning toast when its `app` slot first mounts, so the server sends no config warning
   toast. Where the user configuration turns Eidnara off the TUI shows none (2026-12-25), as Pi does: they concern
   nothing that runs, and the log and doctor give them. When an Eidnara TUI sink is registered, the server sends a start refusal as a live warning toast that no
-  hello backlog replays. When none is registered, the instance holds the latest refusal and its RPC server hands it
-  to the next authenticated TUI hello once; a managed start that succeeds first, or the instance's disposal, drops
-  it. A sent toast is a delivery attempt, and the TUI shows it when it arrives. OpenCode Desktop and headless hosts
-  get the log lines alone.
+  hello backlog replays. When none is registered, the process holds the latest refusal and the RPC server of any of its
+  instances hands it to the next authenticated TUI hello once; a managed start that succeeds first, the answer to a
+  route, or the disposal of the last instance drops it. A sent toast is a delivery attempt, and the TUI shows it when it
+  arrives. OpenCode Desktop and headless hosts get the log lines alone.
 - Reason: the D22 reason. An automatic `noReply` prompt can commit an undo the user has pending, and a global entry
   in the notification queue replays to every session scope that has not acknowledged it, so a retained startup
   toast would show again in later TUIs after the daemon recovered. The cost is that a host with no Eidnara TUI has
@@ -745,16 +746,16 @@ repository.
   when the first was taken away. The mark keeps which of the two it was. No writer of memory takes a message that was
   said earlier or that names no time: capture, the failed commands, the named files, and the session review, which sends
   none to its model either. A look without an answer is neither. It takes nothing and leaves nothing behind it: the
-  harness offers its messages again, and a slow disk costs nobody one. An answer that comes behind the two seconds in
-  which somebody waits for it is none either and moves no mark. The looks run one at a time and are taken in in that
-  order, under one lock, and a yes counts once the store holds what it settled. Where the store fails, the answer says
-  so, and not that the user turned capture off. A pass of a session that was opened with capture off has the file looked
-  at, since the plugin of such a session offers nothing. A look that found a no does for all of them for a minute;
-  behind a yes the next pass can be the only one that meets a short no. The passes have one such look under way at a
-  time, so a disk that hangs holds one thread and not one for each pass. A mark in each session was tried and is gone: a
-  session without one behind a restart, a fork and a link that was put back let messages through, and each new session
-  lost its first message behind a no of long ago. The mark has no end: Pi offers a reply for as long as it is in the
-  context window.
+  harness offers its messages again, and a slow disk costs nobody one, unless the file was changed behind it. A file
+  that takes two seconds or longer to read gives no answer either and moves no mark; a look that began late can still
+  move it when its asker has gone. The looks run one at a time and are taken in in that order, under one lock, and a yes
+  counts once the store holds what it settled. Where the store fails, the answer says so, and not that the user turned
+  capture off. A pass of a session that was opened with capture off has the file looked at, since the plugin of such a
+  session offers nothing. A look that found a no does for all of them for a minute; behind a yes the next pass can be
+  the only one that meets a short no. The passes have one such look under way at a time, so a disk that hangs holds one
+  thread and not one for each pass. A mark in each session was tried and is gone: a session without one behind a
+  restart, a fork and a link that was put back let messages through, and each new session lost its first message behind
+  a no of long ago. The mark has no end: Pi offers a reply for as long as it is in the context window.
 - Reason: someone who writes `"enabled": false` and loses a brace got the defaults, and memory was on: her messages
   were queued, and what was stored before was put into the next session. A mistaken off costs statements that can be
   said again. Memory that has gone into a prompt cannot be taken back. A tool that keeps settings in a repository puts
@@ -768,20 +769,22 @@ repository.
   leaves no mark, so capture can read what was said under it once it is out. The review of whole sessions sends none of
   that project's messages while the no stands, and takes each session that it meets then for read.
   A plugin reads `enabled` as it starts, so an open session goes on with its folds and its
-  tools behind `"enabled": false`, and capture stops there. A harness that starts with it tells the daemon nothing, so
-  no look need fall into that time, and then what was said in it can be read later. Source capture has a switch of its
-  own and keeps no such mark: turned on in a session, it retains what the window still holds. An answer that began while
-  capture was off counts as said then. A message in Pi is of the time of its `input` event, since Pi stamps it only
-  behind a compaction and the handlers of other extensions. Where the stamp comes within a second of the event it counts
-  in the place of it, so that not every prompt gets a record in Pi's session file, and a prompt that is sent less than a
-  second ahead of capture coming on can be read. One that Pi's terminal holds back during a compaction has its event
-  when that is over, and one that the plugin can lay to no event keeps Pi's stamp, so either can be read though it was
-  typed while capture was off. Once capture was seen off, a turn whose first message another extension changes on its
-  way to the model, or that came with no input that the plugin can lay to it, records no named file: nothing sure says
-  when it was typed. Only a no that Eidnara has seen counts: a switch that went off and on again
-  between two messages is none, and neither is one that stood in a file that did not answer. A no that the store did not
-  take is lost if the daemon ends ahead of the next look. The time is that of the last change ahead of the first yes, so
-  another edit behind the switch moves it, and passes over what was said between the two. Where the clock is set back,
+  tools behind `"enabled": false`, and capture stops there. A harness that starts with it tells the daemon nothing; the
+  first yes behind it reads from the file's last change on, also where no no was seen, so what was said in that time is
+  not read. A file that was removed bears no stamp, and what was said under it can be read where no look met the no.
+  Source capture has a switch of its own and keeps no such mark: turned on in a session, it retains what the window
+  still holds. An answer that began while capture was off counts as said then. A message in Pi is of the time of its
+  `input` event, since Pi stamps it only behind a compaction and the handlers of other extensions. Where the stamp comes
+  within a second of the event it counts in the place of it, so that not every prompt gets a record in Pi's session
+  file, and a prompt that is sent less than a second ahead of capture coming on can be read. One that Pi's terminal
+  holds back during a compaction has its event when that is over, and one that the plugin can lay to no event keeps Pi's
+  stamp, so either can be read though it was typed while capture was off. Once capture was seen off, a turn whose first
+  message another extension changes on its way to the model, or that came with no input that the plugin can lay to it,
+  records no named file: nothing sure says when it was typed. A no that Eidnara has not seen, as a switch that went off
+  and on again between two messages or one in a file that did not answer, leaves no mark: the change that ended it
+  counts alone, and not for a message that gives no time. A no that the store did not take is lost if the daemon ends
+  ahead of the next look. The mark's time is that of the last change ahead of the first yes. Each later change of the
+  file, of whatever key, passes over what was said ahead of it and was not yet taken in. Where the clock is set back,
   what is said until it has caught up is passed over, and a message from the time that capture was off can be read where
   it bears a later time than the last look. A directory or a disk that is put in the place of another tells of no
   change, nor does a link that another link leads through, so a file in it that is newer than the last no counts from
@@ -804,7 +807,9 @@ repository.
   `crates/daemon/src/capture_consent_tests.rs`, `a_command_that_failed_while_capture_was_off_leaves_no_record` in
   `crates/daemon/src/memory_auto_delivery_tests.rs`, `a_file_that_was_named_while_capture_was_off_is_not_recorded` in
   `crates/daemon/src/named_files_tests.rs` and `a_message_said_while_capture_was_off_replaces_no_statement` in
-  `crates/daemon/src/memory_reviewer_switch_tests.rs`.
+  `crates/daemon/src/memory_reviewer_switch_tests.rs`, and for the last change of the file
+  `nothing_said_ahead_of_the_files_change_is_read` and `what_the_floor_does_not_touch` in
+  `crates/daemon/src/memory_capture/switch.rs`.
 
 ### D40. Capture offers no stored message of an OpenCode session before OpenCode has named it
 
@@ -1544,6 +1549,13 @@ repository.
   since the daemon cannot tell a rejected text from a fault of the account. A wrapup in OpenCode or Pi writes no such
   note: it asks the model again once the minute behind the last failure is over. Without the note a part that no model
   can summarize would end all folding of the session.
+  A model's try whose end has no cause that the daemon knows by name is not counted on the part, and it can have been
+  paid in full, as where the answer came and the cleanup behind it failed. So the wait behind a run with such a try
+  grows instead, whichever model of the chain it was: a minute behind each of the first three failures in a row, then
+  two, four and eight, and fifteen at the most. A run counts once, however many models it asked. A summary ends it,
+  another chain of models does, and a request at 95 percent of the hard limit waits the minute alone. What the provider
+  or the host has said by name, as an outage, a key or a model that it does not know, keeps the minute. A provider that
+  breaks off without a word for half an hour can cost up to a quarter of an hour of waiting behind its end.
 - What an edit does to the summaries: a summary stands for its messages by their numbers, and an undo, a deleted
   message or a compaction by the harness moves the messages under them. So a request that shows the messages which a
   summary stands for is asked whether they are still those. Where the last of them is not under its number, or where
@@ -2159,13 +2171,13 @@ repository.
   anew. The sources of a review, and whose keys it runs under, go by the models at the opening of the session. While no
   summarizer model is named, nobody knows which provider will read what waits (D51). So any provider that is called
   elsewhere keeps the session's messages out of the queue, also one that nobody uses. No notice says so: the status says
-  that nothing is learned until a model is named. Once one of another provider is named, a session that goes on has its
-  last 48 hours read. Where `models.json` cannot be read, Pi itself calls the providers' own addresses and says so, and
-  Eidnara goes by that. Of Bedrock's address by a variable the host alone is compared, since the daemon tells no more of
-  its own. Not seen are a plugin of OpenCode's that puts its own `fetch` in the place of the provider's, `endpoint_url`
-  and `use_fips_endpoint` in the AWS config file, a client library in the place of the provider's own that passes over
-  the address that is named, an extension of Pi's that makes the calls itself, an address that Pi gets with a sign-in,
-  and a gateway that only the name server or the network knows.
+  that nothing is learned until a model is named. Once one of another provider is named, a session that goes on is read
+  from that change of the file on, and at most its last 48 hours. Where `models.json` cannot be read, Pi itself calls
+  the providers' own addresses and says so, and Eidnara goes by that. Of Bedrock's address by a variable the host alone
+  is compared, since the daemon tells no more of its own. Not seen are a plugin of OpenCode's that puts its own `fetch`
+  in the place of the provider's, `endpoint_url` and `use_fips_endpoint` in the AWS config file, a client library in the
+  place of the provider's own that passes over the address that is named, an extension of Pi's that makes the calls
+  itself, an address that Pi gets with a sign-in, and a gateway that only the name server or the network knows.
 - Tests: the harnesses of the end-to-end tests call the tests' own peers, so the test host takes the zeros for a
   credential like another, unless `EIDNARA_FIXTURE_MOVED_CLAIMS_DIFFER` is `1`.
 - Evidence: measured with OpenCode 1.19.6 against a listener: which settings and variables move its calls, and what
@@ -2425,10 +2437,8 @@ exception and no precedent.
   in a project that the user comes back to drops what the same turn would have read.
 - The 30 days are those for which the store keeps the identity of a message that was read or dropped. A text that nobody
   asks for lies in the user's own store for longer by it. README says both numbers and names the command that drops it.
-- Known limits: the asks are kept in the memory of the daemon, so behind each start the hour begins anew. The daemon
-  gives the number of losses out to a terminal and, by a count of its own, to the output or the log of a run that nobody
-  watches, each once in 24 hours at most. Both counts are in its memory as well: where it is started anew before a
-  terminal asks, that output or log alone has the number. No notice comes ahead of the 30 days.
+- Known limits: the asks are kept in the memory of the daemon, so behind each start the hour begins anew. No notice comes
+  ahead of the 30 days. The number of losses goes by D134.
 - Evidence: `work_in_one_project_leaves_what_waits_in_another_for_thirty_days` and the two tests behind it in
   `crates/memory-store/src/memory_capture.rs`.
 
@@ -2451,10 +2461,9 @@ exception and no precedent.
 - What does not wait: the answer to a command, the word on a request that waits for a summary, the word on a request
   that the provider refused as too long, and a daemon that did not start, also at the hello of the first terminal. Each
   is about what the user does at that moment, or replaces an earlier word of its kind. Nor does the count of messages
-  that capture gave up on: the daemon gives it to a terminal once, one in 24 hours at most, and an instance that ends
-  would take it along. It takes the place of the notice that stands, as before this entry. The next notice in the queue
-  leaves each of them its time, and so does the short word on a rule stated again, which goes to all terminals where
-  that of the session does not answer.
+  that capture gave up on (D134): an instance that ends would take it along. It takes the place of the notice that
+  stands, as before this entry. The next notice in the queue leaves each of them its time, and so does the short word on
+  a rule stated again, which goes to all terminals where that of the session does not answer.
 - Reason: OpenCode's terminal shows one notice at a time, and a newer one takes the place of the one before it with no
   word to the sender. Several of Eidnara's can come within the first seconds of a session, and it noted each as told. In
   a model with two notices within ten seconds and OpenCode open for ten minutes on the mean, 49 percent of them stood
@@ -2577,6 +2586,52 @@ exception and no precedent.
   `an_edited_text_is_cut_anew_behind_the_pass_that_sees_the_edit` in `crates/daemon/src/transform.rs`;
   `handler_emergency_rerun_serves_an_edited_message_as_it_is` in `crates/daemon/src/lib.rs`.
 
+### D110. Setup fetches the Pi that Eidnara summarizes with, and its publishers are looked at each day
+
+- State: in force from the pull request that lands this entry.
+- Choice: where a file of a user's Pi or of its Node.js is not one of a pinned release, `eidnara setup` fetches both
+  for the daemon by the user's yes. `release/pi-runner/` holds a `package.json` and a `package-lock.json` that name each
+  package by its version and its SHA-512 in npm's registry, and the user's own npm lays them with one `npm ci` in a
+  directory of its own. Setup compares each file with the manifest of the release ahead of giving the directory its
+  name. A Pi session names its own Pi to the daemon at a start where that one fits, else that directory, and the daemon
+  copies each file only by its digest. No package of Eidnara holds the two, and nothing but setup fetches them.
+- Reason: Pi brought a release every 3.9 days on average from 1.0.0 to 1.10.0, so a pin of the user's own Pi is out of
+  date within days. Before this, whoever had another Pi and no copy from before had no history folded.
+- A session knows its own Pi by the releases alone, and those do not show that a file of it is another one, as in a
+  Node.js that a distribution built. The daemon refuses such a Pi, and what was fetched for just that case would never
+  be named. So setup, which has looked at each file, notes beside what it fetches which Pi that was, with the first file
+  that is another one and what the release has in its place. A session on that very Pi under that very Node.js names
+  what was fetched for as long as that file is another one. Once the user has mended it, his own Pi goes first again,
+  and the next setup takes the note away. To name what was fetched ahead of every Pi was a first form: one damaged file
+  in it would have taken the summaries from somebody whose own Pi works.
+- Which Pi a session names is decided in one function of the plugin, in
+  `packages/opencode-plugin/src/shared/runner-offer.ts`, and setup and doctor ask that same one. The plugin's log says
+  once in a process which one it was, and why the user's own was passed over.
+- Not taken: the two inside a package of Eidnara. Pi's bundle holds a sign-in client whose terms have other programs
+  bring their own, 121 packages would need their notices, and what is on npm cannot be taken back.
+- Not taken: a fetch of our own by `npm pack`, with an unpacking behind it and a hand-over by the launcher. It took some
+  1,200 lines more, a launcher that ran ahead of the question, and a search for a Node.js where the registry has none.
+- The lock has no `resolved`, since npm asks the registry of an address there and not always the user's own. Node.js
+  comes as npm's `node-linux-x64` and not as the archive of nodejs.org: one registry, one proxy and one set of
+  certificates serve both. Its program is the file of nodejs.org byte for byte. 61 MB of that package are headers that
+  nobody reads; npm has no way to leave a part of an archive out, so the question of setup states the whole.
+- The duty that comes with it: once a day somebody looks at the security page of nodejs.org for the release line that
+  is pinned, and at Pi's changelog. A fix that a summary's call can meet is out in a release of Eidnara within seven
+  days, counted from the publisher's date, and the page of that release names it. The maintaining
+  session looks (`AGENTS.md`, Ownership).
+- That release takes the affected ones out of the lock and does not only add a new one. The daemon runs no copy that
+  the lock does not name, and goes on with one that it does name. Each digest covers Pi and Node.js together, so a fix
+  of Node.js retires every copy of Pi.
+- Known limits: x64 Linux alone. The fix reaches a user who installs that release and runs setup again. Until then
+  a daemon of that release folds no history of their Pi sessions and sorts none of their memories, unless their own Pi
+  is the new pair, and the session says so. A registry that repacks a package is refused. A launcher that is a script of
+  the user's own does not show which Pi it runs. Setup can note nothing for that one, and setup and doctor take it that
+  a session names what was fetched. The plugin's log has what it named.
+- Evidence: Pi's changelog, for the pace of its releases. For the copies,
+  `a_start_takes_any_pinned_copy_of_the_harness_that_is_whole` in `crates/daemon/src/bin/eidnara_host/serve.rs`;
+  for the fetch, `packages/cli/src/lib/pi-runner.test.ts`; for what a session names, "what setup fetched" in
+  `packages/opencode-plugin/src/hooks/context/module-transport.test.ts`.
+
 ### D124. A notice that comes by itself has 75 words at most, and one cause gives one notice
 
 - State: in force with the pull request that adds this entry.
@@ -2605,3 +2660,190 @@ exception and no precedent.
 - Evidence: `packages/opencode-plugin/src/shared/notice-limit.test.ts`, which makes each notice in its cases for both
   harnesses, `packages/opencode-plugin/src/index-startup-notices.test.ts`, and
   `packages/pi-plugin/src/index-home-directory-notice.test.ts`.
+
+### D131. What the campaign rsw-mem1 shipped, and what it left behind
+
+- State: in force. The owner closed the campaign on 2026-12-28 at 23:14Z.
+- Shipped is what stands on `main` and in the seven releases from `contract-release-1` to the one cut from a932e6fb7. Each
+  change has its review rounds and its limits in its own pull request.
+- Not shipped is a stack of 94 commits that lay ready for the eighth release. Its Rust suite and its end to end
+  run had not ended, and half of its reviews had. Nothing of it counts as a result. In it are: a check of the folder
+  behind the opened route ahead of a delete; a store that is kept where a shell says `NODE_ENV=test`; fewer words lost
+  beside a section sign; a fetch of the daemon's own Pi by setup; a delete of one Pi session's data; a session read for
+  memory that ended without the daemon; a rule that comes back to its own session behind a summary; the daemon's model
+  calls in the status; pictures counted by their pixels; and one act that marks all memories of a project.
+- Tried and left: summaries that stay behind a compaction by the harness. Neither harness says for certain what its user
+  took back, and what was taken back must not stay to be found.
+- Choice: the pieces go on as ordinary changes of this repository, one by one, each with a run of its own. The first are
+  those that cure a fault that users of the last release have.
+- What the campaign measured about memory stays in its own records, apart from what was shipped.
+
+### D132. A rule comes back to its own session with the summary that takes its message
+
+- State: in force with the pull request that adds this entry.
+- Choice: a session's block leaves out what was captured from its own messages. Where Eidnara composes m0 behind a
+  summary, it asks the Kernel once which lasting statements of this session come from a message that the request does
+  not send behind that summary. Those have a line in the block. The pass knows the answer at that moment and at no
+  other: the end of the summaries that go into this very m0 is in hand, and so are the messages that go out behind it.
+- Reason: every other session of the project was shown the rule, and the one in which it was said was not. There it
+  was gone with its message, unless the summary happened to repeat it. And the summarizer is asked to leave standing
+  rules out of a summary.
+- Beside m0 the store keeps the ids of these statements. Each later pass reads those and no other. One that was
+  withdrawn, or corrected, changes the block in that very pass, as any other line does. A pass of a session with none
+  in its block asks nothing.
+- Their room: a quarter of the block's budget at most, inside it. The budget is a bound that somebody chose. Work in
+  progress gives way first and then the last statements, which is the order in which a full block pays for any new
+  line. A line that finds no room is passed over, so a shorter one behind it can stay.
+- They join where m0 is shorter than 256 KiB with them, half of what the store keeps in one text. A copy of the session
+  scans m0 with all that stands beside it, escaped as JSON. From there on the pass goes as for a session without such
+  statements, so a summary that can stand behind the m0 of before does, and the request is served.
+- Only what is to last comes back. A block heads open work as work from earlier sessions, and the agent would begin
+  anew what this session has done.
+- A statement that is stored behind the summary of its message comes with the next one, since each summary asks for
+  all that is not sent.
+- The walk tests no visibility, so what it finds is read by pieces of 64 ids until 64 statements that a block may hold
+  are in hand. A session records much that is for the search alone, and with one piece a rule fell out of the block once
+  64 of those were newer.
+- Where the walk fails, the statements that stood are read by their ids and judged by the messages that are sent, for
+  250 ms more at most. Where that fails too, or the reads of what the walk found, the block keeps what stood there. A
+  failed look at the ids at the head of a pass does not prove that a statement still stands, so the pass goes as with
+  any read of the memory that fails: m0 has no memory in it for that request, and has it again with the next that can
+  read. Where such a pass composes m0 behind a summary and that question succeeds, the block has them at once.
+- Rejected: to read these statements at the head of the pass, with the common read. That was built, and it came back
+  from review more than once. The end of the summary and the messages that are sent are not known there, so the read
+  had to guess which statements would join, keep room for both guesses and carry both through a wait for a summary.
+  Most of the findings were places where the guess and the answer did not agree.
+- Rejected: to hide a rule whose message the user undid. Undo changes the conversation, and the memory of the project
+  keeps the rule and shows it to every other session. README says what ends it.
+- Cost: a summary that takes the message of such a rule writes m0 into the cache once more. All summaries are then
+  rendered in the history's budget, as at each composition of m0. So an old one can be shortened, or go out for the line
+  that tells of it, one or a few summaries sooner than the pressure of m1 would have done it. The question walks the
+  decisions of the project's scope, newest first, 8,192 of them, and takes 250 ms at most with the reads behind it. The
+  walk's own statement took 5 to 8 ms at the median over 4,000 decisions, in SQLite alone and on an ARM host. No
+  measurement in the daemon exists.
+- An earlier release that goes on with such a store reads no own statement. Its first pass in a session that Eidnara
+  folds sees another revision than the stored one, and composes m0 without them.
+- Behind a compaction by the harness itself (`/compact` in OpenCode, or where Pi compacts by itself) Eidnara's
+  summaries of the session are deleted, and a rule whose message went with it is in neither place until Eidnara's next
+  summary. With `compaction.enabled` set to `false` it stays out of its own session. A session that has no summary yet
+  asks nothing either, so a rule that the user has just undone there does not come into the block.
+- Known limits: a statement stands for a whole message alone. One from an answer to a question, a comment on a line,
+  the line of a command that runs in a subagent or a piece of a long text stays out of its own session. Of rules that find no room in the
+  quarter no line says that a search finds more. Their lines carry no day where the block lists a file. A walk that
+  does not come to an end in its time finds nothing new, at each composition of that project. A return to a branch
+  above the same summary can send a message again whose rule stands in the block, until the next composition. A pass
+  that a lineage check defers replays the block as it is stored, with these lines as with all others.
+- Known limit, for every statement of the project: a pass goes by one read of the memory. What is erased, retired or
+  corrected while it works, up to some three seconds in an emergency, can go out with that request. The next one is
+  without it.
+- Evidence: `a_sessions_own_statements_come_into_the_block_with_the_fold_that_takes_their_messages`,
+  `a_statement_is_left_out_until_a_fold_finds_its_message_gone`,
+  `a_rule_that_was_corrected_in_its_session_comes_back_in_its_new_words_alone`,
+  `more_own_statements_than_a_quarter_of_the_budget_bring_the_newest_and_move_nothing_later`,
+  `an_own_statement_keeps_its_line_behind_many_that_are_for_the_search_alone`,
+  `a_look_that_fails_goes_on_with_the_own_statements_that_stood`,
+  `the_reads_behind_a_look_for_own_statements_end_by_its_time`,
+  `an_own_statement_that_the_store_has_no_room_for_fails_no_fold`,
+  `a_summary_behind_a_long_m0_goes_the_way_it_goes_without_an_own_statement` and
+  `work_in_progress_and_the_parts_of_a_message_stay_out_of_their_own_session` in
+  `crates/daemon/src/pi_native_serving_tests.rs`;
+  `a_failed_question_for_own_statements_keeps_what_stood_and_a_failed_look_at_those_withholds_the_read` in
+  `crates/daemon/src/transform.rs`; `a_sessions_own_statements_take_the_place_of_work_and_then_of_the_last_statements`
+  in `crates/daemon/src/canonical_memory.rs`; `an_emergency_pass_records_the_set_that_its_answer_has_and_no_other` and
+  `an_emergency_pass_whose_rerun_has_no_block_records_none` in
+  `crates/daemon/src/use_outcome_writer_tests.rs`.
+
+### D133. Pi's plugin notes where a session's file is, and what is stored goes on a typed yes once it is gone
+
+- State: in force with the pull request that adds this entry.
+- Choice: at the end of a turn the plugin notes the session's id, the project and the path of Pi's file, as Pi has it
+  and behind its links, in one small file for each such place. `/eidnara-forget` shows the sessions of the project
+  whose file is gone from each noted place, and sends `session.delete` for one of them behind a typed yes.
+- Reason: Pi removes the file of a deleted session and tells no extension. The daemon cannot make the list: it knows no
+  file of Pi's. And an id that is missing from one directory says nothing, since Pi has a directory for each folder that
+  it was started in, and `--session-dir` and `--session` name others.
+- What is deleted does not come back, so a session that can still be in use is not offered. That is one with a place that
+  cannot be looked at, with a note that cannot be read, or with a place in another project: the daemon deletes most rows by
+  the id alone. An id that begins with `ses` or `gw-` is neither noted nor offered, since Pi takes any id by
+  `--session-id`, and those of OpenCode (`packages/schema/src/session-id.ts` of 1.19.6, line 5) and of the gateway
+  (`crates/portable-gateway/src/identity.rs#internal_session`) begin so.
+- Where the user's configuration names the daemon, the command deletes nothing: data folders that share a daemon do not
+  see each other's notes. A list that they share was turned down, since it would be one more store to keep whole.
+- The call waits for its lane, for the daemon and for its route behind the yes. So the transport asks the command in the
+  moment ahead of each send whether the files are still gone and the notes are the same. A no sends nothing.
+- Never by itself: a file that was moved, and one on a disk that is not mounted, look like one that was deleted, and each
+  question says so.
+- Rejected: to note a deletion that the daemon did not take and to send it again later, as OpenCode's. Nobody looks by
+  then, and the session can be back in use. The user sits at the command, so he hears whether it is confirmed, and can run
+  it again.
+- Known limits: a session that was deleted ahead of the release with this has no note, and the command says so. One with
+  `--no-session` never had a file, and its text stays. A note does not say which daemon had the session. The notes have
+  no bound of their own. A Pi that has the
+  session open goes on with it, and its next request stores the session anew: README says what the user does then.
+- Evidence: `packages/pi-plugin/src/commands/eidnara-forget.test.ts`,
+  `a_session_whose_file_pi_removed_is_deleted_by_the_command_and_by_nothing_else` in
+  `packages/pi-plugin/src/turn-end.test.ts`, "a deletion asks its caller in the moment ahead of each send" in
+  `packages/opencode-plugin/src/hooks/context/module-transport.test.ts`, and the release check
+  `packages/e2e-tests/release-checks/deleted-in-pi.ts`.
+
+### D134. What capture gave up on stands in the status for a week, and two answers carry it
+
+- State: in force with the pull request that adds this entry. It adds to D108 and D114.
+- Choice: the daemon keeps one count of the messages that it gave up on, with the times of the first and the last. The
+  status of every client names it for seven days behind the last loss and the last answer that carried it to a user. Two
+  answers that a user sees carry it, a day apart at least, and one answer that only a log sees.
+- Reason: the daemon forgot the count with the first answer that carried it. Where the terminal closed just then, or
+  OpenCode refused the toast, the user heard nothing. In a web page, the desktop or an editor no toast comes, so the log
+  of the plugin alone had it.
+- The second answer is for the terminal that closed at the first. A process that has shown the count passes the second
+  one over, by the count and the time of the last loss. So a user with one open terminal reads the notice once, and one
+  who opens a new terminal each day twice at most.
+- Rejected: to keep the count until a client says that a user saw it. That was built. No client knows it: a socket that
+  took a frame, a toast call that ran out of time and a status that a dialog reads anew all counted as seen. Two
+  terminals, a late word and one that comes twice each needed a rule of their own.
+- Rejected: an interval in each plugin process in place of the daemon's. A script that runs `pi -p` each hour would print
+  one loss at each run.
+- Cost: the status names for some days what the user has read. The text has the days of the first and the last loss, so a
+  new loss shows.
+- Known limits: the count is one for all projects, harnesses and principals of the account. The daemon that starts next
+  reads the count and its times from the rows of the queue that were given up in the last seven days. It does not know
+  which answers carried it, so its status alone names that count, and it cannot say how many waited for their own session
+  or elsewhere. An older loss falls away at that start, also one that no user was told of. The rows of a session that
+  the user deletes leave that count.
+- Evidence: `what_was_given_up_is_kept_for_a_week_once_a_user_was_told_of_it` in
+  `crates/memory-store/src/memory_capture.rs`, and the tests of "gave up on" and of "a loss" in
+  `packages/opencode-plugin/src/shared/memory-capture-native.test.ts`,
+  `packages/opencode-plugin/src/hooks/context/hook.test.ts` and
+  `packages/pi-plugin/src/index-session-release.test.ts`.
+
+### D125. Eight failed tries in a row at a session's summary are told once, whatever the cause was
+
+- State: in force with the pull request that adds this entry.
+- Choice: where eight runs of the summarizer for a session in a row gave no summary, the terminal says so once in that
+  session, with `/eidnara-status` for the cause and what helps. One rule stands for all causes, also for one that
+  nobody has a name for yet.
+- How long *once* holds: for as long as the plugin's process holds that it told. OpenCode's holds it for the last 1,000
+  such sessions. Pi begins a new runtime at a reload, a resume and a switch, so a session that is opened again is told
+  again while the row lasts. The daemon has the count, and no plugin tells it what a user has read.
+- Where: in OpenCode the terminals that show the session, or else the others by words that name no session as theirs. A
+  server without a terminal of Eidnara's plugin leaves it untold, since OpenCode takes a toast there also where nobody
+  is. A notice that waits for its turn is dropped once the daemon says that the row has ended.
+- Why eight: where a failure counts for the part, a run differs from the one before it, by other examples from the
+  third on and by a shorter part from the fifth on, so a user has nothing to do yet. Behind the eighth nothing new is
+  tried. With a minute between two tries the eighth comes some eight minutes behind the first, and where the cause has
+  no name some half an hour, by the waits of D78. A shorter failure of a provider stays untold.
+- What counts: a run, however many models of the chain it asked. The store's list of the last eight firings has an entry
+  for each model, so with two models it can show no more than four runs. The count is therefore a number of its own in
+  the record that such a run leaves. An earlier release reads past it, and a row that such a release wrote counts from
+  nothing.
+- What does not end the row: the note that takes the place of a part. It is no summary, and with a content filter it
+  comes behind five runs, so the user would hear nothing while one part after another leaves the request.
+- What it leaves out: a daemon without the key or without a copy of the harness, which the terminal has told of by
+  then, and a run that gave way to an edit of the session or to a restart of the daemon.
+- Known limits: a provider that is down can bring this notice and the one on memory that is not read, since each is
+  another loss. A request that is full before the eighth try and waits says so by a notice of its own.
+- Evidence: `a_session_keeps_failing_behind_eight_runs_that_failed_in_a_row` in
+  `crates/daemon/src/history_summarizer.rs`, `a_pass_says_whether_the_session_keeps_failing_as_it_answers` in
+  `crates/daemon/src/lib.rs`, and the tests of "keep failing" in
+  `packages/opencode-plugin/src/hooks/context/hook.test.ts` and
+  `packages/pi-plugin/src/transform/pi-delivery.test.ts`.
