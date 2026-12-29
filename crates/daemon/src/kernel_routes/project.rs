@@ -94,6 +94,17 @@ impl ProjectBinding {
         self.principal.as_ref().map(|principal| &*principal.term)
     }
 
+    /// This root's binding under the project of `digest`: its rows are filed and read under that digest, and its
+    /// configuration and files stay those of the root. A prototype of the outside seat h270.
+    pub(crate) fn with_digest(mut self, digest: String) -> Self {
+        let Ok(scope) = ProjectScope::new(&digest) else {
+            return self;
+        };
+        self.digest = digest;
+        self.scope = scope;
+        self
+    }
+
     /// `sha256(root)` as lower hex: the project identity Kernel review inputs and MemoryReviewer holds are scoped under.
     pub(crate) fn digest(&self) -> &str {
         &self.digest

@@ -12,6 +12,7 @@ pub mod dispute;
 pub mod egress;
 pub mod eligibility;
 mod erase;
+mod folder_names;
 pub mod health;
 pub mod ingest;
 mod payload_terms;
@@ -22,7 +23,7 @@ pub(crate) mod state;
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
-use std::sync::{Arc, LazyLock, Mutex};
+use std::sync::{Arc, LazyLock, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use host_runtime::RouteHandle;
@@ -132,6 +133,8 @@ pub(crate) struct KernelOpenCoordinator {
     /// Also serializes phase transitions against health publication, so a
     /// sample cannot overwrite the block a concurrent transition published.
     slot: Mutex<Option<Arc<KernelStore>>>,
+    /// The directory this coordinator was told to open its store in; the table of folder names stands beside it.
+    root: OnceLock<PathBuf>,
     health: health::KernelHealthProjection,
     /// Derived from the store in the slot, so it is emptied whenever the slot
     /// changes hands.
@@ -161,6 +164,7 @@ impl KernelOpenCoordinator {
         Self {
             phase: AtomicU8::new(Phase::Starting as u8),
             slot: Mutex::new(None),
+            root: OnceLock::new(),
             health: health::KernelHealthProjection::new(),
             eligibility_cache: Mutex::new(eligibility::VerdictCache::default()),
             chain_memo: chain_memo::ChainMemo::new(chain_memo::MEMO_ENTRIES),
@@ -333,12 +337,34 @@ impl KernelOpenCoordinator {
     /// failure behind which [`directories_of_another_mode`] finds one is terminal. Terminal open
     /// failures classify through the same mapping routes use, so the health
     /// surface and a route caller name the same reason.
+    /// The project a route that opens at `root` is bound to: the project of the folder that stands there, under
+    /// whatever name the folder had when the project was first seen ([`folder_names`]), or the project of the root's
+    /// own path, as [`ProjectBinding::new`] names it. It reads the file system, so it belongs on a blocking thread.
+    pub(crate) fn project_binding(&self, root: &Path) -> ProjectBinding {
+        let by_path = ProjectBinding::new(root);
+        // A coordinator that was never told to open a store has no table.
+        let Some(kernel_root) = self.root.get() else {
+            return by_path;
+        };
+        let bound = folder_names::FolderNames::beside(kernel_root)
+            .project_of(by_path.root(), by_path.digest());
+        if let Some(known_as) = &bound.known_as {
+            reportln!(
+                "daemon: the folder at {} is the one that stood at {}: its memory is read and kept under that project",
+                by_path.root().display(),
+                known_as.display()
+            );
+        }
+        by_path.with_digest(bound.digest)
+    }
+
     pub(crate) async fn open(
         &self,
         root: PathBuf,
         policy: StoreOpenPolicy,
         cancel: CancellationToken,
     ) {
+        let _ = self.root.set(root.clone());
         // The paused test clock moves this `Instant`; `std::time::Instant` would
         // hold the window open forever under `start_paused`.
         let started = tokio::time::Instant::now();
