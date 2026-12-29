@@ -574,6 +574,65 @@ fn a_damaged_row_or_descriptor_names_no_holder() {
     }
 }
 
+/// Rows of one batch are read for no project until its descriptors stand, so the batch folds them by the holders that
+/// its writer named: the two of one project share the strictest class of the two on each axis, whichever comes first,
+/// and the other project's row between them shares it with neither. It rejects a fold that asks the store alone for the
+/// holder of such a row: that one counts for each and is written by none.
+#[test]
+fn a_batch_folds_its_own_rows_by_the_holders_its_writer_named() {
+    use ProviderEgress::{LocalOnly, RemoteAllowed};
+    let fixture = Fixture::open();
+    let [ours, theirs] =
+        [&fixture.ours, &fixture.theirs].map(|digest| ProjectScope::new(digest).unwrap());
+    let declared = [
+        ("one", &ours, "ours", Sensitivity::Secret, RemoteAllowed),
+        (
+            "two",
+            &theirs,
+            "theirs",
+            Sensitivity::Sensitive,
+            RemoteAllowed,
+        ),
+        ("three", &ours, "ours", Sensitivity::Sensitive, LocalOnly),
+    ];
+    let batch = declared.map(|(id, holder, _, sensitivity, egress)| {
+        let request = ArtifactIngestRequest {
+            asserted_sensitivity: sensitivity,
+            provider_egress: egress,
+            ..request(&format!("source-evidence:{id}"), id)
+        };
+        (request, Some(holder.clone()))
+    });
+    let committed = fixture.store.ingest_exact_artifacts_held_with(
+        intent("source-descriptor:batch"),
+        batch.to_vec(),
+        None,
+        &mut None,
+        |envelope, handles: &[ArtifactHandle]| {
+            for (handle, (id, _, scope, _, _)) in handles.iter().zip(&declared) {
+                describe(envelope, &handle.evidence_id, id, Some(scope))?;
+            }
+            Ok(String::new())
+        },
+    );
+    committed.unwrap();
+    let db = Connection::open(fixture.dir.path().join("kernel/kernel.sqlite")).unwrap();
+    for (id, sensitivity, egress) in [
+        ("one", "secret", "local_only"),
+        ("two", "sensitive", "remote_allowed"),
+        ("three", "secret", "local_only"),
+    ] {
+        let class: (String, String) = db
+            .query_row(
+                "SELECT sensitivity_class,provider_egress_class FROM evidence_meta WHERE evidence_id=?1",
+                [id],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(class, (sensitivity.to_owned(), egress.to_owned()), "{id}");
+    }
+}
+
 /// A held batch that meets a full device at a commit names it as a single ingest does, and is stored when it is sent
 /// again. Rejects a batch that names what refused the bytes alone, or the reservation and not what is owed ahead of it.
 #[test]

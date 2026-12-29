@@ -17,6 +17,18 @@ fn project_of_key(key: &str) -> Option<ProjectScope> {
     ProjectScope::new(digest).ok()
 }
 
+/// [`project_of_key`] of the commit that wrote an evidence row. The reviewer's key is its capture's evidence id, whose
+/// digest stands behind a prefix.
+fn project_of_writer(key: &str) -> Option<ProjectScope> {
+    project_of_key(key.strip_prefix(CAPTURE_ID_PREFIX).unwrap_or(key))
+}
+
+/// Whether an evidence row that was written under the operation key `key` is no row of `project`'s, whatever else
+/// stands of it: the key names another.
+pub(crate) fn names_another(key: &str, project: &ProjectScope) -> bool {
+    project_of_writer(key).is_some_and(|named| named.digest() != project.digest())
+}
+
 /// [`KernelStore::evidence_holder`] in `tx`, whose own rows count too.
 fn holder_in(tx: &Transaction<'_>, id: &str) -> Result<Option<ProjectScope>, KernelError> {
     // The registry holds the row's commit as well; a row whose two copies differ is damaged and names nobody.
@@ -33,9 +45,7 @@ fn holder_in(tx: &Transaction<'_>, id: &str) -> Result<Option<ProjectScope>, Ker
     let Some((key, created)) = row else {
         return Ok(None);
     };
-    // The reviewer's key is its capture's evidence id, whose digest stands behind a prefix.
-    let own = key.strip_prefix(CAPTURE_ID_PREFIX).unwrap_or(&key);
-    if let Some(project) = project_of_key(own) {
+    if let Some(project) = project_of_writer(&key) {
         return Ok(Some(project));
     }
     // The publisher describes a row in the row's own commit, and behind it only where it retained the row alone. A
@@ -75,20 +85,30 @@ fn holder_in(tx: &Transaction<'_>, id: &str) -> Result<Option<ProjectScope>, Ker
     Ok(holder)
 }
 
-/// Whether the evidence row `id` is another project's than `project`'s, live or retired. A row whose holder is not
-/// readable is nobody's elsewhere, since the store can hide it from no project it may belong to, and so is one never
-/// written. So is a row or a descriptor that [`holder_in`] refuses as [`KernelError::CorruptCanonicalRow`]: another
-/// project's damaged row fails this project's read only where the damage fails a statement or a column's type.
+/// Whether `project` holds the evidence row `id`, live or retired, or `None` where the holder is not readable, as for a
+/// row never written. So is it for a row or a descriptor that [`holder_in`] refuses as
+/// [`KernelError::CorruptCanonicalRow`]: another project's damaged row fails this project's read only where the damage
+/// fails a statement or a column's type.
+pub(crate) fn holds(
+    tx: &Transaction<'_>,
+    id: &str,
+    project: &ProjectScope,
+) -> Result<Option<bool>, KernelError> {
+    match holder_in(tx, id) {
+        Ok(holder) => Ok(holder.map(|holder| holder.digest() == project.digest())),
+        Err(KernelError::CorruptCanonicalRow) => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+/// Whether the evidence row `id` is another project's than `project`'s. A row whose holder is not readable is nobody's
+/// elsewhere, since the store can hide it from no project it may belong to.
 pub(crate) fn held_elsewhere(
     tx: &Transaction<'_>,
     id: &str,
     project: &ProjectScope,
 ) -> Result<bool, KernelError> {
-    match holder_in(tx, id) {
-        Ok(holder) => Ok(holder.is_some_and(|holder| holder.digest() != project.digest())),
-        Err(KernelError::CorruptCanonicalRow) => Ok(false),
-        Err(error) => Err(error),
-    }
+    Ok(holds(tx, id, project)? == Some(false))
 }
 
 /// Refuses the commit in work, `tx`, where the evidence row that it wrote does not read back as `holder`'s.

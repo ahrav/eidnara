@@ -10836,6 +10836,8 @@ async fn others_are_served_beside(hold: Hold) {
 
 #[path = "kernel_routes/asking_project.rs"]
 mod asking_project;
+#[path = "kernel_routes/class_by_holder.rs"]
+mod class_by_holder;
 #[path = "kernel_routes/matching_pages.rs"]
 mod matching_pages;
 #[path = "support/user_tier_child.rs"]

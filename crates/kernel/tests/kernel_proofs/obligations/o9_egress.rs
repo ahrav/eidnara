@@ -1,14 +1,19 @@
-//! O9, no unauthorized provider egress, kernel half: `artifact_eligibility`
-//! over the whole (sensitivity × egress class × destination × 1–3 merged
-//! references) domain against a spec written independently of the code
-//! path, the spec's own monotone restriction when a reference is added, the
-//! unknown and dereferenced cases, and the admission surface hiding
-//! sensitive rows on remote-capable surfaces and secret rows everywhere.
+//! O9, no unauthorized provider egress, kernel half:
+//!
+//! Among the references that one holder has to the same bytes, live or ended, the strictest governs each of them and that holder's next one; a reference that another holder has to the same bytes governs none of them and changes no answer about them; a reference whose holder cannot be read, and a secret that the scanner finds in bytes that stand stored, govern every reference to them, of every holder; and under the class that so governs, secret never leaves, sensitive and unknown never go remote, and a local-only reference pins the object local. A holder is the value of the `project` term under which a reference was ingested.
+//!
+//! The egress verdict is held over the whole (sensitivity × egress class ×
+//! destination × 1–3 references to the same bytes) domain against a spec
+//! written independently of the code path, with the references in one holder,
+//! split over two, and beside one that names none. So are the spec's own
+//! monotone restriction when a reference is added, the unknown and
+//! dereferenced cases, and the admission surface hiding sensitive rows on
+//! remote-capable surfaces and secret rows everywhere.
 //! A daemon gate that turns these decisions into refused requests is outside this binary's scope.
 
 use kernel::{
     ArtifactDestination, ArtifactEligibility, ArtifactHandle, EligibilityDeniedReason, EventKind,
-    ProviderEgress, Sensitivity, Surface, SurfaceVisibility,
+    ProjectScope, ProviderEgress, Sensitivity, Surface, SurfaceVisibility,
 };
 
 use crate::fixtures::{
@@ -36,9 +41,50 @@ const fn classes() -> [(Sensitivity, ProviderEgress); CLASS_COUNT] {
     out
 }
 
-/// Expected decision, stated as the policy: the strictest reference governs;
-/// secret never leaves; sensitive and unknown never go remote; a local-only
-/// reference pins the object local.
+/// Which holder each reference to the same bytes is ingested under.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Layout {
+    /// None is named.
+    Unheld,
+    /// The first of [`HOLDERS`] has every reference.
+    OneHolder,
+    /// The first two take turns.
+    TwoHolders,
+    /// The first reference names no holder, and the first two take turns at the rest.
+    OneUnheld,
+}
+
+/// The digests of three projects.
+const HOLDERS: [&str; 3] = [
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+];
+
+impl Layout {
+    /// The holder in [`HOLDERS`] of the reference at `ordinal`.
+    fn holder(self, ordinal: usize) -> Option<usize> {
+        match self {
+            Self::Unheld => None,
+            Self::OneHolder => Some(0),
+            Self::TwoHolders => Some(ordinal % 2),
+            Self::OneUnheld => ordinal.checked_sub(1).map(|ordinal| ordinal % 2),
+        }
+    }
+
+    /// The classes of `references` that govern for `holder`: its own and those that name no holder.
+    fn governing(self, references: &[usize], holder: usize) -> Vec<usize> {
+        references
+            .iter()
+            .enumerate()
+            .filter(|&(ordinal, _)| self.holder(ordinal).is_none_or(|of| of == holder))
+            .map(|(_, &class)| class)
+            .collect()
+    }
+}
+
+/// Expected decision under the policy at the head of this file, for the
+/// classes of the references that govern.
 fn expected(references: &[usize], destination: ArtifactDestination) -> ArtifactEligibility {
     use ArtifactEligibility::{Allowed, Denied};
     use EligibilityDeniedReason as Reason;
@@ -66,8 +112,10 @@ fn expected(references: &[usize], destination: ArtifactDestination) -> ArtifactE
     }
 }
 
-/// Every multiset of one to three class indices, in canonical order.
-fn reference_sets() -> Vec<Vec<usize>> {
+/// Every multiset of one to three class indices, in canonical order. A layout
+/// in which the place of a reference says whose it is has every ordering of
+/// each.
+fn reference_sets(layout: Layout) -> Vec<Vec<usize>> {
     let mut sets = Vec::new();
     for a in 0..CLASSES.len() {
         sets.push(vec![a]);
@@ -78,7 +126,13 @@ fn reference_sets() -> Vec<Vec<usize>> {
             }
         }
     }
-    sets
+    match layout {
+        Layout::Unheld | Layout::OneHolder => sets,
+        Layout::TwoHolders | Layout::OneUnheld => sets
+            .iter()
+            .flat_map(|references| distinct_orderings(references))
+            .collect(),
+    }
 }
 
 /// Every distinct ordering of `references`, deduplicated for repeated classes.
@@ -101,20 +155,42 @@ fn distinct_orderings(references: &[usize]) -> Vec<Vec<usize>> {
     out
 }
 
-/// Ingests `references.len()` evidence rows over identical bytes so they
-/// merge onto one digest, returning that digest's handle.
-fn ingest_merged(proof: &Proof, point: usize, references: &[usize]) -> ArtifactHandle {
+/// Ingests one reference to `payload` at `class`, under `holder` where it has one.
+fn ingest_reference(
+    proof: &Proof,
+    key: &str,
+    payload: &str,
+    class: usize,
+    holder: Option<usize>,
+) -> ArtifactHandle {
+    let (sensitivity, egress) = CLASSES[class];
+    let mut request = ingest(key, payload.as_bytes(), sensitivity);
+    request.provider_egress = egress;
+    let store = proof.store();
+    let ingested = match holder {
+        Some(holder) => {
+            request.intent.operation_key = format!("{}:artifact_ingest:{key}", HOLDERS[holder]);
+            let holder = ProjectScope::new(HOLDERS[holder]).unwrap();
+            store.ingest_artifact_held_by(request, &holder)
+        }
+        None => store.ingest_artifact(request),
+    };
+    ingested.unwrap()
+}
+
+/// Ingests `references.len()` evidence rows over identical bytes, each under
+/// its holder in `layout`, returning the handle of the one digest.
+fn ingest_merged(
+    proof: &Proof,
+    point: usize,
+    references: &[usize],
+    layout: Layout,
+) -> ArtifactHandle {
     let payload = format!("payload-{point}");
     let mut handle: Option<ArtifactHandle> = None;
     for (ordinal, &class) in references.iter().enumerate() {
-        let (sensitivity, egress) = CLASSES[class];
-        let mut request = ingest(
-            &format!("point-{point}-{ordinal}"),
-            payload.as_bytes(),
-            sensitivity,
-        );
-        request.provider_egress = egress;
-        let this = proof.store().ingest_artifact(request).unwrap();
+        let key = format!("point-{point}-{ordinal}");
+        let this = ingest_reference(proof, &key, &payload, class, layout.holder(ordinal));
         if let Some(first) = &handle {
             assert_eq!(first.digest, this.digest, "references did not merge");
         }
@@ -123,6 +199,80 @@ fn ingest_merged(proof: &Proof, point: usize, references: &[usize]) -> ArtifactH
     handle.unwrap()
 }
 
+/// What the project `holder` is answered of the bytes of `handle`.
+fn verdict(
+    proof: &Proof,
+    holder: usize,
+    handle: &ArtifactHandle,
+    destination: ArtifactDestination,
+) -> ArtifactEligibility {
+    let holder = ProjectScope::new(HOLDERS[holder]).unwrap();
+    let facts = proof
+        .store()
+        .artifact_egress_facts_for(&holder, handle, destination);
+    facts.unwrap().eligibility
+}
+
+/// Runs the matrix with the references laid out as `layout`: each of the first
+/// two holders is answered by the references that govern for it. Where one
+/// names no holder, a third holder that ingests the laxest class behind them
+/// is answered by that one and its own.
+fn holds_the_matrix(layout: Layout) {
+    let mut proof = Proof::open();
+    proof.commit(intent("seed"), |envelope| {
+        envelope.insert_domain(root_domain())?;
+        Ok(String::new())
+    });
+    let mut allowed = 0;
+    for (point, references) in reference_sets(layout).iter().enumerate() {
+        let handle = ingest_merged(&proof, point, references, layout);
+        let holds = |holder: usize, governing: &[usize]| {
+            let mut allowed = 0;
+            for &destination in ArtifactDestination::ALL {
+                let actual = verdict(&proof, holder, &handle, destination);
+                assert_eq!(
+                    actual,
+                    expected(governing, destination),
+                    "{references:?}, {layout:?}, holder {holder} to {destination:?}"
+                );
+                allowed += usize::from(actual == ArtifactEligibility::Allowed);
+            }
+            allowed
+        };
+        for holder in [0, 1] {
+            allowed += holds(holder, &layout.governing(references, holder));
+        }
+        if layout == Layout::OneUnheld {
+            // Class 0 is the laxest of [`CLASSES`].
+            let (key, payload) = (format!("late-{point}"), format!("payload-{point}"));
+            ingest_reference(&proof, &key, &payload, 0, Some(2));
+            allowed += holds(2, &[references[0], 0]);
+        }
+    }
+    // Positive control: the matrix is not uniformly denied.
+    assert!(allowed > 0);
+}
+
+/// Rejects a class for each reference: a laxer second reference of the holder reads the stricter class of its first.
+#[test]
+fn o9_matrix_in_one_holder() {
+    holds_the_matrix(Layout::OneHolder);
+}
+
+/// Rejects a class that is the bytes' across holders.
+#[test]
+fn o9_matrix_split_over_two_holders() {
+    holds_the_matrix(Layout::TwoHolders);
+}
+
+/// Rejects a fold that skips a row with no readable holder, and one that writes a holder's class onto such a row: the
+/// third holder then reads that class.
+#[test]
+fn o9_one_reference_with_no_holder_governs_both() {
+    holds_the_matrix(Layout::OneUnheld);
+}
+
+/// The matrix of references that name no holder, read over every holder's.
 #[test]
 fn eligibility_matrix_is_exhaustive() {
     let mut proof = Proof::open();
@@ -130,7 +280,7 @@ fn eligibility_matrix_is_exhaustive() {
         envelope.insert_domain(root_domain())?;
         Ok(String::new())
     });
-    let sets = reference_sets();
+    let sets = reference_sets(Layout::Unheld);
     // The closed-form multiset count keeps a widened vocabulary from silently
     // shrinking the matrix.
     let classes = CLASSES.len();
@@ -140,7 +290,7 @@ fn eligibility_matrix_is_exhaustive() {
     );
     let mut allowed = 0;
     for (point, references) in sets.iter().enumerate() {
-        let handle = ingest_merged(&proof, point, references);
+        let handle = ingest_merged(&proof, point, references, Layout::Unheld);
         for &destination in ArtifactDestination::ALL {
             let actual = proof
                 .store()
@@ -160,8 +310,9 @@ fn eligibility_matrix_is_exhaustive() {
     assert!(allowed > 0);
 }
 
-/// The merged-reference fold reads rows in query order, and `expected` reads
-/// the set with `any`, so every ordering owes the same decision.
+/// The fold of one holder's references reads rows in query order, and
+/// `expected` reads the set with `any`, so every ordering owes the same
+/// decision.
 #[test]
 fn eligibility_ignores_the_order_references_were_ingested_in() {
     let mut proof = Proof::open();
@@ -171,21 +322,18 @@ fn eligibility_ignores_the_order_references_were_ingested_in() {
     });
     let mut point = 0;
     let mut reordered = 0;
-    for references in reference_sets() {
+    for references in reference_sets(Layout::OneHolder) {
         let orderings = distinct_orderings(&references);
         if orderings.len() == 1 {
             continue;
         }
         reordered += 1;
         for ordering in orderings {
-            let handle = ingest_merged(&proof, point, &ordering);
+            let handle = ingest_merged(&proof, point, &ordering, Layout::OneHolder);
             point += 1;
             for &destination in ArtifactDestination::ALL {
                 assert_eq!(
-                    proof
-                        .store()
-                        .artifact_eligibility(&handle, destination)
-                        .unwrap(),
+                    verdict(&proof, 0, &handle, destination),
                     expected(&references, destination),
                     "{ordering:?} to {destination:?}"
                 );
@@ -225,32 +373,37 @@ fn stored_class(references: &[usize]) -> (&'static str, &'static str) {
     (sensitivity, egress)
 }
 
-/// Ingest rewrites every live row for the digest to the merged class, so they
-/// all carry the strictest one. That invariant, not the read-side fold, is what
-/// makes a decision independent of which rows a query returns or in what
-/// order.
+/// An ingest rewrites every live row that its holder has of the digest to the
+/// merged class, so they all carry the strictest one, and no other row. That
+/// invariant, not the read-side fold, is what makes a decision independent of
+/// which rows a query returns or in what order. A row that names no holder
+/// keeps the class it was ingested with.
 #[test]
-fn merging_a_reference_rewrites_every_live_row_to_the_restrictive_class() {
+fn merging_a_reference_rewrites_every_live_row_of_its_holder_to_the_restrictive_class() {
     let mut proof = Proof::open();
     proof.commit(intent("seed"), |envelope| {
         envelope.insert_domain(root_domain())?;
         Ok(String::new())
     });
-    for (point, references) in [
-        vec![0, 0, 0, 0, 0, 1],
-        vec![0, 0, 0, 0, 0, 2],
-        vec![0, 1, 0, 4, 0, 0],
-        vec![3, 0, 0, 0, 0, 0],
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        let handle = ingest_merged(&proof, point, &references);
+    let sets = [
+        [0, 0, 0, 0, 0, 1],
+        [0, 0, 0, 0, 0, 2],
+        [0, 1, 0, 4, 0, 0],
+        [3, 0, 0, 0, 0, 0],
+    ];
+    let layouts = [Layout::OneHolder, Layout::TwoHolders, Layout::OneUnheld];
+    let cases = layouts
+        .iter()
+        .flat_map(|&layout| sets.map(|references| (layout, references)));
+    for (point, (layout, references)) in cases.enumerate() {
+        let handle = ingest_merged(&proof, point, &references, layout);
+        // The evidence ids end in the ordinals of the references.
         let rows = proof
             .db()
             .prepare(
                 "SELECT sensitivity_class,provider_egress_class FROM evidence_meta
-                 WHERE artifact_digest=?1 AND invalidated_commit_seq IS NULL",
+                 WHERE artifact_digest=?1 AND invalidated_commit_seq IS NULL
+                 ORDER BY evidence_id",
             )
             .unwrap()
             .query_map([&handle.digest], |row| {
@@ -260,19 +413,22 @@ fn merging_a_reference_rewrites_every_live_row_to_the_restrictive_class() {
             .collect::<rusqlite::Result<Vec<_>>>()
             .unwrap();
         assert_eq!(rows.len(), references.len(), "{references:?}");
-        let (sensitivity, egress) = stored_class(&references);
-        for row in &rows {
+        for (ordinal, row) in rows.iter().enumerate() {
+            let governing = match layout.holder(ordinal) {
+                Some(holder) => layout.governing(&references, holder),
+                None => vec![references[ordinal]],
+            };
             assert_eq!(
                 (row.0.as_str(), row.1.as_str()),
-                (sensitivity, egress),
-                "{references:?} left a row on a laxer class"
+                stored_class(&governing),
+                "{references:?}, {layout:?}: the row of reference {ordinal}"
             );
         }
     }
 }
 
 /// The matrix stops at three references, but production merges and folds every
-/// live row and permits arbitrarily many. Each case puts the restrictive class
+/// live row of a holder and permits arbitrarily many. Each case puts the restrictive class
 /// past that edge, and the control asserts the answer differs from the one the
 /// leading permissive references alone would give.
 #[test]
@@ -294,13 +450,10 @@ fn a_restrictive_reference_past_the_matrix_edge_still_governs() {
             expected(&references[..leading], ArtifactDestination::Remote),
             "control: {references:?} must differ from its permissive prefix"
         );
-        let handle = ingest_merged(&proof, point, &references);
+        let handle = ingest_merged(&proof, point, &references, Layout::OneHolder);
         for &destination in ArtifactDestination::ALL {
             assert_eq!(
-                proof
-                    .store()
-                    .artifact_eligibility(&handle, destination)
-                    .unwrap(),
+                verdict(&proof, 0, &handle, destination),
                 expected(&references, destination),
                 "{references:?} to {destination:?}"
             );
@@ -316,7 +469,7 @@ fn a_restrictive_reference_past_the_matrix_edge_still_governs() {
 fn expected_policy_never_widens_when_a_reference_joins_a_referenced_artifact() {
     let mut widened = 0;
     let mut narrowed = 0;
-    for references in reference_sets() {
+    for references in reference_sets(Layout::OneHolder) {
         if references.len() == 3 {
             continue;
         }
@@ -397,7 +550,7 @@ fn unknown_and_dereferenced_digests_allow_local_and_deny_remote() {
             expected(&[], destination)
         );
     }
-    let handle = ingest_merged(&proof, 0, &[0]);
+    let handle = ingest_merged(&proof, 0, &[0], Layout::Unheld);
     assert_eq!(
         proof
             .store()
@@ -428,7 +581,7 @@ fn tombstone_denies_before_any_reference_is_consulted() {
         envelope.insert_domain(root_domain())?;
         Ok(String::new())
     });
-    let handle = ingest_merged(&proof, 0, &[0]);
+    let handle = ingest_merged(&proof, 0, &[0], Layout::Unheld);
     let mut purge = deletion("purge", &handle.digest);
     purge.kind = kernel::ArtifactDeletionKind::Purge;
     purge.operator_id = Some("operator".to_string());

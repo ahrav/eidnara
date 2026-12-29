@@ -1,0 +1,299 @@
+//! Whose class governs bytes on a route: the strictest that its own project has given them, under any principal and by
+//! any reference, live or ended, and never another project's.
+
+use super::*;
+
+/// One session on one project, with the principal that its route names.
+struct Asker<'a> {
+    daemon: &'a Daemon,
+    route: RouteHandle,
+    root: &'a Path,
+    session: String,
+}
+
+impl<'a> Asker<'a> {
+    async fn open(
+        daemon: &'a Daemon,
+        channel: u16,
+        root: &'a Path,
+        principal: Option<&str>,
+    ) -> Self {
+        let (route, session) = (
+            RouteHandle { channel, epoch: 1 },
+            format!("session-{channel}"),
+        );
+        let mut identity = route_identity(root, "test", &session);
+        identity.principal = principal.map(str::to_owned);
+        let bound = daemon.handler.bind(route, identity).await;
+        assert!(matches!(bound, BindOutcome::Accept));
+        Self {
+            daemon,
+            route,
+            root,
+            session,
+        }
+    }
+
+    async fn call(&self, mut request: Value) -> Value {
+        request["session_id"] = json!(self.session);
+        let answer = self.daemon.call(self.route, request).await;
+        assert_state(&answer, "available", None);
+        answer
+    }
+
+    async fn commit(&self, key: &str, operation: Value) {
+        let request = commit_request(self.root, &self.session, key, vec![operation], vec![]);
+        self.call(request).await;
+    }
+
+    /// Ingests `payload` as the evidence `evidence-{key}` at `class`, and returns its digest.
+    async fn ingest(&self, key: &str, payload: &str, class: Class) -> String {
+        let bytes = payload.as_bytes();
+        let mut begin = ingest_begin_request(self.root, &self.session, key, bytes, 1);
+        begin["request"]["asserted_sensitivity"] = json!(class.0);
+        begin["request"]["provider_egress"] = json!(class.1);
+        self.call(begin).await;
+        self.call(ingest_page_request(self.root, &self.session, key, 0, bytes))
+            .await;
+        self.call(ingest_finish_request(self.root, &self.session, key))
+            .await;
+        sha256_hex(bytes)
+    }
+
+    /// What the route is answered of `digest` under the decision `index`: the egress decision and the batch's verdict,
+    /// for `local` and for `remote`.
+    async fn asks(&self, index: i64, digest: &str) -> [Value; 4] {
+        let object = format!("decision-object-{index}");
+        let candidate =
+            json!({"object_id": object, "source_revision": index, "artifact_digest": digest});
+        let mut answers = [Value::Null, Value::Null, Value::Null, Value::Null];
+        for (at, to) in ["local", "remote"].into_iter().enumerate() {
+            // Asserted at the strictest class, so no answer is the assertion's.
+            let decide = egress_request(self.root, &self.session, digest, to, "secret", &object);
+            answers[2 * at] = self.call(decide).await["decision"].take();
+            let batch = eligibility_request(self.root, &self.session, to, vec![candidate.clone()]);
+            answers[2 * at + 1] = self.call(batch).await["verdicts"][0]["verdict"].take();
+        }
+        answers
+    }
+}
+
+/// A sensitivity and a provider permission as an ingest declares them.
+type Class = (&'static str, &'static str);
+
+const OPEN: Class = ("normal", "remote_allowed");
+const SECRET_CLASS: Class = ("secret", "remote_allowed");
+const LOCAL_ONLY: Class = ("normal", "local_only");
+
+/// The answers of [`Asker::asks`] under each of the three.
+fn open() -> [Value; 4] {
+    [json!("allowed"), json!("ok"), json!("allowed"), json!("ok")]
+}
+
+fn secret() -> [Value; 4] {
+    let withheld = json!("provider_sensitive");
+    [
+        refused("secret"),
+        withheld.clone(),
+        refused("secret"),
+        withheld,
+    ]
+}
+
+fn local_only() -> [Value; 4] {
+    let withheld = json!("provider_sensitive");
+    [
+        json!("allowed"),
+        json!("ok"),
+        refused("provider_restricted"),
+        withheld,
+    ]
+}
+
+/// In one project a reference of one principal governs the routes of the others and one that names none, also where it is
+/// a reference of a record that the daemon keeps for that principal alone. The verdicts that stood in the batch's cache
+/// are not served again. The class then stands behind each road by which a route could lower it: another principal's
+/// laxer reference, the retirement of the stricter record and its erase, each with a laxer reference behind it. It
+/// rejects a fold by the scope of the writer, a verdict that is kept, and a class that ends with the record.
+#[tokio::test]
+async fn a_holder_cannot_lower_its_own_class() {
+    let daemon = Daemon::start().await;
+    seed_domain(&daemon.store());
+    let root = daemon.project.clone();
+    let nobody = Asker::open(&daemon, 20, &root, None).await;
+    let alice = Asker::open(&daemon, 21, &root, Some("alice")).await;
+    let bob = Asker::open(&daemon, 22, &root, Some("bob")).await;
+    for (from, class, governed) in [(10, SECRET_CLASS, secret()), (20, LOCAL_ONLY, local_only())] {
+        let payload = format!("made-up bytes of one project, case {from}");
+        let digest = nobody.ingest(&format!("{from}"), &payload, OPEN).await;
+        let shared = citing_decision(from, &format!("evidence-{from}"));
+        nobody.commit(&format!("shared-{from}"), shared).await;
+        for asker in [&nobody, &bob] {
+            assert_eq!(asker.asks(from, &digest).await, open(), "{class:?}");
+        }
+
+        let strict = format!("strict-{from}");
+        alice.ingest(&strict, &payload, class).await;
+        let mut hers = citing_decision(from + 1, &format!("evidence-{strict}"));
+        hers["spec"]["principal_only"] = json!(true);
+        alice.commit(&strict, hers).await;
+        for asker in [&nobody, &bob] {
+            assert_eq!(asker.asks(from, &digest).await, governed, "{class:?}");
+        }
+
+        let object = format!("decision-object-{}", from + 1);
+        let retire = json!({"op": "retire_decision", "object_id": object});
+        let erase = json!({"op": "erase_decision", "object_id": object, "operator_id": "test"});
+        for (index, ended) in [
+            (from + 2, None),
+            (from + 3, Some(retire)),
+            (from + 4, Some(erase)),
+        ] {
+            if let Some(operation) = ended {
+                alice.commit(&format!("end-{index}"), operation).await;
+            }
+            bob.ingest(&format!("{index}"), &payload, OPEN).await;
+            let later = citing_decision(index, &format!("evidence-{index}"));
+            bob.commit(&format!("later-{index}"), later).await;
+            for owner in [from, index] {
+                let answers = bob.asks(owner, &digest).await;
+                assert_eq!(answers, governed, "{class:?}, owner {owner} behind {index}");
+            }
+        }
+    }
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// A reference that has ended governs the project's live one where it was the stricter, on each axis. It rejects a class
+/// read or folded from live references alone.
+#[tokio::test]
+async fn an_ended_reference_governs_the_live_one() {
+    let daemon = Daemon::start().await;
+    let store = daemon.store();
+    seed_domain(&store);
+    let root = daemon.project.clone();
+    let asker = Asker::open(&daemon, 20, &root, None).await;
+    for (index, class, governed) in [(1, SECRET_CLASS, secret()), (2, LOCAL_ONLY, local_only())] {
+        let payload = format!("made-up bytes under an ended reference, case {index}");
+        let ended = format!("ended-{index}");
+        asker.ingest(&ended, &payload, class).await;
+        let retired = store.commit(intent(&ended), |envelope| {
+            envelope.retire_evidence(&format!("evidence-object-{ended}"))?;
+            Ok(String::new())
+        });
+        retired.unwrap();
+        let digest = asker.ingest(&format!("live-{index}"), &payload, OPEN).await;
+        let live = citing_decision(index, &format!("evidence-live-{index}"));
+        asker.commit(&format!("live-{index}"), live).await;
+        assert_eq!(asker.asks(index, &digest).await, governed, "{class:?}");
+    }
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// A verdict that the batch keeps for one project is not served to another for the same candidate and digest, where both
+/// hold the bytes. It rejects a cache whose key names no reader.
+#[tokio::test]
+async fn a_kept_verdict_is_its_own_projects() {
+    let daemon = Daemon::start().await;
+    seed_domain(&daemon.store());
+    let root = daemon.project.clone();
+    let other_root = daemon._data.path().join("project-b");
+    fs::create_dir_all(&other_root).unwrap();
+    let ours = Asker::open(&daemon, 20, &root, None).await;
+    let theirs = Asker::open(&daemon, 21, &other_root, None).await;
+    let payload = "made-up bytes that two projects hold";
+    let digest = ours.ingest("ours", payload, OPEN).await;
+    theirs.ingest("theirs", payload, SECRET_CLASS).await;
+    let cites = [(&ours, 1, "ours"), (&theirs, 2, "theirs")];
+    for (asker, index, key) in cites {
+        let decision = citing_decision(index, &format!("evidence-{key}"));
+        asker.commit(key, decision).await;
+    }
+    let judged = async |asker: &Asker<'_>, index: i64| {
+        let candidate = json!({
+            "object_id": format!("decision-object-{index}"),
+            "source_revision": index,
+            "artifact_digest": digest,
+        });
+        let batch = eligibility_request(asker.root, &asker.session, "local", vec![candidate]);
+        let answer = asker.call(batch).await;
+        let verdict = answer["verdicts"][0]["verdict"].as_str().unwrap();
+        (verdict.to_owned(), answer["cache_hits"].clone())
+    };
+    // Each decision is asked about by its own project first.
+    for (index, asked) in [
+        (1, [(&ours, "ok"), (&theirs, "wrong_scope")]),
+        (2, [(&theirs, "provider_sensitive"), (&ours, "wrong_scope")]),
+    ] {
+        for hits in [0, 1] {
+            for (asker, verdict) in asked {
+                let kept = (verdict.to_owned(), json!(hits));
+                assert_eq!(judged(asker, index).await, kept, "{index}");
+            }
+        }
+    }
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// A memory that the automatic surfaces serve, admitted on an observation of the code, stays on them where another
+/// project ingests its bytes under a stricter class, on either axis and at `secret`. It leaves them where its own
+/// project's later reference is stricter, as the reviewer's read of a project file is, which declares `sensitive` and
+/// local-only. It rejects a fold across holders, and none inside one.
+#[tokio::test]
+async fn the_automatic_surface_keeps_a_rule_against_another_holders_reference_and_loses_it_to_its_own()
+ {
+    let daemon = Daemon::start().await;
+    let store = daemon.store();
+    seed_domain(&store);
+    daemon
+        .commit("seed", vec![insert_decision(1)], vec![])
+        .await;
+    let scope_id = daemon.project_scope_id().await;
+    let root = daemon.project.clone();
+    let other_root = daemon._data.path().join("project-b");
+    fs::create_dir_all(&other_root).unwrap();
+    let ours = Asker::open(&daemon, 20, &root, None).await;
+    let theirs = Asker::open(&daemon, 21, &other_root, None).await;
+    let payload = "made-up bytes behind a rule of one project";
+    ours.ingest("rule", payload, OPEN).await;
+    let lineage = "verified-lineage";
+    let written = store.commit(intent("rule"), |envelope| {
+        envelope.insert_observation(code_observation(10, lineage))?;
+        let mut spec = store_decision(10, &scope_id, lineage);
+        spec.evidence_id = Some("evidence-rule".to_owned());
+        envelope.insert_decision(spec)?;
+        envelope.record_admission(admission(
+            "store-decision-object-10",
+            EventKind::CodeObserved,
+            Some("observation-object-10"),
+            (SourceClass::TrustedLocalCode, TaintClass::CurrentCode),
+        ))?;
+        Ok(String::new())
+    });
+    written.unwrap();
+    let served = async |surface: &str| {
+        let read = daemon.read(surface, None).await;
+        assert_state(&read, "available", None);
+        object_ids(&read).contains(&"store-decision-object-10".to_owned())
+    };
+    let surfaces = ["auto_inject", "auto_search"];
+    for surface in surfaces {
+        assert!(served(surface).await, "{surface}");
+    }
+    for (key, class) in [
+        ("sensitive", ("sensitive", "local_only")),
+        ("secret", SECRET_CLASS),
+    ] {
+        theirs.ingest(key, payload, class).await;
+        for surface in surfaces {
+            assert!(served(surface).await, "{surface} behind their {key}");
+        }
+    }
+    ours.ingest("file", payload, ("sensitive", "local_only"))
+        .await;
+    for surface in surfaces {
+        assert!(!served(surface).await, "{surface} behind its own");
+    }
+    assert!(served("explicit_search").await);
+    daemon.handler.shutdown().await.unwrap();
+}

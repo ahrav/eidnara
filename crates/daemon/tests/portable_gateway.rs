@@ -16,6 +16,8 @@ mod bytes_in_common;
 mod captured;
 #[path = "portable_gateway/captures.rs"]
 mod captures;
+#[path = "portable_gateway/class_in_workspace.rs"]
+mod class_in_workspace;
 #[path = "portable_gateway/config_faults.rs"]
 mod config_faults;
 #[path = "portable_gateway/config_log.rs"]
@@ -351,13 +353,17 @@ impl Daemon {
         assert_eq!(self.ended_connections().await, count);
     }
 
+    /// The kernel store's file.
+    fn kernel_file(&self) -> PathBuf {
+        let root = self.fixture.root();
+        root.join("eidnara/context/kernel/kernel.sqlite")
+    }
+
     /// The commit log's producer, actor and cause of the commit that created `object_id`, and the object that
     /// superseded it, read from the kernel's store.
     fn stored(&self, object_id: &str) -> (String, String, String, Option<String>) {
         let store = rusqlite::Connection::open_with_flags(
-            self.fixture
-                .root()
-                .join("eidnara/context/kernel/kernel.sqlite"),
+            self.kernel_file(),
             rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
         )
         .expect("the kernel's store opens");

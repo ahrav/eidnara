@@ -2710,7 +2710,7 @@ fn load_object(tx: &Transaction<'_>, object_id: &str) -> Result<Option<ObjectRow
     .map_err(map_sqlite)
 }
 
-fn load_object_any_generation(
+pub(crate) fn load_object_any_generation(
     tx: &Transaction<'_>,
     object_id: &str,
 ) -> Result<Option<ObjectRow>, KernelError> {
