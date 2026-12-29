@@ -7455,9 +7455,11 @@ fn profile_rows_reach_each_child_alone_and_rotate_through_one_owner() {
             "AWS_SESSION_TOKEN",
             "AWS_REGION",
         ];
+        // `AWS_MAX_ATTEMPTS=1` is the Pi adapter's own switch (the child sends its request once) and selects nothing.
         assert!(
-            env.keys()
-                .all(|name| !name.starts_with("AWS_") || row.contains(&name.as_str())),
+            env.iter().all(|(name, value)| !name.starts_with("AWS_")
+                || row.contains(&name.as_str())
+                || (name == "AWS_MAX_ATTEMPTS" && value == "1")),
             "the child receives the selected row and no profile, file, or cache selector: {env:?}"
         );
     };

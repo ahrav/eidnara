@@ -66,6 +66,9 @@ pub const PI_CHILD_RUNTIME_ENV: [(&str, &str); 3] = [
     ("WS_NO_BUFFER_UTIL", "1"),
 ];
 
+/// The settings of the model child's Pi, which stand in its private directory: Pi's own retry of a failed answer is off.
+const PI_CHILD_SETTINGS: &[u8] = br#"{"retry":{"enabled":false}}"#;
+
 /// The daemon retains a trusted Pi runtime closure.
 /// Node names resolve only inside the content-addressed closure.
 #[derive(Clone, Debug)]
@@ -590,6 +593,23 @@ async fn run_pi(
         ));
     }
     child_env.push((OsString::from("HOME"), dir.path().as_os_str().to_owned()));
+    // One layer sends a refused request again: the daemon's producer, which is told the failure's class and the
+    // provider's wait. Pi's retry of a failed answer and the three attempts of the AWS SDK inside its Bedrock adapter
+    // are off for the run, so a refused run is one request at the provider and not twelve.
+    if let Err(err) = dir
+        .write_private_async("settings.json".to_owned(), PI_CHILD_SETTINGS.to_vec())
+        .await
+    {
+        return subprocess::merge_cleanup(
+            subprocess::spawn_failure(Harness::Pi, &err),
+            subprocess::bounded_cleanup(dir, limits.termination_grace).await,
+        );
+    }
+    child_env.push((
+        OsString::from("PI_CODING_AGENT_DIR"),
+        dir.path().as_os_str().to_owned(),
+    ));
+    child_env.push((OsString::from("AWS_MAX_ATTEMPTS"), OsString::from("1")));
     child_env.extend(
         PI_CHILD_RUNTIME_ENV
             .iter()
