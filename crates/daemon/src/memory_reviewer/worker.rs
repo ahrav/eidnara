@@ -144,7 +144,7 @@ pub struct SwitchedReview {
     /// Where typed-classifier requests wait for the harness; the daemon's `memory.review.classify` handlers hold the same exchange.
     pub classifiers: Arc<ClassifierExchange>,
     /// The user's consent to capture, which a session review asks for as capture does.
-    capture_consent: UserConsent<CaptureWord>,
+    pub(crate) capture_consent: UserConsent<CaptureWord>,
     /// The review that the user's own file has on as it stands. A pass can last for minutes, and its projects and their settings are those of its start.
     pub(crate) review_reads: UserConsent<ReviewReads>,
     /// Whether the files that decide for a root have memory on as they stand. While memory is off no stored one is reviewed.

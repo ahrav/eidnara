@@ -51,7 +51,7 @@ describe("README network claim", () => {
 // wire contract keeps the named-file records out of the search projection. Ranked search permits a rule only
 // while its state is current (`judge_selected_for_surface` in `crates/retrieval/src/claims.rs`), so a stale
 // mark takes a rule out of the ranked results and the block. Long prose and the unavailable-route
-// fallback read the canonical rows, where a stale rule may match and be labeled. Pi's recorder is
+// fallback read the canonical rows, where a stale rule may match and is tagged `stale`. Pi's recorder is
 // bounded by `crates/daemon/src/named_files.rs`.
 describe("README search claim", () => {
     test("the wire contract keeps named-file records out of search", () => {
@@ -80,7 +80,7 @@ describe("README search claim", () => {
     test("the Search bullet says when a stale rule can come back and which words of a long question are searched", () => {
         const search = bullet(read("README.md"), "Search");
         expect(search).toContain(
-            "A rule marked stale leaves the block and the tool's ranked results; for a question of more than 16 words, and while ranked search is not available, the tool reads the stored rows and can still return it.",
+            "A rule marked stale leaves the block. On a standard installation, where no search is ranked, the tool reads the stored rows and can still return it, behind the rules that are not stale; a search by words then says that it is stale. Where ranked search is available it leaves the ranked results, and a question of more than 16 words can still return it.",
         );
         expect(search).toContain(
             "In the memories a question of more than 16 words is searched by its first 16 different words of two letters or more, and the answer says when it left some out. In the summaries each word of three letters or more counts, apart from common ones. A question may have at most 4,096 bytes and 512 tokens.",

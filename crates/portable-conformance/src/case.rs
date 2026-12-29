@@ -416,17 +416,27 @@ pub enum EndExpect {
     Refused(#[serde(deserialize_with = "closed")] Refusal),
 }
 
+/// A `write` on a gateway. One that is to be `written` names its record as a setup statement does, and every later step
+/// speaks of the record by that name: a `put` declares it, and a `correct` or a `retire` moves the one its key names. No
+/// setup statement names it from there on, since a provider seeds by the pairs that its own seeding gave. A provider may
+/// protect a record that stands as the user's own statement, so no case file of this crate corrects or retires one whose
+/// put names the writer `user`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WriteCall {
     pub gateway: String,
     pub source: String,
+    /// No plain step sends one `write` twice: under a `write_id` that has written on this workspace and for this principal
+    /// a case expects `write_id_reused` alone, for a `write` of another form, pair or content.
     pub write_id: String,
     pub deadline_ms: u32,
     pub form: WriteCallForm,
     /// Another gateway whose binding's handle the call sends in place of its own gateway's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub handle_of: Option<String>,
+    /// The call's name, by which a later `write` compares its answer with this one's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
     pub expect: WriteExpect,
 }
 
@@ -445,14 +455,30 @@ pub enum WriteCallForm {
     },
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum WriteExpect {
-    Written,
-    Changed,
-    Missing,
+    /// The `write` took effect on this memory. The answer names, for a `put`, a key that no other memory of the case has;
+    /// for a `correct`, the key sent and a revision the memory never held; for a `retire`, the pair sent.
+    Written {
+        memory: String,
+    },
+    /// The answer names the latest pair of this memory, whose key was sent.
+    Changed {
+        memory: String,
+    },
+    /// The binding reaches no live record under the key of a `correct` or a `retire`: the key was never written, its record
+    /// is retired, or it is another workspace's or another principal's own.
+    Missing {
+        /// An earlier `write` that expects `missing`, whose answer this one equals in every member but the request id: the
+        /// word is all that either holds, so the run compares no more than it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        equal_to: Option<String>,
+    },
     /// The binding does not allow the `write`, and the build defines it.
     Denied,
+    /// Behind the loss of the store, where each allowed `write` has this answer. Ahead of the loss a case cannot expect it:
+    /// whether the `write` took effect would stay open, and with it what each later step answers.
     Unavailable,
     Refused(#[serde(deserialize_with = "closed")] Refusal),
 }
@@ -565,9 +591,9 @@ pub struct ReadCall {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum KeyRef {
-    /// The pair the memory's put returned.
+    /// The pair the memory's put returned, a statement's or a `write`'s.
     First(String),
-    /// The pair its latest put or correction returned.
+    /// The pair its latest put or correction returned, a statement's or a `write`'s.
     Latest(String),
     /// The memory's key with a revision it never held: the first upward from its latest, or, where the latest
     /// and every revision above it up to `MAX_REVISION` are held, the first downward from `MAX_REVISION`.
@@ -865,7 +891,6 @@ struct Declared {
     behind: Vec<(usize, String)>,
     /// What each memory is after each of its statements, in the case's order.
     history: HashMap<String, Vec<Mark>>,
-    puts: HashMap<String, usize>,
     /// The workspace each memory was put in.
     homes: HashMap<String, String>,
     /// The one principal that finds and reads each memory that is a principal's own.
@@ -884,8 +909,12 @@ struct Declared {
     needed_versions: Vec<Vec<u32>>,
     /// Whether a store state has made the store unavailable; nothing in the case restores it.
     unavailable: bool,
-    spent: HashSet<WriteIdentity>,
-    moved: HashSet<String>,
+    /// What each `write` that took effect sent, by its `write_id` with the workspace and the principal.
+    spent: HashMap<WriteIdentity, SentWrite>,
+    /// The memories that a `write` put or moved.
+    written: HashSet<String>,
+    /// Whether each named `write` expects `missing`.
+    named_writes: HashMap<String, bool>,
     /// The capabilities the case needs, which serve it once a Bind classes the case: the one it names, then, in the
     /// order of its steps, those that a Bind expects under `unsupported`, Find on `CAUTIONED_SOURCE` for a caution or a
     /// hide and `write` on `memory` for a `write` that its binding allows, then those of its Finds and Reads.
@@ -893,6 +922,9 @@ struct Declared {
 }
 
 type WriteIdentity = (bool, [String; 3]);
+/// The memory and the count of its corrections that the sent pair names, and the content: with these the contract tells a
+/// `write` sent again from another under its `write_id`.
+type SentWrite = (Option<(String, usize)>, Option<MemoryContent>);
 
 impl Declared {
     /// A memory that was put and neither retired nor hidden.
@@ -926,7 +958,7 @@ impl Declared {
         if !self.classed {
             return Err("a caution or a hide follows the Bind that classes the case".into());
         }
-        self.live(memory)?;
+        self.seeded(memory)?;
         self.writes.push((self.step, memory.to_owned(), write));
         let cautioned = Needed {
             source: CAUTIONED_SOURCE.into(),
@@ -957,6 +989,53 @@ impl Declared {
             ));
         }
         Ok(())
+    }
+
+    /// A live memory that no `write` put or moved, which a setup statement can name.
+    fn seeded(&self, memory: &str) -> Result<(), String> {
+        self.live(memory)?;
+        if self.written.contains(memory) {
+            return Err(format!(
+                "{memory:?} was put or moved by a `write`, so a provider's seeding holds no pair of it"
+            ));
+        }
+        Ok(())
+    }
+
+    /// A new memory of the workspace, by a statement or by a `write`.
+    fn put(
+        &mut self,
+        memory: &str,
+        workspace: &str,
+        category: &str,
+        [summary, rationale]: [&str; 2],
+    ) {
+        (self.homes).insert(memory.to_owned(), workspace.to_owned());
+        self.categorize(memory, category);
+        self.text(memory, summary, rationale);
+        self.record(memory);
+    }
+
+    fn categorize(&mut self, memory: &str, category: &str) {
+        if category == REJECTED_APPROACH {
+            self.rejected.insert(memory.to_owned());
+        } else {
+            self.rejected.remove(memory);
+        }
+    }
+
+    fn correct(&mut self, memory: &str, summary: &str, rationale: &str) {
+        (self.writes).push((self.step, memory.to_owned(), Write::Correct));
+        *self.corrected.entry(memory.to_owned()).or_default() += 1;
+        self.cautions.remove(memory);
+        self.text(memory, summary, rationale);
+        self.record(memory);
+    }
+
+    fn retire(&mut self, memory: &str) {
+        (self.writes).push((self.step, memory.to_owned(), Write::Retire));
+        self.retired.insert(memory.to_owned());
+        self.record(memory);
     }
 
     fn text(&mut self, memory: &str, summary: &str, rationale: &str) {
@@ -1339,7 +1418,8 @@ impl Declared {
                 return refuse(CLASH);
             }
             for memory in &held.must {
-                if self.puts.get(*memory).is_some_and(|&at| at > member.step) {
+                let put = self.history.get(*memory).and_then(|marks| marks.first());
+                if put.is_some_and(|put| put.step > member.step) {
                     return refuse(&format!("{memory:?} is put after a Find that holds it"));
                 }
                 if let Err(reason) = self.source(member.grant.as_ref(), memory) {
@@ -1672,8 +1752,8 @@ impl Declared {
 /// of the run.
 #[derive(Clone)]
 pub(crate) struct Grant {
-    workspace: String,
-    principal: String,
+    pub(crate) workspace: String,
+    pub(crate) principal: String,
     sources: Vec<String>,
     operations: Vec<String>,
     /// The binding's version; `None` where the loader cannot tell it, since the Bind offers several and states none.
@@ -2006,34 +2086,22 @@ impl Case {
                     }
                     _ => {}
                 }
-                (declared.homes).insert(put.memory.clone(), put.workspace.clone());
-                (declared.puts).insert(put.memory.clone(), declared.step);
-                if put.category == REJECTED_APPROACH {
-                    declared.rejected.insert(put.memory.clone());
-                }
                 if put.category.len() > MAX_TEXT_FIELD_BYTES
                     || put.writer.len() > MAX_SOURCE_KIND_BYTES
                     || put.lineage.len() > MAX_LINEAGE_BYTES
                 {
                     declared.oversized.insert(put.memory.clone());
                 }
-                declared.text(&put.memory, &put.summary, &put.rationale);
-                declared.record(&put.memory);
+                let text = [put.summary.as_str(), &put.rationale];
+                declared.put(&put.memory, &put.workspace, &put.category, text);
             }
             Step::Correct(correct) => {
-                declared.live(&correct.memory)?;
-                (declared.writes).push((declared.step, correct.memory.clone(), Write::Correct));
-                let corrections = declared.corrected.entry(correct.memory.clone());
-                *corrections.or_default() += 1;
-                declared.cautions.remove(&correct.memory);
-                declared.text(&correct.memory, &correct.summary, &correct.rationale);
-                declared.record(&correct.memory);
+                declared.seeded(&correct.memory)?;
+                declared.correct(&correct.memory, &correct.summary, &correct.rationale);
             }
             Step::Retire(retire) => {
-                declared.live(&retire.memory)?;
-                (declared.writes).push((declared.step, retire.memory.clone(), Write::Retire));
-                declared.retired.insert(retire.memory.clone());
-                declared.record(&retire.memory);
+                declared.seeded(&retire.memory)?;
+                declared.retire(&retire.memory);
             }
             Step::Caution(caution) => {
                 declared.mark(&caution.memory, Write::Caution)?;
@@ -2636,7 +2704,7 @@ impl WriteCall {
         let extra = Map::new();
         if decode_request(&Sent { request, extra }.line()).is_err() {
             return match self.expect {
-                WriteExpect::Refused(Refusal::MalformedRequest) => Ok(()),
+                WriteExpect::Refused(Refusal::MalformedRequest) => self.joins(declared),
                 _ => Err("the call's request is malformed, so it is refused".into()),
             };
         }
@@ -2655,32 +2723,39 @@ impl WriteCall {
             let names = [home, grant.principal.as_str(), self.write_id.as_str()];
             (is_project, names.map(str::to_owned))
         });
-        let is_spent = (identity.as_ref()).is_some_and(|spent| declared.spent.contains(spent));
+        let spent = identity
+            .as_ref()
+            .and_then(|spent| declared.spent.get(spent));
         let key = self.form.key();
         let memory = key.and_then(KeyRef::memory);
         let is_served = memory.is_some_and(|memory| {
             declared.served(memory).is_ok() && declared.reaches(grant, &self.source, memory)
         });
-        let is_current = match key {
-            Some(KeyRef::First(memory)) => is_served && !declared.corrected.contains_key(memory),
-            Some(KeyRef::Latest(_)) => is_served,
-            _ => false,
-        };
-        let may_have_moved =
-            is_served && memory.is_some_and(|memory| declared.moved.contains(memory));
-        let may_take_effect = key.is_none() || is_current || may_have_moved;
-        let met = match self.expect {
+        let sent = self.sent(declared);
+        let is_current = is_served
+            && (sent.0.iter()).any(|(memory, held)| *held == declared.corrections(memory));
+        let met = match &self.expect {
             WriteExpect::Denied => !allowed,
             _ if !allowed => false,
-            WriteExpect::Unavailable => true,
+            WriteExpect::Unavailable => declared.unavailable,
             _ if declared.unavailable => false,
-            WriteExpect::Refused(Refusal::WriteIdReused) => is_spent,
-            WriteExpect::Written => may_take_effect || is_spent,
-            WriteExpect::Refused(Refusal::RecordProtected) => is_current || may_have_moved,
-            WriteExpect::Changed => (is_served && !is_current) || may_have_moved,
-            WriteExpect::Missing => (key.is_some() && !is_served) || may_have_moved,
+            // The first `write`'s effect answers for its `write_id` ahead of the record.
+            WriteExpect::Refused(Refusal::WriteIdReused) => {
+                spent.is_some_and(|first| *first != sent)
+            }
+            _ if spent.is_some() => false,
+            WriteExpect::Written { .. } => key.is_none() || is_current,
+            WriteExpect::Refused(Refusal::RecordProtected) => is_current,
+            WriteExpect::Changed { .. } => is_served && !is_current,
+            WriteExpect::Missing { .. } => key.is_some() && !is_served,
             WriteExpect::Refused(_) => false,
         };
+        if !met && allowed && !declared.unavailable && spent.is_some() {
+            return Err(format!(
+                "a `write` of the case has written under this `write_id`, so another is refused with write_id_reused, and no step sends the same one again: {:?}",
+                self.expect
+            ));
+        }
         if !met {
             let allows = if allowed { "allows" } else { "does not allow" };
             return Err(format!(
@@ -2688,12 +2763,84 @@ impl WriteCall {
                 self.expect
             ));
         }
-        if may_take_effect && matches!(self.expect, WriteExpect::Written | WriteExpect::Unavailable)
+        if matches!(self.expect, WriteExpect::Written { .. })
+            && let Some(identity) = identity
         {
-            declared.spent.extend(identity);
-            declared.moved.extend(memory.cloned());
+            declared.spent.insert(identity, sent);
         }
         union(&mut declared.needed, needed.as_slice());
+        self.joins(declared)?;
+        self.take_effect(declared)
+    }
+
+    /// What the `write` sends as the case stands. A pair that the memory never held is counted past every correction.
+    fn sent(&self, declared: &Declared) -> SentWrite {
+        let pair = self.form.key().map(|key| match key {
+            KeyRef::First(memory) => (memory.clone(), 0),
+            KeyRef::Latest(memory) => (memory.clone(), declared.corrections(memory)),
+            KeyRef::Ahead(memory) => (memory.clone(), usize::MAX),
+            KeyRef::Unwritten => (String::new(), usize::MAX),
+        });
+        let content = match &self.form {
+            WriteCallForm::Put(PutForm { content }) | WriteCallForm::Correct { content, .. } => {
+                Some(content.clone())
+            }
+            WriteCallForm::Retire { .. } => None,
+        };
+        (pair, content)
+    }
+
+    /// Holds the `write`s that `equal_to` joins to one word, `missing`, and keeps this one's name.
+    fn joins(&self, declared: &mut Declared) -> Result<(), String> {
+        let names = &mut declared.named_writes;
+        if let WriteExpect::Missing {
+            equal_to: Some(earlier),
+        } = &self.expect
+            && !*names.get(earlier).ok_or_else(|| undeclared(earlier))?
+        {
+            return Err("a `write` expects another answer than the earlier one it equals".into());
+        }
+        let is_missing = matches!(self.expect, WriteExpect::Missing { .. });
+        match &self.name {
+            Some(name) if names.insert(name.clone(), is_missing).is_some() => {
+                Err(format!("{name:?} is declared twice"))
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// Holds the memory that the expectation names to the one of the form's key, and moves it by what is `written`, as a
+    /// setup statement moves one.
+    fn take_effect(&self, declared: &mut Declared) -> Result<(), String> {
+        let (WriteExpect::Written { memory } | WriteExpect::Changed { memory }) = &self.expect
+        else {
+            return Ok(());
+        };
+        if let Some(key) = self.form.key()
+            && key.memory() != Some(memory)
+        {
+            return Err(format!(
+                "the `write` sends the key of another memory than {memory:?}"
+            ));
+        }
+        if matches!(self.expect, WriteExpect::Changed { .. }) {
+            return Ok(());
+        }
+        declared.written.insert(memory.clone());
+        match &self.form {
+            WriteCallForm::Put(PutForm { content }) => {
+                new_name(&mut declared.memories, memory)?;
+                let grant = &declared.bound[&self.gateway];
+                let home = grant.workspace.clone();
+                let text = [content.summary.as_str(), &content.rationale];
+                declared.put(memory, &home, &content.category, text);
+            }
+            WriteCallForm::Correct { content, .. } => {
+                declared.categorize(memory, &content.category);
+                declared.correct(memory, &content.summary, &content.rationale);
+            }
+            WriteCallForm::Retire { .. } => declared.retire(memory),
+        }
         Ok(())
     }
 
@@ -2732,7 +2879,7 @@ impl WriteCall {
 
 impl WriteCallForm {
     /// The key reference of the form, `None` for a `put`, which names no pair.
-    fn key(&self) -> Option<&KeyRef> {
+    pub(crate) fn key(&self) -> Option<&KeyRef> {
         match self {
             Self::Put(_) => None,
             Self::Correct { key, .. } | Self::Retire { key } => Some(key),
@@ -3340,16 +3487,20 @@ impl Declared {
         self.corrected.get(memory).map_or(0, |n| *n)
     }
 
-    /// The snapshot starts with empty `equal_finds`, `equal_reads`, `writes` and `history`; the live case retains their
-    /// contents.
+    /// The snapshot starts with empty `equal_finds`, `equal_reads`, `writes`, `history`, `spent`, `written` and
+    /// `named_writes`; the live case retains their contents.
     fn snapshot(&mut self) -> Declared {
         let finds = std::mem::take(&mut self.equal_finds);
         let reads = std::mem::take(&mut self.equal_reads);
         let writes = std::mem::take(&mut self.writes);
         let history = std::mem::take(&mut self.history);
+        let spent = std::mem::take(&mut self.spent);
+        let written = std::mem::take(&mut self.written);
+        let named_writes = std::mem::take(&mut self.named_writes);
         let then = self.clone();
         (self.equal_finds, self.equal_reads) = (finds, reads);
         (self.writes, self.history) = (writes, history);
+        (self.spent, self.written, self.named_writes) = (spent, written, named_writes);
         then
     }
 

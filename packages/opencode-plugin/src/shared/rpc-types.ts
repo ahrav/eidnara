@@ -145,9 +145,11 @@ export function formatMemoryStatus(
     const count = formatMemoryCount(snapshot);
     const isUnsettled = memoryMarkedStale === null || memoryMarkedStale?.atLeast === true;
     const memoryBySearchAlone = isUnsettled ? 0 : (snapshot.memoryBySearchAlone ?? 0);
+    // The room of a block, which no status asks for, can leave more of the rest to the search.
+    const canBeMore = memoryBySearchAlone < memoryCount - (memoryMarkedStale?.count ?? 0);
     const part =
         memoryBySearchAlone < memoryCount
-            ? `${count}, ${memoryBySearchAlone}${memoryTruncated ? "+" : ""}`
+            ? `${count}, ${memoryBySearchAlone}${memoryTruncated || canBeMore ? "+" : ""}`
             : count;
     const served = memoryBySearchAlone > 0 ? `${part} by search alone` : count;
     const counted = `${served}${markedStale(snapshot)}`;

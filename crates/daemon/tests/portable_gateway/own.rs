@@ -621,6 +621,77 @@ async fn a_record_with_a_stored_name_out_of_its_bounds_is_served_by_version_1_al
     }
 }
 
+/// A line with an `author` corrects and retires no memory that the whole workspace reads, one in the author's own name
+/// among them, unless the memory is of the memory tool's lineage, and a refused line writes nothing. A line that names
+/// nobody is taken on any lineage.
+#[tokio::test]
+async fn a_seeding_line_with_an_author_rewrites_no_note_of_another_lineage() {
+    let daemon = Daemon::start().await;
+    let managed = place_marker(&daemon);
+    let send = async |write: Value, author: Option<&str>| {
+        let ended = daemon.ended_connections().await;
+        let more = author.map_or(json!({}), |author| json!({"author": author}));
+        let line = with(json!({"workspace": WORKSPACE, "write": write}), &more);
+        let line: SeedLine = serde_json::from_value(line).unwrap();
+        let answer = line.seed(&daemon.config(), &managed).await;
+        daemon.await_ended_connections(ended + 1).await;
+        answer
+    };
+    let bob = Reader::bound(&daemon, "bob", 2).await;
+    for (lineage, taken_by) in [("house", None), ("eidnara_memory", Some("alice"))] {
+        let memory = |summary: &str| {
+            json!({"category": "DECISION", "summary": summary, "rationale": "",
+                "source_kind": "assistant", "lineage": lineage})
+        };
+        let put = json!({"put": {"name": lineage, "memory": memory("the first beacon")}});
+        let first = send(put, Some("alice")).await.expect("it is written");
+        let correct =
+            json!({"correct": {"predecessor": &first, "memory": memory("the second beacon")}});
+        if taken_by.is_none() {
+            let tip = daemon.tip().await;
+            let retire = json!({"retire": {"memory": &first}});
+            for write in [&correct, &retire] {
+                let answer = send(write.clone(), Some("alice")).await;
+                let refused = SeedError::Rejected("invalid: admission_policy".to_owned());
+                assert_eq!(answer, Err(refused), "{write}");
+            }
+            assert_eq!(daemon.tip().await, tip, "a refused line wrote");
+        }
+        let second = send(correct, taken_by).await.expect(lineage);
+        let found = decoded(&bob.find("second", 4).await);
+        let result = &found["results"][0];
+        let as_found = json!({"object_id": result["key"], "revision": result["revision"]});
+        let key = json!({"object_id": first.object_id, "revision": 2});
+        assert_eq!(as_found, key, "{found}");
+        // The older print and the pair that Find gives name the row that has ended. With an `author` each is refused for
+        // the lineage where the rule holds, and not as one that is gone.
+        let named = if taken_by.is_none() {
+            "admission_policy"
+        } else {
+            "not_found"
+        };
+        let third = memory("the third beacon");
+        let tip = daemon.tip().await;
+        for write in [
+            json!({"retire": {"memory": &first}}),
+            json!({"retire": {"memory": as_found}}),
+            json!({"correct": {"predecessor": as_found, "memory": third}}),
+        ] {
+            for (author, word) in [(Some("alice"), named), (None, "not_found")] {
+                let refused = Err(SeedError::Rejected(format!("invalid: {word}")));
+                assert_eq!(send(write.clone(), author).await, refused, "{write}");
+            }
+        }
+        assert_eq!(daemon.tip().await, tip, "a refused line wrote");
+        let retire = json!({"retire": {"memory": &second}});
+        send(retire, taken_by).await.expect(lineage);
+        let found = decoded(&bob.find("second", 4).await);
+        let whole = json!([{"source": "memory", "outcome": "complete", "freshness": "current"}]);
+        assert_eq!((&found["results"], &found["sources"]), (&json!([]), &whole));
+    }
+    bob.gateway.close().await;
+}
+
 /// A line of the seeding mode writes in its author's name, and with `own` for that principal alone. One that is `own` and
 /// names nobody, decoded past the line's own check, writes nothing.
 #[tokio::test]

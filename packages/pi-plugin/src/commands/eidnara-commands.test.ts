@@ -374,7 +374,7 @@ describe("Pi /eidnara-status", () => {
             return entry?.text ?? "";
         };
         expect(await textOf("proj")).toContain(
-            `\n\n### Memory Project\n- ${CWD_ROOT}\n- Memories: 4, 1 by search alone (1 marked stale)`,
+            `\n\n### Memory Project\n- ${CWD_ROOT}\n- Memories: 4, 1+ by search alone (1 marked stale)`,
         );
         // Without a project nothing is counted, and without the daemon nobody can.
         expect(await textOf("")).not.toContain("Memories:");
@@ -390,6 +390,9 @@ describe("Pi /eidnara-status", () => {
         const [entry] = await run("eidnara-status");
         expect(entry?.text).toContain(
             "**Memory:** 2 messages wait to be read for memory, the oldest",
+        );
+        expect(entry?.text).toContain(
+            " One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.",
         );
     });
 

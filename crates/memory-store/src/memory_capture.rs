@@ -45,6 +45,10 @@ const _: () = assert!(MAX_CAPTURE_ATTEMPTS.is_multiple_of(MAX_CAPTURE_FAILURES))
 const MAX_CAPTURE_BATCH_JOBS: usize = 32;
 /// Mirrors `kernel::source_identity::HARNESSES`; a daemon test pins the two equal.
 pub const CAPTURE_HARNESSES: [&str; 2] = ["opencode", "pi"];
+/// The harness of an observational route, which a contract host opens; `daemon::OBSERVATIONAL_HARNESS` is this one. The
+/// Kernel captures no source of it, so it is none of [`CAPTURE_HARNESSES`]. A claim of it that keeps to its session gets
+/// no source of another one ([`MemoryStore::pending_memory_captures_for`]).
+pub const OBSERVATIONAL_CAPTURE_HARNESS: &str = "cli";
 /// A source whose recorded model failures reach a multiple of
 /// [`MAX_CAPTURE_FAILURES`] below [`MAX_CAPTURE_ATTEMPTS`] is paused for this
 /// duration. The pause keeps the count, and storing it starts a fresh failure
@@ -865,8 +869,9 @@ impl MemoryStore {
 
     /// Counts what expired as given up. A source that waited when the store was opened is one that waited for its own
     /// session where a session of its harness gets no source of another one, and its own was not seen to ask so. That
-    /// says nothing of whether the user opened it: one that shows no key of its own is not seen here. A source of
-    /// another queue counts as that alone.
+    /// says nothing of whether the user opened it: a plugin's session that shows no key of its own is not seen here. A source of
+    /// another queue counts as that alone. The opening is the bound for [`OBSERVATIONAL_CAPTURE_HARNESS`] too, as the wire
+    /// states the number, though its sessions get no later source of another one either.
     fn count_expired_captures(&self, expired: &[ExpiredSource]) {
         let at_open = self.memory_capture_rowid_at_open.load(Ordering::Relaxed);
         let mut given_up = self
@@ -1009,7 +1014,8 @@ impl MemoryStore {
         beside: BesideFragment<'_>,
         now_ms: i64,
     ) -> Result<CaptureEnqueue, MemoryStoreError> {
-        if !CAPTURE_HARNESSES.contains(&source.harness)
+        if !(CAPTURE_HARNESSES.contains(&source.harness)
+            || source.harness == OBSERVATIONAL_CAPTURE_HARNESS)
             || !matches!(source.role, "user" | "assistant")
             || source.text.trim().is_empty()
             || source.text.len() > MAX_CAPTURE_SOURCE_BYTES
@@ -1108,8 +1114,9 @@ impl MemoryStore {
     }
 
     /// [`Self::pending_memory_captures`], and with a `session` without the sources of any other one that were queued
-    /// before this store was opened. A frozen plan is read either way, since a model has read its source. The call is
-    /// an ask of the queue, and an hour of these lets what waits there expire by its seven days.
+    /// before this store was opened, or in the queue of [`OBSERVATIONAL_CAPTURE_HARNESS`] at any time. A frozen plan is
+    /// read either way, since a model has read its source. The call is an ask of the queue, and an hour of these lets
+    /// what waits there expire by its seven days.
     pub fn pending_memory_captures_for(
         &self,
         project: &str,
@@ -1130,13 +1137,22 @@ impl MemoryStore {
                 (given_up.askers).insert((harness.to_owned(), session.to_owned()));
             }
         }
-        let at_open = self.memory_capture_rowid_at_open.load(Ordering::Relaxed);
-        let bound: [&dyn ToSql; 5] = [&project, &harness, &now_ms, &session, &at_open];
+        let kept_through = self.kept_for_own_session_through(harness);
+        let bound: [&dyn ToSql; 5] = [&project, &harness, &now_ms, &session, &kept_through];
         let sources = match session {
             Some(_) => (PendingWindow::SourcesOfSession, &bound[..]),
             None => (PendingWindow::Sources, &bound[..3]),
         };
         self.read_pending_windows(&[(PendingWindow::Plans, &bound[..3]), sources])
+    }
+
+    /// The row up to which a claim of `harness` that keeps to its session gets no source of another one: the last one
+    /// that was queued before this store was opened, and every one for [`OBSERVATIONAL_CAPTURE_HARNESS`].
+    fn kept_for_own_session_through(&self, harness: &str) -> i64 {
+        if harness == OBSERVATIONAL_CAPTURE_HARNESS {
+            return i64::MAX;
+        }
+        self.memory_capture_rowid_at_open.load(Ordering::Relaxed)
     }
 
     /// Sets each pause's end that stands further ahead of `now_ms` than [`CAPTURE_FAILURE_PAUSE_MS`] to that far ahead,
@@ -1188,12 +1204,12 @@ impl MemoryStore {
         session: Option<&str>,
         behind: i64,
     ) -> Result<Vec<RipeSource>, MemoryStoreError> {
-        let at_open = self.memory_capture_rowid_at_open.load(Ordering::Relaxed);
+        let kept_through = self.kept_for_own_session_through(harness);
         self.inner
             .with_conn(|conn| {
                 conn.prepare_cached(&ripe_sources_sql())?
                     .query_map(
-                        params![project, harness, now_ms, session, at_open, behind],
+                        params![project, harness, now_ms, session, kept_through, behind],
                         |row| {
                             Ok(RipeSource {
                                 rowid: row.get(0)?,
@@ -1691,20 +1707,20 @@ impl MemoryStore {
         Ok((count, oldest))
     }
 
-    /// [`Self::unprepared_in_queue`], and how many of these waited when this store was opened and are of another session
-    /// than `session`: those that [`Self::pending_memory_captures_for`] leaves out for it. None without one.
+    /// [`Self::unprepared_in_queue`], and how many of these are kept from `session` for another one: those that
+    /// [`Self::pending_memory_captures_for`] leaves out for it. None without one.
     pub fn unprepared_for(
         &self,
         project: &str,
         harness: &str,
         session: Option<&str>,
     ) -> Result<(i64, Option<i64>, i64), MemoryStoreError> {
-        let at_open = self.memory_capture_rowid_at_open.load(Ordering::Relaxed);
+        let kept_through = self.kept_for_own_session_through(harness);
         self.inner
             .with_conn(|conn| {
                 conn.query_row(
                     UNPREPARED_IN_QUEUE_SQL,
-                    params![project, harness, session, at_open],
+                    params![project, harness, session, kept_through],
                     |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
                 )
             })
@@ -1719,12 +1735,12 @@ impl MemoryStore {
         harness: &str,
         session: Option<&str>,
     ) -> Result<bool, MemoryStoreError> {
-        let at_open = self.memory_capture_rowid_at_open.load(Ordering::Relaxed);
+        let kept_through = self.kept_for_own_session_through(harness);
         self.inner
             .with_conn(|conn| {
                 conn.query_row(
                     WAITS_FOR_SESSION_SQL,
-                    params![project, harness, session, at_open],
+                    params![project, harness, session, kept_through],
                     |row| row.get(0),
                 )
             })
@@ -2051,12 +2067,14 @@ mod tests {
         let mut bad = source("Keep this.");
         bad.message_id = "password=hunter-two";
         assert!(store.enqueue_memory_capture(bad, 1).is_err());
-        let mut unknown_harness = source("Keep this.");
-        unknown_harness.harness = "module";
-        assert!(
-            store.enqueue_memory_capture(unknown_harness, 1).is_err(),
-            "only the harnesses in CAPTURE_HARNESSES may enqueue sources"
-        );
+        for word in ["module", "cli2", "CLI"] {
+            let mut unknown_harness = source("Keep this.");
+            unknown_harness.harness = word;
+            assert!(
+                store.enqueue_memory_capture(unknown_harness, 1).is_err(),
+                "{word}: a harness that is neither a plugin's nor an observational route's may enqueue no source"
+            );
+        }
         assert!(
             store
                 .pending_memory_captures("/other", "pi", 1)
@@ -5517,7 +5535,8 @@ mod tests {
     }
 
     /// An enqueue holds to the seven days its own queue alone, also where another one was asked for an hour. It takes the
-    /// hour's prune from the sweep, and the sweep of the next hour ends what that other queue still holds.
+    /// hour's prune from the sweep, and the sweep of the next hour ends what that other queue still holds. The hour of a queue
+    /// runs from its first request, however late the last one is.
     #[test]
     fn an_enqueue_and_a_sweep_share_the_hours_prune() {
         let dir = tempfile::tempdir().unwrap();
@@ -5556,10 +5575,12 @@ mod tests {
         assert_eq!(sweep(start), 0, "the clock moved by eight days");
         asks(&store, "/project", start);
         asks(&store, OTHER, start);
+        asks(&store, "/project", start + HOUR_MS - 1);
         let later = offer("/project", "an hour on", start + HOUR_MS);
         assert_eq!(expired(), [own]);
         assert_eq!(sweep(start + HOUR_MS), 0, "the enqueue took this hour");
         assert_eq!(expired(), [own]);
+        asks(&store, OTHER, start + 2 * HOUR_MS - 1);
         assert_eq!(sweep(start + 2 * HOUR_MS), 1);
         assert_eq!(expired(), [own, other]);
 
@@ -5844,6 +5865,47 @@ mod tests {
         assert!(!waits("opencode", "new"));
         offer("opencode", "came since");
         assert!(waits("opencode", "new"));
+    }
+
+    /// A session of a contract host gets none of another one's sources, also of those that came since the store was opened,
+    /// from each read that names it. A frozen plan is of any session.
+    #[test]
+    fn a_contract_hosts_session_gets_its_own_sources_alone() {
+        let harness = OBSERVATIONAL_CAPTURE_HARNESS;
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        let offer = |session_id: &str| {
+            let source = CaptureSource {
+                harness,
+                session_id,
+                ..source("An unread project fact.")
+            };
+            accepted(store.enqueue_memory_capture(source, 1).unwrap())
+        };
+        let assert_gets = |sessions: &[&str]| {
+            let own = Some("own");
+            let window = store.pending_memory_captures_for("/project", harness, 1, own);
+            let window = window.unwrap();
+            let read: Vec<_> = window.iter().map(|job| job.session_id.as_str()).collect();
+            assert_eq!(read, sessions);
+            let ripe = store.ripe_memory_capture_sources_behind("/project", harness, 1, own, 0);
+            let unread = window.iter().filter(|job| job.prepared.is_none()).count();
+            assert_eq!(ripe.unwrap().len(), unread);
+            let waits = store.memory_capture_waits_for("/project", harness, own);
+            assert_eq!(waits.unwrap(), !sessions.is_empty());
+        };
+        let other = offer("other");
+        assert_gets(&[]);
+        let of_others = store.unprepared_for("/project", harness, Some("own"));
+        assert_eq!(of_others.unwrap(), (1, Some(1), 1));
+        offer("own");
+        assert_gets(&["own"]);
+        let of_others = store.unprepared_for("/project", harness, Some("own"));
+        assert_eq!(of_others.unwrap(), (2, Some(1), 1));
+        let row = store.capture_row_for_test("/project", &other);
+        store.begin_memory_capture_attempt(row, 0).unwrap();
+        store.prepare_memory_capture(row, "[]").unwrap();
+        assert_gets(&["other", "own"]);
     }
 
     #[test]
