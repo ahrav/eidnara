@@ -6,6 +6,11 @@
  * own calls by the scripted answers of `src/bedrock-peer/answers.ts`. No call leaves the host.
  *
  *     bun scripts/eval-ab-scripted.ts [flags of eval-ab.ts] [--plant <kind>[=<n>] --plant-arm <arm>]
+ *                                     [--age aged [--history <sessions>,<turns>,<replaced>,<others>]]
+ *
+ * `--age aged` lives the aged member of the world's fresh and aged pair (`buildPair`): the same facts and probes
+ * behind history sessions ahead of each session, which state earlier values of decisions and decisions of other
+ * subjects. The history's four counts are those of `History` in `src/ab-eval/world.ts`.
  *
  * Planted states, each a change to `--plant-arm` alone:
  *   request side, as if the arm's harness had sent it (the arm's gateway sees the rewritten request):
@@ -36,8 +41,10 @@ import {
     estimateTokens,
     type Upstream,
 } from "../src/ab-eval/gateway";
+import { checkPair } from "../src/ab-eval/pair";
 import { claimRunDir } from "../src/ab-eval/run-dir";
 import {
+    buildPair,
     buildWorld,
     carries,
     type Fact,
@@ -524,14 +531,28 @@ export function plantsOf(
     return { upstream, request: { kind, answers, firstStatements, replaced, every: n }, slowMs: 0 };
 }
 async function main(): Promise<void> {
-    const { planted, rest } = takePlant(process.argv.slice(2));
+    const { planted, rest: flags } = takePlant(process.argv.slice(2));
+    // `--age` and `--history` are taken out as the plant's flags are.
+    const rest = [...flags];
+    const taken = (flag: string, fallback: string): string => {
+        const at = rest.indexOf(flag);
+        return at < 0 ? fallback : (rest.splice(at, 2)[1] ?? fallback);
+    };
+    const age = taken("--age", "fresh");
+    if (age !== "fresh" && age !== "aged") throw new Error(`--age ${age}; accepted: fresh, aged`);
+    const counts = taken("--history", "2,24,1,3").split(",").map(Number);
+    const [sessions = 0, turns = 0, replaced = 0, others = 0] = counts;
+    const history = { sessions, turns, replaced, others };
     const opts = parseArgs(rest);
     const specs = opts.arms.map(armSpec);
     if (planted && !opts.arms.includes(planted.arm))
         throw new Error(`--plant-arm ${planted.arm} is no arm of the run`);
     const componentCount = PROJECT_SIZES[opts.projectSize];
     if (componentCount === undefined) throw new Error(`unknown --project-size ${opts.projectSize}`);
-    const world = buildWorld(opts.seed, opts.tier, componentCount);
+    const pair = age === "aged" ? buildPair(opts.seed, opts.tier, componentCount, history) : null;
+    const refused = pair ? checkPair(pair) : undefined;
+    if (refused) throw new Error(`no fresh and aged pair: ${JSON.stringify(refused)}`);
+    const world = pair ? pair.aged : buildWorld(opts.seed, opts.tier, componentCount);
     const truth = truthOf(world);
     claimRunDir(opts.out);
     writeFileSync(
@@ -546,6 +567,8 @@ async function main(): Promise<void> {
                 stallAt: [...opts.stallAt],
                 model: `scripted (in place of ${MODEL_REF})`,
                 planted,
+                age,
+                history: age === "aged" ? history : null,
             },
             null,
             2,
