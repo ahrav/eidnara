@@ -1492,8 +1492,8 @@ memory off `eidnara_memory` refuses, and `eidnara_search` has the summaries alon
 project's files, by the one at the checkout's root alone, wherever the session starts. Eidnara's other tools, its
 context management and what the session stored stay as they are. One command deletes the memories of one project and
 leaves its sessions' history and its notes, as [Deleting one project's memory](#deleting-one-projects-memory) says.
-Given a directory below a checkout's root it takes the root's project, and not what OpenCode captured in a session that
-started in that directory.
+Given a directory below a checkout's root it refuses, with nothing deleted; given the root, it does not delete what
+OpenCode captured in a session that started in a directory below it.
 
 To turn `memory.auto_capture` off for every project, write the same line into your own file, and into [the
 daemon's](#configuration) where that is another one. If the file has a `memory` already, put
