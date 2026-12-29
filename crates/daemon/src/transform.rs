@@ -1988,6 +1988,9 @@ pub struct HistorySummarizerDiagnostics {
     /// The configured models that a Pi session's daemon calls ended on because Pi does not have them; absent where there are none.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub refused_models: Option<RefusedModels>,
+    /// Whether eight runs of the session in a row, or more, ended without a summary, whatever the cause was. Absent where the pass did not load the state that counts them.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub keeps_failing: Option<bool>,
 }
 
 /// The configured models that Pi does not have.
@@ -2017,6 +2020,7 @@ impl HistorySummarizerDiagnostics {
             last_failure: None,
             project_memory: None,
             refused_models: None,
+            keeps_failing: None,
         }
     }
 }
@@ -29029,6 +29033,34 @@ pub(crate) mod tests {
 
         let replay = run(&s, &request, &spine());
         assert_eq!(serde_json::to_vec(replay.messages()).unwrap(), active_bytes);
+    }
+
+    /// A short message that the user typed stands in the session's stored rows byte for byte where Eidnara manages the
+    /// context window, on OpenCode and on Pi. Without the tool, and with no compression of texts, no such row is stored.
+    /// This reads those rows and no other table.
+    #[test]
+    fn a_typed_message_is_a_stored_row_where_the_window_is_managed() {
+        let typed = "  Keep the walnut list, \u{e9}t\u{e9} \u{2014} as it is.\n";
+        for profile in [SerializerProfile::OpencodeAiSdk, SerializerProfile::Pi] {
+            for tool_present in [true, false] {
+                let dir = tempfile::tempdir().unwrap();
+                let s = store(dir.path());
+                let messages = vec![item("m1", 1, typed)];
+                let mut request = profile_req(profile, "typed", "cfg0", messages);
+                request.tool_present = tool_present;
+                assert!(run(&s, &request, &spine()).committed);
+                let rows = s.load_tags_for_session("typed").unwrap();
+                let stored: Vec<_> = rows
+                    .iter()
+                    .map(|row| (row.block_id.as_str(), row.source_bytes.as_slice()))
+                    .collect();
+                let expected: &[_] = match tool_present {
+                    true => &[("m1#0", typed.as_bytes())],
+                    false => &[],
+                };
+                assert_eq!(stored, expected, "{} {tool_present}", profile.wire_id());
+            }
+        }
     }
 
     /// A log that a user puts into his message can be longer than the store takes one text. The session goes on with it.

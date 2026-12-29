@@ -838,7 +838,8 @@ started and are of other sessions, so that this one does not get them: it shows
 a credential that the daemon has none for (`absent_on_host`, Section 7.2). Their
 own session gets them, and so does one that shows no such credential. On an observational route (Section 8.2) `in_other_sessions` counts each of the `count` sources that is of another session, whenever it was queued, and that session alone gets it. The member
 is absent where there is none.
-`waiting_messages` is absent where none waits.
+`waiting_messages` is absent where none waits. `given_up` and the members beside it say what the queues of all projects,
+harnesses and principals lost in the last days, by the rules of Section 7.9.
 
 `session.status` can also carry `model_usage`, the daemon's observed, settled model runs. Its object has `since_ms` (the daemon's start time in Unix milliseconds) and `session` and `project` arrays; an empty array is omitted, and with neither array the member is omitted. `session` has only a `summary` row for the route's bound project, harness and session. `project` can have `sorting` and `review` rows for its bound project, one per kind. OpenCode leaves the project rows out, without a notice, where no read has named the session's folder and it asked the daemon about a fallback. No observed call means no row, not a zero measurement.
 
@@ -1264,7 +1265,7 @@ row's message id to the harness's store finds none, an undo of the message does
 not name the row, and its decisions cite no message and wait for no source
 publish. For the statement rules below, `opencode-command-<UUID>` counts as the
 entry's own message id. The plugin keeps no copy for a second try: a line
-offered so is the exception to the rule that unacknowledged input stays available
+offered so is an exception to the rule that unacknowledged input stays available
 for retry. A line above 65,536 bytes takes more than one request, and each answer
 speaks of its own request alone. A request adds nothing where the daemon answers
 `disabled`, or `queue_full` or `project_mismatch` with an empty `accepted`, and
@@ -1313,7 +1314,7 @@ prove that nothing was queued. A conversation previously captured under a
 different project, or under another principal or none, cannot be captured here while any of its capture
 identities is retained: pending sources until they finish or expire, completed ones for at least 30 days after their
 first enqueue, abandoned ones for at least 30 days after their abandonment, by the host's clock and until a prune deletes them (below) or their session is deleted. Unacknowledged input
-must remain available for retry, but for a command's line that the OpenCode plugin offers under an id of its own making (above). Limits are 1,024 pending sources per project, counted apart for each principal and for the routes that name none,
+must remain available for retry, but for a command's line that the OpenCode plugin offers under an id of its own making (above). A Pi fork whose parent's session file cannot be read as the fork starts is another exception: a message that the user typed in the fork before that start, and that is not acknowledged, is not offered again until a start at which the file can be read, while its entry, or another entry of before that start that stands behind it on the current branch, bears no later time than the fork's own header; a time that is no date, of an entry or of the header, counts as not later. Limits are 1,024 pending sources per project, counted apart for each principal and for the routes that name none,
 and 8,192 overall. A pending source that holds no frozen plan can expire once more than seven days have passed since its first enqueue, by an enqueue of its own queue (below) or by the host's maintenance pass, and once more than 30 days have passed, by an enqueue of any other queue as well: its text is released, and it stays as an abandoned source with the error `source_expired`. The seven days hold where a route of that queue has asked for work with a `memory.capture.next` an hour or longer before the enqueue or the pass runs, by the host's clock, since the host was started, with no 24 hours between two such calls or since the last one. A call counts here once it reads the queue: one that is answered ahead of that, as with `disabled` by its first look at the user's file or with `pending` while another call holds the lease of that queue, does not. Until then the 30 days hold for its own enqueues and for the pass too, so what has waited for less than 30 days while the user worked elsewhere is asked for before it can expire. An enqueue holds every other queue to the 30 days, also one that was asked for work for an hour; the pass holds each to its own age. This is a prune. An enqueue runs it before it counts the pending sources against these limits, and the maintenance pass runs it with no enqueue; the two together run it at most once an hour, for up to 256 sources, oldest first. A maintenance pass begins 30 seconds behind the end of the one before it, or sooner. Both read the clock of the host and share one kept reading: an enqueue or a pass keeps its reading, and runs the prune, when it is the first of either after the store opens or when that clock stands an hour or more from the last kept reading, ahead or behind; such a prune may expire nothing. So a prune expires nothing when it is the first after the store opens, whichever runs it, nor when that clock stands behind the last kept reading or more than two hours ahead of it; the next prune, an hour later, can; while that clock stands less than an hour behind that reading, the reading stays and the hour counts from it. While a `memory.capture.next` is about to hand work out, a prune that could expire sources is left to a later enqueue or pass, and no reading is kept. A source that was queued before the clock moved ages by that move too, and so does a retained identity. A source can expire while its extraction is out: the answer then stores nothing for it and settles the rest of its batch. A message offered again while its identity is retained is named in `jobs` and stores nothing, also when its text was dropped. A prune that can expire sources (above) also deletes each identity whose 30 days had already passed at the last kept reading before it, and a message is queued anew when it is offered after that; a prune that can expire nothing deletes none.
 
 A connected harness requests work with the common envelope and
@@ -1635,7 +1636,9 @@ when that was four days ago or longer.
 
 `ready` and `pending` can carry `rejected_repeats`, an array of memory ids: the user of the calling session stated again,
 in a message of that session, a rule they had rejected or quarantined, and the commit stored the repeat `rejected`
-(below). Each id is that memory's and not the repeat's. It does not matter which session's drain did the work, nor
+(below). Each id is that memory's and not the repeat's.
+Beside it the answer can carry `rejected_repeat_starts`, an object that gives, for an id of that array, a string: how a sentence that was kept out as its repeat starts, at most 80 characters of that sentence as the Kernel stored it after redaction. The sentence is of a message of the calling session, so the string holds words that the session sent, with a placeholder where redaction wrote one; it is not taken from the rejected memory, whose rule it states again. An id without an entry has none, and a client then shows the id alone. A client writes no start to a log, also where it writes the rest of the answer to one (below).
+It does not matter which session's drain did the work, nor
 whether the commit came with a submission or with a later `next`. The daemon holds the ids in memory, by project, harness
 and session, at most 64 in all, and drops the oldest past that; one that waits already for the session is held once. The
 answer that carries them ends their wait, but for a call that is `unattended` (below): one that does not arrive is not
@@ -2113,8 +2116,8 @@ a plan without it, and a plan holds it only while the plan's memories number
 at most 64. Its id is formed as every captured memory's, from its job and its
 place in the plan, so a block the user sends again is stored again, and so
 is the block of a message that reaches the queue again under another
-session, as the messages a forked Pi session copies from its parent do: a
-job is one message of one session, and nothing compares the texts. Its
+session: a job is one message of one session, and nothing compares the
+texts. Its
 `rationale` names the session and the message and carries no `quote`: the
 stored text holds the quotation. Like every memory whose speaker is not the
 user it is stored labeled and served on explicit search only. A memory of
@@ -2246,44 +2249,52 @@ work, and is not revived by a new store owner.
 
 The answer to `memory.capture.next` or `memory.capture.submit` can carry `given_up`, a whole number above zero: how many
 sources, of any project, harness and principal, were abandoned or expired, without those that the user dropped or that an
-`erase_project` abandoned (Section 7.17). A part of a split message is one source. The host keeps
-two such counts, one for each audience: the users who see an answer, and the log of a call that is `unattended` (below).
-A source that is given up counts in both. An answer carries the count of its own audience, which begins anew behind it.
-One to a call without `unattended` begins the count of the log anew as well, since what a user was told needs no log.
-One to an unattended call leaves the count of the users as it is, so they are still told of the same sources. Each
-audience gets a number once in 24 hours at most, by an interval of its own, and what is given up in between stays in its
-count. An error carries no number and leaves both counts. Both counts and both intervals are in the memory of the host's
-process, and a restart forgets them. What no answer has carried is told to nobody then. What an unattended answer alone
-has carried stands in that log, and no user is told of it any more. The next number can come at once.
+`erase_project` abandoned (Section 7.17). A part of a split message is one source. `given_up_first_at_ms` and
+`given_up_last_at_ms` stand beside it with the Unix milliseconds at which the first and the last of them was given up.
+The host keeps one count. It ends seven days behind its last source, or behind the last answer to a call without
+`unattended` (below) that carried it, whichever is later, and stays while no such answer has carried its last source. The
+next source begins a count anew then. `session.status` of any session carries the same members for as long as the count is
+kept, and takes nothing.
+
+Two answers to calls without `unattended` carry a count, since the terminal of the first can close before it shows it. One
+answer to an `unattended` call does, and none behind an answer to a call without it, since what a user was told needs no
+log. Each of the two audiences gets a count once in 24 hours at most, by an interval of its own, and a source that is given
+up later begins both anew. An error carries no count and takes none. A client that has shown a user `given_up` with one
+`given_up_last_at_ms` passes over an answer where both are the same. The first and the last time are the smallest and the
+greatest that were counted, also where the clock was set back. A restart of the host forgets which answers carried a
+count. It reads the count and its two times from the rows of the queue that were given up in the last seven days, without
+the two members below. `session.status` alone carries that count, until another source is given up.
+
 `given_up_unopened` stands beside `given_up` with how many of its sources expired while they
 waited for their own session: they waited when the daemon was started, a session
 of their harness asked for work that does not get those of others
 (`in_other_sessions` of `session.status`), and the daemon saw no such request of
-their own. It keeps the first 256 sessions that ask so and sees no session that
-only opens, so the number is no word on what the user opened. `given_up_elsewhere`
-stands beside the two with how many others expired behind their 30 days, by an
-enqueue of another queue (above), or by the host's maintenance pass where no route of
-their queue had asked for work since the host was started, or none in the last 24 hours.
-It names no project. Each of the two is absent where there is none.
+their own. It keeps the first 256 sessions that ask so and sees a session that only
+opens where its harness tries the queue then (below), so the number is no word on what
+the user opened. `given_up_elsewhere` stands beside the two with how many others
+expired behind their 30 days, by an enqueue of another queue (above), or by the host's
+maintenance pass where no route of their queue had asked for work since the host was
+started, or none in the last 24 hours. It names no project. Each of the two is absent
+where there is none.
 
 Both methods take the optional boolean `unattended`, absent for false. A client sends it as true where nobody sees a
 notice: in `opencode run`; in an OpenCode server while no terminal of Eidnara's plugin is connected to it, be it that of
 `opencode serve` or `web`, to which a run can attach, an editor's or the desktop's; in Pi's print and JSON mode; and in a
 call that it makes behind the close of its drain. It decides that anew for each call. Such an answer carries `given_up` by
-the count of the unattended calls (above), and each id of `rejected_repeats` that no unattended answer has carried since
+the interval of the unattended calls (above), and each id of `rejected_repeats` that no unattended answer has carried since
 the rule was last stated. It takes none of them from what a call without the member is still answered with. What an answer
 to a call without it has carried comes in no unattended one. Any other value of the member is `invalid_params`.
 
 The client names the audience as it sends the call. A call that is on its way when the drain closes, when the last
 terminal leaves an OpenCode server or when the user of Pi goes on to another session counts as one with a user. Its
-answer takes `given_up` and `rejected_repeats` along, though nobody may see them any more, and no later call is answered
-with them. So the host gives each of them to one call with a user at most, and does not know whether the user was shown
-it. A client that still reads such an answer writes the number to its log, and drops the ids of an answer that comes
-behind the close without a line.
+answer takes `rejected_repeats` along, though nobody may see them any more, and no later call is answered with them.
+`given_up` goes to one more call, a day later or more. The host does not know whether the user was shown either. A client
+that still reads such an answer writes the number to its log, and drops the ids of an answer that comes behind the close
+without a line.
 
 The harness tells its user of each number: OpenCode in a toast, Pi in a notification where it has a UI and on stderr in
 print and JSON mode, and both in the plugin log. What an unattended call of OpenCode's was answered with goes to that
-log alone, and its list of memories still names a rule stated again.
+log alone, and its list of memories still names a rule stated again. `/eidnara-status` of both names the count.
 
 The native drain processes at most 160 work items per
 invocation, readings and extraction batches alike. No reading or extraction runs
@@ -2292,9 +2303,21 @@ harness or expire (`memory.capture`, above). Where capture is on and a
 summarizer model is configured, Pi tries the queue a quarter of a second and two
 and a half seconds after a TUI or RPC session opens, without waiting for the
 reads to finish. Print and JSON runs skip only these opening attempts. The
-normal drains at each prompt and after each run still apply. A judging run that
-a drained `next` started (above) is the daemon's own and can outlive the harness
-that called.
+normal drains at each prompt and after each run still apply. Where capture is
+on and a summarizer model is configured, OpenCode tries the queue as well, once
+while its plugin runs for each session that it does not know as a subagent's:
+as it creates the session, as a terminal of Eidnara's plugin names one that is
+opened again, or at the first prompt of an `opencode run` that hosts its own
+server, including one that resumes a session. OpenCode skips the opening drain
+if the session's directory or its Git root is the home directory and the user
+has not set `allow_home_project` to true. It does the same while a deletion of
+one of the project's sessions is still noted, neither confirmed nor given up; a
+deletion note the plugin cannot read holds back opening drains for every
+project. An opening that a note holds back does not count, so the next time that
+a terminal names the session is its opening. Neither the opening nor a prompt
+waits for that drain, and its calls of `memory.capture.next` name no `model`. A
+judging run that a drained `next` started (above) is the daemon's own and can
+outlive the harness that called.
 
 `memory.capture.drop` drops, at the wish of the user, the pending sources that
 hold no frozen plan: those that `waiting_messages` of `session.status` counts,
@@ -2354,11 +2377,15 @@ own file once more for them and for `enabled`, the switch of the plugins, which 
 a request's messages that it queues, of the text, the failed commands and the named files of a transform, of a batch
 that `next` makes ready, of that batch's answer, behind the record of its dispatch, of the judging that a drained `next`
 starts and of each request and each reply of it, and of an answer that `submit` keeps. That file alone is asked, and no
-version that the daemon admitted earlier. No file is a yes; one that gives no JSON object is a no, and so is one that
-holds one of the four as anything but a literal `true`, also where the daemon rejects it for another key, and one that
-holds a key at its top, in its `memory` or in its `history_summarizer` that the plugins' schema does not name, which can
-be a misspelled no, and one that does not answer within two seconds. The operation then answers `disabled`, and a
-transform stores nothing for capture. Where the no comes from a file that gives no JSON object, or from such a key
+version that the daemon admitted earlier. No file is a yes, except where the path of the directory under which the
+daemon looks for that file, its `XDG_CONFIG_HOME`, else the `.config` of its `HOME`, holds U+FFFD or goes up with `..`
+from a directory that is not there: the daemon reads no file under it, also where one stands, which counts, here and
+where a route binds, as a file that is there and gives no JSON object. A file that gives no JSON object is a no, and so
+is one that holds one of the four as anything but a literal `true`, also where the daemon rejects it for another key,
+and one that holds a key at its top, in its `memory` or in its `history_summarizer` that the plugins' schema does not
+name, which can be a misspelled no, and one that does not answer within two seconds. The operation then answers
+`disabled`, and a transform stores nothing for capture. Where the no comes from a file that gives no JSON object, or
+from such a key
 alone, that answer of `memory.capture`, `next` or `submit` has `"unread": true` beside it, since such a file says
 nothing of what the user wants. A client tells the user of it once, and once more where an answer in between shows that
 the file was read, which a `disabled` without the member does not. One that does not know the member takes the answer
@@ -2386,19 +2413,20 @@ those above, one that the daemon takes as it has opened its store, one of a `ses
 ahead of a new summary, one of a session review, and one of a transform whose primary session was bound with capture
 off, but for the minute behind a look that found a no and while another such look runs. A no is noted with the time at
 which its look began. The first yes behind it settles a time for every session: 20 ms behind the last change of the file
-or of a link on the way to it, by its stamp, a second more where the file system keeps whole seconds alone, or the time
-of the look where that stamp is no later than the last no, and where `eidnara.jsonc` held that no and an `eidnara.json`,
-which nobody reads beside it, says yes now. A file that does not answer in time settles nothing, also where its answer
-comes later: the operation takes nothing, and the next look that has its answer decides over what the harness offers
-again. Beside the settled time, each yes passes over what bears a time at or before the last change of the file or of a
-link on the way to it, also where no look has met a no. That change counts as 20 ms behind its stamp, and as a second
-more where the file system keeps whole seconds alone, also where that is ahead of the clock. What gives no time is taken
-as long as no time is settled. Where neither the file nor a link on the way to it is there, no change is known, and a
-yes passes over what the settled time does alone. The settled time never goes back. What was said at or before it is
-passed over too, and once a time is settled, so is what gives no time. For what either of the two passes over,
-`memory.capture` answers `accepted` with no id for it in `jobs`, so its place counts as taken, a failed command that was
-called or that ended by the later of the two and a named file write nothing, and a session review neither sends nor uses
-it. That review asks the file itself:
+or of a link on the way to it, by its stamp, a second more where the file system keeps whole seconds alone; the time of
+the look counts instead where that stamp is no later than the last no, where `eidnara.jsonc` held that no and an
+`eidnara.json`, which nobody reads beside it, says yes now, or where the path of the directory under which the daemon
+looks for that file goes up with `..`, also from a directory that is there. A file that does not answer in time settles
+nothing, also where its answer comes later: the operation takes nothing, and the next look that has its answer decides
+over what the harness offers again. Beside the settled time, each yes passes over what bears a time at or before the
+last change of the file or of a link on the way to it, also where no look has met a no. That change counts as 20 ms
+behind its stamp, and as a second more where the file system keeps whole seconds alone, also where that is ahead of the
+clock. What gives no time is taken as long as no time is settled. Where neither the file nor a link on the way to it is
+there, no change is known, and a yes passes over what the settled time does alone. The settled time never goes back.
+What was said at or before it is passed over too, and once a time is settled, so is what gives no time. For what either
+of the two passes over, `memory.capture` answers `accepted` with no id for it in `jobs`, so its place counts as taken, a
+failed command that was called or that ended by the later of the two and a named file write nothing, and a session
+review neither sends nor uses it. That review asks the file itself:
 when it reads the session, ahead of each request, and ahead of what it writes. Where the store does not give or take
 that time, a yes takes nothing: `memory.capture` answers `store_failed` with an empty `accepted`, and `next` and
 `submit` answer `store_failed`. The daemon keeps the time through a restart, the deletion of a session and a recomp. A
@@ -3524,12 +3552,28 @@ the drain before disconnecting: a batch still being claimed or run is
 cancelled and its lease released with `cancelled`, a batch whose answer is
 already being submitted completes that submission, and no later batch is
 claimed. Pi's status line shows pending or unconfirmed capture, or names the
-model that Pi does not have or reports no credential for; OpenCode warns
-only when a checkpoint or drain fails, and of a failed extraction, whose
-sources the daemon gives out again, at the third since a drain of the project
-last ended with no work left. Both tell of sources given up (`given_up`,
-above), and leave the age of what still waits to a later pass where one pass
-has told of a loss. Notification failure never discards the answer.
+model that Pi does not have or reports no credential for. OpenCode warns when a
+checkpoint fails, and when a drain fails otherwise than by a failed extraction.
+It gives no such warning where the opening of a session began the drain, where
+the failure is due to a start refused for good whose notice a terminal has, or
+where the same pass has told of sources given up. Of a failed extraction,
+whose sources the daemon gives out again, each tells its user once in a
+process, whatever the project and also where the opening of a session began the
+drain, with the kind of cause: Pi, where it has a UI, at the first, and
+OpenCode at the third since a drain of the project last ended with no work
+left. One that was not shown, as where a call would be `unattended` (above),
+leaves the notice to a later failure. Neither harness gives that notice for a
+project of which a drain has shown its user the age of what still waits
+(`oldest_unread_at_ms`, above), until a drain of that project has ended with no
+work left or the plugin has started anew. Nor does OpenCode, until
+then, for a project of which its warning of a failed checkpoint or drain (above)
+was given or waits for its turn. A failed extraction whose model OpenCode does
+not list is no part of that count: OpenCode names the model to its user at the
+first, once in a process for each such model, or at a later one where that was
+not shown. An extraction that ended as `cancelled` is neither
+counted nor told. Both tell of sources given up (`given_up`, above), and leave
+a failed extraction and the age of what still waits to a later pass where one
+pass has told of a loss. Notification failure never discards the answer.
 
 A later session is asked what went wrong the last time a command failed, and
 the error a command printed stands in its tool result, which capture's
@@ -4159,6 +4203,23 @@ The host's own lines. For `opencode-aisdk` the reconstructed array holds each `u
 
 The `ok` response of a pass the daemon transformed carries `history_summarizer` diagnostics. Under native fold authority they hold `"no_fire": "native_authority"`; a consumer reads that member as the pass's fold authority (Section 7.10.3). They also name a run of the History Summarizer: `"fired": true` one that the pass began, but for `"started": false`, and `no_fire` with `"busy"`, `"reattaching"` or `"recovering"` one that the daemon follows already. `session.status`, a call of the same route that begins no pass, answers with the member `history_summarizer.run_alive`, `true` while the daemon's process follows a run of the session whose summary can still be stored, be it one that a pass began or one that a later pass has taken up. A run ends with the daemon's process: behind a restart the member is `true` only for the moment in which the daemon looks for the earlier one, and the daemon begins it once more, a minute later. The summary of a run that `session.wrapup` began in this process is stored only while no later pass has begun: such a pass ends that run. Where it begins none in its place, it answers `no_fire` with `"superseded"`, which names no run to wait for, and `run_alive` is `false` until a later pass begins one. `"no_models"`, `"eidnara_off"`, `"compaction_off"` and `"config_unread"` name no run either: the daemon makes no new summary until the user's file names a model, turns none off, can be read, and holds no key at its top, in `memory`, in `history_summarizer` or in `compaction` that the schema does not name. A consumer that holds a request back for a summary asks by that call, and begins another pass for that request only behind the answer `false`. An absent member, or a call that fails, says nothing of the run. For a `pi` session the diagnostics hold `refused_models` while its configuration names a model that Pi does not have and a model call of the daemon has ended on that: `{"models": [{"named", "taken"}], "summarizer_stopped"}`, where `named` is the configured `provider/model`, `taken` the listed model that Pi would have used in its place, and `summarizer_stopped` says that the summarizer has no other model. A consumer tells its user once for each name and session. `session.status` carries the same member at its top level.
 
+The same diagnostics have the member `keeps_failing`, `true` where eight runs of the session in a
+row, or more, ended without a summary, whatever the cause was. A run counts once, however many
+models it asked. A run that gave way to an edit of the session, or that a restart of the daemon cut,
+does not count and does not end the row, nor does a placeholder. A summary by a model ends it, and so
+does another model chain. The pass reads the member as it answers: behind the run that a full request
+waited for, and for the chain that is configured then. The member is `false` otherwise, and also where
+each model of the chain failed with `credential_missing` or `harness_unavailable`, which the answer to
+the route has told. So `false` does not say that the next run will succeed. The member is absent where
+the pass did not load the state that counts the runs, as under native fold authority.
+
+Both plugins tell their user of it once in a session for as long as they hold that they did: OpenCode's
+in its process and for the last 1,000 such sessions, Pi's in its runtime, which a reload, a resume and a
+switch of the session begin anew. So a session that is opened again is told again while the row lasts.
+OpenCode's plugin tells the terminals that show the session, or else the others without the words "this
+session". It stays untold where a server has no terminal of Eidnara's plugin connected, and it is
+dropped where `false` comes ahead of its turn.
+
 `project_memory_epoch` is `"held"` on the pass that keeps m0 as composed across a changed
 project-memory revision or a pending state-sync epoch (Section 7.9) and is absent otherwise. It
 travels only in the `ok` response of the pass that committed the hold, and a later pass does not
@@ -4644,11 +4705,11 @@ it, and refuses a query of more than 1,024 bytes; a consumer that wants segments
 
 ### 7.16 Erasing a record's text
 
-`{"op":"erase_decision","object_id": string,"operator_id": string}` is an operation of `kernel.commit` that overwrites, in the Kernel store's rows, the stored text of one record of the route's bound project. `object_id` names any revision of the record, live or not; the record is every decision whose `first_id`, as Section 7.12 gives it, is the named one's. In one commit the daemon replaces the stored summary of every revision of the record with the marker `[redacted:operator]` and its stored rationale with the empty string, does the same for each statement record on whose approval a revision was admitted, and retires the record and those statement records where they are live. An erase removes each stored `author` and `applies_to` from the revisions and statement records whose text it replaces, so a `kernel.read` of such a row carries neither member at any `as_of`. An erase on a route that names another principal or none does not reach a record that the daemon keeps for one principal alone: it answers `invalid:not_found`, while the text stands and its principal reads it. It overwrites as well the stored text of each review proposal whose acceptance wrote a revision of the record. The erase has no walk bound of its own and changes every such row or none. The commit's change event is written only where a row changed, and holds the redacted `operator_id` and the time. The request's `intent.actor` and `intent.cause` are kept as for every commit, so a caller puts no text of the record there. A `kernel.read` answers an erased revision with the marker at every `as_of`, so two reads at one `as_of` can differ where an erase landed between them.
+`{"op":"erase_decision","object_id": string,"operator_id": string}` is an operation of `kernel.commit` that overwrites, in the Kernel store's rows, the stored text of one record of the route's bound project. `object_id` names any revision of the record, live or not; the record is every decision whose `first_id`, as Section 7.12 gives it, is the named one's. In one commit the daemon replaces the stored summary of every revision of the record with the marker `[redacted:operator]` and its stored rationale with the empty string, does the same for each statement record under the record's own scope on whose approval a revision was admitted, and retires the record and those statement records where they are live. An erase removes each stored `author` and `applies_to` from the revisions and statement records whose text it replaces, so a `kernel.read` of such a row carries neither member at any `as_of`. An erase on a route that names another principal or none does not reach a record that the daemon keeps for one principal alone: it answers `invalid:not_found`, while the text stands and its principal reads it. It overwrites as well the stored text of each review proposal whose acceptance wrote a revision of the record. An erase leaves the scope of each row as it stands, so of a record that the daemon keeps for one principal alone the store still holds the digest of that principal's name (Section 7.2), and the request's own commit of each `kernel.commit` applied on a route that names a principal, an erase among them, keeps in its stored operation key the digest of the name that its route gives. The erase has no walk bound of its own and changes every such row or none. The commit's change event is written only where a row changed, and holds the redacted `operator_id` and the time. The request's `intent.actor` and `intent.cause` are kept as for every commit, so a caller puts no text of the record there. A `kernel.read` answers an erased revision with the marker at every `as_of`, so two reads at one `as_of` can differ where an erase landed between them.
 
-Each of these answers `invalid:invalid_input` ahead of the look-up of a receipt, with nothing written: an `erase_decision` beside any other operation, a second one among them; an `operator_id` that is blank or outside 1 to 512 bytes; an `object_id` that names a statement record or a row of the domains `named-files` and `block-order`; a preview that holds an `erase_decision`. An `object_id` that names no decision of the bound project answers `invalid:not_found`.
+Each of these answers `invalid:invalid_input` ahead of the look-up of a receipt, with nothing written: an `erase_decision` beside any other operation, a second one among them; an `operator_id` that is blank or outside 1 to 512 bytes; an `object_id` that names a statement record or a row of the domains `named-files` and `block-order`; a preview that holds an `erase_decision`. An `object_id` that names no decision of the bound project answers `invalid:not_found`, and so does an `object_id` of a record of which a revision was admitted on the approval of a statement record that the route does not read; nothing is written, and the record's text stands.
 
-An `available` answer to an erase carries, beside `receipt`, `known_as_of`, `tokens` and `merged`, the member `erase`: `{"state":"done","joined": [ids]}` or `{"state":"pending","cause": c,"joined": [ids]}`. Under either `erase.state` the commit is applied: the rows are overwritten and the record is retired. `tokens` names the revision that the commit retired, as a `retire_decision` of it does, and no statement record. On each call, behind the commit and outside it, also on a replay and where no row changed, the daemon first retires, in a commit of its own where any is live, the source descriptors and the evidence that it published from the record's text, but for evidence that another live row cites, and removes from the Kernel's artifact store each artifact that this evidence names, unless other live evidence names it, a pin or reservation holds it, no outbox consumer is registered, or a registered one has yet to pass a descriptor that cites it. It then computes `erase` and stores nothing of it. `done` says four things and no more: that a truncating checkpoint of the Kernel store's write-ahead log, run on this call, was not held back; that the write-ahead log file is empty; that no file of a search projection stands under the data root, unless the daemon can tell that it was built from a state of the Kernel at or behind the commit that `receipt.commit_seq` names; and that no registered claim consumer has yet to pass that commit, and the Kernel's artifact store holds no artifact that evidence of the record's revisions, live or retired, names and no other live evidence names. Outside the operation, and unsaid by `done`, are a page that an earlier build freed in the Kernel store's file, a gap that a moved row left in that file, the Memory Store's capture plans and write-ahead log, the staged facts that a review proposal was drawn from, a review proposal that wrote no revision of the record, the stored history and prompt text of every session that was shown the record, and a source message that the record cites. `pending` says that one of the four does not hold. Its `cause` is `search_projection` where such a file stands or the daemon cannot tell, and the caller has the projection rebuilt; else it is `claim_artifacts` where the claim consumer has yet to pass the commit, or such an artifact stands or the daemon cannot tell; in every other case it is `write_ahead_log`, also where the checkpoint could not be run. The caller then repeats the same request under the same operation key, which makes no further commit of the request and is answered anew; a new key makes a new commit. An erase can remain `pending` indefinitely if the claim consumer cannot acknowledge it or a registered consumer never reaches a descriptor creation commit needed for reclamation. If an erase remains `pending` with `claim_artifacts` because a Disabled search projection's consumer is still registered after the disable released the local family and recorded its prefix, run `eidnara-host search abandon --operator <id> --reason <text>`, then repeat the same erase request under the same operation key. Evidence of the record that a live decision or observation outside the record cites, as a memory accepted from a review can, stays with its artifact, and, where no other live evidence names the same bytes, the erase answers `pending` with `claim_artifacts` unless `search_projection` takes precedence, until every such row is retired, superseded or erased and the request is repeated; a dispute that names the evidence does not keep it, and a rejection of the citing decision does not release it. If an erase is `pending` with `claim_artifacts` because a temporary entry of such an artifact's digest remains, repeat the same request under the same operation key after the ingest consumes or cleans up the entry, or after reopening the store has removed a leftover entry; the erase does not remove temporary entries itself. `joined` lists, in ascending order, the `first_id` of the record that this one was directly merged or folded into, where there is one, and of each record that was directly merged or folded into this one; each is another record and keeps its text.
+An `available` answer to an erase carries, beside `receipt`, `known_as_of`, `tokens` and `merged`, the member `erase`: `{"state":"done","joined": [ids]}` or `{"state":"pending","cause": c,"joined": [ids]}`. Under either `erase.state` the commit is applied: the rows are overwritten and the record is retired. `tokens` names the revision that the commit retired, as a `retire_decision` of it does, and no statement record. On each call, behind the commit and outside it, also on a replay and where no row changed, the daemon first retires, in a commit of its own where any is live, the source descriptors and the evidence that it published from the record's text, but for evidence that another live row cites, and removes from the Kernel's artifact store each artifact that this evidence names, unless other live evidence names it, a pin or reservation holds it, no outbox consumer is registered, or a registered one has yet to pass a descriptor that cites it. It then computes `erase` and stores nothing of it. `done` says four things and no more: that a truncating checkpoint of the Kernel store's write-ahead log, run on this call, was not held back; that the write-ahead log file is empty; that no file of a search projection stands under the data root, unless the daemon can tell that it was built from a state of the Kernel at or behind the commit that `receipt.commit_seq` names; and that no registered claim consumer has yet to pass that commit, and the Kernel's artifact store holds no artifact that evidence of the record's revisions, live or retired, names and no other live evidence names. Outside the operation, and unsaid by `done`, are a page that an earlier build freed in the Kernel store's file, a gap that a moved row left in that file, the Memory Store's capture plans and write-ahead log, the staged facts that a review proposal was drawn from, a review proposal that wrote no revision of the record, the stored history and prompt text of every session that was shown the record, a source message that the record cites, and a statement record on whose approval a revision of the record was admitted and which stands under another scope than the record's own, one that the route reads: it keeps its text and its standing, also where no other record rests on it, an `erase_decision` that names it is refused as the paragraph above says, and an `erase_project` (Section 7.17) takes it. `pending` says that one of the four does not hold. Its `cause` is `search_projection` where such a file stands or the daemon cannot tell, and the caller has the projection rebuilt; else it is `claim_artifacts` where the claim consumer has yet to pass the commit, or such an artifact stands or the daemon cannot tell; in every other case it is `write_ahead_log`, also where the checkpoint could not be run. The caller then repeats the same request under the same operation key, which makes no further commit of the request and is answered anew; a new key makes a new commit. An erase can remain `pending` indefinitely if the claim consumer cannot acknowledge it or a registered consumer never reaches a descriptor creation commit needed for reclamation. If an erase remains `pending` with `claim_artifacts` because a Disabled search projection's consumer is still registered after the disable released the local family and recorded its prefix, run `eidnara-host search abandon --operator <id> --reason <text>`, then repeat the same erase request under the same operation key. Evidence of the record that a live decision or observation outside the record cites, as a memory accepted from a review can, stays with its artifact, and, where no other live evidence names the same bytes, the erase answers `pending` with `claim_artifacts` unless `search_projection` takes precedence, until every such row is retired, superseded or erased and the request is repeated; a dispute that names the evidence does not keep it, and a rejection of the citing decision does not release it. If an erase is `pending` with `claim_artifacts` because a temporary entry of such an artifact's digest remains, repeat the same request under the same operation key after the ingest consumes or cleans up the entry, or after reopening the store has removed a leftover entry; the erase does not remove temporary entries itself. `joined` lists, in ascending order, the `first_id` of the record that this one was directly merged or folded into, where there is one, and of each record that was directly merged or folded into this one; each is another record and keeps its text.
 
 A daemon refuses a `kernel.commit` that holds an operation it does not know, as a daemon that predates `erase_decision` refuses that one, with the error `invalid_params`, behind the route's state and ahead of any commit: nothing is erased, no receipt is written, and the operation key is not spent. A malformed body has the same code, so the code alone does not tell the two apart, and a caller does not read the message. The TypeScript client sends no `erase_decision` and its reader ignores `erase`; its fake kernel answers `invalid:invalid_input`, its answer for each operation it does not serve and not that error.
 
@@ -4664,7 +4725,7 @@ An `available` answer to an `erase_project` carries the member `erase` in the fo
 
 Where a batch of an `erase_project` overwrote the text of a revision that a `kernel.commit` wrote, or folded another record into, a later `kernel.commit` and a preview of dispositions under that commit's `intent.producer` and operation key are answered as Section 7.16 says of them behind an erase.
 
-The operation retires no observation but the source descriptors that the daemon published from the text of the project's decisions, and takes no stored source message, no record of which decisions a session was served, and no row of another project, and it stops no writer. Outside it, and unsaid by `done`, is what Section 7.16 puts outside an erase, for every row, but for the capture plans of the messages that it abandoned and the log that it truncated. Outside it too, and unsaid by `done`, is a gap that a moved row left in the Memory Store's file, which can hold a copy of an abandoned message's text. A daemon that predates `erase_project` refuses it as Section 7.16 says of an operation it does not know, and the TypeScript client sends none.
+The operation retires no observation but the source descriptors that the daemon published from the text of the project's decisions, and takes no stored source message, no record of which decisions a session was served, and no row of another project, and it stops no writer. Outside it, and unsaid by `done`, is what Section 7.16 puts outside an erase, for every row, but for the statement records of the project, which it takes under every scope, the capture plans of the messages that it abandoned and the log that it truncated. Outside it too, and unsaid by `done`, is a gap that a moved row left in the Memory Store's file, which can hold a copy of an abandoned message's text. A daemon that predates `erase_project` refuses it as Section 7.16 says of an operation it does not know, and the TypeScript client sends none.
 
 ### 7.18 `kernel.read` with `block_room`
 

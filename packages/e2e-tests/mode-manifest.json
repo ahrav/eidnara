@@ -1,6 +1,6 @@
 {
     "schema": 1,
-    "header": "Every entry runs under `--mode rust`. Tier `rust-only` runs through the rust-mode direct-host fixture and skips itself when Cargo or the fixture is unavailable; tier `pi-rust` runs Pi against the rust-mode direct-host fixture, in process under `createAgentSession` and as the Pi RPC process under Node, and skips itself when the fixture, Pi, node, or the built extension is unavailable, unless `EIDNARA_E2E_REQUIRE_PI=1` turns that skip into a failure; `pi-rust-eviction` reads no such variable and skips with it set too. The `pi-rust` payload suites (`installed-start`, `payload-fused-search`, `payload-gateway-memory`) run Pi against the built payload instead and skip when `EIDNARA_E2E_PAYLOAD_DIR` is unset or empty, whatever `EIDNARA_E2E_REQUIRE_PI` says, and fail on a missing payload, Rust prerequisite, OpenCode or Pi once it names a directory; the `rust-only` `fixture-production-search` is gated on that variable alone as well and then fails on a missing payload or Rust prerequisite. The `rust-only` `opencode-sidebar-proxy` runs no daemon: it needs the pinned OpenCode on PATH alone and skips itself without it. The keyed arms run no daemon either: `keyed-arm-opencode` needs the pinned OpenCode on PATH and skips itself without it, and `keyed-arm-pi` needs the pinned Node on PATH and skips itself without it, unless `EIDNARA_E2E_REQUIRE_PI=1` turns that skip into a failure. An entry whose every test is skipped carries `quarantined` with the reason; `validate-mode-manifest` refuses a fully skipped file without it and a marked file with live tests, and lists the quarantines it validated.",
+    "header": "Every entry runs under `--mode rust`. Tier `rust-only` runs through the rust-mode direct-host fixture and skips itself when Cargo or the fixture is unavailable; tier `pi-rust` runs Pi against the rust-mode direct-host fixture, in process under `createAgentSession` and as the Pi RPC process under Node, and skips itself when the fixture, Pi, node, or the built extension is unavailable, unless `EIDNARA_E2E_REQUIRE_PI=1` turns that skip into a failure; `pi-rust-eviction` reads no such variable and skips with it set too. The `pi-rust` payload suites (`installed-start`, `payload-fused-search`, `payload-gateway-memory`) run Pi against the built payload instead and skip when `EIDNARA_E2E_PAYLOAD_DIR` is unset or empty, whatever `EIDNARA_E2E_REQUIRE_PI` says, and fail on a missing payload, Rust prerequisite, OpenCode or Pi once it names a directory; the `rust-only` `fixture-production-search` is gated on that variable alone as well and then fails on a missing payload or Rust prerequisite. The `rust-only` `opencode-sidebar-proxy` runs no daemon: it needs the pinned OpenCode on PATH alone and skips itself without it. `compare-command` runs no daemon and needs none of these: its harness is a program of its own. The keyed arms run no daemon either: `keyed-arm-opencode` needs the pinned OpenCode on PATH and skips itself without it, and `keyed-arm-pi` needs the pinned Node on PATH and skips itself without it, unless `EIDNARA_E2E_REQUIRE_PI=1` turns that skip into a failure. An entry whose every test is skipped carries `quarantined` with the reason; `validate-mode-manifest` refuses a fully skipped file without it and a marked file with live tests, and lists the quarantines it validated.",
     "entries": [
         {
             "path": "tests/bedrock-only-opencode.test.ts",
@@ -38,6 +38,22 @@
             "path": "tests/cassette-replay.test.ts",
             "tier": "rust-only",
             "rationale": "agent-loop cassette faithfulness: a recorded tool loop replays with the same tool-call sequence, arguments, request count, and outcome without entering the scripted block; a request past the recording is one typed miss that stops the run; a planted credential is refused before persistence",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/compare-command.test.ts",
+            "tier": "rust-only",
+            "rationale": "a harness as a file (#2250): an invented program that the test writes beside its harness file lives one scripted task with no memory and with the keyed tools through the comparison's command driver, with no line of the tree for it; a turn at its deadline ends that program's process by its pid and no other of its name",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/compare-scripted.test.ts",
+            "tier": "rust-only",
+            "rationale": "comparison of memory means (#2056): an invented workflow lived by OpenCode on a fresh and an aged project alone, with the keyed tools and with Eidnara against a scripted model leaves six records and a manifest that compare-score grades as worked out ahead of the run; memory turned off answers and calls the model as the harness alone; a turn at its deadline is censored and counted",
             "contract_refs": [
                 "U5-PORT"
             ]
