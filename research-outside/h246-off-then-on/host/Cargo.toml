@@ -1,0 +1,15 @@
+# Seat h246 (explore, fields): a scripted host against the portable contract crate and its reference client alone,
+# over a real `eidnara-host` of this checkout. A package of its own, outside the workspace: build it with
+# `cargo build --offline --manifest-path research-outside/h246-off-then-on/host/Cargo.toml` and a target directory
+# of the seat's scratch.
+[package]
+name = "offon-host"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+portable-contract = { path = "../../../crates/portable-contract" }
+serde_json = "1"
