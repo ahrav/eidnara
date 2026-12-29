@@ -36,8 +36,8 @@ sessions, and a long session keeps working inside its context window.
   as one with a pasted log. When you accept the agent's proposal in a word, memory may keep your reply, but not the
   convention you agreed to. A memory that the agent writes with `eidnara_memory`, also when you ask it to remember
   something, has no line of its own in the block; `eidnara_search` finds it. One that is kept for you alone is found
-  only in a session that names you, and not there either where the installation ranks its search: your memory list shows
-  it. The cure is the same each time: state
+  only in a session that names you; a ranked search does not return it there either, though a question of more than 16
+  words can: your memory list shows it. The cure is the same each time: state
   the rule in a message of its own, as a plain sentence that starts with an ordinary word and holds no question mark.
   `memory.statement_reading.enabled` in the user configuration can bring a rule into the block out of such a question,
   and from a list or after a colon where the message holds no other block of text, if the reading finds it to be your
