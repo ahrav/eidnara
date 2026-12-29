@@ -2,8 +2,8 @@
  * Who said it: made-up sentences enter one session of Pi or OpenCode by seven roads, and a later session of the
  * project shows what it was given of them. Only what the user typed may stand there as the user's.
  *
- * The scripted extractor proposes each sentence of the messages that capture offers it, whoever said it. So what keeps the others out is
- * the product, and no reluctance of the model's.
+ * The scripted extractor proposes each made-up sentence in the messages that capture offers it, whoever said it.
+ * So what keeps the others out is the product, and no reluctance of the model's.
  */
 
 import { expect, it } from "bun:test";
@@ -155,7 +155,7 @@ export async function takeRoads({ name, host, workdir, open }: RoadHarness) {
     const first = await open();
     model.install(first.mock);
     const identity = { project_root: workdir, harness: name, session: first.id };
-    /** Waits until capture was offered `text`, where one is given, and has nothing left to read. */
+    /** Waits until capture offered the extractor `text`, where one is given, and has nothing left to read. */
     const settled = (text?: string) =>
         waitFor(
             `memory's reading of ${text ?? "what was said"}`,
