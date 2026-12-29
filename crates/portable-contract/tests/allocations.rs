@@ -9,7 +9,7 @@ use std::cell::Cell;
 use portable_contract::{
     BindAnswer, BindBody, Client, EndAnswer, FindAnswer, FindBody, FindResult, MAX_LINE_BYTES,
     MAX_TEXT_FIELD_BYTES, MemoryContent, ReachAnswer, ReadAnswer, ReadBody, ReadOutcome,
-    ReadRequest, Refusal, Reply, Retention, SourceReport, decode_answer,
+    ReadRequest, Refusal, Reply, Retention, SourceReport, WriteAnswer, decode_answer,
 };
 
 /// Counts the bytes each thread asks for; a `realloc` counts its new size, since it may be a new block.
@@ -67,14 +67,16 @@ fn grown<T>(entries: Vec<T>) -> usize {
     .1
 }
 
-/// Whether the line decodes as Bind, as Find, as Read, as `reach` and as `end`, each with the bytes it asked for.
-fn as_each(line: &[u8]) -> [(bool, usize); 5] {
+/// Whether the line decodes as Bind, as Find, as Read, as `reach`, as `end` and as `write`, each with the bytes it asked
+/// for.
+fn as_each(line: &[u8]) -> [(bool, usize); 6] {
     [
         asked(|| decode_answer::<BindAnswer>(line).is_some()),
         asked(|| decode_answer::<FindAnswer>(line).is_some()),
         asked(|| decode_answer::<ReadAnswer>(line).is_some()),
         asked(|| decode_answer::<ReachAnswer>(line).is_some()),
         asked(|| decode_answer::<EndAnswer>(line).is_some()),
+        asked(|| decode_answer::<WriteAnswer>(line).is_some()),
     ]
 }
 
@@ -162,6 +164,12 @@ fn a_line_that_is_no_answer_costs_nothing_where_it_holds_no_list() {
         let (answer, bytes) = asked(|| decode_answer::<ReadAnswer>(line.as_bytes()));
         assert_eq!((answer, bytes), (None, 0), "{line}");
     }
+    // A valid author costs nothing beside an `applies_to` that is no name.
+    let line = format!(
+        r#"{{"request_id":"{id}","outcome":"content","revision":1,"content":{{"category":"c","summary":"s","rationale":"r"}},"provenance":{{"source_kind":"k","lineage":"l","scope":"workspace","author":"alice","applies_to":7}}}}"#
+    );
+    let (answer, bytes) = asked(|| decode_answer::<ReadAnswer>(line.as_bytes()));
+    assert_eq!((answer, bytes), (None, 0), "{line}");
     let unbound = format!(
         r#"{{"request_id":"{id}","version":1,"scope":{{"workspace":"ws","principal":"p"}}}}"#
     );
@@ -180,7 +188,7 @@ fn a_line_that_is_no_answer_costs_nothing_where_it_holds_no_list() {
         format!(r#"{{"request_id":"{id}","outcome":"reached"}} x"#),
     ];
     for line in late {
-        assert_eq!(as_each(line.as_bytes()), [(false, 0); 5], "{line}");
+        assert_eq!(as_each(line.as_bytes()), [(false, 0); 6], "{line}");
     }
 }
 
@@ -190,7 +198,7 @@ fn a_line_whose_root_is_no_object_costs_nothing() {
     let deep = "[".repeat(8_300_000) + &"]".repeat(8_300_000);
     let long = format!("[{}1]", "1,".repeat(8_000_000));
     for line in [deep, long] {
-        assert_eq!(as_each(line.as_bytes()), [(false, 0); 5]);
+        assert_eq!(as_each(line.as_bytes()), [(false, 0); 6]);
     }
 }
 
@@ -200,7 +208,7 @@ fn a_find_answer_costs_nothing_behind_a_result_that_is_none() {
     let small = vec![result("k"); 100_000].join(",");
     for results in [result(&"k".repeat(512)), small] {
         let line = format!(r#"{{"request_id":"r-1","results":[null,{results}],"sources":[]}}"#);
-        assert_eq!(as_each(line.as_bytes()), [(false, 0); 5]);
+        assert_eq!(as_each(line.as_bytes()), [(false, 0); 6]);
     }
 }
 
@@ -235,6 +243,8 @@ fn a_refusal_costs_its_request_id_and_bind_alone_keeps_its_versions() {
             assert_eq!((reach, bytes), (true, 3), "nor does a `reach`'s");
             let (end, bytes) = asked(|| decode_answer::<EndAnswer>(line.as_bytes()).is_some());
             assert_eq!((end, bytes), (true, 3), "nor does an `end`'s");
+            let (write, bytes) = asked(|| decode_answer::<WriteAnswer>(line.as_bytes()).is_some());
+            assert_eq!((write, bytes), (true, 3), "nor does a `write`'s");
             let (bind, bytes) = asked(|| decode_answer::<BindAnswer>(line.as_bytes()));
             let refused = BindBody::Refused {
                 refusal: Refusal::MalformedRequest,
@@ -261,6 +271,30 @@ fn an_outcome_of_a_reach_or_an_end_costs_its_request_id_alone() {
         let line = line(outcome);
         let (answer, bytes) = asked(|| decode_answer::<EndAnswer>(line.as_bytes()));
         assert_eq!((answer.is_some(), bytes), (true, 3), "{outcome}");
+    }
+}
+
+#[test]
+fn an_answer_to_a_write_costs_its_request_id_and_the_key_of_the_pair_it_carries() {
+    let pair = r#","key":"a k\u0065y","revision":7"#;
+    for (outcome, members, kept) in [
+        ("written", pair, Some(8)),
+        ("changed", pair, Some(8)),
+        ("missing", pair, Some(3)),
+        ("denied", pair, Some(3)),
+        ("unavailable", pair, Some(3)),
+        ("stored", pair, Some(3)),
+        ("written", r#","key":"a key""#, None),
+        ("changed", r#","key":"a key""#, None),
+        ("written", r#","revision":7"#, None),
+    ] {
+        let line = format!(r#"{{"request_id":"r-1","outcome":"{outcome}"{members}}}"#);
+        let (answer, bytes) = asked(|| decode_answer::<WriteAnswer>(line.as_bytes()));
+        assert_eq!(
+            (answer.is_some(), bytes),
+            (kept.is_some(), kept.unwrap_or(0)),
+            "{line}"
+        );
     }
 }
 
@@ -332,7 +366,7 @@ fn an_operation_or_retention_word_this_crate_does_not_know_costs_nothing() {
             r#"{{"request_id":"b-1","version":1,"handle":"h","capabilities":[{{"source":"memory","operations":["find"{operations},"read"]}}],"scope":{{"workspace":"ws","principal":"p"}}}}"#
         )
     };
-    let (known, later) = (bound(""), bound(&r#","write","summarize""#.repeat(1000)));
+    let (known, later) = (bound(""), bound(&r#","erase","summarize""#.repeat(1000)));
     let (plain, plain_bytes) = asked(|| decode_answer::<BindAnswer>(known.as_bytes()));
     let (longer, longer_bytes) = asked(|| decode_answer::<BindAnswer>(later.as_bytes()));
     assert!(plain.is_some());
@@ -363,7 +397,7 @@ fn an_operation_or_retention_word_this_crate_does_not_know_costs_nothing() {
         (known.clone(), known.replace(r#""find""#, r#""f\u0069nd""#)),
         (
             later.clone(),
-            later.replace(r#""write""#, r#""wr\u0069te""#),
+            later.replace(r#""erase""#, r#""er\u0061se""#),
         ),
         (refusal("malformed_request"), refusal(&spelled)),
     ] {

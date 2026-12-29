@@ -192,10 +192,14 @@ impl ProjectBinding {
     }
 }
 
+/// What precedes a project's digest in the id of its scope, and of the scope
+/// of a principal in it. A scope's id is also its row's object id.
+pub(crate) const SCOPE_ID_PREFIX: &str = "project:";
+
 /// The id of a scope the daemon writes rows under: the workspace's for a project's digest, and for a
 /// [`ProjectBinding::reader_key`] that names a principal the one of the rows that principal alone reads.
 fn scope_id_of(key: &str) -> String {
-    format!("project:{key}")
+    format!("{SCOPE_ID_PREFIX}{key}")
 }
 
 /// The bytes of the longest [`ProjectBinding::reader_id`], a principal's: two digests and what stands around them.

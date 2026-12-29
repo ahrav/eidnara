@@ -1641,6 +1641,7 @@ fn a_statement_record_publishes_no_units_and_its_memory_publishes_all_three() {
                 summary: "User stated: Use pnpm for installs.".to_string(),
                 rationale: r#"{"source":"memory_capture"}"#.to_string(),
             },
+            attribution: Default::default(),
             created_commit_seq: 1,
             sensitivity: Sensitivity::Normal,
         };
@@ -1696,6 +1697,7 @@ fn mismatched_object_and_decision_are_refused() {
             summary: "x".to_string(),
             rationale: String::new(),
         },
+        attribution: Default::default(),
         created_commit_seq: 1,
         sensitivity: Sensitivity::Normal,
     };

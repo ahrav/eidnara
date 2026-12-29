@@ -558,7 +558,8 @@ fn content_filter_stop() -> BackendTerminal {
 
 fn is_connection_lost(terminal: &BackendTerminal) -> bool {
     matches!(terminal, BackendTerminal::Failed(error)
-        if error.message == subprocess::connection_lost(Harness::OpenCode))
+        if backend::is_provider_unreached(&error.message)
+            || error.message == subprocess::connection_lost(Harness::OpenCode, ""))
 }
 
 /// Whether a 403 denies one model or inference profile and not the credential, as Bedrock's `AccessDeniedException` does. Bedrock names the exception in a response header; the message has it only where the body does.
@@ -597,7 +598,17 @@ fn is_bare_unknown_error(event: &serde_json::Value) -> bool {
         && event.pointer("/error/data/statusCode").is_none()
 }
 
-/// The provider's error name is the diagnostic code.
+/// The `type` of an error event that the provider sent inside the stream of its answer. OpenCode has no status for it and gives the event's JSON as the text of an `UnknownError`. A fault of its own and an error of its runtime have a sentence there, and an event without a `type`, as Bedrock's, is not told from them. An event whose `type` names a lost connection has none here: it keeps the message for one and `UnknownError` as its code.
+fn stream_error_type(text: &str) -> Option<String> {
+    if !subprocess::json_nodes_within_bound(text) {
+        return None;
+    }
+    let event: serde_json::Value = serde_json::from_str(text).ok()?;
+    subprocess::sanitized_provider_code(event.get("type")?.as_str()?)
+        .filter(|event_type| !subprocess::names_lost_connection(event_type))
+}
+
+/// The diagnostic code is the provider's error name, or the `type` of an error event.
 fn error_terminal(value: &serde_json::Value) -> BackendTerminal {
     let error = value.get("error");
     let name = error
@@ -640,20 +651,27 @@ fn error_terminal(value: &serde_json::Value) -> BackendTerminal {
         .and_then(serde_json::Value::as_u64)
         .or_else(|| subprocess::retry_after_secs_in_text(message))
         .map(|secs| secs.min(subprocess::MAX_RETRY_AFTER_SECS));
+    let event_type = match status_code {
+        None if name == Some("UnknownError") => stream_error_type(message),
+        _ => None,
+    };
     BackendTerminal::Failed(BackendError {
         class,
-        // The provider text affects classification but is excluded from `BackendError::message`.
+        // The provider text affects classification but is excluded from `BackendError::message`, apart from an event's `type`.
         message: match status_code {
             Some(code) => format!("{OPENCODE_PROVIDER_ERROR_MESSAGE} (status {code})"),
+            None if let Some(event_type) = &event_type => {
+                format!("{}{event_type})", backend::OPENCODE_STREAM_ERROR_OPENING)
+            }
             None if subprocess::names_lost_connection(message) => {
-                subprocess::connection_lost(Harness::OpenCode)
+                subprocess::connection_lost(Harness::OpenCode, message)
             }
             // OpenCode's name for a fault of its own, whose text is "Unexpected server error". It gives no reason, so this message, which the daemon logs, tells what is known.
             None if name == Some("UnknownError") => OPENCODE_OWN_FAULT_MESSAGE.to_owned(),
             None => OPENCODE_PROVIDER_ERROR_MESSAGE.to_owned(),
         },
         retry_after_secs,
-        provider_code: name.and_then(subprocess::sanitized_provider_code),
+        provider_code: event_type.or_else(|| name.and_then(subprocess::sanitized_provider_code)),
     })
 }
 
@@ -779,7 +797,11 @@ mod tests {
     }
 
     fn failed(data: serde_json::Value) -> BackendError {
-        let value = serde_json::json!({"error": {"name": "APIError", "data": data}});
+        failed_as("APIError", data)
+    }
+
+    fn failed_as(name: &str, data: serde_json::Value) -> BackendError {
+        let value = serde_json::json!({"error": {"name": name, "data": data}});
         let BackendTerminal::Failed(error) = error_terminal(&value) else {
             panic!("expected a failed terminal");
         };
@@ -835,14 +857,18 @@ mod tests {
             assert!(backend::is_provider_stop(&told.message), "{lines:?}");
             assert!(backend::is_provider_answer(&told.message), "{lines:?}");
         }
-        let lost = [
-            text(),
-            step("content-filter"),
-            error("UnknownError", "read ECONNRESET"),
-        ];
-        let told = ended(subprocess::SubprocessEnd::Exited(1), &lost).expect("it is told");
-        assert!(!backend::is_provider_stop(&told.message), "{told:?}");
-        assert!(told.message.contains("connection"), "{told:?}");
+        for (cause, message) in [
+            ("read ECONNRESET", "connection to the provider failed"),
+            (
+                "connect ECONNREFUSED 127.0.0.1:9",
+                "could not reach the provider",
+            ),
+        ] {
+            let lost = [text(), step("content-filter"), error("UnknownError", cause)];
+            let told = ended(subprocess::SubprocessEnd::Exited(1), &lost).expect("it is told");
+            assert!(!backend::is_provider_stop(&told.message), "{told:?}");
+            assert!(told.message.contains(message), "{told:?}");
+        }
         for lines in [
             vec![step("other")],
             vec![step("content-filter"), error("APIError", "no")],
@@ -913,7 +939,15 @@ mod tests {
             );
             assert!(!backend::is_provider_answer(&error.message));
             assert!(!backend::is_provider_unavailable(&error.message));
+            assert!(!backend::is_provider_unreached(&error.message));
         }
+        // Bun's words for a name that it does not find and for a port that nobody listens on.
+        let unreached = failed(serde_json::json!({
+            "message": "Unable to connect. Is the computer able to access the url?"
+        }));
+        assert_eq!(unreached.message, "opencode could not reach the provider");
+        assert!(backend::is_provider_unreached(&unreached.message));
+        assert!(!backend::is_provider_answer(&unreached.message));
     }
 
     #[test]
@@ -954,6 +988,181 @@ mod tests {
                 "{name}"
             );
         }
+    }
+
+    /// OpenCode 1.19.6 writes an error event of a provider's stream as its JSON text under `UnknownError`, with no status.
+    #[test]
+    fn an_error_event_of_a_stream_is_the_providers() {
+        let long = "x".repeat(65);
+        let flood = "0,".repeat(subprocess::MAX_LINE_JSON_NODES);
+        for (text, class, code) in [
+            (
+                r#"{"type":"overloaded_error","message":"Overloaded"}"#,
+                ErrorClass::Transient,
+                Some("overloaded_error"),
+            ),
+            (
+                r#"{"type":"overloaded_error","message":"Upstream connection reset"}"#,
+                ErrorClass::Transient,
+                Some("overloaded_error"),
+            ),
+            (
+                r#"{"type":"api_error","message":"Internal server error"}"#,
+                ErrorClass::Transient,
+                Some("api_error"),
+            ),
+            (
+                r#"{"type":"invalid_request_error","message":"no"}"#,
+                ErrorClass::Permanent,
+                Some("invalid_request_error"),
+            ),
+            (
+                r#"{"type":"api_error","message":"An unexpected error has occurred internal to the provider"}"#,
+                ErrorClass::Transient,
+                Some("api_error"),
+            ),
+            (
+                r#"{"type":"response.failed","response":{"error":{"code":"server_error","message":"no"}}}"#,
+                ErrorClass::Transient,
+                Some("response.failed"),
+            ),
+            (
+                r#"{"type":"authentication_error","message":"no"}"#,
+                ErrorClass::AuthRequired,
+                Some("authentication_error"),
+            ),
+            (
+                "Unexpected server error. Check server logs for details.",
+                ErrorClass::Permanent,
+                None,
+            ),
+            ("Overloaded", ErrorClass::Transient, None),
+            (
+                r#"{"type":"error","error":{"type":"overloaded_error"}}"#,
+                ErrorClass::Transient,
+                Some("error"),
+            ),
+            (
+                &format!(r#"{{"type":"overloaded_error","pad":[{flood}0]}}"#),
+                ErrorClass::Transient,
+                None,
+            ),
+            (r#"{"type":"overloaded_error""#, ErrorClass::Transient, None),
+            (r#"["overloaded_error"]"#, ErrorClass::Transient, None),
+            (r#"{"message":"Overloaded"}"#, ErrorClass::Transient, None),
+            (r#"{"type":7}"#, ErrorClass::Permanent, None),
+            (r#"{"type":""}"#, ErrorClass::Permanent, None),
+            (
+                r#"{"type":"the user's words"}"#,
+                ErrorClass::Permanent,
+                None,
+            ),
+            (
+                &format!(r#"{{"type":"{long}"}}"#),
+                ErrorClass::Permanent,
+                None,
+            ),
+        ] {
+            let error = failed_as("UnknownError", serde_json::json!({"message": text}));
+            assert_eq!(error.class, class, "{text}");
+            let message = match code {
+                Some(code) => format!("opencode provider reported an error inside its answer ({code})"),
+                None => "opencode reported a fault of its own without a reason; it can end so for a model name that it does not know".to_owned(),
+            };
+            assert_eq!(error.message, message, "{text}");
+            assert_eq!(
+                error.provider_code.as_deref(),
+                Some(code.unwrap_or("UnknownError")),
+                "{text}"
+            );
+            assert_eq!(backend::is_provider_answer(&error.message), code.is_some());
+            assert!(!backend::is_provider_reported_failure(&error.message));
+        }
+
+        let waits = r#"{"type":"rate_limit_error","message":"retry after 45 seconds"}"#;
+        let waits = failed_as("UnknownError", serde_json::json!({"message": waits}));
+        assert_eq!(waits.retry_after_secs, Some(45));
+
+        // Each of these keeps the message that it had.
+        let event = r#"{"type":"overloaded_error","message":"Overloaded"}"#;
+        for (name, data, message) in [
+            (
+                "UnknownError",
+                serde_json::json!({"message": event, "statusCode": 529}),
+                "opencode provider reported an error (status 529)",
+            ),
+            (
+                "APIError",
+                serde_json::json!({"message": event}),
+                "opencode provider reported an error",
+            ),
+            (
+                "UnknownError",
+                serde_json::json!({"message": r#"{"type":"network_error"}"#}),
+                "opencode connection to the provider failed or broke off",
+            ),
+            (
+                "UnknownError",
+                serde_json::json!({"message": "Overloaded: upstream connection reset"}),
+                "opencode connection to the provider failed or broke off",
+            ),
+        ] {
+            let error = failed_as(name, data);
+            assert_eq!(error.message, message);
+            assert_eq!(error.provider_code.as_deref(), Some(name));
+        }
+
+        // The session's error, and the bare one that OpenCode can write behind it.
+        let line = |message: &str| {
+            serde_json::json!({
+                "type": "error",
+                "error": {"name": "UnknownError", "data": {"message": message}},
+            })
+        };
+        let lines = [line(event), line("Unexpected server error")];
+        let end = ended(subprocess::SubprocessEnd::Exited(1), &lines).expect("it is told");
+        assert_eq!(
+            end.message,
+            "opencode provider reported an error inside its answer (overloaded_error) before it exited with status 1"
+        );
+        assert_eq!(end.class, ErrorClass::Transient);
+        assert!(backend::is_provider_unavailable(&end.message));
+    }
+
+    #[test]
+    fn a_providers_answer_is_known_by_its_opening_and_what_goes_on_behind_it() {
+        const EXIT: &str = " before it exited with status 1";
+        const CLEANUP: &str = "; additionally cleanup failed";
+        const EVENT: &str = " inside its answer (overloaded_error)";
+        for fixed in [
+            "opencode provider reported an error",
+            "opencode provider's content filter ended the response",
+            "pi assistant stopped with reason \"error\"",
+            "pi provider ended the response without an answer",
+            "pi provider's content filter ended the response",
+        ] {
+            let is_opencodes_error = fixed == "opencode provider reported an error";
+            for (rest, answer) in [
+                (String::new(), true),
+                (EXIT.to_owned(), true),
+                (CLEANUP.to_owned(), true),
+                (format!(" (status 529){EXIT}{CLEANUP}"), true),
+                (EVENT.to_owned(), is_opencodes_error),
+                (format!("{EVENT}{EXIT}"), is_opencodes_error),
+                (format!("{EVENT}{CLEANUP}"), is_opencodes_error),
+                (format!("{EVENT}{EXIT}{CLEANUP}"), is_opencodes_error),
+                (format!("{EVENT} (status 529)"), false),
+                (format!("{EVENT} at the host"), false),
+                (" inside its answer".to_owned(), false),
+                (" inside its answer (overloaded_error".to_owned(), false),
+            ] {
+                let message = format!("{fixed}{rest}");
+                assert_eq!(backend::is_provider_answer(&message), answer, "{message}");
+            }
+        }
+        assert!(!backend::is_provider_answer(
+            "opencode reported a fault of its own without a reason; it can end so for a model name that it does not know"
+        ));
     }
 
     fn ended(end: subprocess::SubprocessEnd, lines: &[serde_json::Value]) -> Option<BackendError> {
