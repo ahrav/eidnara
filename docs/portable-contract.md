@@ -891,7 +891,7 @@ The further fields, each required with its outcome:
 | `label` | string | a label word, as in Find; left out where Find leaves it out | no |
 | `scope` | string | `workspace`: the record belongs to the workspace and is shared by its principals. Under version 2 also `principal`: the record is found and read under the binding's principal alone | yes |
 | `author` | string | 1 to 256 bytes, under version 2 alone: the principal in whose name the revision was written; left out where none was named | no |
-| `applies_to` | string | 1 to 256 bytes, under version 2 alone: the one principal the record applies to; left out where it applies to the whole workspace | no |
+| `applies_to` | string | 1 to 256 bytes, under version 2 alone: the one principal the record applies to; left out where the store names none. A record of scope `workspace` is then served to every principal of the workspace, and the answer says nothing of whom it is meant for | no |
 
 The scope, the author and the applicability are three stored values. A provider answers each as stored and derives none
 from another: a record's `author` can differ from the binding's principal, and neither `author` nor `applies_to` decides
@@ -1202,8 +1202,8 @@ Requests are closed and answers are open.
   found answer's result or of a `content` answer's provenance, the line is undecodable and the client discards it.
   Under version 2 a line is undecodable too, and the client discards it, where a result's `provenance` is
   no object or holds no `scope`, and where the `author` or the `applies_to` of a result's or of a `content` answer's
-  provenance is present and is no string of 1 to 256 bytes: read as absent, a broken `applies_to` would say that the
-  record applies to the whole workspace. A result with no `provenance` decodes, and tells the client none of the
+  provenance is present and is no string of 1 to 256 bytes: read as absent, a broken `applies_to` would be taken for a
+  record for which the store names nobody. A result with no `provenance` decodes, and tells the client none of the
   three.
   A refusal word of Bind's other than `malformed_request` on a Find, Read or `end` answer is an
   unknown refusal there, and so is `already_bound` or `unsupported_version` on a `reach` answer. On a `write` answer
