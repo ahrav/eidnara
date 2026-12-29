@@ -1392,9 +1392,9 @@ repository.
   would then never rest. A Pi that ends without a word costs the same, and sooner than behind the 180 seconds. A claim
   also publishes what an earlier answer left unpublished, and a request that does not wait for it goes out without that,
   so such a statement can come one turn later. OpenCode asks as a session opens too since ticket #2134, once for each:
-  as it creates the session, as a terminal names one that is opened again, or at the first prompt of `opencode run`.
-  OpenCode asks once, so a batch that the last session handed back a second or two ahead of the opening waits for the
-  end of a turn.
+  as it creates the session, as a terminal names one that is opened again, or at the first prompt of an `opencode run`
+  of its own that goes on with one. OpenCode asks once, so a batch that still rests then, a second behind its first
+  return and twice as long behind each further one, waits for the next opening or the end of a turn.
 - Evidence: the tests `a_lease_whose_route_is_gone_is_free_for_the_next_claim_of_its_queue`,
   `a_claim_that_gets_no_work_leaves_the_lease_of_a_harness_that_is_gone`,
   `an_answer_that_meets_a_claim_is_stored_once_that_claim_got_nothing`,

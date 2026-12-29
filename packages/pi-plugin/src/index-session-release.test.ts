@@ -1045,7 +1045,7 @@ describe("Pi daemon transport across runtime teardown", () => {
             await advanceCapture(2_250);
             expect(ctx.ui.notify.mock.calls.slice(before) as unknown[]).toEqual([
                 [
-                    "Eidnara could not read your last messages for memory: the model's provider gave no answer. They wait and are tried again. `/eidnara-status` says how many.",
+                    "Eidnara could not read your last messages for memory: the model's provider gave no answer. What still waits is tried again. `/eidnara-status` says how many.",
                     "warning",
                 ],
             ]);
@@ -1613,7 +1613,7 @@ describe("Pi daemon transport across runtime teardown", () => {
         const SHOWN = Symbol.for("eidnara.failed-extraction-notice-shown");
         const kept = globalThis as Record<symbol, unknown>;
         const said = (cause: string) => [
-            `Eidnara could not read your last messages for memory: ${cause}. They wait and are tried again. \`/eidnara-status\` says how many.`,
+            `Eidnara could not read your last messages for memory: ${cause}. What still waits is tried again. \`/eidnara-status\` says how many.`,
             "warning",
         ];
         const NO_ANSWER = "the model's provider gave no answer";

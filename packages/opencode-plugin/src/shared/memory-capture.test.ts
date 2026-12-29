@@ -503,7 +503,7 @@ describe("the notice of text that no model reads", () => {
         noticeUnreadText({ oldestAtMs: Date.now() - 6 * DAY_MS }, show);
         expect(notices).toHaveLength(1);
         expect(notices[0]).toContain(
-            "The oldest message has waited 5 days; after seven it is not kept.",
+            "The oldest message has waited 5 days; after seven it can be dropped.",
         );
         expect(notices[0]).toContain("set memory.auto_capture to false in eidnara.jsonc");
         expect(notices[0]).toEndWith(
@@ -519,7 +519,7 @@ describe("the notice of text that no model reads", () => {
         );
         expect(notices).toHaveLength(1);
         expect(notices[0]).toStartWith(
-            "Eidnara gets no answer from openai/gpt-6 about what it should make memories of. The oldest message has waited 5 days; after seven it is not kept. ",
+            "Eidnara gets no answer from openai/gpt-6 about what it should make memories of. The oldest message has waited 5 days; after seven it can be dropped. ",
         );
         expect(notices[0]).not.toContain("no model is set");
         expect(notices[0]).toEndWith(
@@ -534,7 +534,7 @@ describe("the notice of text that no model reads", () => {
             (notice) => notices.push(notice) > 0,
         );
         expect(notices).toEqual([
-            "Eidnara cannot make memories of what you say yet, because history_summarizer.disable is true. The oldest message has waited 5 days; after seven it is not kept. If you want no memories, set memory.auto_capture to false in eidnara.jsonc. To have them, take history_summarizer.disable out of it.",
+            "Eidnara cannot make memories of what you say yet, because history_summarizer.disable is true. The oldest message has waited 5 days; after seven it can be dropped. If you want no memories, set memory.auto_capture to false in eidnara.jsonc. To have them, take history_summarizer.disable out of it.",
         ]);
     });
 
@@ -573,7 +573,7 @@ describe("the notice of a failed extraction", () => {
         delete kept[SHOWN];
     });
     const notice = (cause: string) =>
-        `Eidnara could not read your last messages for memory: ${cause}. They wait and are tried again. \`/eidnara-status\` says how many.`;
+        `Eidnara could not read your last messages for memory: ${cause}. What still waits is tried again. \`/eidnara-status\` says how many.`;
 
     it.each([
         ["provider_unavailable", undefined, false, "the model's provider gave no answer"],
@@ -631,7 +631,7 @@ describe("what is told of messages that were given up", () => {
     it("names those that waited elsewhere with what has the rest read, and setup only where no model answered", () => {
         const setup = "Run `eidnara setup`";
         const elsewhere =
-            "1 of 2 still waited after more than thirty days. What still waits is read once you open its project in its harness, under the same `principal` or none, and send a message. ";
+            "1 of 2 still waited after more than thirty days. What is due is read once you open its project in its harness, under the same `principal` or none, or behind a message. ";
         const [plain, named] = [givenUpNotice(2), givenUpNotice(2, 0, 1)];
         expect(plain).not.toContain("thirty days");
         expect(named.replace(elsewhere, "")).toBe(plain);

@@ -2309,7 +2309,7 @@ describe("eidnara hook", () => {
         const DAY_MS = 24 * 60 * 60 * 1000;
         const FAILED_EXTRACTION_NOTICE_SHOWN = Symbol.for("eidnara.failed-extraction-notice-shown");
         const EXTRACTION_FAILED =
-            "Eidnara could not read your last messages for memory: the model's provider gave no answer. They wait and are tried again. `/eidnara-status` says how many.";
+            "Eidnara could not read your last messages for memory: the model's provider gave no answer. What still waits is tried again. `/eidnara-status` says how many.";
 
         beforeEach(() => {
             delete (globalThis as Record<symbol, unknown>)[FAILED_EXTRACTION_NOTICE_SHOWN];

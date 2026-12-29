@@ -403,7 +403,7 @@ export function noticeUnreadText(
         model === undefined
             ? `If you want no memories, set memory.auto_capture to false in eidnara.jsonc. ${way}`
             : `Check your key or sign-in for that model, and that its account has credit left. For another one, run \`eidnara setup\` and answer \`${CHOOSE_MODEL_ANSWER}\`.`;
-    const notice = `${why} The oldest message has waited ${days} days; after seven it is not kept. ${ways}`;
+    const notice = `${why} The oldest message has waited ${days} days; after seven it can be dropped. ${ways}`;
     showOnce(UNREAD_NOTICE_SHOWN, notice, show);
 }
 
@@ -415,7 +415,7 @@ export function noticeFailedExtraction(
     let cause = "the model's provider gave no answer";
     if (isKeyRefused) cause = "the provider refused the key";
     if (code === "model_failed" || code === "output_limit") cause = "the model failed on a message";
-    const notice = `Eidnara could not read your last messages for memory: ${cause}. They wait and are tried again. \`/eidnara-status\` says how many.`;
+    const notice = `Eidnara could not read your last messages for memory: ${cause}. What still waits is tried again. \`/eidnara-status\` says how many.`;
     showOnce(FAILED_EXTRACTION_NOTICE_SHOWN, notice, show);
 }
 
@@ -1256,7 +1256,7 @@ function givenUpParts(
         ],
         [`${elsewhere} of ${count} still waited after more than thirty days.`, 2, elsewhere > 0],
         [
-            "What still waits is read once you open its project in its harness, under the same `principal` or none, and send a message.",
+            "What is due is read once you open its project in its harness, under the same `principal` or none, or behind a message.",
             4,
             elsewhere > 0 && cause === undefined,
         ],

@@ -12,9 +12,10 @@ sessions, and a long session keeps working inside its context window.
 - **Project memory.** After turns the plugin uses the summarizer chain to extract what the user stated: standing rules
   and open work. In OpenCode, an answer that you type when the agent asks you something and a comment that you write
   on a line count as your words too; an option that you choose does not. Eligible text already queued is also tried
-  when a session opens: a TUI or RPC session of Pi, a new session in OpenCode, or one that you open again in
-  OpenCode's terminal. In a Pi session working in the project's root, the daemon also records the project files that a
-  user message named and the agent then opened with `read` or named in a `bash` command: paths of at most 256 bytes of
+  when a session opens: a TUI or RPC session of Pi, a new session in OpenCode, one that you open again in
+  OpenCode's terminal, or an `opencode run` of its own that goes on with a session. In a Pi session working in the
+  project's root, the daemon also records the project files that a user message named and the agent then opened with
+  `read` or named in a `bash` command: paths of at most 256 bytes of
   ASCII letters, digits and `._-/+@`, up to eight from one model request and 64 a session. Once this is saved in the
   background, a later session of the same project may start with those statements, word for word, and a list of those
   files, in a `<project-memory>` block of at most 4,000 tokens by default. Where the harness manages the context
@@ -603,8 +604,9 @@ What a fresh install does:
 
 - Memory is on. A later session can receive a statement once background capture has saved it, if its block
   [takes it](#what-it-does). With capture on and a summarizer configured, opening a Pi TUI or RPC session, a new
-  session in OpenCode or one that you open again in its terminal, tries text already queued for the project under the
-  same `principal`, if any, and due to be read. Text that never reached the queue is not read by the opening polls.
+  session in OpenCode or one that you open again in its terminal, or an `opencode run` of its own that goes on with a
+  session, tries text already queued for the project under the same `principal`, if any, and due
+  to be read. Text that never reached the queue is not read by the opening polls.
   Work in backoff can wait longer, and the first request does not wait for a read or its memory.
   A rule typed as a plain paragraph counts beside other text, such as a task, a list or a code fence, with an empty line between. The common exception is a line of yours that ends in a colon anywhere above it: the rule is then kept for search at most. A list item, a quoted line, and a sentence that touches a code fence or a file that Pi puts into the prompt from its command line are kept for search at most: one that the summarizer model says repeats a stored fact can be left to that fact. They are not delivered as statements of their own and replace no earlier one. Paste other people's prose inside a code fence: without one the summarizer model can take it for your own words, and it is then delivered as yours and can replace a rule of yours. When Pi's adapter pairs an `/eidnara-aug` send as typed, it offers only the prompt for capture, so a rule typed there alone can count as your own.
 - A Pi session whose project root, as Pi resolves it from the working directory, is the home directory has a
@@ -640,7 +642,8 @@ What a fresh install does:
   switched off in your own settings, a terminal of OpenCode is told so once for each such model, and `/eidnara-status`
   says it until a message is read again. A session that saves no memories since Eidnara cannot tell where a provider
   is called is another matter, and has a notice of its own. When a call for memory fails, Pi with a UI says so at the
-  first one and OpenCode at a project's third, each once per process, with the kind of cause. Pi's footer reads
+  first one and OpenCode at a project's third, each once per process, with the kind of cause, unless another notice
+  about the same messages stands. Pi's footer reads
   `Memory capture: unconfirmed` where the daemon did not take the session's last messages, or a call for memory failed
   and Pi found neither a missing model nor a missing credential, until the daemon has taken them and a later call
   ends; while the daemon is still starting it says so instead, as it does where Pi was left open across an update and
@@ -1702,7 +1705,7 @@ notice at the refusal says which of the two helps.
 
 | Call | When | Model |
 |---|---|---|
-| Memory extraction | in the background after turns; queued, due text is also tried when a Pi TUI or RPC session, a new session in OpenCode or one that you open again in its terminal opens | the summarizer chain |
+| Memory extraction | in the background after turns; queued, due text is also tried when a Pi TUI or RPC session, a new session in OpenCode, one that you open again in its terminal, or an `opencode run` of its own that goes on with a session opens | the summarizer chain |
 | Standing or remark sorting | when a poll finds the capture queue drained and the project's lasting statements take more than three quarters of the smallest memory block of its open sessions, in the background; up to 40 statements a call | the same |
 | History summarization | when a session's history is folded | the same |
 | Hosted memory review | when an enabled reviewer reads a session or a stored memory | the configured review models |
