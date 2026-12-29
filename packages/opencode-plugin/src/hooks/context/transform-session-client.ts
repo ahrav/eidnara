@@ -355,6 +355,12 @@ function reportedRefusedModels(response: Record<string, unknown>): RefusedModels
     return isRecord(diagnostics) ? parseRefusedModels(diagnostics.refused_models) : undefined;
 }
 
+function reportedKeepsFailing(response: Record<string, unknown>): boolean | undefined {
+    const diagnostics = response.history_summarizer;
+    const says = isRecord(diagnostics) ? diagnostics.keeps_failing : undefined;
+    return typeof says === "boolean" ? says : undefined;
+}
+
 /** One `transform.boundary` page, newest first and strictly below `before`; `undefined` when malformed or over the page cap. */
 function parseAnchorPage(
     reply: unknown,
@@ -1216,6 +1222,8 @@ export type TransformPassOutcome =
           readonly hasMemoryBlock?: true;
           /** Present on a Pi session's pass while its configuration names a model that Pi does not have. */
           readonly refusedModels?: RefusedModels;
+          /** Whether eight runs of the summarizer in a row gave this session no summary. Absent where the daemon did not look. */
+          readonly keepsFailing?: boolean;
           /** The output is over the limit by its charge, and its count or its small growth let it out. */
           readonly grew?: true;
           /** The output has a placeholder in the place of the history, since the conversation is too long to go out whole. */
@@ -3128,6 +3136,7 @@ export function createTransformSessionClient(
                 const kernelStoreRefused = reportsKernelStoreRefused(response);
                 const memory = response.project_memory;
                 const refusedModels = reportedRefusedModels(response);
+                const keepsFailing = reportedKeepsFailing(response);
                 const isRequest = !source.summarizes && !source.turn?.aborted;
                 const hasMemoryBlock = isRequest && !kernelStoreRefused && endsInMemory(m0);
                 const outcome = {
@@ -3139,6 +3148,10 @@ export function createTransformSessionClient(
                         : {}),
                     ...(hasMemoryBlock ? { hasMemoryBlock } : {}),
                     ...(refusedModels ? { refusedModels } : {}),
+                    // That Pi has none of the models is a notice of its own.
+                    ...(keepsFailing === undefined
+                        ? {}
+                        : { keepsFailing: keepsFailing && !refusedModels?.summarizerStopped }),
                     ...(grows ? { grew: true as const } : {}),
                     ...(isWithoutHistory ? { isWithoutHistory } : {}),
                 };

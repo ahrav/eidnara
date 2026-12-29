@@ -28,6 +28,7 @@ import {
     existsSync,
     mkdirSync,
     mkdtempSync,
+    readdirSync,
     readFileSync,
     renameSync,
     rmSync,
@@ -41,7 +42,7 @@ import {
     piClosureEntrypoint,
     pinnedNodeOnPath,
 } from "../src/bedrock-peer/harness-runtime";
-import { CREDENTIALS, isolateProviderEnv, waitFor } from "../src/bedrock-peer/scenario";
+import { CREDENTIALS, isolateProviderEnv, MODEL, waitFor } from "../src/bedrock-peer/scenario";
 import { BedrockPeer } from "../src/bedrock-peer/server";
 import {
     Install,
@@ -233,6 +234,43 @@ class Case {
         return terminal.session;
     }
 
+    /**
+     * Types `text` into a session while the extractor gives no answer, so that it waits to be read behind the session's
+     * end. Answers with what lets the extractor go on.
+     */
+    async unread(text: string, session: string): Promise<() => void> {
+        const held = Promise.withResolvers<void>();
+        this.peer.holds = ({ caller }) => (caller === "memory_capture" ? held.promise : undefined);
+        await this.typed(text, session);
+        this.at = "the message that waits: it does not";
+        if (this.isRead()) throw new Error(this.at);
+        return held.resolve;
+    }
+
+    /**
+     * Removes the session's file, as Pi's list of sessions does, and answers `/eidnara-forget` with a yes in a new one.
+     * With a build that has no such command the removal is all.
+     */
+    async forget(session: string): Promise<void> {
+        this.at = "the removal of the session";
+        rmSync(session);
+        const plugin = join(this.install.package("pi"), "dist");
+        const holdsCommand = (name: string) =>
+            name.endsWith(".js") && readFileSync(join(plugin, name)).includes("eidnara-forget");
+        if (!readdirSync(plugin).some(holdsCommand)) return;
+        this.at = "the command";
+        const pi = this.user.atTerminal();
+        try {
+            await pi.until(MODEL);
+            await pi.say("/eidnara-forget");
+            await pi.until("Type yes to delete:");
+            await pi.say("yes");
+            await pi.until("Deleted: ");
+        } finally {
+            await pi.close();
+        }
+    }
+
     /** Types `text` into a session of which the daemon takes nothing, and answers with the session's file. */
     async refused(
         text: string,
@@ -335,6 +373,16 @@ export const SITUATIONS: Readonly<Record<string, (own: Case, text: string) => Pr
         const settings = JSON.parse(readFileSync(own.user.settingsFile, "utf8"));
         writeFileSync(own.user.settingsFile, JSON.stringify({ ...settings, protected_tags: 2 }));
         await own.sitting("the session behind the change", undefined, session);
+    },
+    /** The message is read for memory. Then the user deletes the session in Pi, and what is stored of it. */
+    "forgotten-session": async (own, text) => own.forget(await own.sitting("the session", text)),
+    /** The same while the message still waits, which is read in the project's next session otherwise. */
+    "forgotten-unread": async (own, text) => {
+        const session = await own.sitting("the session");
+        const goOn = await own.unread(text, session);
+        await own.forget(session);
+        goOn();
+        await own.sitting("the session behind it");
     },
 };
 

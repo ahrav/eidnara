@@ -22,6 +22,7 @@ import {
     SESSION_STATE_UNSUPPORTED_NOTICE,
 } from "@eidnara/opencode/shared/host-lifecycle/start-notice";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
+import { KEEPS_FAILING_NOTICE } from "@eidnara/opencode/shared/summarizer-failure";
 
 import { createTestAgentSession, type TestAgentSession } from "../__tests__/agent-session";
 import { createCountingPi, textOf, userMessage } from "../__tests__/test-utils";
@@ -917,6 +918,40 @@ describe("Pi context handler in compaction-off mode", () => {
             isChanged = false;
             await harness.session.prompt("fifth");
             expect(told()).toBe(1);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    // Rejects silence of a session that gets no summary any more, a word at each request, and a compaction handed to Pi.
+    it("tells a session once that its summaries keep failing, and goes on to fold it", async () => {
+        writeUserConfig(CHAIN);
+        let rests = false;
+        const { call } = daemon((body) => ({
+            ...keepWindow(body),
+            history_summarizer: { fired: false, keeps_failing: rests },
+        }));
+        const notices: string[] = [];
+        try {
+            harness = await createTestAgentSession({
+                cwd: root,
+                extensionFactories: [eidnaraPiExtension],
+                ui: { notify: (message) => void notices.push(message) },
+                settings: { compaction: { enabled: true, keepRecentTokens: 1 } },
+            });
+            const told: number[] = [];
+            for (const isTold of [false, true, true, false, true]) {
+                rests = isTold;
+                await harness.session.prompt("go on");
+                told.push(notices.filter((notice) => notice === KEEPS_FAILING_NOTICE).length);
+                // Another extension can cancel the switch behind this one, and the session goes on.
+                await harness.session.extensionRunner?.emit({
+                    type: "session_before_switch",
+                    reason: "new",
+                });
+            }
+            expect(told).toEqual([0, 1, 1, 1, 1]);
+            await expect(harness.session.compact()).rejects.toThrow("Compaction cancelled");
         } finally {
             call.mockRestore();
         }
