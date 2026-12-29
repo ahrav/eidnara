@@ -3089,57 +3089,67 @@ describe("eidnara hook", () => {
                     : { state: "accepted" },
             );
             const logged = everyLogCall(spyOn);
-            const { hook, client } = createCaptureHook(
-                fake,
-                [assistantMessage("native-answer", [{ type: "text", text: "A decision." }])],
-                { host },
-            );
-            createKernelClient({ sessionId: SESSION, projectRoot: "/project", config: { host } });
-            const shared = sharedStateForTest({ host })?.module;
-            if (!shared) throw new Error("the kernel client must resolve a shared transport");
-            const kernel = new FakeKernel();
-            shared.call = async (request) => kernel.reply(request);
+            try {
+                const { hook, client } = createCaptureHook(
+                    fake,
+                    [assistantMessage("native-answer", [{ type: "text", text: "A decision." }])],
+                    { host },
+                );
+                createKernelClient({
+                    sessionId: SESSION,
+                    projectRoot: "/project",
+                    config: { host },
+                });
+                const shared = sharedStateForTest({ host })?.module;
+                if (!shared) throw new Error("the kernel client must resolve a shared transport");
+                const kernel = new FakeKernel();
+                shared.call = async (request) => kernel.reply(request);
 
-            await hook.event({
-                event: { type: "session.idle", properties: { sessionID: SESSION } },
-            });
-            await hook.memoryCaptureDrain.settle();
-            expect(__waitingAnswersForTests(SESSION)).toMatchObject([
-                {
-                    type: "toast",
-                    payload: {
-                        message: `${rejectedRepeatNotice([memory], new Map([[memory, "Zebras count lanterns"]]))}\nYou find this again behind /eidnara-memory-mark`,
-                        duration: 30_000,
+                await hook.event({
+                    event: { type: "session.idle", properties: { sessionID: SESSION } },
+                });
+                await hook.memoryCaptureDrain.settle();
+                expect(__waitingAnswersForTests(SESSION)).toMatchObject([
+                    {
+                        type: "toast",
+                        payload: {
+                            message: `${rejectedRepeatNotice([memory], new Map([[memory, "Zebras count lanterns"]]))}\nYou find this again behind /eidnara-memory-mark`,
+                            duration: 30_000,
+                        },
                     },
-                },
-            ]);
-            // A start of 80 characters holds 40 words at most, 37 more than this one, and a sign behind the last can stand alone.
-            const [{ payload }] = __waitingAnswersForTests(SESSION);
-            const words = String(payload.message).split(/\s+/).length;
-            expect(words + 37 + 1).toBeLessThanOrEqual(75);
-            // No terminal is connected, so OpenCode's own toast tells of it and names no memory.
-            await Bun.sleep(0);
-            const { showToast } = client.tui as unknown as { showToast: ReturnType<typeof mock> };
-            expect(showToast).toHaveBeenCalledTimes(1);
-            expect(JSON.stringify(showToast.mock.calls)).toContain("had taken out of memory");
-            expect(JSON.stringify(showToast.mock.calls)).not.toContain(memory);
-            expect(JSON.stringify(showToast.mock.calls)).not.toMatch(/zebras|lanterns/i);
-            // The log has the id and none of the user's words.
-            logged.restore();
-            expect(logged.calls).toContainEqual([SESSION, rejectedRepeatNotice([memory])]);
-            expect(logged.text()).not.toMatch(/zebras|lanterns/i);
+                ]);
+                // A start of 80 characters holds 40 words at most, 37 more than this one, and a sign behind the last can stand alone.
+                const [{ payload }] = __waitingAnswersForTests(SESSION);
+                const words = String(payload.message).split(/\s+/).length;
+                expect(words + 37 + 1).toBeLessThanOrEqual(75);
+                // No terminal is connected, so OpenCode's own toast tells of it and names no memory.
+                await Bun.sleep(0);
+                const { showToast } = client.tui as unknown as {
+                    showToast: ReturnType<typeof mock>;
+                };
+                expect(showToast).toHaveBeenCalledTimes(1);
+                expect(JSON.stringify(showToast.mock.calls)).toContain("had taken out of memory");
+                expect(JSON.stringify(showToast.mock.calls)).not.toContain(memory);
+                expect(JSON.stringify(showToast.mock.calls)).not.toMatch(/zebras|lanterns/i);
+                // The log has the id and none of the user's words.
+                logged.restore();
+                expect(logged.calls).toContainEqual([SESSION, rejectedRepeatNotice([memory])]);
+                expect(logged.text()).not.toMatch(/zebras|lanterns/i);
 
-            const answer = await answerOf(
-                hook["command.execute.before"](
-                    { command: "eidnara-memory-mark", sessionID: SESSION, arguments: "list" },
-                    { parts: [] } as never,
-                ),
-            );
-            expect(answer).toContain(`that repeat was kept out:\n- ${memory}\n`);
-            expect(answer).not.toMatch(/zebras|lanterns/i);
-            // A row of the session would make an undo final that the user has waiting.
-            for (const send of [client.session.prompt, client.session.promptAsync])
-                expect(send).not.toHaveBeenCalled();
+                const answer = await answerOf(
+                    hook["command.execute.before"](
+                        { command: "eidnara-memory-mark", sessionID: SESSION, arguments: "list" },
+                        { parts: [] } as never,
+                    ),
+                );
+                expect(answer).toContain(`that repeat was kept out:\n- ${memory}\n`);
+                expect(answer).not.toMatch(/zebras|lanterns/i);
+                // A row of the session would make an undo final that the user has waiting.
+                for (const send of [client.session.prompt, client.session.promptAsync])
+                    expect(send).not.toHaveBeenCalled();
+            } finally {
+                logged.restore();
+            }
             __resetNotificationStateForTests();
         });
 
@@ -3674,14 +3684,17 @@ describe("eidnara hook", () => {
             });
             const memory = `mem_${"d".repeat(32)}`;
             const logged = everyLogCall(spyOn);
-            next.resolve({
-                state: "ready",
-                rejected_repeats: [memory],
-                rejected_repeat_starts: { [memory]: "Zebras count lanterns" },
-            });
-            await hook.memoryCaptureDrain.settle();
-            await Bun.sleep(0);
-            logged.restore();
+            try {
+                next.resolve({
+                    state: "ready",
+                    rejected_repeats: [memory],
+                    rejected_repeat_starts: { [memory]: "Zebras count lanterns" },
+                });
+                await hook.memoryCaptureDrain.settle();
+                await Bun.sleep(0);
+            } finally {
+                logged.restore();
+            }
             expect(logged.calls).toContainEqual([SESSION, rejectedRepeatNotice([memory])]);
             expect(logged.text()).not.toMatch(/zebras|lanterns/i);
             expect(__waitingAnswersForTests(SESSION)).toEqual([]);

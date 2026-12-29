@@ -1386,6 +1386,7 @@ describe("Pi daemon transport across runtime teardown", () => {
             await __test.settleMemoryCapture();
             expect(ctx.ui.notify).toHaveBeenCalledTimes(1);
             expect(logged.calls.filter(([said]) => said === line[0])).toHaveLength(4);
+            expect(logged.text()).not.toMatch(/zebras|lanterns/i);
         } finally {
             logged.restore();
             call.mockRestore();
