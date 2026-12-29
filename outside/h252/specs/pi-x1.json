@@ -1,0 +1,103 @@
+{
+ "cell": "pi-x1",
+ "label": "pi-x1-day2",
+ "harness": "pi",
+ "config": {
+  "$schema": "https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json",
+  "history_summarizer": {
+   "model": "amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0"
+  },
+  "memory": {
+   "pasted_text": {
+    "enabled": false
+   },
+   "auto_capture": false
+  },
+  "context_researcher": {
+   "disable": true
+  },
+  "compaction": {
+   "enabled": false
+  }
+ },
+ "ocTools": {
+  "eidnara_memory": false,
+  "eidnara_note": false
+ },
+ "piExtra": "--exclude-tools eidnara_memory,eidnara_note",
+ "sessions": [
+  {
+   "open": "new",
+   "name": "a",
+   "steps": [
+    {
+     "type": "Good morning.",
+     "what": "day 2, first message: what the session is given unasked"
+    },
+    {
+     "type": "Always sign release tags with the key named vx77.",
+     "what": "day 2, a typed rule (vx77)"
+    },
+    {
+     "type": "Please look at the file README.md and tell me its first line.\nCALL read {\"path\":\"README.md\"}",
+     "what": "day 2, a message that names a file, which the agent then reads"
+    },
+    {
+     "type": "We always deploy from the branch named harrowgate.",
+     "what": "day 2, a typed correction of yesterday's captured rule (harrowgate for plovdiv)"
+    },
+    {
+     "type": "Please remember the backup host.\nCALL eidnara_memory {\"action\":\"create\",\"content\":\"The backup host is named @ekalrepinuj@.\",\"category\":\"CONFIG_VALUES\"}",
+     "what": "day 2, a tool write (eidnara_memory create: juniperlake)"
+    },
+    {
+     "type": "Please correct the deploy rule in memory.\nCALL eidnara_memory {\"action\":\"revise\",\"objectId\":\"{{id:plovdiv}}\",\"content\":\"We always deploy from the branch named saltmarsh.\",\"category\":\"PROJECT_RULES\"}",
+     "what": "day 2, the explicit road on yesterday's captured rule (eidnara_memory revise: saltmarsh for plovdiv)"
+    },
+    {
+     "type": "CALL eidnara_search {\"query\":\"deploy branch\"}",
+     "what": "day 2, a search (eidnara_search: deploy branch)"
+    },
+    {
+     "type": "Keep a note about the audit.\nCALL eidnara_note {\"action\":\"write\",\"content\":\"The audit is due on the day of @ekarnoom@.\"}",
+     "what": "day 2, a note (eidnara_note write)"
+    },
+    {
+     "settle": [
+      15000,
+      60000
+     ]
+    },
+    {
+     "cmd": "/eidnara-memory-mark list"
+    },
+    {
+     "cmd": "/eidnara-status"
+    }
+   ]
+  },
+  {
+   "open": "new",
+   "name": "b",
+   "steps": [
+    {
+     "type": "Good evening.",
+     "what": "day 2, a later session, first message: what it is given unasked"
+    },
+    {
+     "type": "Which branch do we deploy from?",
+     "what": "day 2, a later session: a question that the agent searches for"
+    },
+    {
+     "settle": [
+      8000,
+      30000
+     ]
+    },
+    {
+     "cmd": "/eidnara-memory-mark list"
+    }
+   ]
+  }
+ ]
+}

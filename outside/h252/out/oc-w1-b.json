@@ -1,0 +1,109 @@
+{
+ "run": "oc-w1-b",
+ "cell": "oc-w1",
+ "harness": "opencode",
+ "lane": "d",
+ "userFileAtStart": {
+  "$schema": "https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json",
+  "history_summarizer": {
+   "model": "amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0"
+  },
+  "memory": {
+   "pasted_text": {
+    "enabled": false
+   },
+   "auto_capture": false
+  },
+  "context_researcher": {
+   "disable": true
+  }
+ },
+ "piExtra": "--exclude-tools eidnara_memory",
+ "began": "2026-12-29T09:36:53.440Z",
+ "steps": [
+  {
+   "step": "b opened (new)",
+   "at": "09:36:55",
+   "toldAtOpen": []
+  },
+  {
+   "session": "b",
+   "step": "the agent reads the notes (eidnara_note read, filter all)",
+   "at": "09:36:57",
+   "typed": "CALL eidnara_note {\"action\":\"read\",\"filter\":\"all\"}",
+   "answered": "TOOL SAID:  ## Notes\n\nNo session notes or conditional notes.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "09:36:56",
+     "bytes": 47644,
+     "messages": 1,
+     "eidnaraTools": [
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "guidanceNames": "eidnara_memory:13 eidnara_search:12 eidnara_note:1",
+     "reply": "tool eidnara_note {\"action\":\"read\",\"filter\":\"all\"}",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "",
+     "summaryInRequest": false,
+     "toolAnswer": null,
+     "toolHas": ""
+    },
+    {
+     "at": "09:36:56",
+     "bytes": 47935,
+     "messages": 3,
+     "eidnaraTools": [
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "guidanceNames": "eidnara_memory:13 eidnara_search:12 eidnara_note:1",
+     "reply": "TOOL SAID: §2§ ## Notes\n\nNo session notes or conditional notes.",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "",
+     "summaryInRequest": false,
+     "toolAnswer": "§2§ ## Notes\nNo session notes or conditional notes.",
+     "toolHas": ""
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "09:36:55",
+     "caller": "title",
+     "bytes": 2805,
+     "requestHas": "",
+     "holdsMemories": false,
+     "reply": "Deploy branch",
+     "replyHas": ""
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "b closed",
+   "at": "09:36:58",
+   "told": []
+  }
+ ],
+ "store": {
+  "ostrava": "S1",
+  "plovdiv": "S1",
+  "zq17": "S1",
+  "kestrelbox": "S1",
+  "quillcheck": "S36",
+  "brindlemoor": "S7",
+  "moonrake": "S2",
+  "ksiramat": "S1",
+  "SUMMARY-H252": "S66"
+ },
+ "daemonStatus": "Daemon status: running (healthy)\nCapture queue: waiting 0, leased 0, retrying 0, paused 0, prepared 0; sampled 16 s ago\nCapture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended with their session 0, offers refused by a full queue 0",
+ "ended": "2026-12-29T09:37:03.227Z",
+ "userFileAtEnd": "{\n  \"$schema\": \"https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json\",\n  \"history_summarizer\": {\n    \"model\": \"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\"\n  },\n  \"memory\": {\n    \"pasted_text\": {\n      \"enabled\": false\n    },\n    \"auto_capture\": false\n  },\n  \"context_researcher\": {\n    \"disable\": true\n  }\n}\n"
+}

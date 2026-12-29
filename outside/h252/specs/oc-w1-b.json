@@ -1,0 +1,18 @@
+{
+ "cell": "oc-w1",
+ "label": "oc-w1-b",
+ "harness": "opencode",
+ "piExtra": "--exclude-tools eidnara_memory",
+ "sessions": [
+  {
+   "open": "new",
+   "name": "b",
+   "steps": [
+    {
+     "type": "CALL eidnara_note {\"action\":\"read\",\"filter\":\"all\"}",
+     "what": "the agent reads the notes (eidnara_note read, filter all)"
+    }
+   ]
+  }
+ ]
+}

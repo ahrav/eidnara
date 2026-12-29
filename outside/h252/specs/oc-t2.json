@@ -1,0 +1,92 @@
+{
+ "cell": "oc-t2",
+ "label": "oc-t2",
+ "harness": "opencode",
+ "config": {
+  "$schema": "https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json",
+  "history_summarizer": {
+   "model": "amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0"
+  },
+  "memory": {
+   "pasted_text": {
+    "enabled": false
+   },
+   "auto_capture": false
+  },
+  "context_researcher": {
+   "disable": true
+  }
+ },
+ "sessions": [
+  {
+   "open": "new",
+   "name": "a",
+   "steps": [
+    {
+     "peerFlag": "plainsummary"
+    },
+    {
+     "type": "Hello.",
+     "what": "hello"
+    },
+    {
+     "type": "Always run the linter named quillcheck before a commit.",
+     "what": "a rule typed at the start of the long session"
+    },
+    {
+     "settle": [
+      8000,
+      30000
+     ]
+    },
+    {
+     "type": "Tell me about the topic1 module.\nFILL 80 topic1",
+     "what": "long turn 1 of 9 (80 KB)"
+    },
+    {
+     "type": "Tell me about the topic2 module.\nFILL 80 topic2",
+     "what": "long turn 2 of 9 (80 KB)"
+    },
+    {
+     "type": "Tell me about the topic3 module.\nFILL 80 topic3",
+     "what": "long turn 3 of 9 (80 KB)"
+    },
+    {
+     "type": "Tell me about the topic4 module.\nFILL 80 topic4",
+     "what": "long turn 4 of 9 (80 KB)"
+    },
+    {
+     "type": "Tell me about the topic5 module.\nFILL 80 topic5",
+     "what": "long turn 5 of 9 (80 KB)"
+    },
+    {
+     "type": "Tell me about the topic6 module.\nFILL 80 topic6",
+     "what": "long turn 6 of 9 (80 KB)"
+    },
+    {
+     "type": "Tell me about the topic7 module.\nFILL 80 topic7",
+     "what": "long turn 7 of 9 (80 KB)"
+    },
+    {
+     "type": "Tell me about the topic8 module.\nFILL 80 topic8",
+     "what": "long turn 8 of 9 (80 KB)"
+    },
+    {
+     "type": "Tell me about the topic9 module.\nFILL 80 topic9",
+     "what": "long turn 9 of 9 (80 KB)"
+    },
+    {
+     "type": "Go on with the next module.",
+     "what": "behind the fold: an ordinary message (does the request still hold the rule, and where)"
+    },
+    {
+     "type": "Which linter do we run before a commit?",
+     "what": "behind the fold: the person asks for the rule (the agent searches where it has the tool)"
+    },
+    {
+     "cmd": "/eidnara-status"
+    }
+   ]
+  }
+ ]
+}

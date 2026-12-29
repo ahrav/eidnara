@@ -1,0 +1,109 @@
+{
+ "run": "pi-x4-c",
+ "cell": "pi-x4",
+ "harness": "pi",
+ "lane": "s",
+ "userFileAtStart": {
+  "$schema": "https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json",
+  "history_summarizer": {
+   "model": "amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0"
+  },
+  "memory": {
+   "pasted_text": {
+    "enabled": false
+   },
+   "enabled": false
+  },
+  "context_researcher": {
+   "disable": true
+  }
+ },
+ "began": "2026-12-29T09:52:52.213Z",
+ "steps": [
+  {
+   "step": "resumes Pi's session file 2026-12-29T09-44-40-709Z_01a2c130-0a05-71d3-8078-728bf3272bf2.jsonl",
+   "at": "09:52:52"
+  },
+  {
+   "step": "c opened (resume:3)",
+   "at": "09:52:54",
+   "toldAtOpen": []
+  },
+  {
+   "session": "c",
+   "step": "memory off, the folded session gone on with: a message that shares words with its folded history",
+   "at": "09:52:55",
+   "typed": "Remind me which key named vx77 signs the release tags.",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "09:52:54",
+     "bytes": 267803,
+     "messages": 12,
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "guidanceNames": "eidnara_memory:0 eidnara_search:0 eidnara_note:0",
+     "reply": "Noted.",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "SUMMARY-H252,vx77,eidnara-search-hint",
+     "summaryInRequest": true,
+     "toolAnswer": null,
+     "toolHas": ""
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "09:52:55",
+     "caller": "history_summarizer",
+     "bytes": 168147,
+     "requestHas": "",
+     "holdsMemories": false,
+     "reply": "<output><history_segments><history_segment start=\"32\" end=\"33\" title=\"messages 32 to 33\" episode_type=\"feature\" importance=\"50\"><p1>SUMMARY-H252 The topic5 module keeps its ledger of ordinary work in plain; Tell me about the topic6 module. FILL 80 topic6</p1><p2>SUMMARY-H252 The topic5 module keeps its ledger of ordinary work in plain; Tell me about the </p2><p3>messages 32 to 33</p3><p4 /></histo [cut at 400 of 491]",
+     "replyHas": "SUMMARY-H252"
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "session": "c",
+   "step": "/eidnara-status",
+   "at": "09:52:59",
+   "said": "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 107,723 / 150,000 tokens\n- Boundary: present\n- Coverage ordinal: 31\n- HistorySegments: 8\n- AWS credentials: environment ready\n- Context: 107.7k / 150k usable (71.8%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 55,033 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h252.y1G6YZ/w/pi-x4/repo\n- Memories: disabled\n\n**Memory:** Memory is off (memory.enabled = false in your own file eidnara.jsonc), and nothing you say in this session is stored as a memory while it is off. Automatic capture is off: it takes nothing from what you say in this session now.\n\n### Model calls of Eidnara's daemon since it started, Dec 29, 2026, 9:43 AM\n- Summaries of this session: 6 calls, 248,673 tokens read, 1,041 output tokens, with the model's reasoning.\n- Not counted: what your harness calls itself, to read your messages for memory and for /eidnara-aug. A call or a report can be missing, so this is no bill.",
+   "saidHas": "",
+   "modelCalls": 0
+  },
+  {
+   "step": "c closed",
+   "at": "09:52:59",
+   "told": [
+    "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 107,723 / 150,000 tokens\n- Boundary: present\n- Coverage ordinal: 31\n- HistorySegments: 8\n- AWS credentials: environment ready\n- Context: 107.7k / 150k usable (71.8%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 55,033 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h252.y1G6YZ/w/pi-x4/repo\n- Memories: disabled\n\n**Memory:** Memory is off (memory.enabled = false in your own file eidnara.jsonc), and nothing you say in this session is stored as a memory while it is off. Automatic capture is off: it takes nothing from what you say in this session now [cut at 700 of 1043]"
+   ]
+  }
+ ],
+ "store": {
+  "ostrava": "S1 A2 K3",
+  "plovdiv": "S14 A2 K6",
+  "zq17": "S12 A2 K4",
+  "kestrelbox": "S14 A2 K6",
+  "quillcheck": "S17 A2 K7",
+  "brindlemoor": "S10 A2 K3",
+  "tamarisk": "S2 A1 K1",
+  "wolfsbane": "A1 K2",
+  "orlaith": "A1 K2",
+  "moonrake": "S2",
+  "SUMMARY-H252": "S207",
+  "vx77": "S43",
+  "harrowgate": "S28",
+  "eidnara-search-hint": "host-bootstrap/0.1.0/3809e774ab0c6142fea9ad82deecfb5a9e764d168dd3f7dcecb1b379805c496a9 S24"
+ },
+ "daemonStatus": "Daemon status: running (healthy)\nCapture queue: waiting 0, leased 0, retrying 0, paused 0, prepared 0; sampled 29 s ago\nCapture outcomes: given up 0 that the store still holds; since the daemon started, stored 70, ended with their session 0, offers refused by a full queue 0",
+ "ended": "2026-12-29T09:53:04.182Z",
+ "userFileAtEnd": "{\n  \"$schema\": \"https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json\",\n  \"history_summarizer\": {\n    \"model\": \"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\"\n  },\n  \"memory\": {\n    \"pasted_text\": {\n      \"enabled\": false\n    },\n    \"enabled\": false\n  },\n  \"context_researcher\": {\n    \"disable\": true\n  }\n}\n"
+}

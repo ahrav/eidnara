@@ -1,0 +1,6 @@
+10:25:15 lane r2-oc-x2 starts: /data/tsw/tmp/h252.y1G6YZ/specs/oc-x2-r2.json
+RUN-DONE oc-x2-r2-day2 10:26:00
+10:26:00 lane r2-oc-x2 ended: /data/tsw/tmp/h252.y1G6YZ/specs/oc-x2-r2.json (exit 0)
+10:26:00 lane r2-oc-x2 starts: /data/tsw/tmp/h252.y1G6YZ/specs/oc-x2-c-r2.json
+RUN-DONE oc-x2-r2-c 10:26:19
+10:26:19 lane r2-oc-x2 ended: /data/tsw/tmp/h252.y1G6YZ/specs/oc-x2-c-r2.json (exit 0)

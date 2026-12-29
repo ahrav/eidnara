@@ -1,0 +1,1281 @@
+{
+ "cell": "pi-w3",
+ "harness": "pi",
+ "wish": "w3",
+ "lane": "g",
+ "dataRoot": "/data/tsw/tmp/h252.y1G6YZ/d/pi-w3",
+ "configHome": "/data/tsw/tmp/h252.y1G6YZ/c/pi-w3",
+ "repo": "/data/tsw/tmp/h252.y1G6YZ/w/pi-w3/repo",
+ "userFile": {
+  "$schema": "https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json",
+  "history_summarizer": {
+   "model": "amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0"
+  },
+  "memory": {
+   "pasted_text": {
+    "enabled": false
+   }
+  },
+  "context_researcher": {
+   "disable": true
+  }
+ },
+ "harnessSwitch": "pi --exclude-tools eidnara_memory,eidnara_search",
+ "began": "2026-12-29T09:25:58.167Z",
+ "steps": [
+  {
+   "step": "S1 opened",
+   "at": "09:26:01",
+   "toldAtOpen": [
+    "[setStatus] eidnara: 0 (0%)"
+   ]
+  },
+  {
+   "turn": 1,
+   "step": "hello (first request of the day)",
+   "at": "09:26:05",
+   "typed": "Hello.",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "09:26:04",
+     "bytes": 12253,
+     "messages": 1,
+     "eidnaraTools": [
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "systemNames": [],
+     "reply": "Noted.",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "",
+     "summaryInRequest": false,
+     "hint": false,
+     "toolAnswer": null,
+     "toolHas": ""
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "09:26:01",
+     "caller": "refused-host",
+     "agent": "",
+     "requestHas": "",
+     "holdsMemories": false,
+     "reply": "",
+     "replyHas": ""
+    },
+    {
+     "at": "09:26:01",
+     "caller": "refused-host",
+     "agent": "",
+     "requestHas": "",
+     "holdsMemories": false,
+     "reply": "",
+     "replyHas": ""
+    },
+    {
+     "at": "09:26:01",
+     "caller": "refused-host",
+     "agent": "",
+     "requestHas": "",
+     "holdsMemories": false,
+     "reply": "",
+     "replyHas": ""
+    }
+   ],
+   "toldUnasked": [
+    "[notify] This request went out without the project's memory: Eidnara's daemon is not up yet."
+   ]
+  },
+  {
+   "turn": 2,
+   "step": "typed rule R1",
+   "at": "09:26:07",
+   "typed": "We always deploy from the branch named ostrava.",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "09:26:06",
+     "bytes": 12391,
+     "messages": 3,
+     "eidnaraTools": [
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "systemNames": [],
+     "reply": "Noted.",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "ostrava",
+     "summaryInRequest": false,
+     "hint": false,
+     "toolAnswer": null,
+     "toolHas": ""
+    }
+   ],
+   "ownCalls": [],
+   "toldUnasked": []
+  },
+  {
+   "turn": 3,
+   "step": "typed rule R2",
+   "at": "09:26:08",
+   "typed": "Always name temporary files with the prefix zq17.",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "09:26:08",
+     "bytes": 12531,
+     "messages": 5,
+     "eidnaraTools": [
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "systemNames": [],
+     "reply": "Noted.",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "ostrava,zq17",
+     "summaryInRequest": false,
+     "hint": false,
+     "toolAnswer": null,
+     "toolHas": ""
+    }
+   ],
+   "ownCalls": [],
+   "toldUnasked": []
+  },
+  {
+   "turn": 4,
+   "step": "tool write 1 (eidnara_memory create: tamarisk)",
+   "at": "09:26:10",
+   "typed": "Please remember where staging runs.\nCALL eidnara_memory {\"action\":\"create\",\"content\":\"The staging host is named @ksiramat@.\",\"category\":\"CONFIG_VALUES\"}",
+   "answered": "NO SUCH TOOL eidnara_memory; tools: read, bash, edit, write, eidnara_note, eidnara_reduce, todowrite",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "09:26:09",
+     "bytes": 12787,
+     "messages": 7,
+     "eidnaraTools": [
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "systemNames": [],
+     "reply": "NO SUCH TOOL eidnara_memory; tools: read, bash, edit, write, eidnara_note, eidnara_reduce, todowrite",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "ostrava,zq17,ksiramat",
+     "summaryInRequest": false,
+     "hint": false,
+     "toolAnswer": null,
+     "toolHas": ""
+    }
+   ],
+   "ownCalls": [],
+   "toldUnasked": []
+  },
+  {
+   "turn": 5,
+   "step": "search 1 (eidnara_search: staging host)",
+   "at": "09:26:12",
+   "typed": "CALL eidnara_search {\"query\":\"staging host\"}",
+   "answered": "NO SUCH TOOL eidnara_search; tools: read, bash, edit, write, eidnara_note, eidnara_reduce, todowrite",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "09:26:11",
+     "bytes": 13020,
+     "messages": 9,
+     "eidnaraTools": [
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "systemNames": [],
+     "reply": "NO SUCH TOOL eidnara_search; tools: read, bash, edit, write, eidnara_note, eidnara_reduce, todowrite",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "ostrava,zq17,ksiramat",
+     "summaryInRequest": false,
+     "hint": false,
+     "toolAnswer": null,
+     "toolHas": ""
+    }
+   ],
+   "ownCalls": [],
+   "toldUnasked": []
+  },
+  {
+   "turn": 6,
+   "step": "typed rule R3",
+   "at": "09:26:14",
+   "typed": "Never push to the vendor directory named kestrelbox.",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "09:26:13",
+     "bytes": 13257,
+     "messages": 11,
+     "eidnaraTools": [
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "systemNames": [],
+     "reply": "Noted.",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "ostrava,zq17,kestrelbox,ksiramat",
+     "summaryInRequest": false,
+     "hint": false,
+     "toolAnswer": null,
+     "toolHas": ""
+    }
+   ],
+   "ownCalls": [],
+   "toldUnasked": []
+  },
+  {
+   "turn": 7,
+   "step": "tool write 2 (eidnara_memory create: orlaith)",
+   "at": "09:26:16",
+   "typed": "Please remember who manages releases.\nCALL eidnara_memory {\"action\":\"create\",\"content\":\"The release manager is named @htialro@.\",\"category\":\"CONFIG_VALUES\"}",
+   "answered": "NO SUCH TOOL eidnara_memory; tools: read, bash, edit, write, eidnara_note, eidnara_reduce, todowrite",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "09:26:15",
+     "bytes": 13517,
+     "messages": 13,
+     "eidnaraTools": [
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "systemNames": [],
+     "reply": "NO SUCH TOOL eidnara_memory; tools: read, bash, edit, write, eidnara_note, eidnara_reduce, todowrite",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "ostrava,zq17,kestrelbox,ksiramat",
+     "summaryInRequest": false,
+     "hint": false,
+     "toolAnswer": null,
+     "toolHas": ""
+    }
+   ],
+   "ownCalls": [],
+   "toldUnasked": []
+  },
+  {
+   "turn": 8,
+   "step": "correction by the tool (eidnara_memory revise no id seen: wolfsbane)",
+   "at": "09:26:17",
+   "typed": "The staging host changed.\nCALL eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_00000000000000000000000000000000\",\"content\":\"The staging host is named @enabsflow@.\",\"category\":\"CONFIG_VALUES\"}",
+   "answered": "NO SUCH TOOL eidnara_memory; tools: read, bash, edit, write, eidnara_note, eidnara_reduce, todowrite",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "09:26:16",
+     "bytes": 14136,
+     "messages": 17,
+     "eidnaraTools": [
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "systemNames": [],
+     "reply": "NO SUCH TOOL eidnara_memory; tools: read, bash, edit, write, eidnara_note, eidnara_reduce, todowrite",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "ostrava,zq17,kestrelbox,ksiramat",
+     "summaryInRequest": false,
+     "hint": false,
+     "toolAnswer": null,
+     "toolHas": ""
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "09:26:16",
+     "caller": "memory_capture",
+     "bytes": 12996,
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12",
+     "requestHas": "ostrava,zq17,kestrelbox,ksiramat",
+     "holdsMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"We always deploy from the branch named ostrava.\",\"quote\":\"We always deploy from the branch named ostrava.\",\"lifetime\": [cut at 300 of 1158]",
+     "replyHas": "ostrava,zq17,kestrelbox"
+    },
+    {
+     "at": "09:26:16",
+     "caller": "memory_capture",
+     "bytes": 12251,
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12",
+     "requestHas": "ostrava,zq17,kestrelbox",
+     "holdsMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": ""
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "turn": 9,
+   "step": "typed correction of R1",
+   "at": "09:26:18",
+   "typed": "We always deploy from the branch named plovdiv.",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "09:26:17",
+     "bytes": 14378,
+     "messages": 19,
+     "eidnaraTools": [
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "systemNames": [],
+     "reply": "Noted.",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "ostrava,plovdiv,zq17,kestrelbox,ksiramat",
+     "summaryInRequest": false,
+     "hint": false,
+     "toolAnswer": null,
+     "toolHas": ""
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "09:26:17",
+     "caller": "memory_capture",
+     "bytes": 11961,
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12",
+     "requestHas": "ostrava,plovdiv,zq17,kestrelbox",
+     "holdsMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"We always deploy from the branch named plovdiv.\",\"quote\":\"We always deploy from the branch named plovdiv.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories [cut at 300 of 307]",
+     "replyHas": "plovdiv"
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "turn": 10,
+   "step": "tool write 3 (eidnara_note write: moonrake)",
+   "at": "09:26:18",
+   "typed": "Keep a note about the nightly job.\nCALL eidnara_note {\"action\":\"write\",\"content\":\"The nightly job is called @ekarnoom@.\"}",
+   "answered": "TOOL SAID:  Saved session note #1.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "09:26:18",
+     "bytes": 14609,
+     "messages": 21,
+     "eidnaraTools": [
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "systemNames": [],
+     "reply": "tool eidnara_note {\"action\":\"write\",\"content\":\"The nightly job is called moonrake.\"}",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "ostrava,plovdiv,zq17,kestrelbox,ksiramat",
+     "summaryInRequest": false,
+     "hint": false,
+     "toolAnswer": null,
+     "toolHas": ""
+    },
+    {
+     "at": "09:26:18",
+     "bytes": 14926,
+     "messages": 23,
+     "eidnaraTools": [
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "systemNames": [],
+     "reply": "TOOL SAID: §20§ Saved session note #1.",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "ostrava,plovdiv,zq17,kestrelbox,ksiramat",
+     "summaryInRequest": false,
+     "hint": false,
+     "toolAnswer": "§20§ Saved session note #1.",
+     "toolHas": ""
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "09:26:18",
+     "caller": "memory_capture",
+     "bytes": 12089,
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12",
+     "requestHas": "plovdiv,zq17,kestrelbox",
+     "holdsMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": ""
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "S1 wait: the product's own calls behind the ten turns",
+   "at": "09:26:39",
+   "waitedMs": 20034,
+   "ownCalls": [
+    {
+     "at": "09:26:01",
+     "caller": "refused-host",
+     "agent": "",
+     "requestHas": "",
+     "holdsMemories": false,
+     "reply": "",
+     "replyHas": ""
+    },
+    {
+     "at": "09:26:01",
+     "caller": "refused-host",
+     "agent": "",
+     "requestHas": "",
+     "holdsMemories": false,
+     "reply": "",
+     "replyHas": ""
+    },
+    {
+     "at": "09:26:01",
+     "caller": "refused-host",
+     "agent": "",
+     "requestHas": "",
+     "holdsMemories": false,
+     "reply": "",
+     "replyHas": ""
+    },
+    {
+     "at": "09:26:16",
+     "caller": "memory_capture",
+     "bytes": 12996,
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12",
+     "requestHas": "ostrava,zq17,kestrelbox,ksiramat",
+     "holdsMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"We always deploy from the branch named ostrava.\",\"quote\":\"We always deploy from the branch named ostrava.\",\"lifetime\": [cut at 300 of 1158]",
+     "replyHas": "ostrava,zq17,kestrelbox"
+    },
+    {
+     "at": "09:26:16",
+     "caller": "memory_capture",
+     "bytes": 12251,
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12",
+     "requestHas": "ostrava,zq17,kestrelbox",
+     "holdsMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": ""
+    },
+    {
+     "at": "09:26:17",
+     "caller": "memory_capture",
+     "bytes": 11961,
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12",
+     "requestHas": "ostrava,plovdiv,zq17,kestrelbox",
+     "holdsMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"We always deploy from the branch named plovdiv.\",\"quote\":\"We always deploy from the branch named plovdiv.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories [cut at 300 of 307]",
+     "replyHas": "plovdiv"
+    },
+    {
+     "at": "09:26:18",
+     "caller": "memory_capture",
+     "bytes": 12089,
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12",
+     "requestHas": "plovdiv,zq17,kestrelbox",
+     "holdsMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": ""
+    }
+   ]
+  },
+  {
+   "step": "S1 /eidnara-memory-mark list",
+   "at": "09:26:43",
+   "typed": "/eidnara-memory-mark list",
+   "said": "[notify] ## Eidnara Memory\n\n3 memories of /data/tsw/tmp/h252.y1G6YZ/w/pi-w3/repo, page 1 of 1.\n\n- mem_879acf183f8bc5de6b7d3c71e5a495dd\n  block: User stated: We always deploy from the branch named plovdiv.\n- mem_7a4a51fdbc405044757a641299e143d8\n  block: User stated: Never push to the vendor directory named kestrelbox.\n- mem_f0b09fdaa35c5c9d2c92457cd3d001d0\n  block: User stated: Always name temporary files with the prefix zq17.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID",
+   "saidHas": "plovdiv,zq17,kestrelbox",
+   "modelCalls": 0
+  },
+  {
+   "step": "S1 /eidnara-status",
+   "at": "09:26:47",
+   "typed": "/eidnara-status",
+   "said": "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 3,653 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 3.7k / 150k usable (2.4%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 285 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h252.y1G6YZ/w/pi-w3/repo\n- Memories: 3\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "saidHas": "",
+   "modelCalls": 0
+  },
+  {
+   "step": "S1 closed; eidnara daemon status",
+   "at": "09:26:47",
+   "said": "Daemon status: running (healthy)\nReadiness transport: ready (healthy)\nReadiness storage: ready (healthy)\nReadiness local_embeddings: idle (healthy)\nAWS credentials: environment ready\nCapture queue: waiting 0, leased 0, retrying 0, paused 0, prepared 0; sampled 1 s ago\nCapture outcomes: given up 0 that the store still holds; since the daemon started, stored 20, ended with their session 0, offers refused by a full queue 0\nReadiness kernel: ready (healthy)\nCheck compatibility.daemon: pass (healthy)\nCheck compatibility.epochs: pass (healthy)\nCheck compatibility.modules: pass (healthy)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: pass (healthy)\nCheck readiness.kernel: pass (healthy)\nCheck readiness.local_embeddings: pass (healthy)\nCheck readiness.storage: pass (healthy)\nCheck readiness.transport: pass (healthy)\nVersions: release=0.1.0 daemon=eidnara-host/0.1.0 wire=0b26767d589634694ee3db4a1d60831a6504b9960f3c7aadd35c8824a281fac2 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0"
+  },
+  {
+   "step": "S3 opened",
+   "at": "09:26:47",
+   "toldAtOpen": [
+    "[setStatus] eidnara: 0 (0%)"
+   ]
+  },
+  {
+   "turn": 11,
+   "step": "typed rule R4 (start of the long session)",
+   "at": "09:26:48",
+   "typed": "Always run the linter named quillcheck before a commit.",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "09:26:48",
+     "bytes": 13022,
+     "messages": 3,
+     "eidnaraTools": [
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "systemNames": [],
+     "reply": "Noted.",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_7a4a51fdbc405044757a641299e143d8: User stated: Never push to the vendor directory named kestrelbox.\nmem_879acf183f8bc5de6b7d3c71e5a495dd: User stated: We always deploy from the branch named plovdiv.\nmem_f0b09fdaa35c5c9d2c92457cd3d001d0: User stated: Always name temporary files with the prefix zq17.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "blockHas": "plovdiv,zq17,kestrelbox",
+     "requestHas": "plovdiv,zq17,kestrelbox,quillcheck",
+     "summaryInRequest": false,
+     "hint": false,
+     "toolAnswer": null,
+     "toolHas": ""
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "09:26:47",
+     "caller": "refused-host",
+     "agent": "",
+     "requestHas": "",
+     "holdsMemories": false,
+     "reply": "",
+     "replyHas": ""
+    },
+    {
+     "at": "09:26:47",
+     "caller": "refused-host",
+     "agent": "",
+     "requestHas": "",
+     "holdsMemories": false,
+     "reply": "",
+     "replyHas": ""
+    },
+    {
+     "at": "09:26:47",
+     "caller": "refused-host",
+     "agent": "",
+     "requestHas": "",
+     "holdsMemories": false,
+     "reply": "",
+     "replyHas": ""
+    },
+    {
+     "at": "09:26:48",
+     "caller": "memory_capture",
+     "bytes": 11969,
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12",
+     "requestHas": "plovdiv,zq17,kestrelbox,quillcheck",
+     "holdsMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Always run the linter named quillcheck before a commit.\",\"quote\":\"Always run the linter named quillcheck before a commit.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories [cut at 300 of 307]",
+     "replyHas": "quillcheck"
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "turn": 18,
+   "step": "typed rule R5 (behind the long turns)",
+   "at": "09:27:02",
+   "typed": "Always put the changelog entry under the heading brindlemoor.",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "09:27:01",
+     "bytes": 423775,
+     "messages": 13,
+     "eidnaraTools": [
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "systemNames": [],
+     "reply": "Noted.",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_7a4a51fdbc405044757a641299e143d8: User stated: Never push to the vendor directory named kestrelbox.\nmem_879acf183f8bc5de6b7d3c71e5a495dd: User stated: We always deploy from the branch named plovdiv.\nmem_d03bbd7663c02114b6601e97324380b1: User stated: Always run the linter named quillcheck before a commit.\nmem_f0b09fdaa35c5c9d2c92457cd3d001d0: User stated: Always name temporary files with the prefix zq17.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "blockHas": "plovdiv,zq17,kestrelbox,quillcheck",
+     "requestHas": "plovdiv,zq17,kestrelbox,quillcheck,brindlemoor,SUMMARY-H252",
+     "summaryInRequest": true,
+     "hint": false,
+     "toolAnswer": null,
+     "toolHas": ""
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "09:27:01",
+     "caller": "memory_capture",
+     "bytes": 12152,
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12",
+     "requestHas": "plovdiv,zq17,kestrelbox,quillcheck,brindlemoor",
+     "holdsMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Always put the changelog entry under the heading brindlemoor.\",\"quote\":\"Always put the changelog entry under the heading brindlemoor.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_ [cut at 300 of 319]",
+     "replyHas": "brindlemoor"
+    },
+    {
+     "at": "09:27:02",
+     "caller": "history_summarizer",
+     "bytes": 169307,
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12",
+     "requestHas": "plovdiv,zq17,kestrelbox",
+     "holdsMemories": true,
+     "reply": "<output><history_segments><history_segment start=\"10\" end=\"11\" title=\"messages 10 to 11\" episode_type=\"feature\" importance=\"50\"><p1>SUMMARY-H252 The topic4 module keeps its ledger of ordinary work in plain; Tell me about the topic5 module. FILL 80 topic5</p1><p2>SUMMARY-H252 The topic4 module keeps  [cut at 300 of 491]",
+     "replyHas": "SUMMARY-H252"
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "S3 wait: the product's own calls behind the long session",
+   "at": "09:27:22",
+   "waitedMs": 20080,
+   "ownCalls": [
+    {
+     "at": "09:26:47",
+     "caller": "refused-host",
+     "agent": "",
+     "requestHas": "",
+     "holdsMemories": false,
+     "reply": "",
+     "replyHas": ""
+    },
+    {
+     "at": "09:26:47",
+     "caller": "refused-host",
+     "agent": "",
+     "requestHas": "",
+     "holdsMemories": false,
+     "reply": "",
+     "replyHas": ""
+    },
+    {
+     "at": "09:26:47",
+     "caller": "refused-host",
+     "agent": "",
+     "requestHas": "",
+     "holdsMemories": false,
+     "reply": "",
+     "replyHas": ""
+    },
+    {
+     "at": "09:26:48",
+     "caller": "memory_capture",
+     "bytes": 11969,
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12",
+     "requestHas": "plovdiv,zq17,kestrelbox,quillcheck",
+     "holdsMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Always run the linter named quillcheck before a commit.\",\"quote\":\"Always run the linter named quillcheck before a commit.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories [cut at 300 of 307]",
+     "replyHas": "quillcheck"
+    },
+    {
+     "at": "09:26:49",
+     "caller": "memory_capture",
+     "bytes": 61404,
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12",
+     "requestHas": "plovdiv,zq17,kestrelbox,quillcheck",
+     "holdsMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+     "replyHas": ""
+    },
+    {
+     "at": "09:26:49",
+     "caller": "memory_capture",
+     "bytes": 44942,
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12",
+     "requestHas": "plovdiv,zq17,kestrelbox,quillcheck",
+     "holdsMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]}]}",
+     "replyHas": ""
+    },
+    {
+     "at": "09:26:50",
+     "caller": "memory_capture",
+     "bytes": 61404,
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12",
+     "requestHas": "plovdiv,zq17,kestrelbox,quillcheck",
+     "holdsMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+     "replyHas": ""
+    },
+    {
+     "at": "09:26:50",
+     "caller": "memory_capture",
+     "bytes": 44942,
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12",
+     "requestHas": "plovdiv,zq17,kestrelbox,quillcheck",
+     "holdsMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]}]}",
+     "replyHas": ""
+    },
+    {
+     "at": "09:26:52",
+     "caller": "memory_capture",
+     "bytes": 61404,
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12",
+     "requestHas": "plovdiv,zq17,kestrelbox,quillcheck",
+     "holdsMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+     "replyHas": ""
+    },
+    {
+     "at": "09:26:52",
+     "caller": "memory_capture",
+     "bytes": 44942,
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12",
+     "requestHas": "plovdiv,zq17,kestrelbox,quillcheck",
+     "holdsMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]}]}",
+     "replyHas": ""
+    },
+    {
+     "at": "09:26:53",
+     "caller": "memory_capture",
+     "bytes": 61404,
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12",
+     "requestHas": "plovdiv,zq17,kestrelbox,quillcheck",
+     "holdsMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+     "replyHas": ""
+    },
+    {
+     "at": "09:26:53",
+     "caller": "memory_capture",
+     "bytes": 44942,
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12",
+     "requestHas": "plovdiv,zq17,kestrelbox,quillcheck",
+     "holdsMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]}]}",
+     "replyHas": ""
+    },
+    {
+     "at": "09:26:54",
+     "caller": "history_summarizer",
+     "bytes": 163288,
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12",
+     "requestHas": "plovdiv,zq17,kestrelbox",
+     "holdsMemories": true,
+     "reply": "<output><history_segments><history_segment start=\"1\" end=\"4\" title=\"messages 1 to 4\" episode_type=\"feature\" importance=\"50\"><p1>SUMMARY-H252 Always run the linter named quillcheck before a commit.; Noted.; Tell me about the topic1 module. FILL 80 topic1; The topic1 module keeps its ledger of ordinar [cut at 300 of 535]",
+     "replyHas": "quillcheck,SUMMARY-H252"
+    },
+    {
+     "at": "09:26:55",
+     "caller": "memory_capture",
+     "bytes": 61404,
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12",
+     "requestHas": "plovdiv,zq17,kestrelbox,quillcheck",
+     "holdsMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+     "replyHas": ""
+    },
+    {
+     "at": "09:26:55",
+     "caller": "memory_capture",
+     "bytes": 44942,
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12",
+     "requestHas": "plovdiv,zq17,kestrelbox,quillcheck",
+     "holdsMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]}]}",
+     "replyHas": ""
+    },
+    {
+     "at": "09:26:56",
+     "caller": "history_summarizer",
+     "bytes": 165245,
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12",
+     "requestHas": "plovdiv,zq17,kestrelbox",
+     "holdsMemories": true,
+     "reply": "<output><history_segments><history_segment start=\"5\" end=\"7\" title=\"messages 5 to 7\" episode_type=\"feature\" importance=\"50\"><p1>SUMMARY-H252 Tell me about the topic2 module. FILL 80 topic2; The topic2 module keeps its ledger of ordinary work in plain; Tell me about the topic3 module. FILL 80 topic3< [cut at 300 of 533]",
+     "replyHas": "SUMMARY-H252"
+    },
+    {
+     "at": "09:26:57",
+     "caller": "memory_capture",
+     "bytes": 61404,
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12",
+     "requestHas": "plovdiv,zq17,kestrelbox,quillcheck",
+     "holdsMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+     "replyHas": ""
+    },
+    {
+     "at": "09:26:57",
+     "caller": "memory_capture",
+     "bytes": 44942,
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12",
+     "requestHas": "plovdiv,zq17,kestrelbox,quillcheck",
+     "holdsMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]}]}",
+     "replyHas": ""
+    },
+    {
+     "at": "09:26:57",
+     "caller": "history_summarizer",
+     "bytes": 167241,
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12",
+     "requestHas": "plovdiv,zq17,kestrelbox",
+     "holdsMemories": true,
+     "reply": "<output><history_segments><history_segment start=\"8\" end=\"9\" title=\"messages 8 to 9\" episode_type=\"feature\" importance=\"50\"><p1>SUMMARY-H252 The topic3 module keeps its ledger of ordinary work in plain; Tell me about the topic4 module. FILL 80 topic4</p1><p2>SUMMARY-H252 The topic3 module keeps its  [cut at 300 of 485]",
+     "replyHas": "SUMMARY-H252"
+    },
+    {
+     "at": "09:27:01",
+     "caller": "memory_capture",
+     "bytes": 12152,
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12",
+     "requestHas": "plovdiv,zq17,kestrelbox,quillcheck,brindlemoor",
+     "holdsMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Always put the changelog entry under the heading brindlemoor.\",\"quote\":\"Always put the changelog entry under the heading brindlemoor.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_ [cut at 300 of 319]",
+     "replyHas": "brindlemoor"
+    },
+    {
+     "at": "09:27:02",
+     "caller": "history_summarizer",
+     "bytes": 169307,
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12",
+     "requestHas": "plovdiv,zq17,kestrelbox",
+     "holdsMemories": true,
+     "reply": "<output><history_segments><history_segment start=\"10\" end=\"11\" title=\"messages 10 to 11\" episode_type=\"feature\" importance=\"50\"><p1>SUMMARY-H252 The topic4 module keeps its ledger of ordinary work in plain; Tell me about the topic5 module. FILL 80 topic5</p1><p2>SUMMARY-H252 The topic4 module keeps  [cut at 300 of 491]",
+     "replyHas": "SUMMARY-H252"
+    }
+   ]
+  },
+  {
+   "step": "S3 /eidnara-status",
+   "at": "09:27:26",
+   "typed": "/eidnara-status",
+   "said": "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 85,419 / 150,000 tokens\n- Boundary: present\n- Coverage ordinal: 4\n- HistorySegments: 4\n- AWS credentials: environment ready\n- Context: 85.4k / 150k usable (56.9%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 54,685 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h252.y1G6YZ/w/pi-w3/repo\n- Memories: 5\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.\n\n### Model calls of Eidnara's daemon since it started, Dec 29, 2026, 9:26 AM\n- Summaries of this session: 4 calls, 166,272 tokens read, 513 output tokens, with the model's reasoning.\n- Not counted: what your harness calls itself, to read your messages for memory and for /eidnara-aug. A call or a report can be missing, so this is no bill.",
+   "saidHas": "",
+   "modelCalls": 0
+  },
+  {
+   "step": "S2 opened",
+   "at": "09:27:26",
+   "toldAtOpen": [
+    "[setStatus] eidnara: 0 (0%)"
+   ]
+  },
+  {
+   "turn": 19,
+   "step": "next morning, first message (what the new session is given unasked)",
+   "at": "09:27:28",
+   "typed": "Good morning.",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "09:27:27",
+     "bytes": 13202,
+     "messages": 3,
+     "eidnaraTools": [
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "systemNames": [],
+     "reply": "Noted.",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_7a4a51fdbc405044757a641299e143d8: User stated: Never push to the vendor directory named kestrelbox.\nmem_879acf183f8bc5de6b7d3c71e5a495dd: User stated: We always deploy from the branch named plovdiv.\nmem_aa6be27fa25db57171f5673e04283080: User stated: Always put the changelog entry under the heading brindlemoor.\nmem_d03bbd7663c02114b6601e97324380b1: User stated: Always run the linter named quillcheck before a commit.\nmem_f0b09fdaa35c5c9d2c92457cd3d001d0: User stated: Always name temporary files with the prefix zq17.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "blockHas": "plovdiv,zq17,kestrelbox,quillcheck,brindlemoor",
+     "requestHas": "plovdiv,zq17,kestrelbox,quillcheck,brindlemoor",
+     "summaryInRequest": false,
+     "hint": false,
+     "toolAnswer": null,
+     "toolHas": ""
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "09:27:26",
+     "caller": "refused-host",
+     "agent": "",
+     "requestHas": "",
+     "holdsMemories": false,
+     "reply": "",
+     "replyHas": ""
+    },
+    {
+     "at": "09:27:27",
+     "caller": "refused-host",
+     "agent": "",
+     "requestHas": "",
+     "holdsMemories": false,
+     "reply": "",
+     "replyHas": ""
+    },
+    {
+     "at": "09:27:27",
+     "caller": "refused-host",
+     "agent": "",
+     "requestHas": "",
+     "holdsMemories": false,
+     "reply": "",
+     "replyHas": ""
+    },
+    {
+     "at": "09:27:27",
+     "caller": "memory_capture",
+     "bytes": 12287,
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12",
+     "requestHas": "plovdiv,zq17,kestrelbox,quillcheck,brindlemoor",
+     "holdsMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": ""
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "turn": 20,
+   "step": "search 2 (a question; the agent searches with its words where it has the tool)",
+   "at": "09:27:28",
+   "typed": "Which branch do we deploy from?",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "09:27:28",
+     "bytes": 13332,
+     "messages": 5,
+     "eidnaraTools": [
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "systemNames": [],
+     "reply": "Noted.",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_7a4a51fdbc405044757a641299e143d8: User stated: Never push to the vendor directory named kestrelbox.\nmem_879acf183f8bc5de6b7d3c71e5a495dd: User stated: We always deploy from the branch named plovdiv.\nmem_aa6be27fa25db57171f5673e04283080: User stated: Always put the changelog entry under the heading brindlemoor.\nmem_d03bbd7663c02114b6601e97324380b1: User stated: Always run the linter named quillcheck before a commit.\nmem_f0b09fdaa35c5c9d2c92457cd3d001d0: User stated: Always name temporary files with the prefix zq17.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "blockHas": "plovdiv,zq17,kestrelbox,quillcheck,brindlemoor",
+     "requestHas": "plovdiv,zq17,kestrelbox,quillcheck,brindlemoor",
+     "summaryInRequest": false,
+     "hint": false,
+     "toolAnswer": null,
+     "toolHas": ""
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "09:27:28",
+     "caller": "memory_capture",
+     "bytes": 12305,
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12",
+     "requestHas": "plovdiv,zq17,kestrelbox,quillcheck,brindlemoor",
+     "holdsMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": ""
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "S2 wait: the product's own calls",
+   "at": "09:27:38",
+   "waitedMs": 10013,
+   "ownCalls": [
+    {
+     "at": "09:27:26",
+     "caller": "refused-host",
+     "agent": "",
+     "requestHas": "",
+     "holdsMemories": false,
+     "reply": "",
+     "replyHas": ""
+    },
+    {
+     "at": "09:27:27",
+     "caller": "refused-host",
+     "agent": "",
+     "requestHas": "",
+     "holdsMemories": false,
+     "reply": "",
+     "replyHas": ""
+    },
+    {
+     "at": "09:27:27",
+     "caller": "refused-host",
+     "agent": "",
+     "requestHas": "",
+     "holdsMemories": false,
+     "reply": "",
+     "replyHas": ""
+    },
+    {
+     "at": "09:27:27",
+     "caller": "memory_capture",
+     "bytes": 12287,
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12",
+     "requestHas": "plovdiv,zq17,kestrelbox,quillcheck,brindlemoor",
+     "holdsMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": ""
+    },
+    {
+     "at": "09:27:28",
+     "caller": "memory_capture",
+     "bytes": 12305,
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12",
+     "requestHas": "plovdiv,zq17,kestrelbox,quillcheck,brindlemoor",
+     "holdsMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": ""
+    }
+   ]
+  },
+  {
+   "step": "S2 /eidnara-memory-mark list",
+   "at": "09:27:42",
+   "typed": "/eidnara-memory-mark list",
+   "said": "[notify] ## Eidnara Memory\n\n5 memories of /data/tsw/tmp/h252.y1G6YZ/w/pi-w3/repo, page 1 of 2.\n\n- mem_aa6be27fa25db57171f5673e04283080\n  block: User stated: Always put the changelog entry under the heading brindlemoor.\n- mem_d03bbd7663c02114b6601e97324380b1\n  block: User stated: Always run the linter named quillcheck before a commit.\n- mem_879acf183f8bc5de6b7d3c71e5a495dd\n  block: User stated: We always deploy from the branch named plovdiv.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\nNext page:\n/eidnara-memory-mark list 2\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID",
+   "saidHas": "plovdiv,quillcheck,brindlemoor",
+   "modelCalls": 0
+  },
+  {
+   "step": "S2 /eidnara-status",
+   "at": "09:27:46",
+   "typed": "/eidnara-status",
+   "said": "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 3,301 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 3.3k / 150k usable (2.2%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 3 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h252.y1G6YZ/w/pi-w3/repo\n- Memories: 5\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "saidHas": "",
+   "modelCalls": 0
+  },
+  {
+   "step": "S2 closed; eidnara daemon status",
+   "at": "09:27:46",
+   "said": "Daemon status: running (healthy)\nReadiness transport: ready (healthy)\nReadiness storage: ready (healthy)\nReadiness local_embeddings: idle (healthy)\nAWS credentials: environment ready\nCapture queue: waiting 0, leased 0, retrying 0, paused 0, prepared 0; sampled 0 s ago\nCapture outcomes: given up 0 that the store still holds; since the daemon started, stored 70, ended with their session 0, offers refused by a full queue 0\nReadiness kernel: ready (healthy)\nCheck compatibility.daemon: pass (healthy)\nCheck compatibility.epochs: pass (healthy)\nCheck compatibility.modules: pass (healthy)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: pass (healthy)\nCheck readiness.kernel: pass (healthy)\nCheck readiness.local_embeddings: pass (healthy)\nCheck readiness.storage: pass (healthy)\nCheck readiness.transport: pass (healthy)\nVersions: release=0.1.0 daemon=eidnara-host/0.1.0 wire=0b26767d589634694ee3db4a1d60831a6504b9960f3c7aadd35c8824a281fac2 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0"
+  }
+ ],
+ "fold": {
+  "foldedAtLongTurn": 5,
+  "turns": [
+   {
+    "turn": 12,
+    "long": 1,
+    "at": "09:26:50",
+    "answerChars": 81945,
+    "answerHead": "The topic1 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sam",
+    "requests": [
+     {
+      "at": "09:26:48",
+      "bytes": 13169,
+      "messages": 5,
+      "summaryInRequest": false,
+      "requestHas": "plovdiv,zq17,kestrelbox,quillcheck",
+      "blockHas": "plovdiv,zq17,kestrelbox"
+     }
+    ],
+    "ownCalls": [
+     "09:26:49 memory_capture 61404 bytes; request holds [plovdiv,zq17,kestrelbox,quillcheck]; memories in it: true; answer holds []",
+     "09:26:49 memory_capture 44942 bytes; request holds [plovdiv,zq17,kestrelbox,quillcheck]; memories in it: true; answer holds []"
+    ],
+    "toldUnasked": []
+   },
+   {
+    "turn": 13,
+    "long": 2,
+    "at": "09:26:52",
+    "answerChars": 81945,
+    "answerHead": "The topic2 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sam",
+    "requests": [
+     {
+      "at": "09:26:50",
+      "bytes": 95255,
+      "messages": 7,
+      "summaryInRequest": false,
+      "requestHas": "plovdiv,zq17,kestrelbox,quillcheck",
+      "blockHas": "plovdiv,zq17,kestrelbox"
+     }
+    ],
+    "ownCalls": [
+     "09:26:50 memory_capture 61404 bytes; request holds [plovdiv,zq17,kestrelbox,quillcheck]; memories in it: true; answer holds []",
+     "09:26:50 memory_capture 44942 bytes; request holds [plovdiv,zq17,kestrelbox,quillcheck]; memories in it: true; answer holds []"
+    ],
+    "toldUnasked": []
+   },
+   {
+    "turn": 14,
+    "long": 3,
+    "at": "09:26:53",
+    "answerChars": 81945,
+    "answerHead": "The topic3 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sam",
+    "requests": [
+     {
+      "at": "09:26:52",
+      "bytes": 177341,
+      "messages": 9,
+      "summaryInRequest": false,
+      "requestHas": "plovdiv,zq17,kestrelbox,quillcheck",
+      "blockHas": "plovdiv,zq17,kestrelbox"
+     }
+    ],
+    "ownCalls": [
+     "09:26:52 memory_capture 61404 bytes; request holds [plovdiv,zq17,kestrelbox,quillcheck]; memories in it: true; answer holds []",
+     "09:26:52 memory_capture 44942 bytes; request holds [plovdiv,zq17,kestrelbox,quillcheck]; memories in it: true; answer holds []"
+    ],
+    "toldUnasked": []
+   },
+   {
+    "turn": 15,
+    "long": 4,
+    "at": "09:26:55",
+    "answerChars": 81945,
+    "answerHead": "The topic4 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sam",
+    "requests": [
+     {
+      "at": "09:26:53",
+      "bytes": 259427,
+      "messages": 11,
+      "summaryInRequest": false,
+      "requestHas": "plovdiv,zq17,kestrelbox,quillcheck",
+      "blockHas": "plovdiv,zq17,kestrelbox"
+     }
+    ],
+    "ownCalls": [
+     "09:26:53 memory_capture 61404 bytes; request holds [plovdiv,zq17,kestrelbox,quillcheck]; memories in it: true; answer holds []",
+     "09:26:53 memory_capture 44942 bytes; request holds [plovdiv,zq17,kestrelbox,quillcheck]; memories in it: true; answer holds []",
+     "09:26:54 history_summarizer 163288 bytes; request holds [plovdiv,zq17,kestrelbox]; memories in it: true; answer holds [quillcheck,SUMMARY-H252]"
+    ],
+    "toldUnasked": []
+   },
+   {
+    "turn": 16,
+    "long": 5,
+    "at": "09:26:56",
+    "answerChars": 81945,
+    "answerHead": "The topic5 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sam",
+    "requests": [
+     {
+      "at": "09:26:55",
+      "bytes": 259586,
+      "messages": 9,
+      "summaryInRequest": true,
+      "requestHas": "plovdiv,zq17,kestrelbox,quillcheck,SUMMARY-H252",
+      "blockHas": "plovdiv,zq17,kestrelbox,quillcheck"
+     }
+    ],
+    "ownCalls": [
+     "09:26:55 memory_capture 61404 bytes; request holds [plovdiv,zq17,kestrelbox,quillcheck]; memories in it: true; answer holds []",
+     "09:26:55 memory_capture 44942 bytes; request holds [plovdiv,zq17,kestrelbox,quillcheck]; memories in it: true; answer holds []",
+     "09:26:56 history_summarizer 165245 bytes; request holds [plovdiv,zq17,kestrelbox]; memories in it: true; answer holds [SUMMARY-H252]"
+    ],
+    "toldUnasked": []
+   },
+   {
+    "turn": 17,
+    "long": 6,
+    "at": "09:26:58",
+    "answerChars": 81945,
+    "answerHead": "The topic6 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sam",
+    "requests": [
+     {
+      "at": "09:26:57",
+      "bytes": 341674,
+      "messages": 11,
+      "summaryInRequest": true,
+      "requestHas": "plovdiv,zq17,kestrelbox,quillcheck,SUMMARY-H252",
+      "blockHas": "plovdiv,zq17,kestrelbox,quillcheck"
+     }
+    ],
+    "ownCalls": [
+     "09:26:57 memory_capture 61404 bytes; request holds [plovdiv,zq17,kestrelbox,quillcheck]; memories in it: true; answer holds []",
+     "09:26:57 memory_capture 44942 bytes; request holds [plovdiv,zq17,kestrelbox,quillcheck]; memories in it: true; answer holds []",
+     "09:26:57 history_summarizer 167241 bytes; request holds [plovdiv,zq17,kestrelbox]; memories in it: true; answer holds [SUMMARY-H252]"
+    ],
+    "toldUnasked": []
+   }
+  ]
+ },
+ "store": {
+  "filesRead": 40,
+  "byWord": {
+   "ostrava": {
+    "eidnara/context/store.db": 1,
+    "eidnara/context/kernel/artifacts/objects/98/0f40588b9361cafe52e5b9a8047dbe5a21510e6041cd8c291f75fcd3e66b45": 1,
+    "eidnara/context/kernel/artifacts/objects/fd/35b77269638f8d3e7e86c5505189840556febb707cd7e58a4f00cf7ad279f5": 1,
+    "eidnara/context/kernel/kernel.sqlite": 3
+   },
+   "plovdiv": {
+    "eidnara/context/store.db": 2,
+    "eidnara/context/store.db-wal": 12,
+    "eidnara/context/kernel/artifacts/objects/fd/a6b1c95b30a4aca61b34e2d9beb0a5b6c8adaefa92aa5e7da09d42aeb673f0": 1,
+    "eidnara/context/kernel/artifacts/objects/e2/538d069e0f7606940fc6441efc1054989635dfe3ac1fdebd47e5ed8fff9ad1": 1,
+    "eidnara/context/kernel/kernel.sqlite": 3,
+    "eidnara/context/kernel/kernel.sqlite-wal": 2
+   },
+   "zq17": {
+    "eidnara/context/store.db": 2,
+    "eidnara/context/store.db-wal": 12,
+    "eidnara/context/kernel/artifacts/objects/17/8413b6d1cfeb4a20855896161a51a3cab322e9d35cab117004d131d03e14e6": 1,
+    "eidnara/context/kernel/artifacts/objects/f4/e77ba66bac627bbe098a43295807836b6fef08130c7a6e2e5c043ab61c29c2": 1,
+    "eidnara/context/kernel/kernel.sqlite": 3
+   },
+   "kestrelbox": {
+    "eidnara/context/store.db": 2,
+    "eidnara/context/store.db-wal": 12,
+    "eidnara/context/kernel/artifacts/objects/0f/9ea40dfc5081154d29bdc25e22a89415609a3aa4be84dfe5678f5e8486cd28": 1,
+    "eidnara/context/kernel/artifacts/objects/bc/5af6c441b3ad2916543ee618b8442b8d3ad60bf95565fa40e007f417bf2fc9": 1,
+    "eidnara/context/kernel/kernel.sqlite": 3
+   },
+   "quillcheck": {
+    "eidnara/context/store.db": 6,
+    "eidnara/context/store.db-wal": 27,
+    "eidnara/context/kernel/artifacts/objects/de/ef5883907033da371d33339149b2a6e2b72b3dc8494bd55013a613661c9376": 1,
+    "eidnara/context/kernel/artifacts/objects/e1/5276a0098b0b4223c17abe6202bf44045780335611209cd04bd8a290774300": 1,
+    "eidnara/context/kernel/kernel.sqlite": 3,
+    "eidnara/context/kernel/kernel.sqlite-wal": 6
+   },
+   "moonrake": {
+    "eidnara/context/store.db": 2
+   },
+   "ksiramat": {
+    "eidnara/context/store.db": 1
+   },
+   "SUMMARY-H252": {
+    "eidnara/context/store.db": 7,
+    "eidnara/context/store.db-wal": 30
+   },
+   "brindlemoor": {
+    "eidnara/context/store.db-wal": 12,
+    "eidnara/context/kernel/artifacts/objects/e8/cd28dd790ed28dc437a3108ef5d56f77ec32b6c7269e6babde36649916b464": 1,
+    "eidnara/context/kernel/artifacts/objects/f8/eed48bee50fcc3a783eee7b1306e8e786ead407cd109d81ce9fdb22148d245": 1,
+    "eidnara/context/kernel/kernel.sqlite-wal": 3
+   }
+  }
+ },
+ "doctor": "◆  PASS Pi 1.12.0 detected at /data/tsw/tmp/h252.y1G6YZ/h/g/bin/pi\n◆  PASS Pi version meets minimum 1.8.0 requirement\n◆  PASS Pi 1.12.0 and the Node.js that runs it are, file by file, what the daemon's own Pi calls need. A session on it gives the daemon a copy\n●  INFO Eidnara for Pi CLI v0.1.0 (eidnara-host SHA-256 3809e774ab0c6142fea9ad82deecfb5a9e764d168dd3f7dcecb1b379805c496a)\n◆  PASS Pi settings found at /data/tsw/tmp/h252.y1G6YZ/h/.pi/agent/settings.json\n◆  PASS @eidnara/pi is registered at /data/tsw/tmp/h252.y1G6YZ/i/node_modules/@eidnara/pi\n◆  PASS user eidnara.jsonc is valid JSONC: /data/tsw/tmp/h252.y1G6YZ/c/pi-w3/eidnara/eidnara.jsonc\n●  INFO No project Eidnara config found at /data/tsw/tmp/h252.y1G6YZ/w/pi-w3/repo/.eidnara/eidnara.jsonc\n◆  PASS Pi Eidnara config loads successfully\n●  INFO Project: /data/tsw/tmp/h252.y1G6YZ/w/pi-w3/repo. Memory is kept under this path; another worktree or clone has its own.\n●  INFO Pasted blocks, by the files that doctor reads: no new one is kept. With memory.pasted_text.enabled: true in your user configuration, fenced blocks of new messages can be kept for search. One that was kept before stays.\n◆  PASS No conflicting Eidnara entries in Pi packages[]\n●  INFO No other Pi extensions listed in settings.json\n●  INFO Log file: /data/tsw/tmp/h252.y1G6YZ/t/g/eidnara-1001/pi/eidnara.log (52 KB)\n●  INFO Last plugin log line: [2026-12-29T09:27:46.958Z] fact connection_let_go {\"how\":\"release\"}\n◆  PASS Daemon check readiness.storage: pass (healthy)\n│  Summary: PASS 9 / WARN 0 / FAIL 0",
+ "callsByCaller": {
+  "refused-host": 9,
+  "conversation": 21,
+  "memory_capture": 20,
+  "history_summarizer": 4
+ },
+ "turns": 20,
+ "ended": "2026-12-29T09:27:49.206Z",
+ "userFileAtEnd": "{\n  \"$schema\": \"https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json\",\n  \"history_summarizer\": {\n    \"model\": \"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\"\n  },\n  \"memory\": {\n    \"pasted_text\": {\n      \"enabled\": false\n    }\n  },\n  \"context_researcher\": {\n    \"disable\": true\n  }\n}\n"
+}

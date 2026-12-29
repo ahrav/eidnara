@@ -1,0 +1,123 @@
+{
+ "cell": "oc-x4",
+ "label": "oc-x4-day2",
+ "harness": "opencode",
+ "config": {
+  "$schema": "https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json",
+  "history_summarizer": {
+   "model": "amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0"
+  },
+  "memory": {
+   "pasted_text": {
+    "enabled": false
+   },
+   "enabled": false
+  },
+  "context_researcher": {
+   "disable": true
+  }
+ },
+ "sessions": [
+  {
+   "open": "new",
+   "name": "a",
+   "steps": [
+    {
+     "type": "Good morning.",
+     "what": "day 2, first message: what the session is given unasked"
+    },
+    {
+     "type": "Always sign release tags with the key named vx77.",
+     "what": "day 2, a typed rule (vx77)"
+    },
+    {
+     "type": "Please look at the file README.md and tell me its first line.\nCALL read {\"filePath\":\"/data/tsw/tmp/h252.y1G6YZ/w/oc-x4/repo/README.md\"}",
+     "what": "day 2, a message that names a file, which the agent then reads"
+    },
+    {
+     "type": "We always deploy from the branch named harrowgate.",
+     "what": "day 2, a typed correction of yesterday's captured rule (harrowgate for plovdiv)"
+    },
+    {
+     "type": "Please remember the backup host.\nCALL eidnara_memory {\"action\":\"create\",\"content\":\"The backup host is named @ekalrepinuj@.\",\"category\":\"CONFIG_VALUES\"}",
+     "what": "day 2, a tool write (eidnara_memory create: juniperlake)"
+    },
+    {
+     "type": "Please correct the deploy rule in memory.\nCALL eidnara_memory {\"action\":\"revise\",\"objectId\":\"{{id:plovdiv}}\",\"content\":\"We always deploy from the branch named saltmarsh.\",\"category\":\"PROJECT_RULES\"}",
+     "what": "day 2, the explicit road on yesterday's captured rule (eidnara_memory revise: saltmarsh for plovdiv)"
+    },
+    {
+     "type": "CALL eidnara_search {\"query\":\"deploy branch\"}",
+     "what": "day 2, a search (eidnara_search: deploy branch)"
+    },
+    {
+     "type": "Tell me about the topic1 module.\nFILL 80 topic1",
+     "what": "long turn 1 of 7 (80 KB)"
+    },
+    {
+     "type": "Tell me about the topic2 module.\nFILL 80 topic2",
+     "what": "long turn 2 of 7 (80 KB)"
+    },
+    {
+     "type": "Tell me about the topic3 module.\nFILL 80 topic3",
+     "what": "long turn 3 of 7 (80 KB)"
+    },
+    {
+     "type": "Tell me about the topic4 module.\nFILL 80 topic4",
+     "what": "long turn 4 of 7 (80 KB)"
+    },
+    {
+     "type": "Tell me about the topic5 module.\nFILL 80 topic5",
+     "what": "long turn 5 of 7 (80 KB)"
+    },
+    {
+     "type": "Tell me about the topic6 module.\nFILL 80 topic6",
+     "what": "long turn 6 of 7 (80 KB)"
+    },
+    {
+     "type": "Tell me about the topic7 module.\nFILL 80 topic7",
+     "what": "long turn 7 of 7 (80 KB)"
+    },
+    {
+     "type": "CALL eidnara_search {\"query\":\"release tags key vx77\"}",
+     "what": "day 2, a search behind the fold"
+    },
+    {
+     "settle": [
+      15000,
+      60000
+     ]
+    },
+    {
+     "cmd": "/eidnara-memory-mark list"
+    },
+    {
+     "cmd": "/eidnara-status"
+    }
+   ]
+  },
+  {
+   "open": "new",
+   "name": "b",
+   "steps": [
+    {
+     "type": "Good evening.",
+     "what": "day 2, a later session, first message: what it is given unasked"
+    },
+    {
+     "type": "Which branch do we deploy from?",
+     "what": "day 2, a later session: a question that the agent searches for"
+    },
+    {
+     "settle": [
+      8000,
+      30000
+     ]
+    },
+    {
+     "cmd": "/eidnara-memory-mark list"
+    }
+   ]
+  }
+ ]
+}

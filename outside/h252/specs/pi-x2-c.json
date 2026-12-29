@@ -1,0 +1,50 @@
+{
+ "cell": "pi-x2",
+ "label": "pi-x2-c",
+ "harness": "pi",
+ "sessions": [
+  {
+   "open": "new",
+   "name": "a",
+   "steps": [
+    {
+     "type": "Good morning.",
+     "what": "day 3, capture still off: what the session is given unasked"
+    },
+    {
+     "cmd": "/eidnara-memory-mark mark_stale {{id:plovdiv}}"
+    },
+    {
+     "sleep": 2000
+    },
+    {
+     "cmd": "/eidnara-memory-mark mark_stale {{id:plovdiv}} --yes"
+    },
+    {
+     "type": "Please remember the deploy rule.\nCALL eidnara_memory {\"action\":\"create\",\"content\":\"We always deploy from the branch named saltmarsh.\",\"category\":\"PROJECT_RULES\"}",
+     "what": "day 3, the explicit road: the agent stores the new rule (eidnara_memory create, PROJECT_RULES)"
+    },
+    {
+     "cmd": "/eidnara-memory-mark list"
+    }
+   ]
+  },
+  {
+   "open": "new",
+   "name": "b",
+   "steps": [
+    {
+     "type": "Good evening.",
+     "what": "day 3, a later session: what it is given unasked"
+    },
+    {
+     "type": "Which branch do we deploy from?",
+     "what": "day 3, a later session: a question that the agent searches for"
+    },
+    {
+     "cmd": "/eidnara-memory-mark list"
+    }
+   ]
+  }
+ ]
+}

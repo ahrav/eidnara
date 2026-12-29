@@ -1,0 +1,555 @@
+{
+ "run": "oc-t2",
+ "cell": "oc-t2",
+ "harness": "opencode",
+ "lane": "an",
+ "userFileAtStart": {
+  "$schema": "https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json",
+  "history_summarizer": {
+   "model": "amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0"
+  },
+  "memory": {
+   "pasted_text": {
+    "enabled": false
+   },
+   "auto_capture": false
+  },
+  "context_researcher": {
+   "disable": true
+  }
+ },
+ "began": "2026-12-29T09:57:43.096Z",
+ "steps": [
+  {
+   "step": "a opened (new)",
+   "at": "09:57:48",
+   "toldAtOpen": []
+  },
+  {
+   "session": "a",
+   "step": "the scripted model's flag plainsummary is set",
+   "at": "09:57:48"
+  },
+  {
+   "session": "a",
+   "step": "hello",
+   "at": "09:57:58",
+   "typed": "Hello.",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "09:57:57",
+     "bytes": 50858,
+     "messages": 1,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "guidanceNames": "eidnara_memory:13 eidnara_search:12 eidnara_note:1",
+     "reply": "Noted.",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "",
+     "summaryInRequest": false,
+     "toolAnswer": null,
+     "toolHas": ""
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "09:57:48",
+     "caller": "title",
+     "bytes": 2753,
+     "requestHas": "",
+     "holdsMemories": false,
+     "reply": "Deploy branch",
+     "replyHas": ""
+    }
+   ],
+   "toldUnasked": [
+    "[toast warning] Eidnara memory: This request went out without the project's memory: Eidnara's daemon is not up yet."
+   ]
+  },
+  {
+   "session": "a",
+   "step": "a rule typed at the start of the long session",
+   "at": "09:57:59",
+   "typed": "Always run the linter named quillcheck before a commit.",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "09:57:58",
+     "bytes": 51152,
+     "messages": 3,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "guidanceNames": "eidnara_memory:13 eidnara_search:12 eidnara_note:1",
+     "reply": "Noted.",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "quillcheck",
+     "summaryInRequest": false,
+     "toolAnswer": null,
+     "toolHas": ""
+    }
+   ],
+   "ownCalls": [],
+   "toldUnasked": []
+  },
+  {
+   "session": "a",
+   "step": "wait: the product's own calls since the session opened",
+   "at": "09:58:07",
+   "waitedMs": 8014,
+   "ownCalls": [
+    {
+     "at": "09:57:48",
+     "caller": "title",
+     "bytes": 2753,
+     "requestHas": "",
+     "holdsMemories": false,
+     "reply": "Deploy branch",
+     "replyHas": ""
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "session": "a",
+   "step": "long turn 1 of 9 (80 KB)",
+   "at": "09:58:08",
+   "typed": "Tell me about the topic1 module.\nFILL 80 topic1",
+   "answered": "The topic1 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic1 pass. The topic1 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic1 pass. The topic1 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic1 pass. The topic1 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic1 pass. The topic1 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic1 pass. The topic1 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic1 pass. The topic1 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic1 pass. The topic1 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic1 pass. The topic1 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic1 pass. The topic1 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic1 pass. The topic1 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic1 pass. The topic1 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic1 pass. The topic1 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic1 pass. The topic1 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic1 pass. The topic1 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic1 pass. The topic1 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic1 pass. The topic1 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic1 pass. The topic1 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic1 pass. The topic1 module keeps its ledger of ordinary work in plain rows and  [cut at 2500 of 81945]",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "09:58:07",
+     "bytes": 51299,
+     "messages": 5,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "guidanceNames": "eidnara_memory:13 eidnara_search:12 eidnara_note:1",
+     "reply": "The topic1 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic1 pass. The topic1 module keeps its ledger of ordinary work in plain rows [cut at 200 of 315]",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "quillcheck",
+     "summaryInRequest": false,
+     "toolAnswer": null,
+     "toolHas": ""
+    }
+   ],
+   "ownCalls": [],
+   "toldUnasked": []
+  },
+  {
+   "session": "a",
+   "step": "long turn 2 of 9 (80 KB)",
+   "at": "09:58:09",
+   "typed": "Tell me about the topic2 module.\nFILL 80 topic2",
+   "answered": "The topic2 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic2 pass. The topic2 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic2 pass. The topic2 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic2 pass. The topic2 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic2 pass. The topic2 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic2 pass. The topic2 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic2 pass. The topic2 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic2 pass. The topic2 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic2 pass. The topic2 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic2 pass. The topic2 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic2 pass. The topic2 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic2 pass. The topic2 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic2 pass. The topic2 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic2 pass. The topic2 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic2 pass. The topic2 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic2 pass. The topic2 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic2 pass. The topic2 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic2 pass. The topic2 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic2 pass. The topic2 module keeps its ledger of ordinary work in plain rows and  [cut at 2500 of 81945]",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "09:58:08",
+     "bytes": 133385,
+     "messages": 7,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "guidanceNames": "eidnara_memory:0 eidnara_search:0 eidnara_note:0",
+     "reply": "The topic2 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic2 pass. The topic2 module keeps its ledger of ordinary work in plain rows [cut at 200 of 315]",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "quillcheck",
+     "summaryInRequest": false,
+     "toolAnswer": null,
+     "toolHas": ""
+    }
+   ],
+   "ownCalls": [],
+   "toldUnasked": []
+  },
+  {
+   "session": "a",
+   "step": "long turn 3 of 9 (80 KB)",
+   "at": "09:58:10",
+   "typed": "Tell me about the topic3 module.\nFILL 80 topic3",
+   "answered": "The topic3 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic3 pass. The topic3 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic3 pass. The topic3 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic3 pass. The topic3 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic3 pass. The topic3 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic3 pass. The topic3 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic3 pass. The topic3 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic3 pass. The topic3 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic3 pass. The topic3 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic3 pass. The topic3 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic3 pass. The topic3 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic3 pass. The topic3 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic3 pass. The topic3 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic3 pass. The topic3 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic3 pass. The topic3 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic3 pass. The topic3 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic3 pass. The topic3 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic3 pass. The topic3 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic3 pass. The topic3 module keeps its ledger of ordinary work in plain rows and  [cut at 2500 of 81945]",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "09:58:09",
+     "bytes": 215471,
+     "messages": 9,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "guidanceNames": "eidnara_memory:0 eidnara_search:0 eidnara_note:0",
+     "reply": "The topic3 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic3 pass. The topic3 module keeps its ledger of ordinary work in plain rows [cut at 200 of 315]",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "quillcheck",
+     "summaryInRequest": false,
+     "toolAnswer": null,
+     "toolHas": ""
+    }
+   ],
+   "ownCalls": [],
+   "toldUnasked": []
+  },
+  {
+   "session": "a",
+   "step": "long turn 4 of 9 (80 KB)",
+   "at": "09:58:11",
+   "typed": "Tell me about the topic4 module.\nFILL 80 topic4",
+   "answered": "The topic4 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic4 pass. The topic4 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic4 pass. The topic4 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic4 pass. The topic4 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic4 pass. The topic4 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic4 pass. The topic4 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic4 pass. The topic4 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic4 pass. The topic4 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic4 pass. The topic4 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic4 pass. The topic4 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic4 pass. The topic4 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic4 pass. The topic4 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic4 pass. The topic4 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic4 pass. The topic4 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic4 pass. The topic4 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic4 pass. The topic4 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic4 pass. The topic4 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic4 pass. The topic4 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic4 pass. The topic4 module keeps its ledger of ordinary work in plain rows and  [cut at 2500 of 81945]",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "09:58:10",
+     "bytes": 297559,
+     "messages": 11,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "guidanceNames": "eidnara_memory:0 eidnara_search:0 eidnara_note:0",
+     "reply": "The topic4 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic4 pass. The topic4 module keeps its ledger of ordinary work in plain rows [cut at 200 of 315]",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "quillcheck",
+     "summaryInRequest": false,
+     "toolAnswer": null,
+     "toolHas": ""
+    }
+   ],
+   "ownCalls": [],
+   "toldUnasked": []
+  },
+  {
+   "session": "a",
+   "step": "long turn 5 of 9 (80 KB)",
+   "at": "09:58:12",
+   "typed": "Tell me about the topic5 module.\nFILL 80 topic5",
+   "answered": "The topic5 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic5 pass. The topic5 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic5 pass. The topic5 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic5 pass. The topic5 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic5 pass. The topic5 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic5 pass. The topic5 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic5 pass. The topic5 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic5 pass. The topic5 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic5 pass. The topic5 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic5 pass. The topic5 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic5 pass. The topic5 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic5 pass. The topic5 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic5 pass. The topic5 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic5 pass. The topic5 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic5 pass. The topic5 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic5 pass. The topic5 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic5 pass. The topic5 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic5 pass. The topic5 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic5 pass. The topic5 module keeps its ledger of ordinary work in plain rows and  [cut at 2500 of 81945]",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "09:58:11",
+     "bytes": 379647,
+     "messages": 13,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "guidanceNames": "eidnara_memory:0 eidnara_search:0 eidnara_note:0",
+     "reply": "The topic5 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic5 pass. The topic5 module keeps its ledger of ordinary work in plain rows [cut at 200 of 315]",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "quillcheck",
+     "summaryInRequest": false,
+     "toolAnswer": null,
+     "toolHas": ""
+    }
+   ],
+   "ownCalls": [],
+   "toldUnasked": []
+  },
+  {
+   "session": "a",
+   "step": "long turn 6 of 9 (80 KB)",
+   "at": "09:58:13",
+   "typed": "Tell me about the topic6 module.\nFILL 80 topic6",
+   "answered": "The topic6 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic6 pass. The topic6 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic6 pass. The topic6 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic6 pass. The topic6 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic6 pass. The topic6 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic6 pass. The topic6 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic6 pass. The topic6 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic6 pass. The topic6 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic6 pass. The topic6 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic6 pass. The topic6 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic6 pass. The topic6 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic6 pass. The topic6 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic6 pass. The topic6 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic6 pass. The topic6 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic6 pass. The topic6 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic6 pass. The topic6 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic6 pass. The topic6 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic6 pass. The topic6 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic6 pass. The topic6 module keeps its ledger of ordinary work in plain rows and  [cut at 2500 of 81945]",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "09:58:12",
+     "bytes": 461735,
+     "messages": 15,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "guidanceNames": "eidnara_memory:0 eidnara_search:0 eidnara_note:0",
+     "reply": "The topic6 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic6 pass. The topic6 module keeps its ledger of ordinary work in plain rows [cut at 200 of 315]",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "quillcheck",
+     "summaryInRequest": false,
+     "toolAnswer": null,
+     "toolHas": ""
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "09:58:12",
+     "caller": "history_summarizer",
+     "bytes": 167180,
+     "requestHas": "",
+     "holdsMemories": false,
+     "reply": "<output><history_segments><history_segment start=\"1\" end=\"5\" title=\"messages 1 to 5\" episode_type=\"feature\" importance=\"50\"><p1>SUMMARY-H252 The user asked about several modules and the agent described each.</p1><p2>SUMMARY-H252 The user asked about several modules and the agent described each.</p2><p3>messages 1 to 5</p3><p4 /></history_segment><history_segment start=\"6\" end=\"6\" title=\"messages 6 [cut at 400 of 749]",
+     "replyHas": "SUMMARY-H252"
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "session": "a",
+   "step": "long turn 7 of 9 (80 KB)",
+   "at": "09:58:14",
+   "typed": "Tell me about the topic7 module.\nFILL 80 topic7",
+   "answered": "The topic7 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic7 pass. The topic7 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic7 pass. The topic7 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic7 pass. The topic7 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic7 pass. The topic7 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic7 pass. The topic7 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic7 pass. The topic7 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic7 pass. The topic7 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic7 pass. The topic7 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic7 pass. The topic7 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic7 pass. The topic7 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic7 pass. The topic7 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic7 pass. The topic7 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic7 pass. The topic7 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic7 pass. The topic7 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic7 pass. The topic7 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic7 pass. The topic7 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic7 pass. The topic7 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic7 pass. The topic7 module keeps its ledger of ordinary work in plain rows and  [cut at 2500 of 81945]",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "09:58:13",
+     "bytes": 543609,
+     "messages": 13,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "guidanceNames": "eidnara_memory:0 eidnara_search:0 eidnara_note:0",
+     "reply": "The topic7 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic7 pass. The topic7 module keeps its ledger of ordinary work in plain rows [cut at 200 of 315]",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "SUMMARY-H252",
+     "summaryInRequest": true,
+     "toolAnswer": null,
+     "toolHas": ""
+    }
+   ],
+   "ownCalls": [],
+   "toldUnasked": []
+  },
+  {
+   "session": "a",
+   "step": "long turn 8 of 9 (80 KB)",
+   "at": "09:58:15",
+   "typed": "Tell me about the topic8 module.\nFILL 80 topic8",
+   "answered": "The topic8 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic8 pass. The topic8 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic8 pass. The topic8 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic8 pass. The topic8 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic8 pass. The topic8 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic8 pass. The topic8 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic8 pass. The topic8 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic8 pass. The topic8 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic8 pass. The topic8 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic8 pass. The topic8 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic8 pass. The topic8 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic8 pass. The topic8 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic8 pass. The topic8 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic8 pass. The topic8 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic8 pass. The topic8 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic8 pass. The topic8 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic8 pass. The topic8 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic8 pass. The topic8 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic8 pass. The topic8 module keeps its ledger of ordinary work in plain rows and  [cut at 2500 of 81945]",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "09:58:14",
+     "bytes": 625697,
+     "messages": 15,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "guidanceNames": "eidnara_memory:0 eidnara_search:0 eidnara_note:0",
+     "reply": "The topic8 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic8 pass. The topic8 module keeps its ledger of ordinary work in plain rows [cut at 200 of 315]",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "SUMMARY-H252",
+     "summaryInRequest": true,
+     "toolAnswer": null,
+     "toolHas": ""
+    }
+   ],
+   "ownCalls": [],
+   "toldUnasked": []
+  },
+  {
+   "session": "a",
+   "step": "long turn 9 of 9 (80 KB)",
+   "at": "09:58:19",
+   "typed": "Tell me about the topic9 module.\nFILL 80 topic9",
+   "answered": "The topic9 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic9 pass. The topic9 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic9 pass. The topic9 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic9 pass. The topic9 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic9 pass. The topic9 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic9 pass. The topic9 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic9 pass. The topic9 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic9 pass. The topic9 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic9 pass. The topic9 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic9 pass. The topic9 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic9 pass. The topic9 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic9 pass. The topic9 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic9 pass. The topic9 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic9 pass. The topic9 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic9 pass. The topic9 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic9 pass. The topic9 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic9 pass. The topic9 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic9 pass. The topic9 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic9 pass. The topic9 module keeps its ledger of ordinary work in plain rows and  [cut at 2500 of 81945]",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "09:58:18",
+     "bytes": 543884,
+     "messages": 13,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "guidanceNames": "eidnara_memory:0 eidnara_search:0 eidnara_note:0",
+     "reply": "The topic9 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic9 pass. The topic9 module keeps its ledger of ordinary work in plain rows [cut at 200 of 315]",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "SUMMARY-H252",
+     "summaryInRequest": true,
+     "toolAnswer": null,
+     "toolHas": ""
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "09:58:15",
+     "caller": "history_summarizer",
+     "bytes": 165965,
+     "requestHas": "",
+     "holdsMemories": false,
+     "reply": "<output><history_segments><history_segment start=\"6\" end=\"7\" title=\"messages 6 to 7\" episode_type=\"feature\" importance=\"50\"><p1>SUMMARY-H252 The user asked about several modules and the agent described each.</p1><p2>SUMMARY-H252 The user asked about several modules and the agent described each.</p2><p3>messages 6 to 7</p3><p4 /></history_segment></history_segments><meta><unprocessed_from>8</unproc [cut at 400 of 427]",
+     "replyHas": "SUMMARY-H252"
+    },
+    {
+     "at": "09:58:18",
+     "caller": "history_summarizer",
+     "bytes": 166430,
+     "requestHas": "",
+     "holdsMemories": false,
+     "reply": "<output><history_segments><history_segment start=\"8\" end=\"9\" title=\"messages 8 to 9\" episode_type=\"feature\" importance=\"50\"><p1>SUMMARY-H252 The user asked about several modules and the agent described each.</p1><p2>SUMMARY-H252 The user asked about several modules and the agent described each.</p2><p3>messages 8 to 9</p3><p4 /></history_segment></history_segments><meta><unprocessed_from>10</unpro [cut at 400 of 428]",
+     "replyHas": "SUMMARY-H252"
+    }
+   ],
+   "toldUnasked": [
+    "[toast info] Eidnara memory: This conversation has reached the model's limit. Eidnara waits for a summary of its beginning before the next request goes out, a minute and a half at most."
+   ]
+  },
+  {
+   "session": "a",
+   "step": "behind the fold: an ordinary message (does the request still hold the rule, and where)",
+   "at": "09:58:20",
+   "typed": "Go on with the next module.",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "09:58:19",
+     "bytes": 625951,
+     "messages": 15,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "guidanceNames": "eidnara_memory:0 eidnara_search:0 eidnara_note:0",
+     "reply": "Noted.",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "SUMMARY-H252",
+     "summaryInRequest": true,
+     "toolAnswer": null,
+     "toolHas": ""
+    }
+   ],
+   "ownCalls": [],
+   "toldUnasked": []
+  },
+  {
+   "session": "a",
+   "step": "behind the fold: the person asks for the rule (the agent searches where it has the tool)",
+   "at": "09:58:21",
+   "typed": "Which linter do we run before a commit?",
+   "answered": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"Which linter do we run before a commit?\" in the memories of /data/tsw/tmp/h252.y1G6YZ/w/oc-t2/repo.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "09:58:20",
+     "bytes": 626091,
+     "messages": 17,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "guidanceNames": "eidnara_memory:0 eidnara_search:0 eidnara_note:0",
+     "reply": "tool eidnara_search {\"query\":\"Which linter do we run before a commit?\"}",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "SUMMARY-H252",
+     "summaryInRequest": true,
+     "toolAnswer": null,
+     "toolHas": ""
+    },
+    {
+     "at": "09:58:20",
+     "bytes": 626585,
+     "messages": 19,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "guidanceNames": "eidnara_memory:0 eidnara_search:0 eidnara_note:0",
+     "reply": "TOOL SAID: §26§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"Which linter do we run before a commit?\" in the memories [cut at 200 of 243]",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "SUMMARY-H252",
+     "summaryInRequest": true,
+     "toolAnswer": "§26§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\nNo results found for \"Which linter do we run before a commit?\" in the memories of /data/tsw/tmp/h252.y1G6YZ/w/oc-t2/repo.",
+     "toolHas": ""
+    }
+   ],
+   "ownCalls": [],
+   "toldUnasked": []
+  },
+  {
+   "session": "a",
+   "step": "/eidnara-status",
+   "at": "09:58:21",
+   "said": "Eidnara Status\n\n### Module Cache\n- Usage: 156,523 / 150,000 tokens\n- Boundary: present\n- Coverage ordinal: 9\n- HistorySegments: 3\n- Pending: 0 drops, 26 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: environment ready\n- Search admission: refused (no_manifest)\n- Passes: 14 received, 0 rejected\n- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h252.y1G6YZ/c/oc-t2/eidnara/eidnara.jsonc; session ses_d3ec3f54 (last active 0s ago): 3 history_segments, coverage ordinal 9, boundary present, 0 pending drops, 26 tags, pending m1 delta false, last history_summarizer: fire seq 4 awaiting_producer, publish failures: 0, surface active\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): Eidnara folds\n- User config: daemon /data/tsw/tmp/h252.y1G6YZ/c/oc-t2/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h252.y1G6YZ/c/oc-t2/eidnara/eidnara.jsonc\n- Context: 156.5k / 150k usable (104.3%) — window 200k − 50k output reserve [shared_upfront]\n\n### Compaction Timing\n- Last summary #4 (pressure path): in flight\n- Waited to start 0.0s, ran unknown, sat unactivated unknown\n- Publish to activation: max 0.8s over 1 (0.8s), 0 pending\n- Firings 4, published 3, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD coverage_fold ×1, HARD first_render ×1, SOFT coverage_fold ×1, SOFT+ - ×11\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 109,344 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h252.y1G6YZ/w/oc-t2/repo\n\n**Memory:** Automatic capture is off: it takes nothing from what you say in this session now.\n\n### Model calls of Eidnara's daemon since it started, Dec 29, 2026, 9:57 AM\n- Summaries of this session: 3 calls, 124,895 tokens read, 402 output tokens, with the model's reasoning.\n- Not counted: what your harness calls itself, to read your messages for memory and for /eidnara-aug. A call or a report can be missing, so this is no bill.",
+   "saidHas": "",
+   "modelCalls": 0
+  },
+  {
+   "step": "a closed",
+   "at": "09:58:22",
+   "told": [
+    "[toast warning] Eidnara memory: This request went out without the project's memory: Eidnara's daemon is not up yet.",
+    "[toast info] Eidnara memory: This conversation has reached the model's limit. Eidnara waits for a summary of its beginning before the next request goes out, a minute and a half at most.",
+    "[toast info] Eidnara Status: /eidnara-status was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+   ]
+  }
+ ],
+ "store": {
+  "quillcheck": "S2",
+  "SUMMARY-H252": "S85"
+ },
+ "daemonStatus": "Daemon status: running (healthy)\nCapture queue: waiting 0, leased 0, retrying 0, paused 0, prepared 0; sampled 0 s ago\nCapture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended with their session 0, offers refused by a full queue 0",
+ "ended": "2026-12-29T09:58:27.752Z",
+ "userFileAtEnd": "{\n  \"$schema\": \"https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json\",\n  \"history_summarizer\": {\n    \"model\": \"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\"\n  },\n  \"memory\": {\n    \"pasted_text\": {\n      \"enabled\": false\n    },\n    \"auto_capture\": false\n  },\n  \"context_researcher\": {\n    \"disable\": true\n  }\n}\n"
+}

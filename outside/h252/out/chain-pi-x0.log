@@ -1,0 +1,5 @@
+09:42:49 lane m starts the shipped day of pi-x0
+DAY-DONE pi-x0 09:44:40 turns 20
+09:44:40 lane m: day ended (exit 0); the steps of /data/tsw/tmp/h252.y1G6YZ/specs/pi-x0.json
+RUN-DONE pi-x0-day2 09:45:34
+09:45:34 lane m ended (exit 0)

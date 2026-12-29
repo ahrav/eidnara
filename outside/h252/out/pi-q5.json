@@ -1,0 +1,386 @@
+{
+ "run": "pi-q5",
+ "cell": "pi-q5",
+ "harness": "pi",
+ "lane": "ac",
+ "userFileAtStart": {
+  "$schema": "https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json",
+  "memory": {
+   "pasted_text": {
+    "enabled": false
+   }
+  },
+  "context_researcher": {
+   "disable": true
+  }
+ },
+ "began": "2026-12-29T09:48:56.904Z",
+ "steps": [
+  {
+   "step": "a opened (new)",
+   "at": "09:49:01",
+   "toldAtOpen": []
+  },
+  {
+   "session": "a",
+   "step": "no summarizer model yet: hello",
+   "at": "09:49:05",
+   "typed": "Hello.",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "09:49:04",
+     "bytes": 15964,
+     "messages": 1,
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "todowrite"
+     ],
+     "guidanceNames": "eidnara_memory:0 eidnara_search:0 eidnara_note:0",
+     "reply": "Noted.",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "",
+     "summaryInRequest": false,
+     "toolAnswer": null,
+     "toolHas": ""
+    }
+   ],
+   "ownCalls": [],
+   "toldUnasked": [
+    "[notify] This request went out without the project's memory: Eidnara's daemon is not up yet."
+   ]
+  },
+  {
+   "session": "a",
+   "step": "no model yet: typed rule R1",
+   "at": "09:49:07",
+   "typed": "We always deploy from the branch named ostrava.",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "09:49:06",
+     "bytes": 16102,
+     "messages": 3,
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "todowrite"
+     ],
+     "guidanceNames": "eidnara_memory:0 eidnara_search:0 eidnara_note:0",
+     "reply": "Noted.",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "ostrava",
+     "summaryInRequest": false,
+     "toolAnswer": null,
+     "toolHas": ""
+    }
+   ],
+   "ownCalls": [],
+   "toldUnasked": []
+  },
+  {
+   "session": "a",
+   "step": "no model yet: typed rule R2",
+   "at": "09:49:09",
+   "typed": "Always name temporary files with the prefix zq17.",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "09:49:08",
+     "bytes": 16400,
+     "messages": 7,
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "todowrite"
+     ],
+     "guidanceNames": "eidnara_memory:0 eidnara_search:0 eidnara_note:0",
+     "reply": "Noted.",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "ostrava,zq17",
+     "summaryInRequest": false,
+     "toolAnswer": null,
+     "toolHas": ""
+    }
+   ],
+   "ownCalls": [],
+   "toldUnasked": []
+  },
+  {
+   "session": "a",
+   "step": "no model yet: typed rule R3",
+   "at": "09:49:10",
+   "typed": "Never push to the vendor directory named kestrelbox.",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "09:49:09",
+     "bytes": 16543,
+     "messages": 9,
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "todowrite"
+     ],
+     "guidanceNames": "eidnara_memory:0 eidnara_search:0 eidnara_note:0",
+     "reply": "Noted.",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "ostrava,zq17,kestrelbox",
+     "summaryInRequest": false,
+     "toolAnswer": null,
+     "toolHas": ""
+    }
+   ],
+   "ownCalls": [],
+   "toldUnasked": []
+  },
+  {
+   "session": "a",
+   "step": "wait: the product's own calls since the session opened",
+   "at": "09:49:18",
+   "waitedMs": 8012,
+   "ownCalls": [],
+   "toldUnasked": []
+  },
+  {
+   "session": "a",
+   "step": "the person changes the user file",
+   "at": "09:49:18",
+   "userFile": {
+    "$schema": "https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json",
+    "history_summarizer": {
+     "model": "amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0"
+    },
+    "memory": {
+     "pasted_text": {
+      "enabled": false
+     },
+     "enabled": false
+    },
+    "context_researcher": {
+     "disable": true
+    }
+   }
+  },
+  {
+   "step": "a closed",
+   "at": "09:49:20",
+   "told": [
+    "[notify] This request went out without the project's memory: Eidnara's daemon is not up yet."
+   ]
+  },
+  {
+   "step": "b opened (new)",
+   "at": "09:49:22",
+   "toldAtOpen": []
+  },
+  {
+   "session": "b",
+   "step": "the model named and the off key set: a new session",
+   "at": "09:49:23",
+   "typed": "Good morning.",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "09:49:22",
+     "bytes": 17719,
+     "messages": 3,
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "guidanceNames": "eidnara_memory:0 eidnara_search:0 eidnara_note:0",
+     "reply": "Noted.",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "",
+     "summaryInRequest": false,
+     "toolAnswer": null,
+     "toolHas": ""
+    }
+   ],
+   "ownCalls": [],
+   "toldUnasked": []
+  },
+  {
+   "session": "b",
+   "step": "/eidnara-status",
+   "at": "09:49:39",
+   "said": "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 0 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 0 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 3 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h252.y1G6YZ/w/pi-q5/repo\n- Memories: disabled\n\n**Memory:** Memory is off (memory.enabled = false in your own file eidnara.jsonc), and nothing you say in this session is stored as a memory while it is off. Automatic capture is off: it takes nothing from what you say in this session now. 8 earlier messages are still stored for it, the oldest since Dec 29, 2026, 9:49 AM. A long one counts as several. This session gives them to no model for it while it is off. To drop them, run: /eidnara-memory-mark drop-waiting",
+   "saidHas": "",
+   "modelCalls": 0
+  },
+  {
+   "session": "b",
+   "step": "/eidnara-memory-mark drop-waiting",
+   "at": "09:49:43",
+   "said": "[confirm] Drop 8 messages :: Drop 8 messages of this project in Pi (\"/data/tsw/tmp/h252.y1G6YZ/w/pi-q5/repo\") that wait to be read for memory? A long one counts as several. One that a model gives back before you answer is dropped as well. Capture makes no memory of them, also when a session of theirs is opened again within 30 days. A fork that you made of it can offer them again, and so can the session itself where you delete it and bring it back.",
+   "saidHas": "",
+   "modelCalls": 0
+  },
+  {
+   "session": "b",
+   "step": "/eidnara-memory-mark drop-waiting --yes",
+   "at": "09:49:50",
+   "said": "",
+   "saidHas": "",
+   "modelCalls": 0
+  },
+  {
+   "session": "b",
+   "step": "/eidnara-status",
+   "at": "09:50:06",
+   "said": "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 0 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 0 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 3 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h252.y1G6YZ/w/pi-q5/repo\n- Memories: disabled\n\n**Memory:** Memory is off (memory.enabled = false in your own file eidnara.jsonc), and nothing you say in this session is stored as a memory while it is off. Automatic capture is off: it takes nothing from what you say in this session now.",
+   "saidHas": "",
+   "modelCalls": 0
+  },
+  {
+   "session": "b",
+   "step": "eidnara daemon status",
+   "at": "09:50:06",
+   "said": "Daemon status: running (healthy)\nCapture queue: waiting 8, leased 0, retrying 0, paused 0, prepared 0; oldest 29 s; sampled 28 s ago\nCapture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended with their session 0, offers refused by a full queue 0"
+  },
+  {
+   "session": "b",
+   "step": "the person changes the user file",
+   "at": "09:50:06",
+   "userFile": {
+    "$schema": "https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json",
+    "history_summarizer": {
+     "model": "amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0"
+    },
+    "memory": {
+     "pasted_text": {
+      "enabled": false
+     }
+    },
+    "context_researcher": {
+     "disable": true
+    }
+   }
+  },
+  {
+   "step": "b closed",
+   "at": "09:50:08",
+   "told": [
+    "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 0 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 0 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 3 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h252.y1G6YZ/w/pi-q5/repo\n- Memories: disabled\n\n**Memory:** Memory is off (memory.enabled = false in your own file eidnara.jsonc), and nothing you say in this session is stored as a memory while it is off. Automatic capture is off: it takes nothing from what you say in this session now. 8 earlier messages are s [cut at 700 of 902]",
+    "[confirm] Drop 8 messages :: Drop 8 messages of this project in Pi (\"/data/tsw/tmp/h252.y1G6YZ/w/pi-q5/repo\") that wait to be read for memory? A long one counts as several. One that a model gives back before you answer is dropped as well. Capture makes no memory of them, also when a session of theirs is opened again within 30 days. A fork that you made of it can offer them again, and so can the session itself where you delete it and bring it back.",
+    "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 0 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 0 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 3 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h252.y1G6YZ/w/pi-q5/repo\n- Memories: disabled\n\n**Memory:** Memory is off (memory.enabled = false in your own file eidnara.jsonc), and nothing you say in this session is stored as a memory while it is off. Automatic capture is off: it takes nothing from what you say in this session now."
+   ]
+  },
+  {
+   "step": "c opened (new)",
+   "at": "09:50:10",
+   "toldAtOpen": []
+  },
+  {
+   "session": "c",
+   "step": "the off key taken out: a new session",
+   "at": "09:50:11",
+   "typed": "Good evening.",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "09:50:10",
+     "bytes": 17719,
+     "messages": 3,
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "guidanceNames": "eidnara_memory:0 eidnara_search:0 eidnara_note:0",
+     "reply": "Noted.",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "",
+     "summaryInRequest": false,
+     "toolAnswer": null,
+     "toolHas": ""
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "09:50:10",
+     "caller": "memory_capture",
+     "bytes": 11414,
+     "requestHas": "",
+     "holdsMemories": false,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": ""
+    }
+   ],
+   "toldUnasked": [
+    "[notify] Eidnara takes what you say into memory again. It was off, and your configuration file (most likely /data/tsw/tmp/h252.y1G6YZ/c/pi-q5/eidnara/eidnara.jsonc) turns it off no longer. Capture passes over what you said while it was off. If you want it off, set memory.auto_capture to false in that file."
+   ]
+  },
+  {
+   "session": "c",
+   "step": "wait: the product's own calls since the session opened",
+   "at": "09:50:31",
+   "waitedMs": 20022,
+   "ownCalls": [
+    {
+     "at": "09:50:10",
+     "caller": "memory_capture",
+     "bytes": 11414,
+     "requestHas": "",
+     "holdsMemories": false,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": ""
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "session": "c",
+   "step": "/eidnara-memory-mark list",
+   "at": "09:50:35",
+   "said": "[notify] ## Eidnara Memory\n\n/data/tsw/tmp/h252.y1G6YZ/w/pi-q5/repo has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list.\nThe daemon may read memory as off for this project. Its log names your own configuration file at its start and at each change of whether that file turns memory off, and warns of a file that it could not read whole.\nTo store a rule, state it as a plain sentence in a message of its own, such as \"From now on always run clippy.\" With memory.auto_capture on and a summarizer model configured and not turned off, that model can read it after the turn, and a rule it finds is normally listed here.",
+   "saidHas": "",
+   "modelCalls": 0
+  },
+  {
+   "session": "c",
+   "step": "eidnara daemon status",
+   "at": "09:50:35",
+   "said": "Daemon status: running (healthy)\nCapture queue: waiting 0, leased 0, retrying 0, paused 0, prepared 0; sampled 28 s ago\nCapture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended with their session 0, offers refused by a full queue 0"
+  },
+  {
+   "step": "c closed",
+   "at": "09:50:36",
+   "told": [
+    "[notify] Eidnara takes what you say into memory again. It was off, and your configuration file (most likely /data/tsw/tmp/h252.y1G6YZ/c/pi-q5/eidnara/eidnara.jsonc) turns it off no longer. Capture passes over what you said while it was off. If you want it off, set memory.auto_capture to false in that file.",
+    "[notify] ## Eidnara Memory\n\n/data/tsw/tmp/h252.y1G6YZ/w/pi-q5/repo has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list.\nThe daemon may read memory as off for this project. Its log names your own configuration file at its start and at each change of whether that file turns memory off, and warns of a file that it could not read whole.\nTo store a rule, state it as a plain sentence in a message of its own, such as \"From now on always run clippy.\" With memory.auto_capture on and a summarizer model configured and not turned off, that model can read it after the turn, and a rule it finds is normally listed here."
+   ]
+  }
+ ],
+ "store": {
+  "ostrava": "S5",
+  "zq17": "S4",
+  "kestrelbox": "S2"
+ },
+ "daemonStatus": "Daemon status: running (healthy)\nCapture queue: waiting 0, leased 0, retrying 0, paused 0, prepared 0; sampled 3 s ago\nCapture outcomes: given up 0 that the store still holds; since the daemon started, stored 2, ended with their session 0, offers refused by a full queue 0",
+ "ended": "2026-12-29T09:50:41.391Z",
+ "userFileAtEnd": "{\n  \"$schema\": \"https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json\",\n  \"history_summarizer\": {\n    \"model\": \"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\"\n  },\n  \"memory\": {\n    \"pasted_text\": {\n      \"enabled\": false\n    }\n  },\n  \"context_researcher\": {\n    \"disable\": true\n  }\n}\n"
+}

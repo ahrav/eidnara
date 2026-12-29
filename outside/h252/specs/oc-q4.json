@@ -1,0 +1,155 @@
+{
+ "cell": "oc-q4",
+ "label": "oc-q4",
+ "harness": "opencode",
+ "config": {
+  "$schema": "https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json",
+  "memory": {
+   "pasted_text": {
+    "enabled": false
+   }
+  },
+  "context_researcher": {
+   "disable": true
+  }
+ },
+ "sessions": [
+  {
+   "open": "new",
+   "name": "a",
+   "steps": [
+    {
+     "type": "Hello.",
+     "what": "no summarizer model yet: hello"
+    },
+    {
+     "type": "We always deploy from the branch named ostrava.",
+     "what": "no model yet: typed rule R1"
+    },
+    {
+     "type": "Always name temporary files with the prefix zq17.",
+     "what": "no model yet: typed rule R2"
+    },
+    {
+     "type": "Never push to the vendor directory named kestrelbox.",
+     "what": "no model yet: typed rule R3"
+    },
+    {
+     "settle": [
+      8000,
+      20000
+     ]
+    },
+    {
+     "cmd": "/eidnara-status"
+    },
+    {
+     "daemon": "status"
+    },
+    {
+     "config": {
+      "$schema": "https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json",
+      "history_summarizer": {
+       "model": "amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0"
+      },
+      "memory": {
+       "pasted_text": {
+        "enabled": false
+       },
+       "enabled": false
+      },
+      "context_researcher": {
+       "disable": true
+      }
+     }
+    },
+    {
+     "sleep": 2000
+    }
+   ]
+  },
+  {
+   "open": "new",
+   "name": "b",
+   "steps": [
+    {
+     "type": "Good morning.",
+     "what": "the model named and the off key set: a new session"
+    },
+    {
+     "type": "Always run the linter named quillcheck before a commit.",
+     "what": "off: typed rule R4"
+    },
+    {
+     "settle": [
+      15000,
+      45000
+     ]
+    },
+    {
+     "cmd": "/eidnara-status"
+    },
+    {
+     "cmd": "/eidnara-memory-mark list"
+    },
+    {
+     "daemon": "status"
+    },
+    {
+     "config": {
+      "$schema": "https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json",
+      "history_summarizer": {
+       "model": "amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0"
+      },
+      "memory": {
+       "pasted_text": {
+        "enabled": false
+       }
+      },
+      "context_researcher": {
+       "disable": true
+      }
+     }
+    },
+    {
+     "sleep": 2000
+    }
+   ]
+  },
+  {
+   "open": "new",
+   "name": "c",
+   "steps": [
+    {
+     "type": "Good evening.",
+     "what": "the off key taken out: a new session"
+    },
+    {
+     "settle": [
+      20000,
+      70000
+     ]
+    },
+    {
+     "cmd": "/eidnara-memory-mark list"
+    },
+    {
+     "cmd": "/eidnara-status"
+    },
+    {
+     "daemon": "status"
+    }
+   ]
+  },
+  {
+   "open": "new",
+   "name": "d",
+   "steps": [
+    {
+     "type": "Hello again.",
+     "what": "one more session: what it is given unasked"
+    }
+   ]
+  }
+ ]
+}

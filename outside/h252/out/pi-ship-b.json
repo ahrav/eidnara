@@ -1,0 +1,113 @@
+{
+ "run": "pi-ship-b",
+ "cell": "pi-ship",
+ "harness": "pi",
+ "lane": "a",
+ "userFileAtStart": {
+  "$schema": "https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json",
+  "history_summarizer": {
+   "model": "amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0"
+  },
+  "memory": {
+   "pasted_text": {
+    "enabled": false
+   }
+  },
+  "context_researcher": {
+   "disable": true
+  }
+ },
+ "piExtra": "",
+ "began": "2026-12-29T09:36:53.439Z",
+ "steps": [
+  {
+   "step": "b opened (new)",
+   "at": "09:36:55",
+   "toldAtOpen": []
+  },
+  {
+   "session": "b",
+   "step": "the agent reads the notes (eidnara_note read, filter all)",
+   "at": "09:36:56",
+   "typed": "CALL eidnara_note {\"action\":\"read\",\"filter\":\"all\"}",
+   "answered": "TOOL SAID:  ## Notes\n\nNo session notes or conditional notes.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "09:36:55",
+     "bytes": 18546,
+     "messages": 3,
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "guidanceNames": "eidnara_memory:0 eidnara_search:0 eidnara_note:0",
+     "reply": "tool eidnara_note {\"action\":\"read\",\"filter\":\"all\"}",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_31e523c8ab42bd49d3e727b3ca322fd2: User stated: Always put the changelog entry under the heading brindlemoor.\nmem_4b9df06af87f1c67ce89a6be893d15f0: User stated: Always run the linter named quillcheck before a commit.\nmem_67596778aa76aafbf4e680e86e06d370: User stated: We always deploy from the branch named plovdiv.\nmem_a8465441f3fedef433a6fb8adb6aab8f: User stated: Always name temporary files with the prefix zq17.\nmem_b7a04324d8624235a0de4805124d9c5e: User stated: Never push to the vendor directory named kestrelbox.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "blockHas": "plovdiv,zq17,kestrelbox,quillcheck,brindlemoor",
+     "requestHas": "plovdiv,zq17,kestrelbox,quillcheck,brindlemoor",
+     "summaryInRequest": false,
+     "toolAnswer": null,
+     "toolHas": ""
+    },
+    {
+     "at": "09:36:55",
+     "bytes": 18856,
+     "messages": 5,
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "guidanceNames": "eidnara_memory:0 eidnara_search:0 eidnara_note:0",
+     "reply": "TOOL SAID: §2§ ## Notes\n\nNo session notes or conditional notes.",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_31e523c8ab42bd49d3e727b3ca322fd2: User stated: Always put the changelog entry under the heading brindlemoor.\nmem_4b9df06af87f1c67ce89a6be893d15f0: User stated: Always run the linter named quillcheck before a commit.\nmem_67596778aa76aafbf4e680e86e06d370: User stated: We always deploy from the branch named plovdiv.\nmem_a8465441f3fedef433a6fb8adb6aab8f: User stated: Always name temporary files with the prefix zq17.\nmem_b7a04324d8624235a0de4805124d9c5e: User stated: Never push to the vendor directory named kestrelbox.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "blockHas": "plovdiv,zq17,kestrelbox,quillcheck,brindlemoor",
+     "requestHas": "plovdiv,zq17,kestrelbox,quillcheck,brindlemoor",
+     "summaryInRequest": false,
+     "toolAnswer": "§2§ ## Notes\nNo session notes or conditional notes.",
+     "toolHas": ""
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "09:36:55",
+     "caller": "memory_capture",
+     "bytes": 12699,
+     "requestHas": "plovdiv,zq17,kestrelbox,quillcheck,brindlemoor,wolfsbane,orlaith",
+     "holdsMemories": true,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": ""
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "b closed",
+   "at": "09:36:56",
+   "told": []
+  }
+ ],
+ "store": {
+  "ostrava": "S1 A2 K6",
+  "plovdiv": "S35 A2 K9",
+  "zq17": "S21 A2 K6",
+  "kestrelbox": "S25 A2 K9",
+  "quillcheck": "S33 A2 K7",
+  "brindlemoor": "S24 A2 K3",
+  "tamarisk": "S2 A1 K3",
+  "wolfsbane": "A1 K3",
+  "orlaith": "A1 K3",
+  "moonrake": "S2",
+  "ksiramat": "S1",
+  "SUMMARY-H252": "S30"
+ },
+ "daemonStatus": "Daemon status: running (healthy)\nCapture queue: waiting 0, leased 0, retrying 0, paused 0, prepared 0; sampled 21 s ago\nCapture outcomes: given up 0 that the store still holds; since the daemon started, stored 70, ended with their session 0, offers refused by a full queue 0",
+ "ended": "2026-12-29T09:37:02.142Z",
+ "userFileAtEnd": "{\n  \"$schema\": \"https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json\",\n  \"history_summarizer\": {\n    \"model\": \"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\"\n  },\n  \"memory\": {\n    \"pasted_text\": {\n      \"enabled\": false\n    }\n  },\n  \"context_researcher\": {\n    \"disable\": true\n  }\n}\n"
+}

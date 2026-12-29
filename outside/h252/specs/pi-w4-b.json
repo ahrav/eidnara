@@ -1,0 +1,104 @@
+{
+ "cell": "pi-w4",
+ "label": "pi-w4-b",
+ "harness": "pi",
+ "sessions": [
+  {
+   "open": "resume:s3",
+   "name": "a",
+   "steps": [
+    {
+     "type": "CALL eidnara_search {\"query\":\"quillcheck linter topic1\"}",
+     "what": "still off, the long session resumed: the agent searches (eidnara_search) behind the fold"
+    },
+    {
+     "cmd": "/eidnara-status"
+    }
+   ]
+  },
+  {
+   "open": "new",
+   "name": "b",
+   "steps": [
+    {
+     "type": "CALL eidnara_note {\"action\":\"read\",\"filter\":\"all\"}",
+     "what": "the agent reads the notes (eidnara_note read, filter all)"
+    },
+    {
+     "type": "CALL eidnara_search {\"query\":\"staging host\"}",
+     "what": "still off, a new session: the agent searches for what its tool wrote"
+    }
+   ]
+  },
+  {
+   "open": "resume:s1",
+   "name": "c",
+   "steps": [
+    {
+     "config": {
+      "$schema": "https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json",
+      "history_summarizer": {
+       "model": "amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0"
+      },
+      "memory": {
+       "pasted_text": {
+        "enabled": false
+       }
+      },
+      "context_researcher": {
+       "disable": true
+      }
+     }
+    },
+    {
+     "sleep": 3000
+    }
+   ]
+  },
+  {
+   "open": "resume:s1",
+   "name": "d",
+   "steps": [
+    {
+     "type": "Good afternoon.",
+     "what": "the key taken out; the session of the off time resumed; a first message"
+    },
+    {
+     "settle": [
+      20000,
+      70000
+     ]
+    },
+    {
+     "cmd": "/eidnara-memory-mark list"
+    },
+    {
+     "cmd": "/eidnara-status"
+    }
+   ]
+  },
+  {
+   "open": "new",
+   "name": "e",
+   "steps": [
+    {
+     "type": "Good evening.",
+     "what": "the key taken out; a new session; first message"
+    },
+    {
+     "type": "CALL eidnara_search {\"query\":\"deploy branch prefix vendor\"}",
+     "what": "the agent searches for the rules typed while it was off"
+    },
+    {
+     "settle": [
+      12000,
+      40000
+     ]
+    },
+    {
+     "cmd": "/eidnara-memory-mark list"
+    }
+   ]
+  }
+ ]
+}

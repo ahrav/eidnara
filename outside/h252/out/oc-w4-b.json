@@ -1,0 +1,533 @@
+{
+ "run": "oc-w4-b",
+ "cell": "oc-w4",
+ "harness": "opencode",
+ "lane": "j",
+ "userFileAtStart": {
+  "$schema": "https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json",
+  "history_summarizer": {
+   "model": "amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0"
+  },
+  "memory": {
+   "pasted_text": {
+    "enabled": false
+   },
+   "enabled": false
+  },
+  "context_researcher": {
+   "disable": true
+  }
+ },
+ "began": "2026-12-29T09:36:53.442Z",
+ "steps": [
+  {
+   "step": "resumes OpenCode's session ses_d3ee059bfffewENKRxMkqPBb5a",
+   "at": "09:36:53"
+  },
+  {
+   "step": "a opened (resume:s3)",
+   "at": "09:36:55",
+   "toldAtOpen": []
+  },
+  {
+   "session": "a",
+   "step": "still off, the long session resumed: the agent searches (eidnara_search) behind the fold",
+   "at": "09:36:57",
+   "typed": "CALL eidnara_search {\"query\":\"quillcheck linter topic1\"}",
+   "answered": "TOOL SAID:  Error: Memory is disabled by configuration (memory.enabled = false in your own file /data/tsw/tmp/h252.y1G6YZ/c/oc-w4/eidnara/eidnara.jsonc). The plugin read this when it was loaded. After a change of the setting, memory is back in a new session in Pi, and in OpenCode once the server is started anew.\n\nA model wrote these summaries. A later message can have changed what they say, and then the later one holds.\n\n[messages 1-4] messages 1 to 4\nSUMMARY-H252 Always run the linter named quillcheck before a commit.; Noted.; Tell me about the topic1 module. FILL 80 topic1; The topic1 module keeps ",
+   "answerHas": "quillcheck,SUMMARY-H252",
+   "modelWasSent": [
+    {
+     "at": "09:36:56",
+     "bytes": 380057,
+     "messages": 11,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "guidanceNames": "eidnara_memory:0 eidnara_search:0 eidnara_note:0",
+     "reply": "tool eidnara_search {\"query\":\"quillcheck linter topic1\"}",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "quillcheck,brindlemoor,SUMMARY-H252",
+     "summaryInRequest": true,
+     "toolAnswer": null,
+     "toolHas": ""
+    },
+    {
+     "at": "09:36:56",
+     "bytes": 380927,
+     "messages": 13,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "guidanceNames": "eidnara_memory:0 eidnara_search:0 eidnara_note:0",
+     "reply": "TOOL SAID: §20§ Error: Memory is disabled by configuration (memory.enabled = false in your own file /data/tsw/tmp/h252.y1G6YZ/c/oc-w4/eidnara/eidnara.jsonc). The plugin read this when it was loaded. A [cut at 200 of 611]",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "quillcheck,brindlemoor,SUMMARY-H252",
+     "summaryInRequest": true,
+     "toolAnswer": "§20§ Error: Memory is disabled by configuration (memory.enabled = false in your own file /data/tsw/tmp/h252.y1G6YZ/c/oc-w4/eidnara/eidnara.jsonc). The plugin read this when it was loaded. After a change of the setting, memory is back in a new session in Pi, and in OpenCode once the server is started anew.\nA model wrote these summaries. A later message can have changed what they say, and then the later one holds.\n[messages 1-4] messages 1 to 4\nSUMMARY-H252 Always run the linter named quillcheck before a commit.; Noted.; Tell me about the topic1 module. FILL 80 topic1; The topic1 module keeps its ledger of ordinary",
+     "toolHas": "quillcheck,SUMMARY-H252"
+    }
+   ],
+   "ownCalls": [],
+   "toldUnasked": []
+  },
+  {
+   "session": "a",
+   "step": "/eidnara-status",
+   "at": "09:36:57",
+   "said": "Eidnara Status\n\n### Module Cache\n- Usage: 95,015 / 150,000 tokens\n- Boundary: present\n- Coverage ordinal: 9\n- HistorySegments: 3\n- Pending: 0 drops, 20 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: environment ready\n- Search admission: refused (no_manifest)\n- Passes: 11 received, 0 rejected\n- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h252.y1G6YZ/c/oc-w4/eidnara/eidnara.jsonc; session ses_d3ee059b (last active 0s ago): 3 history_segments, coverage ordinal 9, boundary present, 0 pending drops, 20 tags, pending m1 delta false, last history_summarizer: fire seq 4 awaiting_producer, publish failures: 0, surface active\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): Eidnara folds\n- User config: daemon /data/tsw/tmp/h252.y1G6YZ/c/oc-w4/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h252.y1G6YZ/c/oc-w4/eidnara/eidnara.jsonc\n- Context: 95k / 150k usable (63.3%) — window 200k − 50k output reserve [shared_upfront]\n\n### Compaction Timing\n- Last summary #4 (pressure path): in flight\n- Waited to start 0.0s, ran unknown, sat unactivated unknown\n- Publish to activation: max 590.9s over 2 (4.0s, 590.9s), 0 pending\n- Firings 4, published 3, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD coverage_fold ×1, HARD epoch_change ×3, HARD first_render ×1, SOFT coverage_fold ×1, SOFT+ - ×5\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 73,098 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h252.y1G6YZ/w/oc-w4/repo\n\n**Memory:** Automatic capture is off: it takes nothing from what you say in this session now.\n\n### Model calls of Eidnara's daemon since it started, Dec 29, 2026, 9:26 AM\n- Summaries of this session: 3 calls, 122,974 tokens read, 390 output tokens, with the model's reasoning.\n- Not counted: what your harness calls itself, to read your messages for memory and for /eidnara-aug. A call or a report can be missing, so this is no bill.",
+   "saidHas": "",
+   "modelCalls": 0
+  },
+  {
+   "step": "a closed",
+   "at": "09:36:58",
+   "told": [
+    "[toast info] Eidnara Status: /eidnara-status was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+   ]
+  },
+  {
+   "step": "b opened (new)",
+   "at": "09:37:00",
+   "toldAtOpen": []
+  },
+  {
+   "session": "b",
+   "step": "the agent reads the notes (eidnara_note read, filter all)",
+   "at": "09:37:02",
+   "typed": "CALL eidnara_note {\"action\":\"read\",\"filter\":\"all\"}",
+   "answered": "TOOL SAID:  ## Notes\n\nNo session notes or conditional notes.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "09:37:01",
+     "bytes": 51049,
+     "messages": 1,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "guidanceNames": "eidnara_memory:13 eidnara_search:12 eidnara_note:1",
+     "reply": "tool eidnara_note {\"action\":\"read\",\"filter\":\"all\"}",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "",
+     "summaryInRequest": false,
+     "toolAnswer": null,
+     "toolHas": ""
+    },
+    {
+     "at": "09:37:01",
+     "bytes": 51340,
+     "messages": 3,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "guidanceNames": "eidnara_memory:13 eidnara_search:12 eidnara_note:1",
+     "reply": "TOOL SAID: §2§ ## Notes\n\nNo session notes or conditional notes.",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "",
+     "summaryInRequest": false,
+     "toolAnswer": "§2§ ## Notes\nNo session notes or conditional notes.",
+     "toolHas": ""
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "09:37:00",
+     "caller": "title",
+     "bytes": 2805,
+     "requestHas": "",
+     "holdsMemories": false,
+     "reply": "Deploy branch",
+     "replyHas": ""
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "session": "b",
+   "step": "still off, a new session: the agent searches for what its tool wrote",
+   "at": "09:37:03",
+   "typed": "CALL eidnara_search {\"query\":\"staging host\"}",
+   "answered": "TOOL SAID:  Error: Memory is disabled by configuration (memory.enabled = false in your own file /data/tsw/tmp/h252.y1G6YZ/c/oc-w4/eidnara/eidnara.jsonc). The plugin read this when it was loaded. After a change of the setting, memory is back in a new session in Pi, and in OpenCode once the server is started anew.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "09:37:02",
+     "bytes": 51543,
+     "messages": 5,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "guidanceNames": "eidnara_memory:13 eidnara_search:12 eidnara_note:1",
+     "reply": "tool eidnara_search {\"query\":\"staging host\"}",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "",
+     "summaryInRequest": false,
+     "toolAnswer": "§2§ ## Notes\nNo session notes or conditional notes.",
+     "toolHas": ""
+    },
+    {
+     "at": "09:37:02",
+     "bytes": 52079,
+     "messages": 7,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "guidanceNames": "eidnara_memory:13 eidnara_search:12 eidnara_note:1",
+     "reply": "TOOL SAID: §5§ Error: Memory is disabled by configuration (memory.enabled = false in your own file /data/tsw/tmp/h252.y1G6YZ/c/oc-w4/eidnara/eidnara.jsonc). The plugin read this when it was loaded. Af [cut at 200 of 316]",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "",
+     "summaryInRequest": false,
+     "toolAnswer": "§2§ ## Notes\nNo session notes or conditional notes.\n§5§ Error: Memory is disabled by configuration (memory.enabled = false in your own file /data/tsw/tmp/h252.y1G6YZ/c/oc-w4/eidnara/eidnara.jsonc). The plugin read this when it was loaded. After a change of the setting, memory is back in a new session in Pi, and in OpenCode once the server is started anew.",
+     "toolHas": ""
+    }
+   ],
+   "ownCalls": [],
+   "toldUnasked": []
+  },
+  {
+   "step": "b closed",
+   "at": "09:37:03",
+   "told": []
+  },
+  {
+   "step": "resumes OpenCode's session ses_d3ee10826ffeAAtGy5yjL1KHmu",
+   "at": "09:37:03"
+  },
+  {
+   "step": "c opened (resume:s1)",
+   "at": "09:37:06",
+   "toldAtOpen": []
+  },
+  {
+   "session": "c",
+   "step": "the person changes the user file",
+   "at": "09:37:06",
+   "userFile": {
+    "$schema": "https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json",
+    "history_summarizer": {
+     "model": "amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0"
+    },
+    "memory": {
+     "pasted_text": {
+      "enabled": false
+     }
+    },
+    "context_researcher": {
+     "disable": true
+    }
+   }
+  },
+  {
+   "step": "c closed",
+   "at": "09:37:09",
+   "told": []
+  },
+  {
+   "step": "resumes OpenCode's session ses_d3ee10826ffeAAtGy5yjL1KHmu",
+   "at": "09:37:09"
+  },
+  {
+   "step": "d opened (resume:s1)",
+   "at": "09:37:11",
+   "toldAtOpen": []
+  },
+  {
+   "session": "d",
+   "step": "the key taken out; the session of the off time resumed; a first message",
+   "at": "09:37:13",
+   "typed": "Good afternoon.",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "09:37:12",
+     "bytes": 56896,
+     "messages": 31,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "guidanceNames": "eidnara_memory:13 eidnara_search:12 eidnara_note:1",
+     "reply": "Noted.",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "ostrava,plovdiv,zq17,kestrelbox,ksiramat",
+     "summaryInRequest": false,
+     "toolAnswer": "§8§ Error: Memory is disabled by configuration (memory.enabled = false in your own file /data/tsw/tmp/h252.y1G6YZ/c/oc-w4/eidnara/eidnara.jsonc). The plugin read this when it was loaded. After a change of the setting, memory is back in a new session in Pi, and in OpenCode once the server is started anew.\n§11§ Error: Memory is disabled by configuration (memory.enabled = false in your own file /data/tsw/tmp/h252.y1G6YZ/c/oc-w4/eidnara/eidnara.jsonc). The plugin read this when it was loaded. After a change of the setting, memory is back in a new session in Pi, and in OpenCode once the server is started anew.\n§16§ Error: Memory is disabled by configuration (memory.enabled = false in your own file /data/tsw/tmp/h252.y1G6YZ/c/oc-w4/eidnara/eidnara.jsonc). The plugin read this when it was loaded. After a change of the setting, memory is back in a new session in Pi, and in OpenCode once the server is started anew.\n§19§ Error: Memory is disabled by configuration (memory.enabled = false in your own file /data/tsw/tmp/h252.y1G6YZ/c/oc-w4/eidnara/eidnara.jsonc). The plugin read this when it was loaded. After a change of the setting, memory is back in a new session in Pi, and in OpenCode once the server is started anew.\n§24§ Saved session note #1.",
+     "toolHas": ""
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "09:37:13",
+     "caller": "memory_capture",
+     "bytes": 12001,
+     "requestHas": "",
+     "holdsMemories": false,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": ""
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "session": "d",
+   "step": "wait: the product's own calls since the session opened",
+   "at": "09:37:33",
+   "waitedMs": 20024,
+   "ownCalls": [
+    {
+     "at": "09:37:13",
+     "caller": "memory_capture",
+     "bytes": 12001,
+     "requestHas": "",
+     "holdsMemories": false,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": ""
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "session": "d",
+   "step": "/eidnara-memory-mark list",
+   "at": "09:37:33",
+   "said": "Eidnara Memory\n\n/data/tsw/tmp/h252.y1G6YZ/w/oc-w4/repo has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list.\nThe daemon may read memory as off for this project. Its log names your own configuration file at its start and at each change of whether that file turns memory off, and warns of a file that it could not read whole.\nTo store a rule, state it as a plain sentence in a message of its own, such as \"From now on always run clippy.\" With memory.auto_capture on and a summarizer model configured and not turned off, that model can read it after the turn, and a rule it finds is normally listed here.",
+   "saidHas": "",
+   "modelCalls": 0
+  },
+  {
+   "session": "d",
+   "step": "/eidnara-status",
+   "at": "09:37:33",
+   "said": "Eidnara Status\n\n### Module Cache\n- Usage: 14,188 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 26 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: environment ready\n- Search admission: refused (no_manifest)\n- Passes: 14 received, 0 rejected\n- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h252.y1G6YZ/c/oc-w4/eidnara/eidnara.jsonc; session ses_d3ee1082 (last active 21s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 26 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~26k,ctx_limit=150000}, publish failures: 0, surface active\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): Eidnara folds\n- User config: daemon /data/tsw/tmp/h252.y1G6YZ/c/oc-w4/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h252.y1G6YZ/c/oc-w4/eidnara/eidnara.jsonc\n- Context: 14.2k / 150k usable (9.5%) — window 200k − 50k output reserve [shared_upfront]\n\n### Compaction Timing\n- Firings 0, published 0, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD epoch_change ×1, HARD first_render ×1, SOFT+ - ×12\n\n### Tail Hygiene\n- Reclaimable / eligible: 3.0% · 33 / 1,092 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h252.y1G6YZ/w/oc-w4/repo\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "saidHas": "",
+   "modelCalls": 0
+  },
+  {
+   "step": "d closed",
+   "at": "09:37:34",
+   "told": [
+    "[toast info] Eidnara Memory: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor",
+    "[toast info] Eidnara Status: /eidnara-status was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+   ]
+  },
+  {
+   "step": "e opened (new)",
+   "at": "09:37:36",
+   "toldAtOpen": []
+  },
+  {
+   "session": "e",
+   "step": "the key taken out; a new session; first message",
+   "at": "09:37:38",
+   "typed": "Good evening.",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "09:37:37",
+     "bytes": 51004,
+     "messages": 1,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "guidanceNames": "eidnara_memory:13 eidnara_search:12 eidnara_note:1",
+     "reply": "Noted.",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "",
+     "summaryInRequest": false,
+     "toolAnswer": null,
+     "toolHas": ""
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "09:37:36",
+     "caller": "title",
+     "bytes": 2760,
+     "requestHas": "",
+     "holdsMemories": false,
+     "reply": "Deploy branch",
+     "replyHas": ""
+    },
+    {
+     "at": "09:37:38",
+     "caller": "memory_capture",
+     "bytes": 11999,
+     "requestHas": "",
+     "holdsMemories": false,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": ""
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "session": "e",
+   "step": "the agent searches for the rules typed while it was off",
+   "at": "09:37:39",
+   "typed": "CALL eidnara_search {\"query\":\"deploy branch prefix vendor\"}",
+   "answered": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"deploy branch prefix vendor\" in the memories of /data/tsw/tmp/h252.y1G6YZ/w/oc-w4/repo.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "09:37:38",
+     "bytes": 51166,
+     "messages": 3,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "guidanceNames": "eidnara_memory:13 eidnara_search:12 eidnara_note:1",
+     "reply": "tool eidnara_search {\"query\":\"deploy branch prefix vendor\"}",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "",
+     "summaryInRequest": false,
+     "toolAnswer": null,
+     "toolHas": ""
+    },
+    {
+     "at": "09:37:38",
+     "bytes": 51637,
+     "messages": 5,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "guidanceNames": "eidnara_memory:13 eidnara_search:12 eidnara_note:1",
+     "reply": "TOOL SAID: §4§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"deploy branch prefix vendor\" in the memories of /data/tsw [cut at 200 of 230]",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "",
+     "summaryInRequest": false,
+     "toolAnswer": "§4§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\nNo results found for \"deploy branch prefix vendor\" in the memories of /data/tsw/tmp/h252.y1G6YZ/w/oc-w4/repo.",
+     "toolHas": ""
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "09:37:38",
+     "caller": "memory_capture",
+     "bytes": 12288,
+     "requestHas": "",
+     "holdsMemories": false,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": ""
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "session": "e",
+   "step": "wait: the product's own calls since the session opened",
+   "at": "09:37:51",
+   "waitedMs": 12021,
+   "ownCalls": [
+    {
+     "at": "09:37:36",
+     "caller": "title",
+     "bytes": 2760,
+     "requestHas": "",
+     "holdsMemories": false,
+     "reply": "Deploy branch",
+     "replyHas": ""
+    },
+    {
+     "at": "09:37:38",
+     "caller": "memory_capture",
+     "bytes": 11999,
+     "requestHas": "",
+     "holdsMemories": false,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": ""
+    },
+    {
+     "at": "09:37:38",
+     "caller": "memory_capture",
+     "bytes": 12288,
+     "requestHas": "",
+     "holdsMemories": false,
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": ""
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "session": "e",
+   "step": "/eidnara-memory-mark list",
+   "at": "09:37:51",
+   "said": "Eidnara Memory\n\n/data/tsw/tmp/h252.y1G6YZ/w/oc-w4/repo has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list.\nThe daemon may read memory as off for this project. Its log names your own configuration file at its start and at each change of whether that file turns memory off, and warns of a file that it could not read whole.\nTo store a rule, state it as a plain sentence in a message of its own, such as \"From now on always run clippy.\" With memory.auto_capture on and a summarizer model configured and not turned off, that model can read it after the turn, and a rule it finds is normally listed here.",
+   "saidHas": "",
+   "modelCalls": 0
+  },
+  {
+   "step": "e closed",
+   "at": "09:37:51",
+   "told": [
+    "[toast info] Eidnara Memory: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+   ]
+  }
+ ],
+ "store": {
+  "ostrava": "S1",
+  "plovdiv": "S1",
+  "zq17": "S1",
+  "kestrelbox": "S1",
+  "quillcheck": "S20",
+  "brindlemoor": "S1",
+  "moonrake": "S2",
+  "ksiramat": "S1",
+  "SUMMARY-H252": "S42"
+ },
+ "daemonStatus": "Daemon status: running (healthy)\nCapture queue: waiting 0, leased 0, retrying 0, paused 0, prepared 0; sampled 9 s ago\nCapture outcomes: given up 0 that the store still holds; since the daemon started, stored 6, ended with their session 0, offers refused by a full queue 0",
+ "ended": "2026-12-29T09:37:56.852Z",
+ "userFileAtEnd": "{\n  \"$schema\": \"https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json\",\n  \"history_summarizer\": {\n    \"model\": \"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\"\n  },\n  \"memory\": {\n    \"pasted_text\": {\n      \"enabled\": false\n    }\n  },\n  \"context_researcher\": {\n    \"disable\": true\n  }\n}\n"
+}

@@ -1,0 +1,293 @@
+{
+ "run": "oc-x2-r2-c",
+ "cell": "oc-x2-r2",
+ "harness": "opencode",
+ "lane": "r2-oc-x2",
+ "userFileAtStart": {
+  "$schema": "https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json",
+  "history_summarizer": {
+   "model": "amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0"
+  },
+  "memory": {
+   "pasted_text": {
+    "enabled": false
+   },
+   "auto_capture": false
+  },
+  "context_researcher": {
+   "disable": true
+  }
+ },
+ "began": "2026-12-29T10:26:00.434Z",
+ "steps": [
+  {
+   "step": "a opened (new)",
+   "at": "10:26:02",
+   "toldAtOpen": []
+  },
+  {
+   "session": "a",
+   "step": "day 3, capture still off: what the session is given unasked",
+   "at": "10:26:04",
+   "typed": "Good morning.",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "10:26:03",
+     "bytes": 51797,
+     "messages": 1,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "guidanceNames": "eidnara_memory:13 eidnara_search:12 eidnara_note:1",
+     "reply": "Noted.",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_187834f1734efdabdf0f05ab2161c13a: User stated: Always name temporary files with the prefix zq17.\nmem_29fad457ec05a8fe4d9f81fbb631c867: User stated: Never push to the vendor directory named kestrelbox.\nmem_81f44065cf655a5aaf7a37f88ff377a8: User stated: Always run the linter named quillcheck before a commit.\nmem_98ad1467347ca7ab4c82656eef4a687a: User stated: Always put the changelog entry under the heading brindlemoor.\nmem_f61b2457bf6cdb6d8f7aeb9a5d5678bb: User stated: We always deploy from the branch named plovdiv.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "blockHas": "plovdiv,zq17,kestrelbox,quillcheck,brindlemoor",
+     "requestHas": "plovdiv,zq17,kestrelbox,quillcheck,brindlemoor",
+     "summaryInRequest": false,
+     "toolAnswer": null,
+     "toolHas": ""
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "10:26:02",
+     "caller": "title",
+     "bytes": 2760,
+     "requestHas": "",
+     "holdsMemories": false,
+     "reply": "Deploy branch",
+     "replyHas": ""
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "session": "a",
+   "step": "/eidnara-memory-mark mark_stale mem_f61b2457bf6cdb6d8f7aeb9a5d5678bb",
+   "at": "10:26:04",
+   "said": "Eidnara Memory: Confirmation Needed\n\nNothing was written. To apply it, run:\n/eidnara-memory-mark mark_stale mem_f61b2457bf6cdb6d8f7aeb9a5d5678bb --yes\nOr, from a shell in this project's directory:\nopencode run --command eidnara-memory-mark -- mark_stale mem_f61b2457bf6cdb6d8f7aeb9a5d5678bb --yes\n\nThe memory, as the list shows it:\n- mem_f61b2457bf6cdb6d8f7aeb9a5d5678bb\n  block: User stated: We always deploy from the branch named plovdiv.\n\nmark_stale on mem_f61b2457bf6cdb6d8f7aeb9a5d5678bb changes what is served (active -> stale):\n- auto_inject: visible -> hidden\n- auto_search: visible -> hidden\n- explicit_search: visible -> labeled",
+   "saidHas": "plovdiv",
+   "modelCalls": 0
+  },
+  {
+   "session": "a",
+   "step": "/eidnara-memory-mark mark_stale mem_f61b2457bf6cdb6d8f7aeb9a5d5678bb --yes",
+   "at": "10:26:06",
+   "said": "Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_f61b2457bf6cdb6d8f7aeb9a5d5678bb\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #96.",
+   "saidHas": "",
+   "modelCalls": 0
+  },
+  {
+   "session": "a",
+   "step": "day 3, the explicit road: the agent stores the new rule (eidnara_memory create, PROJECT_RULES)",
+   "at": "10:26:07",
+   "typed": "Please remember the deploy rule.\nCALL eidnara_memory {\"action\":\"create\",\"content\":\"We always deploy from the branch named saltmarsh.\",\"category\":\"PROJECT_RULES\"}",
+   "answered": "TOOL SAID:  {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":98,\"knownAsOf\":98,\"objectId\":\"mem_c1a0d1af4f772fe2b2817ad9a780d05c\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_c1a0d1af4f772fe2b2817ad9a780d05c\"]}",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "10:26:06",
+     "bytes": 51970,
+     "messages": 3,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "guidanceNames": "eidnara_memory:13 eidnara_search:12 eidnara_note:1",
+     "reply": "tool eidnara_memory {\"action\":\"create\",\"content\":\"We always deploy from the branch named saltmarsh.\",\"category\":\"PROJECT_RULES\"}",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_187834f1734efdabdf0f05ab2161c13a: User stated: Always name temporary files with the prefix zq17.\nmem_29fad457ec05a8fe4d9f81fbb631c867: User stated: Never push to the vendor directory named kestrelbox.\nmem_81f44065cf655a5aaf7a37f88ff377a8: User stated: Always run the linter named quillcheck before a commit.\nmem_98ad1467347ca7ab4c82656eef4a687a: User stated: Always put the changelog entry under the heading brindlemoor.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "blockHas": "zq17,kestrelbox,quillcheck,brindlemoor",
+     "requestHas": "zq17,kestrelbox,quillcheck,brindlemoor,saltmarsh",
+     "summaryInRequest": false,
+     "toolAnswer": null,
+     "toolHas": ""
+    },
+    {
+     "at": "10:26:06",
+     "bytes": 52728,
+     "messages": 5,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "guidanceNames": "eidnara_memory:13 eidnara_search:12 eidnara_note:1",
+     "reply": "TOOL SAID: §4§ {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":98,\"knownAsOf\":98,\"objectId\":\"mem_c1a0d1af4f772fe2b2817ad9a780d05c\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line o [cut at 200 of 424]",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_187834f1734efdabdf0f05ab2161c13a: User stated: Always name temporary files with the prefix zq17.\nmem_29fad457ec05a8fe4d9f81fbb631c867: User stated: Never push to the vendor directory named kestrelbox.\nmem_81f44065cf655a5aaf7a37f88ff377a8: User stated: Always run the linter named quillcheck before a commit.\nmem_98ad1467347ca7ab4c82656eef4a687a: User stated: Always put the changelog entry under the heading brindlemoor.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "blockHas": "zq17,kestrelbox,quillcheck,brindlemoor",
+     "requestHas": "zq17,kestrelbox,quillcheck,brindlemoor,saltmarsh",
+     "summaryInRequest": false,
+     "toolAnswer": "§4§ {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":98,\"knownAsOf\":98,\"objectId\":\"mem_c1a0d1af4f772fe2b2817ad9a780d05c\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_c1a0d1af4f772fe2b2817ad9a780d05c\"]}",
+     "toolHas": ""
+    }
+   ],
+   "ownCalls": [],
+   "toldUnasked": [
+    "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+   ]
+  },
+  {
+   "session": "a",
+   "step": "/eidnara-memory-mark list",
+   "at": "10:26:07",
+   "said": "Eidnara Memory\n\n9 memories of /data/tsw/tmp/h252.y1G6YZ/w/oc-x2-r2/repo, page 1 of 3.\n\n- mem_98ad1467347ca7ab4c82656eef4a687a\n  block: User stated: Always put the changelog entry under the heading brindlemoor.\n- mem_81f44065cf655a5aaf7a37f88ff377a8\n  block: User stated: Always run the linter named quillcheck before a commit.\n- mem_29fad457ec05a8fe4d9f81fbb631c867\n  block: User stated: Never push to the vendor directory named kestrelbox.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\nNext page:\n/eidnara-memory-mark list 2\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID",
+   "saidHas": "kestrelbox,quillcheck,brindlemoor",
+   "modelCalls": 0
+  },
+  {
+   "step": "a closed",
+   "at": "10:26:08",
+   "told": [
+    "[toast info] Eidnara Memory: Confirmation Needed: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor",
+    "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor",
+    "[toast info] Eidnara Memory: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+   ]
+  },
+  {
+   "step": "b opened (new)",
+   "at": "10:26:10",
+   "toldAtOpen": []
+  },
+  {
+   "session": "b",
+   "step": "day 3, a later session: what it is given unasked",
+   "at": "10:26:12",
+   "typed": "Good evening.",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "10:26:11",
+     "bytes": 51697,
+     "messages": 1,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "guidanceNames": "eidnara_memory:13 eidnara_search:12 eidnara_note:1",
+     "reply": "Noted.",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_187834f1734efdabdf0f05ab2161c13a: User stated: Always name temporary files with the prefix zq17.\nmem_29fad457ec05a8fe4d9f81fbb631c867: User stated: Never push to the vendor directory named kestrelbox.\nmem_81f44065cf655a5aaf7a37f88ff377a8: User stated: Always run the linter named quillcheck before a commit.\nmem_98ad1467347ca7ab4c82656eef4a687a: User stated: Always put the changelog entry under the heading brindlemoor.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "blockHas": "zq17,kestrelbox,quillcheck,brindlemoor",
+     "requestHas": "zq17,kestrelbox,quillcheck,brindlemoor",
+     "summaryInRequest": false,
+     "toolAnswer": null,
+     "toolHas": ""
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "10:26:10",
+     "caller": "title",
+     "bytes": 2760,
+     "requestHas": "",
+     "holdsMemories": false,
+     "reply": "Deploy branch",
+     "replyHas": ""
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "session": "b",
+   "step": "day 3, a later session: a question that the agent searches for",
+   "at": "10:26:13",
+   "typed": "Which branch do we deploy from?",
+   "answered": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 3 results for \"Which branch do we deploy from?\":\n\n[1] [memory] score=0.67 id=mem_c1a0d1af4f772fe2b2817ad9a780d05c category=PROJECT_RULES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nWe always deploy from the branch named saltmarsh.\n\n[2] [memory] score=0.17 id=mem_29fad457ec05a8fe4d9f81fbb631c867 category=PROJECT_RULES match=lexical\nUser stated: Never push to the vendor directory named kestrelbox.\n{\"anchor\":\"anchored\",\"citation\":\"source_c",
+   "answerHas": "kestrelbox,saltmarsh",
+   "modelWasSent": [
+    {
+     "at": "10:26:12",
+     "bytes": 51827,
+     "messages": 3,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "guidanceNames": "eidnara_memory:13 eidnara_search:12 eidnara_note:1",
+     "reply": "tool eidnara_search {\"query\":\"Which branch do we deploy from?\"}",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_187834f1734efdabdf0f05ab2161c13a: User stated: Always name temporary files with the prefix zq17.\nmem_29fad457ec05a8fe4d9f81fbb631c867: User stated: Never push to the vendor directory named kestrelbox.\nmem_81f44065cf655a5aaf7a37f88ff377a8: User stated: Always run the linter named quillcheck before a commit.\nmem_98ad1467347ca7ab4c82656eef4a687a: User stated: Always put the changelog entry under the heading brindlemoor.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "blockHas": "zq17,kestrelbox,quillcheck,brindlemoor",
+     "requestHas": "zq17,kestrelbox,quillcheck,brindlemoor",
+     "summaryInRequest": false,
+     "toolAnswer": null,
+     "toolHas": ""
+    },
+    {
+     "at": "10:26:12",
+     "bytes": 53628,
+     "messages": 5,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "guidanceNames": "eidnara_memory:13 eidnara_search:12 eidnara_note:1",
+     "reply": "TOOL SAID: §4§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 3 results for \"Which branch do we deploy from?\":\n\n[1] [memory] score=0.67 [cut at 200 of 611]",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_187834f1734efdabdf0f05ab2161c13a: User stated: Always name temporary files with the prefix zq17.\nmem_29fad457ec05a8fe4d9f81fbb631c867: User stated: Never push to the vendor directory named kestrelbox.\nmem_81f44065cf655a5aaf7a37f88ff377a8: User stated: Always run the linter named quillcheck before a commit.\nmem_98ad1467347ca7ab4c82656eef4a687a: User stated: Always put the changelog entry under the heading brindlemoor.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "blockHas": "zq17,kestrelbox,quillcheck,brindlemoor",
+     "requestHas": "zq17,kestrelbox,quillcheck,brindlemoor",
+     "summaryInRequest": false,
+     "toolAnswer": "§4§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\nFound 3 results for \"Which branch do we deploy from?\":\n[1] [memory] score=0.67 id=mem_c1a0d1af4f772fe2b2817ad9a780d05c category=PROJECT_RULES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nWe always deploy from the branch named saltmarsh.\n[2] [memory] score=0.17 id=mem_29fad457ec05a8fe4d9f81fbb631c867 category=PROJECT_RULES match=lexical\nUser stated: Never push to the vendor directory named kestrelbox.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c14ee90b001pWEUfdu0VV2Hhy\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"Never push to the vendor directory named kestrelbox.\",\"session\":\"ses_d3eb1603bffe1gHTRzdWidiaD7\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n[3] [memory] score=0.67 id=mem_f61b2457bf6cdb6d8f7aeb9a5d5678bb category=PROJECT_RULES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nUser stated: We always deploy from the branch named plovdiv.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c14ef2d3001y2ehTgn8pBnM0s\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We always deploy from the branch named plovdiv.\",\"session\":\"ses_d3eb1603bffe1gHTRzdWidiaD7\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
+     "toolHas": "plovdiv,kestrelbox,saltmarsh"
+    }
+   ],
+   "ownCalls": [],
+   "toldUnasked": []
+  },
+  {
+   "session": "b",
+   "step": "/eidnara-memory-mark list",
+   "at": "10:26:13",
+   "said": "Eidnara Memory\n\n9 memories of /data/tsw/tmp/h252.y1G6YZ/w/oc-x2-r2/repo, page 1 of 3.\n\n- mem_98ad1467347ca7ab4c82656eef4a687a\n  block: User stated: Always put the changelog entry under the heading brindlemoor.\n- mem_81f44065cf655a5aaf7a37f88ff377a8\n  block: User stated: Always run the linter named quillcheck before a commit.\n- mem_29fad457ec05a8fe4d9f81fbb631c867\n  block: User stated: Never push to the vendor directory named kestrelbox.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\nNext page:\n/eidnara-memory-mark list 2\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID",
+   "saidHas": "kestrelbox,quillcheck,brindlemoor",
+   "modelCalls": 0
+  },
+  {
+   "step": "b closed",
+   "at": "10:26:13",
+   "told": [
+    "[toast info] Eidnara Memory: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+   ]
+  }
+ ],
+ "store": {
+  "ostrava": "S1 A2 K3",
+  "plovdiv": "S62 A2 K9",
+  "zq17": "S43 A2 K3",
+  "kestrelbox": "S67 A2 K3",
+  "quillcheck": "S47 A2 K9",
+  "brindlemoor": "S42 A2 K9",
+  "tamarisk": "S2 A1 K1",
+  "wolfsbane": "A1 K3",
+  "orlaith": "A1 K1",
+  "moonrake": "S2",
+  "ksiramat": "S1",
+  "SUMMARY-H252": "S11",
+  "vx77": "S5",
+  "harrowgate": "S2",
+  "juniperlake": "A1 K2",
+  "saltmarsh": "S13 A1 K2"
+ },
+ "daemonStatus": "Daemon status: running (healthy)\nCapture queue: waiting 0, leased 0, retrying 0, paused 0, prepared 0; sampled 28 s ago\nCapture outcomes: given up 0 that the store still holds; since the daemon started, stored 77, ended with their session 0, offers refused by a full queue 0",
+ "ended": "2026-12-29T10:26:19.316Z",
+ "userFileAtEnd": "{\n  \"$schema\": \"https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json\",\n  \"history_summarizer\": {\n    \"model\": \"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\"\n  },\n  \"memory\": {\n    \"pasted_text\": {\n      \"enabled\": false\n    },\n    \"auto_capture\": false\n  },\n  \"context_researcher\": {\n    \"disable\": true\n  }\n}\n"
+}

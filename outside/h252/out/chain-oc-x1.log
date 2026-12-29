@@ -1,0 +1,5 @@
+09:42:49 lane p starts the shipped day of oc-x1
+DAY-DONE oc-x1 09:44:31 turns 21
+09:44:31 lane p: day ended (exit 0); the steps of /data/tsw/tmp/h252.y1G6YZ/specs/oc-x1.json
+RUN-DONE oc-x1-day2 09:45:17
+09:45:17 lane p ended (exit 0)

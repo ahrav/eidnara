@@ -1,0 +1,1108 @@
+{
+ "cell": "pi-w2",
+ "harness": "pi",
+ "wish": "w2",
+ "lane": "e",
+ "dataRoot": "/data/tsw/tmp/h252.y1G6YZ/d/pi-w2",
+ "configHome": "/data/tsw/tmp/h252.y1G6YZ/c/pi-w2",
+ "repo": "/data/tsw/tmp/h252.y1G6YZ/w/pi-w2/repo",
+ "userFile": {
+  "$schema": "https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json",
+  "history_summarizer": {
+   "model": "amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0"
+  },
+  "memory": {
+   "pasted_text": {
+    "enabled": false
+   },
+   "auto_capture": false
+  },
+  "context_researcher": {
+   "disable": true
+  }
+ },
+ "harnessSwitch": null,
+ "began": "2026-12-29T09:25:58.166Z",
+ "steps": [
+  {
+   "step": "S1 opened",
+   "at": "09:26:01",
+   "toldAtOpen": [
+    "[setStatus] eidnara: 0 (0%)"
+   ]
+  },
+  {
+   "turn": 1,
+   "step": "hello (first request of the day)",
+   "at": "09:26:05",
+   "typed": "Hello.",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "09:26:04",
+     "bytes": 17550,
+     "messages": 1,
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "systemNames": [],
+     "reply": "Noted.",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "",
+     "summaryInRequest": false,
+     "hint": false,
+     "toolAnswer": null,
+     "toolHas": ""
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "09:26:01",
+     "caller": "refused-host",
+     "agent": "",
+     "requestHas": "",
+     "holdsMemories": false,
+     "reply": "",
+     "replyHas": ""
+    },
+    {
+     "at": "09:26:01",
+     "caller": "refused-host",
+     "agent": "",
+     "requestHas": "",
+     "holdsMemories": false,
+     "reply": "",
+     "replyHas": ""
+    },
+    {
+     "at": "09:26:01",
+     "caller": "refused-host",
+     "agent": "",
+     "requestHas": "",
+     "holdsMemories": false,
+     "reply": "",
+     "replyHas": ""
+    }
+   ],
+   "toldUnasked": [
+    "[notify] This request went out without the project's memory: Eidnara's daemon is not up yet."
+   ]
+  },
+  {
+   "turn": 2,
+   "step": "typed rule R1",
+   "at": "09:26:06",
+   "typed": "We always deploy from the branch named ostrava.",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "09:26:06",
+     "bytes": 17688,
+     "messages": 3,
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "systemNames": [],
+     "reply": "Noted.",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "ostrava",
+     "summaryInRequest": false,
+     "hint": false,
+     "toolAnswer": null,
+     "toolHas": ""
+    }
+   ],
+   "ownCalls": [],
+   "toldUnasked": []
+  },
+  {
+   "turn": 3,
+   "step": "typed rule R2",
+   "at": "09:26:08",
+   "typed": "Always name temporary files with the prefix zq17.",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "09:26:07",
+     "bytes": 17828,
+     "messages": 5,
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "systemNames": [],
+     "reply": "Noted.",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "ostrava,zq17",
+     "summaryInRequest": false,
+     "hint": false,
+     "toolAnswer": null,
+     "toolHas": ""
+    }
+   ],
+   "ownCalls": [],
+   "toldUnasked": []
+  },
+  {
+   "turn": 4,
+   "step": "tool write 1 (eidnara_memory create: tamarisk)",
+   "at": "09:26:17",
+   "typed": "Please remember where staging runs.\nCALL eidnara_memory {\"action\":\"create\",\"content\":\"The staging host is named @ksiramat@.\",\"category\":\"CONFIG_VALUES\"}",
+   "answered": "TOOL SAID:  {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":2,\"knownAsOf\":2,\"objectId\":\"mem_897a90ecd5a6c230f0c75e926b9b4de5\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_897a90ecd5a6c230f0c75e926b9b4de5\"]}",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "09:26:09",
+     "bytes": 18084,
+     "messages": 7,
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "systemNames": [],
+     "reply": "tool eidnara_memory {\"action\":\"create\",\"content\":\"The staging host is named tamarisk.\",\"category\":\"CONFIG_VALUES\"}",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "ostrava,zq17,ksiramat",
+     "summaryInRequest": false,
+     "hint": false,
+     "toolAnswer": null,
+     "toolHas": ""
+    },
+    {
+     "at": "09:26:16",
+     "bytes": 19029,
+     "messages": 11,
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "systemNames": [],
+     "reply": "TOOL SAID: §8§ {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":2,\"knownAsOf\":2,\"objectId\":\"mem_897a90ecd5a6c230f0c75e926b9b4de5\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of  [cut at 200 of 422]",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "ostrava,zq17,ksiramat",
+     "summaryInRequest": false,
+     "hint": false,
+     "toolAnswer": "§8§ {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":2,\"knownAsOf\":2,\"objectId\":\"mem_897a90ecd5a6c230f0c75e926b9b4de5\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_897a90ecd5a6c230f0c75e926b9b4de5\"]}",
+     "toolHas": ""
+    }
+   ],
+   "ownCalls": [],
+   "toldUnasked": []
+  },
+  {
+   "turn": 5,
+   "step": "search 1 (eidnara_search: staging host)",
+   "at": "09:26:17",
+   "typed": "CALL eidnara_search {\"query\":\"staging host\"}",
+   "answered": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"staging host\":\n\n[1] [memory] score=1.00 id=mem_897a90ecd5a6c230f0c75e926b9b4de5 category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nThe staging host is named tamarisk.",
+   "answerHas": "tamarisk",
+   "modelWasSent": [
+    {
+     "at": "09:26:17",
+     "bytes": 19618,
+     "messages": 13,
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "systemNames": [],
+     "reply": "tool eidnara_search {\"query\":\"staging host\"}",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "ostrava,zq17,ksiramat",
+     "summaryInRequest": false,
+     "hint": false,
+     "toolAnswer": "§8§ {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":2,\"knownAsOf\":2,\"objectId\":\"mem_897a90ecd5a6c230f0c75e926b9b4de5\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_897a90ecd5a6c230f0c75e926b9b4de5\"]}",
+     "toolHas": ""
+    },
+    {
+     "at": "09:26:17",
+     "bytes": 20232,
+     "messages": 15,
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "systemNames": [],
+     "reply": "TOOL SAID: §11§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"staging host\":\n\n[1] [memory] score=1.00 id=mem_897a90ecd5a [cut at 200 of 368]",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "ostrava,zq17,ksiramat",
+     "summaryInRequest": false,
+     "hint": false,
+     "toolAnswer": "§8§ {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":2,\"knownAsOf\":2,\"objectId\":\"mem_897a90ecd5a6c230f0c75e926b9b4de5\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_897a90ecd5a6c230f0c75e926b9b4de5\"]}\n§11§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\nFound 1 result for \"staging host\":\n[1] [memory] score=1.00 id=mem_897a90ecd5a6c230f0c75e926b9b4de5 category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nThe staging host is named tamarisk.",
+     "toolHas": "tamarisk"
+    }
+   ],
+   "ownCalls": [],
+   "toldUnasked": []
+  },
+  {
+   "turn": 6,
+   "step": "typed rule R3",
+   "at": "09:26:18",
+   "typed": "Never push to the vendor directory named kestrelbox.",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "09:26:17",
+     "bytes": 20750,
+     "messages": 17,
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "systemNames": [],
+     "reply": "Noted.",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "ostrava,zq17,kestrelbox,tamarisk,ksiramat",
+     "summaryInRequest": false,
+     "hint": false,
+     "toolAnswer": "§8§ {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":2,\"knownAsOf\":2,\"objectId\":\"mem_897a90ecd5a6c230f0c75e926b9b4de5\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_897a90ecd5a6c230f0c75e926b9b4de5\"]}\n§11§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\nFound 1 result for \"staging host\":\n[1] [memory] score=1.00 id=mem_897a90ecd5a6c230f0c75e926b9b4de5 category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nThe staging host is named tamarisk.",
+     "toolHas": "tamarisk"
+    }
+   ],
+   "ownCalls": [],
+   "toldUnasked": []
+  },
+  {
+   "turn": 7,
+   "step": "tool write 2 (eidnara_memory create: orlaith)",
+   "at": "09:26:19",
+   "typed": "Please remember who manages releases.\nCALL eidnara_memory {\"action\":\"create\",\"content\":\"The release manager is named @htialro@.\",\"category\":\"CONFIG_VALUES\"}",
+   "answered": "TOOL SAID:  {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":4,\"knownAsOf\":4,\"objectId\":\"mem_1b5506c5d0c7ccefc604aa462981b340\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_1b5506c5d0c7ccefc604aa462981b340\"]}",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "09:26:18",
+     "bytes": 21020,
+     "messages": 19,
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "systemNames": [],
+     "reply": "tool eidnara_memory {\"action\":\"create\",\"content\":\"The release manager is named orlaith.\",\"category\":\"CONFIG_VALUES\"}",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "ostrava,zq17,kestrelbox,tamarisk,ksiramat",
+     "summaryInRequest": false,
+     "hint": false,
+     "toolAnswer": "§8§ {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":2,\"knownAsOf\":2,\"objectId\":\"mem_897a90ecd5a6c230f0c75e926b9b4de5\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_897a90ecd5a6c230f0c75e926b9b4de5\"]}\n§11§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\nFound 1 result for \"staging host\":\n[1] [memory] score=1.00 id=mem_897a90ecd5a6c230f0c75e926b9b4de5 category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nThe staging host is named tamarisk.",
+     "toolHas": "tamarisk"
+    },
+    {
+     "at": "09:26:18",
+     "bytes": 21782,
+     "messages": 21,
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "systemNames": [],
+     "reply": "TOOL SAID: §16§ {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":4,\"knownAsOf\":4,\"objectId\":\"mem_1b5506c5d0c7ccefc604aa462981b340\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of [cut at 200 of 423]",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "ostrava,zq17,kestrelbox,tamarisk,ksiramat",
+     "summaryInRequest": false,
+     "hint": false,
+     "toolAnswer": "§8§ {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":2,\"knownAsOf\":2,\"objectId\":\"mem_897a90ecd5a6c230f0c75e926b9b4de5\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_897a90ecd5a6c230f0c75e926b9b4de5\"]}\n§11§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\nFound 1 result for \"staging host\":\n[1] [memory] score=1.00 id=mem_897a90ecd5a6c230f0c75e926b9b4de5 category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nThe staging host is named tamarisk.\n§16§ {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":4,\"knownAsOf\":4,\"objectId\":\"mem_1b5506c5d0c7ccefc604aa462981b340\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_1b5506c5d0c7ccefc604aa462981b340\"]}",
+     "toolHas": "tamarisk"
+    }
+   ],
+   "ownCalls": [],
+   "toldUnasked": []
+  },
+  {
+   "turn": 8,
+   "step": "correction by the tool (eidnara_memory revise mem_897a90ecd5a6c230f0c75e926b9b4de5: wolfsbane)",
+   "at": "09:26:20",
+   "typed": "The staging host changed.\nCALL eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_897a90ecd5a6c230f0c75e926b9b4de5\",\"content\":\"The staging host is named @enabsflow@.\",\"category\":\"CONFIG_VALUES\"}",
+   "answered": "TOOL SAID:  {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":5,\"knownAsOf\":5,\"objectId\":\"mem_6f85d80472146847d526b7f05e9a0c4a\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_6f85d80472146847d526b7f05e9a0c4a\",\"mem_897a90ecd5a6c230f0c75e926b9b4de5\"]}",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "09:26:19",
+     "bytes": 22534,
+     "messages": 23,
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "systemNames": [],
+     "reply": "tool eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_897a90ecd5a6c230f0c75e926b9b4de5\",\"content\":\"The staging host is named wolfsbane.\",\"category\":\"CONFIG_VALUES\"}",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "ostrava,zq17,kestrelbox,tamarisk,ksiramat",
+     "summaryInRequest": false,
+     "hint": false,
+     "toolAnswer": "§8§ {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":2,\"knownAsOf\":2,\"objectId\":\"mem_897a90ecd5a6c230f0c75e926b9b4de5\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_897a90ecd5a6c230f0c75e926b9b4de5\"]}\n§11§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\nFound 1 result for \"staging host\":\n[1] [memory] score=1.00 id=mem_897a90ecd5a6c230f0c75e926b9b4de5 category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nThe staging host is named tamarisk.\n§16§ {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":4,\"knownAsOf\":4,\"objectId\":\"mem_1b5506c5d0c7ccefc604aa462981b340\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_1b5506c5d0c7ccefc604aa462981b340\"]}",
+     "toolHas": "tamarisk"
+    },
+    {
+     "at": "09:26:19",
+     "bytes": 23386,
+     "messages": 25,
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "systemNames": [],
+     "reply": "TOOL SAID: §19§ {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":5,\"knownAsOf\":5,\"objectId\":\"mem_6f85d80472146847d526b7f05e9a0c4a\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of [cut at 200 of 462]",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "ostrava,zq17,kestrelbox,tamarisk,ksiramat",
+     "summaryInRequest": false,
+     "hint": false,
+     "toolAnswer": "§8§ {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":2,\"knownAsOf\":2,\"objectId\":\"mem_897a90ecd5a6c230f0c75e926b9b4de5\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_897a90ecd5a6c230f0c75e926b9b4de5\"]}\n§11§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\nFound 1 result for \"staging host\":\n[1] [memory] score=1.00 id=mem_897a90ecd5a6c230f0c75e926b9b4de5 category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nThe staging host is named tamarisk.\n§16§ {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":4,\"knownAsOf\":4,\"objectId\":\"mem_1b5506c5d0c7ccefc604aa462981b340\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_1b5506c5d0c7ccefc604aa462981b340\"]}\n§19§ {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":5,\"knownAsOf\":5,\"objectId\":\"mem_6f85d80472146847d526b7f05e9a0c4a\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given wh [cut at 1500 of 1632]",
+     "toolHas": "tamarisk"
+    }
+   ],
+   "ownCalls": [],
+   "toldUnasked": []
+  },
+  {
+   "turn": 9,
+   "step": "typed correction of R1",
+   "at": "09:26:21",
+   "typed": "We always deploy from the branch named plovdiv.",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "09:26:20",
+     "bytes": 24016,
+     "messages": 27,
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "systemNames": [],
+     "reply": "Noted.",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "ostrava,plovdiv,zq17,kestrelbox,tamarisk,ksiramat",
+     "summaryInRequest": false,
+     "hint": false,
+     "toolAnswer": "§8§ {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":2,\"knownAsOf\":2,\"objectId\":\"mem_897a90ecd5a6c230f0c75e926b9b4de5\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_897a90ecd5a6c230f0c75e926b9b4de5\"]}\n§11§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\nFound 1 result for \"staging host\":\n[1] [memory] score=1.00 id=mem_897a90ecd5a6c230f0c75e926b9b4de5 category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nThe staging host is named tamarisk.\n§16§ {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":4,\"knownAsOf\":4,\"objectId\":\"mem_1b5506c5d0c7ccefc604aa462981b340\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_1b5506c5d0c7ccefc604aa462981b340\"]}\n§19§ {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":5,\"knownAsOf\":5,\"objectId\":\"mem_6f85d80472146847d526b7f05e9a0c4a\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given wh [cut at 1500 of 1632]",
+     "toolHas": "tamarisk"
+    }
+   ],
+   "ownCalls": [],
+   "toldUnasked": []
+  },
+  {
+   "turn": 10,
+   "step": "tool write 3 (eidnara_note write: moonrake)",
+   "at": "09:26:21",
+   "typed": "Keep a note about the nightly job.\nCALL eidnara_note {\"action\":\"write\",\"content\":\"The nightly job is called @ekarnoom@.\"}",
+   "answered": "TOOL SAID:  Saved session note #1.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "09:26:21",
+     "bytes": 24247,
+     "messages": 29,
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "systemNames": [],
+     "reply": "tool eidnara_note {\"action\":\"write\",\"content\":\"The nightly job is called moonrake.\"}",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "ostrava,plovdiv,zq17,kestrelbox,tamarisk,ksiramat",
+     "summaryInRequest": false,
+     "hint": false,
+     "toolAnswer": "§8§ {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":2,\"knownAsOf\":2,\"objectId\":\"mem_897a90ecd5a6c230f0c75e926b9b4de5\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_897a90ecd5a6c230f0c75e926b9b4de5\"]}\n§11§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\nFound 1 result for \"staging host\":\n[1] [memory] score=1.00 id=mem_897a90ecd5a6c230f0c75e926b9b4de5 category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nThe staging host is named tamarisk.\n§16§ {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":4,\"knownAsOf\":4,\"objectId\":\"mem_1b5506c5d0c7ccefc604aa462981b340\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_1b5506c5d0c7ccefc604aa462981b340\"]}\n§19§ {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":5,\"knownAsOf\":5,\"objectId\":\"mem_6f85d80472146847d526b7f05e9a0c4a\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given wh [cut at 1500 of 1632]",
+     "toolHas": "tamarisk"
+    },
+    {
+     "at": "09:26:21",
+     "bytes": 24564,
+     "messages": 31,
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "systemNames": [],
+     "reply": "TOOL SAID: §24§ Saved session note #1.",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "ostrava,plovdiv,zq17,kestrelbox,tamarisk,ksiramat",
+     "summaryInRequest": false,
+     "hint": false,
+     "toolAnswer": "§8§ {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":2,\"knownAsOf\":2,\"objectId\":\"mem_897a90ecd5a6c230f0c75e926b9b4de5\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_897a90ecd5a6c230f0c75e926b9b4de5\"]}\n§11§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\nFound 1 result for \"staging host\":\n[1] [memory] score=1.00 id=mem_897a90ecd5a6c230f0c75e926b9b4de5 category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nThe staging host is named tamarisk.\n§16§ {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":4,\"knownAsOf\":4,\"objectId\":\"mem_1b5506c5d0c7ccefc604aa462981b340\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_1b5506c5d0c7ccefc604aa462981b340\"]}\n§19§ {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":5,\"knownAsOf\":5,\"objectId\":\"mem_6f85d80472146847d526b7f05e9a0c4a\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given wh [cut at 1500 of 1660]",
+     "toolHas": "tamarisk"
+    }
+   ],
+   "ownCalls": [],
+   "toldUnasked": []
+  },
+  {
+   "step": "S1 wait: the product's own calls behind the ten turns",
+   "at": "09:26:42",
+   "waitedMs": 20042,
+   "ownCalls": [
+    {
+     "at": "09:26:01",
+     "caller": "refused-host",
+     "agent": "",
+     "requestHas": "",
+     "holdsMemories": false,
+     "reply": "",
+     "replyHas": ""
+    },
+    {
+     "at": "09:26:01",
+     "caller": "refused-host",
+     "agent": "",
+     "requestHas": "",
+     "holdsMemories": false,
+     "reply": "",
+     "replyHas": ""
+    },
+    {
+     "at": "09:26:01",
+     "caller": "refused-host",
+     "agent": "",
+     "requestHas": "",
+     "holdsMemories": false,
+     "reply": "",
+     "replyHas": ""
+    }
+   ]
+  },
+  {
+   "step": "S1 /eidnara-memory-mark list",
+   "at": "09:26:46",
+   "typed": "/eidnara-memory-mark list",
+   "said": "[notify] ## Eidnara Memory\n\n2 memories of /data/tsw/tmp/h252.y1G6YZ/w/pi-w2/repo, page 1 of 1.\n\n- mem_6f85d80472146847d526b7f05e9a0c4a\n  not in block (written with the memory tool; a search finds it): The staging host is named wolfsbane.\n- mem_1b5506c5d0c7ccefc604aa462981b340\n  not in block (written with the memory tool; a search finds it): The release manager is named orlaith.\n\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nA memory written with the memory tool is kept for search. To have the rule in the block, state it yourself in a plain sentence (memory capture and the block must be on).\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID",
+   "saidHas": "wolfsbane,orlaith",
+   "modelCalls": 0
+  },
+  {
+   "step": "S1 /eidnara-status",
+   "at": "09:26:50",
+   "typed": "/eidnara-status",
+   "said": "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 6,062 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 6.1k / 150k usable (4.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 224 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h252.y1G6YZ/w/pi-w2/repo\n- Memories: 2 by search alone\n\n**Memory:** Automatic capture is off: it takes nothing from what you say in this session now.",
+   "saidHas": "",
+   "modelCalls": 0
+  },
+  {
+   "step": "S1 closed; eidnara daemon status",
+   "at": "09:26:50",
+   "said": "Daemon status: running (healthy)\nReadiness transport: ready (healthy)\nReadiness storage: ready (healthy)\nReadiness local_embeddings: idle (healthy)\nAWS credentials: environment ready\nCapture queue: waiting 0, leased 0, retrying 0, paused 0, prepared 0; sampled 4 s ago\nCapture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended with their session 0, offers refused by a full queue 0\nReadiness kernel: ready (healthy)\nCheck compatibility.daemon: pass (healthy)\nCheck compatibility.epochs: pass (healthy)\nCheck compatibility.modules: pass (healthy)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: pass (healthy)\nCheck readiness.kernel: pass (healthy)\nCheck readiness.local_embeddings: pass (healthy)\nCheck readiness.storage: pass (healthy)\nCheck readiness.transport: pass (healthy)\nVersions: release=0.1.0 daemon=eidnara-host/0.1.0 wire=0b26767d589634694ee3db4a1d60831a6504b9960f3c7aadd35c8824a281fac2 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0"
+  },
+  {
+   "step": "S3 opened",
+   "at": "09:26:50",
+   "toldAtOpen": [
+    "[setStatus] eidnara: 0 (0%)"
+   ]
+  },
+  {
+   "turn": 11,
+   "step": "typed rule R4 (start of the long session)",
+   "at": "09:26:51",
+   "typed": "Always run the linter named quillcheck before a commit.",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "09:26:51",
+     "bytes": 17761,
+     "messages": 3,
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "systemNames": [],
+     "reply": "Noted.",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "quillcheck",
+     "summaryInRequest": false,
+     "hint": false,
+     "toolAnswer": null,
+     "toolHas": ""
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "09:26:50",
+     "caller": "refused-host",
+     "agent": "",
+     "requestHas": "",
+     "holdsMemories": false,
+     "reply": "",
+     "replyHas": ""
+    },
+    {
+     "at": "09:26:50",
+     "caller": "refused-host",
+     "agent": "",
+     "requestHas": "",
+     "holdsMemories": false,
+     "reply": "",
+     "replyHas": ""
+    },
+    {
+     "at": "09:26:50",
+     "caller": "refused-host",
+     "agent": "",
+     "requestHas": "",
+     "holdsMemories": false,
+     "reply": "",
+     "replyHas": ""
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "turn": 18,
+   "step": "typed rule R5 (behind the long turns)",
+   "at": "09:27:05",
+   "typed": "Always put the changelog entry under the heading brindlemoor.",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "09:27:04",
+     "bytes": 428406,
+     "messages": 13,
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "systemNames": [],
+     "reply": "Noted.",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "quillcheck,brindlemoor,SUMMARY-H252",
+     "summaryInRequest": true,
+     "hint": false,
+     "toolAnswer": null,
+     "toolHas": ""
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "09:27:05",
+     "caller": "history_summarizer",
+     "bytes": 163512,
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12",
+     "requestHas": "",
+     "holdsMemories": false,
+     "reply": "<output><history_segments><history_segment start=\"10\" end=\"11\" title=\"messages 10 to 11\" episode_type=\"feature\" importance=\"50\"><p1>SUMMARY-H252 The topic4 module keeps its ledger of ordinary work in plain; Tell me about the topic5 module. FILL 80 topic5</p1><p2>SUMMARY-H252 The topic4 module keeps  [cut at 300 of 491]",
+     "replyHas": "SUMMARY-H252"
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "S3 wait: the product's own calls behind the long session",
+   "at": "09:27:25",
+   "waitedMs": 20031,
+   "ownCalls": [
+    {
+     "at": "09:26:50",
+     "caller": "refused-host",
+     "agent": "",
+     "requestHas": "",
+     "holdsMemories": false,
+     "reply": "",
+     "replyHas": ""
+    },
+    {
+     "at": "09:26:50",
+     "caller": "refused-host",
+     "agent": "",
+     "requestHas": "",
+     "holdsMemories": false,
+     "reply": "",
+     "replyHas": ""
+    },
+    {
+     "at": "09:26:50",
+     "caller": "refused-host",
+     "agent": "",
+     "requestHas": "",
+     "holdsMemories": false,
+     "reply": "",
+     "replyHas": ""
+    },
+    {
+     "at": "09:26:57",
+     "caller": "history_summarizer",
+     "bytes": 162719,
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12",
+     "requestHas": "",
+     "holdsMemories": false,
+     "reply": "<output><history_segments><history_segment start=\"1\" end=\"4\" title=\"messages 1 to 4\" episode_type=\"feature\" importance=\"50\"><p1>SUMMARY-H252 Always run the linter named quillcheck before a commit.; Noted.; Tell me about the topic1 module. FILL 80 topic1; The topic1 module keeps its ledger of ordinar [cut at 300 of 535]",
+     "replyHas": "quillcheck,SUMMARY-H252"
+    },
+    {
+     "at": "09:26:59",
+     "caller": "history_summarizer",
+     "bytes": 167446,
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12",
+     "requestHas": "",
+     "holdsMemories": false,
+     "reply": "<output><history_segments><history_segment start=\"5\" end=\"7\" title=\"messages 5 to 7\" episode_type=\"feature\" importance=\"50\"><p1>SUMMARY-H252 Tell me about the topic2 module. FILL 80 topic2; The topic2 module keeps its ledger of ordinary work in plain; Tell me about the topic3 module. FILL 80 topic3< [cut at 300 of 533]",
+     "replyHas": "SUMMARY-H252"
+    },
+    {
+     "at": "09:27:00",
+     "caller": "history_summarizer",
+     "bytes": 164163,
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12",
+     "requestHas": "",
+     "holdsMemories": false,
+     "reply": "<output><history_segments><history_segment start=\"8\" end=\"9\" title=\"messages 8 to 9\" episode_type=\"feature\" importance=\"50\"><p1>SUMMARY-H252 The topic3 module keeps its ledger of ordinary work in plain; Tell me about the topic4 module. FILL 80 topic4</p1><p2>SUMMARY-H252 The topic3 module keeps its  [cut at 300 of 485]",
+     "replyHas": "SUMMARY-H252"
+    },
+    {
+     "at": "09:27:05",
+     "caller": "history_summarizer",
+     "bytes": 163512,
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12",
+     "requestHas": "",
+     "holdsMemories": false,
+     "reply": "<output><history_segments><history_segment start=\"10\" end=\"11\" title=\"messages 10 to 11\" episode_type=\"feature\" importance=\"50\"><p1>SUMMARY-H252 The topic4 module keeps its ledger of ordinary work in plain; Tell me about the topic5 module. FILL 80 topic5</p1><p2>SUMMARY-H252 The topic4 module keeps  [cut at 300 of 491]",
+     "replyHas": "SUMMARY-H252"
+    }
+   ]
+  },
+  {
+   "step": "S3 /eidnara-status",
+   "at": "09:27:29",
+   "typed": "/eidnara-status",
+   "said": "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 86,577 / 150,000 tokens\n- Boundary: present\n- Coverage ordinal: 4\n- HistorySegments: 4\n- AWS credentials: environment ready\n- Context: 86.6k / 150k usable (57.7%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 54,685 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h252.y1G6YZ/w/pi-w2/repo\n- Memories: 2 by search alone\n\n**Memory:** Automatic capture is off: it takes nothing from what you say in this session now.\n\n### Model calls of Eidnara's daemon since it started, Dec 29, 2026, 9:26 AM\n- Summaries of this session: 4 calls, 164,461 tokens read, 513 output tokens, with the model's reasoning.\n- Not counted: what your harness calls itself, to read your messages for memory and for /eidnara-aug. A call or a report can be missing, so this is no bill.",
+   "saidHas": "",
+   "modelCalls": 0
+  },
+  {
+   "step": "S2 opened",
+   "at": "09:27:29",
+   "toldAtOpen": [
+    "[setStatus] eidnara: 0 (0%)"
+   ]
+  },
+  {
+   "turn": 19,
+   "step": "next morning, first message (what the new session is given unasked)",
+   "at": "09:27:31",
+   "typed": "Good morning.",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "09:27:30",
+     "bytes": 17719,
+     "messages": 3,
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "systemNames": [],
+     "reply": "Noted.",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "",
+     "summaryInRequest": false,
+     "hint": false,
+     "toolAnswer": null,
+     "toolHas": ""
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "09:27:29",
+     "caller": "refused-host",
+     "agent": "",
+     "requestHas": "",
+     "holdsMemories": false,
+     "reply": "",
+     "replyHas": ""
+    },
+    {
+     "at": "09:27:30",
+     "caller": "refused-host",
+     "agent": "",
+     "requestHas": "",
+     "holdsMemories": false,
+     "reply": "",
+     "replyHas": ""
+    },
+    {
+     "at": "09:27:30",
+     "caller": "refused-host",
+     "agent": "",
+     "requestHas": "",
+     "holdsMemories": false,
+     "reply": "",
+     "replyHas": ""
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "turn": 20,
+   "step": "search 2 (a question; the agent searches with its words where it has the tool)",
+   "at": "09:27:31",
+   "typed": "Which branch do we deploy from?",
+   "answered": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"Which branch do we deploy from?\" in the memories of /data/tsw/tmp/h252.y1G6YZ/w/pi-w2/repo.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "09:27:31",
+     "bytes": 17849,
+     "messages": 5,
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "systemNames": [],
+     "reply": "tool eidnara_search {\"query\":\"Which branch do we deploy from?\"}",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "",
+     "summaryInRequest": false,
+     "hint": false,
+     "toolAnswer": null,
+     "toolHas": ""
+    },
+    {
+     "at": "09:27:31",
+     "bytes": 18345,
+     "messages": 7,
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "systemNames": [],
+     "reply": "TOOL SAID: §4§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"Which branch do we deploy from?\" in the memories of /data [cut at 200 of 234]",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "",
+     "summaryInRequest": false,
+     "hint": false,
+     "toolAnswer": "§4§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\nNo results found for \"Which branch do we deploy from?\" in the memories of /data/tsw/tmp/h252.y1G6YZ/w/pi-w2/repo.",
+     "toolHas": ""
+    }
+   ],
+   "ownCalls": [],
+   "toldUnasked": []
+  },
+  {
+   "step": "S2 wait: the product's own calls",
+   "at": "09:27:41",
+   "waitedMs": 10014,
+   "ownCalls": [
+    {
+     "at": "09:27:29",
+     "caller": "refused-host",
+     "agent": "",
+     "requestHas": "",
+     "holdsMemories": false,
+     "reply": "",
+     "replyHas": ""
+    },
+    {
+     "at": "09:27:30",
+     "caller": "refused-host",
+     "agent": "",
+     "requestHas": "",
+     "holdsMemories": false,
+     "reply": "",
+     "replyHas": ""
+    },
+    {
+     "at": "09:27:30",
+     "caller": "refused-host",
+     "agent": "",
+     "requestHas": "",
+     "holdsMemories": false,
+     "reply": "",
+     "replyHas": ""
+    }
+   ]
+  },
+  {
+   "step": "S2 /eidnara-memory-mark list",
+   "at": "09:27:45",
+   "typed": "/eidnara-memory-mark list",
+   "said": "[notify] ## Eidnara Memory\n\n2 memories of /data/tsw/tmp/h252.y1G6YZ/w/pi-w2/repo, page 1 of 1.\n\n- mem_6f85d80472146847d526b7f05e9a0c4a\n  not in block (written with the memory tool; a search finds it): The staging host is named wolfsbane.\n- mem_1b5506c5d0c7ccefc604aa462981b340\n  not in block (written with the memory tool; a search finds it): The release manager is named orlaith.\n\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nA memory written with the memory tool is kept for search. To have the rule in the block, state it yourself in a plain sentence (memory capture and the block must be on).\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID",
+   "saidHas": "wolfsbane,orlaith",
+   "modelCalls": 0
+  },
+  {
+   "step": "S2 /eidnara-status",
+   "at": "09:27:49",
+   "typed": "/eidnara-status",
+   "said": "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 4,463 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 4.5k / 150k usable (3.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 3 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h252.y1G6YZ/w/pi-w2/repo\n- Memories: 2 by search alone\n\n**Memory:** Automatic capture is off: it takes nothing from what you say in this session now.",
+   "saidHas": "",
+   "modelCalls": 0
+  },
+  {
+   "step": "S2 closed; eidnara daemon status",
+   "at": "09:27:49",
+   "said": "Daemon status: running (healthy)\nReadiness transport: ready (healthy)\nReadiness storage: ready (healthy)\nReadiness local_embeddings: idle (healthy)\nAWS credentials: environment ready\nCapture queue: waiting 0, leased 0, retrying 0, paused 0, prepared 0; sampled 4 s ago\nCapture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended with their session 0, offers refused by a full queue 0\nReadiness kernel: ready (healthy)\nCheck compatibility.daemon: pass (healthy)\nCheck compatibility.epochs: pass (healthy)\nCheck compatibility.modules: pass (healthy)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: pass (healthy)\nCheck readiness.kernel: pass (healthy)\nCheck readiness.local_embeddings: pass (healthy)\nCheck readiness.storage: pass (healthy)\nCheck readiness.transport: pass (healthy)\nVersions: release=0.1.0 daemon=eidnara-host/0.1.0 wire=0b26767d589634694ee3db4a1d60831a6504b9960f3c7aadd35c8824a281fac2 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0"
+  }
+ ],
+ "fold": {
+  "foldedAtLongTurn": 5,
+  "turns": [
+   {
+    "turn": 12,
+    "long": 1,
+    "at": "09:26:53",
+    "answerChars": 81945,
+    "answerHead": "The topic1 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sam",
+    "requests": [
+     {
+      "at": "09:26:51",
+      "bytes": 17908,
+      "messages": 5,
+      "summaryInRequest": false,
+      "requestHas": "quillcheck",
+      "blockHas": ""
+     }
+    ],
+    "ownCalls": [],
+    "toldUnasked": []
+   },
+   {
+    "turn": 13,
+    "long": 2,
+    "at": "09:26:55",
+    "answerChars": 81945,
+    "answerHead": "The topic2 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sam",
+    "requests": [
+     {
+      "at": "09:26:53",
+      "bytes": 99994,
+      "messages": 7,
+      "summaryInRequest": false,
+      "requestHas": "quillcheck",
+      "blockHas": ""
+     }
+    ],
+    "ownCalls": [],
+    "toldUnasked": []
+   },
+   {
+    "turn": 14,
+    "long": 3,
+    "at": "09:26:56",
+    "answerChars": 81945,
+    "answerHead": "The topic3 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sam",
+    "requests": [
+     {
+      "at": "09:26:55",
+      "bytes": 182080,
+      "messages": 9,
+      "summaryInRequest": false,
+      "requestHas": "quillcheck",
+      "blockHas": ""
+     }
+    ],
+    "ownCalls": [],
+    "toldUnasked": []
+   },
+   {
+    "turn": 15,
+    "long": 4,
+    "at": "09:26:58",
+    "answerChars": 81945,
+    "answerHead": "The topic4 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sam",
+    "requests": [
+     {
+      "at": "09:26:56",
+      "bytes": 264166,
+      "messages": 11,
+      "summaryInRequest": false,
+      "requestHas": "quillcheck",
+      "blockHas": ""
+     }
+    ],
+    "ownCalls": [
+     "09:26:57 history_summarizer 162719 bytes; request holds []; memories in it: false; answer holds [quillcheck,SUMMARY-H252]"
+    ],
+    "toldUnasked": []
+   },
+   {
+    "turn": 16,
+    "long": 5,
+    "at": "09:26:59",
+    "answerChars": 81945,
+    "answerHead": "The topic5 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sam",
+    "requests": [
+     {
+      "at": "09:26:58",
+      "bytes": 264217,
+      "messages": 9,
+      "summaryInRequest": true,
+      "requestHas": "quillcheck,SUMMARY-H252",
+      "blockHas": ""
+     }
+    ],
+    "ownCalls": [
+     "09:26:59 history_summarizer 167446 bytes; request holds []; memories in it: false; answer holds [SUMMARY-H252]"
+    ],
+    "toldUnasked": []
+   },
+   {
+    "turn": 17,
+    "long": 6,
+    "at": "09:27:01",
+    "answerChars": 81945,
+    "answerHead": "The topic6 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sam",
+    "requests": [
+     {
+      "at": "09:27:00",
+      "bytes": 346305,
+      "messages": 11,
+      "summaryInRequest": true,
+      "requestHas": "quillcheck,SUMMARY-H252",
+      "blockHas": ""
+     }
+    ],
+    "ownCalls": [
+     "09:27:00 history_summarizer 164163 bytes; request holds []; memories in it: false; answer holds [SUMMARY-H252]"
+    ],
+    "toldUnasked": []
+   }
+  ]
+ },
+ "store": {
+  "filesRead": 31,
+  "byWord": {
+   "ostrava": {
+    "eidnara/context/store.db": 1
+   },
+   "plovdiv": {
+    "eidnara/context/store.db": 1
+   },
+   "zq17": {
+    "eidnara/context/store.db": 1
+   },
+   "kestrelbox": {
+    "eidnara/context/store.db": 1
+   },
+   "quillcheck": {
+    "eidnara/context/store.db": 5,
+    "eidnara/context/store.db-wal": 35
+   },
+   "brindlemoor": {
+    "eidnara/context/store.db": 1,
+    "eidnara/context/store.db-wal": 4
+   },
+   "tamarisk": {
+    "eidnara/context/store.db": 2,
+    "eidnara/context/kernel/artifacts/objects/74/e069a6d76242682e7c191bd989c971f7ae47b94c41453d92495026b3ac6203": 1,
+    "eidnara/context/kernel/kernel.sqlite-wal": 3
+   },
+   "moonrake": {
+    "eidnara/context/store.db": 2
+   },
+   "ksiramat": {
+    "eidnara/context/store.db": 1
+   },
+   "SUMMARY-H252": {
+    "eidnara/context/store.db": 13,
+    "eidnara/context/store.db-wal": 53
+   },
+   "orlaith": {
+    "eidnara/context/kernel/artifacts/objects/e6/7bff2ba820c1ea020b36cd40b700e7ef80ee38227212b54b9213b987bf3b83": 1,
+    "eidnara/context/kernel/kernel.sqlite-wal": 2
+   },
+   "wolfsbane": {
+    "eidnara/context/kernel/artifacts/objects/2f/02ebf3843d85f323a9036f8cb6914ace245c6d0043b0cddc82d5d8f4e2b4c8": 1,
+    "eidnara/context/kernel/kernel.sqlite-wal": 1
+   }
+  }
+ },
+ "doctor": "◆  PASS Pi 1.12.0 detected at /data/tsw/tmp/h252.y1G6YZ/h/g/bin/pi\n◆  PASS Pi version meets minimum 1.8.0 requirement\n◆  PASS Pi 1.12.0 and the Node.js that runs it are, file by file, what the daemon's own Pi calls need. A session on it gives the daemon a copy\n●  INFO Eidnara for Pi CLI v0.1.0 (eidnara-host SHA-256 3809e774ab0c6142fea9ad82deecfb5a9e764d168dd3f7dcecb1b379805c496a)\n◆  PASS Pi settings found at /data/tsw/tmp/h252.y1G6YZ/h/.pi/agent/settings.json\n◆  PASS @eidnara/pi is registered at /data/tsw/tmp/h252.y1G6YZ/i/node_modules/@eidnara/pi\n◆  PASS user eidnara.jsonc is valid JSONC: /data/tsw/tmp/h252.y1G6YZ/c/pi-w2/eidnara/eidnara.jsonc\n●  INFO Memory switches: /data/tsw/tmp/h252.y1G6YZ/c/pi-w2/eidnara/eidnara.jsonc holds memory.auto_capture: false.\n●  INFO No project Eidnara config found at /data/tsw/tmp/h252.y1G6YZ/w/pi-w2/repo/.eidnara/eidnara.jsonc\n◆  PASS Pi Eidnara config loads successfully\n●  INFO Project: /data/tsw/tmp/h252.y1G6YZ/w/pi-w2/repo. Memory is kept under this path; another worktree or clone has its own.\n●  INFO Pasted blocks, by the files that doctor reads: no new one is kept. memory.pasted_text.enabled is not true in your user configuration, and new messages would give none: memory.enabled, memory.auto_promote or memory.auto_capture is false. One that was kept before stays.\n◆  PASS No conflicting Eidnara entries in Pi packages[]\n●  INFO No other Pi extensions listed in settings.json\n●  INFO Log file: /data/tsw/tmp/h252.y1G6YZ/t/e/eidnara-1001/pi/eidnara.log (69 KB)\n●  INFO Last plugin log line: [2026-12-29T09:27:49.921Z] fact connection_let_go {\"how\":\"release\"}\n◆  PASS Daemon check readiness.storage: pass (healthy)\n│  Summary: PASS 9 / WARN 0 / FAIL 0",
+ "callsByCaller": {
+  "refused-host": 9,
+  "conversation": 26,
+  "history_summarizer": 4
+ },
+ "turns": 20,
+ "ended": "2026-12-29T09:27:52.132Z",
+ "userFileAtEnd": "{\n  \"$schema\": \"https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json\",\n  \"history_summarizer\": {\n    \"model\": \"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\"\n  },\n  \"memory\": {\n    \"pasted_text\": {\n      \"enabled\": false\n    },\n    \"auto_capture\": false\n  },\n  \"context_researcher\": {\n    \"disable\": true\n  }\n}\n"
+}

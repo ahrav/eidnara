@@ -1,0 +1,36 @@
+{
+ "cell": "oc-x4",
+ "label": "oc-x4-c",
+ "harness": "opencode",
+ "words": [
+  "ostrava",
+  "plovdiv",
+  "zq17",
+  "kestrelbox",
+  "quillcheck",
+  "brindlemoor",
+  "tamarisk",
+  "wolfsbane",
+  "orlaith",
+  "moonrake",
+  "SUMMARY-H252",
+  "vx77",
+  "harrowgate",
+  "eidnara-search-hint"
+ ],
+ "sessions": [
+  {
+   "open": "resume:day2-a",
+   "name": "c",
+   "steps": [
+    {
+     "type": "Remind me which key named vx77 signs the release tags.",
+     "what": "memory off, the folded session gone on with: a message that shares words with its folded history"
+    },
+    {
+     "cmd": "/eidnara-status"
+    }
+   ]
+  }
+ ]
+}

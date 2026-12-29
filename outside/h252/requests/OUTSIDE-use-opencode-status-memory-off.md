@@ -1,0 +1,32 @@
+OUTSIDE use: with memory off, OpenCode's /eidnara-status says of memory what it says with capture off alone, and gives no count in any state
+
+## What I need
+
+Nothing. This is an outside seat's finding for the lead.
+
+## What I have
+
+Seat h252 (use, usability), the lead's bet "one capability at a time". The person of wish 4 ("the product folds my history, and keeps no memory") sets `memory.enabled: false` in the user file, as the README's table of keys names it ("cross-session memory as a whole"), and then asks the product whether it took. Pi says yes in two places of its status. OpenCode's status says one sentence, and it is word for word the sentence of wish 2 (`memory.auto_capture: false`), under which the agent's memory tool still writes and its search still answers. So in OpenCode the status cannot tell the two wishes apart, and it never says how many memories the project holds.
+
+**The run.** The default branch at `dceebcec97de25a949d39855d0e9d3b3b5ceecbc` (read 09:07 UTC, 29 December), built and installed by the README's Install block (payload manifest SHA-256 `fb04026e3019…`, `eidnara-host` SHA-256 `3809e774ab0c…`), Pi 1.12.0, OpenCode 1.19.6, Node.js 24.24.0, host x86_64; `pi install`, `eidnara doctor --harness pi --force`, `eidnara setup --harness pi` and `--harness opencode` with a summarizer model chosen; the scripted model of seat h229's rig behind a proxy of mine. Each cell has a data root, a configuration home and a repository of its own. One day of twenty turns a cell (five typed rules, two `eidnara_memory` writes and one `eidnara_note` write, a correction by the tool and one typed, a long session until a summary stands in a request, two searches); `/eidnara-status` asked at the end of each of the day's three sessions. Pi over `pi --mode rpc`; OpenCode over `opencode serve` and `POST /session/<id>/command`, so the answer is the text that every client but the terminal gets (the README says so); the terminal's dialog was not driven.
+
+User file of the cells `pi-w4` and `oc-w4`: `{"history_summarizer":{"model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0"},"memory":{"pasted_text":{"enabled":false},"enabled":false},"context_researcher":{"disable":true}}`. Of `pi-w2` and `oc-w2`: the same with `"auto_capture":false` in the place of `"enabled":false`.
+
+**What each surface said, word for word** (the end of `/eidnara-status`, from `### Memory Project` on):
+
+| cell | user file | answer |
+|---|---|---|
+| `pi-w4` (3 of 3 answers) | `memory.enabled: false` | `- /…/w/pi-w4/repo` / `- Memories: disabled` / `**Memory:** Memory is off (memory.enabled = false in your own file eidnara.jsonc), and nothing you say in this session is stored as a memory while it is off. Automatic capture is off: it takes nothing from what you say in this session now.` |
+| `oc-w4` (3 of 3 answers) | `memory.enabled: false` | `- /…/w/oc-w4/repo` / `**Memory:** Automatic capture is off: it takes nothing from what you say in this session now.` |
+| `oc-w2` (3 of 3 answers) | `memory.auto_capture: false` | `- /…/w/oc-w2/repo` / `**Memory:** Automatic capture is off: it takes nothing from what you say in this session now.` |
+| `pi-w2` (3 of 3 answers) | `memory.auto_capture: false` | `- /…/w/pi-w2/repo` / `- Memories: 2 by search alone` / `**Memory:** Automatic capture is off: it takes nothing from what you say in this session now.` |
+
+In the same `oc-w4` day the agent's tools answered `Error: Memory is disabled by configuration (memory.enabled = false in your own file /…/c/oc-w4/eidnara/eidnara.jsonc). The plugin read this when it was loaded. …` (5 of 5 calls), and `/eidnara-memory-mark list` answered `Memory is disabled by configuration (…) (disabled)`: the plugin knows the cause; the status alone does not say it. In the `oc-w2` day the two `eidnara_memory` creates and the revise were `"outcome":"applied"` and the search found `The staging host is named tamarisk.`: a different state under the same status sentence.
+
+**The counts.** Status answers that name `memory.enabled` while it is `false` in the user file: Pi 3 of 3, OpenCode 0 of 3. Status answers with a line `- Memories: …` over the six cells a harness (as shipped and the five wishes, three answers each): Pi 18 of 18 (`5, 2 by search alone`, `0`, `2 by search alone`, `disabled`, …), OpenCode 0 of 18. `eidnara doctor --harness opencode` does name the key (`●  Memory switches: /…/eidnara.jsonc holds memory.auto_capture: false.`), so the doctor is not part of this finding.
+
+**Where it stands in the code.** `packages/opencode-plugin/src/hooks/context/hook.ts` L1757-1759 hands the status the sentence only for a file that could not be read: `memoryOffUnread: isMemoryOffUnread(deps.config) ? storedMemoryOffNotice(deps.config) : undefined`. `packages/opencode-plugin/src/hooks/context/command-handler.ts` L935-941 builds the line `**Memory:**` from `deps.memoryOffUnread`, the standing notice, `captureStatusText` and `memoryStatusText`; with the user's own `memory.enabled: false` only the last one speaks ("Automatic capture is off: …", `shared/memory-capture.ts` L316-318). `statusProjectLines` (`shared/memory-project.ts` L67-80) has the path and no count. Pi passes `memoryOff: memoryOffNotice(cfg)` whatever the cause (`packages/pi-plugin/src/index.ts` L1059) and prints `- Memories: …`.
+
+**What I would change.** In OpenCode's status print `memoryOffNotice(config)` for every cause, as Pi does (the sentence exists: `shared/memory-capture.ts` L405-409), and the count line that Pi prints, `disabled` where memory is off. A test: with `memory.enabled: false` in the user file the status of each harness holds `memory.enabled`; with `memory.auto_capture: false` it does not.
+
+**Limits.** Two runs a cell on fresh roots with the same lines of the status, a scripted model, OpenCode without a terminal. The terminal's own view was not run: by the code it gets a count of memories by another road (`packages/opencode-plugin/src/plugin/rpc-handlers.ts` L539-540), and its sentence on memory being off hangs on the same condition as the status's (`memoryOffUnread: isMemoryOffUnread(config) ? memoryOffNotice(config) : undefined`, L940), so the count may be shown there and the sentence not. The records: `out/pi-w4.json`, `out/oc-w4.json`, `out/pi-w2.json`, `out/oc-w2.json` under `~/research/outside/h252/` on the seat's host (steps `S1 /eidnara-status`, `S3 /eidnara-status`, `S2 /eidnara-status`), and on the branch `eid-outside/eid-1/outside-h252-usability` under `outside/h252/` where the push is taken.

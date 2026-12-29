@@ -1,0 +1,8 @@
+10:18:01 lane r2-pi-x2 starts the shipped day of pi-x2-r2
+DAY-DONE pi-x2-r2 10:19:48 turns 20
+10:19:48 lane r2-pi-x2: day ended (exit 0); the steps of /data/tsw/tmp/h252.y1G6YZ/specs/pi-x2-r2.json
+RUN-DONE pi-x2-r2-day2 10:20:42
+10:20:42 lane r2-pi-x2 ended (exit 0)
+10:20:42 lane r2-pi-x2 starts: /data/tsw/tmp/h252.y1G6YZ/specs/pi-x2-c-r2.json
+RUN-DONE pi-x2-r2-c 10:21:14
+10:21:14 lane r2-pi-x2 ended: /data/tsw/tmp/h252.y1G6YZ/specs/pi-x2-c-r2.json (exit 0)

@@ -1,0 +1,99 @@
+{
+ "run": "oc-x4-c",
+ "cell": "oc-x4",
+ "harness": "opencode",
+ "lane": "t",
+ "userFileAtStart": {
+  "$schema": "https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json",
+  "history_summarizer": {
+   "model": "amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0"
+  },
+  "memory": {
+   "pasted_text": {
+    "enabled": false
+   },
+   "enabled": false
+  },
+  "context_researcher": {
+   "disable": true
+  }
+ },
+ "began": "2026-12-29T09:52:52.214Z",
+ "steps": [
+  {
+   "step": "resumes OpenCode's session ses_d3ed01702ffeY3CoowpQcw2MNE",
+   "at": "09:52:52"
+  },
+  {
+   "step": "c opened (resume:day2-a)",
+   "at": "09:52:54",
+   "toldAtOpen": []
+  },
+  {
+   "session": "c",
+   "step": "memory off, the folded session gone on with: a message that shares words with its folded history",
+   "at": "09:52:56",
+   "typed": "Remind me which key named vx77 signs the release tags.",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "09:52:55",
+     "bytes": 545880,
+     "messages": 17,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "guidanceNames": "eidnara_memory:0 eidnara_search:0 eidnara_note:0",
+     "reply": "Noted.",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "SUMMARY-H252,vx77",
+     "summaryInRequest": true,
+     "toolAnswer": null,
+     "toolHas": ""
+    }
+   ],
+   "ownCalls": [],
+   "toldUnasked": []
+  },
+  {
+   "session": "c",
+   "step": "/eidnara-status",
+   "at": "09:52:56",
+   "said": "Eidnara Status\n\n### Module Cache\n- Usage: 156,763 / 150,000 tokens\n- Boundary: present\n- Coverage ordinal: 21\n- HistorySegments: 4\n- Pending: 0 drops, 36 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: environment ready\n- Search admission: refused (no_manifest)\n- Passes: 21 received, 0 rejected\n- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h252.y1G6YZ/c/oc-x4/eidnara/eidnara.jsonc; session ses_d3ed0170 (last active 1s ago): 4 history_segments, coverage ordinal 21, boundary present, 0 pending drops, 36 tags, pending m1 delta false, last history_summarizer: fire seq 3 awaiting_producer, publish failures: 0, surface active\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): Eidnara folds\n- User config: daemon /data/tsw/tmp/h252.y1G6YZ/c/oc-x4/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h252.y1G6YZ/c/oc-x4/eidnara/eidnara.jsonc\n- Context: 156.8k / 150k usable (104.5%) — window 200k − 50k output reserve [shared_upfront]\n\n### Compaction Timing\n- Last summary #3 (pressure path): in flight\n- Waited to start 485.8s, ran unknown, sat unactivated unknown\n- Publish to activation: max 484.6s over 1 (484.6s), 0 pending\n- Firings 3, published 2, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD coverage_fold ×1, HARD epoch_change ×2, HARD first_render ×1, SOFT+ - ×17\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 109,705 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h252.y1G6YZ/w/oc-x4/repo\n\n**Memory:** Automatic capture is off: it takes nothing from what you say in this session now.\n\n### Model calls of Eidnara's daemon since it started, Dec 29, 2026, 9:43 AM\n- Summaries of this session: 2 calls, 83,672 tokens read, 566 output tokens, with the model's reasoning.\n- Not counted: what your harness calls itself, to read your messages for memory and for /eidnara-aug. A call or a report can be missing, so this is no bill.",
+   "saidHas": "",
+   "modelCalls": 0
+  },
+  {
+   "step": "c closed",
+   "at": "09:52:56",
+   "told": [
+    "[toast info] Eidnara Status: /eidnara-status was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+   ]
+  }
+ ],
+ "store": {
+  "ostrava": "S1 A2 K3",
+  "plovdiv": "S7 A2 K9",
+  "zq17": "S3 A2 K3",
+  "kestrelbox": "S7 A2 K3",
+  "quillcheck": "S16 A2 K9",
+  "brindlemoor": "S2 A2 K3",
+  "tamarisk": "S2 A1 K1",
+  "wolfsbane": "A1 K3",
+  "orlaith": "A1 K1",
+  "moonrake": "S2",
+  "SUMMARY-H252": "S130",
+  "vx77": "S37",
+  "harrowgate": "S22",
+  "eidnara-search-hint": "host-bootstrap/0.1.0/3809e774ab0c6142fea9ad82deecfb5a9e764d168dd3f7dcecb1b379805c496a9"
+ },
+ "daemonStatus": "Daemon status: running (healthy)\nCapture queue: waiting 0, leased 0, retrying 0, paused 0, prepared 0; sampled 25 s ago\nCapture outcomes: given up 0 that the store still holds; since the daemon started, stored 77, ended with their session 0, offers refused by a full queue 0",
+ "ended": "2026-12-29T09:53:01.372Z",
+ "userFileAtEnd": "{\n  \"$schema\": \"https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json\",\n  \"history_summarizer\": {\n    \"model\": \"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\"\n  },\n  \"memory\": {\n    \"pasted_text\": {\n      \"enabled\": false\n    },\n    \"enabled\": false\n  },\n  \"context_researcher\": {\n    \"disable\": true\n  }\n}\n"
+}

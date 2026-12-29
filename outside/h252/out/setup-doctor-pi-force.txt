@@ -1,0 +1,81 @@
+│
+◇  Running doctor for Pi…
+┌  Eidnara for Pi Doctor
+│
+◆  PASS Pi 1.12.0 detected at /data/tsw/tmp/h252.y1G6YZ/h/g/bin/pi
+│
+◆  PASS Pi version meets minimum 1.8.0 requirement
+│
+◆  PASS Pi 1.12.0 and the Node.js that runs it are, file by file, what the daemon's own Pi calls need. A session on it gives the daemon a copy
+│
+●  INFO Eidnara for Pi CLI v0.1.0 (eidnara-host SHA-256 3809e774ab0c6142fea9ad82deecfb5a9e764d168dd3f7dcecb1b379805c496a)
+│
+◆  PASS Pi settings found at /data/tsw/tmp/h252.y1G6YZ/h/.pi/agent/settings.json
+│
+◆  PASS @eidnara/pi is registered at /data/tsw/tmp/h252.y1G6YZ/i/node_modules/@eidnara/pi
+│
+▲  WARN No user eidnara.jsonc found at /data/tsw/tmp/h252.y1G6YZ/h/.config/eidnara/eidnara.jsonc
+│
+●  INFO No project Eidnara config found at /data/tsw/tmp/h252.y1G6YZ/i/.eidnara/eidnara.jsonc
+│
+◆  PASS Pi Eidnara config loads successfully
+│
+●  INFO Project: /data/tsw/tmp/h252.y1G6YZ/i. Memory is kept under this path; another worktree or clone has its own.
+│
+●  INFO Pasted blocks, by the files that doctor reads: no new one is kept. memory.pasted_text.enabled is not true in your user configuration, and new messages would give none: no summarizer model is configured. One that was kept before stays.
+│
+▲  WARN By the files that doctor reads: Memory extraction waits for a summarizer model. Messages that wait can expire after seven days; memories already saved are unaffected. Run `eidnara setup` and answer `Choose a summarizer model`. Restart for a new session.
+│
+◆  PASS No conflicting Eidnara entries in Pi packages[]
+│
+●  INFO No other Pi extensions listed in settings.json
+│
+●  INFO No plugin log file yet at /data/tsw/tmp/h252.y1G6YZ/t/eidnara-1001/pi/eidnara.log
+│
+●  INFO Daemon stopped (not_running). A harness starts it when a session needs it. Where one said that it did not start, its notice names the reason.
+
+│
+│  Summary: PASS 7 / WARN 2 / FAIL 0
+│
+◆  Wrote default Eidnara config to /data/tsw/tmp/h252.y1G6YZ/h/.config/eidnara/eidnara.jsonc
+
+│
+│  Repair attempted; 1 item(s) changed. Re-running health checks.
+│
+◆  PASS Pi 1.12.0 detected at /data/tsw/tmp/h252.y1G6YZ/h/g/bin/pi
+│
+◆  PASS Pi version meets minimum 1.8.0 requirement
+│
+◆  PASS Pi 1.12.0 and the Node.js that runs it are, file by file, what the daemon's own Pi calls need. A session on it gives the daemon a copy
+│
+●  INFO Eidnara for Pi CLI v0.1.0 (eidnara-host SHA-256 3809e774ab0c6142fea9ad82deecfb5a9e764d168dd3f7dcecb1b379805c496a)
+│
+◆  PASS Pi settings found at /data/tsw/tmp/h252.y1G6YZ/h/.pi/agent/settings.json
+│
+◆  PASS @eidnara/pi is registered at /data/tsw/tmp/h252.y1G6YZ/i/node_modules/@eidnara/pi
+│
+◆  PASS user eidnara.jsonc is valid JSONC: /data/tsw/tmp/h252.y1G6YZ/h/.config/eidnara/eidnara.jsonc
+│
+●  INFO No project Eidnara config found at /data/tsw/tmp/h252.y1G6YZ/i/.eidnara/eidnara.jsonc
+│
+◆  PASS Pi Eidnara config loads successfully
+│
+●  INFO Project: /data/tsw/tmp/h252.y1G6YZ/i. Memory is kept under this path; another worktree or clone has its own.
+│
+●  INFO Pasted blocks, by the files that doctor reads: no new one is kept. memory.pasted_text.enabled is not true in your user configuration, and new messages would give none: no summarizer model is configured. One that was kept before stays.
+│
+▲  WARN By the files that doctor reads: Memory extraction waits for a summarizer model. Messages that wait can expire after seven days; memories already saved are unaffected. Run `eidnara setup` and answer `Choose a summarizer model`. Restart for a new session.
+│
+◆  PASS No conflicting Eidnara entries in Pi packages[]
+│
+●  INFO No other Pi extensions listed in settings.json
+│
+●  INFO No plugin log file yet at /data/tsw/tmp/h252.y1G6YZ/t/eidnara-1001/pi/eidnara.log
+│
+●  INFO Daemon stopped (not_running). A harness starts it when a session needs it. Where one said that it did not start, its notice names the reason.
+
+│
+│  Summary: PASS 8 / WARN 1 / FAIL 0
+│
+└  Nothing failed, but 1 warning stands above. Look for WARN.
+

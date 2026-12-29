@@ -1,0 +1,130 @@
+{
+ "cell": "pi-m2",
+ "label": "pi-m2",
+ "harness": "pi",
+ "config": {
+  "$schema": "https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json",
+  "history_summarizer": {
+   "model": "amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0"
+  },
+  "memory": {
+   "pasted_text": {
+    "enabled": false
+   }
+  },
+  "context_researcher": {
+   "disable": true
+  }
+ },
+ "words": [
+  "ostrava",
+  "plovdiv",
+  "zq17",
+  "kestrelbox",
+  "quillcheck",
+  "brindlemoor",
+  "tamarisk",
+  "wolfsbane",
+  "orlaith",
+  "moonrake",
+  "SUMMARY-H252",
+  "vx77",
+  "harrowgate",
+  "eidnara-search-hint"
+ ],
+ "sessions": [
+  {
+   "open": "new",
+   "name": "a",
+   "steps": [
+    {
+     "type": "Hello.",
+     "what": "all on: hello"
+    },
+    {
+     "type": "We always deploy from the branch named ostrava.",
+     "what": "all on: typed rule R1"
+    },
+    {
+     "settle": [
+      8000,
+      30000
+     ]
+    },
+    {
+     "peerDelay": 14000
+    },
+    {
+     "type": "Always name temporary files with the prefix zq17.",
+     "what": "all on: typed rule R2, whose reading is answered 14 s late"
+    },
+    {
+     "config": {
+      "$schema": "https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json",
+      "history_summarizer": {
+       "model": "amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0"
+      },
+      "memory": {
+       "pasted_text": {
+        "enabled": false
+       },
+       "auto_capture": false
+      },
+      "context_researcher": {
+       "disable": true
+      }
+     }
+    },
+    {
+     "sleep": 1500
+    },
+    {
+     "type": "Never push to the vendor directory named kestrelbox.",
+     "what": "the off key just set, the session still open: typed rule R3"
+    },
+    {
+     "type": "Please remember where staging runs.\nCALL eidnara_memory {\"action\":\"create\",\"content\":\"The staging host is named @ksiramat@.\",\"category\":\"CONFIG_VALUES\"}",
+     "what": "the off key set, the session still open: a tool write (eidnara_memory create)"
+    },
+    {
+     "type": "CALL eidnara_search {\"query\":\"deploy branch\"}",
+     "what": "the off key set, the session still open: a search"
+    },
+    {
+     "settle": [
+      22000,
+      70000
+     ]
+    },
+    {
+     "cmd": "/eidnara-memory-mark list"
+    },
+    {
+     "cmd": "/eidnara-status"
+    },
+    {
+     "peerDelay": 0
+    },
+    {
+     "daemon": "status"
+    }
+   ]
+  },
+  {
+   "open": "new",
+   "name": "b",
+   "steps": [
+    {
+     "type": "Good morning.",
+     "what": "a new session behind the switch: what it is given unasked"
+    },
+    {
+     "cmd": "/eidnara-memory-mark list"
+    },
+    {
+     "cmd": "/eidnara-status"
+    }
+   ]
+  }
+ ]
+}
