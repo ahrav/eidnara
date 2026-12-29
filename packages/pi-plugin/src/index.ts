@@ -1418,13 +1418,25 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         sendCapture({ signal: endOverdue.signal, ...input });
     /** Ends the call of a turn's checkpoint as the session ends. It holds the lane that the last checkpoint needs. */
     const turnsOver = new AbortController();
+    /** The sessions whose log already says that nothing of them is offered to memory. */
+    const saidCaptureOff = new Set<string>();
     function captureScope(ctx: ExtensionContext): MemoryCaptureScope | undefined {
         captureContext = ctx;
         const sessionId = ctx.sessionManager.getSessionId();
         if (!sessionId) return undefined;
         const deps = resolveCurrentProjectDeps(ctx);
         // An empty `projectIdentity` marks a home-directory session for which Pi skips its turn checkpoint and memory extraction.
-        if (!deps.projectIdentity || !memoryAutoCaptureEnabled(deps.config)) return undefined;
+        if (!deps.projectIdentity || !memoryAutoCaptureEnabled(deps.config)) {
+            // No daemon is asked then, so its log holds nothing of this session: the plugin's own says it once.
+            if (deps.projectIdentity && !saidCaptureOff.has(sessionId)) {
+                saidCaptureOff.add(sessionId);
+                sessionLog(
+                    sessionId,
+                    "memory capture: nothing of this session is offered, since the configuration it reads turns capture off",
+                );
+            }
+            return undefined;
+        }
         const isUnattended = !ctx.hasUI;
         return {
             sessionId,

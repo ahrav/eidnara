@@ -2562,6 +2562,16 @@ impl HandlerCore {
             Err(error) => return error,
         };
         if !capture_enabled(&binding) {
+            // What the switch turned away leaves no row and no count: the line names the session and
+            // how many messages the offer held, and nothing of their text.
+            if let Some(offered) = request.get("messages").and_then(Value::as_array)
+                && !offered.is_empty()
+            {
+                reportln!(
+                    "daemon: memory capture is off on the route of session {session}: {} offered messages were not queued",
+                    offered.len()
+                );
+            }
             return respond(json!({"state":"disabled"}));
         }
         if let Some(told) = request.get("told_ms") {
@@ -2648,8 +2658,10 @@ impl HandlerCore {
                 _ => return word.refusal(),
             };
             let mut accepted = Vec::new();
+            let mut said_while_off = 0_usize;
             for (message, beside) in offered {
                 if !read_from.takes(beside.said_at_ms) {
+                    said_while_off += 1;
                     continue;
                 }
                 match store.enqueue_memory_capture_fragment(
@@ -2683,6 +2695,11 @@ impl HandlerCore {
                 }
             }
             let mut answer = json!({"state":"accepted","jobs":accepted});
+            if said_while_off > 0 {
+                reportln!(
+                    "daemon: memory capture left {said_while_off} offered messages of session {session} out of the queue: they were said while capture was off"
+                );
+            }
             if let Some(since_ms) = read_from.untold_since() {
                 answer["came_on_ms"] = json!(since_ms);
             }
@@ -8143,6 +8160,21 @@ fn write_captured_memories(
             }
             None => kernel_routes::commit::admit_capture(envelope, id, None)?,
         }
+        // The list says "not in block" of such a memory and gives no reason. The reason is one of
+        // three closed phrases: no line holds a word of the memory.
+        if statement.is_none() && cleared && user_source && !pasted_block {
+            let reason = if !stated {
+                "its quotation is no whole plain statement of the user"
+            } else if !attributed {
+                "its lifetime is none that the block holds"
+            } else {
+                "its approval was refused"
+            };
+            notes.borrow_mut().lines.push(format!(
+                "stored {id} for explicit search alone: {reason} (message {} of session {})",
+                job.message_id, job.session_id
+            ));
+        }
         if let Some(row) = &rejected {
             kernel_routes::commit::reject_capture(envelope, id)?;
             notes.borrow_mut().lines.push(format!(
@@ -8199,6 +8231,15 @@ fn write_captured_memories(
         }
     }
     contest_statements(envelope, plan, &pending, &passed_over, renamed, recorded_at)?;
+    // A message of the user in which the extraction named no memory is counted as completed, and
+    // the list shows nothing of it. The line names the message and its session, and nothing of
+    // its text. A message whose memories all repeat stored ones leaves the rows it repeats.
+    if output.memories.is_empty() && user_source {
+        notes.borrow_mut().lines.push(format!(
+            "read message {} of session {} and wrote no memory: the extraction named none in it",
+            job.message_id, job.session_id
+        ));
+    }
     Ok(written.to_string())
 }
 
