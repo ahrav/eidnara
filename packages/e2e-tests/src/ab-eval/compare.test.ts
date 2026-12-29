@@ -178,8 +178,12 @@ describe("compare", () => {
         }
     });
 
+    // A wait that nothing ends would hang the suite in place of failing it.
     const late = (signal: AbortSignal) =>
-        new Promise((done) => signal.addEventListener("abort", done));
+        Promise.race([
+            new Promise((done) => signal.addEventListener("abort", done)),
+            Bun.sleep(1_000),
+        ]);
     /** Gives `events` and holds the stream open to the abort, at which the provider's client ends it and throws nothing. */
     const holding =
         (...events: object[]): Comparison["upstream"] =>
@@ -203,11 +207,21 @@ describe("compare", () => {
                 throw new Error("Request aborted");
             },
         ],
+        [
+            "its answer began and its stream does not hear the signal",
+            async () => ({
+                stream: (async function* () {
+                    yield { messageStart: { role: "assistant" } };
+                    await Bun.sleep(1_000);
+                    throw new Error("too late");
+                })(),
+            }),
+        ],
     ])("names the deadline of a model where %s", async (_name, upstream) => {
         await expect(checkModel("invented.model", 20, upstream)).rejects.toThrow("timed out");
     });
 
-    it("takes a whole answer whose stream closes behind the deadline", async () => {
+    it("takes a whole answer, however late its stream closes", async () => {
         const whole = holding({ messageStop: { stopReason: "end_turn" } }, { metadata: {} });
         await checkModel("invented.model", 20, whole);
     });

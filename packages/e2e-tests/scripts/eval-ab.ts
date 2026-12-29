@@ -471,9 +471,11 @@ export async function runArms(
             }
         }),
     );
+    // An arm's reason can quote what its harness wrote, so it stands here and not in the last lines.
+    for (const [i, r] of results.entries())
+        if (r.status === "rejected") console.error(`${opts.arms[i]} failed: ${String(r.reason)}`);
     console.log(`out: ${opts.out}\n${summary}`);
     for (const [i, r] of results.entries()) {
-        // The reason stands in the arm's own line above: it can quote what the harness wrote.
         console.log(`${opts.arms[i]}: ${r.status}`);
     }
     const lacks = endLines(results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : [])));

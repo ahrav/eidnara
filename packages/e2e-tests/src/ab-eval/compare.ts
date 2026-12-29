@@ -12,6 +12,7 @@ import { waitFor } from "../harness-primitives";
 import { memoryBlock, storedStatements } from "../standing-rules";
 import { type Arm, type ArmContext, type ArmSpec, armRoot, hasAnswer, makeArm } from "./arms";
 import { CommandArm } from "./command-arm";
+import { within } from "./deadline";
 import {
     type CallRecord,
     converseRequest,
@@ -701,23 +702,28 @@ export async function checkModel(
     deadlineMs: number,
     upstream: Upstream,
 ): Promise<void> {
+    const call = new AbortController();
+    // The deadline ends the wait by itself: the client does not hear the signal while it asks for credentials.
+    const { done } = await within(askModel(identifier, call.signal, upstream), deadlineMs);
+    call.abort();
+    if (!done) throw new Error(`the call timed out after ${deadlineMs} ms`);
+}
+
+async function askModel(modelId: string, abortSignal: AbortSignal, upstream: Upstream) {
     const messages = [{ role: "user" as const, content: [{ text: "Answer with one word." }] }];
-    const command = new ConverseStreamCommand({ modelId: identifier, messages });
-    const abortSignal = AbortSignal.timeout(deadlineMs);
-    // The client does not hear the signal while it asks for credentials, and it names no deadline where it does.
-    const late = new Promise<never>((_, reject) => {
-        abortSignal.addEventListener("abort", () => reject(abortSignal.reason));
-    });
-    const { stream } = (await Promise.race([late, upstream(command, { abortSignal })])) as {
+    const command = new ConverseStreamCommand({ modelId, messages });
+    const { stream } = (await upstream(command, { abortSignal })) as {
         stream: AsyncIterable<Record<string, unknown>>;
     };
     const seen = new Set<string>();
-    for await (const event of stream) for (const type of Object.keys(event)) seen.add(type);
+    for await (const event of stream) {
+        for (const type of Object.keys(event)) seen.add(type);
+        // The answer is whole here, however late the stream closes.
+        if (seen.has("messageStop") && seen.has("metadata")) break;
+    }
     const failed = [...seen].some((type) => type.endsWith("Exception"));
     if (failed || !seen.has("messageStop") || !seen.has("metadata")) {
-        // The client ends the stream at the deadline and throws nothing.
-        abortSignal.throwIfAborted();
-        throw new Error(`the model ${identifier} does not answer`);
+        throw new Error(`the model ${modelId} does not answer`);
     }
 }
 

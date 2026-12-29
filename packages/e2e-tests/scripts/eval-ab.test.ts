@@ -1049,7 +1049,13 @@ describe("a run of eval-ab", () => {
     async function ended(
         arms: string[],
         upstream: Upstream,
-        given: { mute?: string; silent?: readonly string[]; broken?: string; read?: object } = {},
+        given: {
+            mute?: string;
+            silent?: readonly string[];
+            broken?: string;
+            unmade?: string;
+            read?: object;
+        } = {},
     ) {
         const { mute, silent = probes, broken, read } = given;
         const root = mkdtempSync(join(tmpdir(), "ab-eval-end-"));
@@ -1070,6 +1076,7 @@ describe("a run of eval-ab", () => {
                 build: () => void made.push("build"),
                 makeArm: (spec, context) => {
                     made.push(spec.name);
+                    if (spec.name === given.unmade) throw new Error("the arm was not made");
                     const arm = new EndArm(spec, context);
                     if (spec.name === mute) arm.silent = silent;
                     arm.read = read;
@@ -1077,12 +1084,15 @@ describe("a run of eval-ab", () => {
                     return arm;
                 },
             });
-            const turns = arms.map(
-                (arm) => readJsonl(join(out, "results", arm, "turns.jsonl")).length,
+            const rows = arms.map((arm) =>
+                readJsonl<{ answer?: string }>(join(out, "results", arm, "turns.jsonl")),
             );
+            const turns = rows.map((of) => of.length);
+            const answers = rows.flat().map(({ answer }) => answer);
             const done = arms.filter((arm) => existsSync(join(out, "results", arm, "done.json")));
             const claimed = existsSync(out);
-            return { status, askedFirst, made, turns, done, claimed, lines: heard.lines };
+            const { lines } = heard;
+            return { status, askedFirst, made, turns, answers, done, claimed, lines };
         } finally {
             heard.restore();
             rmSync(root, { recursive: true, force: true });
@@ -1134,6 +1144,8 @@ describe("a run of eval-ab", () => {
         expect(run).toMatchObject({ status, askedFirst: [MODEL], made, turns: [3, 3] });
         // Each arm's results stay, also those of the arm that was not whole.
         expect(run.done).toEqual(["pi-on", "oc-off"]);
+        // What a silent probe gave stands in its row as it came.
+        expect(run.answers.includes(" \n")).toBe("mute" in given);
         const lines = run.lines.slice(run.lines.indexOf("oc-off: fulfilled") + 1);
         expect(lines).toEqual([...last]);
     });
@@ -1148,18 +1160,25 @@ describe("a run of eval-ab", () => {
         expect(run.lines.at(-1)).toBe(last);
     });
 
+    it("gives the reason of an arm that failed ahead of its start", async () => {
+        const run = await ended(["pi-off", "oc-on"], model, { unmade: "pi-off" });
+        expect(run).toMatchObject({ status: 1, turns: [0, 3], done: ["oc-on"] });
+        expect(run.lines).toContain("pi-off failed: Error: the arm was not made");
+        expect(run.lines.slice(-2)).toEqual(["pi-off: rejected", "oc-on: fulfilled"]);
+    });
+
     it("fails an arm whose memory was not read, and leaves its results whole", async () => {
         const read = { state: { kind: "unavailable", reason: "store_busy" } };
         const run = await ended(["pi-on"], model, { read });
         expect(run).toMatchObject({ status: 1, turns: [3], done: ["pi-on"] });
         expect(run.lines.at(-1)).toBe("pi-on: rejected");
-        expect(run.lines.join("\n")).toMatch(/^\[pi-on\] failed: .*store_busy/m);
+        expect(run.lines.join("\n")).toMatch(/^pi-on failed: .*store_busy/m);
     });
 
     it("ends nonzero when an arm fails, names it last without the session's text, and keeps the other arm's results", async () => {
         const run = await ended(["pi-off", "oc-on"], model, { broken: "pi-off" });
         expect(run).toMatchObject({ status: 1, turns: [2, 3], done: ["oc-on"] });
-        const cause = "[pi-off] failed: Error: the harness wrote: a sentence of the session";
+        const cause = "pi-off failed: Error: the harness wrote: a sentence of the session";
         expect(run.lines).toContain(cause);
         // The options stand ahead of them, also where the arm took the file away.
         expect(run.lines.at(-3)).toContain('"tier": "xs"');
