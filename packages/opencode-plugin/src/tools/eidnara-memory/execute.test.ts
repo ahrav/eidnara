@@ -990,6 +990,26 @@ describe("a memory that capture recorded and keeps for search", () => {
         expect(store()).toEqual(before);
     });
 
+    // Rejects advice that would publish a person's memory, since a note of the tool's is kept for the whole project; and a merge that is judged by its first target alone.
+    test.each([
+        ["revise", { objectId: "mem_a", content: TEXT }, REVISE],
+        [
+            "merge",
+            { objectIds: ["my report", "mem_a"], content: TEXT },
+            MERGE("--id=my%20report and mem_a"),
+        ],
+    ] as const)("a %s that names a memory kept for one person is advised no note", async (action, args, refusal) => {
+        const { kernel, client } = project();
+        const row = kernel.objects.get("mem_a") as { decision: { payload: object } };
+        Object.assign(row.decision.payload, { author: "vadu", applies_to: "vadu" });
+        const advice =
+            " To correct it, create a memory of your own, unless one with those words stands already.";
+        expect(refusal).toContain(advice);
+        const call = run(client, action, rawArgs({ ...args }), "call-hers");
+        const refused = await call.catch((error: unknown) => error);
+        expect((refused as MemoryInputError).message).toBe(refusal.replace(advice, ""));
+    });
+
     // Rejects a check ahead of the replay probes, since what the call wrote is a captured row itself, and one that refuses a sensitive row served with no label.
     test.each([
         ["revise", { objectId: "mem_a", content: TEXT }],
