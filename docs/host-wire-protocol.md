@@ -2100,7 +2100,7 @@ search tool cuts each field described here at 1,024 bytes without splitting a UT
 for every other memory, including a pasted block, it shows the stored text and, if the rationale is nonempty, a line feed and the rationale, together as one field. The stored text comes first, so a stored pasted
 block is shown whole through its closing fence, and what the field has room
 for of the rationale, a JSON object, follows on the next line, after the
-closed block. The search tool writes each line of a field two spaces in, but for a field's first line where that stands behind the tool's own words on its line (`Evidence: `, `Rationale: `, a warning's part, a summary's range); the indent is outside the field's 1,024 bytes and inside the answer's own bound, so a line of a stored statement's text never opens at the first column, where the answer's own lines open. The label names where the text was taken from and is no attribution
+closed block. The label names where the text was taken from and is no attribution
 label: the block is text the user passes on. A stretch that fits is stored
 whole. One that does not fit keeps its head: the paragraph, the opening fence
 line, and the block's lines, blank ones included, through the last one that
@@ -2108,6 +2108,8 @@ fits whole, then a line
 that holds only `…` and a closing fence, the run of the opening line. A block
 whose first nonblank line does not fit that way stores nothing. A block that
 stores nothing takes none of the source's four places.
+
+For the memory fields above and for the title and snippet of a session summary, the search tool first cuts the field to its own byte bound, then writes its first line two spaces in unless it follows `Evidence: `, `Rationale: `, the words introducing a part of a warning, or the message range before a session summary's title; it writes each CRLF, LF, CR, VT, FF, NEL, LS or PS in the cut field as one line feed followed by two spaces, so no line of that text opens at the first column, and the indent counts against the token bound on the results.
 
 The memory carries `decision_kind` `PASTED_TEXT`, a category the extractor may
 not name, with `speaker` `other` and `lifetime` `status`, and names no target.
@@ -4700,7 +4702,7 @@ The answer is that of the facade, a JSON list as the text of a tool result. Each
 The snippet is the fullest text of the segment, cut to about 1,200 bytes around the whole query, or else around the
 first place of the heaviest word that it holds. It begins with the text where the title or a shorter tier alone holds
 one. The text is the stored one: what a later segment corrects or settles in it, and a rendered history marks or leaves
-out, stands in it as it was. A consumer says so beside the hits. A daemon that does not know `match` answers as without
+out, stands in it as it was. A consumer says so beside the hits. For display the plugins cut a session summary's title at 1,024 UTF-8 bytes and its snippet at 1,400 without splitting a character, before applying the indentation of Section 7.9. A daemon that does not know `match` answers as without
 it, and refuses a query of more than 1,024 bytes; a consumer that wants segments alone leaves out each hit whose
 `source` does not begin with `history_segment_`.
 
