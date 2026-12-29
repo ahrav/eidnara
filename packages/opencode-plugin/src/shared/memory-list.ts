@@ -473,7 +473,10 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
             : []),
         ...(isTold && rows.some((row) => placeOf(row, withoutRoom) === "no room in block")
             ? [
-                  '"no room in block": it can enter the block and finds no room there, so your next session here starts without it and the agent has to search for it. Open work has a quarter of the block at most. To make room, mark one stale that you no longer need, or set a larger memory.injection_budget_tokens, 20000 at most, in your own configuration file. To shorten a long rule, mark it stale first and then state it in fewer words: what memory still holds is not stored a second time.',
+                  '"no room in block": it can enter the block and finds no room there, so your next session here starts without it and the agent has to search for it. Open work has a quarter of the block at most. To make room, mark one stale that you no longer need, or set a larger memory.injection_budget_tokens, 20000 at most, in your own configuration file. ' +
+                      (name === undefined
+                          ? "To shorten a long rule, mark it stale first and then state it in fewer words: what memory still holds is not stored a second time."
+                          : `To shorten a long rule of yours, mark it stale first and then state it in fewer words: what memory still holds under your name is not stored a second time. A rule of the project that you mark stale is gone for every session, and what you state then is kept under the name "${name}".`),
               ]
             : []),
     ];

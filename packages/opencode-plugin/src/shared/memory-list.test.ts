@@ -742,13 +742,24 @@ describe("renderMemoryList", () => {
         );
         expect(found).not.toContain('"no room in block"');
         // What memory still holds is not stored again, so the shorter form comes behind the mark.
-        expect(page).toContain("To shorten a long rule, mark it stale first and then state it");
+        const shorter =
+            " To shorten a long rule, mark it stale first and then state it in fewer words: what memory still holds is not stored a second time.\n";
+        expect(page).toContain(shorter);
+        // The project's memory does not keep out what a person states, so the reason is told of her own alone.
+        transport.person = ALICE;
+        const named = await list();
+        transport.person = undefined;
+        expect(named).toContain(`- ${id(2)}\n  no room in block, the project's: `);
+        expect(named).toContain(
+            ' To shorten a long rule of yours, mark it stale first and then state it in fewer words: what memory still holds under your name is not stored a second time. A rule of the project that you mark stale is gone for every session, and what you state then is kept under the name "alice".\n',
+        );
+        expect(named).not.toContain(shorter);
         kernel.blockLeftOut = undefined;
         const untold = await list();
         expect(untold).not.toContain("no room");
         expect([page, untold].map((text) => text.includes(CANNOT_TELL))).toEqual([false, true]);
         const asked = transport.calls.map(({ body }) => (body as { block_room?: true }).block_room);
-        expect(asked).toStrictEqual([true, true, true]);
+        expect(asked).toStrictEqual([true, true, true, true]);
         expect(ids(await list("list 2"))).toEqual([id(4)]);
     });
 
