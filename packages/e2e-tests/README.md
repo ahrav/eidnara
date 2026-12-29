@@ -198,13 +198,16 @@ The shared part is `src/standing-rules.ts`.
 
 `compare-scripted` lives one invented workflow in OpenCode on a fresh and an aged project, with each memory means,
 against a scripted model (`src/ab-eval/scripted-model.ts`) that answers from what a request shows it. The driver,
-`src/ab-eval/compare.ts`, takes the workflow, the harness, the means, the fixed inputs and the model as values and
-reads no label. It leaves `records/`, the manifest and a record for each age and means in the form of
-`docs/evaluator.md`, which `eval_runner compare-score` reads. Beside it stands `work.json`: for each arm the count of
-tasks with no answer, whether Eidnara stored a memory, the state of the daemon's fused search route, and what each
-turn of history sent. A task's turn is stopped at its deadline and recorded as censored. Of the other budgets that a
-record states the driver enforces the context window alone, and it makes no run of record: it adds no command, and a
-comparison of record is run by the command of a later ticket.
+`src/ab-eval/compare.ts`, takes the workflow, the harnesses as parsed harness files (`harnesses/`, in the form of
+`docs/evaluator.md`), the means, the fixed inputs and the model as values and reads no label. It leaves `records/`, the
+manifest and a record for each harness, age and means in the form of `docs/evaluator.md`, which
+`eval_runner compare-score` reads. Each record's head says under `run` what its arm lived: whether the sandbox stood,
+the search route and what the daemon reported of it, how many distinct texts its memory serves to a search, and what
+each turn of history sent. Beside it stands `work.json`: for each arm the count of tasks with no answer, whether
+Eidnara stored a memory, the state of the daemon's fused search route, and what each turn of history sent. A task's
+turn is stopped at its deadline and recorded as censored. Of the other budgets that a record states the driver enforces
+the context window alone, and it makes no run of record: it adds no command, and a comparison of record is run by the
+command of a later ticket.
 
 ## Prerequisites and skipping
 

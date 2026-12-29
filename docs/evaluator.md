@@ -1282,8 +1282,8 @@ stage and the daemon total, the transport round trip less the daemon's own
 span, so it holds the transport and the daemon's response encode. The
 daemon ledger is `admit_us` (from the handler taking the body through the byte
 cap, admission charge, and lane probe), `lane_gate_and_decode_us` (the typed
-decode, request checks, session lane wait, and unit permit, less the
-derivation), `derivation_us` (the charge and derivation of a native profile's CK
+decode, request checks, the lineage rule, session lane wait, and unit permit,
+less the derivation), `derivation_us` (the charge and derivation of a native profile's CK
 from its native window, `null` for a CK profile),
 `transform_core_us`, `native_attach_us`, and `daemon_residual_us`; they sum to
 `daemon_total_us`, which the transform response carries as `timings.ledger`
@@ -1291,7 +1291,8 @@ measured just before the response encode; a pass the daemon serves
 untransformed, such as a child session's, carries no ledger.
 `lane_gate_and_decode_us` holds the session lane wait and the unit-permit wait
 beside the decode, near zero in a closed-loop single-session run and a
-confounded figure under concurrency. On a pass that does not rerun for an
+confounded figure under concurrency. A pass whose session no live transform route proves on
+its root also asks the store there for that session's lineage, and a descent for that of each conversation it can copy from. On a pass that does not rerun for an
 Emergency95 fold, the native encode runs beside the summarizer step, so its time
 falls in `transform_core_us` and `native_attach_us` holds the native output
 store and the recipe inputs; an Emergency95 pass encodes inside
@@ -4686,8 +4687,8 @@ object of the form is closed: a reader refuses a member that the form does not n
 The driver `packages/e2e-tests/src/ab-eval/compare.ts` writes a run's directory as
 `records/` in the directory that it is given. The invented runs under
 `crates/eval-core/testdata/compare/`, `run-invented/` and `run-invented-stated/`,
-hold the form: the tests of the reader read both, and the test of the driver's
-writer reads the record of the first.
+hold the form: the tests of the reader and of the driver's writer both read their
+records.
 
 `manifest.json` states what the run was asked to do
 (`parse_comparison_manifest`):
@@ -4710,31 +4711,39 @@ writer reads the record of the first.
 `fixed` states what is held equal. `time` (the commit date, the pace between
 turns, the gap between sessions, and the history and task deadlines),
 `permissions` (the workspace, the principal, the sandbox, and the tools offered
-to each means), `evidence` (the workflow and the project), and `model` (the
-identifier and settings configured for the harness's calls and for the product's
-own, whether or not a means makes them) are each a lower-hex SHA-256 `digest`
-with an optional `value` for a person to read. The `value` is open: it holds any
-JSON but null, a name that stands twice in it is read as its last, and no reader
+to each means, which the manifest states for each harness and a head for its
+own), `evidence` (the workflow and the project), and `model` (the identifier and
+settings configured for the harness's calls and for the product's own, whether
+or not a means makes them) are each a lower-hex SHA-256 `digest` with an
+optional `value` for a person to read. The `value` is open: it holds any JSON
+but null, a name that stands twice in it is read as its last, and no reader
 checks its members or holds it against the digest. `budget` holds the
 `task_budgets` and the `context_window_tokens`. The manifest states what the run
 was asked to hold; a record's head states its own cell's inputs, and those are
 the ones that records are compared by. No reader compares the manifest's with a
-head's, since a fresh and an aged project can differ in `time` and in `evidence`.
+head's, since a fresh and an aged project can differ in `time` and in
+`evidence`, and the two state the tools over other harnesses.
 
 A `*.jsonl` file beside the manifest is the record of one harness, means,
 workflow, and age (`parse_comparison_record`). Its first line is the head:
 `schema` (`eval-compare-record/v1`), `harness`, `means`, `workflow`, `age`,
-`fixed`, and `tasks`, the count of lines that follow, so that a file cut short is
-refused. A head can also hold `run`, between `fixed` and `tasks`: what its arm
-lived. `sandbox` is `on` or `off`. `search_route` is `production` or
-`fixture_scan`, `search_admission` is any JSON value but null, and
-`fused_searches` is a list of true and false. `stored_memories` is a `count`, or
-`unseen` with a reason. `work_turns` holds a `basis`, `measured` or `estimated`,
-and in `turns` for each scripted turn of history its `turn`, `requests`,
-`request_bytes` and `input_tokens`. Each member of `run` is optional and left out
-when absent, and the agreement of a cell compares none of them. Each later line is
-one task, named once, and the lines stand in the order in which the tasks were
-lived, since the last one holds the final readings of the upkeep:
+`fixed`, and `tasks`, the count of lines that follow, so that a file cut short
+is refused. A head can also hold `run`, between `fixed` and `tasks`: what its
+arm lived. `sandbox` is `on` or `off`, as the arm was launched. `search_route`
+is `production` or `fixture_scan`, `search_admission`, what the daemon's status
+reported of that route, is any JSON value but null, and `fused_searches` is a
+list of true and false that says of each search of the product whose result a
+task's last request holds whether the fused route gave it. `stored_memories` is
+a `count` of the distinct texts among the statements that memory serves to a
+search, or `unseen` with a reason. `work_turns` holds a `basis`, `measured` or
+`estimated`, and in `turns` for each scripted turn of history its `turn`,
+`requests`, `request_bytes` and `input_tokens`. Each member of `run` is optional
+and left out when absent, and the agreement of a cell compares none of them.
+`search_admission` is open as a fixed input's `value` is: a name that stands
+twice in it is read as its last, and a writer puts its names in their order.
+Each later line is one task, named once, and the lines stand in the order in
+which the tasks were lived, since the last one holds the final readings of the
+upkeep:
 
 | Member | Holds |
 | --- | --- |
@@ -4962,3 +4971,25 @@ The step refuses labels of a `workflow` that the manifest lacks or lists twice, 
 or not, it refuses one that the manifest did not ask for, a second one of the same means
 in a cell, and two of one cell that disagree (`cell_agreement`): by the input's name, or
 by the task whose prompt differs or that one of them lacks.
+
+### A harness as a file
+
+A harness is a JSON file, and the comparison's driver takes it as its reader
+returns it. Its reader, `packages/e2e-tests/src/ab-eval/harness-file.ts`, holds
+the members inside those of this table and the places of the command lines. It
+refuses a member that the form does not name, a `driver` outside the three words
+and a `state` outside its three, each by the member's name. A file names no run
+that it is for. The harness files that this repository keeps stand in
+`packages/e2e-tests/harnesses/`.
+
+| Member | Meaning |
+| --- | --- |
+| `note` | What the file is, in a sentence. An invented file says here that it is invented. |
+| `name` | The harness's name in a manifest, a record and a report. |
+| `version` | The release of the harness that the file is for. |
+| `driver` | How the driver runs the harness: `pi-rpc`, `opencode-serve`, or `command`, one process a prompt. |
+| `memory` | The memory means that the harness can run: `none`, `keyed`, `eidnara`, `eidnara_off`. |
+| `eidnara` | How Eidnara reaches the harness: `plugin`, a plugin of this repository, or `tools`, the tool mode of `eidnara-host`. |
+| `tools` | For a harness that takes a tool server: the `name` under which the model sees a tool and, for the driver `command`, the command lines `register` and `allow`. |
+| `command` | For the driver `command`: the `executable`, its `versionCheck`, the `env` over a cleared environment, the `model`'s interface with the variables of its address and key, the command lines of a first and a next `prompt`, where the `answer` stands in the output, and the `dataDirs` under the harness's home. |
+| `capabilities` | `tool_access`, `memory_writes`, `automatic_capture` and `history_editing`: each a `state` of `yes`, `no` or `waits`, an optional `reason`, and under `default` the configuration member that sets its default, where one does. |

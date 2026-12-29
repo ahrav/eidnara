@@ -391,6 +391,9 @@ describe("Pi /eidnara-status", () => {
         expect(entry?.text).toContain(
             "**Memory:** 2 messages wait to be read for memory, the oldest",
         );
+        expect(entry?.text).toContain(
+            " One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.",
+        );
     });
 
     it("says in the text what Eidnara's own calls took, where the daemon counts them", async () => {
@@ -428,6 +431,30 @@ describe("Pi /eidnara-status", () => {
         expect(entry?.text).toContain(
             "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 2 messages wait",
         );
+    });
+
+    it("names what capture gave up on, in its dialog also behind a refresh, over RPC and in the text", async () => {
+        const module = fakeModuleClient(() => ({ result: { ...DAEMON_STATUS, given_up: 2 } }));
+        const loss = "Eidnara gave up on 2 messages";
+        const shown: boolean[] = [];
+        const { ui } = dialogUi(async (dialog) => {
+            const says = () => dialog.render(200).join("\n").includes(loss);
+            shown.push(says());
+            await dialog.refresh();
+            shown.push(says());
+        });
+        const inText = (text = "") => shown.push(text.includes(`**Memory:** ${loss}`));
+        const { pi, run } = harness();
+        registerCtxStatusCommand(pi, statusDeps(module.client));
+        await run("eidnara-status", "", { hasUI: true, ui });
+        await run("eidnara-status", "", {
+            hasUI: true,
+            mode: "rpc",
+            ui: { ...ui, notify: inText },
+        });
+        const [entry] = await run("eidnara-status", "", { hasUI: false, mode: "print" });
+        inText(entry?.text);
+        expect(shown).toEqual([true, true, true, true]);
     });
 
     it("asks for the project's settings again at each refresh of the dialog", async () => {

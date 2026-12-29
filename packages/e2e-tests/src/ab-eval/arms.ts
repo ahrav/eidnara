@@ -70,7 +70,7 @@ export interface ArmModel {
 const DEFAULT_MODEL: ArmModel = { id: MODEL, contextTokens: CONTEXT_LIMIT, outputTokens: 8192 };
 
 /** A timed-out prompt gets this long to stop after its abort before the arm fails. */
-const DRAIN_MS = 60_000;
+export const DRAIN_MS = 60_000;
 
 const DUMMY_AWS = {
     AWS_ACCESS_KEY_ID: "AKIDABEVALPLACEHOLDER",
@@ -80,7 +80,8 @@ const DUMMY_AWS = {
 
 export interface ArmSpec {
     name: string;
-    harness: "pi" | "opencode";
+    /** `command` is a harness that its file alone describes: `CommandArm` runs it, and no arm of the table below does. */
+    harness: "pi" | "opencode" | "command";
     /**
      * Beside the harness: nothing, two tools over a plain log of the arm's turns, Eidnara, or
      * Eidnara with its memory turned off in the user's file.
@@ -104,9 +105,9 @@ const ARM_SPECS: Record<string, Omit<ArmSpec, "name">> = {
 };
 
 /** The name each harness gives the keyed arm's tool server, and with it the server's tools. */
-const KEYED_SERVER = "keyed";
+export const KEYED_SERVER = "keyed";
 
-/** The name under which `harness` offers the model a tool of the keyed server. */
+/** The name under which Pi or OpenCode offers the model a tool of the keyed server. */
 export function keyedToolName(harness: ArmSpec["harness"], tool: "lookup" | "search"): string {
     return harness === "pi" ? `mcp__${KEYED_SERVER}__${tool}` : `${KEYED_SERVER}_${tool}`;
 }
@@ -127,6 +128,8 @@ export interface PromptResult {
     error?: string;
     /** The turn was stopped at its timeout. */
     timedOut?: true;
+    /** The tools that the harness says it called, from a harness whose output names them. */
+    calls?: string[];
 }
 
 export interface ArmContext {
@@ -357,7 +360,8 @@ export abstract class Arm {
      */
     assertAlive(key: string, error?: string): void {
         const alive = (pid: number | undefined) => pid !== undefined && running(pid);
-        if (!alive(this.harnessPid())) {
+        // Between two prompts the driver `command` runs no process.
+        if (this.spec.harness !== "command" && !alive(this.harnessPid())) {
             throw new Error(`the harness is not running after turn ${key}`);
         }
         if (runsEidnara(this.spec) && !alive(this.hostPid())) {

@@ -427,6 +427,49 @@ describe("a session whose requests are refused", () => {
 });
 
 describe("transform session client over plain data", () => {
+    const MISSING = [{ named: "openai/gpt", taken: "openai/gpt-mini" }];
+    it.each<[string, unknown, object]>([
+        [
+            "keeps failing",
+            { fired: false, no_fire: "backoff", keeps_failing: true },
+            { keepsFailing: true },
+        ],
+        [
+            "has failed less often",
+            { fired: false, no_fire: "backoff", keeps_failing: false },
+            { keepsFailing: false },
+        ],
+        ["the daemon did not look at", { fired: false, no_fire: "native_authority" }, {}],
+        ["is told in no form that is known", { keeps_failing: "yes" }, {}],
+        ["is not told of", undefined, {}],
+        [
+            "has a notice of its own, since Pi has none of the models",
+            { keeps_failing: true, refused_models: { models: MISSING, summarizer_stopped: true } },
+            { refusedModels: { models: MISSING, summarizerStopped: true }, keepsFailing: false },
+        ],
+        [
+            "keeps failing with the model that Pi has",
+            { keeps_failing: true, refused_models: { models: MISSING } },
+            { refusedModels: { models: MISSING, summarizerStopped: false }, keepsFailing: true },
+        ],
+    ])("reports whether the session's summaries keep failing: one that %s", async (_, history_summarizer, told) => {
+        const transport = fakeTransport({
+            "transform.boundary": [() => ({ anchors: [] })],
+            transform: [
+                (body) => ({
+                    ...(foldReply(null)(body) as object),
+                    ...(history_summarizer ? { history_summarizer } : {}),
+                }),
+            ],
+        });
+        const client = createTransformSessionClient({ moduleClient: transport.client });
+        expect(await pass(client, new TransformCaptureAdmission(), plainHost(2))).toEqual({
+            kind: "applied",
+            boundary: null,
+            ...told,
+        });
+    });
+
     it("discovers an anchor through the id reader and reaches a steady state", async () => {
         const host = plainHost(10);
         const transport = fakeTransport({
@@ -3541,6 +3584,9 @@ describe("an answer with a placeholder in the place of the history", () => {
                     /ack$/.test(method) ? [[method, body.transform_pass_id]] : [],
                 ),
             sent: () => ids(host.published.at(-1) ?? []),
+            /** The texts of what went out last. */
+            texts: () =>
+                (host.published.at(-1) ?? []).map((value) => (value as { text: string }).text),
             published: () => host.published.length,
             async send(changes: Partial<TransformPassSource> = {}): Promise<TransformPassOutcome> {
                 const admitted = admission.admit("ses");
@@ -3597,8 +3643,49 @@ describe("an answer with a placeholder in the place of the history", () => {
         expect(published()).toBe(2);
     });
 
+    it("gives nothing of it behind a refusal that stays where its first message cannot be read or cut", async () => {
+        const HISTORY = "<session-history>\nsummary\n</session-history>";
+        const MEMORY = "<project-memory>\nmem_1: Tag it.\n</project-memory>";
+        const told = answer([HISTORY], FIRST);
+        // A message that is none of the daemon's stands ahead of the history, which has the memory behind it.
+        const behind: Reply = (body) => {
+            const reply = answer([`${HISTORY}\n\n${MEMORY}`], FIRST)(body);
+            const [{ values }] = (reply as { operations: [{ values: unknown[] }] }).operations;
+            values.unshift({ id: "system", text: "Be brief." });
+            return reply;
+        };
+        const refused: Reply = () => {
+            throw Object.assign(new Error("refused"), { code: "native_payload_invalid" });
+        };
+        const withTextAhead = (value: unknown, text: string) => ({ ...(value as object), text });
+        for (const [reply, first, cut] of [
+            [told, [HISTORY], [HISTORY]],
+            [behind, ["Be brief.", `${HISTORY}\n\n${MEMORY}`], ["Be brief.", HISTORY]],
+        ] as const)
+            for (const [changes, servedLastApplied] of [
+                [{ withTextAhead }, true],
+                [{ withTextAhead, textAhead: undefined }, false],
+                [{ withTextAhead: () => undefined }, false],
+                [{}, false],
+            ] as const) {
+                const { send, say, texts } = talk(6, [reply, reply, refused]);
+                for (const count of [6, 7]) {
+                    say(count);
+                    expect((await send(changes)).kind).toBe("applied");
+                }
+                expect(texts().slice(0, first.length)).toEqual([...first]);
+                say(8);
+                expect(await send(changes)).toMatchObject({ kind: "declined", servedLastApplied });
+                // The copy stands in the place of the message that it was cut from.
+                if (servedLastApplied) expect(texts().slice(0, cut.length)).toEqual([...cut]);
+            }
+    });
+
     it("puts what it served last there, while the model takes that", async () => {
-        const told = answer(["summary"], FIRST);
+        const told = answer(
+            ["summary\n\n<project-memory>\nmem_1: Tag it.\n</project-memory>"],
+            FIRST,
+        );
         const { send, say, sent, passes } = talk(6, [told, told, unread, unread]);
         expect((await send()).kind).toBe("applied");
         say(7);
