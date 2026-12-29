@@ -499,6 +499,8 @@ export function registerTodoOverlay(pi: Pick<ExtensionAPI, "on">): TodoOverlay {
         if (!sessionId) return;
         if (!ctx.hasUI) return;
         overlay.setUICtx(sessionId, ctx.ui);
+        // A list of another branch can reuse the ids of the one that was left, whose hidden rows say nothing of it.
+        overlay.resetCompletedDisplayState();
         overlay.update(sessionId);
     };
     pi.on("session_start", draw);
@@ -527,13 +529,20 @@ export function registerTodoOverlay(pi: Pick<ExtensionAPI, "on">): TodoOverlay {
     return overlay;
 }
 
-/** Sets a session's list from the `todos` of one `todowrite` call, or returns false where it does not take them. */
+/**
+ * Sets a session's list from the `todos` of one `todowrite` call, or returns false where it does not take them. The
+ * caller gives the live session's own, since `setTodoSnapshot` alone takes a list that the live session leaves out.
+ */
 type TodoCapture = (sessionId: string, todos: unknown) => boolean;
 
 /**
  * Sets the list to that of the newest `todowrite` call on the session's branch that `capture` takes, and to none where
  * there is no such call. A branch that cannot be read leaves the list as it was. Pi reads a session's file without a
- * check, so an answer of an older file can lack its content.
+ * check, so an answer of an older file can lack its content or hold something else there.
+ *
+ * Of an answer's calls the last counts, also one that the tool refused: Pi starts each of them, and the live session
+ * takes each at its start. It starts none in an answer that was stopped or failed, where the live session shows the
+ * first.
  */
 function fillFromBranch(ctx: ExtensionContext, capture: TodoCapture): void {
     const sessionId = getSessionId(ctx);
@@ -542,12 +551,14 @@ function fillFromBranch(ctx: ExtensionContext, capture: TodoCapture): void {
         const isFilled = ctx.sessionManager
             .getBranch()
             .flatMap((entry) =>
-                entry.type === "message" && entry.message.role === "assistant"
-                    ? (entry.message.content ?? [])
+                entry.type === "message" &&
+                entry.message.role === "assistant" &&
+                Array.isArray(entry.message.content)
+                    ? entry.message.content
                     : [],
             )
             .flatMap((block) =>
-                block.type === "toolCall" && block.name === TODO_TOOL_NAME
+                block?.type === "toolCall" && block.name === TODO_TOOL_NAME
                     ? [block.arguments?.todos]
                     : [],
             )
@@ -555,7 +566,7 @@ function fillFromBranch(ctx: ExtensionContext, capture: TodoCapture): void {
             .some((todos) => capture(sessionId, todos));
         if (!isFilled) clearTodoSnapshot(sessionId);
     } catch (error) {
-        sessionLog.info(sessionId, "WARN to-do list not read from the session's branch:", error);
+        sessionLog.warn(sessionId, "WARN to-do list not read from the session's branch:", error);
     }
 }
 
