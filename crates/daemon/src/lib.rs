@@ -8100,18 +8100,20 @@ impl HandlerCore {
     /// ([`memory_store::ModuleMeta::transient_behind`]). A state that cannot be read counts as such a step.
     /// Without a listed tool there is none, whatever an earlier list left.
     pub(crate) fn transient_result_waits(&self, channel: RouteHandle) -> bool {
+        self.transient_place(channel)
+            .is_some_and(|behind| !behind.ends_with(transient::SUFFIX_FOLLOWS))
+    }
+
+    /// The place behind which the answer to a transient result comes, as the session's state has it, on a route with a listed tool. It is empty where that state cannot be read.
+    fn transient_place(&self, channel: RouteHandle) -> Option<String> {
         let session = {
             let bindings = self.bindings.lock().expect("bindings mutex");
-            let listed = bindings.get(&channel);
-            let listed = listed.filter(|binding| !binding.config.transient_tools.is_empty());
-            let Some(binding) = listed else {
-                return false;
-            };
-            binding.session.clone()
+            let binding = bindings.get(&channel)?;
+            (!binding.config.transient_tools.is_empty()).then(|| binding.session.clone())?
         };
         let store = self.store();
         let meta = store.and_then(|store| store.load_meta(&session).ok());
-        meta.is_none_or(|meta| transient::is_answering(&meta))
+        meta.map_or_else(|| Some(String::new()), |meta| meta.transient_behind)
     }
 
     async fn handle_todo_state_set_value(
@@ -8145,9 +8147,9 @@ impl HandlerCore {
             Some(store) => store,
             None => return store_unavailable_error(),
         };
-        // The list is an argument of a call that stands in a transient answer.
+        // The list is an argument of a call that stands in a transient answer, or can stand in one. A later pass reads it in its window.
         let hold = self.route_hold(channel);
-        if self.transient_result_waits(channel)
+        if self.transient_place(channel).is_some()
             || hold.is_some_and(|hold| {
                 memory_capture::lock_hold(&hold).is_of_an_answer(owner_message_id)
             })

@@ -179,11 +179,11 @@ fn the_first_answer_behind_a_transient_result_is_transient_and_no_later_one() {
             false,
         ),
         (
-            "a refused and an aborted step between",
+            "a refused and an aborted step, and no answer yet",
             "opencode",
-            "step, call vault | refused | ask | aborted | ask | step, say | step, say",
-            "m1#0 m1#1 m3#0 m3#1 m5#0 m5#1",
-            false,
+            "step, call vault | refused | ask | aborted | ask",
+            "m1#0 m1#1 m3#0 m3#1",
+            true,
         ),
     ];
     let tools = listed(&[VAULT, "crane"]);
@@ -219,16 +219,19 @@ fn the_first_answer_behind_a_transient_result_is_transient_and_no_later_one() {
 #[test]
 fn an_answer_is_known_behind_a_fold_and_a_later_pass() {
     let tools = listed(&[VAULT]);
-    let stored = |mid: &str, kind_tag: &str, word: &str| {
-        let (kind_tag, byte_fingerprint) = (kind_tag.to_owned(), word.to_owned());
-        let block = BlockIdentity {
-            kind_tag,
-            byte_fingerprint,
+    let stored = |rows: &[[&str; 3]]| -> BTreeMap<String, Vec<BlockIdentity>> {
+        let row = |[mid, kind_tag, word]: &[&str; 3]| {
+            let (kind_tag, byte_fingerprint) = (kind_tag.to_string(), word.to_string());
+            let block = BlockIdentity {
+                kind_tag,
+                byte_fingerprint,
+            };
+            (mid.to_string(), vec![block])
         };
-        Some((mid.to_owned(), vec![block]))
+        rows.iter().map(row).collect()
     };
-    let kept = stored("m3", "text", "a digest");
-    // The window from `m3` on, a stored identity, the message behind which the last pass left the answer to come, and the
+    let (kept, none) = (stored(&[["m3", "text", "a digest"]]), stored(&[]));
+    // The window from `m3` on, the stored identities, the message behind which the last pass left the answer to come, and the
     // first one of the array that it had.
     let table = [
         (
@@ -253,7 +256,7 @@ fn an_answer_is_known_behind_a_fold_and_a_later_pass() {
             "the fold ends on the result of an answer's to-do call",
             ["pi", "m0"],
             "result todowrite | say",
-            &stored("m3", "tool_result", TRANSIENT_DIGEST),
+            &stored(&[["m3", "tool_result", TRANSIENT_DIGEST]]),
             None,
             "m3#0",
             false,
@@ -261,17 +264,20 @@ fn an_answer_is_known_behind_a_fold_and_a_later_pass() {
         (
             "an extension took the result out, behind an earlier step",
             ["pi", "m0"],
-            "ask | say | say | ask",
-            &stored("m5", "text", TRANSIENT_DIGEST),
+            "ask | call lathe | result lathe | say | ask",
+            &stored(&[["m6", "text", TRANSIENT_DIGEST]]),
             None,
-            "m5#0",
+            "m6#0",
             false,
         ),
         (
             "the tool is no longer listed, and the window shows its result",
             ["pi", "m0"],
-            "call lathe | result lathe | say",
-            &stored("m5", "text", TRANSIENT_DIGEST),
+            "ask | call lathe | result lathe | say",
+            &stored(&[
+                ["m5", "tool_result", TRANSIENT_DIGEST],
+                ["m6", "text", TRANSIENT_DIGEST],
+            ]),
             None,
             "",
             false,
@@ -289,7 +295,7 @@ fn an_answer_is_known_behind_a_fold_and_a_later_pass() {
             "the user took the turn back, and the harness folds",
             ["opencode", "m4"],
             "compacted | ask | step, say",
-            &None,
+            &none,
             Some("m9"),
             "",
             false,
@@ -298,7 +304,7 @@ fn an_answer_is_known_behind_a_fold_and_a_later_pass() {
             "the harness put its own summary in the place of the window",
             ["opencode", "m0"],
             "ask | summary | ask | step, say",
-            &None,
+            &none,
             Some("m2"),
             "m6#0 m6#1",
             false,
@@ -307,7 +313,7 @@ fn an_answer_is_known_behind_a_fold_and_a_later_pass() {
             "the message that held the result has gone on to answer it",
             ["opencode", "m3"],
             "step, call vault, step, say | step, say",
-            &None,
+            &none,
             Some("m3"),
             "m3#3 m3#4",
             false,
@@ -316,13 +322,12 @@ fn an_answer_is_known_behind_a_fold_and_a_later_pass() {
     for (case, [harness, first], shown, known, behind, expected, is_awaited) in table {
         let shown: Vec<&str> = shown.split(" | ").collect();
         let (messages, native) = window(harness, 3, &shown);
-        let known = known.iter().cloned().collect();
-        let (behind, first) = (behind.map(place_of), id_digest(first));
+        let (behind, first) = (behind.map(|mid| place_of(mid) + "+"), id_digest(first));
         let last = LastWindow {
             waits_behind: behind.as_deref(),
             first: Some(&first),
         };
-        let answers = TransientAnswers::of(&messages, &native, &tools, &known, last);
+        let answers = TransientAnswers::of(&messages, &native, &tools, known, last);
         assert_eq!(withheld(&answers, &messages).join(" "), expected, "{case}");
         assert_eq!(answers.waits_behind.is_some(), is_awaited, "{case}");
     }

@@ -1409,8 +1409,8 @@ derived state promoted (`derived: None`, `transform.rs:3296`), while
 every native writer must hold it. Falsifier: identity adoption runs through
 shared ingress; seeding repopulates forbidden state.
 Update, 2026-12-29 (#2073): where the user lists a transient tool, a native
-session has the `block_identities` rows of its transient answers, and of no
-other message (`crates/daemon/src/transform.rs#new_answer_identities`). Each
+session has the `block_identities` rows of its transient answers and of the
+results of their to-do calls, and of no other message (`crates/daemon/src/transform.rs#new_answer_identities`). Each
 has the word `transient` for what is withheld, by which a later pass knows the
 answer once the harness's compaction has taken its result.
 `crates/daemon/src/transient_answer_tests.rs#an_answer_stays_withheld_once_its_result_has_left_the_window`

@@ -3119,7 +3119,7 @@ text, reasoning and tool-call arguments. Several results carried in that request
 harness records several model steps in one message, the rule follows the step that answers the result. The daemon
 neither writes nor summarizes that content, and writes no digest of it. The History Summarizer is shown
 `A: [answer withheld; bytes=N]` in its place and `TC: <tool>` for each of its calls, and source capture publishes no
-unit of it. A later message is kept as any message is, also where it repeats the content. When the tool list is
+unit of it. A later message is kept as any message is, also where it repeats the content. The result of a to-do call that stands in the answer repeats its list, so it is treated as a transient result. When the tool list is
 nonempty, invalid or unreadable, an assistant fragment sent to `memory.capture` can enter the queue only after a
 committed pass classifies its message as durable. Until then the daemon holds it in memory alone, under a bound in
 count and in bytes, and it drops it when its route or its session ends, at a restart, past that bound, and where it follows a transient result; so a
@@ -4642,7 +4642,8 @@ by `eidnara_memory` or `eidnara_note` takes no effect and is refused with `unsup
 regardless of the content and on a repeat under the same condition; they include no byte, length or digest of that
 content. The refusal comes ahead of the look-up of a receipt, so a write sent again is refused in the same bytes, also
 one that was applied earlier, and the answer does not tell that it was applied. A result that no committed pass has
-shown the daemon refuses nothing. A client tells the agent to make the write in a later turn and without what the result
+shown the daemon refuses nothing. Neither does one in a window that later messages followed (`suffix_follows`), since
+the step under way comes behind those. A client tells the agent to make the write in a later turn and without what the result
 said.
 
 ## 8. Host and handler lifecycle

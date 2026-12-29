@@ -207,12 +207,17 @@ impl TransientAnswers {
         let not_ended: BTreeSet<String> = not_ended.filter_map(|row| row_id(row)).collect();
         let is_broken_off =
             |message: &IngressMessage| message.ck.meta.errored || not_ended.contains(&message.mid);
+        let behind = last.waits_behind;
+        let last = LastWindow {
+            waits_behind: behind.map(|behind| behind.trim_end_matches(SUFFIX_FOLLOWS)),
+            ..last
+        };
         let resumes_at = last.resumes_at(messages, known);
         let mut is_awaited = resumes_at == Some(0);
         let mut blocks: BTreeMap<String, BTreeSet<usize>> = BTreeMap::new();
         let mut withheld_lists: BTreeSet<&str> = BTreeSet::new();
-        // Whether a step that the model ended stands ahead, and whether the window shows its results too. It then shows
-        // itself what they were, and the word that a pass under another list has stored of their answer says nothing.
+        // Whether a step that the model ended stands ahead, and whether the window shows a result of it that was listed when
+        // a pass withheld it. That result then says itself what its answer is now, and the answer's stored word says nothing.
         let (mut has_step, mut shows_its_results) = (false, false);
         for (at, message) in messages.iter().enumerate() {
             let content = message.ck.content();
@@ -279,10 +284,13 @@ impl TransientAnswers {
             let is_step = is_the_models
                 && !is_broken_off
                 && content.iter().any(|block| is_said(block.kind()));
-            let is_result =
-                |block: &WireBlock| matches!(block.kind(), BlockKind::ToolResult { .. });
-            shows_its_results = (shows_its_results && !is_step)
-                || ((is_step || has_step) && content.iter().any(is_result));
+            let mut content = content.iter().enumerate();
+            let shows_a_result = content.any(|(index, block)| {
+                let kind = block.kind();
+                matches!(kind, BlockKind::ToolResult { .. }) && has_the_word(index, kind)
+            });
+            shows_its_results =
+                (shows_its_results && !is_step) || ((is_step || has_step) && shows_a_result);
             has_step |= is_step;
         }
         let newest = messages.last().map(|message| place_of(&message.mid));
@@ -302,9 +310,8 @@ impl TransientAnswers {
     ) -> Result<Self, MemoryStoreError> {
         let mids = request.messages.iter().map(|message| message.mid.as_str());
         let known = store.load_block_identities(&request.session_id, &mids.collect::<Vec<_>>())?;
-        let behind = meta.transient_behind.as_deref();
         let last = LastWindow {
-            waits_behind: behind.map(|behind| behind.trim_end_matches(SUFFIX_FOLLOWS)),
+            waits_behind: meta.transient_behind.as_deref(),
             first: meta.first_message_digest.as_deref(),
         };
         let native = request.native_messages.as_deref().unwrap_or_default();
@@ -430,12 +437,6 @@ pub(crate) fn place_of(mid: &str) -> String {
 
 /// Stands behind the place in the session's state where later messages followed the window. The answer is among them, or the user's next words are.
 pub(crate) const SUFFIX_FOLLOWS: char = '+';
-
-/// Whether the step under way in a session of the state `meta` answers a transient result, as far as its newest committed window shows.
-pub(crate) fn is_answering(meta: &ModuleMeta) -> bool {
-    let behind = meta.transient_behind.as_deref();
-    behind.is_some_and(|behind| !behind.ends_with(SUFFIX_FOLLOWS))
-}
 
 /// Whether the model made `message`: the daemon's own to-do pair and a harness's own summary are no answers.
 fn is_the_models(message: &IngressMessage) -> bool {
