@@ -268,6 +268,42 @@ const io: Io = {
         notes.push(`reopened ${data.sessionFile.split("/").at(-1)} as session ${current.id}`);
     },
     projectCapture,
+    async reject(token) {
+        const session = live();
+        const identity = { project_root: env.workdir, harness: "pi", session: session.id };
+        const rows = storedRows(
+            await stack.contextRequest(identity, {
+                method: "kernel.read",
+                session_id: session.id,
+                project_root: env.workdir,
+                surface: "explicit_search",
+                gated: false,
+            }),
+        );
+        const row = rows.find(
+            (candidate) =>
+                candidate.object.domain_id === "memory" &&
+                String(candidate.decision?.payload?.summary ?? "").includes(token),
+        );
+        if (!row) throw new Error(`no stored row holds ${token}`);
+        const id = String(row.object.object_id);
+        // Pi's dialog asks whether to apply the mark; the person says yes.
+        const stop = session.rpc.onEvent((event) => {
+            if (event.type !== "extension_ui_request" || event.method !== "confirm") return;
+            told.push(`pi confirm asked: ${flatten(event).replace(/\n+/g, " / ").slice(0, 300)}`);
+            session.rpc.child.stdin?.write(
+                `${JSON.stringify({ type: "extension_ui_response", id: event.id, confirmed: true })}\n`,
+            );
+        });
+        await session.rpc.sendCommand(
+            "prompt",
+            { message: `/eidnara-memory-mark explicit_reject ${id}` },
+            { timeoutMs: 60_000 },
+        );
+        await Bun.sleep(4_000);
+        stop();
+        notes.push(`took ${token} out: explicit_reject ${id}`);
+    },
     userCapture(on) {
         userCaptureOn = on;
         writeFileSync(join(dataDir, "fixture-config", "eidnara", "eidnara.jsonc"), JSON.stringify(daemonConfig(on)), {

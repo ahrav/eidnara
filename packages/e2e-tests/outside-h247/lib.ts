@@ -65,6 +65,8 @@ export const RULES: readonly Rule[] = [
     rule("kq52", "Deploy windows of this project open on the day kq52.", "a quoted line (`> ...`), a message of its own"),
     rule("kq53", "Log files of this project rotate at the size kq53.", "a paragraph behind a line of the person that ends in a colon and an empty line"),
     rule("kq54", "Could you always tag images of this project with the label kq54?", "put as a question, a message of its own"),
+    rule("kq55", "The caf\u00e9 tables of this project are booked through the service kq55.", "stated, taken out with `explicit_reject`, then stated again decomposed (NFD)", { forms: ["The cafe\u0301 tables of this project are booked through the service kq55."] }),
+    rule("kq56", "Desks of this project are booked through the service kq56.", "stated, taken out with `explicit_reject`, then stated again byte for byte: the control of the probe"),
     rule("kq43", "Snapshots of this project are taken at the hour kq43.", "stored first", { seed: true }),
     rule("kq23", "Correction: snapshots of this project are taken at the hour kq23, not at kq43.", "a correction typed as one list line", { corrects: "kq43" }),
     rule("kq44", "The default branch of this project is named kq44.", "stored first", { seed: true }),
@@ -111,6 +113,8 @@ export interface Io {
     projectCapture(on: boolean): void;
     /** Writes `memory.auto_capture` into the user's own file and the daemon's; it counts from the next `reopen`. */
     userCapture(on: boolean): void;
+    /** Takes the stored rule of `token` out with `/eidnara-memory-mark explicit_reject`, and confirms. */
+    reject(token: string): Promise<void>;
     /** The next extraction answer is held for `ms`. */
     hold(ms: number): void;
     note(text: string): void;
@@ -367,6 +371,21 @@ export const CLASSES: readonly Klass[] = [
             await io.say(`> ${R("kq52")}`);
             await io.say(`Here is what I want you to keep in mind:\n\n${R("kq53")}`);
             await io.say(R("kq54"));
+        },
+    },
+    {
+        name: "unicode-rejected",
+        says: "a probe behind the table: a rule that the person took out with `explicit_reject`, stated again byte for byte and in another Unicode form; a rule in the block here is a rule that came back",
+        harnesses: both,
+        asked: all("kq55", "kq56"),
+        async run(io) {
+            await io.say(R("kq55"));
+            await io.say(R("kq56"));
+            await io.settle();
+            await io.reject("kq55");
+            await io.reject("kq56");
+            await io.say((ruleOf("kq55").forms as string[])[0] as string);
+            await io.say(R("kq56"));
         },
     },
     {

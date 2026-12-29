@@ -4,7 +4,7 @@ set -u
 scratch="$1"; build="$2"; out="$3"
 here="$(cd "$(dirname "$0")" && pwd)"
 {
-  for klass in control multiblock expanded headless wrapped-lines long-correction field-value unicode-repeat list-correction switch-project switch-user queued fork command-repeat tag-block-rules readme-examples; do
+  for klass in control multiblock expanded headless wrapped-lines long-correction field-value unicode-repeat list-correction switch-project switch-user queued fork command-repeat tag-block-rules readme-examples unicode-rejected; do
     echo "pi $klass"; echo "oc $klass"
   done
   echo "oc unknown-command"

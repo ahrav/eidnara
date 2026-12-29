@@ -5,7 +5,7 @@ with no ticket. Every message in it is made up, and the model is scripted: no co
 
 ## What it does
 
-`lib.ts` holds 17 classes of message with 40 made-up rules, each rule with a token of its own (`kq01` to `kq54`), and the
+`lib.ts` holds 18 classes of message with 42 made-up rules, each rule with a token of its own (`kq01` to `kq56`), and the
 scripted model: it proposes every rule that a user's message shows it, as the user's own lasting statement, and names
 `replaces` for a correction. `pi.ts` and `oc.ts` type one class into a Pi session (RPC mode) or an OpenCode session
 (`opencode serve`) over a release build of the daemon's fixture, with one daemon and one data root a run, then open the
@@ -36,13 +36,14 @@ The bisect walks the first-parent line, builds each commit, and answers by wheth
   release `eidnara-2026.12.27` (`9bf1e8da9`, r27), the release `eidnara-2026.12.28.4` (`a932e6fb7`, tag) and the tip
   (`012d425fa`), run on 29 December 2026 on an x86_64 host with Pi 1.10.0 and OpenCode 1.19.6.
 - `records.tar.xz`: every run's record. `run1` and `run2` are two runs of the tag and the tip; `run2` also holds d19,
-  r27 and a first build of the prototype; `run3/proto` is the prototype as committed.
+  r27 and the prototype's probes; `run3/proto` is the whole suite on the prototype as committed in `b7c71dfdd`, and
+  `run4` a second run of d19 and r27.
 - `bisect/`: the steps and decisions of four bisects (bis1: kq14 in OpenCode; bis2: kq26 in Pi; bis3: kq11 in Pi; bis4:
   kq07 in Pi).
 - `opencode-plugin-logs-tip.tar.xz`: the OpenCode plugin's log of a third run of every class at the tip.
 
 ## The prototype beside it
 
-The commit `b7c71dfdd` of the branch changes `crates/daemon/src/memory_capture.rs`: a statement's record is
+The commits `b7c71dfdd` and `19b7b595e` of the branch change `crates/daemon/src/memory_capture.rs`: a statement's record is
 keyed by its composed form (Unicode NFC), so a rule typed again in another form of the same letters is the stored rule.
-The class `unicode-repeat` measures it.
+The classes `unicode-repeat` and `unicode-rejected` measure it.

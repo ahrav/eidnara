@@ -52,9 +52,11 @@ function cell(run: RunRecord, token: string): Cell {
                 ? "not offered"
                 : `${sources.length === 1 ? "" : `${sources.length} times; `}"${scrub(first.head.slice(0, 44))}…" (${first.bytes} bytes)`,
         stored:
-            statements.length > 0
-                ? `a rule for the block${memories.length === 1 ? "" : ` (${memories.length} memory rows, ${statements.length} approved)`}`
-                : memories.length > 0
+            statements.length > 0 && memories.length === 0
+                ? "taken out: no memory row is served, and its statement record stays"
+                : statements.length > 0
+                  ? `a rule for the block${memories.length === 1 ? "" : ` (${memories.length} memory rows, ${statements.length} approved)`}`
+                  : memories.length > 0
                   ? `kept for search alone ("${label(memories[0] as StoredRow)}"${memories.length === 1 ? "" : `, ${memories.length} rows`})`
                   : "nothing",
         block:

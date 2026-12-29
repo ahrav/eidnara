@@ -261,6 +261,47 @@ const io: Io = {
         notes.push(`restarted the server; the session goes on as ${session}`);
     },
     projectCapture,
+    async reject(token) {
+        const rows = storedRows(
+            await h.host.contextRequest(
+                { project_root: workdir, harness: "opencode", session },
+                {
+                    method: "kernel.read",
+                    session_id: session,
+                    project_root: workdir,
+                    surface: "explicit_search",
+                    gated: false,
+                },
+            ),
+        );
+        const row = rows.find(
+            (candidate) =>
+                candidate.object.domain_id === "memory" &&
+                String(candidate.decision?.payload?.summary ?? "").includes(token),
+        );
+        if (!row) throw new Error(`no stored row holds ${token}`);
+        const id = String(row.object.object_id);
+        // The README's form for a run with no dialog: the command, `--`, the mark, the id and `--yes`.
+        const child = spawn(
+            "opencode",
+            ["run", "--command", "eidnara-memory-mark", "--", "explicit_reject", id, "--yes"],
+            { cwd: workdir, env: runEnv(), stdio: ["ignore", "pipe", "pipe"] },
+        );
+        let out = "";
+        child.stdout.on("data", (chunk) => {
+            out += String(chunk);
+        });
+        child.stderr.on("data", (chunk) => {
+            out += String(chunk);
+        });
+        await Promise.race([
+            new Promise<void>((resolve) => child.once("exit", () => resolve())),
+            Bun.sleep(60_000),
+        ]);
+        if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+        printed.push(`opencode run --command eidnara-memory-mark -- explicit_reject: ${JSON.stringify(Bun.stripANSI(out).replace(/mem_[0-9a-f]{32}/g, "ID").slice(0, 500))}`);
+        notes.push(`took ${token} out: explicit_reject ${id}`);
+    },
     userCapture(on) {
         userCaptureOn = on;
         writeFileSync(join(dataDir, "fixture-config", "eidnara", "eidnara.jsonc"), JSON.stringify(daemonConfig(on)), {
