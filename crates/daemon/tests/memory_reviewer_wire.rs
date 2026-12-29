@@ -1036,7 +1036,7 @@ async fn only_the_erase_of_the_memory_that_an_acceptance_wrote_marks_its_settlem
     assert_eq!(scene.kernel.tip().unwrap(), tip);
 }
 
-/// An erase that commits while an acceptance of the same proposal waits for the writer is seen by it: the acceptance asked for the mark ahead of that commit, and answers `not_selected` in place of the settlement it finds, and in place of the refusal of another target.
+/// An erase that commits while an acceptance of the same proposal waits for the writer is seen by it: the acceptance asked for the mark ahead of that commit, and answers `not_selected` in place of the settlement it finds, and in place of the refusal of another target. Where its second read of the mark gets no reader within its budget, it answers the store's failure and not the settlement: the third proposal's call waits out that budget, about five seconds.
 #[tokio::test]
 async fn an_acceptance_that_an_erase_overtakes_answers_as_behind_it() {
     use daemon::memory_reviewer::settlement::{
@@ -1048,9 +1048,19 @@ async fn an_acceptance_that_an_erase_overtakes_answers_as_behind_it() {
     let elsewhere = ProposalTarget::StagedCandidate {
         candidate_id: "another".to_string(),
     };
-    for (firing, other) in [(1, None), (2, Some(elsewhere))] {
+    let not_selected = Err(AcceptRefusal::Receipt(ReadRefusal::NotSelected));
+    let late = kernel::AcceptanceError::Store(kernel::KernelError::Deadline).to_string();
+    let no_reader = Err(AcceptRefusal::Receipt(ReadRefusal::Store(late)));
+    let scenes = [
+        (1, None, &not_selected),
+        (2, Some(elsewhere), &not_selected),
+        (3, None, &no_reader),
+    ];
+    for (firing, other, expected) in scenes {
         let selected = scene.publish(firing, None).await;
         let settled = scene.accept("first", &selected).await;
+        // From the second proposal on, another's memory was erased: a proposal that no acceptance took is not marked.
+        assert_eq!(settled["replayed"], json!(false), "{settled}");
         let memory = settled["settlement"]["effect"]["object_id"].as_str();
         let object_id = memory.unwrap().to_string();
         let identity = selected["causal_identity"].as_str().unwrap();
@@ -1064,10 +1074,10 @@ async fn an_acceptance_that_an_erase_overtakes_answers_as_behind_it() {
             let receipt = receipt.clone();
             accept_selected_proposal(kernel, receipt, live, identity, "new", &reference, &target)
         };
-        let not_selected = Err(AcceptRefusal::Receipt(ReadRefusal::NotSelected));
         assert_ne!(accept(), not_selected, "ahead of the erase");
         let overtaken = std::thread::scope(|scope| {
-            let mut waiting = None;
+            let (answer, answered) = std::sync::mpsc::channel();
+            let (release, released) = std::sync::mpsc::channel::<()>();
             let intent = kernel::CommitIntent {
                 producer: "memory_reviewer-test".to_string(),
                 operation_key: format!("erase-{firing}"),
@@ -1079,7 +1089,8 @@ async fn an_acceptance_that_an_erase_overtakes_answers_as_behind_it() {
                 let target = kernel::RemediationTarget::DecisionPayload { object_id };
                 envelope.remediate_text(target, "operator-1", scene.now)?;
                 let taken = kernel.plain_reader_acquisitions_for_test();
-                let call = waiting.insert(scope.spawn(accept));
+                let asked = kernel.plain_writer_requests_for_test();
+                let call = scope.spawn(move || answer.send(accept()).is_ok());
                 // The call has asked for the mark once it takes a second reader; then it waits for the writer, which this commit holds. The bound ends a call that never takes one.
                 let bound = std::time::Instant::now() + std::time::Duration::from_secs(30);
                 while kernel.plain_reader_acquisitions_for_test() < taken + 2 {
@@ -1087,12 +1098,32 @@ async fn an_acceptance_that_an_erase_overtakes_answers_as_behind_it() {
                     assert!(waits, "the call took no second reader");
                     std::thread::yield_now();
                 }
+                if *expected == no_reader {
+                    // The call asks for the writer with no reader in its hand, and this commit holds the writer. From that request on every reader is held until the call has answered, so its second read of the mark gets none.
+                    while kernel.plain_writer_requests_for_test() == asked {
+                        let waits = !call.is_finished() && std::time::Instant::now() < bound;
+                        assert!(waits, "the call asked for no writer");
+                        std::thread::yield_now();
+                    }
+                    let (held, is_held) = std::sync::mpsc::channel();
+                    scope.spawn(move || {
+                        kernel.with_readers_held_for_test(|| {
+                            held.send(()).unwrap();
+                            let _ = released.recv();
+                        })
+                    });
+                    let all_held = is_held.recv_timeout(std::time::Duration::from_secs(30));
+                    all_held.expect("a reader stayed taken behind the first reads of the call");
+                }
                 Ok(String::new())
             });
             erased.unwrap();
-            waiting.unwrap().join().unwrap()
+            // A call that waits for a reader past its budget fails here; the holder ends with `release`.
+            let given = answered.recv_timeout(std::time::Duration::from_secs(30));
+            drop(release);
+            given.expect("the call has not answered")
         });
-        assert_eq!(overtaken, not_selected, "proposal {firing}");
+        assert_eq!(overtaken, *expected, "proposal {firing}");
     }
 }
 

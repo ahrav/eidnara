@@ -777,8 +777,18 @@ fn the_read_of_a_remediated_memory_waits_for_a_reader_within_its_budget() {
     let store = &fixture.store;
     let now = Some(std::time::Instant::now());
     let spent = kernel::applicability::EvalBudget::new(now, std::sync::Arc::default());
-    let read = store.with_readers_held_for_test(|| {
-        store.settled_memory_remediated(&spent, &staged.run, &staged.reference)
+    let (run, reference) = (&staged.run, &staged.reference);
+    // The read runs beside the holder, so one that has not answered within the bound fails here, and the test ends.
+    let read = std::thread::scope(|scope| {
+        store.with_readers_held_for_test(|| {
+            let (answer, answered) = std::sync::mpsc::channel();
+            scope.spawn(move || {
+                answer.send(store.settled_memory_remediated(&spent, run, reference))
+            });
+            let bound = std::time::Duration::from_secs(30);
+            let read = answered.recv_timeout(bound);
+            read.expect("the read waits for a reader past its budget")
+        })
     });
     let late = AcceptanceError::Store(kernel::KernelError::Deadline);
     assert_eq!(read, Err(late));

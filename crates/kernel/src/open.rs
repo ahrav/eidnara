@@ -159,6 +159,9 @@ pub struct KernelStore {
     pub(super) purge_intent_log: Mutex<File>,
     #[cfg(feature = "test-support")]
     writer_wait_polls: AtomicUsize,
+    /// What [`Self::plain_writer_requests_for_test`] reads.
+    #[cfg(feature = "test-support")]
+    plain_writer_requests: AtomicUsize,
     /// What the writer's slot and each reader's slot remember between hand-outs: `reader_slots[i]` is that of
     /// `readers[i]`.
     writer_slot: Mutex<SlotState>,
@@ -544,6 +547,8 @@ impl KernelStore {
             purge_intent_log: Mutex::new(purge_intent_log),
             #[cfg(feature = "test-support")]
             writer_wait_polls: AtomicUsize::new(0),
+            #[cfg(feature = "test-support")]
+            plain_writer_requests: AtomicUsize::new(0),
             writer_slot: Mutex::default(),
             reader_slots: readers.iter().map(|_| Mutex::default()).collect(),
             store_file: Mutex::new(regular_entry_identity(
@@ -637,6 +642,8 @@ impl KernelStore {
     /// later write. Dropping a rusqlite `Transaction` rolls it back, so the
     /// recovered connection has no in-flight statement.
     pub(super) fn lock_writer(&self) -> Result<PooledConnection<'_>, KernelError> {
+        #[cfg(feature = "test-support")]
+        self.plain_writer_requests.fetch_add(1, Ordering::SeqCst);
         self.hand_out_writer(self.lock_writer_as_it_stands()?, None, None)
     }
 
@@ -676,6 +683,12 @@ impl KernelStore {
     #[cfg(feature = "test-support")]
     pub fn writer_is_free_for_test(&self) -> bool {
         self.writer.try_lock().is_ok()
+    }
+
+    /// Requests so far for the writer through the plain lock, each counted as it is made, ahead of its wait.
+    #[cfg(feature = "test-support")]
+    pub fn plain_writer_requests_for_test(&self) -> usize {
+        self.plain_writer_requests.load(Ordering::SeqCst)
     }
 
     /// Failed acquisitions of the writer mutex or the cancellable SQLite BEGIN, before retrying.
