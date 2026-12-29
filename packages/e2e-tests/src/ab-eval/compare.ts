@@ -4,7 +4,7 @@
  * form of a record is that of `crates/eval-core/src/compare.rs`. The driver reads no label and knows no right answer.
  */
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ConverseStreamCommand } from "@aws-sdk/client-bedrock-runtime";
 import { canonicalJson } from "../canonical-json";
@@ -280,6 +280,9 @@ async function captured(arm: Arm): Promise<{ done: number; pending: number }> {
 /** Whether nothing of the daemon's work is under way and its capture has done with `awaited` messages. */
 async function isIdle(arm: Arm, awaited: number): Promise<boolean> {
     const { host } = daemonOf(arm);
+    // Outside seat h290: a variant whose capture is off has no queue to wait for.
+    if (process.env.H290_NO_CAPTURE_WAIT !== undefined)
+        return !(await host.historySummarizerLive()) && !(await host.blockOrderJudgingLive());
     const { done, pending } = await captured(arm);
     if (pending !== 0 || done < awaited) return false;
     return !(await host.historySummarizerLive()) && !(await host.blockOrderJudgingLive());
@@ -310,15 +313,22 @@ async function settled({ arm, calls }: LivingArm, awaited: number): Promise<void
 
 /** Lives one turn, with the wait for what it caused behind it and outside its time. */
 async function live({ arm, calls }: LivingArm, key: string, turn: Turn, deadlineMs: number) {
-    const done = arm.spec.memory === "eidnara" ? (await captured(arm)).done : 0;
+    const waits = arm.spec.memory === "eidnara" && process.env.H290_NO_CAPTURE_WAIT === undefined;
+    const done = waits ? (await captured(arm)).done : 0;
     calls.length = 0;
     arm.setTurn({ key, turn, probe: null, deadlineAt: Date.now() + deadlineMs });
     const result = await arm.prompt(turn.user, deadlineMs);
+    // Outside seat h290: what each turn took, by the driver's clock, in a file of the run's.
+    if (process.env.H290_TURNS !== undefined)
+        appendFileSync(
+            process.env.H290_TURNS,
+            `${JSON.stringify({ arm: arm.spec.name, key, kind: turn.kind, ms: Math.round(result.ms), error: result.error ?? null, ts: Date.now() })}\n`,
+        );
     // The driver `command` has ended the process, so nothing reads the answer to a call that is still open.
     if (result.timedOut || arm.spec.harness === "command") arm.main.abandonCalls();
     arm.assertAlive(key, result.error);
     // While memory is on, the capture queue takes the user's message of every turn that reached the model.
-    const isQueued = arm.spec.memory === "eidnara" && arm.main.mainTurn(key) !== undefined;
+    const isQueued = waits && arm.main.mainTurn(key) !== undefined;
     await settled({ arm, calls }, isQueued ? done + 1 : 0);
     return result;
 }
@@ -441,7 +451,13 @@ async function taskRow(
     if (spec.harness === "command" && error === undefined && offered === undefined)
         throw new Error(`turn ${at.id} was answered and reached no request of the agent`);
     const stated = [...(permissions.tools[harness]?.[spec.memory] ?? [])].sort().join();
-    if (offered !== undefined && offered !== stated) {
+    // Outside seat h290: a variant may offer other tools than the defaults; the run notes them and goes on.
+    if (process.env.H290_OFFERED !== undefined) {
+        appendFileSync(
+            process.env.H290_OFFERED,
+            `${JSON.stringify({ arm: spec.name, turn: at.id, offered: offered ?? null })}\n`,
+        );
+    } else if (offered !== undefined && offered !== stated) {
         throw new Error(`turn ${at.id} offered ${offered} and the inputs state ${stated}`);
     }
     const { stored, ...stages } = await memoryStages(arm, at.id, before);
@@ -568,9 +584,27 @@ async function livedSessions(
                 workTurns.push(await workTurn(living, at, turn, time.history_deadline_ms));
             }
             await Bun.sleep(time.pace_ms);
+            // Outside seat h290: one wait in the aged project's history, where a run asks for it.
+            if (process.env.H290_PAUSE_AT === at.id && age === "aged")
+                await Bun.sleep(Number(process.env.H290_PAUSE_MS ?? 0));
         }
         if (runsEidnara(arm.spec)) {
             searchAdmission = (await ask(arm, "session.status")).search_admission ?? null;
+            // Outside seat h290: what the arm holds on disk and in its capture queue at each session's end.
+            if (process.env.H290_DISK !== undefined) {
+                const queue = await ask(arm, "memory.capture.status").catch((error) => ({
+                    error: String(error).slice(0, 300),
+                }));
+                appendFileSync(
+                    process.env.H290_DISK,
+                    `${JSON.stringify({ arm: arm.spec.name, session, disk: arm.diskBytes(), store: arm.storeBytes(), queue })}\n`,
+                );
+            }
+        } else if (process.env.H290_DISK !== undefined) {
+            appendFileSync(
+                process.env.H290_DISK,
+                `${JSON.stringify({ arm: arm.spec.name, session, disk: arm.diskBytes() })}\n`,
+            );
         }
         arm.setTurn(null);
         await arm.closeSession();
@@ -666,6 +700,8 @@ async function runArm(
             throw new Error("the daemon runs another build than the manifest states");
         }
         lived = await livedSessions({ arm, calls }, comparison, cell);
+        if (process.env.H290_DISK !== undefined && arm.host)
+            writeFileSync(`${process.env.H290_DISK}.${name}.daemon.log`, arm.host.hostLog());
     } catch (error) {
         await arm.stop().catch(() => undefined);
         throw new Error(`the arm ${name}: ${error}`, { cause: error });

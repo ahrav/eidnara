@@ -148,7 +148,42 @@ export interface ArmContext {
     upstream?: Upstream;
 }
 
+/** Outside seat h290: a variant's keys, laid over a file key by key. The variable is unset in every run of the tree's own. */
+export function h290Over(base: Record<string, unknown>, variable: string): Record<string, unknown> {
+    const given = process.env[variable];
+    if (given === undefined) return base;
+    const lay = (under: Record<string, unknown>, over: Record<string, unknown>) => {
+        const out: Record<string, unknown> = { ...under };
+        for (const [key, value] of Object.entries(over)) {
+            const below = out[key];
+            const nests = (v: unknown): v is Record<string, unknown> =>
+                typeof v === "object" && v !== null && !Array.isArray(v);
+            out[key] = nests(value) && nests(below) ? lay(below, value) : value;
+            // A null takes the key out of the file.
+            if (value === null) delete out[key];
+        }
+        return out;
+    };
+    return lay(base, JSON.parse(given) as Record<string, unknown>);
+}
+
 function eidnaraUserConfig({ connectionFile, modelRef, spec }: Arm): Record<string, unknown> {
+    // Outside seat h290: with H290_USER_CONFIG set, the user file holds what a person's own would hold who changed
+    // nothing (the daemon's place and the summarizer's model) and the variant's keys over it.
+    if (process.env.H290_USER_CONFIG !== undefined) {
+        // The helper that starts OpenCode lays a test's file under the caller's (a threshold of 40, the researcher
+        // disabled, capture off), so three keys are spelled here at their defaults to take those back.
+        return h290Over(
+            {
+                host: { connection_file: connectionFile },
+                history_summarizer: { model: modelRef },
+                execute_threshold_percentage: 65,
+                context_researcher: {},
+                memory: { auto_capture: true, ...(spec.memory === "eidnara_off" && { enabled: false }) },
+            },
+            "H290_USER_CONFIG",
+        );
+    }
     return {
         enabled: true,
         host: { connection_file: connectionFile },
@@ -257,10 +292,13 @@ export abstract class Arm {
             startTimeoutMs: 300_000,
             harnessRuntime,
             credentialSource: DUMMY_AWS,
-            daemonConfig: {
-                history_summarizer: { module_model: this.modelRef },
-                ...(this.spec.memory === "eidnara_off" && { memory: { enabled: false } }),
-            },
+            daemonConfig: h290Over(
+                {
+                    history_summarizer: { module_model: this.modelRef },
+                    ...(this.spec.memory === "eidnara_off" && { memory: { enabled: false } }),
+                },
+                "H290_DAEMON_CONFIG",
+            ),
         });
     }
 
@@ -568,6 +606,8 @@ export class PiArm extends Arm {
             XDG_DATA_HOME: this.dataDir,
             XDG_CACHE_HOME: join(this.ctx.root, "home/cache"),
             EIDNARA_LOG_PATH: join(this.ctx.root, "eidnara.log"),
+            // Outside seat h290: the level of the plugin's log, where a variant names one.
+            ...(process.env.H290_LOG_LEVEL !== undefined && { EIDNARA_LOG_LEVEL: process.env.H290_LOG_LEVEL }),
             PI_OFFLINE: "1",
             PI_SKIP_VERSION_CHECK: "1",
             ...switches,
@@ -770,6 +810,7 @@ export class OpencodeArm extends Arm {
                 HOME: join(this.ctx.root, "home"),
                 XDG_STATE_HOME: join(this.ctx.root, "home/state"),
                 EIDNARA_LOG_PATH: join(this.ctx.root, "eidnara.log"),
+                ...(process.env.H290_LOG_LEVEL !== undefined && { EIDNARA_LOG_LEVEL: process.env.H290_LOG_LEVEL }),
                 PATH: `${sbin}:${process.env.PATH ?? ""}`,
             },
         });
