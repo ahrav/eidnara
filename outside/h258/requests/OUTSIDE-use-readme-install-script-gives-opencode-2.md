@@ -6,7 +6,7 @@ Nothing. This is an outside seat's finding for the lead.
 
 ## What I have
 
-Seat h258 (use, ergonomics), 29 December, host x86_64. The README of the default branch at `6b2eedd55f0a60c04bc155e449c62652fe15ed71`, lines 520 and 521: "For OpenCode, install release 1.19.6: with npm (`npm install -g opencode-ai@1.19.6`), with OpenCode's own install script, or from its release archive for Linux x64. All three hold the same program." The sentence names the version for npm alone. Records: `~/research/outside/out/install-script-o3.txt`, `install-script-o4-1196.txt`.
+Seat h258 (use, ergonomics), 29 December, host x86_64. The README of the default branch at `6b2eedd55f0a60c04bc155e449c62652fe15ed71`, lines 520 and 521: "For OpenCode, install release 1.19.6: with npm (`npm install -g opencode-ai@1.19.6`), with OpenCode's own install script, or from its release archive for Linux x64. All three hold the same program." The sentence names the version for npm alone. It came with the roadmap's entry of 26 December, "OpenCode may come from its own install script" (#1753). Records: `~/research/outside/out/install-script-o3.txt`, `install-script-o4-1196.txt`.
 
 **The run**, in a home of its own with nothing in it, the script as OpenCode's site gives it:
 

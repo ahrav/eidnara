@@ -2,7 +2,7 @@
 
 The rig and the records behind the seat's requests (`requests/`). No part of a tree that lands: no code of the product is
 changed and no test of the repository is here. Build: `origin/main` at `6b2eedd55f0a60c04bc155e449c62652fe15ed71`, built and
-installed by the README's Install block, Node.js 24.24.0, npm 11.21.3, Bun 1.3.14, x86_64, 29 December 2026, 11:54 to 13:20 UTC.
+installed by the README's Install block, Node.js 24.24.0, npm 11.21.3, Bun 1.3.14, x86_64, 29 December 2026, 11:54 to 13:25 UTC.
 
 One person with Pi and one with OpenCode installed that build on the harness release the README names (Pi 1.10.0, OpenCode
 1.19.6), worked a scripted week, and then moved the harness alone, by its own update command where it has one. Behind each
