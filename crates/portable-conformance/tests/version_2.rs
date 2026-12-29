@@ -7,9 +7,9 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::PathBuf;
 
 use portable_conformance::{
-    Case, CaseResult, KeyRef, Memory, NO_BINDING, Needed, Opened, Provider, ProviderError,
-    ScriptedProvider, Sent, Statement, Step, StoreState, Stored, UNWRITTEN_KEY, WriteCall,
-    WriteCallForm, WriteExpect, fixtures_dir, fixtures_version_2_dir, load_cases, run,
+    Case, CaseResult, Memory, NO_BINDING, Needed, Opened, Provider, ProviderError,
+    ScriptedProvider, Sent, Statement, Step, StoreState, Stored, UNWRITTEN_KEY, WriteExpect,
+    fixtures_dir, fixtures_version_2_dir, load_cases, run,
 };
 use portable_contract::{
     Attribution, BindAnswer, BindBody, BindRequest, Candidate, CorrectForm, Coverage, EndAnswer,
@@ -185,8 +185,6 @@ enum Fault {
     /// A Read answers, at the pair that stands, the text of a `correct` of its key that was denied: a text written in
     /// place, which no Find shows, since none holds a rationale.
     ServesTheTextOfADeniedCorrect,
-    /// The first `write` answers `unavailable` and takes effect.
-    LosesTheFirstAnswer,
     /// A `write` of this form answers `written` and stores nothing.
     StoresNothing(&'static str),
     /// A `put` or a `correct` that is `written` stores its content under a second key too, or a `put` in the first workspace.
@@ -202,9 +200,8 @@ enum Fault {
     /// A `write` of this form at another revision than the head's takes effect, and answers so or `changed`.
     WritesAtAnyRevision(&'static str),
     WritesThoughChanged(&'static str),
-    /// A `changed` answer to a `write` names a revision that the head never held, or the one that the last put gave.
+    /// A `changed` answer to a `write` names a revision that the head never held.
     NamesNoHead,
-    NamesTheRevisionOfThePut,
     /// The `write` of this number, which is to answer `missing`, answers `changed`.
     TellsTheKeyOfAWrite(usize),
     /// A Read behind a `correct` of its key answers this member of the record otherwise than the `correct` left it.
@@ -815,87 +812,6 @@ fn an_answer_to_a_write_fails_its_case_where_its_pair_is_out_of_bounds_or_ruled_
     }
 }
 
-/// An `unavailable` leaves open whether the `write` took effect, so a `changed` behind it may name a pair that no answer
-/// gave, until a `correct` that is `written` shows the head: a `changed` behind that one names the head's pair again.
-#[test]
-fn a_changed_behind_a_write_of_open_outcome_may_name_a_head_that_no_answer_gave() {
-    let memory = || "m".to_owned();
-    let case = |expects: &[(KeyRef, WriteExpect)]| {
-        let mut case = case_of_a_write(json!([2]), "correct", "written");
-        let Some(Step::Write(write)) = case.steps.pop() else {
-            panic!("the case ends with its `write`");
-        };
-        let WriteCallForm::Correct { content, .. } = &write.form else {
-            panic!("the form is a `correct`");
-        };
-        for (number, (key, expect)) in expects.iter().cloned().enumerate() {
-            let (write_id, content) = (format!("lamp-{number}"), content.clone());
-            let form = WriteCallForm::Correct { key, content };
-            case.steps.push(Step::Write(WriteCall {
-                write_id,
-                form,
-                expect,
-                ..write.clone()
-            }));
-        }
-        case
-    };
-    let result = |fault, plants: bool, case: &Case| {
-        let mut provider = Faulty::new(fault);
-        let lost = |_: &WriteForm| WriteBody::Answered(WriteOutcome::Unavailable);
-        provider.planted_write = plants.then(|| (true, Box::new(lost) as Planted));
-        assert_eq!(case.check(), Ok(()));
-        let report = run(&mut provider, std::slice::from_ref(case), "t");
-        report.cases[0].result.clone()
-    };
-    let changed = || WriteExpect::Changed { memory: memory() };
-    let open = (KeyRef::Latest(memory()), WriteExpect::Unavailable);
-    let moved = case(&[open.clone(), (KeyRef::Latest(memory()), changed())]);
-    assert_eq!(
-        result(Some(Fault::LosesTheFirstAnswer), false, &moved),
-        CaseResult::Pass
-    );
-    let shown = (
-        KeyRef::Latest(memory()),
-        WriteExpect::Written { memory: memory() },
-    );
-    let settled = case(&[open, shown, (KeyRef::First(memory()), changed())]);
-    assert_eq!(result(None, true, &settled), CaseResult::Pass);
-    // One at an older pair takes no effect, so it leaves the head as it stood.
-    let first = || KeyRef::First(memory());
-    let mut older = case(&[(first(), WriteExpect::Unavailable), (first(), changed())]);
-    let correct = json!({"correct": {"memory": "m", "summary": "delta", "rationale": "again"}});
-    let correct = serde_json::from_value(correct).expect("a step");
-    older.steps.insert(2, correct);
-    // Behind one at the latest pair the head may be a pair that no answer gave, and it is none that the memory held before.
-    let mut held = older.clone();
-    let keys = [KeyRef::Latest(memory()), KeyRef::Ahead(memory())];
-    for (step, sent) in held.steps[4..].iter_mut().zip(keys) {
-        let Step::Write(WriteCall {
-            form: WriteCallForm::Correct { key, .. },
-            ..
-        }) = step
-        else {
-            panic!("the case ends with its `write`s");
-        };
-        *key = sent;
-    }
-    for case in [&older, &held] {
-        assert_eq!(result(None, true, case), CaseResult::Pass);
-    }
-    for (fault, case) in [
-        (Fault::NamesNoHead, settled),
-        (Fault::NamesNoHead, older),
-        (Fault::NamesTheRevisionOfThePut, held),
-    ] {
-        let another = result(Some(fault), true, &case);
-        assert!(
-            matches!(&another, CaseResult::Fail { step: Some(5), reason } if reason.contains("than the head's")),
-            "{another:?}"
-        );
-    }
-}
-
 /// A refusal is held to its own word.
 #[test]
 fn a_write_refused_with_another_word_than_its_case_expects_fails() {
@@ -1341,8 +1257,6 @@ struct Faulty {
     workspaces: Vec<String>,
     /// The candidates of the case's Finds, in the order they were sent.
     candidates: Vec<Candidate>,
-    /// The revision that the last put of a statement gave.
-    put_at: u64,
     /// The gateway and the key of a `retire` that its own gateway alone is to see.
     retired_on: Option<(String, String)>,
     /// Whether a Bind of the run has been accepted.
@@ -1371,7 +1285,6 @@ impl Faulty {
             stored: HashSet::new(),
             workspaces: Vec::new(),
             candidates: Vec::new(),
-            put_at: 0,
             retired_on: None,
             has_bound: false,
         }
@@ -1485,9 +1398,6 @@ impl Provider for Faulty {
             memory.content.category = "DECISION".into();
         }
         let stored = self.inner.seed(&seeded)?;
-        if let (Statement::Put { .. }, Some(pair)) = (statement, &stored) {
-            self.put_at = pair.revision;
-        }
         self.stored
             .extend(stored.iter().map(|pair| pair.key.clone()));
         if let Statement::Workspace { workspace, .. } = statement {
@@ -1805,9 +1715,6 @@ impl Provider for Faulty {
             return answered(WriteOutcome::Denied);
         }
         let mut answer = self.inner.write(gateway, sent)?;
-        if self.has(Fault::LosesTheFirstAnswer) && self.writes.len() == 1 {
-            return answered(WriteOutcome::Unavailable);
-        }
         if self.has(Fault::TellsTheKeyOfAWrite(self.writes.len())) {
             assert_eq!(answer.body, WriteBody::Answered(WriteOutcome::Missing));
             let (key, revision) = ("k".into(), 1);
@@ -1823,9 +1730,6 @@ impl Provider for Faulty {
                 }
                 if self.has(Fault::NamesNoHead) {
                     *revision += 1;
-                }
-                if self.has(Fault::NamesTheRevisionOfThePut) {
-                    *revision = self.put_at;
                 }
                 if self.has(Fault::WritesThoughChanged(form)) {
                     self.inner.write(gateway, &at_the_head)?;

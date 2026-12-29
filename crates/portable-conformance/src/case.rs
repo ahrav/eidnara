@@ -393,6 +393,8 @@ pub enum EndExpect {
 pub struct WriteCall {
     pub gateway: String,
     pub source: String,
+    /// No plain step sends one `write` twice: under a `write_id` that has written on this workspace and for this principal
+    /// a case expects `write_id_reused` alone, for a `write` of another form, pair or content.
     pub write_id: String,
     pub deadline_ms: u32,
     pub form: WriteCallForm,
@@ -440,8 +442,8 @@ pub enum WriteExpect {
     },
     /// The binding does not allow the `write`, and the build defines it.
     Denied,
-    /// Whether the `write` took effect is open, so a `changed` behind it may name a head that no answer gave. A Find and a
-    /// Read behind it are held to the last pair that an answer gave.
+    /// Behind the loss of the store, where each allowed `write` has this answer. Ahead of the loss a case cannot expect it:
+    /// whether the `write` took effect would stay open, and with it what each later step answers.
     Unavailable,
     Refused(#[serde(deserialize_with = "closed")] Refusal),
 }
@@ -873,10 +875,8 @@ struct Declared {
     needed_versions: Vec<Vec<u32>>,
     /// Whether a store state has made the store unavailable; nothing in the case restores it.
     unavailable: bool,
-    /// The `write_id`s sent with a `write` that took effect or may have, each with whether one is known to be `written`.
-    spent: HashMap<WriteIdentity, bool>,
-    /// The memories that a `write` of open outcome may have moved, each until a correction shows its head.
-    moved: HashSet<String>,
+    /// What each `write` that took effect sent, by its `write_id` with the workspace and the principal.
+    spent: HashMap<WriteIdentity, SentWrite>,
     /// The memories that a `write` put or moved.
     written: HashSet<String>,
     /// Whether each named `write` expects `missing`.
@@ -888,6 +888,9 @@ struct Declared {
 }
 
 type WriteIdentity = (bool, [String; 3]);
+/// The memory and the count of its corrections that the sent pair names, and the content: with these the contract tells a
+/// `write` sent again from another under its `write_id`.
+type SentWrite = (Option<(String, usize)>, Option<MemoryContent>);
 
 impl Declared {
     /// A memory that was put and neither retired nor hidden.
@@ -992,7 +995,6 @@ impl Declared {
         (self.writes).push((self.step, memory.to_owned(), Write::Correct));
         *self.corrected.entry(memory.to_owned()).or_default() += 1;
         self.cautions.remove(memory);
-        self.moved.remove(memory);
         self.text(memory, summary, rationale);
         self.record(memory);
     }
@@ -2677,29 +2679,31 @@ impl WriteCall {
         let is_served = memory.is_some_and(|memory| {
             declared.served(memory).is_ok() && declared.reaches(grant, &self.source, memory)
         });
-        let is_current = match key {
-            Some(KeyRef::First(memory)) => is_served && !declared.corrected.contains_key(memory),
-            Some(KeyRef::Latest(_)) => is_served,
-            _ => false,
-        };
-        let may_have_moved =
-            is_served && memory.is_some_and(|memory| declared.moved.contains(memory));
-        let has_written = spent == Some(&true);
-        let may_take_effect = !has_written && (key.is_none() || is_current || may_have_moved);
+        let sent = self.sent(declared);
+        let is_current = is_served
+            && (sent.0.iter()).any(|(memory, held)| *held == declared.corrections(memory));
         let met = match &self.expect {
             WriteExpect::Denied => !allowed,
             _ if !allowed => false,
-            WriteExpect::Unavailable => true,
+            WriteExpect::Unavailable => declared.unavailable,
             _ if declared.unavailable => false,
-            WriteExpect::Refused(Refusal::WriteIdReused) => spent.is_some(),
-            // The first `write`'s effect answers for its `write_id` ahead of the record, and no name of the case is new to it.
-            _ if has_written => false,
-            WriteExpect::Written { .. } => may_take_effect,
-            WriteExpect::Refused(Refusal::RecordProtected) => is_current || may_have_moved,
-            WriteExpect::Changed { .. } => (is_served && !is_current) || may_have_moved,
-            WriteExpect::Missing { .. } => (key.is_some() && !is_served) || may_have_moved,
+            // The first `write`'s effect answers for its `write_id` ahead of the record.
+            WriteExpect::Refused(Refusal::WriteIdReused) => {
+                spent.is_some_and(|first| *first != sent)
+            }
+            _ if spent.is_some() => false,
+            WriteExpect::Written { .. } => key.is_none() || is_current,
+            WriteExpect::Refused(Refusal::RecordProtected) => is_current,
+            WriteExpect::Changed { .. } => is_served && !is_current,
+            WriteExpect::Missing { .. } => key.is_some() && !is_served,
             WriteExpect::Refused(_) => false,
         };
+        if !met && allowed && !declared.unavailable && spent.is_some() {
+            return Err(format!(
+                "a `write` of the case has written under this `write_id`, so another is refused with write_id_reused, and no step sends the same one again: {:?}",
+                self.expect
+            ));
+        }
         if !met {
             let allows = if allowed { "allows" } else { "does not allow" };
             return Err(format!(
@@ -2707,17 +2711,31 @@ impl WriteCall {
                 self.expect
             ));
         }
-        let is_written = matches!(self.expect, WriteExpect::Written { .. });
-        let is_unsettled = self.expect == WriteExpect::Unavailable;
-        if may_take_effect && (is_unsettled || is_written) {
-            if let Some(identity) = identity {
-                *declared.spent.entry(identity).or_default() |= is_written;
-            }
-            (declared.moved).extend(memory.filter(|_| is_unsettled).cloned());
+        if matches!(self.expect, WriteExpect::Written { .. })
+            && let Some(identity) = identity
+        {
+            declared.spent.insert(identity, sent);
         }
         union(&mut declared.needed, needed.as_slice());
         self.joins(declared)?;
         self.take_effect(declared)
+    }
+
+    /// What the `write` sends as the case stands. A pair that the memory never held is counted past every correction.
+    fn sent(&self, declared: &Declared) -> SentWrite {
+        let pair = self.form.key().map(|key| match key {
+            KeyRef::First(memory) => (memory.clone(), 0),
+            KeyRef::Latest(memory) => (memory.clone(), declared.corrections(memory)),
+            KeyRef::Ahead(memory) => (memory.clone(), usize::MAX),
+            KeyRef::Unwritten => (String::new(), usize::MAX),
+        });
+        let content = match &self.form {
+            WriteCallForm::Put(PutForm { content }) | WriteCallForm::Correct { content, .. } => {
+                Some(content.clone())
+            }
+            WriteCallForm::Retire { .. } => None,
+        };
+        (pair, content)
     }
 
     /// Holds the `write`s that `equal_to` joins to one word, `missing`, and keeps this one's name.

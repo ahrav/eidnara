@@ -104,33 +104,29 @@ fn ahead(of: &str) -> Vec<Value> {
             return [ahead("writes"), vec![retired]].concat();
         }
         "writes, sent" => {
-            let mut put = write("unavailable");
+            let mut put = write("written");
             put["write"]["form"] =
                 json!({"put": {"content": {"category": "c", "summary": "s", "rationale": ""}}});
+            put["write"]["expect"] = json!({"written": {"memory": "sent"}});
             return [ahead("writes"), vec![put]].concat();
         }
-        "writes, moved" => {
-            let mut moved = write("unavailable");
-            moved["write"]["form"]["retire"]["key"] = json!({"latest": "in-a"});
-            return [ahead("writes"), vec![moved]].concat();
-        }
-        "writes, moved, retired" => {
-            let retired = json!({"retire": {"memory": "in-a"}});
-            return [ahead("writes, moved"), vec![retired]].concat();
-        }
-        "writes, sent afar" => {
-            let mut afar = write("unavailable");
-            afar["write"]["form"]["retire"]["key"] = json!({"latest": "in-b"});
-            return [ahead("writes"), vec![afar]].concat();
-        }
         "writes, sent in vain" => return [ahead("writes"), vec![write("missing")]].concat(),
-        "writes, written" | "writes, sent under another id" => {
+        "writes, sent under another id" => {
             let mut steps = ahead("writes, sent");
-            let put = &mut steps.last_mut().expect("the `put`")["write"];
-            match of {
-                "writes, written" => put["expect"] = json!({"written": {"memory": "sent"}}),
-                _ => put["write_id"] = "another-lamp".into(),
-            }
+            steps.last_mut().expect("the `put`")["write"]["write_id"] = "another-lamp".into();
+            return steps;
+        }
+        "writes, retired by one" => {
+            let mut retire = write("written");
+            retire["write"]["form"]["retire"]["key"] = json!({"latest": "in-a"});
+            retire["write"]["expect"] = json!({"written": {"memory": "in-a"}});
+            return [ahead("writes"), vec![retire]].concat();
+        }
+        "writes, corrected by one" => {
+            let mut steps = ahead("writes, retired by one");
+            let form = &mut steps.last_mut().expect("the `retire`")["write"]["form"];
+            let content = json!({"category": "DECISION", "summary": "delta", "rationale": ""});
+            *form = json!({"correct": {"key": {"latest": "in-a"}, "content": content}});
             return steps;
         }
         // The `write_id` of `g`'s row spent on `h`: under another principal, in another workspace, or under `g`'s own two.
@@ -763,17 +759,16 @@ fn a_write_expects_only_a_word_that_some_build_answers_it_with() {
     let correct = json!({"correct": {"key": {"latest": "in-a"}, "content": content}});
     let retire = json!({"retire": {"key": {"latest": "in-a"}}});
     let unwritten = json!({"retire": {"key": "unwritten"}});
-    let of_moved = "changed unavailable";
-    let of_spent = "written unavailable write_id_reused";
-    let of_known = "unavailable write_id_reused";
+    let of_moved = "changed";
+    let of_spent = "write_id_reused";
+    let sent = json!({"put": {"content": {"category": "c", "summary": "s", "rationale": ""}}});
+    let correct_first = json!({"correct": {"key": {"first": "in-a"}, "content": content}});
     let later = json!({"retire": {"key": {"ahead": "in-a"}}});
     let first = json!({"retire": {"key": {"first": "in-a"}}});
     let foreign = json!({"retire": {"key": {"latest": "in-b"}}});
-    let of_later = "changed unavailable write_id_reused";
-    let of_gone = "missing unavailable write_id_reused";
-    let of_put = "written unavailable";
-    let of_nobody = "missing unavailable";
-    let of_pair = "written unavailable record_protected";
+    let of_put = "written";
+    let of_nobody = "missing";
+    let of_pair = "written record_protected";
     let own = "written changed missing unavailable write_id_reused record_protected";
     let step = |source: &str, form: &Value, deadline: u32, word: &str| {
         let key = form
@@ -797,18 +792,32 @@ fn a_write_expects_only_a_word_that_some_build_answers_it_with() {
         ("writes, retired", "memory", &correct, 1000, of_nobody),
         ("writes", "memory", &later, 1000, of_moved),
         ("writes, sent", "memory", &put, 1000, of_spent),
-        ("writes, sent", "memory", &later, 1000, of_later),
-        ("writes, moved", "memory", &correct, 1000, own),
-        ("writes, moved, retired", "memory", &correct, 1000, of_gone),
-        ("writes, sent afar", "memory", &foreign, 1000, of_nobody),
+        ("writes, sent", "memory", &later, 1000, of_spent),
         ("writes, sent in vain", "memory", &put, 1000, of_put),
         ("writes, sent in vain", "memory", &retire, 1000, of_pair),
-        // A `write` that the case holds as `written` spends its `write_id`: another under it is refused with
-        // `write_id_reused`, and the same one sent again answers the first pair, which is no memory of a new name. One under
-        // another `write_id` is judged anew.
-        ("writes, written", "memory", &put, 1000, of_known),
-        ("writes, written", "memory", &retire, 1000, of_known),
-        ("writes, written", "memory", &unwritten, 1000, of_known),
+        // A `write` that is `written` spends its `write_id`: one of another form, pair or content under it is refused, and
+        // the same one sent again answers the first pair, which no plain step expects. `first` names the pair that `latest`
+        // named ahead of the correction. One under another `write_id` is judged anew.
+        ("writes, sent", "memory", &retire, 1000, of_spent),
+        ("writes, sent", "memory", &unwritten, 1000, of_spent),
+        ("writes, sent", "memory", &sent, 1000, ""),
+        ("writes, retired by one", "memory", &retire, 1000, ""),
+        ("writes, retired by one", "memory", &correct, 1000, of_spent),
+        (
+            "writes, corrected by one",
+            "memory",
+            &correct_first,
+            1000,
+            "",
+        ),
+        (
+            "writes, corrected by one",
+            "memory",
+            &correct,
+            1000,
+            of_spent,
+        ),
+        ("writes, corrected by one", "memory", &first, 1000, of_spent),
         (
             "writes, sent under another id",
             "memory",
@@ -849,8 +858,8 @@ fn a_write_expects_only_a_word_that_some_build_answers_it_with() {
             let loads = case.check().is_ok();
             let is_met = answers.split(' ').any(|answer| answer == word);
             assert_eq!(loads, is_met, "row {number}, {word}");
-            if loads && ["denied", "malformed_request"].contains(&word) {
-                let passed = passes(ScriptedProvider::both_versions(), case);
+            if loads && ["denied", "malformed_request", "unavailable"].contains(&word) {
+                let passed = passes(ScriptedProvider::both_versions().with_write(), case);
                 assert!(passed, "row {number}");
             }
         }
@@ -964,10 +973,9 @@ fn a_write_moves_the_memory_it_names_for_each_step_behind_it() {
         find("memory", &expect.to_string())
     };
     let then = |write: Value, behind: Vec<Value>| [vec![write], behind].concat();
-    let open = || correct(latest("in-a"), json!("unavailable"));
     let known = corrected("in-a");
-    let mut spent = retire(latest("in-a"), json!("unavailable"));
-    spent["write"]["write_id"] = known["write"]["write_id"].clone();
+    let mut again = retire(latest("in-a"), written("in-a"));
+    again["write"]["write_id"] = known["write"]["write_id"].clone();
     let seeding = Some("seeding holds no pair of it");
     let rows = [
         (vec![put("in-a")], Some("\"in-a\" is declared twice")),
@@ -1040,22 +1048,13 @@ fn a_write_moves_the_memory_it_names_for_each_step_behind_it() {
             around(retire(latest("in-a"), written("in-a"))),
             Some("is retired"),
         ),
-        // A `correct` that is `written` behind an open outcome shows that the memory stands, and so does one ahead of an
-        // open outcome under its `write_id`, which takes no further effect.
         (
-            vec![
-                known.clone(),
-                spent,
-                retire(latest("in-a"), json!({"missing": {}})),
-            ],
-            Some("no answer to this `write`"),
+            vec![known.clone(), again],
+            Some("no step sends the same one again"),
         ),
+        // Whether a `write` over a store that stands was lost would stay open.
         (
-            vec![
-                open(),
-                corrected("in-a"),
-                retire(latest("in-a"), json!({"missing": {}})),
-            ],
+            vec![retire(latest("in-a"), json!("unavailable"))],
             Some("no answer to this `write`"),
         ),
         // A provider seeds by the pairs of its own seeding, so no statement moves what a `write` put or moved.

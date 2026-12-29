@@ -251,8 +251,6 @@ struct Remembered {
     /// Whether the source kind and the lineage are the provider's choice, since a `write` put the memory, and no Read has
     /// answered them yet: the first that does states them for every later one.
     is_unstated: bool,
-    /// Whether a `write` at the latest pair was answered `unavailable`, so that the head may be a pair the run never saw.
-    may_have_moved: bool,
 }
 
 impl Remembered {
@@ -273,7 +271,6 @@ impl Remembered {
         self.latest = revision;
         self.issued.push(revision);
         self.caution = None;
-        self.may_have_moved = false;
         self.memory.content = content;
         let held = &self.memory;
         if !within_bounds(&held.content, &held.writer, &held.lineage) {
@@ -980,7 +977,6 @@ impl CaseState {
             caution: None,
             gone: false,
             is_unstated: false,
-            may_have_moved: false,
         };
         let entry = self.memories.entry(name.to_owned());
         Ok(entry.insert_entry(remembered).into_mut())
@@ -1022,17 +1018,8 @@ impl CaseState {
             }
             (WriteExpect::Changed { memory }, WriteOutcome::Changed { key, revision }) => {
                 let head = &self.memories[memory];
-                let unseen = head.may_have_moved && !head.issued.contains(revision);
-                if *key != head.key || !(*revision == head.latest || unseen) {
+                if (key, *revision) != (&head.key, head.latest) {
                     return Err("the `changed` answer names another pair than the head's".into());
-                }
-            }
-            (_, WriteOutcome::Unavailable) => {
-                if let Some(key) = write.form.key()
-                    && let (_, sent) = self.pair(key)
-                    && let Some(memory) = key.memory().and_then(|of| self.memories.get_mut(of))
-                {
-                    memory.may_have_moved |= sent == memory.latest;
                 }
             }
             _ => {}
