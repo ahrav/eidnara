@@ -1009,7 +1009,7 @@ async fn a_canonical_memory_write_keeps_native_pi_m0_and_a_retirement_or_hide_re
     );
     assert_eq!(synthetic[0].matches(line).count(), 1, "{synthetic:?}");
     assert!(!synthetic[0].contains(native), "{synthetic:?}");
-    // The additive composition ends the block with the closing sentence, once.
+    // The additive composition ends the block with the closing line, once.
     let note = memory_render::PROJECT_MEMORY_NOTE;
     assert_eq!(synthetic[0].matches(note).count(), 1, "{synthetic:?}");
     let opened = synthetic[0].find("<project-memory>").unwrap();
@@ -1711,9 +1711,9 @@ async fn a_lineage_mark_behind_the_pinned_block_read_changes_only_the_next_read(
     );
 }
 
-/// A report that only its source lineage marks stale or disputed keeps the caution of an active
-/// labeled fact in the chain's answer, by which the plugins judge a contest, and the block's own
-/// read names it as marked and shows no contest.
+/// A report that only its source lineage marks stale or disputed stays what the plugins quote: a labeled row of the explicit
+/// search, and in the chain's answer a live head with the caution of an active fact. The block's own read names it as marked
+/// and shows no contest.
 #[tokio::test(flavor = "current_thread")]
 async fn a_mark_on_a_reports_lineage_alone_is_told_to_the_block_and_not_by_the_chain() {
     for (event, marked) in [
@@ -1728,25 +1728,38 @@ async fn a_mark_on_a_reports_lineage_alone_is_told_to_the_block_and_not_by_the_c
         write_quoted_report(&s.kernel, &project.scope_id(), REPORT);
         stage_report_lineage(&s.kernel);
         let report = ["mem-report".to_owned()];
+        let read =
+            kernel_route_fixtures::read_request(project.root(), "ses", "explicit_search", None);
         let mut request =
             kernel_route_fixtures::route_request("kernel.chain", "ses", project.root());
         request["ids"] = json!(report);
         let told = async || {
-            let answer = s
-                .handler
-                .dispatch_value_for_test(test_route(7), request.clone())
-                .await;
-            let caution = tool_body(answer)["chains"][0]["caution"].take();
+            let ask = |request: &Value| {
+                (s.handler).dispatch_value_for_test(test_route(7), request.clone())
+            };
+            let chain = tool_body(ask(&request).await)["chains"][0].take();
+            let judged = ["state", "head_id", "head_live", "caution"].map(|of| chain[of].clone());
+            let rows = tool_body(ask(&read).await)["rows"].take();
+            let is_report = |row: &&Value| row["object"]["object_id"] == "mem-report";
+            let row = rows.as_array().unwrap().iter().find(is_report).unwrap();
+            assert_eq!(row["decision"]["payload"]["summary"], REPORT);
+            assert_eq!(row["visibility"], "labeled");
             let tip = s.kernel.tip().unwrap();
             let marks = s.kernel.contest_marked_ids_as_of(tip, &report, None);
             let contested = s.read()[0].content.contains("contested");
-            (caution, marks.unwrap(), contested)
+            (judged, marks.unwrap(), contested)
         };
-        assert_eq!(told().await, (json!("inferred"), vec![], true));
+        let quotable = [
+            json!("resolved"),
+            json!("mem-report"),
+            json!(true),
+            json!("inferred"),
+        ];
+        assert_eq!(told().await, (quotable.clone(), vec![], true));
         mark_report_lineage(&s.kernel, event, marked);
         assert_eq!(
             told().await,
-            (json!("inferred"), report.to_vec(), false),
+            (quotable, report.to_vec(), false),
             "{marked:?}"
         );
     }
@@ -2515,7 +2528,11 @@ struct OwnSession(NativeMemory);
 
 impl OwnSession {
     async fn new() -> Self {
-        let mut memory = NativeMemory::new(default_test_config()).await;
+        Self::under(default_test_config()).await
+    }
+
+    async fn under(config: DaemonConfig) -> Self {
+        let mut memory = NativeMemory::new(config).await;
         memory.rows.clear();
         Self(memory)
     }
@@ -2549,6 +2566,11 @@ impl OwnSession {
         } else {
             "Go on with the next step."
         };
+        self.say_words(turn, prompt);
+    }
+
+    /// Turn `turn` with this prompt.
+    fn say_words(&mut self, turn: usize, prompt: &str) {
         let done = "The helper has its new name now. ".repeat(12);
         let message = format!("{:08x}", 2 * turn - 1);
         self.0.rows.extend(pi_rows(&[
@@ -2575,12 +2597,17 @@ impl OwnSession {
 
     /// Stores the rule of turn `turn` as a statement of the user's that capture took from `source`.
     fn state(&self, turn: usize, source: Value) {
+        self.state_words(turn, source, &Self::rule(turn));
+    }
+
+    /// Stores `rule` as the statement of turn `turn`.
+    fn state_words(&self, turn: usize, source: Value, rule: &str) {
         let scope = self.0.bound.kernel_project.scope_id();
         let (id, revision) = (Self::id(turn), 1_000 + turn as i64);
         self.0.change(&id, |envelope| {
             kernel_route_fixtures::ensure_domain(envelope, kernel_route_fixtures::MEMORY_DOMAIN)?;
             let mut spec = statement(&scope, &id, revision);
-            spec.payload.summary = format!("User stated: {}", Self::rule(turn));
+            spec.payload.summary = format!("User stated: {rule}");
             spec.payload.rationale = source.to_string();
             envelope.insert_decision(spec)?;
             verify_on(envelope, &id, ("assistant", "memory_capture", revision))
@@ -2792,6 +2819,44 @@ async fn an_own_statement_in_the_block_goes_when_it_is_withdrawn() {
     assert_eq!(OwnSession::shown(&next, 1), NOWHERE);
     assert_eq!(OwnSession::shown(&next, 2), IN_BLOCK);
     assert_ne!(s.pass().await["action"], "HARD");
+}
+
+/// At the smallest budget a session's own rules had 78 tokens behind a fold ahead of the sentence on a disagreement, which
+/// costs 30. A rule between the two has its line still, one over the 78 has none as before, and the block stays in its budget.
+#[tokio::test(flavor = "current_thread")]
+async fn a_rule_that_the_smallest_block_took_behind_a_fold_still_comes_back() {
+    let rule = "Never edit a migration that has been applied; write a new one, and name the ticket in its first line and the table in its second.";
+    let longer = format!(
+        "{rule} Tell the owner of the table ahead of the merge, and keep the old column for one release, as the last outage has taught this team."
+    );
+    let tokens = crate::token_cache::cached_estimate_tokens;
+    for (rule, costs, comes_back) in [(rule, 49..=78, true), (longer.as_str(), 79..=125, false)] {
+        let line = format!("{}: User stated: {rule}\n", OwnSession::id(1));
+        let cost = tokens("<PROJECT_RULES>\n</PROJECT_RULES>\n") + tokens(&line);
+        assert!(costs.contains(&cost), "{cost}");
+        let mut s = OwnSession::under(DaemonConfig {
+            memory_budget_tokens: 500.0,
+            ..default_test_config()
+        })
+        .await;
+        for n in 201..=240 {
+            s.state(n, json!({ "session": "another", "message": "m1" }));
+        }
+        s.say_words(1, rule);
+        s.pass().await;
+        s.state_words(1, OwnSession::said_in(1), rule);
+        for turn in 2..=4 {
+            s.turn(turn, false).await;
+        }
+        s.summarize(1, (1, 4));
+        let [lead, own] = OwnSession::parts(&s.flushed().await);
+        assert!(!own.contains(rule), "{own}");
+        assert_eq!(is_in_block(&lead, rule), comes_back, "{lead}");
+        let block = &lead[lead.find("<project-memory>").unwrap()..];
+        let close = "</project-memory>";
+        let block = &block[..block.find(close).unwrap() + close.len()];
+        assert!(tokens(block) <= 500, "{block}");
+    }
 }
 
 /// A window at its cap ends early, and the plugin sends the messages behind it as they are. A message that is only not in the

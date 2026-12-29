@@ -429,6 +429,9 @@ fn render_block_of(
 /// tag.
 pub(crate) const PROJECT_MEMORY_NOTE: &str = "The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.";
 
+/// The second sentence of that line, which both notes hold.
+pub(crate) const DISAGREEMENT_SENTENCE: &str = "Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.";
+
 /// The note of a delivered block whose lines open with their numbers
 /// ([`RowHandle::Number`]): [`PROJECT_MEMORY_NOTE`] and a sentence that says
 /// a number is no memory id and where an entry's id is.
@@ -1101,7 +1104,10 @@ mod tests {
                  mem_2: newest request\n</CURRENT_WORK>\n{note}\n</project-memory>"
             )
         );
-        assert!(!render_memory_block(&rows, "project-memory").contains(note));
+        assert_eq!(
+            render_memory_block(&rows, "project-memory"),
+            "<project-memory>\n<PROJECT_RULES>\nmem_5: a project rule\n</PROJECT_RULES>\n</project-memory>"
+        );
         assert_eq!(render_delivered_memory_block(&[]), "");
         assert_eq!(
             render_delivered_memory_block(&[row("mem_7", "WARNING", "a warning")]),
@@ -1112,6 +1118,7 @@ mod tests {
             !PROJECT_MEMORY_NOTE.contains(['<', '>', '&', '\n']),
             "the note renders as written on one line"
         );
+        assert!(PROJECT_MEMORY_NOTE.ends_with(DISAGREEMENT_SENTENCE));
     }
 
     #[test]

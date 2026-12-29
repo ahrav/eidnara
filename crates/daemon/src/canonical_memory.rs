@@ -755,6 +755,13 @@ pub(crate) type MayJoin<'a> = dyn Fn(bool, &str) -> bool + 'a;
 /// and the lines that tell of more, each of them has room.
 const OWN_STATEMENTS_SHARE: f64 = 0.25;
 
+/// What the first fit of a session's own statements may take. That fit charges the frame to their share; the frame's
+/// sentence on a disagreement comes on top, so it takes none of their room.
+fn own_statements_budget(budget: f64) -> f64 {
+    let sentence = crate::memory_render::DISAGREEMENT_SENTENCE;
+    budget * OWN_STATEMENTS_SHARE + crate::token_cache::cached_estimate_tokens(sentence) as f64
+}
+
 /// How long the look for a session's own statements goes on, with the reads of what it finds. Where the look fails, those
 /// that stood are read for as long once more.
 const OWN_STATEMENTS_TIME: std::time::Duration = std::time::Duration::from_millis(250);
@@ -867,7 +874,7 @@ pub(crate) fn with_own_statements(
         Vec::new(),
         Vec::new(),
         &std::collections::HashMap::new(),
-        budget * OWN_STATEMENTS_SHARE,
+        own_statements_budget(budget),
         common.row_handle,
     );
     if let Some(incarnation) = common.incarnation {
@@ -2290,8 +2297,10 @@ mod tests {
             injectable_snapshot(response(rows(), decisions()), UNBOUNDED)
         );
 
-        let tight_by_id = read(430.0, RowHandle::ObjectId);
-        let tight_numbered = read(430.0, RowHandle::Number);
+        let frame = crate::memory_render::delivered_memory_frame();
+        let tight = crate::token_cache::cached_estimate_tokens(frame) as f64 + 353.0;
+        let tight_by_id = read(tight, RowHandle::ObjectId);
+        let tight_numbered = read(tight, RowHandle::Number);
         assert!(
             tight_numbered.served_ids().len() > tight_by_id.served_ids().len(),
             "{} numbered against {} by id",
@@ -2314,7 +2323,7 @@ mod tests {
             "{block}"
         );
         assert!(
-            crate::token_cache::cached_estimate_tokens(&block) <= 430,
+            crate::token_cache::cached_estimate_tokens(&block) as f64 <= tight,
             "{block}"
         );
     }
@@ -3620,7 +3629,7 @@ mod tests {
                     open_work(&format!("work-{n:02}"), 100 - n, &text)
                 }));
                 let common = snapshot_of(&stored, budget);
-                let asked = snapshot_of(&own, budget * OWN_STATEMENTS_SHARE);
+                let asked = snapshot_of(&own, own_statements_budget(budget));
                 let block = common.with_own(asked, budget);
                 let case = format!("{budget} {others}");
                 let of = |snapshot: &CanonicalMemorySnapshot, prefix: &str| -> Vec<String> {
@@ -3663,7 +3672,7 @@ mod tests {
 
                 let standing: Vec<_> = own.iter().take(joined.len()).cloned().collect();
                 let again = common.with_own(
-                    snapshot_of(&standing, budget * OWN_STATEMENTS_SHARE),
+                    snapshot_of(&standing, own_statements_budget(budget)),
                     budget,
                 );
                 assert_eq!(again.revision(), block.revision(), "{case}");
