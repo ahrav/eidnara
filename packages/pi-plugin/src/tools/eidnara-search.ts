@@ -12,6 +12,8 @@ import type {
 } from "@eidnara/opencode/tools/eidnara-search/types";
 import { type Static, Type } from "typebox";
 
+import { type OwnEntry, renderOwnMessages, searchOwnMessages } from "./own-messages";
+
 const SourceSchema = Type.Unsafe<EidnaraSearchSource>(
     Type.Union(SEARCH_SOURCES.map((source) => Type.Literal(source))),
 );
@@ -43,6 +45,22 @@ type EidnaraSearchParams = Static<typeof ParamsSchema>;
 
 export type { EidnaraSearchToolDeps };
 
+/** A question that names memories by their ids alone, which no message is searched for. */
+const IDS_ALONE = /^(?:\s*mem_[0-9a-f]{32})+\s*$/;
+
+/**
+ * What the session's own file holds of `params.query`, as a part of the answer: the messages on the branch that Pi no
+ * longer sends. Empty where the session is not asked, and where nothing is found. Outside seat h281's prototype: the
+ * daemon's summaries are gone behind a reset and were never there in a fork, and the file still holds the words.
+ */
+function ownMessages(params: EidnaraSearchParams, branch: unknown): string {
+    const { query, sources } = params;
+    if (typeof query !== "string" || IDS_ALONE.test(query)) return "";
+    if (sources !== undefined && !sources.includes("session")) return "";
+    if (!Array.isArray(branch)) return "";
+    return renderOwnMessages(searchOwnMessages(branch as OwnEntry[], query));
+}
+
 export function createEidnaraSearchTool(
     deps: EidnaraSearchToolDeps,
 ): ToolDefinition<typeof ParamsSchema> {
@@ -59,8 +77,17 @@ export function createEidnaraSearchTool(
                 hasOneRoot: true,
                 ...(signal ? { abort: signal } : {}),
             });
+            const own =
+                execution.status === "complete"
+                    ? ownMessages(params, ctx.sessionManager.getBranch())
+                    : "";
             return {
-                content: [{ type: "text", text: execution.text }],
+                content: [
+                    {
+                        type: "text",
+                        text: own === "" ? execution.text : `${execution.text}\n\n${own}`,
+                    },
+                ],
                 details: undefined,
                 ...(execution.status === "invalid" ? { isError: true } : {}),
             };

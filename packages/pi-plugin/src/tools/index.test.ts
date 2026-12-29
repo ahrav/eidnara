@@ -113,7 +113,10 @@ describe("registerEidnaraTools", () => {
             });
             const texts: string[] = [];
             for (const cwd of ["/plain", "/folds", "/plain"]) {
-                const ctx = { cwd, sessionManager: { getSessionId: () => "ses" } };
+                const ctx = {
+                    cwd,
+                    sessionManager: { getSessionId: () => "ses", getBranch: () => [] },
+                };
                 const args = { query: "gate", sources: ["session"] };
                 const reply = await search.execute?.("call", args, undefined, undefined, ctx);
                 texts.push((reply as { content: { text: string }[] }).content[0]?.text ?? "");
@@ -124,7 +127,10 @@ describe("registerEidnaraTools", () => {
             const none = 'No results found for "gate" in the summaries of this session.';
             expect(texts).toEqual([none, expect.stringContaining("Gate\nIt opens."), none]);
             isGone = true;
-            const ctx = { cwd: "/folds", sessionManager: { getSessionId: () => "ses" } };
+            const ctx = {
+                cwd: "/folds",
+                sessionManager: { getSessionId: () => "ses", getBranch: () => [] },
+            };
             const args = { query: "gate", sources: ["session"] };
             const text = "Error: The summaries of this session could not be searched.";
             expect(await search.execute?.("call", args, undefined, undefined, ctx)).toEqual({
@@ -225,7 +231,7 @@ describe("registerEidnaraTools", () => {
             undefined as never,
             {
                 cwd: "/tmp/project-b",
-                sessionManager: { getSessionId: () => "ses-tool-cd" },
+                sessionManager: { getSessionId: () => "ses-tool-cd", getBranch: () => [] },
             } as never,
         );
 

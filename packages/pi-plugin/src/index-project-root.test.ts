@@ -108,7 +108,10 @@ describe("Pi project config resolves from the checkout root", () => {
             const registerTool = (tool: Tool) => tools.set(tool.name, tool);
             await eidnaraPiExtension({ ...createCountingPi().pi, registerTool } as never);
             const search = async (cwd: string) => {
-                const ctx = { cwd, sessionManager: { getSessionId: () => "ses" } };
+                const ctx = {
+                    cwd,
+                    sessionManager: { getSessionId: () => "ses", getBranch: () => [] },
+                };
                 const args = { query: "gate", sources: ["session"] };
                 const tool = tools.get("eidnara_search");
                 return JSON.stringify(await tool?.execute("call", args, undefined, undefined, ctx));
