@@ -6,7 +6,7 @@ The specification's Property Catalog ([#1169](https://github.com/ahrav/eidnara/i
 
 ## Evidence trail
 
-`a_configured_document_is_one_lineage_whose_edits_supersede_and_removal_retires` (`crates/daemon/src/source_capture_tests.rs:1992`), `a_missing_document_retires_only_the_captures_own_lineage` (`:2172`), `a_renamed_document_retires_the_old_path_and_publishes_the_new` (`:2237`), `unreadable_documents_are_counted_and_retire_nothing` (`:2350`), and `every_stale_lineage_of_a_path_retires_before_the_current_one_publishes` (`:3009`) cover each clause but the list's, which `crates/daemon/src/source_capture_tests.rs#a_document_taken_off_the_list_retires_with_its_evidence` and `crates/daemon/src/source_capture_tests.rs#a_failed_derivation_still_ends_a_document_off_the_list` cover since [#2363](https://github.com/ahrav/eidnara/issues/2363). The specification's lines were 28 lines earlier.
+`crates/daemon/src/source_capture_tests.rs#a_configured_document_is_one_lineage_whose_edits_supersede_and_removal_retires`, `crates/daemon/src/source_capture_tests.rs#a_missing_document_retires_only_the_captures_own_lineage`, `crates/daemon/src/source_capture_tests.rs#a_renamed_document_retires_the_old_path_and_publishes_the_new`, `crates/daemon/src/source_capture_tests.rs#unreadable_documents_are_counted_and_retire_nothing`, and `crates/daemon/src/source_capture_tests.rs#every_stale_lineage_of_a_path_retires_before_the_current_one_publishes` cover each clause but the list's, which `crates/daemon/src/source_capture_tests.rs#a_document_taken_off_the_list_retires_with_its_evidence` and `crates/daemon/src/source_capture_tests.rs#a_failed_derivation_still_ends_a_document_off_the_list` cover since [#2363](https://github.com/ahrav/eidnara/issues/2363).
 
 ## Failure scenario
 
