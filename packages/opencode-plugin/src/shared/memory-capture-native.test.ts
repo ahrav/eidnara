@@ -1,9 +1,12 @@
 import { describe, expect, it } from "bun:test";
 import {
+    type CaptureCallTally,
+    captureCallsText,
     createMemoryCaptureDrain,
     flushMemoryCapture,
     type MemoryCaptureScope,
     NativeCaptureError,
+    newCaptureCallTally,
     rejectedRepeatNotice,
 } from "./memory-capture";
 
@@ -867,5 +870,141 @@ describe("memory capture drain", () => {
             "waits since 1798000000000",
             "pending",
         ]);
+    });
+});
+
+describe("the count of capture's own model calls", () => {
+    const exchange = (works: number) => {
+        let issued = 0;
+        return {
+            call: async ({ body }: { body: unknown }) => {
+                if ((body as Record<string, unknown>).method === "memory.capture.submit")
+                    return { state: "processed" };
+                return issued++ < works ? work : { state: "ready" };
+            },
+        };
+    };
+    /** The count that `flush` filled, without the time it began. */
+    async function counted(
+        flush: (calls: CaptureCallTally) => Promise<unknown>,
+    ): Promise<Omit<CaptureCallTally, "sinceMs">> {
+        const { sinceMs: _since, ...calls } = await (async () => {
+            const tally = newCaptureCallTally();
+            await flush(tally).catch(() => undefined);
+            return tally;
+        })();
+        return calls;
+    }
+    const none = { answered: 0, unreported: 0, cut: 0, unanswered: 0, input: 0, output: 0 };
+    const unused = [undefined, undefined, undefined, undefined] as const;
+
+    it("holds each answered call once, with the tokens its harness reported and no others", async () => {
+        const usages = [{ input: 3018, output: 27 }, undefined, { input: 15325, output: 47 }];
+        const calls = await counted((tally) =>
+            flushMemoryCapture(
+                exchange(3),
+                scope,
+                async (request, _signal, reportUsage) => {
+                    const usage = usages.shift();
+                    if (usage) reportUsage?.(usage);
+                    return { model: request.model, text: '{"version":1}' };
+                },
+                ...unused,
+                tally,
+            ),
+        );
+        // 3018 + 15325 and 27 + 47, worked by hand; the call with no report adds a call and no token.
+        expect(calls).toEqual({ ...none, answered: 3, unreported: 1, input: 18343, output: 74 });
+    });
+
+    it("holds a refused call as one without an answer, and a call that a close ended as cut", async () => {
+        const refused = await counted((tally) =>
+            flushMemoryCapture(
+                exchange(1),
+                scope,
+                async () => {
+                    throw new NativeCaptureError("provider_unavailable");
+                },
+                ...unused,
+                tally,
+            ),
+        );
+        expect(refused).toEqual({ ...none, unanswered: 1 });
+
+        const live = new AbortController();
+        const cut = await counted(async (tally) => {
+            const flushing = flushMemoryCapture(
+                exchange(1),
+                scope,
+                // The interrupted executor reports a word of its stream's, which the close outranks.
+                (_work, signal) =>
+                    new Promise((_resolve, reject) => {
+                        signal.addEventListener("abort", () =>
+                            reject(new NativeCaptureError("provider_unavailable")),
+                        );
+                    }),
+                live.signal,
+                undefined,
+                undefined,
+                undefined,
+                tally,
+            ).catch(() => undefined);
+            await tick();
+            live.abort();
+            await flushing;
+        });
+        expect(cut).toEqual({ ...none, cut: 1 });
+    });
+
+    it("holds an answer that the pump refuses once, as the answered call it was", async () => {
+        const calls = await counted((tally) =>
+            flushMemoryCapture(
+                exchange(1),
+                scope,
+                async (_work, _signal, reportUsage) => {
+                    reportUsage?.({ input: 40, output: 2 });
+                    return { model: "another/model", text: "{}" };
+                },
+                ...unused,
+                tally,
+            ),
+        );
+        expect(calls).toEqual({ ...none, answered: 1, input: 40, output: 2 });
+    });
+
+    it("counts in the drain's own count, which another drain does not share", async () => {
+        const answering = async (request: { model: string }) => ({
+            model: request.model,
+            text: '{"version":1}',
+        });
+        const hooks = { onSettled: () => {}, onFailed: () => {}, onGivenUp: () => {} };
+        const one = createMemoryCaptureDrain(exchange(2), answering, hooks);
+        const other = createMemoryCaptureDrain(exchange(0), answering, hooks);
+        one.schedule(scope);
+        other.schedule(scope);
+        await Promise.all([one.settle(), other.settle()]);
+        expect(one.calls.answered).toBe(2);
+        expect(other.calls.answered).toBe(0);
+    });
+
+    it("says in one line what was called, and nothing where no call was made", () => {
+        const empty = { ...none, sinceMs: Date.UTC(2026, 11, 29, 5, 17, 6) };
+        expect(captureCallsText(empty)).toBeUndefined();
+        expect(
+            captureCallsText({
+                ...empty,
+                answered: 52,
+                unreported: 1,
+                cut: 4,
+                unanswered: 29,
+                input: 542635,
+                output: 2350,
+            }),
+        ).toBe(
+            "Memory capture made 85 model calls from this harness since 05:17 UTC: 52 answered (542,635 tokens in, 2,350 out, 1 with no count), 4 cut by a close, 29 without an answer. Your harness's session totals leave them out.",
+        );
+        expect(captureCallsText({ ...empty, cut: 1 })).toBe(
+            "Memory capture made 1 model call from this harness since 05:17 UTC: 0 answered, 1 cut by a close. Your harness's session totals leave them out.",
+        );
     });
 });

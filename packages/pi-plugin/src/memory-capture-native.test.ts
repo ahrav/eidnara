@@ -49,11 +49,11 @@ it("uses native custom-provider auth without exposing credentials or reasoning",
         stopReason: "stop",
         timestamp: 0,
         usage: {
-            input: 1,
-            output: 1,
-            cacheRead: 0,
-            cacheWrite: 0,
-            totalTokens: 2,
+            input: 10,
+            output: 2,
+            cacheRead: 5,
+            cacheWrite: 3,
+            totalTokens: 20,
             cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
         },
     };
@@ -102,6 +102,7 @@ it("uses native custom-provider auth without exposing credentials or reasoning",
             },
         },
     } as never);
+    const reported: unknown[] = [];
     const output = await executor(
         {
             model: "custom-native/m",
@@ -112,8 +113,11 @@ it("uses native custom-provider auth without exposing credentials or reasoning",
             maxDurationMs: 90000,
         },
         new AbortController().signal,
+        (usage) => reported.push(usage),
     );
     expect(output).toEqual({ model: "custom-native/m", text: '{"ok":true}' });
+    // 10 sent anew, 5 read from the cache and 3 written to it; the hidden reasoning is in the 2 written.
+    expect(reported).toEqual([{ input: 18, output: 2 }]);
     expect(authCalls).toBe(1);
     expect(calls).toBe(1);
 });

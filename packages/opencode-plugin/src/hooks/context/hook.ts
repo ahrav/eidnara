@@ -40,6 +40,7 @@ import {
     CAPTURE_MAX_AGE_MS,
     type CaptureMessage,
     type CaptureOffer,
+    captureCallsText,
     createMemoryCaptureCheckpoint,
     createMemoryCaptureDrain,
     FOREIGN_SESSION_ELSEWHERE_NOTICE,
@@ -461,8 +462,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const latest: Pick<LiveSessionState, "unlistedReader"> = deps.liveSessionState ?? {
         unlistedReader: undefined,
     };
-    const executeCapture: typeof readForMemory = async (work, signal) => {
-        const answer = await readForMemory(work, signal);
+    const executeCapture: typeof readForMemory = async (work, signal, reportUsage) => {
+        const answer = await readForMemory(work, signal, reportUsage);
         latest.unlistedReader = undefined;
         return answer;
     };
@@ -1760,6 +1761,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             : undefined,
         autoInject: deps.config.memory?.auto_inject?.enabled,
         offersCapture: () => !captureDisabled(),
+        captureCalls: () => captureCallsText(memoryCaptureDrain.calls),
         standingNotice: (sessionId) => standingNotices.get(sessionId),
         keepsOldBlock: (sessionId) => {
             const last = declined.peek(sessionId);

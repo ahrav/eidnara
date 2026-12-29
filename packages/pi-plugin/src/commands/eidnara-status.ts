@@ -201,6 +201,7 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                     dialogDeps.storedMemoryOff,
                     dialogDeps.standingNotice,
                     captureStatusText(daemonStatus, dialogDeps.offersCapture === true),
+                    dialogDeps.captureCalls,
                     memoryStatusText(
                         daemonStatus,
                         dialogDeps.memoryNotice,

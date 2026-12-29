@@ -104,6 +104,8 @@ export interface StatusDialogDeps {
     beginsWithMemories: boolean;
     /** Whether this process hands in what is said in the session. */
     offersCapture?: boolean;
+    /** What this process's capture calls took, of `captureCallsText`: no total of Pi's holds them. */
+    captureCalls?: string | undefined;
     /** See `DaemonSessionDeps`. */
     unservedAddresses?: (() => UnservedAddresses | undefined) | undefined;
     isNamedDaemon?: boolean | undefined;
@@ -618,7 +620,10 @@ export function buildPiStatusDetail(
         ]
             .filter((text) => text !== undefined)
             .join(" ") || undefined;
-    const captureText = captureStatusText(daemonStatus, deps.offersCapture === true);
+    const captureText =
+        [captureStatusText(daemonStatus, deps.offersCapture === true), deps.captureCalls]
+            .filter((text) => text !== undefined)
+            .join(" ") || undefined;
     const root = memory.projectRoot ?? resolveProjectRootDirectory(ctx.cwd);
     const now = Date.now();
     const blockMemories = blockMemoryCount(memory.rows);

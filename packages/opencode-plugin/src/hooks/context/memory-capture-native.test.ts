@@ -539,6 +539,25 @@ describe("OpenCode native memory capture executor", () => {
         });
     });
 
+    it("reports what the private session's answer took, the cached part and the reasoning with it", async () => {
+        const h = harness({
+            answered: answerOf({
+                tokens: { input: 3013, output: 27, reasoning: 5, cache: { read: 300, write: 20 } },
+            }),
+        });
+        lastClient = h.client;
+        const reported: unknown[] = [];
+        const result = await openCodeMemoryCaptureExecutor(h.client as never, PLUGIN)(
+            { ...work, system: "usage" },
+            new AbortController().signal,
+            (usage) => reported.push(usage),
+        );
+        expect(result).toEqual({ model: "custom/m", text: '{"ok":true}' });
+        // 3013 + 300 + 20 sent and 27 + 5 written, worked by hand. The session is deleted with OpenCode's own record.
+        expect(reported).toEqual([{ input: 3333, output: 32 }]);
+        expect(h.cleanup).toEqual(["delete"]);
+    });
+
     it("evicts a project beyond the bound once its captures finish, not only when the next capture starts", async () => {
         const gate = Promise.withResolvers<void>();
         const h = harness({ answerGate: gate.promise });

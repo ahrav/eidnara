@@ -90,6 +90,7 @@ import { log, logFact, sessionLog } from "@eidnara/opencode/shared/logger";
 import {
     CAPTURE_MAX_AGE_MS,
     type CaptureMessage,
+    captureCallsText,
     createMemoryCaptureCheckpoint,
     createMemoryCaptureDrain,
     foreignSessionNotice,
@@ -104,6 +105,7 @@ import {
     memoryExtractionStatus,
     memoryOffNotice,
     NativeCaptureError,
+    newCaptureCallTally,
     noticeUnreadText,
     type PiTyped,
     type PiTypedRecordData,
@@ -564,6 +566,11 @@ function warnFailed(sessionId: string | undefined, message: string, error: unkno
 const loggedPiConfigDirs = new Set<string>();
 
 let activeMemoryCaptureDrains: () => Iterable<MemoryCaptureDrain> = () => [];
+/**
+ * The model calls of capture from this Pi, over every project's drain: no total of Pi's holds them. Pi makes the
+ * extension anew for each session, so the count stands here, where `/new` and `/resume` keep it.
+ */
+const captureCalls = newCaptureCallTally();
 
 function logPiConfigLoad(args: {
     dir: string;
@@ -1066,6 +1073,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 unreadFileNotice: unreadProjectFileNotice(ctx.cwd),
                 beginsWithMemories: beginsWithMemories(cfg),
                 offersCapture: Boolean(identity) && memoryAutoCaptureEnabled(cfg),
+                captureCalls: captureCallsText(captureCalls),
             };
         },
     });
@@ -1970,8 +1978,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         let obstacle: string | undefined;
         const drain = createMemoryCaptureDrain(
             captureClient,
-            async (work, signal) => {
-                const answer = await piMemoryCaptureExecutor(latest.ctx)(work, signal);
+            async (work, signal, reportUsage) => {
+                const answer = await piMemoryCaptureExecutor(latest.ctx)(work, signal, reportUsage);
                 obstacle = undefined;
                 return answer;
             },
@@ -2029,6 +2037,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                         console.error(`[eidnara] ${givenUpNotice(...given)}`);
                 },
             },
+            captureCalls,
         );
         return { latest, drain };
     }

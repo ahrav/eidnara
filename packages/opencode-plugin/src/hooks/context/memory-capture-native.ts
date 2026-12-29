@@ -505,7 +505,7 @@ export function openCodeMemoryCaptureExecutor(
     pluginUrl: string | undefined,
     config: Pick<AskedModelsConfig, "memory"> = {},
 ): NativeCaptureExecutor {
-    return async (work, signal) => {
+    return async (work, signal, reportUsage) => {
         const separator = work.model.indexOf("/");
         const providerID = work.model.slice(0, separator);
         const modelID = work.model.slice(separator + 1);
@@ -614,6 +614,12 @@ export function openCodeMemoryCaptureExecutor(
                         modelID?: string;
                         providerID?: string;
                         finish?: string;
+                        tokens?: {
+                            input?: number;
+                            output?: number;
+                            reasoning?: number;
+                            cache?: { read?: number; write?: number };
+                        };
                     };
                     parts?: Array<{ type?: string; text?: string }>;
                 } | null,
@@ -645,6 +651,15 @@ export function openCodeMemoryCaptureExecutor(
                 .join("\n");
             if (Buffer.byteLength(text) > work.maxOutputBytes)
                 throw new NativeCaptureError("output_limit");
+            // The session that held the call is deleted below, and with it OpenCode's own record of what it took.
+            const { tokens } = result.info;
+            const sum = (...counts: Array<number | undefined>) =>
+                counts.reduce<number>((total, count) => total + (count ?? 0), 0);
+            if (tokens)
+                reportUsage?.({
+                    input: sum(tokens.input, tokens.cache?.read, tokens.cache?.write),
+                    output: sum(tokens.output, tokens.reasoning),
+                });
             answer = { model: work.model, text };
         } catch (error) {
             await abortSession().catch((abortError) => {

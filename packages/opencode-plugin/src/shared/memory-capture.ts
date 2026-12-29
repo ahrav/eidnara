@@ -954,10 +954,104 @@ export interface NativeCaptureWork {
     maxDurationMs: number;
 }
 
+/**
+ * What one capture call took, as its harness reports it: `input` holds what was sent, the cached part with it, and
+ * `output` what was written, the model's reasoning with it.
+ */
+export interface NativeCaptureUsage {
+    input: number;
+    output: number;
+}
+
 export type NativeCaptureExecutor = (
     work: NativeCaptureWork,
     signal: AbortSignal,
+    /** Takes what the call took, where the harness says so: the pump counts it, and no answer carries it. */
+    reportUsage?: (usage: NativeCaptureUsage) => void,
 ) => Promise<{ model: string; text: string }>;
+
+/**
+ * The model calls that one plugin instance made for memory capture. The harness sends them with its own sign-in and
+ * keeps them out of its session totals, and the daemon sees their text alone, so this count is the one place that has
+ * them. It is a count and no bill: a call that was cut can have been charged, and the client library's own resends of
+ * a refused request are not seen here.
+ */
+export interface CaptureCallTally {
+    sinceMs: number;
+    /** Calls whose answer came whole. */
+    answered: number;
+    /** Of the answered calls, those for which the harness reported no usable token counts. */
+    unreported: number;
+    /** Calls that a close of the session or of the harness cut. */
+    cut: number;
+    /** Calls that ended otherwise without an answer: a refusal, the time limit, a failed or overlong answer. */
+    unanswered: number;
+    input: number;
+    output: number;
+}
+
+/** A count that begins now. Its owner hands it to each drain it makes, and to the status. */
+export function newCaptureCallTally(): CaptureCallTally {
+    return {
+        sinceMs: Date.now(),
+        answered: 0,
+        unreported: 0,
+        cut: 0,
+        unanswered: 0,
+        input: 0,
+        output: 0,
+    };
+}
+
+const isTokenCount = (value: unknown): value is number =>
+    typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+
+/** Counts one call that the pump made: its usage where it was answered, else whether a close cut it. */
+function countCaptureCall(
+    tally: CaptureCallTally | undefined,
+    outcome: NativeCaptureUsage | "unreported" | "cut" | "unanswered",
+): void {
+    if (!tally) return;
+    if (outcome === "cut" || outcome === "unanswered") {
+        tally[outcome] += 1;
+        return;
+    }
+    tally.answered += 1;
+    if (
+        outcome === "unreported" ||
+        !isTokenCount(outcome.input) ||
+        !isTokenCount(outcome.output) ||
+        outcome.input + outcome.output === 0
+    ) {
+        tally.unreported += 1;
+        return;
+    }
+    tally.input += outcome.input;
+    tally.output += outcome.output;
+}
+
+/**
+ * What a status says of the capture calls in `tally`, or `undefined` where it holds none. The harness's own
+ * totals hold none of them, so the line names where they are missing.
+ */
+export function captureCallsText(tally: CaptureCallTally): string | undefined {
+    const calls = tally.answered + tally.cut + tally.unanswered;
+    if (calls === 0) return undefined;
+    const number = (value: number) => value.toLocaleString("en-US");
+    const reported = tally.answered - tally.unreported;
+    const tokens =
+        reported === 0
+            ? ""
+            : ` (${number(tally.input)} tokens in, ${number(tally.output)} out${
+                  tally.unreported === 0 ? "" : `, ${number(tally.unreported)} with no count`
+              })`;
+    const rest = [
+        tally.cut === 0 ? undefined : `${number(tally.cut)} cut by a close`,
+        tally.unanswered === 0 ? undefined : `${number(tally.unanswered)} without an answer`,
+    ].filter((part) => part !== undefined);
+    const since = new Date(tally.sinceMs).toISOString().slice(11, 16);
+    return `Memory capture made ${number(calls)} model ${calls === 1 ? "call" : "calls"} from this harness since ${since} UTC: ${number(tally.answered)} answered${tokens}${rest.length === 0 ? "" : `, ${rest.join(", ")}`}. Your harness's session totals leave them out.`;
+}
 
 /**
  * Only these content-free failures cross back into daemon state or UI logs. The daemon counts an extraction's
@@ -1293,6 +1387,8 @@ export async function flushMemoryCapture(
     onUnread?: (unread: UnreadText, isUnattended: boolean) => void,
     onGivenUp?: (count: number, unopened: number, elsewhere: number, isUnattended: boolean) => void,
     onRepeats?: (memories: string[], isUnattended: boolean) => void,
+    /** Takes each model call of this flush; see {@link CaptureCallTally}. */
+    calls?: CaptureCallTally,
 ): Promise<MemoryCaptureFlushResult> {
     // A toast of OpenCode covers the one before it, so what is lost is told alone, and what waits by a later pass.
     let hasToldOfLoss = false;
@@ -1376,13 +1472,18 @@ export async function flushMemoryCapture(
         const controller = new AbortController();
         const cancel = () => controller.abort();
         signal?.addEventListener("abort", cancel, { once: true });
-        let result: { model: string; text: string };
+        let result: { model: string; text: string } | undefined;
+        let usage: NativeCaptureUsage | undefined;
         try {
             result = await withTimeout(
-                execute(work, controller.signal),
+                execute(work, controller.signal, (reported) => {
+                    usage = reported;
+                }),
                 work.maxDurationMs + EXECUTOR_CLEANUP_GRACE_MS,
                 "native capture timed out",
             );
+            // The call was made and answered, whatever the checks below say of its answer.
+            countCaptureCall(calls, usage ?? "unreported");
             if (result.model !== work.model || typeof result.text !== "string")
                 throw new NativeCaptureError("model_failed");
             if (Buffer.byteLength(result.text) > work.maxOutputBytes)
@@ -1395,6 +1496,9 @@ export async function flushMemoryCapture(
                 : error instanceof NativeCaptureError
                   ? error
                   : new NativeCaptureError("provider_unavailable");
+            // The two checks behind an answer throw these codes too, and that call is counted already.
+            if (result === undefined)
+                countCaptureCall(calls, failure.code === "cancelled" ? "cut" : "unanswered");
             const settled = await release(lease, failure.code);
             // The daemon answers `processed` to the failure of a reading it settled: the reading
             // adds nothing to the message's extraction, which follows once the batch's other
@@ -1464,6 +1568,8 @@ export interface MemoryCaptureDrain {
     /** Cancels the batch in flight, refuses later schedules, and settles once every drain has
      * stopped. Of a drain that a close interrupted no hook hears but `onGivenUp`. */
     close(): Promise<void>;
+    /** The model calls of this drain's flushes; see {@link CaptureCallTally}. */
+    readonly calls: CaptureCallTally;
 }
 
 /** One drain per project root runs at a time; a rerun uses the latest scope. A drain never rejects. */
@@ -1471,6 +1577,8 @@ export function createMemoryCaptureDrain(
     client: Pick<RustModeModuleClient, "call">,
     execute: NativeCaptureExecutor,
     hooks: MemoryCaptureDrainHooks,
+    /** Where the drain counts its model calls: an owner of several drains hands each the same count. */
+    calls: CaptureCallTally = newCaptureCallTally(),
 ): MemoryCaptureDrain {
     interface Running {
         done: Promise<void>;
@@ -1506,6 +1614,7 @@ export function createMemoryCaptureDrain(
                             guarded(() => hooks.onGivenUp(scope, ...givenUp));
                         },
                         (...repeats) => notify(() => hooks.onRepeats?.(scope, ...repeats)),
+                        calls,
                     );
                 } catch (error) {
                     notify(() => hooks.onFailed(scope, error, isLossTold));
@@ -1521,6 +1630,7 @@ export function createMemoryCaptureDrain(
         }
     }
     return {
+        calls,
         schedule(scope) {
             if (closing.signal.aborted) return;
             const current = running.get(scope.projectRoot);

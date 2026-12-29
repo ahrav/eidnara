@@ -642,6 +642,8 @@ interface CommandHandlerDeps extends ReplyDeps {
     keepsOldBlock?: (sessionId: string) => boolean;
     /** Whether this instance hands in what is said in its sessions, its subagents aside. */
     offersCapture?: () => boolean;
+    /** What this process's capture calls took, of `captureCallsText`: no total of OpenCode's holds them. */
+    captureCalls?: () => string | undefined;
     /** The rejected memories whose rules the session's user stated again. */
     rejectedRepeats?: (sessionId: string) => readonly string[] | undefined;
     /** The `session.wrapup` request carries no subagent flag, so the handler gates `/eidnara-wrapup` on this predicate. */
@@ -923,6 +925,7 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                     deps.memoryOffUnread,
                     deps.standingNotice?.(sessionId),
                     captureStatusText(rustStatus, offers),
+                    deps.captureCalls?.(),
                     memoryStatusText(rustStatus, deps.memoryNotice, projectOff),
                 ].filter((text) => text !== undefined);
                 if (memory.length > 0) lines.push("", `**Memory:** ${memory.join(" ")}`);

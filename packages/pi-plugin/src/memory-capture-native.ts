@@ -204,7 +204,7 @@ async function leasedModel(
  * executor holds from the stream's start. The pump bounds the waits ahead of it.
  */
 export function piMemoryCaptureExecutor(ctx: ExtensionContext): NativeCaptureExecutor {
-    return async (work, signal) => {
+    return async (work, signal, reportUsage) => {
         const controller = new AbortController();
         const abort = () => controller.abort();
         signal.addEventListener("abort", abort, { once: true });
@@ -308,6 +308,10 @@ export function piMemoryCaptureExecutor(ctx: ExtensionContext): NativeCaptureExe
                 // A stream can end with a message alone, and no `done` or `error` event.
                 if (result.stopReason !== "stop")
                     throw new NativeCaptureError("provider_unavailable");
+                // The call is in no total of Pi's own, so its counts go to the pump, which keeps them for the status.
+                // An extension's stream can end with a message that names no counts.
+                const { input = 0, output = 0, cacheRead = 0, cacheWrite = 0 } = result.usage ?? {};
+                reportUsage?.({ input: input + cacheRead + cacheWrite, output });
                 return { model: work.model, text };
             };
             return await withTimeout(read(), work.maxDurationMs, "native capture timed out");
