@@ -32,10 +32,12 @@ pub(crate) const MEMORY_DOMAIN_ID: &str = "memory";
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CanonicalMemory {
     pub object_id: String,
-    /// The decision kind, which memory writers use as the category.
+    /// The decision kind of a fact, which memory writers use as the category; for every other line,
+    /// work in progress among them, the section it stands in.
     pub category: String,
-    /// The line's text behind its handle: the decision summary as served, behind the mark of a record
-    /// that is kept for one principal alone.
+    /// The line's text behind its handle. For a fact and for work in progress it is the decision
+    /// summary as served, behind the principal's mark where the stored `applies_to` names one. Every
+    /// other line, such as a file's, has no handle and holds a text of the daemon's.
     pub content: String,
 }
 
@@ -107,7 +109,10 @@ fn file_digest(path: &str) -> u64 {
 /// minute is outside the proof: the minute is there only while the same read lists a file, and its
 /// value moves only with a restore. A statement whose own text ends in a minute therefore has one
 /// digest dated and undated, and a restore that changes only that minute keeps its digest. A
-/// statement behind [`PRINCIPAL_MARK`] is a statement still, and the digest covers that mark.
+/// statement behind [`PRINCIPAL_MARK`] is a statement still, and the digest covers that mark. A
+/// project's text that itself opens with the mark and then the label reads as one too: capture never
+/// writes one, and a note can copy such a line. A restore that changes only its minute leaves a held
+/// first message with the old minute until the next rebuild.
 fn proven_content(content: &str) -> &str {
     let unmarked = content.strip_prefix(PRINCIPAL_MARK).unwrap_or(content);
     if after_label(unmarked, USER_STATED).is_none() {
@@ -3627,13 +3632,11 @@ mod tests {
         let mut authored = rule("mem_project", "User stated: We ship on Thursdays.");
         authored.1.attribution.author = Some("ana".to_owned());
         let own = rule("mem_own", "Ana prefers tabs.");
+        let mut unauthored = kept_for_ana(own.clone());
+        unauthored.1.attribution.author = None;
         let work = open_work("mem_work", 3, "User stated: I am moving the parser.");
         let snapshot = snapshot_of(
-            &[
-                kept_for_ana(own.clone()),
-                authored.clone(),
-                kept_for_ana(work),
-            ],
+            &[unauthored, authored.clone(), kept_for_ana(work)],
             UNBOUNDED,
         );
         let mut lines: Vec<String> = snapshot.rows().iter().map(render_memory_line).collect();
@@ -3696,7 +3699,11 @@ mod tests {
             |summary: &str| snapshot_of(&[kept_for_ana(rule("mem_own", summary))], UNBOUNDED);
         let undated = read("User stated: I prefer tabs.");
         let dated = read("User stated: I prefer tabs. [2026-01-03T09:30Z]");
+        let relayed = read("Relayed text: Tabs.");
+        assert!(!relayed.shows(read("Relayed text: Tabs. [2026-01-03T09:30Z]").inventory()));
         assert_ne!(undated.rows(), dated.rows());
+        assert_eq!(undated.inventory().lines.len(), 1);
+        assert_eq!(undated.inventory(), dated.inventory());
         assert!(undated.shows(dated.inventory()) && dated.shows(undated.inventory()));
         assert!(!read("User stated: I prefer spaces.").shows(undated.inventory()));
 
@@ -3741,10 +3748,16 @@ mod tests {
                 let read = response(rows, decisions);
                 injectable_snapshot_with(read, Vec::new(), Vec::new(), &marks, budget, handle)
             };
-            let budget = (1..4_000)
-                .map(f64::from)
-                .find(|budget| objects(&read(&stored, *budget)).len() == stored.len())
-                .unwrap();
+            let smallest = |rows: &[(VisibleRow, DecisionRow)]| {
+                (1..4_000)
+                    .find(|budget| objects(&read(rows, f64::from(*budget))).len() == rows.len())
+                    .unwrap()
+            };
+            let budget = smallest(&stored);
+            let mark = crate::token_cache::cached_estimate_tokens(" (for this user alone)");
+            let charged = (smallest(&own) - budget) as usize;
+            assert_eq!(charged, mark * stored.len(), "{handle:?}");
+            let budget = f64::from(budget);
             let marked = read(&own, budget);
             let kept = objects(&marked).len();
             assert!(0 < kept && kept < stored.len(), "{handle:?}: {kept}");
@@ -4484,6 +4497,11 @@ mod tests {
             line("PROJECT_RULES", "mem_other", &out),
             line("PROJECT_RULES", "mem_out", &quoting("Other", "500.")),
             line("PROJECT_RULES", "mem_out", &quoting("Out", "300.")),
+            line(
+                "PROJECT_RULES",
+                "mem_out",
+                &format!("{out} [2026-01-03T09:30Z]"),
+            ),
             line(
                 "PROJECT_RULES",
                 "mem_kept",

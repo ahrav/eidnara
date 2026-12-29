@@ -374,8 +374,7 @@ async fn a_block_marks_the_lines_that_are_kept_for_its_own_reader_and_no_others(
     }
 
     // The text of each line of a memory, behind its id.
-    let texts = async |route| {
-        let block = rig.block(route).await.expect("a block");
+    let texts = |block: &str| {
         let lines = block.lines().filter(|line| line.starts_with("mem"));
         let mut texts: Vec<String> = lines
             .map(|line| line.split_once(": ").unwrap().1.to_owned())
@@ -388,10 +387,11 @@ async fn a_block_marks_the_lines_that_are_kept_for_its_own_reader_and_no_others(
         [RULE, THURSDAY, TUESDAY].map(|text| format!("(for this user alone) {}", stated(text)));
     let mut both = [&own[..], &shared].concat();
     both.sort();
-    assert_eq!(texts(ALICE_LATER).await, both);
+    let hers = rig.block(ALICE_LATER).await.expect("a block");
+    assert_eq!(texts(&hers), both);
     for other in [BOB, NOBODY_LATER] {
-        assert_eq!(texts(other).await, shared, "{other:?}");
-        let block = rig.block(other).await.unwrap();
+        let block = rig.block(other).await.expect("a block");
+        assert_eq!(texts(&block), shared, "{other:?}");
         assert!(!block.contains("for this user alone"), "{other:?}: {block}");
     }
 }

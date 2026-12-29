@@ -31,8 +31,9 @@ this record. A reference by name holds at the current head.
   is the line as the read hands it to the trim, with every lead, contest,
   quoted report, replacement and day in it and the mark of a record kept for
   one principal (`crates/daemon/src/canonical_memory.rs#PRINCIPAL_MARK`, since
-  #2277), less each trailing ` [<minute>]` of a user statement, behind that
-  mark or without it (`proven_content`, `:99`;
+  #2277), less each trailing ` [<minute>]` of a user statement
+  (`proven_content`, `:99`), since #2277 behind that mark as well
+  (`crates/daemon/src/canonical_memory.rs#proven_content`;
   `named_files::is_recorded_minute`, `crates/daemon/src/named_files.rs:1053`).
 - `injectable_snapshot_with` records the digest of each line it hands the
   trim (`canonical_memory.rs:1454-1455`), and `read_at_tip` adds the path of
