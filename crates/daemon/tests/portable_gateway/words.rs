@@ -47,7 +47,8 @@ async fn a_line_named_for_a_word_is_refused_under_its_id_with_no_call() {
     let mut bound = Bound::new(&double, &bind).await;
     let before = double.store().seam_calls;
     let line = |word: &str| {
-        let request = json!({"request_id": word, "handle": bound.handle, "deadline_ms": 1000});
+        let request = json!({"request_id": word, "handle": bound.handle, "query": "alpha", "sources": ["memory"],
+            "limit": 5, "deadline_ms": 1000});
         json!({ word: request }).to_string() + "\n"
     };
     let input: String = UNREQUESTED.into_iter().map(line).collect();
@@ -57,7 +58,8 @@ async fn a_line_named_for_a_word_is_refused_under_its_id_with_no_call() {
     let refused = |word| json!({"request_id": word, "refusal": "malformed_request"});
     assert_eq!(json_lines(output), UNREQUESTED.map(refused));
     assert_eq!(double.store().seam_calls, before);
-    // A line that named a request and lacked a member of it would be refused with another fault.
+    // Each line holds the members of a whole Find, so it is refused for its name: one that lacked a member of a request it
+    // named would be refused with another fault.
     for line in &json_lines(log)[..UNREQUESTED.len()] {
         assert_eq!(line["fault"], json!({"what": "no_operation"}), "{line}");
     }

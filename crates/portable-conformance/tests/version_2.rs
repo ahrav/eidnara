@@ -769,9 +769,9 @@ fn two_workspaces(operations: Value, expect: Value) -> Case {
 }
 
 /// The entries are held in no order and to no other, and the case that expects them needs the words it names though it
-/// states no `capability`. Rejects a provider that lets a workspace's memory decide what a binding lacks, and a suite that
-/// takes an answer with none of the entries, with one too many, with another in the place of one, or with one that names a
-/// word its capability does not list.
+/// states no `capability`, the same word first in whichever order it states them. Rejects a provider that lets a
+/// workspace's memory decide what a binding lacks, and a suite that takes an answer with none of the entries, with one too
+/// many, with another in the place of one, or with one that names a word its capability does not list.
 #[test]
 fn what_a_binding_lacks_turns_on_its_words_and_the_list_and_on_nothing_its_workspace_holds() {
     let lacks = |word| json!({"operation": word, "reason": "needs_inference"});
@@ -790,8 +790,12 @@ fn what_a_binding_lacks_turns_on_its_words_and_the_list_and_on_nothing_its_works
         source: "memory".into(),
         operation: Operation::Capture,
     };
-    let unserved = result(&mut ScriptedProvider::both_versions(), &both);
-    assert_eq!(unserved, CaseResult::NotServed { capability });
+    let unserved = CaseResult::NotServed { capability };
+    let turned = json!({"unsupported": [lacks("capture"), lacks("summarize")]});
+    for stated in [&both, &turned] {
+        let result = result(&mut ScriptedProvider::both_versions(), stated);
+        assert_eq!(result, unserved, "{stated}");
+    }
     let not_held = "expected the binding's `unsupported`";
     for (fault, words) in [
         (Fault::LacksNothing, not_held),

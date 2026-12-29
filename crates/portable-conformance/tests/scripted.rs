@@ -707,14 +707,36 @@ fn a_narrow_bind_lists_every_capability_and_a_refusal_lists_the_served_versions(
     }
 }
 
+/// Words that only begin or end like `infer`, `capture` and `summarize`, none of which is one of the three.
+const NEAR: [&str; 15] = [
+    "inferred",
+    "captured",
+    "summarized",
+    "reinfer",
+    "recapture",
+    "resummarize",
+    "infer2",
+    "capture2",
+    "summarize2",
+    "infe",
+    "captur",
+    "summariz",
+    "nfer",
+    "apture",
+    "ummarize",
+];
+
 /// Every set of the four words, each with `infer` and without it, on a binding of either version that lists `memory` or
 /// does not: the list is the build's and one for all, no capability holds `infer`, and `unsupported` holds what the
-/// document's rule, stated here again, gives.
+/// document's rule, stated here again, gives. Each Bind is written three times: `find`, the words and `infer` last; the
+/// same list turned around, so that `infer` stands first; and the list filled to the sixteen words a Bind may hold, the
+/// words of [`NEAR`] ahead of it. Rejects a provider that reads `infer` at one place of the list alone, that reads fewer
+/// words than a Bind may list, or that takes a word for another it begins or ends like.
 #[test]
 fn a_bind_answer_lists_the_four_words_alike_and_names_what_the_binding_lacks_without_infer() {
     let mut provider = reopened(ScriptedProvider::optional_operations());
     let four = ["capture", "select", "summarize", "edit"];
-    for number in 0..16 << 3 {
+    for number in 0..(16 << 3) * 3 {
         let is_set = |place: usize| number >> place & 1 == 1;
         let (infers, version) = (is_set(4), 1 + u32::from(is_set(5)));
         let source = if is_set(6) { "memory" } else { "host_records" };
@@ -723,6 +745,14 @@ fn a_bind_answer_lists_the_four_words_alike_and_names_what_the_binding_lacks_wit
         let mut operations = vec!["find"];
         operations.extend(chosen.map(|(_, word)| *word));
         operations.extend(infers.then_some("infer"));
+        match number >> 7 {
+            0 => {}
+            1 => operations.reverse(),
+            _ => {
+                let near = &NEAR[..16 - operations.len()];
+                operations.splice(0..0, near.iter().copied());
+            }
+        }
         let lacking = ["capture", "summarize"].into_iter();
         let lacking: Vec<Value> = lacking
             .filter(|word| version == 2 && !infers && operations.contains(word))

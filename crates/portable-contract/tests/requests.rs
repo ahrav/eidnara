@@ -923,11 +923,20 @@ fn unknown_repeated_missing_and_misshapen_fields_are_refused() {
         r#""request_id":"r-1","#,
         r#""request_id":"r-1","request_id":"r-2","#,
     ));
-    // Of these the first four are words of Bind's `operations` that no request stands behind.
+    // Of these the first four are words of Bind's `operations` that no request stands behind. Each is refused alone and
+    // around the members of a whole Find and of a whole Read, so that it is the name that the line is refused for.
+    let whole = find_with("5", "10", "q");
+    decoded(&whole);
+    decoded(READ);
     for word in ["select", "summarize", "edit", "infer", "erase"] {
-        let line = format!(r#"{{"{word}":{{"request_id":"r-1"}}}}"#);
-        refused_with_id(&line);
-        faults(&line, "no_operation", None);
+        for line in [
+            format!(r#"{{"{word}":{{"request_id":"r-1"}}}}"#),
+            whole.replacen("find", word, 1),
+            READ.replacen("read", word, 1),
+        ] {
+            refused_with_id(&line);
+            faults(&line, "no_operation", None);
+        }
     }
     refused_with_id(r#"{"later_operation":{"x":[1],"request_id":"r-1"}}"#);
     refused_without_id(r#"{"later":{"request_id":"r-1"},"later":{"request_id":"r-2"}}"#);
