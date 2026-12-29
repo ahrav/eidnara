@@ -23,6 +23,7 @@ use std::time::{Duration, Instant};
 use rusqlite::Connection;
 
 use super::KernelError;
+use super::open::{AcquireLimit, SQL_BUDGET_PROGRESS_STEPS};
 
 /// The least time between two replacements of one slot: a store that keeps failing costs each slot one open in
 /// each interval, not one for each failed use.
@@ -68,6 +69,8 @@ pub(crate) struct PooledConnection<'a> {
     connection: MutexGuard<'a, Connection>,
     slot: &'a Mutex<SlotState>,
     errors_at_take: u64,
+    /// Whether its statements end with a limit, whose handler goes as the connection is returned.
+    is_held: bool,
     on_its_thread: std::marker::PhantomData<*const ()>,
 }
 
@@ -106,8 +109,16 @@ impl<'a> PooledConnection<'a> {
             connection,
             slot,
             errors_at_take: corrupt_class_errors(),
+            is_held: false,
             on_its_thread: std::marker::PhantomData,
         })
+    }
+
+    /// Ends each statement on this connection that runs on once `limit` is over.
+    pub(crate) fn held_to(mut self, limit: AcquireLimit) -> Result<Self, KernelError> {
+        self.is_held = true;
+        limit.set_progress_handler(&self.connection, SQL_BUDGET_PROGRESS_STEPS)?;
+        Ok(self)
     }
 }
 
@@ -127,6 +138,9 @@ impl std::ops::DerefMut for PooledConnection<'_> {
 
 impl Drop for PooledConnection<'_> {
     fn drop(&mut self) {
+        if self.is_held {
+            let _ = self.connection.progress_handler(0, None::<fn() -> bool>);
+        }
         if corrupt_class_errors() != self.errors_at_take {
             self.slot
                 .lock()

@@ -11,7 +11,7 @@ import { dirname, join } from "node:path";
 import { AWS_ENV, CREDENTIALS, MODEL, MODEL_REF } from "./bedrock-peer/scenario";
 import type { BedrockPeer } from "./bedrock-peer/server";
 import type { TlsFront } from "./bedrock-peer/tls-front";
-import { createIsolatedEnv, spawnOpencode } from "./opencode-runner/spawn";
+import { createIsolatedEnv, spawnOpencode, userEidnaraConfigPath } from "./opencode-runner/spawn";
 import { PiRpcClient } from "./pi-runner/rpc-client";
 import { PiScreen } from "./pi-runner/screen";
 import {
@@ -124,6 +124,14 @@ export interface User {
 export interface PiUser extends User {
     /** Opens Pi at a terminal of its own, on a new session. */
     atTerminal(): PiScreen;
+    /** The folder in which each session is opened. */
+    readonly workdir: string;
+    /** The user's own `eidnara.jsonc`. Each opening writes it anew, but for one that `keepsConfigs`. */
+    readonly settingsFile: string;
+    open(
+        session?: string,
+        how?: Pick<PiRunnerOptions, "isFork" | "keepsConfigs" | "extraEnv">,
+    ): Promise<Terminal>;
 }
 
 export interface OpenCodeUser extends User {
@@ -191,6 +199,8 @@ export function piUser(install: Install, peer: BedrockPeer, command: () => strin
     });
     return {
         dataDir,
+        workdir,
+        settingsFile: userEidnaraConfigPath(env),
         atTerminal() {
             const opened = options();
             writeConfigs(env, opened);
@@ -200,9 +210,9 @@ export function piUser(install: Install, peer: BedrockPeer, command: () => strin
             for (const dir of [env.baseDir, dirname(dataDir)])
                 rmSync(dir, { recursive: true, force: true });
         },
-        async open(sessionFile) {
+        async open(sessionFile, how) {
             const told: string[] = [];
-            const rpc = new PiRpcClient({ ...options(), sessionFile });
+            const rpc = new PiRpcClient({ ...options(), sessionFile, ...how });
             rpc.onEvent((event) => {
                 if (event.type === "extension_ui_request" && event.method === "notify")
                     told.push(String(event.message));

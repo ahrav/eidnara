@@ -263,7 +263,7 @@ Example: eidnara_note(action="write", content="Revisit the retry logic after the
 }
 ```
 
-### eidnara_memory — description ~357 tokens, params ~398 tokens (total ~755)
+### eidnara_memory — description ~377 tokens, params ~439 tokens (total ~816)
 
 **Description:**
 
@@ -282,6 +282,7 @@ Actions:
 A memory that rests on the user's own statement or approval takes no revise, archive or merge from this tool: the daemon refuses it and writes nothing.
 
 Positive categories (exact names): PROJECT_RULES (project conventions), ARCHITECTURE (design decisions), CONSTRAINTS (requirements and limits), CONFIG_VALUES (settings and operational values), NAMING (names and terminology).
+FINDING: a result of an investigation, kept with what showed it; give `evidence`.
 REJECTED_APPROACH requires antiMemory, not content. Do not invent category names.
 
 A memory written here is stored for eidnara_search, as labeled model inference. It has no line of its own in <project-memory>: the user's own statement of a rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on. Tell the user so when they ask you to remember a rule. Agent calls to approve/enforce are rejected.
@@ -304,6 +305,7 @@ A memory written here is stored for eidnara_search, as labeled model inference. 
       "CONSTRAINTS",
       "CONFIG_VALUES",
       "NAMING",
+      "FINDING",
       "REJECTED_APPROACH"
     ]
   },
@@ -423,6 +425,10 @@ A memory written here is stored for eidnara_search, as labeled model inference. 
   },
   "reason": {
     "description": "Lifecycle-change reason",
+    "type": "string"
+  },
+  "evidence": {
+    "description": "What showed this finding: a command and its output, a file and its line, or a test. Required for category FINDING.",
     "type": "string"
   },
   "action": {
