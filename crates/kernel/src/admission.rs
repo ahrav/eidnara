@@ -3289,16 +3289,19 @@ impl KernelStore {
     }
 
     /// Which named objects have a governing stale or disputed mark at `requested`.
-    /// The caller selects and authorizes the objects separately; this reads only their dispositions.
+    /// The caller selects and authorizes the objects separately; this reads only their dispositions. The read ends at the
+    /// deadline or interrupt of `budget` with [`KernelError::Deadline`].
     pub fn contest_marked_ids_as_of(
         &self,
         requested: i64,
         ids: &[String],
+        budget: Option<&crate::applicability::EvalBudget>,
     ) -> Result<Vec<String>, KernelError> {
         if ids.is_empty() {
             return Ok(Vec::new());
         }
-        self.read_snapshot(requested, |tx, _| {
+        let reader = budget.map_or(SnapshotReader::Pooled, SnapshotReader::Limited);
+        self.read_snapshot_with(requested, reader, |tx, _| {
             Self::contest_marked_at(tx, requested, ids)
         })
         .map(|(_, marked)| marked)

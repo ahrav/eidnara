@@ -12,6 +12,8 @@ mod head;
 mod native;
 mod queue_health;
 mod reading;
+#[cfg(test)]
+pub(crate) mod stepped_clock;
 pub(crate) mod switch;
 #[cfg(test)]
 pub(crate) use cite::CITATION_EVENT_KIND;
@@ -2820,8 +2822,8 @@ impl HandlerCore {
     }
 
     /// `capture` of `session.status`. It is `"off"` where capture takes nothing of this session at the wish of the user: by
-    /// the last look at the user's own file, which each call of capture takes and each status that a user asks for, or by
-    /// what the bind turned off. A project's file that says no behind the bind stops none of these calls. It is `"on"` where
+    /// the last look at the user's own file, which each call of capture takes, the open of the store and each status that a user
+    /// asks for, or by what the bind turned off. A project's file that says no behind the bind stops none of these calls. It is `"on"` where
     /// `looked`, the look of this status, has found a yes, and `"unanswered"` where the file gave none in time. A status that
     /// took no look says neither, and neither does one of a deleted session. A session with other keys than the daemon's, or whose
     /// address for a model's provider is not the kept one or not stated, has capture off by no wish of anybody, and the others read what waits, so nothing is said of it. Which one that is hangs
@@ -2854,7 +2856,7 @@ impl HandlerCore {
         store: &MemoryStore,
         binding: &SessionBinding,
     ) -> Option<Value> {
-        let keeps_to = (binding.config.capture_keeps_to_session).then_some(&*binding.session);
+        let keeps_to = binding.capture_keeps_to();
         let queue = store.unprepared_for(&capture_project(binding), &binding.harness, keeps_to);
         let (count, oldest, others) = queue.ok()?;
         let mut waiting = json!({"count": count, "oldest_at_ms": oldest?});
@@ -2914,8 +2916,13 @@ struct CaptureWork {
     binding: SessionBinding,
     /// [`SessionBinding::reader`]: what the work reads, writes and has judged.
     reader: ProjectBinding,
+    /// The summarizer chain of the bound configuration. It is empty for an observational route, whose work names no model
+    /// and whose drained queue starts no judging.
     models: Vec<String>,
-    /// The statement-reading switch and model of the bound configuration.
+    /// Whether the client runs an extraction on a model of its own: that of an observational route, while the user's file
+    /// leaves it one.
+    runs_its_own: bool,
+    /// The statement-reading switch and model of the bound configuration, without the model for an observational route.
     reading: crate::config::StatementReadingConfig,
     /// The leases and the readings held for sources awaiting extraction.
     native: Arc<Mutex<native::NativeCaptureState>>,
@@ -2937,6 +2944,16 @@ struct CaptureWork {
 
 /// How long capture waits for the user's configuration file.
 const USER_FILE_ANSWERS: Duration = Duration::from_secs(2);
+
+/// The time that a look at the user's file goes by, and whoever waits for one: the machine's clock, and in a test one that
+/// the test steps where its thread holds one (`stepped_clock`).
+fn look_time() -> Instant {
+    #[cfg(test)]
+    if let Some(stepped) = stepped_clock::now() {
+        return stepped;
+    }
+    Instant::now()
+}
 
 /// How often a hand-in of messages puts its question where it has no answer: long enough to outlast a write that waits for
 /// SQLite's lock.
@@ -3016,13 +3033,15 @@ impl<Answer: Clone + Default + Send + 'static> UserConsent<Answer> {
             answer: Answer::default(),
         };
         let looks = Arc::new((Mutex::new(looks), Condvar::new()));
+        #[cfg(test)]
+        stepped_clock::wakes(&looks);
         Self(Arc::new(move || {
-            let until = Instant::now() + USER_FILE_ANSWERS;
+            let until = look_time() + USER_FILE_ANSWERS;
             let mut state = looks.0.lock().unwrap_or_else(PoisonError::into_inner);
             let mine = state.begun + 1;
             loop {
                 // An answer that comes later is none, and nobody starts a look that he would not wait for.
-                let left = until.saturating_duration_since(Instant::now());
+                let left = until.saturating_duration_since(look_time());
                 if left.is_zero() {
                     return Answer::default();
                 }
@@ -3079,6 +3098,7 @@ impl UserConsent {
 #[serde(deny_unknown_fields)]
 struct PreparedCapture {
     version: u32,
+    /// The model that the work named, and the empty string where it named none.
     model: String,
     #[serde(default)]
     existing: Vec<ExistingCaptureMemory>,
