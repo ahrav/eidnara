@@ -2840,9 +2840,10 @@ the pass's own read still shows every line m0's block rendered for a stored obje
 that inventory with it: the project and a digest of each such line. A line's digest covers its category, its object id
 and its text as the read hands it to the budget's trim, with every lead, contest, quoted report, replacement and day in
 it and the words that say it is kept for the route's principal alone; a `NAMED_FILES` line's digest covers its path
-alone. A synthetic line such as `ALSO_IN_MEMORY` or `CHANGED_DOCS`
-enters none of it. The read shows a line while a line it hands the trim has the same digest, whether or not the budget
-keeps it, so anything a line shows rebuilds m0 when it changes: a correction, a contest, a withdrawal of the fact or of
+alone. A synthetic line such as `ALSO_IN_MEMORY`, `CHANGED_SINCE_STATED` or
+`CHANGED_DOCS` enters none of it. The read shows a line while a line it hands the trim has the same digest, whether or
+not the budget keeps it, so anything a line shows rebuilds m0 when it changes: a correction, a contest, a withdrawal
+of the fact or of
 the report it quotes, and a kernel restore that changes the line. A statement's recorded minute is outside the proof: a
 read dates the user's statements only while it lists a file, so in a held m0 a statement's minute may be missing, or
 stand as it did, until the next `HARD`, and its value moves only with a restore. The proof leaves out each trailing
@@ -2917,8 +2918,9 @@ fact's id and a colon. The line of a fact or of work in progress kept for the ro
 charges them. A build whose numbered block is on (the daemon's `NUMBERED_BLOCK`, off in this build; no
 configuration tier sets it) gives a session bound under the `pi` or `opencode` harness, whose plugin registers
 `eidnara_search` over project memory, a block whose such line opens with its number in the block instead, counted from 1
-in the order the block renders those lines, and a `NAMED_FILES` or `ALSO_IN_MEMORY` line takes none. The last line then
-adds one sentence: the number counts the block's entries and is no memory id, `eidnara_search` on an entry's words
+in the order the block renders those lines, and a `NAMED_FILES`, `ALSO_IN_MEMORY` or `CHANGED_SINCE_STATED` line takes
+none. The last line then adds one sentence: the number counts the block's entries and is no memory id,
+`eidnara_search` on an entry's words
 returns the entries that match with their ids, and an id written inside a line, such as the one a contest names, names
 another memory. The budget charges each numbered line its text without the number, its line break apart, and the tokens
 of the number k for the k-th such line it admits; the block numbers those lines 1 to their count in its own order, so
@@ -3130,8 +3132,9 @@ however little else the block holds: a half would let it reach 2,000 tokens of e
 selection that leaves out one of the other facts or live work in progress is made again against the budget less the
 charge of one more element, `<ALSO_IN_MEMORY note="...">`: its tags and both of its lines, each charged as the selection
 charges a line. The files, the other facts, and the work in progress are selected against that smaller budget by the
-rules above, the eighth and the quarter taken of it, and the element follows them as the last element of the block, so
-the element is paid for inside `memory.injection_budget_tokens`. Its `note` states that the memory holds entries the
+rules above, the eighth and the quarter taken of it, and the element follows them as the last element of the block
+but for `CHANGED_SINCE_STATED`, so the element is paid for inside `memory.injection_budget_tokens`. Its `note` states
+that the memory holds entries the
 block leaves out for room and that `eidnara_search` returns them. The element holds the line
 `further statements of the user` when the second selection left out one of the other facts and the line
 `further work the user left open` when it left out work in progress, in that order. A line of it carries no id: it names
