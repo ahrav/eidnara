@@ -82,7 +82,7 @@ export function triedMessagesText(
         status:
             paused === 0
                 ? undefined
-                : `Of the messages of all your projects, ${rest} after failed tries${first} until ${hour}. ${again}`,
+                : `Of the messages of all projects on this data root, ${rest} after failed tries${first} until ${hour}. ${again}`,
     };
 }
 

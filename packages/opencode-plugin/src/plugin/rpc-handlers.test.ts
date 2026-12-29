@@ -414,7 +414,7 @@ describe("registerRpcHandlers", () => {
         });
         expect([resting.polled, asked]).toEqual([0, 1]);
         expect(resting.notice).toBe(
-            `${today.notice} Of the messages of all your projects, 1 rests after failed tries until ${PAUSE_END}. Only a session of a message's own project and harness tries it again, while capture is on.`,
+            `${today.notice} Of the messages of all projects on this data root, 1 rests after failed tries until ${PAUSE_END}. Only a session of a message's own project and harness tries it again, while capture is on.`,
         );
         expect((await noticeWith(async () => undefined)).notice).toBe(today.notice);
     });

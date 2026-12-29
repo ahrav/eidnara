@@ -344,7 +344,7 @@ describe("Pi /eidnara-status", () => {
 
     it("says how many messages of all projects rest behind failed tries, in the text and in the dialog", async () => {
         const waiting_messages = { count: 1, oldest_at_ms: Date.now() - 60_000 };
-        const rests = `Of the messages of all your projects, 1 rests after failed tries until ${PAUSE_END}. Only a session of a message's own project and harness tries it again, while capture is on.`;
+        const rests = `Of the messages of all projects on this data root, 1 rests after failed tries until ${PAUSE_END}. Only a session of a message's own project and harness tries it again, while capture is on.`;
         const told = async (captureQueue: RustModeModuleClient["captureQueue"]) => {
             const { pi, run } = harness();
             const { client } = fakeModuleClient(() => ({

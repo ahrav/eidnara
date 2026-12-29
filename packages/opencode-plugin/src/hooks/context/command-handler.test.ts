@@ -744,7 +744,7 @@ describe("createEidnaraCommandHandler", () => {
             const queue = { ...CAPTURE_QUEUE, paused: 1 };
             const resting = await textWith({ captureQueue: async () => queue }, "one");
             expect(resting).toBe(
-                `${today} Of the messages of all your projects, 1 rests after failed tries until ${PAUSE_END}. Only a session of a message's own project and harness tries it again, while capture is on.`,
+                `${today} Of the messages of all projects on this data root, 1 rests after failed tries until ${PAUSE_END}. Only a session of a message's own project and harness tries it again, while capture is on.`,
             );
             // The transport answers so behind a read that failed or was late.
             expect(await textWith({ captureQueue: async () => undefined }, "late")).toBe(today);

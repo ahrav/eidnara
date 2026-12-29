@@ -48,7 +48,7 @@ describe("triedMessagesText", () => {
     const doctor = (messages: string, pause: string) =>
         `Calls for ${messages} to be read for memory failed or got no answer.${pause} ${again} The oldest message that waits has waited for 2 h. /eidnara-status in the harness says how many wait.`;
     const status = (rest: string) =>
-        `Of the messages of all your projects, ${rest} until ${PAUSE_END}. ${again}`;
+        `Of the messages of all projects on this data root, ${rest} until ${PAUSE_END}. ${again}`;
     const untried = { waiting: 4, leased: 3, prepared: 2 };
 
     it("names what was tried and the end of the first pause, and says nothing where nothing was", () => {
