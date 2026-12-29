@@ -15,7 +15,7 @@
 //! `workspace erase-record` prints one JSON line where the erase is applied and exits 0 only where it says `done`;
 //! `workspace delete-memory` does so where the delete has begun. `workspace archive` and `workspace restore` print one
 //! where the workspace has the state they name, and exit 0 then. `workspace show` prints one and exits 0 where the daemon
-//! answered it, zeros among them.
+//! answered it, zeros among them. `workspace export` prints one and exits 0 where its file stands whole.
 
 #![deny(unsafe_code, clippy::print_stderr)]
 
@@ -424,6 +424,8 @@ enum Command {
     Memory(portable_gateway::MemoryOrder),
     /// Counts the memories of a workspace or an existing project through the running daemon.
     ShowWorkspace(portable_gateway::WorkspaceShow),
+    /// Writes the memories of an archived workspace or existing project to a file.
+    ExportWorkspace(portable_gateway::WorkspaceExport),
 }
 
 /// The two modes of `gateway`; `tools` of the serving one is what the documents call its tool mode.
@@ -554,6 +556,12 @@ const ERASE_NAMES: [&str; 5] = [
     "--principal",
 ];
 
+/// Whether `value` stands in the place of a value of `workspace`, and is no name of any of its acts and no call for help.
+fn is_workspace_value(value: &str) -> bool {
+    let is_name = ERASE_NAMES.contains(&value) || value == "--to";
+    !(value.is_empty() || is_name || asks_help(value))
+}
+
 /// Parses the arguments of `workspace`. A value is never repeated: the key and the ids are the operator's own words.
 fn parse_workspace(args: &[&str]) -> Result<Command, String> {
     let rest = match args {
@@ -564,7 +572,8 @@ fn parse_workspace(args: &[&str]) -> Result<Command, String> {
         ["show", rest @ ..] => return parse_show(rest).map(Command::ShowWorkspace),
         ["archive", rest @ ..] => return parse_memory_order(MemoryAct::Archive, "archive", rest),
         ["restore", rest @ ..] => return parse_memory_order(MemoryAct::Restore, "restore", rest),
-        _ => return Err("workspace takes erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>], delete-memory --workspace <id> [--directory <dir>] --operator <id>, show --workspace <id> [--directory <dir>], archive --workspace <id> [--directory <dir>] --operator <id>, or restore --workspace <id> [--directory <dir>] --operator <id>".to_owned()),
+        ["export", rest @ ..] => return parse_export(rest).map(Command::ExportWorkspace),
+        _ => return Err("workspace takes erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>], delete-memory --workspace <id> [--directory <dir>] --operator <id>, show --workspace <id> [--directory <dir>], archive --workspace <id> [--directory <dir>] --operator <id>, restore --workspace <id> [--directory <dir>] --operator <id>, or export --workspace <id> [--directory <dir>] --operator <id> --to <file>".to_owned()),
     };
     let names = ERASE_NAMES;
     let mut values: [Option<String>; ERASE_NAMES.len()] = Default::default();
@@ -573,7 +582,7 @@ fn parse_workspace(args: &[&str]) -> Result<Command, String> {
         let at = names.iter().position(|name| name == arg);
         let at = at.ok_or_else(|| refusal("unknown workspace argument", arg))?;
         let value = (rest.next())
-            .filter(|value| !value.is_empty() && !asks_help(value) && !names.contains(value))
+            .filter(|value| is_workspace_value(value))
             .ok_or_else(|| format!("{} requires a value", names[at]))?;
         if values[at].replace((*value).to_owned()).is_some() {
             return Err(format!("duplicate {}", names[at]));
@@ -598,9 +607,7 @@ fn parse_workspace(args: &[&str]) -> Result<Command, String> {
     }) {
         return Err("--directory requires an absolute path of at most 4096 bytes".to_owned());
     }
-    if erase.operator.trim().is_empty() || erase.operator.len() > MAX_OPERATOR_ID_BYTES {
-        return Err("--operator requires 1 to 512 bytes that are not all blank".to_owned());
-    }
+    check_operator(&erase.operator)?;
     if (erase.principal.as_deref())
         .is_some_and(|principal| principal.len() > portable_contract::NAME_BYTES.1)
     {
@@ -621,7 +628,7 @@ fn workspace_values<const N: usize>(
         let at = names.iter().position(|name| name == arg);
         let at = at.ok_or_else(|| refusal("unknown workspace argument", arg))?;
         let value = (rest.next())
-            .filter(|value| !value.is_empty() && !asks_help(value) && !ERASE_NAMES.contains(value))
+            .filter(|value| is_workspace_value(value))
             .ok_or_else(|| format!("{} requires a value", names[at]))?;
         if values[at].replace((*value).to_owned()).is_some() {
             return Err(format!("duplicate {}", names[at]));
@@ -654,6 +661,33 @@ fn parse_show(args: &[&str]) -> Result<portable_gateway::WorkspaceShow, String> 
     })
 }
 
+/// Holds an operator's id to the bounds of the daemon's.
+fn check_operator(operator: &str) -> Result<(), String> {
+    if operator.trim().is_empty() || operator.len() > MAX_OPERATOR_ID_BYTES {
+        return Err("--operator requires 1 to 512 bytes that are not all blank".to_owned());
+    }
+    Ok(())
+}
+
+/// The arguments of `workspace export`. The operator is asked for as by every act that takes one, and is sent nowhere.
+fn parse_export(args: &[&str]) -> Result<portable_gateway::WorkspaceExport, String> {
+    let names = ["--workspace", "--directory", "--operator", "--to"];
+    let [workspace, directory, operator, to] = workspace_values(args, names)?;
+    let required = |value: Option<String>, argument| {
+        value.ok_or_else(|| format!("workspace export requires {argument}"))
+    };
+    let workspace = required(workspace, "--workspace")?;
+    let operator = required(operator, "--operator")?;
+    let export = portable_gateway::WorkspaceExport {
+        workspace,
+        directory,
+        to: PathBuf::from(required(to, "--to")?),
+    };
+    check_workspace(&export.workspace, export.directory.as_deref())?;
+    check_operator(&operator)?;
+    Ok(export)
+}
+
 /// The arguments of `workspace <name>`, which does `act`, each held to what [`parse_workspace`] holds an erase's to.
 fn parse_memory_order(act: MemoryAct, name: &str, args: &[&str]) -> Result<Command, String> {
     let [workspace, directory, operator] =
@@ -668,9 +702,7 @@ fn parse_memory_order(act: MemoryAct, name: &str, args: &[&str]) -> Result<Comma
         operator: required(operator, "--operator")?,
     };
     check_workspace(&order.workspace, order.directory.as_deref())?;
-    if order.operator.trim().is_empty() || order.operator.len() > MAX_OPERATOR_ID_BYTES {
-        return Err("--operator requires 1 to 512 bytes that are not all blank".to_owned());
-    }
+    check_operator(&order.operator)?;
     Ok(Command::Memory(order))
 }
 
@@ -1148,6 +1180,30 @@ fn show_workspace(show: &portable_gateway::WorkspaceShow) -> i32 {
     status
 }
 
+/// Writes an archived workspace's memories to the file that `export` names and prints their count as one JSON line, with
+/// one line on standard error; the status is 0 where both are done. Every other end leaves no file and has one line on
+/// standard error alone and the status 1.
+fn export_workspace(export: &portable_gateway::WorkspaceExport) -> i32 {
+    let unwritten = |reason: String| format!("{reason}; nothing was written");
+    let done = (|| {
+        let (_, connection_file) = admitted_paths().map_err(unwritten)?;
+        let runtime = Runtime::for_gateway().map_err(|reason| unwritten(reason.to_owned()))?;
+        let config = portable_gateway::GatewayConfig::new(connection_file);
+        let sent = export.send(&config, |line| print_line(&line));
+        let written = runtime.inner.block_on(sent);
+        runtime.inner.shutdown_background();
+        written
+    })();
+    let (status, line) = match done {
+        Ok(()) => (0, EXPORTED.to_owned()),
+        Err(line) => (1, line),
+    };
+    errln!("eidnara-host workspace: {line}");
+    status
+}
+
+const EXPORTED: &str = "the file holds this workspace's memories and nothing of another; keep it as you keep the data root";
+
 /// Writes the seeding statement and prints the written memory's object id and revision as one JSON line. Every
 /// failure exits 1, and stderr says which; without the marker file in the data root's managed directory the mode
 /// writes nothing, and stderr also names that file. Behind a refused publication, where the
@@ -1254,6 +1310,9 @@ usage: eidnara-host <command>
       (takes one workspace's memory out of use and keeps it; its people are served as with memory off)
   workspace restore --workspace <id> [--directory <dir>] --operator <id>
       (ends the archive; the workspace is served what it held)
+  workspace export --workspace <id> [--directory <dir>] --operator <id> --to <file>
+      (writes one archived workspace's memories to a file with their keys and revisions)
+      (changes nothing in the store)
   gateway [--scan-bound <rows>]
   gateway --tools <bind> [--deadline-ms <ms>] [--scan-bound <rows>]
       (the options in this order)
@@ -1263,7 +1322,7 @@ usage: eidnara-host <command>
   --help | -h (also behind gateway)";
 
 /// The options `USAGE` names: the only arguments a refusal repeats, since any other can hold memory text.
-const OPTIONS: [&str; 16] = [
+const OPTIONS: [&str; 17] = [
     "--payload-dir",
     "--payload-manifest-digest",
     "--scan-bound",
@@ -1277,6 +1336,7 @@ const OPTIONS: [&str; 16] = [
     "--directory",
     "--key",
     "--principal",
+    "--to",
     "--version",
     "--help",
     "-h",
@@ -3828,6 +3888,7 @@ fn real_main() -> i32 {
         Command::EraseRecord(erase) => erase_record(&erase),
         Command::Memory(order) => order_memory(&order),
         Command::ShowWorkspace(show) => show_workspace(&show),
+        Command::ExportWorkspace(export) => export_workspace(&export),
         Command::BuildProfile => {
             println!(
                 "{}",

@@ -163,6 +163,23 @@ fn delete_subject(root: &Path) {
     assert_eq!((status, printed(&stdout)), (0, done()), "{stderr}");
 }
 
+/// Archives the subject, writes its memory to a file and ends the archive. The scene corrected one of its records once.
+fn export_subject(scene: &Scene) {
+    let root = &scene.roots[0];
+    order_subject(root, "archive");
+    let to = scene.project.join("memories");
+    let args = ["--workspace", SUBJECT, "--operator", OPERATOR, "--to"];
+    let args = [&args[..], &[to.to_str().unwrap()]].concat();
+    let (status, stdout, stderr) = ended(workspace_command(root, "export", &args));
+    let told = (
+        status,
+        &printed(&stdout)["records"],
+        &printed(&stdout)["revisions"],
+    );
+    assert_eq!(told, (0, &json!(15), &json!(16)), "{stderr}");
+    order_subject(root, "restore");
+}
+
 /// Archives the subject, or ends its archive.
 fn order_subject(root: &Path, act: &str) {
     let args = ["--workspace", SUBJECT, "--operator", OPERATOR];
@@ -429,7 +446,7 @@ const RESTORE: Act = Act {
 
 /// A further act is one more entry. They run in this order on one scene, so one that takes the subject's records for
 /// good stands last.
-const ACTS: [Act; 7] = [
+const ACTS: [Act; 8] = [
     Act {
         name: "a first write to a workspace that held nothing",
         run: |scene| {
@@ -457,6 +474,11 @@ const ACTS: [Act; 7] = [
     SHOW,
     ARCHIVE,
     RESTORE,
+    Act {
+        name: "an archive, an export and a restore of the subject",
+        run: export_subject,
+        subject: Behind::TheFirstLook,
+    },
     Act {
         name: "a delete of the subject's memory",
         run: |scene| delete_subject(&scene.roots[0]),

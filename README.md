@@ -1487,6 +1487,17 @@ histories and summaries, the project's notes, source messages stored where sourc
 on, and the record of which memories each session was shown; deleting all, as [Removing what Eidnara
 stored](#removing-what-eidnara-stored) says, removes these too.
 
+### Handing one workspace's memory to another data root
+
+To hand one workspace's memory to another data root, archive the workspace and write it to a file: `eidnara-host
+workspace export --workspace <id> --operator <id> --to <file>`. The file holds each memory under its key with every
+revision, the retired ones and the earlier texts among them. It holds no memory of another workspace and nothing that
+was typed and is no memory, and it names no person outside the memories' own text; a memory kept for one person
+stands in it under a digest of that person's name. The command leaves out, and counts in its line, each memory that a
+read hides, that carries your mark as stale or disputed, whose text was erased, that was merged into another, that
+Eidnara's own review of memories wrote, or that records a command that failed. Keep the file as you keep the data
+root: it holds the memories' text as this build gives it out. An erase or a delete does not reach this file.
+
 ## Configuration
 
 Your user file is `eidnara/eidnara.jsonc`, or `eidnara/eidnara.json` where no `.jsonc` is there, under

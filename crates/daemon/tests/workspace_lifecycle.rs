@@ -31,6 +31,8 @@ mod command;
 mod delete;
 #[path = "workspace_lifecycle/evidence.rs"]
 mod evidence;
+#[path = "workspace_lifecycle/export.rs"]
+mod export;
 #[path = "workspace_lifecycle/files.rs"]
 mod files;
 #[path = "workspace_lifecycle/isolation.rs"]
