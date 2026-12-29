@@ -10449,13 +10449,34 @@ fn maybe_decide_live_user_hint(
     let hint_text = if !trace.suppression || !trace.length {
         String::new()
     } else {
-        let selected = run_user_hint_lexical_search(
+        let mut selected = run_user_hint_lexical_search(
             store,
             &req.session_id,
             &raw_prompt,
             req.auto_search_score_threshold,
             &mut trace,
         )?;
+        // Outside seat h290, a prototype that is off unless EIDNARA_H290_HINT_FILTER is set: a fragment of a segment
+        // whose first paraphrase the history of this request still renders whole tells the model nothing that the
+        // request does not hold, so its hint is left out.
+        if std::env::var_os("EIDNARA_H290_HINT_FILTER").is_some() && !selected.is_empty() {
+            let stored = store.load_history_segments(&req.session_id)?;
+            let body = crate::decay_render::render_stored_history_segments(
+                &stored,
+                _ctx.history_budget_tokens,
+                tokenizer::estimate_tokens,
+            );
+            let carried: std::collections::BTreeSet<i64> = stored
+                .iter()
+                .filter(|row| {
+                    let whole = row.p1.as_deref().map(str::trim).unwrap_or_default();
+                    !whole.is_empty()
+                        && body.contains(&crate::decay_render::escape_xml_content(whole))
+                })
+                .map(|row| row.sequence)
+                .collect();
+            selected.retain(|hit| !carried.contains(&hit.sequence));
+        }
         // The commit redacts the hint as a whole, so this pass serves it so as well.
         render_user_hint(&selected)
             .map(|hint| served_text::served(&hint).into_owned())
