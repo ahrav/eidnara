@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { SUMMARIZER_DISABLED } from "../config/fold-authority";
 import * as events from "../hooks/context/event-handler";
 import {
     NO_HISTORY_ELSEWHERE_NOTICE,
@@ -185,6 +184,7 @@ describe.each(HARNESSES)("every notice that comes by itself in %s", (harness) =>
         const reviewer = { enabled: true, model: "google/r" };
         const days = { firstAtMs: Date.UTC(2026, 10, 24), lastAtMs: Date.UTC(2026, 11, 28) };
         const all = { count: 9, unopened: 2, elsewhere: 3, ...days };
+        const off = { history_summarizer: { disable: true } };
         const texts: Record<string, string | undefined> = {
             ...Object.fromEntries(
                 [
@@ -203,7 +203,7 @@ describe.each(HARNESSES)("every notice that comes by itself in %s", (harness) =>
             unopened: capture.givenUpToast({ count: 3, unopened: 3, ...days }),
             elsewhere: capture.givenUpToast({ count: 3, unopened: 1, elsewhere: 2, ...days }),
             "all three": capture.givenUpToast(all),
-            "without a model": capture.givenUpToast(all, SUMMARIZER_DISABLED),
+            "without a model": capture.givenUpToast(all, off),
             repeat: capture.rejectedRepeatNotice([`mem_${"0".repeat(32)}`]),
             foreign: capture.foreignSessionNotice("start a new session"),
             "came on": capture.captureCameOnNotice(undefined),
@@ -249,10 +249,10 @@ describe.each(HARNESSES)("every notice that comes by itself in %s", (harness) =>
             );
         }
         for (const model of [undefined, "anthropic/m"])
-            for (const isTurnedOff of [false, true]) {
-                const name = `unread ${JSON.stringify({ model, isTurnedOff })}`;
+            for (const config of [{}, off]) {
+                const name = `unread ${JSON.stringify({ model, config })}`;
                 capture.noticeUnreadText(
-                    { oldestAtMs: 0, isTurnedOff, ...(model ? { model } : {}) },
+                    { oldestAtMs: 0, config, ...(model ? { model } : {}) },
                     (text) => {
                         texts[name] = text;
                         return false;
@@ -260,6 +260,8 @@ describe.each(HARNESSES)("every notice that comes by itself in %s", (harness) =>
                 );
                 expect(texts[name]).toBeDefined();
             }
+        for (const name of ["without a model", `unread ${JSON.stringify({ config: off })}`])
+            expect(texts[name]).toContain("history_summarizer.disable is true");
         const refusals = starts.createStartRefusalAnnouncer(() => ({}));
         let refusal = "";
         refusals.listen((text) => {

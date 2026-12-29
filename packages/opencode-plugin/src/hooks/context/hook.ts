@@ -6,11 +6,7 @@ import {
     isCompactionEnabled,
     isContextResearcherRunnable,
 } from "../../config/agent-disable";
-import {
-    type ConfigAdmission,
-    compactionOffText,
-    emptyChainCause,
-} from "../../config/fold-authority";
+import { type ConfigAdmission, compactionOffText } from "../../config/fold-authority";
 import type { LoadedOffSources } from "../../config/project-security";
 import type { ContextResearcherConfig, HistorySummarizerConfig } from "../../config/schema/eidnara";
 import {
@@ -47,7 +43,6 @@ import {
     givenUpNotice,
     givenUpToast,
     isMemoryOffUnread,
-    isSummarizerTurnedOff,
     type MemoryCaptureDrain,
     type MemoryCaptureScope,
     markEditorAttachments,
@@ -645,44 +640,40 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             );
         },
         onGivenUp: (scope, loss, isAskedUnattended) => {
-            const given = [loss, emptyChainCause(deps.config.history_summarizer)] as const;
-            sessionLog.warn(scope.sessionId, `memory capture: ${givenUpNotice(...given)}`);
+            sessionLog.warn(scope.sessionId, `memory capture: ${givenUpNotice(loss, deps.config)}`);
             // The daemon tells the next terminal of it.
             if (isAskedUnattended) return;
             // What waits is lost when the instance ends, and the daemon says it to one more call at most. So this comes at once,
             // and it stays long enough for its length.
             holdScreen(20_000);
-            void showCaptureWarning(() => givenUpToast(...given), undefined, 20_000).then(
+            void showCaptureWarning(() => givenUpToast(loss, deps.config), undefined, 20_000).then(
                 (isShown) => isShown && noteLossTold(loss),
             );
         },
         onUnread: (scope, unread, isAskedUnattended) =>
-            noticeUnreadText(
-                { ...unread, isTurnedOff: isSummarizerTurnedOff(deps.config) },
-                async (message) => {
-                    // Each later answer says it again.
-                    if (!isAskedUnattended || !isUnreadLogged) log.warn(`[eidnara] ${message}`);
-                    isUnreadLogged = true;
-                    if (isAskedUnattended) return false;
-                    // It says more than the warning of the third failure, which is not told beside it.
-                    const { failed, holds } = failuresOf(scope.projectRoot);
-                    const earlier = failed.count;
-                    failed.count = FAILED_EXTRACTIONS_TOLD;
-                    const toast: TuiToast = {
-                        title: "Eidnara memory",
-                        message,
-                        variant: "warning",
-                        duration: 20_000,
-                    };
-                    const isShown = await showHostToast(deps.client, toast, {
-                        isAhead: true,
-                        holds,
-                    });
-                    // One that was not shown leaves the warning its turn.
-                    if (!isShown) failed.count = earlier;
-                    return isShown;
-                },
-            ),
+            noticeUnreadText({ ...unread, config: deps.config }, async (message) => {
+                // Each later answer says it again.
+                if (!isAskedUnattended || !isUnreadLogged) log.warn(`[eidnara] ${message}`);
+                isUnreadLogged = true;
+                if (isAskedUnattended) return false;
+                // It says more than the warning of the third failure, which is not told beside it.
+                const { failed, holds } = failuresOf(scope.projectRoot);
+                const earlier = failed.count;
+                failed.count = FAILED_EXTRACTIONS_TOLD;
+                const toast: TuiToast = {
+                    title: "Eidnara memory",
+                    message,
+                    variant: "warning",
+                    duration: 20_000,
+                };
+                const isShown = await showHostToast(deps.client, toast, {
+                    isAhead: true,
+                    holds,
+                });
+                // One that was not shown leaves the warning its turn.
+                if (!isShown) failed.count = earlier;
+                return isShown;
+            }),
     });
     const liveModelKey = (sessionId: string): string | undefined => {
         const model = resolveLiveModel(sessionId);

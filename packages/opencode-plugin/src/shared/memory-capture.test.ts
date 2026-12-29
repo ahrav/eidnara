@@ -3,7 +3,6 @@ import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { emptyChainCause } from "../config/fold-authority";
 import { loadedOffSources, type MemoryOptOutTier } from "../config/project-security";
 import { shownFilePath } from "../config/schema/eidnara";
 import {
@@ -526,14 +525,17 @@ describe("the notice of text that no model reads", () => {
         );
     });
 
-    it("names the key where the user has turned the summarizer off", () => {
+    it.each([
+        [{ model: "provider/summarizer", disable: true }, "out of it."],
+        [{ disable: true }, "out of it and name a summarizer model."],
+    ])("names the key where the user has turned the summarizer off by %j", (history_summarizer, step) => {
         const notices: string[] = [];
         noticeUnreadText(
-            { oldestAtMs: Date.now() - 5 * DAY_MS, isTurnedOff: true },
+            { oldestAtMs: Date.now() - 5 * DAY_MS, config: { history_summarizer } },
             (notice) => notices.push(notice) > 0,
         );
         expect(notices).toEqual([
-            "Eidnara cannot make memories of what you say yet, because history_summarizer.disable is true. The oldest message has waited 5 days; after seven it is not kept. If you want no memories, set memory.auto_capture to false in eidnara.jsonc. To have them, take history_summarizer.disable out of it.",
+            `Eidnara cannot make memories of what you say yet, because history_summarizer.disable is true. The oldest message has waited 5 days; after seven it is not kept. If you want no memories, set memory.auto_capture to false in eidnara.jsonc. To have them, take history_summarizer.disable ${step}`,
         ]);
     });
 
@@ -603,11 +605,14 @@ describe("what is told of messages that were given up", () => {
                 { model: "provider/summarizer", disable: true },
                 " No model reads them, because history_summarizer.disable is true in your eidnara.jsonc. Take that key out, and what you say next is read.",
             ],
+            [
+                { disable: true },
+                " No model reads them, because history_summarizer.disable is true in your eidnara.jsonc. Take that key out and name a summarizer model, and what you say next is read.",
+            ],
             [undefined, " Run `eidnara setup` to choose the model that reads them."],
         ] as const) {
-            const cause = emptyChainCause(history_summarizer);
             for (const elsewhere of [0, 1, 2]) {
-                const notice = givenUpNotice({ count: 2, elsewhere }, cause);
+                const notice = givenUpNotice({ count: 2, elsewhere }, { history_summarizer });
                 expect(notice).toEndWith(step);
                 expect(notice).not.toContain("What still waits");
             }

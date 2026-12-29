@@ -231,14 +231,14 @@ export const WAITING_MESSAGES_EXPIRE =
 /** For a footer, which has one line and cuts what is longer, the command at its end first. */
 export const MEMORY_EXTRACTION_WAITS_STATUS = "Memory waits for a model: run eidnara setup";
 /**
- * What becomes of messages while the `disable` of `block`, the `history_summarizer` of the user's file, is true and capture is
- * on. Without a model beside it nothing reads them once the key is out, either.
+ * What the user does beside taking `disable` out of `block`, the `history_summarizer` of the user's file: without a model
+ * in it nothing reads what is said once the key is out, either.
  */
+const andAModel = (block: unknown): string =>
+    namesModel(block) ? "" : " and name a summarizer model";
+/** What becomes of messages while the `disable` of `block` is true and capture is on. */
 export function messagesWaitWhileOff(block: unknown): string {
-    const once = namesModel(block)
-        ? "take the key out"
-        : "take the key out and name a summarizer model";
-    return `What you say still waits for up to seven days, or thirty in a project that you leave, and is read once you ${once}. To keep none of it, set memory.auto_capture to false.`;
+    return `What you say still waits for up to seven days, or thirty in a project that you leave, and is read once you take the key out${andAModel(block)}. To keep none of it, set memory.auto_capture to false.`;
 }
 /** The same line where the user has turned the summarizer off. */
 export const MEMORY_EXTRACTION_OFF_STATUS = `${SUMMARIZER_DISABLED}: no memory is taken from new messages`;
@@ -364,14 +364,19 @@ const UNREAD_DAYS_BEFORE_NOTICE = 4;
 /** `/reload` of Pi evaluates this module anew, and each directory of OpenCode has its own instance of the plugin. */
 const UNREAD_NOTICE_SHOWN = Symbol.for("eidnara.unread-notice-shown");
 
+/** The part of the user's settings that says whether a model reads what is said, and which. */
+interface SummarizerConfig {
+    history_summarizer?: unknown;
+}
+
 /**
  * Text that waits and that no model has read. `model` is the one that gave no answer; without it none is configured,
- * or the user has turned the summarizer off (`isTurnedOff`).
+ * or the user has turned the summarizer off in `config`.
  */
 export interface UnreadText {
     oldestAtMs: number;
     model?: string;
-    isTurnedOff?: boolean;
+    config?: SummarizerConfig;
 }
 
 /**
@@ -379,12 +384,13 @@ export interface UnreadText {
  * whether the user could see it, and where that takes a while no other pass tells it meanwhile.
  */
 export function noticeUnreadText(
-    { oldestAtMs, model, isTurnedOff }: UnreadText,
+    { oldestAtMs, model, config = {} }: UnreadText,
     show: (notice: string) => boolean | Promise<boolean>,
 ): void {
     const shown = globalThis as Record<symbol, unknown>;
     const days = Math.floor((Date.now() - oldestAtMs) / DAY_MS);
     if (days < UNREAD_DAYS_BEFORE_NOTICE || shown[UNREAD_NOTICE_SHOWN] === true) return;
+    const isTurnedOff = isSummarizerTurnedOff(config);
     // One message alone can be without an answer, where the provider refuses it each time, while all others are read.
     const none = isTurnedOff ? SUMMARIZER_DISABLED : "no model is set for that";
     const why =
@@ -392,7 +398,7 @@ export function noticeUnreadText(
             ? `Eidnara cannot make memories of what you say yet, because ${none}.`
             : `Eidnara gets no answer from ${model} about what it should make memories of.`;
     const way = isTurnedOff
-        ? "To have them, take history_summarizer.disable out of it."
+        ? `To have them, take history_summarizer.disable out of it${andAModel(config.history_summarizer)}.`
         : `To have them, run \`eidnara setup\` and answer \`${CHOOSE_MODEL_ANSWER}\`.`;
     const ways =
         model === undefined
@@ -463,7 +469,7 @@ export function memoryExtractionStatus(
         : MEMORY_EXTRACTION_WAITS_STATUS;
 }
 
-export function isSummarizerTurnedOff(config: { history_summarizer?: unknown }): boolean {
+export function isSummarizerTurnedOff(config: SummarizerConfig): boolean {
     return emptyChainCause(config.history_summarizer) === SUMMARIZER_DISABLED;
 }
 
@@ -1253,13 +1259,14 @@ function lossDays({ firstAtMs, lastAtMs }: GivenUp): string {
 }
 
 /** What the user is told of a loss. It names no path, since the notice can reach any terminal. A model gave no answer where
- * some waited neither for their session nor elsewhere, and none reads anything where `cause` ({@link emptyChainCause}) says
- * why the user's file has none. A status says that by itself, so `isStatus` leaves out what helps. */
-function givenUpParts(loss: GivenUp, cause?: string | undefined, isStatus = false): NoticePart[] {
+ * some waited neither for their session nor elsewhere, and none reads anything where the user's `config` has none. A status
+ * says that by itself, so `isStatus` leaves out what helps. */
+function givenUpParts(loss: GivenUp, config?: SummarizerConfig, isStatus = false): NoticePart[] {
     const { count, unopened = 0, elsewhere = 0 } = loss;
+    const cause = config && emptyChainCause(config.history_summarizer);
     const reader =
         cause === SUMMARIZER_DISABLED
-            ? `No model reads them, because ${SUMMARIZER_DISABLED} in your eidnara.jsonc. Take that key out, and what you say next is read.`
+            ? `No model reads them, because ${SUMMARIZER_DISABLED} in your eidnara.jsonc. Take that key out${andAModel(config?.history_summarizer)}, and what you say next is read.`
             : "Run `eidnara setup` to choose the model that reads them.";
     const parts: [text: string, rank: number, isSaid?: boolean][] = [
         [

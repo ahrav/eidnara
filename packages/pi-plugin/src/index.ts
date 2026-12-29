@@ -27,7 +27,6 @@ import { resolveEidnaraUserConfigPath } from "@eidnara/opencode/config/config-pa
 import {
     type ConfigAdmission,
     compactionOffText,
-    emptyChainCause,
     foldAuthorityOf,
     unresolvedConfigurationWarning,
 } from "@eidnara/opencode/config/fold-authority";
@@ -95,7 +94,6 @@ import {
     foreignSessionNotice,
     givenUpNotice,
     givenUpToast,
-    isSummarizerTurnedOff,
     type MemoryCaptureDrain,
     type MemoryCaptureFlushResult,
     type MemoryCaptureScope,
@@ -2011,15 +2009,14 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 },
                 onUnread: (_scope, unread) => {
                     const { config } = resolveCurrentProjectDeps(latest.ctx);
-                    const isTurnedOff = isSummarizerTurnedOff(config);
-                    noticeUnreadText({ ...unread, isTurnedOff }, (notice) => {
+                    noticeUnreadText({ ...unread, config }, (notice) => {
                         if (latest.ctx.hasUI) latest.ctx.ui.notify(notice, "warning");
                         return latest.ctx.hasUI;
                     });
                 },
                 onGivenUp: (_scope, loss, isUnattended) => {
                     const { config } = resolveCurrentProjectDeps(latest.ctx);
-                    const given = [loss, emptyChainCause(config.history_summarizer)] as const;
+                    const given = [loss, config] as const;
                     log.warn(`${PREFIX} memory capture: ${givenUpNotice(...given)}`);
                     const { hasUI, mode } = latest.ctx;
                     // The next terminal hears of what an unattended call was told. Who runs Pi by scripts alone opens none.
