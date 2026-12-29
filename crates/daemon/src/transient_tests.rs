@@ -2149,3 +2149,103 @@ async fn words_that_repeat_a_listed_tools_result_are_kept_unless_their_own_tool_
     assert!(found_behind(task.clone(), &[VAULT]).await.contains(kept));
     assert_eq!(found_behind(task, &[VAULT, "task"]).await, BTreeSet::new());
 }
+
+/// A bound handler over the rows of `turn`, behind one pass, on a route that lists [`VAULT`].
+async fn behind_a_pass(
+    turn: &Turn,
+    has_summarizer: bool,
+    producer: &Arc<ProducerState>,
+) -> (Handler, Arc<MemoryStore>, tempfile::TempDir) {
+    let (handler, store, dir, project) =
+        handler_with_store_and_kernel(Arc::clone(producer), keeping(listed(&[]))).await;
+    let mut bound = binding_with_harness(project.to_str().unwrap(), turn.harness, SESSION);
+    bound.config = keeping(listed(&[VAULT]));
+    if !has_summarizer {
+        bound.config.model_chain.clear();
+    }
+    handler.bind_route(test_route(7), bound);
+    source_capture_tests::pass(&handler, turn.request(0, 1_000)).await;
+    settled(&handler).await;
+    (handler, store, dir)
+}
+
+/// A session that the harness folds has no row of a transient result that stands in a message of its own: neither a tag, nor
+/// an identity.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_session_that_the_harness_folds_has_no_row_of_a_transient_result() {
+    let mut turn = pi_turn();
+    turn.rows.truncate(3);
+    for has_summarizer in [true, false] {
+        let (_handler, store, _dir) = behind_a_pass(&turn, has_summarizer, &Arc::default()).await;
+        let tags = store.load_tags_for_session(SESSION).unwrap();
+        assert_eq!(
+            tags.iter().any(|tag| tag.block_id == "r1#0"),
+            has_summarizer
+        );
+        let identities = store.all_block_identities_for_test(SESSION);
+        assert_eq!(
+            identities.contains_key("r1"),
+            has_summarizer,
+            "{identities:?}"
+        );
+    }
+}
+
+/// A client of the daemon's own message form can mark a message as a summary. That alone withholds nothing: only a native row
+/// of Pi or OpenCode tells the daemon of one.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_message_that_a_client_marks_as_a_summary_is_kept_as_any_other() {
+    let mut turn = owned_turn();
+    turn.rows = vec![
+        json!({ "mid": "s1", "ck": { "role": "assistant", "content": [{ "kind": { "type": "text", "text": RETOLD[0] } }],
+            "meta": { "harness_id": "s1", "summary": true } } }),
+        json!({ "mid": "u2", "ck": { "role": "user", "content": [{ "kind": { "type": "text", "text": "go on" } }],
+            "meta": { "harness_id": "u2" } } }),
+    ];
+    let producer = Arc::default();
+    let (handler, store, _dir) = behind_a_pass(&turn, true, &producer).await;
+    let block = json!({ "kind": { "text": RETOLD[0], "type": "text" } }).to_string();
+    let identity = &store.all_block_identities_for_test(SESSION)["s1"][0];
+    assert_eq!(identity.byte_fingerprint, sha256_hex(block.as_bytes()));
+    // This form of a message has no tag row, so its text is read where a fold does.
+    source_capture_tests::pass(&handler, turn.request(40, 48_000)).await;
+    wait_for_count(&producer.starts, 1).await;
+    wait_for_idle(&store).await;
+    let prompts = producer.prompts.lock().unwrap().concat();
+    assert!(prompts.contains(RETOLD[0]), "{prompts}");
+}
+
+/// Source capture withholds what a summary says. The settled result of a tool that is not listed is a source of its own, also
+/// where it stands in the summary's message.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_unlisted_tools_result_in_a_summary_is_a_source_and_the_summarys_text_is_none() {
+    let mut turn = behind_a_summary("a summary", RETOLD[0]);
+    turn.rows[1]["parts"].as_array_mut().unwrap().push(json!({
+        "type": "tool", "callID": "c7", "tool": "lathe", "state": {
+            "status": "completed", "title": "", "metadata": {}, "input": {}, "output": RETOLD[1],
+            "time": { "start": AT_MS + 5, "end": AT_MS + 6 } } }));
+    let (handler, _store, dir) = behind_a_pass(&turn, true, &Arc::default()).await;
+    let needles = RETOLD.map(|text| (text.to_owned(), text.as_bytes().to_vec()));
+    let found = found_below(&dir.path().join("kernel"), &needles);
+    assert!(
+        found.iter().any(|found| found.ends_with(RETOLD[1])),
+        "{found:#?}"
+    );
+    assert!(
+        !found.iter().any(|found| found.ends_with(RETOLD[0])),
+        "{found:#?}"
+    );
+    assert_eq!(published(&handler).1, 1);
+}
+
+/// OpenCode gives each message an id. Of two summaries without one that differ in what they say alone, a route with a listed
+/// tool makes one name, since the name says nothing of the text, and a route without one makes two.
+#[test]
+fn a_summary_without_an_id_is_named_by_nothing_that_it_says() {
+    let [ours, others] = [RETOLD[0], RETOLD[1]]
+        .map(|text| behind_a_summary("a summary without an id", text).rows[1].take());
+    let name = |row, tools| codec::opencode::message_key(row, tools).into_owned();
+    let (some, none) = (listed(&[VAULT]), listed(&[]));
+    assert_eq!(name(&ours, &some), name(&others, &some));
+    assert_ne!(name(&ours, &none), name(&others, &none));
+}
