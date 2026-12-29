@@ -327,7 +327,7 @@ async fn one_session_id(site: &Site, own: &Site, table: &mut Table) {
             equal,
             folds,
             "the calls of 6.12, where the first's session holds a history segment (none on a real build's daemon) and \
-             the second's pass shows the first's message ids with other text",
+             the second's pass shows the first's message ids (all but the last on a real build's daemon) with other text",
         ),
     ] {
         for plugin in plugins {
@@ -339,6 +339,10 @@ async fn one_session_id(site: &Site, own: &Site, table: &mut Table) {
             }
             let before = first.rows();
             assert!(before.contains_key("cache_state"), "{id}: {before:?}");
+            // Without these the refusal would not say that the other text decides it.
+            if folded {
+                assert!(before.contains_key("block_identities"), "{id}: {before:?}");
+            }
             let served = |answer: Result<Value, CallError>| {
                 answer.unwrap_or_else(|error| panic!("{id}: a call was not served: {error}"))
             };

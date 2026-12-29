@@ -12713,7 +12713,8 @@ impl MemoryStore {
                     );
                 }
                 // Durable root lineage is committed with the cache CAS, so a restart cannot
-                // authenticate a root that never produced the accepted session state.
+                // authenticate a root that produced neither the accepted session state nor,
+                // in `descend_lineage`, the copy of a descent.
                 tx.prepare_cached(
                     "INSERT INTO transform_session_roots(
                          session_id, project_root, observed_at
@@ -37201,9 +37202,13 @@ mod lineage_descent_tests {
                 newest_live_block_id: Some("m1#0".to_string()),
                 ..ModuleMeta::default()
             };
-            for session in ["target", "other"] {
+            let others = ModuleMeta {
+                newest_live_block_id: Some("o1#0".to_string()),
+                ..ModuleMeta::default()
+            };
+            for (session, meta) in [("other", &others), ("target", &meta)] {
                 store
-                    .commit(session, None, &CoreState::empty(), &meta)
+                    .commit(session, None, &CoreState::empty(), meta)
                     .unwrap();
             }
             for (holder, read) in [("other", Some(&meta)), ("target", None)] {
@@ -37818,6 +37823,88 @@ mod lineage_descent_tests {
                 }
             }
         }
+    }
+
+    /// The root that a copy is made for commits with the copy or not at all, under its canonical path, also where the target has a row of it. A path that resolves to a secret-shaped one is refused ahead of the copy.
+    #[cfg(unix)]
+    #[test]
+    fn a_descent_stores_its_canonical_root_in_the_commit_of_its_copy() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = store(dir.path());
+        seed_lineage(&store, "A", 10);
+        let root = canonical_root(dir.path()).join("project");
+        let secret = dir.path().join("password=root-secret");
+        let [link, clean] = ["link", "clean-link"].map(|name| dir.path().join(name));
+        for (target, link) in [(&root, &link), (&secret, &clean)] {
+            std::fs::create_dir(target).unwrap();
+            std::os::unix::fs::symlink(target, link).unwrap();
+        }
+        let hops = direct_hop("A", "B", 2);
+        let anchor = anchor();
+        let descend = |root: &Path, expected_target_row_version| {
+            store.descend_lineage(LineageDescentRequest {
+                project_root: root.to_str(),
+                target_key: "B",
+                expected_target_row_version,
+                edge_id: 42,
+                prior_key: "A",
+                prior_epoch: 1,
+                new_epoch: 2,
+                constituents: &hops,
+                compaction_observed: true,
+                anchor: Some(&anchor),
+                now_ms: 10,
+                knows_shape: &|_| true,
+            })
+        };
+        let raw = rusqlite::Connection::open(dir.path().join("memory.sqlite")).unwrap();
+        let execute = |sql: &str| raw.execute(sql, []).unwrap();
+        let prior = store.load("A").unwrap().row_version;
+        let roots = || -> Vec<(String, i64)> {
+            let read = |conn: &storage::GuardedConn<'_>| {
+                conn.prepare(
+                    "SELECT project_root, observed_at FROM transform_session_roots
+                     WHERE session_id = 'B'",
+                )?
+                .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+                .collect()
+            };
+            store.with_conn_for_test(read).unwrap()
+        };
+        let nothing_stands = || {
+            assert_eq!(store.load("B").unwrap().row_version, None);
+            assert!(!store.has_history_segments("B").unwrap());
+            assert_eq!(store.load("A").unwrap().row_version, prior);
+            assert_eq!(roots(), []);
+        };
+
+        let refused = descend(&clean, None);
+        assert!(matches!(refused, Err(MemoryStoreError::Redaction(_))));
+        nothing_stands();
+        // A descent that finds another version of the target than it expects copies nothing.
+        let lost = descend(&link, Some(1));
+        assert!(matches!(lost, Err(MemoryStoreError::CasConflict { .. })));
+        nothing_stands();
+        execute(
+            "CREATE TRIGGER fails BEFORE INSERT ON transform_session_roots
+             BEGIN SELECT RAISE(ABORT, 'no root'); END",
+        );
+        assert!(descend(&link, None).is_err());
+        nothing_stands();
+        execute("DROP TRIGGER fails");
+
+        // The target's own row of the root, from a pass ahead of the descent.
+        let version = store
+            .commit("B", None, &CoreState::empty(), &ModuleMeta::default())
+            .unwrap();
+        execute(&format!(
+            "INSERT INTO transform_session_roots(session_id, project_root, observed_at)
+             VALUES ('B', '{}', 1)",
+            root.display()
+        ));
+        descend(&link, Some(version)).unwrap();
+        assert!(store.has_history_segments("B").unwrap());
+        assert_eq!(roots(), [(root.to_str().unwrap().to_string(), 10)]);
     }
 
     /// A descendant adopts the source's identity rows, and a full-session recomp clears them.

@@ -1291,8 +1291,8 @@ measured just before the response encode; a pass the daemon serves
 untransformed, such as a child session's, carries no ledger.
 `lane_gate_and_decode_us` holds the session lane wait and the unit-permit wait
 beside the decode, near zero in a closed-loop single-session run and a
-confounded figure under concurrency. A session's first pass in a daemon also
-asks the store there for the session's lineage. On a pass that does not rerun for an
+confounded figure under concurrency. A pass whose session no live transform route proves on
+its root also asks the store there for that session's lineage, and a descent for that of each conversation it can copy from. On a pass that does not rerun for an
 Emergency95 fold, the native encode runs beside the summarizer step, so its time
 falls in `transform_core_us` and `native_attach_us` holds the native output
 store and the recipe inputs; an Emergency95 pass encodes inside

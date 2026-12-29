@@ -54,7 +54,8 @@
 //! the same rows but for 1.8, 1.9, 1.10, 1.11 and 1.13, which do not run on a real build's daemon: it gets no user
 //! configuration here, and capture issues no lease until one names a model; and but for 6.20, whose cell `answered
 //! today` says there that the wrap-up and the drop do not act. Four probes differ. With no model a real
-//! build's daemon folds no session: behind the switch 6.13 is served no history segment, and in the control 6.20 the
+//! build's daemon folds no session: behind the switch the first's session of 6.13 holds no history segment and the
+//! second's pass leaves out the last message, and in the control 6.20 the
 //! daemon fails the wrap-up, answers `bad_request` to the drop of a message with no number, and changes no row for
 //! either. A real build's daemon also publishes source descriptors of the memories it serves, with copies of their text,
 //! which the fixture daemon does

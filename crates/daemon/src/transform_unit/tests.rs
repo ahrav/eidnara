@@ -357,6 +357,106 @@ async fn aborted_page_waiter_keeps_applying_and_staged_bytes_until_worker_finish
     assert_pool_released(&pool);
 }
 
+/// A series of a second root whose request goes while the lineage rule's job for the window is queued keeps its resident bytes and its staged page counted until that job is over. The job is the last of those that the same series runs up to its refusal.
+#[test]
+fn a_series_dropped_while_the_lineage_rule_reads_its_window_keeps_its_bytes_counted() {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .max_blocking_threads(1)
+        .build()
+        .unwrap();
+    runtime.block_on(async {
+        let (_, store, _dir, roots) = session_routed_at_a_second_root().await;
+        let handler = restarted(&store, &roots);
+        bind_ses(&handler, 7, &roots[1]);
+        let runner = JoinedUnitRunner::default();
+        let mut page = request(vec![ck("x1", 1, "another conversation")]);
+        page["transform_page_id"] = json!("theirs");
+        page["transform_generation"] = json!(0);
+        page["transform_page_index"] = json!(0);
+        page["transform_page_total"] = json!(1);
+        page["transform_page_complete"] = json!(true);
+        page["transform_page_digest"] = json!(transform_page_content_digest(&page));
+        let body = serde_json::to_vec(&page).unwrap();
+        let pool = TestPool::with_capacity(footprint_of(&body));
+        let staged = || handler.transform_pages.lock().unwrap().total_staged_bytes;
+        let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+
+        let mut whole = Box::pin(metered_transform(&handler, page.clone(), &runner, &pool));
+        let (mut gate, mut jobs) = (None, 0);
+        let refused = loop {
+            gate = run_queued_job(gate).await;
+            match whole.as_mut().poll(&mut cx) {
+                Poll::Ready(outcome) => break outcome,
+                Poll::Pending => jobs += 1,
+            }
+        };
+        assert_eq!(error_code(refused), "session_unresolved");
+        drop(whole);
+        assert_eq!(staged(), 0);
+        assert_pool_released(&pool);
+
+        let mut dropped = Box::pin(metered_transform(&handler, page, &runner, &pool));
+        for _ in 0..jobs {
+            gate = run_queued_job(gate).await;
+            assert!(dropped.as_mut().poll(&mut cx).is_pending());
+        }
+        drop(dropped);
+        assert_eq!(staged(), body.len());
+        assert!(pool.try_reserve(1).is_none());
+        drop(gate);
+        watchdog(async {
+            while staged() > 0 {
+                tokio::time::sleep(Duration::from_millis(1)).await;
+            }
+        })
+        .await;
+        assert_pool_released(&pool);
+    });
+}
+
+/// A pass that the lineage rule refuses frees its window ahead of what counts the window's bytes. The page guard is the last of that, and its drop waits here for the lock of the pages.
+#[test]
+fn a_refused_pass_frees_its_window_ahead_of_its_hold() {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let (handler, _store, _dir, _roots) = runtime.block_on(session_routed_at_a_second_root());
+    let shown = request(vec![ck("x1", 1, "another conversation")]);
+    let parsed: TransformRequest = serde_json::from_value(shown).unwrap();
+    let window = Arc::downgrade(&parsed.messages[0]);
+    let core = Arc::clone(&handler.core);
+    let guard = PageApplyGuard::new(core, "ses".to_string(), "theirs".to_string());
+    let guard = Arc::new(guard);
+    let pages = handler.transform_pages.lock().unwrap();
+    std::thread::scope(|scope| {
+        let refused = scope.spawn(|| {
+            let pool = TestPool::unbounded();
+            let entry = PassEntry {
+                core: &handler.core,
+                route: test_route(8),
+                probe: None,
+                meter: &ResidentMeter::new(&pool),
+                runner: &DetachedRunner::default(),
+                clock: crate::transform_unit::PassClock::now(),
+            };
+            let ticket = TransformDispatchTicket::new(&DISPATCH_HEALTH);
+            let now = std::time::Instant::now();
+            let pass = handler.handle_transform_typed(&entry, parsed, Some(guard), now, &ticket);
+            error_code(runtime.block_on(pass))
+        });
+        let waits = std::time::Instant::now();
+        while window.strong_count() > 0 && waits.elapsed() < Duration::from_secs(10) {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        let freed = window.strong_count() == 0 && !refused.is_finished();
+        drop(pages);
+        assert_eq!(refused.join().unwrap(), "session_unresolved");
+        assert!(freed, "the hold was given back ahead of the window");
+    });
+}
+
 #[test]
 fn stale_apply_release_preserves_newer_attempt_and_matching_release_runs_once() {
     // Two live attempts retain 37 and 11 bytes. The second exposes an extra decrement
@@ -1107,12 +1207,10 @@ async fn cancelled_pass_keeps_its_lane_place_until_its_blocked_unit_finishes() {
     let runner = JoinedUnitRunner::default();
     // A waiter that gives up (its request deadline) leaves the lane as it found it.
     let abandoned_input = same_session_pass(&handler, &project, 32, "abandoned wait");
-    let abandoned = tokio::time::timeout(
-        Duration::from_millis(20),
-        handler.handle_transform_with_runner(test_route(32), abandoned_input, &runner),
-    )
-    .await;
-    assert!(abandoned.is_err());
+    let mut abandoned =
+        Box::pin(handler.handle_transform_with_runner(test_route(32), abandoned_input, &runner));
+    park(&mut abandoned).await;
+    drop(abandoned);
 
     let next_input = same_session_pass(&handler, &project, 33, "next pass");
     let mut next =

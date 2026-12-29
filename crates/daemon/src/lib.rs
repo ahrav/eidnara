@@ -8096,9 +8096,10 @@ impl HandlerCore {
     /// A descent copies from a prior conversation, so the plain rule is asked of each key that the copy can come from.
     /// The caller asks ahead of the pass's admission, and again once the pass has its turn in the session's lane: the pass
     /// that it waited for can have formed the session's lineage, or have put another conversation in the place of the one
-    /// that the window shows. A session that this process proves by a live route is served with no read of the store, and
-    /// for one with no cache row the store is asked nothing more. `held` is what keeps the window's bytes counted: a job
-    /// that reads the window outlives a request that is dropped, so it holds a share until it is over.
+    /// that the window shows. A session that this process proves by a live route is served with no read of the store. For
+    /// one with no cache row the store is asked nothing more, unless this process holds lineage of it on another root:
+    /// then the window is looked at too. `held` is what keeps the window's bytes counted: a job that reads the window
+    /// outlives a request that is dropped, so it holds a share until it is over.
     async fn ask_lineage_of_pass(
         &self,
         store: &Arc<MemoryStore>,
@@ -10749,8 +10750,9 @@ impl HandlerCore {
         };
         // The pass's copy alone takes the consumer's reading; the route keeps its own for the passes behind this one.
         binding.config.memory_enabled &= parsed.memory_enabled;
-        // Behind the last decode: the lineage rule's jobs, the pass and its response share the charges from here.
-        let held = (Arc::from(entry.meter.take_charges()), page_apply);
+        // Behind the last decode: the lineage rule's jobs, the pass and its response share the charges from here. The
+        // window is bound behind them, so an early return frees it ahead of its charges.
+        let (held, mut parsed) = ((Arc::from(entry.meter.take_charges()), page_apply), parsed);
         let asked = self.ask_lineage_of_pass(&store, &binding, &parsed, &held);
         if let Err(refused) = asked.await {
             return refused;
@@ -13084,8 +13086,9 @@ impl HandlerCore {
                         return transform_page_error(lane, "protocol_mismatch", message);
                     }
                 };
-                // The pass's units hold the other clone, so an apply this future abandons is
-                // released when the last unit's thread has finished, not before.
+                // The pass's units and the lineage rule's job that reads the window hold the other
+                // clones, so an apply this future abandons is released when the last of their
+                // threads has finished, not before.
                 let apply_guard = Arc::new(PageApplyGuard::new(
                     Arc::clone(entry.core),
                     binding.session.clone(),
@@ -40893,6 +40896,8 @@ mod tests {
         let mut passed = window(&["m1", "m2", "m3"]);
         let messages = passed["messages"].as_array_mut().unwrap();
         messages.push(json!(todo("m4", 4)));
+        // Between two messages it takes the ordinal of the one ahead of it, which is no violation.
+        messages.insert(1, json!(todo("between", 2)));
         let passed = call_transform_request_on_channel(&handler, 7, passed).await;
         assert_eq!(passed["committed"], json!(true), "{passed}");
         assert!(store.all_block_identities_for_test("ses").is_empty());
@@ -41138,6 +41143,18 @@ mod tests {
                 assert!(passed.contains(action), "{malformed}: {passed}");
                 assert!(!store.has_history_segments("child").unwrap());
             }
+            // An id of the longest length that a route can bind.
+            let long_id = "l".repeat(256);
+            let root = roots[0].to_str().unwrap();
+            let bound = binding_with_harness(root, OPENCODE_HARNESS, &long_id);
+            handler.bind_route(test_route(21), bound);
+            let mut long = request(vec![ck("m1", 1, "a")]);
+            long["session_id"] = json!(long_id);
+            let long = call_transform_request_on_channel(&handler, 21, long).await;
+            assert_eq!(long["committed"], json!(true), "{long}");
+            let mut from_the_long_id = fork.clone();
+            from_the_long_id["prior_conversation_key"] = json!(long_id);
+            from_the_long_id["constituents"] = json!([]);
             passes_settled(&handler).await;
             let rows = rows_of_each_table(&store);
             let mut longest = fork.clone();
@@ -41161,6 +41178,7 @@ mod tests {
                 (18, &fork),
                 (18, &longest),
                 (18, &shows_the_prior),
+                (18, &from_the_long_id),
                 (19, &child),
                 (20, &fork),
             ] {
@@ -41180,7 +41198,7 @@ mod tests {
         }
     }
 
-    /// A descent commits its copy ahead of the pass's own commit. Where that one fails, the copy is of the root that made it, also behind a restart: a second root is refused it, and the first is served.
+    /// A descent commits its copy ahead of the pass's own commit. Where that one fails, the copy is of the root that made it, also behind a restart: a second root is refused it, and the first is served. The second root asks ahead of the first, whose pass makes a live route of the copy, and its pass is a plain one, which names no prior conversation.
     #[tokio::test(flavor = "current_thread")]
     async fn a_copy_that_a_failed_pass_leaves_is_refused_at_another_root() {
         let (handler, store, dir, roots) = session_routed_at_a_second_root().await;
@@ -41212,9 +41230,13 @@ mod tests {
         let status = json!({ "method": "session.status", "session_id": "fork" });
         let mut delete = delete_ses();
         delete["session_id"] = json!("fork");
-        for request in [&status, &fork, &delete] {
+        let mut plain = request(vec![ck("x1", 1, "another conversation")]);
+        plain["session_id"] = json!("fork");
+        for request in [&status, &plain, &delete] {
             let refused = answer_on(&handler, 18, request.clone()).await;
             assert_eq!(refused, ANOTHER_ROOTS_SESSION, "{request}");
+        }
+        for request in [&status, &fork, &delete] {
             let own = answer_on(&handler, 17, request.clone()).await;
             assert!(own.starts_with('{'), "{request}: {own}");
         }
@@ -41272,6 +41294,17 @@ mod tests {
         }
     }
 
+    /// Lets the runtime's one blocking thread run the job that is queued, and stops it behind that job. The next call, or the drop of the gate that is returned, lets it go on.
+    async fn run_queued_job(
+        gate: Option<blocking_unit_tests::BlockingGate>,
+    ) -> Option<blocking_unit_tests::BlockingGate> {
+        let (mut next, hook) = blocking_unit_tests::BlockingGate::new();
+        tokio::task::spawn_blocking(hook);
+        drop(gate);
+        next.wait_entered().await;
+        Some(next)
+    }
+
     /// The rule asks the store off the runtime's thread, which serves others while another thread holds the connection; and the job that reads the window keeps the window's charge from the moment it is queued until it is over, also where its request has gone. One blocking thread runs the jobs, and a gate holds it.
     #[test]
     fn a_lineage_job_waits_off_the_runtime_and_keeps_the_windows_charge() {
@@ -41300,13 +41333,15 @@ mod tests {
                 |whole: &mut std::pin::Pin<Box<dyn Future<Output = PreparedOutcome> + '_>>| {
                     let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
                     let (release, holder) = hold_connection(&store);
-                    let late = release.clone();
+                    // It lets a poll go on that waits for the connection.
+                    let (returned, poll_returned) = std::sync::mpsc::channel::<()>();
                     let waited = std::thread::spawn(move || {
-                        std::thread::sleep(Duration::from_secs(2));
-                        late.send(()).is_ok()
+                        let late = poll_returned.recv_timeout(Duration::from_secs(10)).is_err();
+                        let _ = release.send(());
+                        late
                     });
                     assert!(Future::poll(whole.as_mut(), &mut cx).is_pending());
-                    let _ = release.send(());
+                    let _ = returned.send(());
                     holder.join().unwrap();
                     assert!(
                         !waited.join().unwrap(),
@@ -41326,30 +41361,40 @@ mod tests {
             assert_eq!(tool_body(whole.await)["committed"], true);
 
             let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
-            // Each round lets the job that is queued run and stops the thread behind it, so the next job stays queued.
-            let mut gate = std::sync::mpsc::channel::<()>().0;
+            let mut gate = None;
             while share.strong_count() == 1 {
-                let (open, opened) = std::sync::mpsc::channel::<()>();
-                let (enter, entered) = tokio::sync::oneshot::channel();
-                tokio::task::spawn_blocking(move || {
-                    let _ = enter.send(());
-                    let _ = opened.recv();
-                });
-                gate = open;
-                entered.await.unwrap();
+                gate = run_queued_job(gate).await;
                 assert!(asked.as_mut().poll(&mut cx).is_pending());
             }
             drop(asked);
             drop(held);
             assert_eq!(share.strong_count(), 1, "the queued job holds the charge");
+            // The job gives the messages back ahead of its first read, which waits here for the connection.
+            let (release, holder) = hold_connection(&store);
             drop(gate);
-            tokio::time::timeout(Duration::from_secs(10), async {
-                while share.strong_count() > 0 {
-                    tokio::time::sleep(Duration::from_millis(1)).await;
-                }
-            })
-            .await
-            .expect("the job gives its share back");
+            let until = async |over: &dyn Fn() -> bool, what: &str| {
+                let waits = async {
+                    while !over() {
+                        tokio::time::sleep(Duration::from_millis(1)).await;
+                    }
+                };
+                let waited = tokio::time::timeout(Duration::from_secs(10), waits).await;
+                waited.expect(what);
+            };
+            let read = || Arc::strong_count(&pass.messages[0]) == 1;
+            until(&read, "the job gives the messages back").await;
+            assert_eq!(
+                share.strong_count(),
+                1,
+                "the job that reads holds the charge"
+            );
+            release.send(()).unwrap();
+            holder.join().unwrap();
+            until(
+                &|| share.strong_count() == 0,
+                "the job gives its share back",
+            )
+            .await;
         });
     }
 
