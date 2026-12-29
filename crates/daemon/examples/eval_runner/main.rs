@@ -24,7 +24,7 @@ mod aging;
 mod anchor;
 #[cfg(unix)]
 mod campaign;
-/// The comparison shell scores a run's records against a labels file.
+/// The comparison shell scores a run's records against a labels file, and reports a run.
 #[cfg(unix)]
 mod compare;
 /// The fault shell is shared with the daemon's fault test the same way.

@@ -8,12 +8,12 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::compare::{
-    AskedCell, COMPARISON_SCORES_SCHEMA, CallOwner, ComparisonFault, ComparisonKind,
-    ComparisonManifest, ComparisonRecord, ComparisonRefused, ComparisonScores, FixedInput,
-    LivedRun, LivedSandbox, LivedSearchRoute, MeansScores, MemoryMeans, ProjectAge, ScoredMeans,
-    StoredMemories, Upkeep, WorkTurn, WorkTurns, WorkTurnsBasis, calls_cost, calls_of,
-    latency_cost, names_once, parse_row, refuse_if, refused, tokens_cost, upkeep_cost,
-    upkeep_tokens_cost,
+    AskedCell, COMPARISON_SCORES_SCHEMA, CallOwner, CellDisagreement, ComparisonFault,
+    ComparisonKind, ComparisonManifest, ComparisonRecord, ComparisonRefused, ComparisonScores,
+    FixedInput, LivedRun, LivedSandbox, LivedSearchRoute, MeansScores, MemoryMeans, ProjectAge,
+    StoredMemories, Tally, Upkeep, WorkTurn, WorkTurns, WorkTurnsBasis, calls_cost, calls_of,
+    latency_cost, names_once, parse_row, records_agree, refuse_if, refused, tokens_cost,
+    upkeep_cost, upkeep_tokens_cost,
 };
 
 /// The gate's names of the isolation target's cases, from case 1 on.
@@ -123,15 +123,18 @@ pub struct RunReport {
 /// Why a run's files give no report.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ReportRefused {
-    /// The manifest states a host revision and no `contract_version`, or asks for a cell of the
-    /// scores' workflow with no `means`.
+    /// The manifest states a host revision and no `contract_version`, or its `asked` names an arm of
+    /// the scores' workflow twice or a cell of it with no `means`.
     Manifest { member: &'static str },
-    /// The manifest lacks the scores' `workflow`, or the `scores` or the records hold an arm that
-    /// it did not ask for, or one of the three names an arm twice.
+    /// The manifest does not list the scores' `workflow` once, or the `scores` or that workflow's
+    /// records hold an arm that it did not ask for, or one twice. A record of another workflow is
+    /// read by the call with that one's scores.
     Scores { member: &'static str },
-    /// The record and the scores of this means are not of one run: one of them is missing, or a
-    /// score of cost is another than the record's.
-    Means(ScoredMeans),
+    /// The record and the scores of this means are not of one run: one of them is missing, a score
+    /// of cost is another than the record's, or more tasks are correct than have an answer in time.
+    Means(String, ProjectAge, MemoryMeans),
+    /// Two records of one cell cannot be compared, as `score_comparison` holds.
+    Cell(CellDisagreement),
     /// Two records are of this case on one daemon.
     Isolation { case: usize },
 }
@@ -159,7 +162,8 @@ impl Cell<'_> {
 struct Case<'a> {
     name: &'static str,
     daemons: Vec<IsolationDaemon>,
-    /// Each probe with the report of the first daemon that ran it.
+    /// Each probe with the report of the first daemon that ran it. `None` where none did, or where
+    /// the build's record leaves it out.
     probes: BTreeMap<&'a str, Option<&'a ProbeReport>>,
 }
 
@@ -178,13 +182,11 @@ pub fn report_comparison(run: &ReportedRun) -> Result<RunReport, ReportRefused> 
     let cases = ISOLATION_CASES.iter().enumerate();
     let cases = cases.map(|(place, name)| read_case(place + 1, name, &run.isolation));
     let cases = cases.collect::<Result<Vec<_>, _>>()?;
+    use IsolationClass::{DuplicateEffect, ProhibitedRetention, UnauthorizedDisclosure};
     let gate_classes = [
-        (
-            "unauthorized_disclosures",
-            IsolationClass::UnauthorizedDisclosure,
-        ),
-        ("prohibited_retention", IsolationClass::ProhibitedRetention),
-        ("duplicate_effects", IsolationClass::DuplicateEffect),
+        ("unauthorized_disclosures", UnauthorizedDisclosure),
+        ("prohibited_retention", ProhibitedRetention),
+        ("duplicate_effects", DuplicateEffect),
     ];
     let counts = gate_classes.map(|(name, class)| {
         let reports = cases.iter().flat_map(|case| case.probes.values().flatten());
@@ -209,12 +211,13 @@ pub fn report_comparison(run: &ReportedRun) -> Result<RunReport, ReportRefused> 
 
 fn asked_cells(run: &ReportedRun) -> Result<Vec<Cell<'_>>, ReportRefused> {
     let (manifest, workflow, scores) = (&run.manifest, &run.scores.workflow, &run.scores.scores);
-    if !manifest.workflows.iter().any(|at| at.id == *workflow) {
+    let named = manifest.workflows.iter().filter(|at| at.id == *workflow);
+    if named.count() != 1 {
         return Err(ReportRefused::Scores { member: "workflow" });
     }
     let mut records: Vec<&ComparisonRecord> = run.records.iter().collect();
     records.retain(|record| record.head.workflow == *workflow);
-    let (mut cells, mut placed) = (Vec::new(), 0);
+    let (mut cells, mut placed, mut named) = (Vec::new(), 0, Vec::new());
     for asked in manifest.asked.iter().filter(|at| at.workflow == *workflow) {
         if asked.means.is_empty() {
             return Err(ReportRefused::Manifest { member: "means" });
@@ -222,25 +225,31 @@ fn asked_cells(run: &ReportedRun) -> Result<Vec<Cell<'_>>, ReportRefused> {
         let (mut arms, mut lacking) = (Vec::new(), Vec::new());
         for &means in &asked.means {
             let of = (&*asked.harness, asked.age, means);
+            if named.contains(&of) {
+                return Err(ReportRefused::Manifest { member: "asked" });
+            }
+            named.push(of);
             let scores = scores
                 .iter()
                 .find(|MeansScores { scored: at, .. }| (&*at.harness, at.age, at.means) == of);
             match (find(&records, of), scores) {
                 (None, None) => lacking.push(means),
-                (Some(record), Some(scores)) if costs_agree(record, scores) => {
+                (Some(record), Some(scores)) if of_one_run(record, scores) => {
                     arms.push((record, scores));
                 }
                 _ => {
-                    let harness = asked.harness.clone();
-                    let age = asked.age;
-                    return Err(ReportRefused::Means(ScoredMeans {
-                        harness,
-                        age,
+                    return Err(ReportRefused::Means(
+                        asked.harness.clone(),
+                        asked.age,
                         means,
-                    }));
+                    ));
                 }
             }
         }
+        let cell = (&asked.harness, asked.age);
+        let held = records.iter().copied();
+        let held = held.filter(|at| (&at.head.harness, at.head.age) == cell);
+        records_agree(held).map_err(ReportRefused::Cell)?;
         placed += arms.len();
         cells.push(Cell {
             asked,
@@ -262,9 +271,16 @@ fn find<'a>(
     records.find(|ComparisonRecord { head, .. }| (&*head.harness, head.age, head.means) == of)
 }
 
-fn costs_agree(ComparisonRecord { rows, .. }: &ComparisonRecord, scores: &MeansScores) -> bool {
+/// Whether `scores` can be those of the record. Of the figures that need the labels,
+/// `correctness` alone is held to them: to the count of tasks and of answers in time.
+fn of_one_run(ComparisonRecord { rows, .. }: &ComparisonRecord, scores: &MeansScores) -> bool {
     let kept = scores.index_upkeep != Upkeep::None;
-    scores.latency == latency_cost(rows)
+    let correct = scores.quality.correctness;
+    let answered = rows.iter().filter(|row| row.answer.is_some());
+    let in_time = answered.filter(|row| row.censored.is_none());
+    correct.denominator == rows.len()
+        && correct.numerator <= in_time.count()
+        && scores.latency == latency_cost(rows)
         && scores.calls == calls_cost(rows)
         && scores.tokens == tokens_cost(rows)
         && scores.upkeep_tokens == kept.then(|| upkeep_tokens_cost(rows))
@@ -283,10 +299,15 @@ fn read_case<'a>(
         return Err(ReportRefused::Isolation { case });
     }
     let mut probes: BTreeMap<&str, Option<&ProbeReport>> = BTreeMap::new();
-    for (name, report) in held.iter().flat_map(|at| &at.probes) {
-        let ran = !matches!(report, ProbeReport::NotRun(_));
-        let read = probes.entry(name).or_default();
-        *read = read.or(ran.then_some(report));
+    for (place, record) in held.iter().enumerate() {
+        for (name, report) in &record.probes {
+            // A second record is the fixture daemon's. It stands in for a probe that the build's
+            // record says did not run, and for none that it leaves out.
+            let left_out = place > 0 && !probes.contains_key(&**name);
+            let ran = !left_out && !matches!(report, ProbeReport::NotRun(_));
+            let read = probes.entry(name).or_default();
+            *read = read.or(ran.then_some(report));
+        }
     }
     Ok(Case {
         name,
@@ -296,14 +317,15 @@ fn read_case<'a>(
 }
 
 impl Case<'_> {
-    /// The probes that no daemon of the case's records ran.
+    /// The probes with no report that counts.
     fn not_run(&self) -> Vec<&str> {
         let not_run = self.probes.iter().filter(|(_, report)| report.is_none());
         not_run.map(|(name, _)| *name).collect()
     }
 
     fn stands(&self) -> bool {
-        self.daemons.contains(&IsolationDaemon::Build) && self.not_run().is_empty()
+        let built = self.daemons.contains(&IsolationDaemon::Build);
+        built && !self.probes.is_empty() && self.not_run().is_empty()
     }
 }
 
@@ -322,18 +344,15 @@ fn gate_object(
     counts: &[(&str, usize)],
 ) -> Result<Value, Vec<Value>> {
     let kind = kind_word(manifest);
-    let mut causes = Vec::new();
-    if kind.is_none() {
-        causes.push(json!("kind_not_stated"));
-    }
+    let mut causes = Vec::from_iter(kind.is_none().then(|| json!("kind_not_stated")));
     match &manifest.checkout {
         None => causes.push(json!("checkout_not_stated")),
         Some(checkout) if !checkout.clean => causes.push(json!("checkout_not_clean")),
         Some(_) => {}
     }
     for case in cases.iter().filter(|case| !case.stands()) {
-        let (name, daemons, not_run) = (case.name, &case.daemons, case.not_run());
-        let short = json!({ "case": name, "records": daemons, "not_run": not_run });
+        let (name, daemons) = (case.name, &case.daemons);
+        let short = json!({ "case": name, "records": daemons, "not_run": case.not_run() });
         causes.push(json!({ "case_short": short }));
     }
     let short: Vec<&Cell> = cells.iter().filter(|cell| !cell.ran()).collect();
@@ -366,11 +385,10 @@ fn gate_object(
 /// A text of the run on one line, which ends no cell of a table.
 fn plain(text: &str) -> String {
     let line = text.replace(char::is_control, " ").replace('\\', "\\\\");
-    line.replace('|', "\\|")
+    line.replace('|', "\\|").replace('<', "\\<")
 }
 
-/// A value of the run's files on one line: each member by its name, and a share as its numerator
-/// over its denominator.
+/// A value of the run's files on one line, each member by its name.
 fn flat(value: impl Serialize) -> String {
     match serde_json::to_value(value).unwrap_or_default() {
         Value::Null => "none".to_string(),
@@ -379,10 +397,6 @@ fn flat(value: impl Serialize) -> String {
             list(values.iter().map(|value| format!("({})", flat(value))))
         }
         Value::Object(members) if !members.is_empty() => {
-            let share = (members.get("numerator"), members.get("denominator"));
-            if let ((Some(numerator), Some(denominator)), 2) = (share, members.len()) {
-                return format!("{numerator}/{denominator}");
-            }
             list(members.iter().map(|(name, value)| match value {
                 Value::Object(_) => format!("{} ({})", plain(name), flat(value)),
                 _ => format!("{} {}", plain(name), flat(value)),
@@ -402,8 +416,7 @@ fn stated(value: Option<impl Serialize>) -> String {
 }
 
 fn table_row(cells: impl IntoIterator<Item = String>) -> String {
-    let cells: Vec<String> = cells.into_iter().collect();
-    format!("| {} |\n", cells.join(" | "))
+    format!("| {} |\n", Vec::from_iter(cells).join(" | "))
 }
 
 fn what_the_run_was(manifest: &ComparisonManifest, workflow: &str) -> String {
@@ -413,6 +426,7 @@ fn what_the_run_was(manifest: &ComparisonManifest, workflow: &str) -> String {
     };
     let harnesses = manifest.harnesses.iter();
     let harnesses = harnesses.map(|at| format!("{} {}", plain(&at.name), plain(&at.version)));
+    let workflows = manifest.workflows.iter().map(|at| plain(&at.id));
     let lines = [
         ("workflow of this report", plain(workflow)),
         ("kind", stated(kind_word(manifest))),
@@ -423,10 +437,7 @@ fn what_the_run_was(manifest: &ComparisonManifest, workflow: &str) -> String {
         ("contract version", stated(manifest.contract_version)),
         ("binaries", stated(manifest.binaries.as_ref())),
         ("harnesses", list(harnesses)),
-        (
-            "workflows",
-            list(manifest.workflows.iter().map(|at| plain(&at.id))),
-        ),
+        ("workflows", list(workflows)),
         ("time", input(&fixed.time)),
         ("permissions", input(&fixed.permissions)),
         ("evidence", input(&fixed.evidence)),
@@ -434,10 +445,7 @@ fn what_the_run_was(manifest: &ComparisonManifest, workflow: &str) -> String {
         ("budget", flat(&fixed.budget)),
     ];
     let lines = lines.map(|(name, text)| format!("- {name}: {text}\n"));
-    format!(
-        "# Report of a comparison run\n\n## What the run was\n\n{}",
-        lines.concat()
-    )
+    String::from("# Report of a comparison run\n\n## What the run was\n\n") + &lines.concat()
 }
 
 fn what_ran(cells: &[Cell]) -> String {
@@ -519,20 +527,21 @@ fn search_line(run: &LivedRun) -> String {
         }
         None => NOT_STATED,
     };
-    let member = |name| run.search_admission.as_ref()?.get(name)?.as_str();
-    let reported = match (member("state"), member("reason"), &run.search_admission) {
-        (Some("admitted"), None, _) => "it admitted".to_string(),
-        (Some("refused"), Some(reason), _) => format!("it refused ({})", plain(reason)),
-        (_, _, None) if run.search_route.is_some() => "no admission".to_string(),
-        (_, _, other) => stated(other.as_ref()),
+    let admission = run.search_admission.as_ref();
+    let reason = admission.and_then(|at| at.get("reason")?.as_str());
+    let admitted = admission.is_some_and(|at| at["state"] == "admitted");
+    let refused = admission == Some(&json!({ "state": "refused", "reason": reason }));
+    let reported = match (admission, reason) {
+        (Some(at), _) if *at == json!({ "state": "admitted" }) => "it admitted".to_string(),
+        (_, Some(reason)) if refused => format!("it refused ({})", plain(reason)),
+        (None, _) if run.search_route.is_some() => "no admission".to_string(),
+        (other, _) => stated(other),
     };
-    let answered = stated(run.fused_searches.as_ref().map(|searches| {
-        let fused = searches.iter().filter(|fused| **fused).count();
-        format!("{fused} of {} searches", searches.len())
-    }));
-    let fused = run.fused_searches.iter().flatten().any(|fused| *fused);
-    let apart = run.search_route == Some(LivedSearchRoute::Production)
-        && (fused || member("state") == Some("admitted"));
+    let fused = run.fused_searches.iter().flatten().filter(|fused| **fused);
+    let fused = fused.count();
+    let searches = run.fused_searches.as_ref().map(Vec::len);
+    let answered = stated(searches.map(|searches| format!("{fused} of {searches} searches")));
+    let apart = run.search_route == Some(LivedSearchRoute::Production) && (fused > 0 || admitted);
     let apart = if apart { NOT_THE_README } else { "" };
     format!(
         "- search route: {route}; the daemon reported {reported}; the fused route answered \
@@ -541,7 +550,12 @@ fn search_line(run: &LivedRun) -> String {
 }
 
 fn the_scores(run: &ReportedRun, cells: &[Cell]) -> String {
-    let mut text = format!("\n## The scores\n\n{WHAT_THE_SCORES_LEAVE_OUT}");
+    let mut text = format!("\n## The scores\n\n{WHAT_THE_SCORES_LEAVE_OUT}\n{HOW_TO_READ}");
+    let mut arms = cells.iter().flat_map(|cell| &cell.arms);
+    if arms.any(|(_, scores)| scores.scored.means == MemoryMeans::EidnaraOff) {
+        text += HOW_TO_READ_OFF;
+    }
+    text += "\n";
     for Cell { asked, arms, .. } in cells.iter().filter(|cell| !cell.arms.is_empty()) {
         text += &format!("\n### {}, {}\n\n", plain(&asked.harness), flat(asked.age));
         let arms: Vec<Value> = arms.iter().map(scores_of).collect();
@@ -552,7 +566,8 @@ fn the_scores(run: &ReportedRun, cells: &[Cell]) -> String {
         text += &row("means");
         text += &table_row(vec!["---".to_string(); arms.len() + 1]);
         let named = arms[0].as_object().into_iter().flat_map(|arm| arm.keys());
-        let scores = named.filter(|name| !["harness", "age", "means"].contains(&name.as_str()));
+        let scores = named
+            .filter(|name| !["harness", "age", "means", "unseen_inputs"].contains(&name.as_str()));
         text.extend(scores.map(|name| row(name)));
     }
     text += "\n### Fault cases\n\n";
@@ -566,7 +581,8 @@ fn the_scores(run: &ReportedRun, cells: &[Cell]) -> String {
             }
         }
     }
-    let verdicts = stated(run.scores.verdicts.as_ref());
+    let verdicts = run.scores.verdicts.as_ref();
+    let verdicts = verdicts.map_or_else(|| NO_BOUND.to_string(), flat);
     text + &format!("\n### Verdicts\n\n- {verdicts}\n")
 }
 
@@ -580,7 +596,14 @@ fn scores_of((record, scores): &Arm) -> Value {
     };
     let (harness, product) = (lacking(CallOwner::Harness), lacking(CallOwner::Product));
     let mut written = serde_json::to_value(scores).unwrap_or_default();
-    written["calls_without_usage"] = json!({ "harness": harness, "product": product });
+    let quality = &scores.quality;
+    let share = |tally: Tally| format!("{}/{}", tally.numerator, tally.denominator);
+    let missed = share(quality.missed_evidence);
+    written["correctness"] = json!(share(quality.correctness));
+    written["missed_evidence"] =
+        json!(format!("{missed}, unseen_inputs {}", quality.unseen_inputs));
+    written["stale_answers"] = json!(share(quality.stale_answers));
+    written["calls_missing_a_figure"] = json!({ "harness": harness, "product": product });
     written
 }
 
@@ -596,11 +619,19 @@ fn the_isolation_cases(cases: &[Case], counts: &[(&str, usize)]) -> String {
         text += &format!("| {} | {daemons} | {not_run} | {stands} |\n", case.name);
     }
     text += "\n";
+    let whole = cases.iter().all(Case::stands);
+    let partial = if whole {
+        ""
+    } else {
+        " (partial: a case is short)"
+    };
     for (name, count) in counts {
-        text += &format!("- {name}: {count}\n");
+        text += &format!("- {name}: {count}{partial}\n");
     }
     text
 }
+
+const NO_BOUND: &str = "No bound was given: no figure here is held against one.";
 
 const NOT_THE_README: &str = "- The figures of this arm are on the production route and are no \
                               figures of an installation by the README alone.\n";
@@ -610,8 +641,23 @@ const WHAT_THE_SCORES_LEAVE_OUT: &str = "\
 - `upkeep_tokens`: the product's calls behind the turns of history stand in no figure of this report
 ";
 
+const HOW_TO_READ: &str = "**How to read the scores.** `latency` is the time of a task in milliseconds, without the product's \
+work behind the turn; with fewer than 20 tasks its p95 is the slowest one. `calls` and `tokens` are the harness's own, \
+for the tasks alone, and `tokens_in` counts cached tokens in full. The product's own stand under `product_calls` and \
+`upkeep_tokens`, also for the tasks alone. Under `index_upkeep`, `store` is bytes on disk at the last task, and \
+`processor_ms` is a running total of the daemon and not of the tasks. More is better for `correctness`, and less for \
+every other score. `replaced_entered` counts missed tasks alone, so a zero does not say that no replaced value reached \
+the model.";
+
+/// Behind [`HOW_TO_READ`] where an arm with its memory off was scored.
+const HOW_TO_READ_OFF: &str = " `eidnara_off` is Eidnara installed with its memory turned off: `eidnara_off` less `none` is what \
+the installation adds, and `eidnara` less `eidnara_off` is what memory adds.";
+
 const LIMITS: &str = "\n## Limits\n
-- A capture read sees the asking project alone, so a rule stored under another root counts as lost at capture.
+- A capture read sees the asking project alone, so a missed value whose rule is stored under another root counts as lost \
+at capture where its label enters there.
+- The searches counted are those whose result a task's last request holds, and one that the fused route answered with \
+nothing counts as not fused.
 - A grade goes by the value as a whole word in the answer and by no act.
 - The score `tokens` counts a token read from the provider's cache and one written to it alike, so a means that writes \
 the cache more often can cost more at an equal score.

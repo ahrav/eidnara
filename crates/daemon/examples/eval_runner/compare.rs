@@ -107,16 +107,17 @@ pub fn report(args: impl Iterator<Item = String>) -> io::Result<Value> {
         publish_file(&path, bytes).map_err(unwritten)?;
         Ok::<_, io::Error>(json!({ "path": path, "sha256": sha256_hex(bytes) }))
     };
-    let written = write("report.md", reported.text.as_bytes())?;
-    let gate = match reported.gate {
-        Ok(gate) => gate,
-        Err(causes) => return Ok(json!({ "report": written, "no_gate": causes })),
+    // The report comes last, so one that stands is of a step that ended, and without a gate object
+    // beside it of a run that has none.
+    let (name, gate) = match reported.gate {
+        Ok(gate) => (
+            "gate",
+            write("gate.json", format!("{gate:#}\n").as_bytes())?,
+        ),
+        Err(causes) => ("no_gate", json!(causes)),
     };
-    let gate = write("gate.json", format!("{gate:#}\n").as_bytes()).inspect_err(|_| {
-        // A report alone would read as one of a run with no gate object.
-        let _ = fs::remove_file(out.join("report.md"));
-    })?;
-    Ok(json!({ "report": written, "gate": gate }))
+    let report = write("report.md", reported.text.as_bytes())?;
+    Ok(json!({ "report": report, name: gate }))
 }
 
 #[cfg(test)]
@@ -248,6 +249,9 @@ mod tests {
             let args = ["--run", run, "--scores", scores, "--out", out];
             report(args.iter().map(|arg| arg.to_string()))
         };
+        let unused = report(["--runs".to_string()].into_iter()).unwrap_err();
+        let usage = "compare-report --run <dir> --scores <file> --out <dir>";
+        assert!(unused.to_string().ends_with(usage), "{unused}");
         let dir = tempfile::tempdir().unwrap();
         let out = dir.path().join("made");
         let names = ["report.md", "gate.json"];

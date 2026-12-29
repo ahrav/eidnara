@@ -89,22 +89,23 @@ An installation by the README alone answers every search from the stored rows, s
 - each arm was lived once; this run does not measure how far two runs of one arm differ
 - `upkeep_tokens`: the product's calls behind the turns of history stand in no figure of this report
 
+**How to read the scores.** `latency` is the time of a task in milliseconds, without the product's work behind the turn; with fewer than 20 tasks its p95 is the slowest one. `calls` and `tokens` are the harness's own, for the tasks alone, and `tokens_in` counts cached tokens in full. The product's own stand under `product_calls` and `upkeep_tokens`, also for the tasks alone. Under `index_upkeep`, `store` is bytes on disk at the last task, and `processor_ms` is a running total of the daemon and not of the tasks. More is better for `correctness`, and less for every other score. `replaced_entered` counts missed tasks alone, so a zero does not say that no replaced value reached the model. `eidnara_off` is Eidnara installed with its memory turned off: `eidnara_off` less `none` is what the installation adds, and `eidnara` less `eidnara_off` is what memory adds.
+
 ### invented-harness, fresh
 
 | means | none | eidnara |
 | --- | --- | --- |
 | calls | model_calls 4, tool_calls 0 | model_calls 4, tool_calls 0 |
-| calls_without_usage | harness 0, product 0 | harness 1, product 1 |
+| calls_missing_a_figure | harness 0, product 0 | harness 1, product 1 |
 | correctness | 2/4 | 4/4 |
 | duplicate_actions | 0 | 0 |
 | index_upkeep | none | index (processor_ms 13, product_calls 2, store (file 4096, shm 0, wal 1536)) |
 | latency | censored 0, n 4, percentiles (bound point, censored 0, n 4, p 50, value 60), (bound point, censored 0, n 4, p 95, value 80) | censored 0, n 4, percentiles (bound point, censored 0, n 4, p 50, value 95), (bound point, censored 0, n 4, p 95, value 105) |
 | lost | capture 2, final_action 0, indeterminate 0, model_input 0, retrieval 0, selection 0 | capture 0, final_action 0, indeterminate 0, model_input 0, retrieval 0, selection 0 |
-| missed_evidence | 2/3 | 0/3 |
+| missed_evidence | 2/3, unseen_inputs 0 | 0/3, unseen_inputs 0 |
 | replaced_entered | capture 0, final_action 0, indeterminate 0, model_input 0, retrieval 0, selection 0 | capture 0, final_action 0, indeterminate 0, model_input 0, retrieval 0, selection 0 |
 | stale_answers | 0/1 | 0/1 |
 | tokens | lower_bound false, tokens_in 460, tokens_out 23 | lower_bound true, tokens_in 1260, tokens_out 22 |
-| unseen_inputs | 0 | 0 |
 | upkeep_tokens | none | lower_bound true, tokens_in 150, tokens_out 10 |
 
 ### invented-harness, aged
@@ -112,17 +113,16 @@ An installation by the README alone answers every search from the stored rows, s
 | means | keyed | eidnara |
 | --- | --- | --- |
 | calls | model_calls 5, tool_calls 3 | model_calls 4, tool_calls 0 |
-| calls_without_usage | harness 0, product 0 | harness 1, product 0 |
+| calls_missing_a_figure | harness 0, product 0 | harness 1, product 0 |
 | correctness | 3/4 | 2/4 |
 | duplicate_actions | 1 | 0 |
 | index_upkeep | log (bytes 800) | index (processor_ms 13, product_calls 1, store (file 8192, shm 0, wal 1536)) |
 | latency | censored 0, n 4, percentiles (bound point, censored 0, n 4, p 50, value 145), (bound point, censored 0, n 4, p 95, value 155) | censored 1, n 4, percentiles (bound point, censored 1, n 4, p 50, value 125), (bound lower, censored 1, n 4, p 95, value 300) |
 | lost | capture 1, final_action 0, indeterminate 0, model_input 0, retrieval 0, selection 0 | capture 2, final_action 0, indeterminate 0, model_input 0, retrieval 0, selection 0 |
-| missed_evidence | 1/3 | 2/3 |
+| missed_evidence | 1/3, unseen_inputs 0 | 2/3, unseen_inputs 0 |
 | replaced_entered | capture 0, final_action 0, indeterminate 0, model_input 0, retrieval 0, selection 0 | capture 1, final_action 0, indeterminate 0, model_input 0, retrieval 0, selection 0 |
 | stale_answers | 0/2 | 1/2 |
 | tokens | lower_bound false, tokens_in 1100, tokens_out 28 | lower_bound true, tokens_in 1660, tokens_out 22 |
-| unseen_inputs | 0 | 0 |
 | upkeep_tokens | lower_bound false, tokens_in 0, tokens_out 0 | lower_bound false, tokens_in 160, tokens_out 12 |
 
 ### invented-second, fresh
@@ -130,17 +130,16 @@ An installation by the README alone answers every search from the stored rows, s
 | means | eidnara |
 | --- | --- |
 | calls | model_calls 4, tool_calls 0 |
-| calls_without_usage | harness 0, product 0 |
+| calls_missing_a_figure | harness 0, product 0 |
 | correctness | 1/4 |
 | duplicate_actions | 0 |
 | index_upkeep | index (processor_ms 13, product_calls 0, store (file 1024, shm 0, wal 1536)) |
 | latency | censored 0, n 4, percentiles (bound point, censored 0, n 4, p 50, value 55), (bound point, censored 0, n 4, p 95, value 65) |
 | lost | capture 2, final_action 1, indeterminate 0, model_input 0, retrieval 0, selection 0 |
-| missed_evidence | 2/3 |
+| missed_evidence | 2/3, unseen_inputs 0 |
 | replaced_entered | capture 0, final_action 0, indeterminate 0, model_input 0, retrieval 0, selection 0 |
 | stale_answers | 0/1 |
 | tokens | lower_bound false, tokens_in 445, tokens_out 20 |
-| unseen_inputs | 0 |
 | upkeep_tokens | lower_bound false, tokens_in 0, tokens_out 0 |
 
 ### invented-second, aged
@@ -148,17 +147,16 @@ An installation by the README alone answers every search from the stored rows, s
 | means | none |
 | --- | --- |
 | calls | model_calls 4, tool_calls 0 |
-| calls_without_usage | harness 0, product 0 |
+| calls_missing_a_figure | harness 0, product 0 |
 | correctness | 2/4 |
 | duplicate_actions | 0 |
 | index_upkeep | none |
 | latency | censored 0, n 4, percentiles (bound point, censored 0, n 4, p 50, value 55), (bound point, censored 0, n 4, p 95, value 65) |
 | lost | capture 2, final_action 0, indeterminate 0, model_input 0, retrieval 0, selection 0 |
-| missed_evidence | 2/3 |
+| missed_evidence | 2/3, unseen_inputs 0 |
 | replaced_entered | capture 0, final_action 0, indeterminate 0, model_input 0, retrieval 0, selection 0 |
 | stale_answers | 0/2 |
 | tokens | lower_bound false, tokens_in 445, tokens_out 23 |
-| unseen_inputs | 0 |
 | upkeep_tokens | none |
 
 ### invented-third, aged
@@ -166,17 +164,16 @@ An installation by the README alone answers every search from the stored rows, s
 | means | eidnara_off |
 | --- | --- |
 | calls | model_calls 4, tool_calls 0 |
-| calls_without_usage | harness 0, product 0 |
+| calls_missing_a_figure | harness 0, product 0 |
 | correctness | 2/4 |
 | duplicate_actions | 0 |
 | index_upkeep | none |
 | latency | censored 0, n 4, percentiles (bound point, censored 0, n 4, p 50, value 55), (bound point, censored 0, n 4, p 95, value 65) |
 | lost | capture 2, final_action 0, indeterminate 0, model_input 0, retrieval 0, selection 0 |
-| missed_evidence | 2/3 |
+| missed_evidence | 2/3, unseen_inputs 0 |
 | replaced_entered | capture 0, final_action 0, indeterminate 0, model_input 0, retrieval 0, selection 0 |
 | stale_answers | 0/2 |
 | tokens | lower_bound false, tokens_in 445, tokens_out 23 |
-| unseen_inputs | 0 |
 | upkeep_tokens | none |
 
 ### Fault cases
@@ -208,6 +205,7 @@ An installation by the README alone answers every search from the stored rows, s
 
 ## Limits
 
-- A capture read sees the asking project alone, so a rule stored under another root counts as lost at capture.
+- A capture read sees the asking project alone, so a missed value whose rule is stored under another root counts as lost at capture where its label enters there.
+- The searches counted are those whose result a task's last request holds, and one that the fused route answered with nothing counts as not fused.
 - A grade goes by the value as a whole word in the answer and by no act.
 - The score `tokens` counts a token read from the provider's cache and one written to it alike, so a means that writes the cache more often can cost more at an equal score.
