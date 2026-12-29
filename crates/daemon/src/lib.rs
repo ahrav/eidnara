@@ -11411,6 +11411,10 @@ impl HandlerCore {
                 .unwrap_or_default(),
         };
         let mut pass = transform_with_projection_cached(store, parsed, &producer_ctx)?;
+        // The answer says that another binding holds the session, so that a consumer can tell its user.
+        if fold_authority.intent.sibling_bound {
+            pass.response.sibling_bound = Some(true);
+        }
         self.promote_derived_state(store, env, &mut pass);
         if pass.response.committed
             && let Some(served) = pass.froze_composition.take()

@@ -66,6 +66,7 @@ import {
     NOT_UP_NOTICE,
     OVER_LIMIT_NOTICE,
     refusedNotice,
+    SIBLING_NOTICE,
     UP_AGAIN_NOTICE,
 } from "@eidnara/opencode/hooks/context/transform-session-client";
 import {
@@ -1227,6 +1228,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     // They last as long as the runtime: a session can go on behind a switch that was called off.
     const notUpNoticed = new Set<string>();
     const upAgainNoticed = new Set<string>();
+    const siblingNoticed = new Set<string>();
     const stateNoticed = new Set<string>();
     // The names of missing models each session has been told of.
     const refusedModelsNoticed = new Map<string, Set<string>>();
@@ -1358,6 +1360,11 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 [!lacksMemory && declined?.isBareAgain && !refused, bareNoticed, BARE_NOTICE],
                 [lacksMemory, notUpNoticed, NOT_UP_NOTICE],
                 [isBack && notUpNoticed.has(sessionId), upAgainNoticed, UP_AGAIN_NOTICE],
+                [
+                    outcome?.kind === "applied" && outcome.siblingBound,
+                    siblingNoticed,
+                    SIBLING_NOTICE,
+                ],
                 [declined?.sessionStateUnsupported, stateNoticed, SESSION_STATE_UNSUPPORTED_NOTICE],
             ] as const) {
                 if (!isDue || noticed.has(sessionId)) continue;
@@ -2669,6 +2676,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         taggedSessions.delete(sessionId);
         overLimitNoticed.delete(sessionId);
         bareNoticed.delete(sessionId);
+        siblingNoticed.delete(sessionId);
         refusedNoticed.delete(sessionId);
         refusedNotices.delete(sessionId);
         refusedSessions.delete(sessionId);

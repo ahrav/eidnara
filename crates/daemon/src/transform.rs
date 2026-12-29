@@ -1897,6 +1897,10 @@ pub struct TransformResponse {
     /// `channel2_directive` is Claude Code gateway metadata and never enters `messages`.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub channel2_directive: Option<Channel2Directive>,
+    /// Another participating binding held the session when this pass ran: a second process of the
+    /// harness has it open. Absent where none does.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub sibling_bound: Option<bool>,
     /// Lists delivery ledger rows whose note bytes were included in this response.
     /// The consumer sends `transform.ack` or `transform.nack` after applying and validating the response.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1943,6 +1947,7 @@ impl TransformResponse {
             host_directives: None,
             channel2_directive: None,
             note_deliveries: None,
+            sibling_bound: None,
         }
     }
 
@@ -4357,6 +4362,7 @@ fn apply_additive_only(
             host_directives: None,
             channel2_directive: None,
             note_deliveries: (!note_deliveries.is_empty()).then_some(note_deliveries),
+            sibling_bound: None,
         },
     })
 }
@@ -6998,6 +7004,7 @@ fn apply_once(
             host_directives: channel2_output.host_directives,
             channel2_directive: channel2_output.channel2_directive,
             note_deliveries: (!note_deliveries.is_empty()).then_some(note_deliveries),
+            sibling_bound: None,
         },
         droppable_block_ids: Some(droppable_block_ids),
         served_request: rebased_req.map(Box::new),

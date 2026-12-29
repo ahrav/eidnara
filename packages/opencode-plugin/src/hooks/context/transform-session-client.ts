@@ -1181,6 +1181,12 @@ function refusedOnceMore(
 }
 
 /** Shown once in a session whose pass was declined with `isNotUp`. */
+/** Shown once in a session whose pass the daemon answered with `sibling_bound`. */
+export const SIBLING_NOTICE =
+    "This session is open in a second process. Eidnara keeps one history for a session: where the two go " +
+    "different ways, each one's turn removes the other's summaries, and nothing stays folded. Close one " +
+    "of them, or go on in a fork of the session.";
+
 export const NOT_UP_NOTICE =
     "This request went out without the project's memory: Eidnara's daemon is not up yet.";
 
@@ -1206,6 +1212,8 @@ export type TransformPassOutcome =
           readonly grew?: true;
           /** The output has a placeholder in the place of the history, since the conversation is too long to go out whole. */
           readonly isWithoutHistory?: true;
+          /** Another binding held the session when the daemon answered: a second process of the harness has it open. */
+          readonly siblingBound?: true;
       }
     | {
           /** The pass declined or failed; `servedLastApplied` names a fail-open publication. */
@@ -3047,6 +3055,7 @@ export function createTransformSessionClient(
                     ...(refusedModels ? { refusedModels } : {}),
                     ...(invocation.reason === "small_growth" ? { grew: true as const } : {}),
                     ...(isWithoutHistory ? { isWithoutHistory } : {}),
+                    ...(response.sibling_bound === true ? { siblingBound: true as const } : {}),
                 };
                 deliveries.outcome = outcome;
                 source.applied?.(outcome);

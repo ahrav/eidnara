@@ -1,17 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, spyOn } from "bun:test";
-import {
-    existsSync,
-    mkdirSync,
-    mkdtempSync,
-    readdirSync,
-    readFileSync,
-    realpathSync,
-    writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { HostCallError } from "@eidnara/opencode/shared/host-client";
-import { ownSummaryWalk } from "../src/own-summary-walk";
 import {
     awaitStore,
     BASE_MS,
@@ -52,24 +42,8 @@ type Json = Record<string, unknown>;
 const rust = detectRustModePrereqs();
 const pi = detectPiPrereqs();
 const active = rust.ok && pi.ok;
-const PI_REQUIRED = process.env.EIDNARA_E2E_REQUIRE_PI === "1";
-/** Whether a growing OpenCode conversation is asked about behind each message, and not behind every 29th. */
-const EACH = process.env.EIDNARA_E2E_WHOLE_HISTORY === "1";
-/**
- * Whether each move is made once more with a slow, a lost and a new daemon. It takes about ten minutes. Without it three
- * moves are made while the daemon is gone.
- */
-const LOST = process.env.EIDNARA_E2E_LOST_DAEMON === "1";
-const FULL = 1_000;
 /** Enough one-block messages to pass the 400 blocks that a plugin sends where the daemon knows no anchor. */
 const LONG = 500;
-/**
- * Enough for the way back to a branch whose window is full by its blocks alone. That is at 800, and what the summary of
- * the other branch counts for is taken off, some 400. The daemon folds a full one at any fill of the model's window.
- */
-const PAST_CAP = 1_300;
-/** How many messages a growing conversation has when the harness is started anew, the last time with the daemon. */
-const RESTARTS = [97, 160, 420, 700];
 const EVICTING = { compaction: { enabled: true, keepRecentTokens: 1 } };
 /** Pi refuses every compaction that keeps fewer tokens than this, so the row of an eviction is never written. */
 const NEVER_EVICTING_PI = { compaction: { enabled: true, keepRecentTokens: 100_000_000 } };
@@ -224,7 +198,9 @@ class Findings {
         this.observeRequest?.(this.newest.tokens, this.newest.isApplied);
         const doubled = [...new Set(rawList.filter((n, at) => rawList.indexOf(n) !== at))];
         if (doubled.length > 0) this.twice.push(`at ${length}: ${ranges(doubled)}`);
-        const shownRows = stored.filter(({ range, archive }) => !archive && this.#shown.includes(range));
+        const shownRows = stored.filter(
+            ({ range, archive }) => !archive && this.#shown.includes(range),
+        );
         // The message that the newest shown summary ends on stays in view by design.
         const kept = endOf(talk, shownRows.at(-1))?.n;
         const under = numbersUnder(talk, shownRows).filter((n) => request.raw.has(n) && n !== kept);
@@ -236,8 +212,14 @@ class Findings {
             bare: isBare,
             raw: ranges([...request.raw].filter((n) => n > 0).sort((a, b) => a - b)),
             rows: [...request.raw].filter((n) => n < 0).length,
-            shown: this.#shown.length === 0 ? "" : `${this.#shown[0]}..${this.#shown.at(-1)} (${this.#shown.length})`,
-            stored: stored.length === 0 ? "" : `${stored[0]?.range}..${stored.at(-1)?.range} (${stored.length})`,
+            shown:
+                this.#shown.length === 0
+                    ? ""
+                    : `${this.#shown[0]}..${this.#shown.at(-1)} (${this.#shown.length})`,
+            stored:
+                stored.length === 0
+                    ? ""
+                    : `${stored[0]?.range}..${stored.at(-1)?.range} (${stored.length})`,
             lost,
             twice: ranges(doubled),
             beside: ranges(under),
@@ -315,43 +297,6 @@ async function settled(stack: HermeticHostStack): Promise<void> {
         if (Date.now() > end) throw new Error("a summary did not end");
 }
 
-/** What the daemon does while one request is made. A pass of the plugins may take five seconds. */
-const DAEMONS = {
-    slow: "that stands still for four seconds",
-    gone: "that is not there, and is back behind the request, or ten seconds into one that waits",
-    anew: "that was started anew since the request before",
-} as const;
-type Daemon = keyof typeof DAEMONS;
-
-/** Makes `request` with the daemon as `daemon` says, and leaves one that answers. */
-async function under(
-    stack: HermeticHostStack,
-    root: string,
-    daemon: Daemon,
-    request: () => Promise<unknown>,
-): Promise<void> {
-    const starts = async (): Promise<void> => {
-        await stack.restartHost();
-        await awaitStore(stack, root);
-    };
-    if (daemon === "anew") await starts();
-    if (daemon === "gone") await stack.crashHost();
-    if (daemon === "slow") await stack.pauseHost();
-    const asked = request();
-    const isOver = asked.then(
-        () => {},
-        () => {},
-    );
-    if (daemon === "slow") {
-        await Bun.sleep(4_000);
-        await stack.resumeHost();
-    }
-    if (daemon === "gone") {
-        await Promise.race([isOver, Bun.sleep(10_000)]);
-        await starts();
-    }
-    await asked;
-}
 type Send = (request: () => Promise<unknown>) => Promise<unknown>;
 
 /** A conversation of OpenCode: the array of its messages through the plugin's transform, over the daemon. */
@@ -366,7 +311,13 @@ async function openCodeTalk(
         window = FULL_WINDOW,
         protectedTags,
         executeThresholdPercentage,
-    }: { subagent?: boolean; isFull?: boolean; window?: Window; protectedTags?: number; executeThresholdPercentage?: number } = {},
+    }: {
+        subagent?: boolean;
+        isFull?: boolean;
+        window?: Window;
+        protectedTags?: number;
+        executeThresholdPercentage?: number;
+    } = {},
 ) {
     const text = (n: number) => textFor(n, isFull ? 100 : 0);
     const { adapter, transport, maps, limits } = await pluginModules();
@@ -403,7 +354,9 @@ async function openCodeTalk(
     let hookLoses = false;
     /** What the hook left of the array at the last request, as it goes to the model. */
     let lastSent: unknown[] = [];
-    let spare: { client: typeof client; transform: typeof transform; usages: typeof usages } | undefined;
+    let spare:
+        | { client: typeof client; transform: typeof transform; usages: typeof usages }
+        | undefined;
     /** Sends the next request, and each one that nothing else is said of. */
     const sends: Send = (request) => request();
     let send = sends;
@@ -535,7 +488,9 @@ async function openCodeTalk(
                     ...(window.isCounted ? { historyBudgetPercentage: 0.15 } : {}),
                     clearReasoningAge: 50,
                     ...(protectedTags === undefined ? {} : { protectedTags }),
-                    ...(executeThresholdPercentage === undefined ? {} : { executeThresholdPercentage }),
+                    ...(executeThresholdPercentage === undefined
+                        ? {}
+                        : { executeThresholdPercentage }),
                     cacheTtl: "5m",
                     compactionOff,
                     directory: project,
@@ -737,7 +692,8 @@ async function openCodeTalk(
             const raw = new Set(talk.filter(({ id }) => id && served.has(id)).map(({ n }) => n));
             const numbers = new Map(talk.filter(({ id }) => id).map(({ id, n }) => [id, n]));
             const rawList = output.messages.flatMap(
-                (message) => numbers.get((message as { info?: { id?: string } }).info?.id ?? "") ?? [],
+                (message) =>
+                    numbers.get((message as { info?: { id?: string } }).info?.id ?? "") ?? [],
             );
             const request = { texts: output.messages.map(textOf), raw };
             lastSent = output.messages;
@@ -944,27 +900,27 @@ async function piTalk(
         };
     };
     if (!existing)
-      writeFileSync(
-        file,
-        [
-            {
-                type: "session",
-                version: 3,
-                id: session,
-                timestamp: new Date(BASE_MS).toISOString(),
-                cwd: project,
-            },
-            ...Array.from({ length: met }, (_, index) => ({
-                type: "message",
-                id: `m${index + 1}`,
-                parentId: index === 0 ? null : `m${index}`,
-                timestamp: new Date(BASE_MS + (index + 1) * 1_000).toISOString(),
-                message: message(index + 1, BASE_MS + (index + 1) * 1_000),
-            })),
-        ]
-            .map((line) => `${JSON.stringify(line)}\n`)
-            .join(""),
-    );
+        writeFileSync(
+            file,
+            [
+                {
+                    type: "session",
+                    version: 3,
+                    id: session,
+                    timestamp: new Date(BASE_MS).toISOString(),
+                    cwd: project,
+                },
+                ...Array.from({ length: met }, (_, index) => ({
+                    type: "message",
+                    id: `m${index + 1}`,
+                    parentId: index === 0 ? null : `m${index}`,
+                    timestamp: new Date(BASE_MS + (index + 1) * 1_000).toISOString(),
+                    message: message(index + 1, BASE_MS + (index + 1) * 1_000),
+                })),
+            ]
+                .map((line) => `${JSON.stringify(line)}\n`)
+                .join(""),
+        );
 
     /**
      * The messages on Pi's branch, with each compaction ahead of what Pi kept behind it, as in a
@@ -1293,14 +1249,19 @@ async function renderedEnd(
     }
 }
 
-function record(
-    harness: string,
-    way: string,
-    run: number,
-    seen: Findings,
-    extra: Json = {},
-): void {
-    const { losses, lossesAtMoves, strangers, unnamed, buried, plain, twice, beside, waits, notices } = seen;
+function record(harness: string, way: string, run: number, seen: Findings, extra: Json = {}): void {
+    const {
+        losses,
+        lossesAtMoves,
+        strangers,
+        unnamed,
+        buried,
+        plain,
+        twice,
+        beside,
+        waits,
+        notices,
+    } = seen;
     const line = {
         harness,
         way,
@@ -1361,7 +1322,10 @@ describe.skipIf(!active)("outside h266: the edit that was never applied", () => 
             try {
                 for (let turn = 0; turn < 4; turn += 1) await talk.turn();
                 await Bun.sleep(300);
-                const rows = talk.open().entries.getBranch().filter(({ type }) => type === "compaction");
+                const rows = talk
+                    .open()
+                    .entries.getBranch()
+                    .filter(({ type }) => type === "compaction");
                 record("pi", "base", run, talk.seen, {
                     rendered: await renderedEnd(stack, talk.identity),
                     compactions: rows.map(({ firstKeptEntryId }) => firstKeptEntryId),
@@ -1406,7 +1370,8 @@ describe.skipIf(!active)("outside h266: the edit that was never applied", () => 
         const errors = new Response(child.stderr).text();
         const code = await child.exited;
         const ended = child.signalCode ?? `exit ${code}`;
-        if (ended !== "SIGKILL") throw new Error(`the process of Pi ended by ${ended}: ${await errors}`);
+        if (ended !== "SIGKILL")
+            throw new Error(`the process of Pi ended by ${ended}: ${await errors}`);
         return ended;
     };
     /** What Pi's file holds on the branch of `talk`: its compaction rows, by the entry that each keeps from. */
@@ -1461,8 +1426,15 @@ describe.skipIf(!active)("outside h266: the edit that was never applied", () => 
             });
             const left = readFileSync(at.file, "utf8").trimEnd().split("\n");
             const kinds = left.slice(51).map((line) => {
-                const entry = JSON.parse(line) as { type: string; customType?: string; message?: { role?: string } };
-                return entry.message?.role ?? (entry.customType ? `${entry.type}:${entry.customType}` : entry.type);
+                const entry = JSON.parse(line) as {
+                    type: string;
+                    customType?: string;
+                    message?: { role?: string };
+                };
+                return (
+                    entry.message?.role ??
+                    (entry.customType ? `${entry.type}:${entry.customType}` : entry.type)
+                );
             });
             const renderedThen = await renderedEnd(stack, {
                 project_root: at.project,
@@ -1504,14 +1476,26 @@ describe.skipIf(!active)("outside h266: the edit that was never applied", () => 
     };
     const REFUSALS = [
         { name: "pi keeps too little to compact", settings: NEVER_EVICTING_PI, extensions: [] },
-        { name: "a later context hook puts pi's own messages back", settings: EVICTING, extensions: [losingContext] },
-        { name: "a later hook cancels the compaction", settings: EVICTING, extensions: [cancelsCompaction] },
+        {
+            name: "a later context hook puts pi's own messages back",
+            settings: EVICTING,
+            extensions: [losingContext],
+        },
+        {
+            name: "a later hook cancels the compaction",
+            settings: EVICTING,
+            extensions: [cancelsCompaction],
+        },
     ];
     for (const [run, { name, settings, extensions }] of REFUSALS.entries()) {
         cell(`pi w2 ${name}`, async () => {
             const session = `pi-refuse-${run}`;
             const { root, stack } = await start(session);
-            const talk = await piTalk(stack, session, root, "plain", { met: 50, settings, extensions });
+            const talk = await piTalk(stack, session, root, "plain", {
+                met: 50,
+                settings,
+                extensions,
+            });
             try {
                 for (let turn = 0; turn < 4; turn += 1) await talk.turn();
                 await piEnd(`w2 ${name}`, run + 1, talk, stack);
@@ -1527,7 +1511,10 @@ describe.skipIf(!active)("outside h266: the edit that was never applied", () => 
         cell(`pi w3 back to prompt ${to}`, async () => {
             const session = `pi-back-${to}`;
             const { root, stack } = await start(session);
-            const talk = await piTalk(stack, session, root, "plain", { met: 50, settings: EVICTING });
+            const talk = await piTalk(stack, session, root, "plain", {
+                met: 50,
+                settings: EVICTING,
+            });
             try {
                 await talk.turn();
                 await talk.evicted();
@@ -1554,21 +1541,35 @@ describe.skipIf(!active)("outside h266: the edit that was never applied", () => 
                 // Pi's `/fork` and `/clone` write the branch into a file of its own, under an id of its own.
                 const copy = agent.openSessionFile(talk.file, talk.project);
                 const forked = copy.createBranchedSession(copy.getLeafId()) as string;
-                const id = (JSON.parse(readFileSync(forked, "utf8").split("\n")[0] as string) as { id: string }).id;
+                const id = (
+                    JSON.parse(readFileSync(forked, "utf8").split("\n")[0] as string) as {
+                        id: string;
+                    }
+                ).id;
                 const fork = await piTalk(stack, id, root, "plain", {
                     met: 50,
                     existing: true,
                     from: talk.length(),
                     settings,
                     toldBy: await storedSegments(stack, talk.identity),
-                    at: { file: forked, project: talk.project, configHome: join(root, `${session}-config`) },
+                    at: {
+                        file: forked,
+                        project: talk.project,
+                        configHome: join(root, `${session}-config`),
+                    },
                     startEvent: { reason: "fork", previousSessionFile: talk.file },
                 });
                 try {
                     for (let turn = 0; turn < 3; turn += 1) await fork.turn();
-                    await piEnd(`w3 fork (${evicts ? "row written" : "no row"}${run === 2 ? ", a turn later" : ""})`, run + 1, fork, stack, {
-                        parentRendered: await renderedEnd(stack, talk.identity),
-                    });
+                    await piEnd(
+                        `w3 fork (${evicts ? "row written" : "no row"}${run === 2 ? ", a turn later" : ""})`,
+                        run + 1,
+                        fork,
+                        stack,
+                        {
+                            parentRendered: await renderedEnd(stack, talk.identity),
+                        },
+                    );
                 } finally {
                     await fork.close();
                 }
@@ -1584,7 +1585,10 @@ describe.skipIf(!active)("outside h266: the edit that was never applied", () => 
         cell(`pi w4 two processes ${run}`, async () => {
             const session = `pi-two-${run}`;
             const { root, stack } = await start(session);
-            const first = await piTalk(stack, session, root, "plain", { met: 50, settings: EVICTING });
+            const first = await piTalk(stack, session, root, "plain", {
+                met: 50,
+                settings: EVICTING,
+            });
             let second: Awaited<ReturnType<typeof piTalk>> | undefined;
             const opens = async (): Promise<void> => {
                 second = await piTalk(stack, session, root, "plain", {
@@ -1604,9 +1608,24 @@ describe.skipIf(!active)("outside h266: the edit that was never applied", () => 
                     await second?.turn();
                     await first.turn();
                 }
-                const opened = ["before the first turn", "behind the first fold and its row", "a turn behind them"][run - 1];
-                await piEnd(`w4 two processes, the first (second opened ${opened})`, run, first, stack);
-                if (second) await piEnd(`w4 two processes, the second (opened ${opened})`, run, second, stack);
+                const opened = [
+                    "before the first turn",
+                    "behind the first fold and its row",
+                    "a turn behind them",
+                ][run - 1];
+                await piEnd(
+                    `w4 two processes, the first (second opened ${opened})`,
+                    run,
+                    first,
+                    stack,
+                );
+                if (second)
+                    await piEnd(
+                        `w4 two processes, the second (opened ${opened})`,
+                        run,
+                        second,
+                        stack,
+                    );
             } finally {
                 await second?.close();
                 await first.close();
@@ -1654,7 +1673,10 @@ describe.skipIf(!active)("outside h266: the edit that was never applied", () => 
         cell(`pi w5 daemon ${name}`, async () => {
             const session = `pi-daemon-${run}`;
             const { root, stack } = await start(session);
-            const talk = await piTalk(stack, session, root, "plain", { met: 50, settings: EVICTING });
+            const talk = await piTalk(stack, session, root, "plain", {
+                met: 50,
+                settings: EVICTING,
+            });
             let restore: (() => void) | undefined;
             try {
                 if (run === 2) {
@@ -1706,7 +1728,10 @@ describe.skipIf(!active)("outside h266: the edit that was never applied", () => 
         cell(`pi w6 lost: ${name}`, async () => {
             const session = `pi-lost-${run}`;
             const { root, stack } = await start(session);
-            const talk = await piTalk(stack, session, root, "plain", { met: 50, settings: EVICTING });
+            const talk = await piTalk(stack, session, root, "plain", {
+                met: 50,
+                settings: EVICTING,
+            });
             let restore: (() => void) | undefined;
             let passes = 0;
             let losses = 0;
@@ -1717,7 +1742,11 @@ describe.skipIf(!active)("outside h266: the edit that was never applied", () => 
                         passes += 1;
                         if (run === 1 && passes === 2) {
                             losses += 1;
-                            throw new HostCallError("not_sent", "the request was lost", "connection_closed");
+                            throw new HostCallError(
+                                "not_sent",
+                                "the request was lost",
+                                "connection_closed",
+                            );
                         }
                     },
                     after: (args, answer) => {
@@ -1730,7 +1759,10 @@ describe.skipIf(!active)("outside h266: the edit that was never applied", () => 
                     },
                 });
                 for (let turn = 0; turn < 5; turn += 1) await talk.turn();
-                await piEnd(`w6 lost: ${name}`, run + 1, talk, stack, { passes, lostOnTheWire: losses });
+                await piEnd(`w6 lost: ${name}`, run + 1, talk, stack, {
+                    passes,
+                    lostOnTheWire: losses,
+                });
             } finally {
                 restore?.();
                 await talk.close();
@@ -1760,7 +1792,7 @@ describe.skipIf(!active)("outside h266: the edit that was never applied", () => 
     const ocCell = (
         name: string,
         run: number,
-        body: (talk: OpenCodeTalk, stack: HermeticHostStack, root: string) => Promise<Json | void>,
+        body: (talk: OpenCodeTalk, stack: HermeticHostStack, root: string) => Promise<unknown>,
     ): void => {
         cell(`opencode ${name}`, async () => {
             const session = `oc-${name.replace(/[^a-z0-9]+/g, "-").slice(0, 40)}`;
@@ -1768,7 +1800,7 @@ describe.skipIf(!active)("outside h266: the edit that was never applied", () => 
             const talk = await openCodeTalk(stack, session, join(root, session), "plain");
             try {
                 const extra = await body(talk, stack, root);
-                await ocEnd(name, run, talk, stack, extra ?? {});
+                await ocEnd(name, run, talk, stack, (extra as Json | undefined) ?? {});
             } finally {
                 talk.close();
                 await stack.stop();
@@ -1937,7 +1969,11 @@ describe.skipIf(!active)("outside h266: the edit that was never applied", () => 
                     passes += 1;
                     if (run === 1 && passes === 2) {
                         losses += 1;
-                        throw new HostCallError("not_sent", "the request was lost", "connection_closed");
+                        throw new HostCallError(
+                            "not_sent",
+                            "the request was lost",
+                            "connection_closed",
+                        );
                     }
                 },
                 after: (args, answer) => {
@@ -1993,21 +2029,31 @@ describe.skipIf(!active)("outside h266: the edit that was never applied", () => 
                 if (run !== 2) await opens();
                 await first.foldsHere();
                 await Bun.sleep(300);
-                trace.push(`first folded: ${briefOf(first.seen.rows.at(-1))} rows=${piRows(first).join(",")}`);
+                trace.push(
+                    `first folded: ${briefOf(first.seen.rows.at(-1))} rows=${piRows(first).join(",")}`,
+                );
                 if (run === 2) await opens();
                 const other = second as Awaited<ReturnType<typeof piTalk>>;
                 if (run === 3) {
                     await other.foldsHere();
                     await Bun.sleep(300);
-                    trace.push(`second folded: ${briefOf(other.seen.rows.at(-1))} rows=${piRows(other).join(",")}`);
+                    trace.push(
+                        `second folded: ${briefOf(other.seen.rows.at(-1))} rows=${piRows(other).join(",")}`,
+                    );
                 }
                 for (let round = 0; round < 4; round += 1) {
                     await step("second", other);
                     await step("first", first);
                 }
-                const opened = ["before the first turn", "behind the first's summary and row", "before the first turn, and it folds too"][run - 1];
+                const opened = [
+                    "before the first turn",
+                    "behind the first's summary and row",
+                    "before the first turn, and it folds too",
+                ][run - 1];
                 console.log(`[h266] pi w4 live ${run} (${opened})\n    ${trace.join("\n    ")}`);
-                await piEnd(`w4 live, the first (second opened ${opened})`, run, first, stack, { trace });
+                await piEnd(`w4 live, the first (second opened ${opened})`, run, first, stack, {
+                    trace,
+                });
                 await piEnd(`w4 live, the second (opened ${opened})`, run, other, stack);
             } finally {
                 await second?.close();
@@ -2020,7 +2066,9 @@ describe.skipIf(!active)("outside h266: the edit that was never applied", () => 
     cell("opencode w4 live", async () => {
         const session = "oc-live";
         const { root, stack } = await start(session);
-        const talk = await openCodeTalk(stack, session, join(root, session), "plain", { isFull: true });
+        const talk = await openCodeTalk(stack, session, join(root, session), "plain", {
+            isFull: true,
+        });
         try {
             talk.write(51);
             await talk.ask();
@@ -2032,16 +2080,26 @@ describe.skipIf(!active)("outside h266: the edit that was never applied", () => 
             await talk.foldsHere();
             talk.swap();
             for (let turn = 0; turn < 3; turn += 1) await ocTurn(talk);
-            await ocEnd("w4 live: each process folds while the other holds its older state", 4, talk, stack);
+            await ocEnd(
+                "w4 live: each process folds while the other holds its older state",
+                4,
+                talk,
+                stack,
+            );
         } finally {
             talk.close();
             await stack.stop();
         }
     });
 
-    const storedBrief = async (identity: { project_root: string; harness: string; session: string }, stack: HermeticHostStack): Promise<string> => {
+    const storedBrief = async (
+        identity: { project_root: string; harness: string; session: string },
+        stack: HermeticHostStack,
+    ): Promise<string> => {
         const stored = await storedSegments(stack, identity);
-        return stored.length === 0 ? "none" : `${stored[0]?.range}..${stored.at(-1)?.range} (${stored.length})`;
+        return stored.length === 0
+            ? "none"
+            : `${stored[0]?.range}..${stored.at(-1)?.range} (${stored.length})`;
     };
 
     // W4 with a second process of the operating system: Pi in a process of its own holds the file from before the first turn.
@@ -2055,6 +2113,8 @@ describe.skipIf(!active)("outside h266: the edit that was never applied", () => 
             hears: true,
         });
         const gate = join(root, "gate");
+        if (process.env.H266_DEBUG)
+            writeFileSync(process.env.H266_DEBUG, Object.keys(process.env).sort().join("\n"));
         const rounds = 6;
         const child = Bun.spawn(["bun", "test", "tests/outside-h266-pi-child.test.ts"], {
             cwd: E2E,
@@ -2067,7 +2127,10 @@ describe.skipIf(!active)("outside h266: the edit that was never applied", () => 
                     settings: EVICTING,
                     killAt: "never",
                     gate,
-                    turns: Array.from({ length: rounds }, (_, k) => [body(1051 + 2 * k), body(1052 + 2 * k)]),
+                    turns: Array.from({ length: rounds }, (_, k) => [
+                        body(1051 + 2 * k),
+                        body(1052 + 2 * k),
+                    ]),
                 }),
             },
             stdout: "ignore",
@@ -2082,7 +2145,9 @@ describe.skipIf(!active)("outside h266: the edit that was never applied", () => 
             await until(`${gate}.open`, 60_000);
             await first.foldsHere();
             await Bun.sleep(300);
-            trace.push(`first folded: ${briefOf(first.seen.rows.at(-1))} stored=${await storedBrief(first.identity, stack)}`);
+            trace.push(
+                `first folded: ${briefOf(first.seen.rows.at(-1))} stored=${await storedBrief(first.identity, stack)}`,
+            );
             for (let k = 0; k < rounds; k += 1) {
                 const before = (await stack.backendCounters()).started;
                 writeFileSync(`${gate}.${k}`, "");
@@ -2098,7 +2163,13 @@ describe.skipIf(!active)("outside h266: the edit that was never applied", () => 
                 );
             }
             await child.exited;
-            console.log(`[h266] pi w4 real second process (ended by ${child.signalCode ?? child.exitCode})\n    ${trace.join("\n    ")}`);
+            if (process.env.H266_CHILD_LOG)
+                writeFileSync(process.env.H266_CHILD_LOG, await new Response(child.stderr).text(), {
+                    flag: "a",
+                });
+            console.log(
+                `[h266] pi w4 real second process (ended by ${child.signalCode ?? child.exitCode})\n    ${trace.join("\n    ")}`,
+            );
             await piEnd("w4 live, the first beside a second process of its own", 5, first, stack, {
                 trace,
                 secondEndedBy: child.signalCode ?? child.exitCode,
@@ -2118,7 +2189,11 @@ describe.skipIf(!active)("outside h266: the edit that was never applied", () => 
             const options = { met: 50, settings: EVICTING, isFull: true, hears: true };
             const first = await piTalk(stack, session, root, "plain", options);
             const second = two
-                ? await piTalk(stack, session, root, "plain", { ...options, existing: true, from: 1050 })
+                ? await piTalk(stack, session, root, "plain", {
+                      ...options,
+                      existing: true,
+                      from: 1050,
+                  })
                 : undefined;
             try {
                 await first.foldsHere();
@@ -2133,14 +2208,29 @@ describe.skipIf(!active)("outside h266: the edit that was never applied", () => 
                     kept.push(String((await storedSegments(stack, first.identity)).length));
                 }
                 const after = await stack.backendCounters();
-                await piEnd(`w4 cost of twenty turns, ${two ? "with a second process that takes a turn before each" : "alone"}`, two ? 2 : 1, first, stack, {
-                    summarizerRuns: after.started - before.started,
-                    summarizerRunsCompleted: after.completed - before.completed,
-                    tokensOfEachRequest: tokens,
-                    summariesStoredBehindEachTurn: kept,
-                    secondTokens: second?.seen.rows.map(({ tokens }) => tokens),
-                    secondNotices: second?.seen.notices,
-                });
+                // The prototype's rule, which the tip does not hold: a session that a second process holds says so once
+                // in each process, and a session of one process says nothing.
+                const said = (seen: Findings): number =>
+                    seen.notices.filter((text) =>
+                        text.startsWith("This session is open in a second process"),
+                    ).length;
+                expect([said(first.seen), second ? said(second.seen) : 0]).toEqual(
+                    two ? [1, 1] : [0, 0],
+                );
+                await piEnd(
+                    `w4 cost of twenty turns, ${two ? "with a second process that takes a turn before each" : "alone"}`,
+                    two ? 2 : 1,
+                    first,
+                    stack,
+                    {
+                        summarizerRuns: after.started - before.started,
+                        summarizerRunsCompleted: after.completed - before.completed,
+                        tokensOfEachRequest: tokens,
+                        summariesStoredBehindEachTurn: kept,
+                        secondTokens: second?.seen.rows.map(({ tokens }) => tokens),
+                        secondNotices: second?.seen.notices,
+                    },
+                );
             } finally {
                 await second?.close();
                 await first.close();
@@ -2155,7 +2245,13 @@ describe.skipIf(!active)("outside h266: the edit that was never applied", () => 
         const { root, stack } = await start(session);
         const options = { isFull: true, window: SHORT_WINDOW.opencode };
         const talk = await openCodeTalk(stack, session, join(root, session), "plain", options);
-        const fork = await openCodeTalk(stack, `${session}-copy`, join(root, session), "plain", options);
+        const fork = await openCodeTalk(
+            stack,
+            `${session}-copy`,
+            join(root, session),
+            "plain",
+            options,
+        );
         try {
             talk.write(LONG + 1);
             for (let request = 0; request < 3; request += 1) await talk.goOn();
@@ -2168,14 +2264,20 @@ describe.skipIf(!active)("outside h266: the edit that was never applied", () => 
                 ms.push(Date.now() - started);
             }
             const after = await stack.backendCounters();
-            record("opencode", "w3 fork of a session of 741 messages that is longer than its window of 70,000 tokens", 4, fork.seen, {
-                rendered: await renderedEnd(stack, fork.identity),
-                parent: briefOf(talk.seen.rows.at(-1)),
-                parentStored: await storedBrief(talk.identity, stack),
-                forkStored: await storedBrief(fork.identity, stack),
-                msOfEachRequest: ms,
-                summarizerRunsForTheFork: after.started - before.started,
-            });
+            record(
+                "opencode",
+                "w3 fork of a session of 741 messages that is longer than its window of 70,000 tokens",
+                4,
+                fork.seen,
+                {
+                    rendered: await renderedEnd(stack, fork.identity),
+                    parent: briefOf(talk.seen.rows.at(-1)),
+                    parentStored: await storedBrief(talk.identity, stack),
+                    forkStored: await storedBrief(fork.identity, stack),
+                    msOfEachRequest: ms,
+                    summarizerRunsForTheFork: after.started - before.started,
+                },
+            );
         } finally {
             talk.close();
             fork.close();
@@ -2218,7 +2320,10 @@ describe.skipIf(!active)("outside h266: the edit that was never applied", () => 
         });
         talk.write(51);
         await talk.ask();
-        return { renderedBeforeThePass: before, renderedBehindTheLostAnswer: await renderedEnd(stack, talk.identity) };
+        return {
+            renderedBeforeThePass: before,
+            renderedBehindTheLostAnswer: await renderedEnd(stack, talk.identity),
+        };
     });
     cell("pi record behind a lost answer", async () => {
         const session = "pi-record";
@@ -2250,7 +2355,9 @@ describe.skipIf(!active)("outside h266: the edit that was never applied", () => 
     cell("opencode live record behind a lost answer", async () => {
         const session = "oc-live-record";
         const { root, stack } = await start(session);
-        const talk = await openCodeTalk(stack, session, join(root, session), "plain", { isFull: true });
+        const talk = await openCodeTalk(stack, session, join(root, session), "plain", {
+            isFull: true,
+        });
         try {
             talk.write(51);
             await talk.ask();
@@ -2281,7 +2388,11 @@ describe.skipIf(!active)("outside h266: the edit that was never applied", () => 
     cell("pi live record behind a lost answer", async () => {
         const session = "pi-live-record";
         const { root, stack } = await start(session);
-        const talk = await piTalk(stack, session, root, "plain", { met: 50, settings: EVICTING, isFull: true });
+        const talk = await piTalk(stack, session, root, "plain", {
+            met: 50,
+            settings: EVICTING,
+            isFull: true,
+        });
         let restore: (() => void) | undefined;
         try {
             await talk.foldsHere();
@@ -2321,7 +2432,11 @@ describe.skipIf(!active)("outside h266: the edit that was never applied", () => 
         const { root, stack } = await start(session);
         const options = { met: 50, settings: EVICTING, isFull: true };
         const first = await piTalk(stack, session, root, "plain", options);
-        const second = await piTalk(stack, session, root, "plain", { ...options, existing: true, from: 1050 });
+        const second = await piTalk(stack, session, root, "plain", {
+            ...options,
+            existing: true,
+            from: 1050,
+        });
         try {
             await first.foldsHere();
             await Bun.sleep(300);
@@ -2342,11 +2457,18 @@ describe.skipIf(!active)("outside h266: the edit that was never applied", () => 
                 await first.turn();
                 await look();
             }
-            await piEnd("w4 six turns each, then the second leaves and the first takes fourteen more", 6, first, stack, {
-                tokensOfEachRequest: tokens,
-                summariesStoredBehindEachTurn: kept,
-                summarizerRunsBehindTheLeaving: (await stack.backendCounters()).started - runsBefore,
-            });
+            await piEnd(
+                "w4 six turns each, then the second leaves and the first takes fourteen more",
+                6,
+                first,
+                stack,
+                {
+                    tokensOfEachRequest: tokens,
+                    summariesStoredBehindEachTurn: kept,
+                    summarizerRunsBehindTheLeaving:
+                        (await stack.backendCounters()).started - runsBefore,
+                },
+            );
         } finally {
             await first.close();
             await stack.stop();
@@ -2355,7 +2477,11 @@ describe.skipIf(!active)("outside h266: the edit that was never applied", () => 
 
     // A reduced tool result: what the request holds of it, beside OpenCode's store, which holds it whole.
     /** What the request of `talk` holds of the outputs of the tools of message `id`, and what the daemon has queued. */
-    const ocHeld = async (talk: OpenCodeTalk, stack: HermeticHostStack, id: string): Promise<string> => {
+    const ocHeld = async (
+        talk: OpenCodeTalk,
+        stack: HermeticHostStack,
+        id: string,
+    ): Promise<string> => {
         const sent = talk.sent() as { info?: { id?: string }; parts?: Json[] }[];
         const message = sent.find(({ info }) => info?.id === id);
         const outputs = (message?.parts ?? [])
@@ -2394,11 +2520,15 @@ describe.skipIf(!active)("outside h266: the edit that was never applied", () => 
             talk.write(11);
             await talk.ask();
             trace.push(`before the drop: ${await ocHeld(talk, stack, "m2")}`);
-            trace.push(`the drop's answer: ${JSON.stringify(await ocDrop(talk, stack, "3,4", "h266-1")).slice(0, 300)}`);
+            trace.push(
+                `the drop's answer: ${JSON.stringify(await ocDrop(talk, stack, "3,4", "h266-1")).slice(0, 300)}`,
+            );
             for (let turn = 0; turn < 4; turn += 1) {
                 talk.write(5);
                 await talk.ask();
-                trace.push(`request ${turn + 1} behind the drop: ${await ocHeld(talk, stack, "m2")} ${briefOf(talk.seen.rows.at(-1))} actions=${actions.splice(0).join(",")}`);
+                trace.push(
+                    `request ${turn + 1} behind the drop: ${await ocHeld(talk, stack, "m2")} ${briefOf(talk.seen.rows.at(-1))} actions=${actions.splice(0).join(",")}`,
+                );
             }
             console.log(`[h266] opencode reduce explore\n    ${trace.join("\n    ")}`);
         } finally {
@@ -2457,20 +2587,31 @@ describe.skipIf(!active)("outside h266: the edit that was never applied", () => 
                 try {
                     const trace: string[] = [];
                     if (kind === 5)
-                        second = await piTalk(stack, session, root, "tools", { ...options, existing: true, from: 1050 });
+                        second = await piTalk(stack, session, root, "tools", {
+                            ...options,
+                            existing: true,
+                            from: 1050,
+                        });
                     await talk.foldsHere();
                     for (let more = 1; more < run; more += 1) await talk.turn();
-                    const results = (lastRequest(talk)?.messages ?? []).filter(({ role }) => role === "toolResult");
+                    const results = (lastRequest(talk)?.messages ?? []).filter(
+                        ({ role }) => role === "toolResult",
+                    );
                     const target = results.at(-1) as { toolCallId?: string };
                     const call = String(target.toolCallId);
                     const inFile = (): string => {
                         const entry = talk
                             .open()
                             .entries.getBranch()
-                            .find(({ message }) => message?.role === "toolResult" && message.toolCallId === call);
+                            .find(
+                                ({ message }) =>
+                                    message?.role === "toolResult" && message.toolCallId === call,
+                            );
                         return entry ? `${textOf(entry.message).length} chars` : "no entry";
                     };
-                    trace.push(`before the drop: ${call}: request ${await piHeld(talk, stack, call)}; Pi's file ${inFile()}`);
+                    trace.push(
+                        `before the drop: ${call}: request ${await piHeld(talk, stack, call)}; Pi's file ${inFile()}`,
+                    );
                     const tag = /§(\d+)§/.exec(textOf(target))?.[1];
                     const answer = await stack.contextRequest(talk.identity, {
                         method: "agent_drops.append",
@@ -2503,7 +2644,11 @@ describe.skipIf(!active)("outside h266: the edit that was never applied", () => 
                         await awaitStore(stack, root);
                     }
                     if (kind === 4) {
-                        second = await piTalk(stack, session, root, "tools", { ...options, existing: true, from: 1050 });
+                        second = await piTalk(stack, session, root, "tools", {
+                            ...options,
+                            existing: true,
+                            from: 1050,
+                        });
                         await second.turn();
                     }
                     if (kind === 5) await second?.turn();

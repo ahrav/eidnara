@@ -32,7 +32,24 @@ describe.skipIf(!work)("outside h266: a process of Pi of its own", () => {
     it("runs its turns and dies where it is told to", async () => {
         const { file, project, configHome, settings, prompt, answer, killAt, gate, turns } =
             work as Work;
-        const { agent, extension } = await pluginModules();
+        const { agent, extension, transport } = await pluginModules();
+        // What the plugin asked of the daemon and how each call ended, for a case that finds this process unserved.
+        const calls: string[] = [];
+        const original = transport.HostModuleTransport.prototype.call;
+        transport.HostModuleTransport.prototype.call = async function recorded(
+            this: unknown,
+            args: { method: string },
+        ) {
+            try {
+                const answer = (await original.call(this, args)) as { status?: string } | undefined;
+                calls.push(`${args.method}:${answer?.status ?? "ok"}`);
+                return answer;
+            } catch (error) {
+                calls.push(`${args.method}:threw ${String(error).slice(0, 80)}`);
+                throw error;
+            }
+        };
+        const notices: string[] = [];
         process.env.XDG_CONFIG_HOME = configHome;
         extension.__test.clearPiEidnaraActive();
         const die = (): void => {
@@ -48,6 +65,7 @@ describe.skipIf(!work)("outside h266: a process of Pi of its own", () => {
             sessionManager: agent.openSessionFile(file, project),
             contextWindow: 1_000_000,
             settings,
+            ui: { notify: (text: string) => void notices.push(text.slice(0, 80)) },
         });
         const text = (value: string) => assistantTurn([{ type: "text", text: value }], "stop");
         if (gate) {
@@ -59,16 +77,26 @@ describe.skipIf(!work)("outside h266: a process of Pi of its own", () => {
                 await harness.session.prompt(next);
                 // The eviction runs behind the turn, once Pi is idle.
                 await Bun.sleep(300);
-                const sent = harness.requests.slice(before).map(({ messages }) => {
-                    const texts = (messages as unknown[]).map(textOf);
-                    return {
-                        messages: texts.length,
-                        chars: texts.join("").length,
-                        headings: segmentRanges(texts.slice(0, 3).join("\n")).length,
-                        begins: (texts[0] ?? "").slice(0, 60),
-                    };
-                });
-                writeFileSync(`${gate}.${k}.done`, JSON.stringify(sent));
+                const sent = harness.requests
+                    .slice(before)
+                    .map(({ messages }: { messages: unknown[] }) => {
+                        const texts = messages.map(textOf);
+                        return {
+                            messages: texts.length,
+                            chars: texts.join("").length,
+                            headings: segmentRanges(texts.slice(0, 3).join("\n")).length,
+                            begins: (texts[0] ?? "").slice(0, 60),
+                        };
+                    });
+                writeFileSync(
+                    `${gate}.${k}.done`,
+                    JSON.stringify({
+                        sent,
+                        calls: calls.splice(0),
+                        notices: notices.splice(0),
+                        active: extension.__test.isPiEidnaraActiveInProcess(),
+                    }),
+                );
             }
             die();
         }
