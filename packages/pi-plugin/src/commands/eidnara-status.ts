@@ -18,6 +18,7 @@ import {
 } from "@eidnara/opencode/shared/tail-hygiene-status";
 import { formatWindowDerivationLine } from "@eidnara/opencode/shared/window-geometry";
 import {
+    inactiveToolsLine,
     memoryCountText,
     readStatusMemory,
     type StatusDialogDeps,
@@ -212,6 +213,8 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                 if (memory.length > 0) lines.push("", `**Memory:** ${memory.join(" ")}`);
                 const spent = modelUsageLines(daemonStatus, true);
                 if (spent.length > 0) lines.push("", ...spent);
+                const inactive = inactiveToolsLine(pi, ctx);
+                if (inactive !== undefined) lines.push("", inactive);
                 if (dialogDeps.unreadFileNotice) lines.push("", dialogDeps.unreadFileNotice);
                 answer(ctx, lines.join("\n"), "info", { sessionId, daemonStatus });
             } catch (error) {

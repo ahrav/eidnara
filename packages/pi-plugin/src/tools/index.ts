@@ -6,7 +6,7 @@
  * `eidnara_note` is omitted for `--no-session` child processes because it resolves to the ephemeral child session.
  */
 
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { resolveProjectIdentityForSession } from "@eidnara/opencode/features/context/project-identity";
 import type { KernelClientResolver } from "@eidnara/opencode/shared/kernel-client";
 import type { PromptSurfaceConfig } from "@eidnara/opencode/shared/prompt-surface";
@@ -180,4 +180,62 @@ export function hostKeepsTool(pi: Pick<ExtensionAPI, "getAllTools">, name: strin
         listed.length === 0 ||
         listed.some((tool) => tool === name || (tool as { name?: unknown } | null)?.name === name)
     );
+}
+
+/** The tools that `registerEidnaraTools` registers while Pi loads the extension, in that order. */
+const LOAD_TIME_TOOLS = ["eidnara_search", "eidnara_memory", "eidnara_note", "eidnara_reduce"];
+
+/** The tools that Pi builds in, the same from 1.8.0 to 1.12.0. Those of its built-in extensions are not among them. */
+const PI_TOOLS = ["read", "bash", "powershell", "edit", "write", "grep", "find", "ls"];
+
+/** Those of the four that Pi's registry lists and that are not active. A registry that lists no tool leaves none. */
+export function inactiveTools(pi: ExtensionAPI): string[] {
+    if (!pi.getAllTools?.().length) return [];
+    return LOAD_TIME_TOOLS.filter(
+        (name) => hostKeepsTool(pi, name) && !pi.getActiveTools().includes(name),
+    );
+}
+
+/**
+ * Those of the four that the session's branch lost at an opening without Eidnara and has not had since: the message that
+ * took one took every tool of Eidnara's that was active, and none of Pi's own. A plan mode takes some of those too. Pi
+ * writes a changed declaration as a removal and an addition in one message, which takes nothing.
+ */
+function lostTools(pi: ExtensionAPI, ctx: ExtensionContext): string[] {
+    // A todowrite that is switched off in this opening can have been Eidnara's in an earlier one.
+    const ours = isTodowriteTaken(pi) ? LOAD_TIME_TOOLS : [...LOAD_TIME_TOOLS, TODO_TOOL_NAME];
+    const state = new Map<string, "on" | "off" | "lost">();
+    for (const entry of ctx.sessionManager.getBranch()) {
+        if (entry.type !== "message" || entry.message.role !== "system") continue;
+        const added = entry.message.toolsAdded?.map((tool) => tool.name) ?? [];
+        const removed = entry.message.toolsRemoved?.map((tool) => tool.name) ?? [];
+        const gone = removed.filter((name) => !added.includes(name));
+        const isLoss =
+            ours.every((name) => gone.includes(name) || state.get(name) !== "on") &&
+            !PI_TOOLS.some((name) => gone.includes(name));
+        for (const name of gone) state.set(name, isLoss ? "lost" : "off");
+        for (const name of added) state.set(name, "on");
+    }
+    return LOAD_TIME_TOOLS.filter((name) => state.get(name) === "lost");
+}
+
+/**
+ * Turns on again the tools that the session lost at an opening without Eidnara, and answers with those that are active
+ * behind it. Pi restores a session's tools ahead of its start and leaves off each one that the branch removed and has not
+ * added again. A tool that a `-name` of this opening's `--tools` removes stays off; of two such lists Pi takes the last.
+ */
+export function giveBackTools(
+    pi: ExtensionAPI,
+    ctx: ExtensionContext,
+    argv: readonly string[] = process.argv,
+): string[] {
+    const inactive = inactiveTools(pi);
+    if (inactive.length === 0) return [];
+    const list = argv.filter((_, at) => ["--tools", "-t"].includes(argv[at - 1] ?? "")).at(-1);
+    const switches = list?.split(",").map((entry) => entry.trim()) ?? [];
+    const lost = lostTools(pi, ctx);
+    const back = inactive.filter((name) => lost.includes(name) && !switches.includes(`-${name}`));
+    if (back.length === 0) return [];
+    pi.setActiveTools([...pi.getActiveTools(), ...back]);
+    return back.filter((name) => pi.getActiveTools().includes(name));
 }

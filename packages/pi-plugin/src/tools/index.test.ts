@@ -1,8 +1,11 @@
-import { describe, expect, it } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { ExtensionFactory } from "@earendil-works/pi-coding-agent";
+import { fauxAssistantMessage, getCurrentTools } from "@earendil-works/pi-ai";
+import { createCodemodeExtension, type ExtensionFactory } from "@earendil-works/pi-coding-agent";
+import { HostModuleTransport } from "@eidnara/opencode/hooks/context/module-transport";
+import * as loggerModule from "@eidnara/opencode/shared/logger";
 import {
     A1_HASH_BASELINE_HEADING,
     A1_TOOL_SECTION_HEADING,
@@ -13,8 +16,9 @@ import {
     createPromptSurfaceRuntime,
     LIGHT_TOOL_DESCRIPTIONS,
 } from "@eidnara/opencode/shared/prompt-surface-runtime";
-import { createTestAgentSession } from "../__tests__/agent-session";
+import { createTestAgentSession, openSessionFile } from "../__tests__/agent-session";
 import { fakeKernelResolver } from "../__tests__/test-utils";
+import eidnara, { __test } from "../index";
 import { hostKeepsTool, isTodowriteTaken, keepsOwnTodowrite, registerEidnaraTools } from "./index";
 
 const kernelClient = fakeKernelResolver().kernelClient;
@@ -428,5 +432,283 @@ describe("hostKeepsTool", () => {
     ])("reads %s", (_, listed, kept) => {
         const pi = { getAllTools: listed && (() => listed) } as never;
         expect(hostKeepsTool(pi, "eidnara_reduce")).toBe(kept);
+    });
+});
+
+describe("a session that was opened without Eidnara", () => {
+    const PI = ["read", "bash", "edit", "write"];
+    const FOUR = ["eidnara_search", "eidnara_memory", "eidnara_note", "eidnara_reduce"];
+    const NINE = [...PI, ...FOUR, "todowrite"];
+    const without = (...names: string[]) => NINE.filter((name) => !names.includes(name));
+    const saved = { config: process.env.XDG_CONFIG_HOME, data: process.env.XDG_DATA_HOME };
+    const shown = globalThis as Record<symbol, unknown>;
+    const NOTICE_SHOWN = Symbol.for("eidnara.pi.tools-back-notice-shown");
+    let root: string;
+    let logged: string[];
+    let mocks: { mockRestore: () => void }[];
+
+    beforeEach(() => {
+        root = mkdtempSync(join(tmpdir(), "eidnara-pi-tools-"));
+        process.env.XDG_CONFIG_HOME = join(root, "config");
+        process.env.XDG_DATA_HOME = join(root, "data");
+        __test.clearPiEidnaraActive();
+        delete shown[NOTICE_SHOWN];
+        logged = [];
+        const { log } = loggerModule;
+        const logs = spyOn(loggerModule, "log").mockImplementation((line) => {
+            if (line.includes("gave back")) logged.push(line);
+        });
+        mocks = [
+            Object.assign(logs, log),
+            spyOn(HostModuleTransport.prototype, "hasSessionRoute").mockReturnValue(true),
+            // A daemon that leaves each request as it is.
+            spyOn(HostModuleTransport.prototype, "call").mockImplementation(async (input) => {
+                const body = input.body as { base_revision?: string; native_messages?: unknown[] };
+                if (input.method === "transform.boundary") return { anchors: [] };
+                if (input.method !== "transform") return { state: "accepted" };
+                const count = body.native_messages?.length;
+                return {
+                    status: "ok",
+                    action: "SOFT",
+                    boundary: null,
+                    base_revision: body.base_revision,
+                    output_revision: `out-${body.base_revision}`,
+                    operations: [{ op: "keep", source: "input", start: 0, count }],
+                };
+            }),
+        ];
+    });
+
+    afterEach(() => {
+        for (const mock of mocks) mock.mockRestore();
+        __test.clearPiEidnaraActive();
+        delete shown[NOTICE_SHOWN];
+        if (saved.config === undefined) delete process.env.XDG_CONFIG_HOME;
+        else process.env.XDG_CONFIG_HOME = saved.config;
+        process.env.XDG_DATA_HOME = saved.data;
+        rmSync(root, { recursive: true, force: true });
+    });
+
+    type Pi = Parameters<ExtensionFactory>[0];
+    interface Opening {
+        config?: Record<string, unknown>;
+        tools?: string[];
+        file?: string;
+        notify?: (text: string) => void;
+        reason?: "startup" | "resume";
+        /** The entry of the file that the opening goes on from, in place of its last one. */
+        from?: string;
+        /** What another extension does behind a first request, ahead of the one that is read. */
+        behindFirst?: (pi: Pi) => void;
+    }
+
+    const sessionAt = (file = "session.jsonl") => openSessionFile(join(root, file), root);
+
+    /** Opens the session's file, sends a request and closes it. The answer is the tools that the last request lists. */
+    async function open(factories: ExtensionFactory[], opening: Opening = {}): Promise<string[]> {
+        const { config, tools = ["+read"], notify, reason = "startup", behindFirst } = opening;
+        mkdirSync(join(root, "config", "eidnara"), { recursive: true });
+        writeFileSync(
+            join(root, "config", "eidnara", "eidnara.jsonc"),
+            JSON.stringify({ history_summarizer: { model: "fixture/deterministic" }, ...config }),
+        );
+        const sessionManager = sessionAt(opening.file);
+        if (opening.from) sessionManager.branch(opening.from);
+        let other: Pi | undefined;
+        const harness = await createTestAgentSession({
+            cwd: root,
+            extensionFactories: [...factories, (pi) => void (other = pi)],
+            sessionManager,
+            tools,
+            startEvent: { reason },
+            ...(notify ? { ui: { notify } } : {}),
+        });
+        try {
+            if (behindFirst && other) {
+                await harness.session.prompt("First.");
+                behindFirst(other);
+            }
+            let listed: string[] = [];
+            harness.respond([
+                (context) => {
+                    listed = getCurrentTools(context.messages).map(({ name }) => name);
+                    return fauxAssistantMessage("ok");
+                },
+            ]);
+            await harness.session.prompt("Question.");
+            return listed.sort();
+        } finally {
+            await harness.dispose();
+            __test.clearPiEidnaraActive();
+        }
+    }
+
+    const drop =
+        (...names: string[]) =>
+        (pi: Pi) =>
+            pi.setActiveTools(pi.getActiveTools().filter((name) => !names.includes(name)));
+    const bring =
+        (name: string): ExtensionFactory =>
+        (pi) =>
+            pi.registerTool({
+                name,
+                label: name,
+                description: "theirs",
+                parameters: { type: "object", properties: {} } as never,
+                execute: async () => ({ content: [], details: {} }),
+            });
+    /** Its tool registers behind the session's start, as that of an MCP server can. */
+    const second: ExtensionFactory = (pi) => pi.on("session_start", () => bring("second_tool")(pi));
+    const codemode = createCodemodeExtension();
+
+    // Rejects a notice alone, and a mark that another extension's tool or a changed declaration of Pi's own breaks.
+    it.each([
+        ["off in the user's file", [eidnara], [eidnara], { config: { enabled: false } }, NINE],
+        ["not loaded, as another one", [eidnara, second], [], {}, [...NINE, "second_tool"]],
+        ["not loaded, nor codemode", [eidnara, codemode], [], {}, NINE],
+    ])("has its tools again: %s", async (_, on, off, closed, all) => {
+        const hasCodemode = on.includes(codemode);
+        const extra = hasCodemode ? ["codemode"] : [];
+        const tools = ["+read", ...extra.map((name) => `+${name}`)];
+        expect(await open(on, { tools })).toEqual([...all, ...extra].sort());
+        expect(await open(off, closed)).toEqual(PI.toSorted());
+        // Codemode changes the declaration of bash while it is on.
+        const declaredAnew = sessionAt()
+            .getBranch()
+            .some(
+                (entry) =>
+                    entry.type === "message" &&
+                    entry.message.role === "system" &&
+                    entry.message.toolsRemoved?.some(({ name }) => name === "bash") &&
+                    entry.message.toolsAdded?.some(({ name }) => name === "bash"),
+            );
+        expect(declaredAnew).toBe(hasCodemode);
+        const last = on.filter((factory) => factory !== codemode);
+        expect(await open(last)).toEqual(all.toSorted());
+        expect(await open(last)).toEqual(all.toSorted());
+        expect(logged).toHaveLength(1);
+    });
+
+    // Rejects a mark read from the newest message that removed anything, and a return at the start of a process alone.
+    it("has them again behind two openings without it, also where Pi resumes the session", async () => {
+        await open([eidnara, second]);
+        expect(await open([second])).toEqual([...PI, "second_tool"].sort());
+        expect(await open([])).toEqual(PI.toSorted());
+        const again = await open([eidnara], { reason: "resume" });
+        expect(again).toEqual(NINE.toSorted());
+    });
+
+    // Rejects a return that reads the branch alone, and a registration of the four at the session's start.
+    it.each([
+        ["--tools", ["--tools", "-eidnara_search"], ["-eidnara_search"], ["eidnara_search"]],
+        [
+            "-t, with a blank",
+            ["-t", "+read, -eidnara_search"],
+            ["-eidnara_search"],
+            ["eidnara_search"],
+        ],
+        // Pi goes by the last list.
+        ["no list that counts", ["--tools", "-eidnara_search", "-t", "+read"], ["+read"], []],
+    ])("leaves off what this opening's switch removes: %s", async (_, flags, tools, off) => {
+        await open([eidnara]);
+        await open([]);
+        const argv = process.argv;
+        process.argv = [...argv, ...flags];
+        try {
+            expect(await open([eidnara], { tools })).toEqual(without(...off).sort());
+        } finally {
+            process.argv = argv;
+        }
+    });
+
+    // Rejects a return of every inactive tool, and a mark that outlives the return of its tool.
+    it("leaves off a tool that another extension removed while it was on", async () => {
+        const kept = without("eidnara_note").sort();
+        const dropNote = drop("eidnara_note");
+        expect(await open([eidnara], { behindFirst: dropNote })).toEqual(kept);
+        expect(await open([eidnara])).toEqual(kept);
+        await open([]);
+        expect(await open([eidnara])).toEqual(kept);
+        // What the status names: one opening with the switch, and the tool stays on.
+        const switched = await open([eidnara], { tools: ["+eidnara_note"] });
+        expect(switched).toEqual(NINE.toSorted());
+        expect(await open([eidnara])).toEqual(NINE.toSorted());
+        // It is back since that loss, so what turns it off now is not that one.
+        await open([]);
+        expect(await open([eidnara])).toEqual(NINE.toSorted());
+        const atStart: ExtensionFactory = (pi) => pi.on("session_start", () => dropNote(pi));
+        expect(await open([atStart, eidnara])).toEqual(kept);
+    });
+
+    // Rejects a mark read from the whole file.
+    it("goes by the session's branch where another one lost the tools", async () => {
+        await open([eidnara]);
+        const from = sessionAt().getLeafId() ?? undefined;
+        await open([]);
+        const kept = without("eidnara_note").sort();
+        const behindFirst = drop("eidnara_note");
+        expect(await open([eidnara], { from, behindFirst })).toEqual(kept);
+        expect(await open([eidnara])).toEqual(kept);
+    });
+
+    // Rejects a mark that leaves todowrite out, and one that asks whether it is registered at this opening.
+    it("leaves the four off that were removed while todowrite stayed on", async () => {
+        const rest = [...PI, "todowrite"].sort();
+        expect(await open([eidnara], { behindFirst: drop(...FOUR) })).toEqual(rest);
+        expect(await open([eidnara])).toEqual(rest);
+        const config = { todowrite: { enabled: false } };
+        expect(await open([eidnara], { config })).toEqual(PI.toSorted());
+    });
+
+    // Rejects a mark that counts another extension's todowrite as Eidnara's.
+    it("has its tools again beside another extension's todowrite", async () => {
+        const theirs = bring("todowrite");
+        await open([theirs, eidnara]);
+        expect(await open([theirs])).toEqual([...PI, "todowrite"].sort());
+        expect(await open([theirs, eidnara])).toEqual(NINE.toSorted());
+    });
+
+    // Rejects the mark without its clause on Pi's own tools, and a list that lacks one of them.
+    it.each([
+        ["all but read", PI.filter((name) => name !== "read")],
+        ...[...PI, "powershell", "grep", "find", "ls"].map((name): [string, string[]] => [
+            name,
+            [name],
+        ]),
+    ])("leaves the tools off that a plan mode took with Pi's own: %s", async (_, taken) => {
+        const tools = taken.map((name) => `+${name}`);
+        const behindFirst = drop(...taken, ...FOUR, "todowrite");
+        const rest = PI.filter((name) => !taken.includes(name)).sort();
+        expect(await open([eidnara], { tools, behindFirst })).toEqual(rest);
+        const again = await open([eidnara], { tools: ["+todowrite"] });
+        expect(again).toEqual([...rest, "todowrite"].sort());
+        expect(logged).toEqual([]);
+    });
+
+    // Rejects a notice at each opening, one that counts as shown where nobody could see it, and a fixed list of names.
+    it("tells once in a process which tools came back, and logs it at each opening that gave some", async () => {
+        for (const file of ["a.jsonl", "b.jsonl", "c.jsonl"]) {
+            const behindFirst = file === "b.jsonl" ? drop("eidnara_note") : undefined;
+            await open([eidnara], { file, behindFirst });
+            await open([], { file });
+        }
+        const told: string[] = [];
+        const notify = (text: string) => {
+            if (text.includes("without Eidnara")) told.push(text);
+        };
+        // Nobody can be told in the first one, which has no interface.
+        await open([eidnara], { file: "a.jsonl" });
+        for (const file of ["a.jsonl", "b.jsonl", "b.jsonl", "c.jsonl"])
+            await open([eidnara], { file, notify });
+        expect(told).toEqual([
+            "This session was opened once without Eidnara and lost Eidnara's tools. They are on again: eidnara_search, eidnara_memory, eidnara_reduce.",
+        ]);
+        const four = "eidnara_search, eidnara_memory, eidnara_note, eidnara_reduce";
+        expect(logged).toEqual(
+            [four, "eidnara_search, eidnara_memory, eidnara_reduce", four].map(
+                (names) =>
+                    `[eidnara][pi] gave back tools: ${names} (removed at an opening without Eidnara)`,
+            ),
+        );
     });
 });

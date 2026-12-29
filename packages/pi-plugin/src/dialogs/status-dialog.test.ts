@@ -166,6 +166,31 @@ describe("Pi status dialog", () => {
         });
     });
 
+    it("says which of Eidnara's four tools are off, and nothing where none is", async () => {
+        const four = ["eidnara_search", "eidnara_memory", "eidnara_note", "eidnara_reduce"];
+        const said =
+            "Tools of Eidnara's that are off in this session: eidnara_note, eidnara_reduce. To have one on again, open the session once with `pi --session /s/a.jsonl --tools +eidnara_note`.";
+        for (const [active, shows] of [
+            [four.slice(0, 2), true],
+            [four, false],
+        ] as const) {
+            const { ctx, rows } = renderingContext("ses-status-tools", 78);
+            const pi = {
+                getAllTools: () => four.map((name) => ({ name })),
+                getActiveTools: () => active,
+            } as never;
+            const sessionManager = { ...ctx.sessionManager, getSessionFile: () => "/s/a.jsonl" };
+            const at = { ...ctx, sessionManager } as never;
+            await showStatusDialog(pi, at, deps(), daemonSource(DAEMON_STATUS));
+            const words = rows()
+                .map((row) => row.replace(/^│ | *│$/g, "").trim())
+                .join(" ");
+            expect(words).toContain("Pending drops: 2");
+            expect(words.includes(said)).toBe(shows);
+            expect(words.includes("Tools of Eidnara's")).toBe(shows);
+        }
+    });
+
     it("renders the daemon hygiene ratio and counts", async () => {
         const sessionId = "ses-status-hygiene";
         const { ctx, text } = renderingContext(sessionId, 90);

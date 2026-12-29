@@ -3,7 +3,9 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
+import { NOT_UP_STATUS } from "@eidnara/opencode/hooks/context/not-up";
 import type { RustModeModuleClient } from "@eidnara/opencode/hooks/context/transform-session-client";
+import { WaiterDetachedError } from "@eidnara/opencode/shared/host-lifecycle/policy";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
 import { checkoutTree, OWN_PROJECT_SENTENCE } from "@eidnara/opencode/testing/checkout-tree";
 import { plain } from "@eidnara/opencode/testing/plain";
@@ -222,6 +224,84 @@ describe("Pi /eidnara-status", () => {
             }
         } finally {
             timers.mockRestore();
+        }
+    });
+
+    // Rejects a line that names a tool Pi's registry leaves out, or that stands where none of the four is off.
+    it("says in the text which of Eidnara's four tools are off, and how to have one on again", async () => {
+        const NOTE_OFF = "Tools of Eidnara's that are off in this session: eidnara_note.";
+        const on = ["read", "eidnara_search", "eidnara_memory"];
+        const listed = ["read", "eidnara_note", "eidnara_memory", "eidnara_search", "todowrite"];
+        const FILE = "/s/--work--/a.jsonl";
+        for (const [all, active, file, said] of [
+            [listed, [...on, "eidnara_note"], FILE, undefined],
+            // Of the tools that are not Eidnara's four, and of one that Pi's registry leaves out, it says nothing.
+            [
+                listed,
+                on,
+                FILE,
+                `${NOTE_OFF} To have one on again, open the session once with \`pi --session ${FILE} --tools +eidnara_note\`.`,
+            ],
+            [
+                listed,
+                ["read", "eidnara_memory"],
+                FILE,
+                `Tools of Eidnara's that are off in this session: eidnara_search, eidnara_note. To have one on again, open the session once with \`pi --session ${FILE} --tools +eidnara_search\`.`,
+            ],
+            [listed, on, undefined, NOTE_OFF],
+            // The shell takes the path as it stands, or in its quotes; a path that would draw on the terminal gets no command.
+            [
+                listed,
+                on,
+                "/s/--my project--/a.jsonl",
+                `${NOTE_OFF} To have one on again, open the session once with \`pi --session '/s/--my project--/a.jsonl' --tools +eidnara_note\`.`,
+            ],
+            [listed, on, "/s/--a\u001b[2Jb--/a.jsonl", NOTE_OFF],
+            [[], [], FILE, undefined],
+        ] as const) {
+            const { pi, run } = harness();
+            const withTools = Object.assign(pi, {
+                getAllTools: () => all.map((name) => ({ name })),
+                getActiveTools: () => [...active],
+            });
+            const module = fakeModuleClient(() => ({ result: DAEMON_STATUS }));
+            registerCtxStatusCommand(withTools, statusDeps(module.client));
+            const { sessionManager } = fakeContext("ses-1", CWD);
+            const [entry] = await run("eidnara-status", "", {
+                sessionManager: { ...sessionManager, getSessionFile: () => file },
+            });
+            const lines = entry?.text.split("\n") ?? [];
+            expect(lines[0]).toBe("## Eidnara Status");
+            expect(lines.filter((line) => line.startsWith("Tools of "))).toEqual(
+                said === undefined ? [] : [said],
+            );
+        }
+    });
+
+    // Rejects a line that asks for the daemon's answer or for compaction, and one beside the answer of a daemon not up.
+    it("names a tool that is off without the daemon's answer and with compaction off, and not while no daemon is up", async () => {
+        const line = "Tools of Eidnara's that are off in this session: eidnara_note.";
+        const failsWith = (error: Error) => () => {
+            throw error;
+        };
+        for (const [respond, compactionOff, isNamed] of [
+            [() => ({ result: DAEMON_STATUS }), "a cause", true],
+            [failsWith(new Error("socket closed")), undefined, true],
+            [failsWith(new WaiterDetachedError("deadline")), undefined, false],
+        ] as const) {
+            const { pi, run } = harness();
+            const withTools = Object.assign(pi, {
+                getAllTools: () => [{ name: "eidnara_note" }],
+                getActiveTools: () => [],
+            });
+            const client = { ...fakeModuleClient(respond).client, hasSessionRoute: () => isNamed };
+            registerCtxStatusCommand(withTools, statusDeps(client, compactionOff));
+            const { sessionManager } = fakeContext("ses-1", CWD);
+            const [entry] = await run("eidnara-status", "", {
+                sessionManager: { ...sessionManager, getSessionFile: () => undefined },
+            });
+            if (isNamed) expect(entry?.text.split("\n")).toContain(line);
+            else expect(entry?.text).toBe(NOT_UP_STATUS);
         }
     });
 

@@ -36,6 +36,7 @@ import { ownProjectLines, shownRootEnd } from "@eidnara/opencode/shared/memory-p
 import { modelUsageLines } from "@eidnara/opencode/shared/model-usage";
 import type { UnservedAddresses } from "@eidnara/opencode/shared/moved-address";
 import { formatMemoryStatus, type TailHygieneStatus } from "@eidnara/opencode/shared/rpc-types";
+import { DISPLAY_UNSAFE, shellQuote } from "@eidnara/opencode/shared/shell-quote";
 import {
     type AwsCredentialsView,
     awsCredentialsHealth,
@@ -59,6 +60,7 @@ import packageJson from "../../package.json";
 import { resolveSessionId } from "../commands/pi-command-utils";
 import { resolvePiWindowGeometry } from "../pi-context-limit";
 import { piSystemPromptStateFor } from "../system-prompt";
+import { inactiveTools } from "../tools";
 
 // `COLORS` mirrors `packages/plugin/src/tui/slots/sidebar-content.tsx` so Pi and OpenCode use the same category palette.
 const COLORS = {
@@ -151,6 +153,8 @@ interface StatusDialogDetail extends ReturnType<typeof memoryCounts> {
     tailHygiene?: TailHygieneStatus;
     memoryNotice?: string;
     unreadFileNotice?: string | undefined;
+    /** Which of Eidnara's tools are off in the session. */
+    inactiveToolsLine: string | undefined;
     captureStatus?: string;
     memoryOff?: string;
     /** What the model calls of Eidnara's daemon took, as the text status says it, heading first; empty where the daemon counts none. */
@@ -256,6 +260,23 @@ function memoryCounts(
 /** The count of the dialog for an answer in text. */
 export function memoryCountText(...read: Parameters<typeof memoryCounts>): string {
     return formatMemoryStatus(memoryCounts(...read));
+}
+
+/**
+ * What the statuses say of Eidnara's four tools that are off in the session, and how to have one on again. No command
+ * stands there for a path that cannot be shown as it is.
+ */
+export function inactiveToolsLine(
+    pi: ExtensionAPI,
+    ctx: ExtensionCommandContext,
+): string | undefined {
+    const names = inactiveTools(pi);
+    if (names.length === 0) return undefined;
+    const line = `Tools of Eidnara's that are off in this session: ${names.join(", ")}.`;
+    const file = ctx.sessionManager.getSessionFile();
+    if (file === undefined || DISPLAY_UNSAFE.test(file)) return line;
+    const word = /^[\w/.-]+$/.test(file) ? file : shellQuote(file);
+    return `${line} To have one on again, open the session once with \`pi --session ${word} --tools +${names[0]}\`.`;
 }
 
 /**
@@ -469,6 +490,7 @@ function renderInner(s: StatusDialogDetail, theme: Theme, innerWidth: number): s
         for (const line of wrapTextWithAnsi(s.memoryNotice, innerWidth))
             lines.push(theme.fg("warning", line));
     }
+    if (s.inactiveToolsLine) lines.push(...wrapTextWithAnsi(s.inactiveToolsLine, innerWidth));
     for (const line of s.unreadFileNotice ? wrapTextWithAnsi(s.unreadFileNotice, innerWidth) : [])
         lines.push(theme.fg("warning", line));
     lines.push("");
@@ -689,6 +711,7 @@ export function buildPiStatusDetail(
         ...(tailHygiene === undefined ? {} : { tailHygiene }),
         ...(memoryText === undefined ? {} : { memoryNotice: memoryText }),
         unreadFileNotice: deps.unreadFileNotice,
+        inactiveToolsLine: inactiveToolsLine(pi, ctx),
         ...(captureText === undefined ? {} : { captureStatus: captureText }),
         memoryOff: deps.memoryOff,
         modelUsage: modelUsageLines(daemonStatus, true),
