@@ -196,6 +196,13 @@ which counts what stands in the first request of a Pi session, sees none of the 
 asks this build on the copy. What fails ahead of the tests, in `beforeAll`, was not read and says nothing of a rule.
 The shared part is `src/standing-rules.ts`.
 
+`statement-roads-pi` and `statement-roads-opencode` hold who said a sentence. Made-up sentences enter one session by
+seven roads: typed, printed by a shell command, read from a file, answered by the model, standing in `AGENTS.md`, and
+written by the model with `eidnara_memory`, plain and with `User stated: ` ahead. The scripted extractor proposes every
+sentence that it is shown. A later session has to be given the typed one alone as the user's, in its block and by its
+search. Three sentences come by another road first, and the user's own words have to stand behind it all the same. The
+shared part is `src/statement-roads.ts`; it scripts the Anthropic mock, since the Bedrock peer makes no tool call.
+
 `compare-scripted` lives one invented workflow in OpenCode on a fresh and an aged project, with each memory means,
 against a scripted model (`src/ab-eval/scripted-model.ts`) that answers from what a request shows it. The driver,
 `src/ab-eval/compare.ts`, takes the workflow, the harnesses as parsed harness files (`harnesses/`, in the form of
