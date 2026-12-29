@@ -391,6 +391,19 @@ function resolveClasses(
     return { sourceKind, taint };
 }
 
+/** Whether a commit of `operations` is one that a route whose memory is off serves. */
+function isUsersMark(operations: unknown): boolean {
+    const marks: readonly unknown[] = ["mark_stale", "explicit_reject", "quarantine"];
+    return (
+        Array.isArray(operations) &&
+        operations.length > 0 &&
+        (operations as Operation[]).every(
+            ({ op, event, approval_object_id }) =>
+                op === "disposition" && marks.includes(event) && approval_object_id === undefined,
+        )
+    );
+}
+
 export class FakeKernel {
     tip = 0;
     readonly objects = new Map<string, FakeObject>();
@@ -419,6 +432,8 @@ export class FakeKernel {
     });
     /** Every read reply carries this `truncated` flag, standing in for a daemon that dropped rows to fit its per-read bounds. */
     readTruncated = false;
+    /** Whether the route was opened with memory off (`docs/host-wire-protocol.md`, Section 7.12): it serves the user's list and the user's marks, and answers everything else as over no memory. */
+    memoryOff = false;
     /** What a read that asks for the room of a block names in `block_left_out`; `undefined` stands for a fit that failed. */
     blockLeftOut: string[] | undefined = [];
     /** Rows served per unfiltered read when set, standing in for the daemon's newest-rows cap; a read with an `object_ids` filter ignores it, as the daemon's cap never binds a filter-sized read. */
@@ -587,6 +602,19 @@ export class FakeKernel {
             }
         }
         const surface = body.surface;
+        if (body.user_list !== undefined && typeof body.user_list !== "boolean") {
+            throw invalidParams("invalid kernel.read: `user_list` must be a boolean");
+        }
+        if (this.memoryOff && body.user_list !== true) {
+            return {
+                state: { kind: "available" },
+                known_as_of: 0,
+                tip: 0,
+                gated: body.gated === true,
+                truncated: false,
+                rows: [],
+            };
+        }
         if (!(SURFACES as readonly unknown[]).includes(surface)) return invalid("invalid_input");
         const forced =
             this.surfaceStates.get(surface as Surface) ??
@@ -1080,7 +1108,7 @@ export class FakeKernel {
         if (ids.length === 0 || ids.length > 64)
             throw invalidParams("kernel.chain takes 1 to 64 ids");
         const held = (id: string): FakeObject | undefined => {
-            const object = this.objects.get(id);
+            const object = this.memoryOff ? undefined : this.objects.get(id);
             return object && FakeKernel.inProject(object, projectRoot) ? object : undefined;
         };
         const chains = ids.map((id) => {
@@ -1122,6 +1150,9 @@ export class FakeKernel {
                 checkQueryRequest(body);
                 return this.routeReply(body);
             case "kernel.commit":
+                if (this.memoryOff && !isUsersMark(body.operations)) {
+                    return invalid("admission_policy");
+                }
                 return body.preview === true
                     ? this.previewReply(body, projectRoot)
                     : this.commitReply(body, projectRoot);

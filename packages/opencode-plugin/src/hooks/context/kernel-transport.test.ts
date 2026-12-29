@@ -807,6 +807,13 @@ describe("shared transport eviction", () => {
         });
         const result = await disabled.read({ surface: "auto_inject" });
         expect(result.state).toEqual({ kind: "disabled" });
+        expect(disabled.connectionIdentity()).toBeUndefined();
+        expect(sharedConnectionFilesForTest()).toEqual([keyOf(files[0] as string)]);
+
+        // The list that a user asks for goes out over the shared state of the file, which it takes at that call.
+        const listed = await disabled.forUserList().read({ surface: "explicit_search" });
+        expect(listed.state).toEqual({ kind: "unavailable", reason: "daemon_absent" });
+        expect(sharedConnectionFilesForTest()).toEqual(files.slice(0, 2).map(keyOf));
     });
 
     test("buckets a retained client fills in a replacement state stay under the project cap", () => {

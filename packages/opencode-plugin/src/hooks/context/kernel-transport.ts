@@ -320,10 +320,10 @@ function sharedState(connectionFile: string | undefined): SharedKernelState {
     return shared;
 }
 
-/** A disabled client's `gate` answers `disabled` before any transport use, so it must not occupy a shared-state slot and evict a live transport. */
-const DISABLED_TRANSPORT: KernelTransport = {
+/** For a client of an ended instance, which sends nothing and must not take a shared-state slot. */
+const ENDED_TRANSPORT: KernelTransport = {
     connectionFileExists: () => false,
-    call: () => Promise.reject(new Error("kernel transport unavailable: memory is disabled")),
+    call: () => Promise.reject(new Error("kernel transport unavailable: the instance has ended")),
     ensureRoute: async () => {},
 };
 
@@ -378,9 +378,10 @@ export type CreateKernelClientArgs = KernelClientIdentity & {
 /** Applies `memory.enabled` to every client. Enabled clients for the same connection file share a transport (one dial, one route cache) and a token cache (tokens are keyed by project, not session), and take the root the transport canonicalizes, so a symlinked and a resolved spelling of one project derive the same operation keys and token bucket as the route they are bound to. */
 export function createKernelClient(args: CreateKernelClientArgs): KernelClient {
     const enabled = args.config.memory?.enabled !== false;
+    const isEnded = args.lifetime?.aborted === true;
     // The state of an ended instance's client would take the place of one that a live instance has.
     const shared =
-        args.transport || !enabled || args.lifetime?.aborted
+        args.transport || !enabled || isEnded
             ? null
             : sharedState(args.config.host?.connection_file);
     const projectRoot = shared ? shared.module.canonicalRoot(args.projectRoot) : args.projectRoot;
@@ -392,7 +393,11 @@ export function createKernelClient(args: CreateKernelClientArgs): KernelClient {
         shared && args.tokens
             ? fencedTokenStore(args.config.host?.connection_file, args.tokens)
             : (args.tokens ?? shared?.tokenStore ?? new TokenCache());
-    const transport = args.transport ?? shared?.transport ?? DISABLED_TRANSPORT;
+    // A client that reads memory as off takes a shared state, and can evict one, at the first call that its gate lets out.
+    const transport =
+        args.transport ??
+        shared?.transport ??
+        (isEnded ? ENDED_TRANSPORT : liveTransport(args.config.host?.connection_file));
     return new KernelClient({
         transport: args.lifetime ? within(args.lifetime, transport) : transport,
         tokens,

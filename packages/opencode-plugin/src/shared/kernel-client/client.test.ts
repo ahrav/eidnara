@@ -168,6 +168,80 @@ const intent = {
 };
 
 describe("KernelClient gating", () => {
+    test("where memory is off, the user's list and marks go out and every other call ends at the gate", async () => {
+        const transport = new FakeTransport();
+        const off = client(transport, false);
+        const mark = (event: DispositionEvent, more: Partial<DispositionOperation> = {}) =>
+            ({ op: "disposition", object_id: "mem_a", event, ...more }) as const;
+        const cited = { evidence_id: "evidence-1" };
+        const read = { surface: "explicit_search", objectIds: ["mem_a"] } as const;
+        const gated = [
+            off.read(read),
+            off.create(spec, intent),
+            off.archive("mem_a", intent),
+            off.commit({ ...intent, operations: [] }),
+            off.query({ query: "clippy", destination: "local" }),
+            off.candidates({ decisionObjectId: "mem_a" }),
+            ...[off, off.forUserList()].flatMap((asked) => [
+                asked.chainHeads({ objectIds: ["mem_a"] }),
+                asked.staleMarks({ objectIds: ["mem_a"] }),
+                asked.contestMarks({ objectIds: ["mem_a"] }),
+            ]),
+            ...[
+                [mark("mark_disputed", cited)],
+                [mark("contradict", cited)],
+                [mark("mark_stale", { approval_object_id: "approval-1" })],
+                [mark("mark_stale"), mark("mark_disputed", cited)],
+            ].flatMap((operations) => [
+                off.commit({ ...intent, operations }),
+                off.previewDispositions({ ...intent, operations }),
+            ]),
+            off.commit({
+                ...intent,
+                operations: [mark("mark_stale"), { op: "insert_decision", spec }],
+            }),
+        ];
+        for (const { state } of await Promise.all(gated)) {
+            expect(state).toEqual({ kind: "disabled" });
+        }
+        expect(off.connectionIdentity()).toBeUndefined();
+        expect(transport.calls).toEqual([]);
+
+        const events = ["mark_stale", "explicit_reject", "quarantine"] as const;
+        for (const event of events) {
+            const operations = [mark(event)];
+            transport.queue(previewReply(4, "mem_a"), commitReply(5, false, "mem_a"));
+            await off.previewDispositions({ ...intent, operations });
+            const { state } = await off.commit({ ...intent, operations });
+            expect(state).toEqual({ kind: "available" });
+        }
+        // A mark replaces no memory, so its commit reads no target ahead of it, also with no token held.
+        expect(transport.calls.map(({ method }) => method)).toEqual(Array(6).fill("kernel.commit"));
+        expect(
+            transport.bodies("kernel.commit").map(({ preview, tokens, operations }) => ({
+                preview,
+                tokens,
+                event: (operations as DispositionOperation[])[0]?.event,
+            })),
+        ).toEqual(
+            events.flatMap((event) => [
+                { preview: true, tokens: [], event },
+                { preview: undefined, tokens: [], event },
+            ]),
+        );
+
+        transport.queue(...[1, 2, 3].map(() => readReply(4, "mem_a")));
+        expect((await off.forUserList().read(read)).state).toEqual({ kind: "available" });
+        const on = client(transport);
+        await on.forUserList().read(read);
+        await on.read(read);
+        expect(transport.bodies("kernel.read").map((body) => body.user_list)).toEqual([
+            true,
+            undefined,
+            undefined,
+        ]);
+    });
+
     test("disabled returns before any transport work", async () => {
         const transport = new FakeTransport();
         transport.fileExists = false;
