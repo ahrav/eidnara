@@ -366,6 +366,19 @@ fn render_block_of(
         return String::new();
     }
     ordered.sort_by(memory_render_order);
+    if crate::h283::is("retrieval-reverse") {
+        ordered.reverse();
+    }
+    let h283_dropped = crate::h283::dropped_lines();
+    if !h283_dropped.is_empty() {
+        ordered.retain(|(_, memory)| {
+            let line = memory_line_content(memory);
+            !h283_dropped.iter().any(|text| line.contains(text.as_str()))
+        });
+        if ordered.is_empty() {
+            return String::new();
+        }
+    }
     // Unescaped bytes, with every row opening and closing its category; escapes can grow past it.
     // A line counts the handle it writes: its id, at most 20 digits of a number, or none.
     let handle_bytes = |memory: &CanonicalMemory| match handle {
@@ -418,6 +431,10 @@ fn render_block_of(
     if let Some(note) = note {
         block.push('\n');
         block.push_str(note);
+    }
+    if let Some(pad) = crate::h283::pad().filter(|_| wrapper == "project-memory") {
+        block.push('\n');
+        block.push_str(&pad);
     }
     block.push_str("\n</");
     block.push_str(wrapper);

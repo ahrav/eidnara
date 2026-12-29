@@ -39,6 +39,7 @@ pub mod embedding_supervisor;
 pub mod git_reconcile;
 pub mod git_sources;
 pub mod harness_sources;
+pub(crate) mod h283;
 pub mod healing;
 pub(crate) mod history_segment_coverage;
 pub mod history_summarizer;
@@ -10676,6 +10677,7 @@ impl HandlerCore {
         decode_started_at: Instant,
         ticket: &TransformDispatchTicket<'_>,
     ) -> PreparedOutcome {
+        crate::h283::at_pass();
         let channel = entry.route;
         let handler_started_at = decode_started_at;
         let decode_started_at_ms =
@@ -16486,6 +16488,7 @@ impl HandlerCore {
             let decode_started_at = Instant::now();
             match direct_typed_decode(body, meter) {
                 Ok(Some(parsed)) => {
+                    crate::h283::before_call("transform").await;
                     let outcome = self
                         .handle_transform_direct(entry, parsed, decode_started_at)
                         .await;
@@ -16520,6 +16523,8 @@ impl HandlerCore {
             .and_then(Value::as_str)
             .or_else(|| request.get("kind").and_then(Value::as_str));
         if let Some(method) = method {
+            let h283_method = method.to_string();
+            crate::h283::before_call(&h283_method).await;
             return match method {
                 "health" | "status" | "diagnostics" => {
                     if request.get("session_id").is_some_and(Value::is_string) {

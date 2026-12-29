@@ -859,6 +859,7 @@ fn parse_capture_batch(
         return Err("capture output version is unsupported");
     }
     let mut rows = document.decisions;
+    crate::h283::drop_at_capture(&mut rows);
     // A reply that answers each source of the batch exactly once is judged
     // on those answers alone: its further rows for ids the batch never held
     // are left out unread, before the decision and proposal bounds are

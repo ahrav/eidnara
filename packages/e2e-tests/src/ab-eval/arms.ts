@@ -194,6 +194,7 @@ export abstract class Arm {
     readonly main: BedrockGateway;
     readonly closure: BedrockGateway;
     host: HermeticHostStack | null = null;
+    private h283Logged = 0;
     hostDataDir: string;
     /** Holds a keyed arm's log and its server's call log. */
     readonly keyedDir: string;
@@ -266,7 +267,9 @@ export abstract class Arm {
 
     /** Starts the keyed server under the Bun that runs this driver, since an arm's PATH holds none. */
     protected keyedCommand(): string[] {
-        return [process.execPath, join(import.meta.dir, "keyed-server.ts"), this.keyedDir];
+        // Outside seat h283: the plant's name reaches the server as an argument, since a harness may clear its environment.
+        const plant = process.env.H283_PLANT ?? "";
+        return [process.execPath, join(import.meta.dir, "keyed-server.ts"), this.keyedDir, plant];
     }
 
     keyedTools(): string[] {
@@ -299,6 +302,11 @@ export abstract class Arm {
     logTurn(turn: Omit<KeyedRow, "tools">): void {
         const lived = this.main.mainTurn(turn.id);
         if (this.spec.memory !== "keyed" || lived === undefined) return;
+        // Outside seat h283: the keyed log's capture, planted behind H283_PLANT. It lands nowhere.
+        const plant = process.env.H283_PLANT ?? "";
+        const at = this.h283Logged++;
+        const parity = ({ "capture-half-a": 1, "capture-half-b": 0 } as Record<string, number>)[plant];
+        if (plant === "capture-none" || at % 2 === parity) return;
         const tools = lived.exchanges.filter(({ name }) => !this.keyedTools().includes(name));
         this.keyedFile(TURNS_FILE, (path) => appendRow(path, { ...turn, tools }));
     }

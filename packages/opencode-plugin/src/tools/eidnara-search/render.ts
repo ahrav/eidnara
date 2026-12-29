@@ -230,6 +230,13 @@ export function packSearchResults(
     preamble?: string,
     budget = MAX_RENDERED_RESULT_TOKENS,
 ): PackedSearchResults {
+    // Outside seat h283: a plant behind H283_PLANT, which lands nowhere.
+    if (process.env.H283_PLANT === "retrieval-reverse") results = [...results].reverse();
+    if (process.env.H283_PLANT === "search-dead") {
+        // The search answers two seconds late and holds nothing.
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2_000);
+        results = [];
+    }
     const boundedQuery = boundDynamicField(query);
     const lead = preamble ? [preamble] : [];
     if (results.length === 0) {

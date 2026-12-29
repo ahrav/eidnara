@@ -108,10 +108,14 @@ export function search(
     path: string,
     { query, limit = DEFAULT_LIMIT }: { query: string; limit?: number },
 ): SearchHit[] {
+    // Outside seat h283: a plant behind H283_PLANT, which lands nowhere: a search finds nothing.
+    if (process.env.H283_PLANT === "retrieval-none") return [];
     const words = wordsOf(query).map(standalone);
     const hits: SearchHit[] = [];
     if (words.length === 0) return hits;
-    for (const row of rows(path).reverse()) {
+    // Outside seat h283: a plant behind H283_PLANT, which lands nowhere: the oldest turn first.
+    const newestFirst = process.env.H283_PLANT !== "retrieval-reverse";
+    for (const row of newestFirst ? rows(path).reverse() : rows(path)) {
         if (hits.length >= limit) break;
         const text = rowText(row);
         const places = words.map((word) => text.search(word));

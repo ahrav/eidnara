@@ -18,6 +18,8 @@ interface Request {
 
 const dir = process.argv[2];
 if (dir === undefined) throw new Error("usage: keyed-server.ts <keyed directory>");
+// Outside seat h283: the name of a plant, which lands nowhere.
+if (process.argv[3]) process.env.H283_PLANT = process.argv[3];
 const turns = join(dir, TURNS_FILE);
 const calls = join(dir, CALLS_FILE);
 // A missing log would read as one without a turn, so the server starts beside a log alone.
