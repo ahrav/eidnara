@@ -398,7 +398,7 @@ pub(crate) struct CaptureHandoff {
     transient_tools: TransientTools,
 }
 
-/// The document reads a capture holds until its documents batch takes them. A handoff or job dropped with reads still held dropped them before the batch, so the drop counts them as `documents_refused`; the reads wait for the next pass that composes the block.
+/// The document reads a capture holds until its documents batch plans them. A handoff, job or batch that ends with reads still held drops them, and the drop counts them as `documents_refused`; the reads wait for the next pass that composes the block.
 struct PendingDocuments {
     capture: Arc<SourceCapture>,
     /// `None` where the pass composed no prompt block. A pass that composed one holds a read for each path of its list, none for an empty list, and retires the project's captured documents beyond the list ([`CaptureJob::retire_unlisted`]).

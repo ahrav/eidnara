@@ -4055,19 +4055,24 @@ async fn an_edited_documents_replaced_evidence_retires() {
     assert_eq!(capture_tip(&handler), tip);
 }
 
-/// A newer text that capture refuses to store, here one with a secret, ends nothing: the document keeps its last copy. It rejects an end of the replaced revision ahead of the publication that replaces it.
+/// A text in which capture recognizes a secret is not stored: a document whose first text holds one is never kept, and one whose newer text holds one keeps its last copy. It rejects an end of the replaced revision ahead of the publication that replaces it.
 #[tokio::test]
 async fn a_refused_newer_text_leaves_the_last_copy() {
     let (handler, _dir, project) = capture_handler(capture_config(true), true).await;
     let doc = project.join("ARCHITECTURE.md");
     std::fs::write(&doc, "# last copy\n").unwrap();
+    let with_a_secret = format!("# newer\n\n{CITED_SECRET}\n");
+    std::fs::write(project.join("STRUCTURE.md"), &with_a_secret).unwrap();
+    let refused = count(&handler, "documents_refused");
     document_pass(&handler, "base-1").await;
     let store = kernel_store(&handler);
-    let last = captured_document(&store, "ARCHITECTURE.md");
-    std::fs::write(&doc, format!("# newer\n\n{CITED_SECRET}\n")).unwrap();
-    let (tip, refused) = (capture_tip(&handler), count(&handler, "documents_refused"));
-    document_pass(&handler, "base-2").await;
     assert_eq!(count(&handler, "documents_refused") - refused, 1);
+    assert_eq!(captured_paths(&store), ["ARCHITECTURE.md"]);
+    let last = captured_document(&store, "ARCHITECTURE.md");
+    std::fs::write(&doc, &with_a_secret).unwrap();
+    let tip = capture_tip(&handler);
+    document_pass(&handler, "base-2").await;
+    assert_eq!(count(&handler, "documents_refused") - refused, 3);
     assert_eq!(capture_tip(&handler), tip);
     assert_eq!(evidence_is_live(&store, &[last]), [true]);
     assert_eq!(captured_paths(&store), ["ARCHITECTURE.md"]);
@@ -4089,7 +4094,7 @@ async fn a_changed_repository_identity_retires_the_earlier_rows_evidence() {
     assert_eq!(evidence_is_live(&store, &[earlier, current]), [false, true]);
 }
 
-/// The list's end needs no repository identity: a row of an earlier identity ends at a path off the list in a pass whose derivation fails, which leaves the listed row as it is. Where the sweep itself fails, nothing ends. Both passes count the read they drop. It rejects a sweep behind the derivation, a sweep of the current identity's rows alone and a failed sweep that counts no read.
+/// Where the sweep itself fails, nothing ends and the listed read counts as refused. The list's end needs no repository identity: a row of an earlier identity ends at a path off the list in a pass whose derivation fails, which leaves the listed row as it is. It rejects a failed sweep that counts no read, a sweep behind the derivation and a sweep of the current identity's rows alone.
 #[tokio::test]
 async fn a_failed_derivation_still_ends_a_document_off_the_list() {
     let paths = ["ARCHITECTURE.md", "UNLISTED.md"];
@@ -4100,13 +4105,8 @@ async fn a_failed_derivation_still_ends_a_document_off_the_list() {
     document_pass(&handler, "base-1").await;
     let store = kernel_store(&handler);
     let rows = paths.map(|path| captured_document(&store, path));
-    let repository = commit_repository(&project);
-    let root = repository.strip_prefix("git:").unwrap();
-    let objects = project.join(".git/objects");
-    std::fs::remove_file(objects.join(&root[..2]).join(&root[2..])).unwrap();
-    handler.source_capture.forget_memo_for_test();
     rebind(&handler, &project, docs_config(&paths[..1]));
-
+    // The scope of the first pass is remembered, so the sweep's read is the first to meet the record.
     let refused = count(&handler, "documents_refused");
     commit_unrecorded(&store);
     document_pass(&handler, "base-2").await;
@@ -4114,6 +4114,11 @@ async fn a_failed_derivation_still_ends_a_document_off_the_list() {
     assert_eq!(evidence_is_live(&store, &rows), [true, true]);
     store.fail_commit_record_writes_for_test(false);
 
+    let repository = commit_repository(&project);
+    let root = repository.strip_prefix("git:").unwrap();
+    let objects = project.join(".git/objects");
+    std::fs::remove_file(objects.join(&root[..2]).join(&root[2..])).unwrap();
+    handler.source_capture.forget_memo_for_test();
     document_pass(&handler, "base-3").await;
     assert_eq!(count(&handler, "documents_refused") - refused, 2);
     assert_eq!(captured_paths(&store), paths[..1]);

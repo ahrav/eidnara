@@ -419,11 +419,11 @@ Reachability: explicit-config-only - source capture publishes documents only whe
 Status: active
 Exercised: yes - source-capture tests edit, remove, rename, and fail to read documents
 Guarantee: Source capture republishes a document only when its digest changes, retires the capture's own lineage when the file is missing or a composing pass's list does not hold its path, retires stale lineages of a path first, and retires nothing when a read fails.
-Check: `always` - a publication either has no live capture-owned predecessor or changes that predecessor's digest; retirement of the current repository lineage follows a read that found the file missing or a composing pass whose list does not hold the path, retirement of another repository identity's lineage follows a read that settles the path, and an unreadable read retires nothing
+Check: `always` - a publication either has no live capture-owned predecessor or changes that predecessor's digest; retirement of the current repository lineage follows a read that found the file missing or a composing pass whose list does not hold the path, retirement of another repository identity's lineage follows a read that settles the path or such a pass, and an unreadable read retires nothing
 Fault/timing angle: a document edited or removed between passes
 Required faults and enabling state: an unchanged document; a removed document; a renamed document; an unreadable document
 Confidence: high - [evidence](evidence/p6-document-republishes-only-on-digest-change-and-retires-on-missing.md). Read the cited tests at the branch tip
-Existing check: `crates/daemon/src/source_capture_tests.rs:2096`, `:2276`, `:2342`, `:2455`, `:3114` (unaudited)
+Existing check: in `crates/daemon/src/source_capture_tests.rs`, `a_configured_document_is_one_lineage_whose_edits_supersede_and_removal_retires`, `a_missing_document_retires_only_the_captures_own_lineage`, `a_renamed_document_retires_the_old_path_and_publishes_the_new`, `unreadable_documents_are_counted_and_retire_nothing` and `every_stale_lineage_of_a_path_retires_before_the_current_one_publishes`; `crates/daemon/src/source_capture_tests.rs#a_document_taken_off_the_list_retires_with_its_evidence` and `crates/daemon/src/source_capture_tests.rs#a_failed_derivation_still_ends_a_document_off_the_list` for a path off the list (unaudited)
 Impact: a retired descriptor makes a decision unverifiable (`descriptor_retired`)
 Open questions: None.
 
