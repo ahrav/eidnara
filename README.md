@@ -643,7 +643,8 @@ What a fresh install does:
   first one and OpenCode at a project's third, each once per process, with the kind of cause. Pi's footer reads
   `Memory capture: unconfirmed` where the daemon did not take the session's last messages, or a call for memory failed
   and Pi found neither a missing model nor a missing credential, until the daemon has taken them and a later call
-  ends; while the daemon is still starting it says so instead. While text still waits to be read, it can read
+  ends; while the daemon is still starting it says so instead, as it does where Pi was left open across an update and
+  where the session belongs to another folder. While text still waits to be read, it can read
   `Memory capture: pending` in its place.
   A turn whose reading failed three times rests for up to six hours before the next try.
   With `memory.auto_capture` set to `false`, no turn is queued
