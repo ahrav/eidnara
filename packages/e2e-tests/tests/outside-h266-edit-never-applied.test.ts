@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { HostCallError } from "@eidnara/opencode/shared/host-client";
 import { MockProvider } from "../src/mock-provider/server";
-import { pluginEntryPath } from "../src/opencode-runner/spawn";
+import { pluginEntryPath, spawnOpencode } from "../src/opencode-runner/spawn";
 import { PiRpcClient, type PiRpcEvent } from "../src/pi-runner/rpc-client";
 import {
     awaitStore,
@@ -3004,6 +3004,94 @@ describe.skipIf(!active)("outside h266: the edit that was never applied", () => 
         } finally {
             await h.dispose();
             rmSync(root, { recursive: true, force: true });
+        }
+    });
+
+    // Way 4 with OpenCode itself: a second `opencode serve` on the same data directory takes turns in the same session.
+    cell("opencode serve twice on one session", async () => {
+        const eidnaraConfig = {
+            history_summarizer: { model: "fixture/deterministic" },
+            execute_threshold_percentage: 25,
+            protected_tags: 1,
+        };
+        const h = await RustTestHarness.create({ modelContextLimit: 30_000, eidnaraConfig });
+        const inner = h as unknown as { mockBaseURL: string; modelId: string; logPath: string };
+        const trace: string[] = [];
+        let second: Awaited<ReturnType<typeof spawnOpencode>> | undefined;
+        let turns = 0;
+        try {
+            const sessionId = await h.createSession();
+            const identity = {
+                project_root: h.env.workdir,
+                harness: "opencode",
+                session: sessionId,
+            };
+            type Client = {
+                session: { prompt(args: unknown): Promise<{ error?: unknown }> };
+            };
+            const turn = async (who: string, client: Client, tokens: number): Promise<void> => {
+                turns += 1;
+                const marker = `marker-${turns}-of-${who}`;
+                h.mock.setDefault({
+                    text: `answer to ${marker}`,
+                    usage: {
+                        input_tokens: tokens,
+                        output_tokens: 20,
+                        cache_creation_input_tokens: 2_000,
+                    },
+                });
+                const answer = await client.session.prompt({
+                    path: { id: sessionId },
+                    body: {
+                        model: { providerID: "mock-anthropic", modelID: inner.modelId },
+                        parts: [{ type: "text", text: `${marker}: ${h.ballast(1_200)}` }],
+                    },
+                });
+                await Bun.sleep(300);
+                await settled(h.host);
+                const first = JSON.stringify(h.lastMainMessages()[0] ?? "");
+                const shown = segmentRanges(first.replace(/\\n/g, "\n"));
+                const raw = [
+                    ...new Set(
+                        [...h.lastMainWireSerialized().matchAll(/marker-(\d+)-of-/g)].map(([, n]) =>
+                            Number(n),
+                        ),
+                    ),
+                ].sort((a, b) => a - b);
+                const stored = await storedSegments(h.host, identity);
+                trace.push(
+                    `${who} turn ${turns}${answer.error ? ` refused: ${JSON.stringify(answer.error).slice(0, 120)}` : ""}: ${h.lastMainWireBytes()} bytes; history ${first.includes("<session-history></session-history>") ? "empty" : first.includes("<session-history>") ? `${shown.length} summaries (..${shown.at(-1) ?? ""})` : "none"}; markers themselves [${ranges(raw)}]; stored ${stored.length === 0 ? "none" : `${stored[0]?.range}..${stored.at(-1)?.range} (${stored.length})`}; rendered ${await renderedEnd(h.host, identity)}; OpenCode holds ${(await h.listMessages(sessionId)).length} messages`,
+                );
+            };
+            const firstClient = h.client as unknown as Client;
+            for (let n = 1; n <= 10; n += 1) await turn("first", firstClient, 3_000 * n);
+            second = await spawnOpencode({
+                mockProviderURL: inner.mockBaseURL,
+                existingEnv: h.env,
+                modelContextLimit: 30_000,
+                modelId: inner.modelId,
+                mockApiKey: h.mock.inboundKey,
+                eidnaraConfig,
+                userHostConnectionFile: h.host.connectionFile,
+                extraEnv: { EIDNARA_LOG_PATH: inner.logPath },
+            });
+            const sdk = await import("@opencode-ai/sdk");
+            const secondClient = sdk.createOpencodeClient({
+                baseUrl: second.url,
+            }) as unknown as Client;
+            for (let round = 0; round < 4; round += 1) {
+                await turn("second", secondClient, 26_000);
+                await turn("first", firstClient, 26_000);
+            }
+            console.log(`[h266] opencode serve twice on one session\n    ${trace.join("\n    ")}`);
+            writeFileSync(
+                OUT,
+                `${JSON.stringify({ harness: "opencode", way: "opencode serve twice on one data directory and one session", run: 1, trace })}\n`,
+                { flag: "a" },
+            );
+        } finally {
+            await second?.kill().catch(() => undefined);
+            await h.dispose();
         }
     });
 });
