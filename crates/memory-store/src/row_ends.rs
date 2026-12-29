@@ -366,7 +366,12 @@ impl DurableWriteFamily {
                 All(
                     "facade_mutation_ledger",
                     Words,
-                    &[Displaced("with_facade_command")],
+                    &[
+                        Displaced("with_facade_command"),
+                        // `MemoryStore::delete_session` takes the rows whose `identity_scope` is the session's id. The
+                        // table has no column `session_id`, so this end is not the constant `DELETE`.
+                        Call("delete_session, by identity_scope"),
+                    ],
                 ),
                 SESSION_NOTES,
                 PROJECT_NOTES,

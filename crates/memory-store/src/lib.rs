@@ -9739,6 +9739,14 @@ impl MemoryStore {
                     });
                 }
             }
+            // A command that the facade can replay is the session's too: once its session is deleted, a later command
+            // under the same scope and id is run anew, where the stored answer of the deleted one would have said that a
+            // note is saved which stands in no row. The scans of the stored answers go with them.
+            retire_active_scan_scope(tx, "facade", session_id)?;
+            deleted = deleted.saturating_add(tx.execute(
+                "DELETE FROM facade_mutation_ledger WHERE identity_scope = ?1",
+                params![session_id],
+            )?);
             Ok((deleted, pending_sources))
         })?;
         self.memory_capture_since_open
@@ -23733,6 +23741,41 @@ mod tests {
                 .unwrap_or_else(|poisoned| poisoned.into_inner())
                 .is_none(),
             "both writers must leave the scope uninstalled"
+        );
+    }
+
+    /// A command that a deleted session ran is no repeat: behind `delete_session` the same scope, tool, action and id is
+    /// run anew. A store that keeps the session's ledger rows answers `Duplicate` here, with the stored answer of a
+    /// write whose note the delete took.
+    #[test]
+    fn a_command_of_a_deleted_session_is_run_anew() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
+        let run = |answer: &'static [u8]| {
+            store
+                .with_facade_command(
+                    "route",
+                    "proj",
+                    "notes",
+                    "ses",
+                    "eidnara_note",
+                    "write",
+                    Some("call-1"),
+                    |_txn| Ok(answer.to_vec()),
+                )
+                .unwrap()
+        };
+        assert!(matches!(
+            run(b"{\"n\":1}"),
+            FacadeMutationOutcome::Applied(_)
+        ));
+        // The control: with no delete between them the same command is a repeat, answered with the first answer.
+        assert!(
+            matches!(run(b"{\"n\":2}"), FacadeMutationOutcome::Duplicate(answer) if answer == b"{\"n\":1}")
+        );
+        store.delete_session("ses", "proj").unwrap();
+        assert!(
+            matches!(run(b"{\"n\":3}"), FacadeMutationOutcome::Applied(answer) if answer == b"{\"n\":3}")
         );
     }
 
