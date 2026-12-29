@@ -1614,6 +1614,14 @@ describe("loadPluginConfig — user-only settings", () => {
         ["an empty name", '{"principal": ""}'],
         ["a name of 257 bytes", JSON.stringify({ principal: `${"é".repeat(128)}x` })],
         ["a name with a NUL", '{"principal": "al\\u0000ice"}'],
+        // `e` and U+0301 read as U+00E9 does and are other bytes, and so a second principal to the daemon.
+        ["a name with a combining mark", '{"principal": "Jose\\u0301"}'],
+        ["a name with a space at its end", '{"principal": "alice "}'],
+        ["a name with a space at its start", '{"principal": " alice"}'],
+        ["a name with a line end", '{"principal": "alice\\n"}'],
+        ["a name with a tab", '{"principal": "al\\tice"}'],
+        // What a `{file:}` whose bytes are no UTF-8 gives for two names that differ in such a byte.
+        ["a name with U+FFFD", '{"principal": "Jos\\ufffd"}'],
         ["a name that is no string", '{"principal": 7}'],
         ["a null", '{"principal": null}'],
         ["a token with no value", '{"principal": "{env:EIDNARA_TEST_UNSET}"}'],

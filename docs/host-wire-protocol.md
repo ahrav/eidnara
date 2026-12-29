@@ -343,7 +343,7 @@ Before filesystem work or handler bind, host MUST enforce these UTF-8 byte limit
 | `project_root` | 4,096 bytes; absolute platform path; no NUL |
 | `harness` | 128 bytes; nonempty; no NUL |
 | `session` | 256 bytes; nonempty; no NUL |
-| `identity.principal` | optional string; 256 bytes; nonempty; no NUL |
+| `identity.principal` | optional string; 256 bytes; nonempty; no NUL; composed (Unicode NFC); no control character; no U+FFFD; no white space at either end |
 | `consumer_identity.module_id` | 128 bytes; no NUL |
 | `consumer_identity.launch_nonce` | 256 bytes; no NUL |
 | each consumer capability | 64 bytes; at most 32 entries |

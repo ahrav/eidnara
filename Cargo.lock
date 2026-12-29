@@ -2338,6 +2338,7 @@ dependencies = [
  "tokenizers",
  "tokio",
  "tokio-util",
+ "unicode-normalization",
  "zeroize",
 ]
 

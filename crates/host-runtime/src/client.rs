@@ -3341,7 +3341,7 @@ fn check_route_identity(target: &RouteTarget, identity: &RouteIdentity) -> Resul
     use crate::control::{
         MAX_ADMISSION_FACTS_BYTES, MAX_ADMISSION_FACTS_DEPTH, MAX_CAPABILITIES, MAX_CAPABILITY_LEN,
         MAX_CREDENTIAL_FINGERPRINTS, MAX_HARNESS_LEN, MAX_LAUNCH_NONCE_LEN, MAX_MODULE_ID_LEN,
-        MAX_PRINCIPAL_LEN, MAX_PROJECT_ROOT_LEN, MAX_SESSION_LEN, check_string,
+        MAX_PROJECT_ROOT_LEN, MAX_SESSION_LEN, check_principal, check_string,
     };
     let invalid = |_: String| {
         CallError::local(
@@ -3370,7 +3370,7 @@ fn check_route_identity(target: &RouteTarget, identity: &RouteIdentity) -> Resul
     check_string("harness", &identity.harness, MAX_HARNESS_LEN, true).map_err(invalid)?;
     check_string("session", &identity.session, MAX_SESSION_LEN, true).map_err(invalid)?;
     if let Some(principal) = &identity.principal {
-        check_string("identity.principal", principal, MAX_PRINCIPAL_LEN, true).map_err(invalid)?;
+        check_principal(principal).map_err(invalid)?;
     }
     // Present optional strings must be nonempty, as the host requires.
     if let Some(module) = &identity.consumer_module_id {

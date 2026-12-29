@@ -217,7 +217,11 @@ which the provider keeps nothing. No capability lists an alias, and a mapped ali
   holds no whole version of it, reaches no memory, as this section gives below.
 - `principal` names who the binding acts for; it is returned in the binding's scope. A host that lists version 2 puts
   no NUL (U+0000) in it: a build may answer such a Bind `malformed_request`, as the section on what the default
-  branch's build serves gives for that build.
+  branch's build serves gives for that build. A workspace id, a principal and a host session are each compared byte
+  for byte: no build folds letter case, normalizes Unicode or trims a name, so two names that read alike and differ in
+  a byte are two names. A host that lists version 2 therefore sends a principal in one form, composed (Unicode's NFC),
+  with no control character, no U+FFFD and no white space at either end; a build may answer any other
+  `malformed_request`.
 - `host_session` names the host's own session. The gateway derives its session with the daemon from the
   workspace, the principal and the host session, so two Binds that differ in any of the three get different
   sessions.

@@ -1417,7 +1417,10 @@ OpenCode is started anew. OpenCode's terminal and Pi say so at the start, unless
 To keep the statements captured from your sessions apart, name yourself in the user configuration before you start a
 session: `"principal": "alice"`, 1 to 256 bytes. Eidnara saves captured statements under that name and delivers them
 only to sessions of the same project that name the same principal. The name is no password: whoever sets the same name is
-served the same statements. What was captured before you set it, and what the agent writes with `eidnara_memory`, still
+served the same statements. The same name is the same bytes: `Alice` is another name than `alice`, and a name with a
+letter of another script that looks the same is another name too. A name that would read like another and be other
+bytes is refused: one that is not composed (Unicode's NFC), as some systems write an accented letter in two parts, one
+with a control character or U+FFFD in it, and one with white space at its start or its end. What was captured before you set it, and what the agent writes with `eidnara_memory`, still
 belongs to the project. A project's `.eidnara/eidnara.jsonc` cannot set it. With no name set, new captures belong to the
 project as before.
 

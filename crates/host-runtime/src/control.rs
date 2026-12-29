@@ -207,8 +207,7 @@ fn parse_route_open(
     let principal = match identity.get("principal") {
         None => None,
         Some(serde_json::Value::String(principal)) => {
-            if let Err(err) = check_string("identity.principal", principal, MAX_PRINCIPAL_LEN, true)
-            {
+            if let Err(err) = check_principal(principal) {
                 return invalid(&err);
             }
             Some(principal.clone())
@@ -372,6 +371,30 @@ fn parse_route_open(
 /// Startup rejects a manifest that advertises a module ID no conforming `route.open` request can bind.
 pub(crate) fn validate_manifest_module_id(module_id: &str) -> Result<(), String> {
     check_string("manifest module_id", module_id, MAX_MODULE_ID_LEN, true)
+}
+
+/// Why a route takes no principal of the name `principal`, or `Ok`. A principal is the one name of a route that a
+/// person types, in a file on each machine, and the daemon keeps a record under the digest of the name's bytes: two
+/// spellings that read alike would be two principals without a word. So beside the bounds of [`check_string`] the
+/// name has one form: composed (Unicode's NFC), with no control character and no U+FFFD, and with no white space at
+/// either end.
+/// A name in another letter case and one in another script stay other names.
+pub fn check_principal(principal: &str) -> Result<(), String> {
+    check_string("identity.principal", principal, MAX_PRINCIPAL_LEN, true)?;
+    if !unicode_normalization::is_nfc(principal) {
+        return Err("identity.principal is not in composed form (NFC)".to_owned());
+    }
+    if principal.chars().any(char::is_control) {
+        return Err("identity.principal holds a control character".to_owned());
+    }
+    // The mark that a decoder leaves where bytes were no text: two names read from such bytes can read alike.
+    if principal.contains('\u{fffd}') {
+        return Err("identity.principal holds U+FFFD".to_owned());
+    }
+    if principal.trim() != principal {
+        return Err("identity.principal begins or ends with white space".to_owned());
+    }
+    Ok(())
 }
 
 pub(crate) fn check_string(
@@ -1536,11 +1559,24 @@ mod tests {
             let request = Some(serde_json::json!(principal));
             assert_eq!(named(parsed(request)), Some(principal));
         }
+        // Another letter case and another script are other names, and a space inside a name is part of it.
+        for principal in ["Alice", "\u{430}lice", "alice smith", "Jos\u{e9}"] {
+            let request = Some(serde_json::json!(principal));
+            assert_eq!(named(parsed(request)).as_deref(), Some(principal));
+        }
         for refused in [
             serde_json::json!(""),
             serde_json::json!("p".repeat(257)),
             serde_json::json!("\u{e9}".repeat(129)),
             serde_json::json!("al\0ice"),
+            // `e` and U+0301, which reads as U+00E9 does and is other bytes.
+            serde_json::json!("Jose\u{301}"),
+            serde_json::json!("alice "),
+            serde_json::json!(" alice"),
+            serde_json::json!("alice\n"),
+            serde_json::json!("al\tice"),
+            serde_json::json!("alice\u{a0}"),
+            serde_json::json!("Jos\u{fffd}"),
             serde_json::json!(7),
             serde_json::json!(["alice"]),
             serde_json::json!(null),

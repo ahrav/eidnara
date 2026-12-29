@@ -28,6 +28,8 @@ getrandom = { workspace = true }
 libc = { workspace = true }
 lease = { workspace = true }
 shm-transport = { workspace = true }
+# NFC, for the one form of a principal's name; the lock already holds it.
+unicode-normalization = "0.1.25"
 # The pinned AWS profile parser admits captured configuration bytes; no credential provider or process feature.
 aws-runtime = { version = "=1.10.0", default-features = false }
 aws-types = { version = "=1.6.0", default-features = false }

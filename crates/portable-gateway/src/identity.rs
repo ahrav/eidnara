@@ -129,10 +129,11 @@ impl<'a> Identity<'a> {
     }
 
     /// The identity of [`Identity::of`] with a route that names the principal, as a binding of version 2 opens. The daemon
-    /// takes no principal that holds a NUL, so such a request is refused as malformed.
+    /// takes no principal that holds a NUL or that is not in the one form of a name (`host_runtime::check_principal`), so
+    /// such a request is refused as malformed.
     pub(crate) fn named(request: &'a BindRequest) -> Result<Self, Malformed> {
         let identity = Self::of(request)?;
-        if request.principal.contains('\0') {
+        if host_runtime::check_principal(&request.principal).is_err() {
             return Err(Malformed {
                 request_id: Some(request.request_id.clone()),
             });
