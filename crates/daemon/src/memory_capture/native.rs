@@ -1588,8 +1588,8 @@ impl CaptureWork {
     }
 
     /// The key under which the sources of this work that got no answer stand beside those that were answered: its queue,
-    /// and on an observational route its session of that queue. Each such session has a host of its own, whose answer
-    /// says nothing of another one's silence.
+    /// and on an observational route its session of that queue. The caller of such a route runs the work on a model of
+    /// its own, so an answer that one session's caller got says nothing of what another session's caller can reach.
     fn unanswered_queue(&self) -> u64 {
         use std::hash::{Hash, Hasher};
         let queue = self.reading_queue();

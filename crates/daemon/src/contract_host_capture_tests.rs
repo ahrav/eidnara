@@ -91,6 +91,15 @@ fn prompt_of(work: &Value) -> Value {
     serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap()
 }
 
+/// The text of each message that `work` holds, in their order.
+fn texts(work: &Value) -> Vec<String> {
+    let messages = prompt_of(work)["messages"].clone();
+    let messages = messages.as_array().unwrap().iter();
+    messages
+        .map(|message| message["text"].as_str().unwrap().to_owned())
+        .collect()
+}
+
 /// The answer that takes `memories` out of each message of `work`.
 fn extraction(work: &Value, memories: Value) -> Value {
     let prompt = prompt_of(work);
@@ -565,13 +574,6 @@ async fn a_sessions_work_is_made_from_its_own_sources_alone() {
         (&json!(2), &json!(1))
     );
 
-    let texts = |work: &Value| {
-        let messages = prompt_of(work)["messages"].clone();
-        let messages = messages.as_array().unwrap().iter();
-        messages
-            .map(|message| message["text"].as_str().unwrap().to_owned())
-            .collect::<Vec<_>>()
-    };
     let work = second.work().await;
     assert_eq!(texts(&work), [of_second]);
     assert!(
@@ -723,8 +725,9 @@ async fn nine_failures_of_a_hosts_model_give_a_part_up_and_ten_silent_calls_do_n
     }
 }
 
-/// Alone here: whose answer says something of a source that nobody was reached for. Each session of a host's queue has a
-/// host of its own, so the answer of another session leaves the silence in doubt: behind two ends without an answer, an
+/// Alone here: whose answer says something of a source that nobody was reached for. The caller of a host's route runs the
+/// work on a model of its own, so an answer that one session's caller got says nothing of what another session's caller
+/// can reach, and leaves the silence in doubt: behind two ends without an answer, an
 /// answer for the other session's source and a third such end, the source rests for half an hour, and the next answer of
 /// its own session ends that rest. On a plugin's route the same steps bring the six hours of a pause, which no answer
 /// ends: there one answer speaks for the whole queue. Where the daemon has let go of what it held of the host's source, the
@@ -799,6 +802,51 @@ async fn an_answer_of_one_hosts_session_leaves_the_silence_of_anothers_in_doubt(
         }
         assert_eq!(ripe_in(3 * 60), 0, "six hours behind its session's answer");
     }
+}
+
+/// Alone here: the place of a host's source that rested three times while nobody was answered. It goes behind a newer
+/// ripe part of its session. An answer for a part of another session gives it no place back, so the newer part is
+/// leased alone; the answer for that part, which is of its own session, does, so the next work leads with it. Each wait
+/// and each rest that the store holds is ended by the test's own step.
+#[tokio::test]
+async fn a_hosts_source_gets_its_place_back_by_an_answer_of_its_own_session_alone() {
+    let (handler, store, _dir, project) = handler_on_a_kernel().await;
+    let bind = |route, session| {
+        let binding = binding_of(&project, OBSERVATIONAL_HARNESS, session);
+        Host::bind(&handler, route, binding)
+    };
+    let (silent, other) = (bind(7, "silent"), bind(8, "other"));
+    let answer = async |host: &Host<'_>, work: &Value| {
+        let taken = host.answer(work, &extraction(work, json!([]))).await;
+        assert_eq!(taken["state"], "processed", "{}: {taken}", host.session);
+    };
+    let (old, newer, newest) = (
+        STATED,
+        "Production listens on 8080.",
+        "The linter is clippy.",
+    );
+    silent.offer("old", "user", old).await;
+    for end in 1..=9 {
+        let work = silent.work().await;
+        let failed = json!({"lease": work["lease"], "error": "provider_unavailable"});
+        let pending = tool_body(silent.submit(failed).await);
+        assert_eq!(pending["state"], "pending", "end {end}: {pending}");
+        sql(
+            &store,
+            "UPDATE memory_capture_jobs SET retry_at_ms=0,paused_until_ms=0",
+        );
+    }
+    silent.offer("newer", "user", newer).await;
+    other
+        .offer("m1", "user", "The other host uses ninja.")
+        .await;
+    answer(&other, &other.work().await).await;
+    let work = silent.work().await;
+    assert_eq!(texts(&work), [newer], "behind another session's answer");
+    answer(&silent, &work).await;
+    silent.offer("newest", "user", newest).await;
+    let work = silent.work().await;
+    assert_eq!(texts(&work), [old, newest], "behind its own session's");
 }
 
 /// Alone here: the bound of sixteen leases counts those of hosts and of plugins. With sixteen out for other projects, the
