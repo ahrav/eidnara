@@ -30,6 +30,8 @@ mod gateway_process;
 mod host_records;
 #[path = "portable_gateway/sequences.rs"]
 mod sequences;
+#[path = "portable_gateway/version_2.rs"]
+mod version_2;
 
 use std::collections::HashSet;
 use std::io::Write as _;
@@ -49,7 +51,7 @@ use gateway_process::{
 use portable_conformance::{
     BindExpect, BuildProvider, CAUTIONED_SOURCE, Case, CaseResult, Caution, Launch, Memory, Needed,
     Provider, ProviderError, Routes, ScriptedProvider, Sent, Statement, Step, StoreState, Stored,
-    ThroughClient, comparison, fixtures_dir, fixtures_version_2_dir, load_cases, run, run_dir,
+    ThroughClient, comparison, fixtures_dir, load_cases, run, run_dir,
 };
 use portable_contract::{
     BindAnswer, BindBody, BindRequest, CONTRACT_VERSION, Client, Coverage, DEADLINE_MS, EndBody,
@@ -403,6 +405,8 @@ fn the_reference_client_completes_bind_find_and_read_and_fails_with_no_daemon() 
         content: content.clone(),
         writer: "assistant".to_owned(),
         lineage: "reference".to_owned(),
+        author: None,
+        own: false,
     };
     let put = Statement::Put {
         workspace: workspace.to_owned(),
@@ -866,6 +870,8 @@ fn a_query_that_is_a_record_s_key_finds_no_record_whose_text_lacks_it() {
                 },
                 writer: "assistant".to_owned(),
                 lineage: "kept".to_owned(),
+                author: None,
+                own: false,
             },
         };
         (provider.seed(&put).expect("the put is stored")).expect("a put returns its pair")
@@ -1907,6 +1913,8 @@ fn a_seed_is_sent_again_while_unreachable_or_unknown_and_fails_at_a_repeated_unk
         },
         writer: "assistant".to_owned(),
         lineage: "seed".to_owned(),
+        author: None,
+        own: false,
     };
     let put = Statement::Put {
         workspace: "ws-seed".to_owned(),
@@ -2574,6 +2582,8 @@ fn a_restart_of_the_store_closes_the_open_gateway_and_stops_and_starts_the_daemo
         },
         writer: "assistant".to_owned(),
         lineage: "restart".to_owned(),
+        author: None,
+        own: false,
     };
     let put = Statement::Put {
         workspace: "ws".to_owned(),
@@ -3207,6 +3217,8 @@ fn a_tool_server_leaves_the_active_selection_and_the_connection_record_as_they_s
         },
         writer: "assistant".to_owned(),
         lineage: "kept".to_owned(),
+        author: None,
+        own: false,
     };
     let stored = (provider.seed(&Statement::Put { workspace, memory }))
         .expect("the memory is written")
@@ -3301,9 +3313,9 @@ fn the_release_cases_give_the_same_results_through_a_client_that_is_a_program_in
     assert_eq!(words.lines().count(), 330, "one word for each line sent");
 }
 
-/// Runs the `count` case files of `dir` on a real build, which leaves no daemon behind the run. It serves and passes each
-/// but the `unserved` that name an operation other than Find and Read, which are not served for want of it.
-fn passes_on_a_real_build(dir: &Path, count: usize, unserved: usize) {
+/// Runs the case files of `dir` on a real build, which serves and passes each of the `count` and leaves no daemon
+/// behind the run.
+fn passes_on_a_real_build(dir: &Path, count: usize) {
     let build = Build::new();
     let mut provider = build.provider();
     let report = run_dir(&mut provider, dir, HOST_REVISION).expect("the case files load");
@@ -3311,35 +3323,30 @@ fn passes_on_a_real_build(dir: &Path, count: usize, unserved: usize) {
         .stop()
         .expect("the last case's gateways close and the daemon stops");
     assert_eq!(build.state(), "stopped", "the run left its daemon running");
-    assert_eq!(
-        (report.cases.len(), report.not_served.len()),
-        (count, unserved)
-    );
-    let cases = load_cases(dir).expect("the case files load");
-    for (case, ran) in cases.iter().zip(&report.cases) {
-        let served =
-            |needed: &Needed| matches!(needed.operation, Operation::Find | Operation::Read);
-        let lacking = (case.capability.clone()).filter(|needed| !served(needed));
-        let expected = lacking.map_or(CaseResult::Pass, |capability| CaseResult::NotServed {
-            capability,
-        });
-        assert_eq!(ran.result, expected, "{}", case.name);
+    assert_eq!(report.cases.len(), count);
+    for case in &report.cases {
+        assert_eq!(case.result, CaseResult::Pass, "{}", case.name);
     }
-    assert!(report.passed);
 }
 
 /// The reach cases of the conformance crate, `tests/cases/reach`, which state rules of the contract that no file of
 /// the release set reaches.
 #[test]
 fn every_reach_case_passes_on_a_real_build() {
-    passes_on_a_real_build(&fixtures_dir().join("../tests/cases/reach"), 3, 0);
+    passes_on_a_real_build(&fixtures_dir().join("../tests/cases/reach"), 3);
 }
 
 /// Version 2's cases, `fixtures-version-2` of the conformance crate. This build lists none of `capture`, `select`,
 /// `summarize` and `edit`, so the cases that need one are not served.
 #[test]
 fn every_case_of_version_2_that_a_real_build_serves_passes_on_it() {
-    passes_on_a_real_build(&fixtures_version_2_dir(), 41, 10);
+    let build = Build::new();
+    let mut provider = build.provider();
+    version_2::passes_but_for_the_optional_operations(&mut provider, HOST_REVISION);
+    provider
+        .stop()
+        .expect("the last case's gateways close and the daemon stops");
+    assert_eq!(build.state(), "stopped", "the run left its daemon running");
 }
 
 /// The build's own matcher, which counts the terms of a query of forty and more in one pass over a text: it finds a
@@ -3348,7 +3355,7 @@ fn every_case_of_version_2_that_a_real_build_serves_passes_on_it() {
 #[test]
 fn a_query_of_forty_six_terms_finds_what_the_query_of_thirty_nine_does_on_a_real_build() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/portable-build");
-    passes_on_a_real_build(&dir, 1, 0);
+    passes_on_a_real_build(&dir, 1);
 }
 
 /// RT1 from the release's own install text, the README's section on the pinned build, which lays CF3's marker itself: its

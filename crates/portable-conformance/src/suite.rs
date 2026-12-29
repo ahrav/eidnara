@@ -10,12 +10,12 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 
 use portable_contract::{
-    BindBody, BindRequest, BindingScope, CONTRACT_VERSION, CONTRACT_VERSION_2, Capability,
-    CaptureBody, CaptureOutcome, Coverage, EndBody, EndOutcome, EndRequest, FindBody, FindRequest,
-    FindResult, Freshness, HANDLE_BYTES, KEY_BYTES, MAX_LINEAGE_BYTES, MAX_LIST_ENTRIES,
-    MAX_REVISION, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, Malformed, MemoryContent,
-    NAME_BYTES, Operation, ReachBody, ReachOutcome, ReachRequest, ReachSource, ReadBody,
-    ReadOutcome, ReadRequest, Refusal, Retention, Scope, Unsupported, WriteBody, WriteForm,
+    Attribution, BindBody, BindRequest, BindingScope, CONTRACT_VERSION, CONTRACT_VERSION_2,
+    Capability, CaptureBody, CaptureOutcome, Coverage, EndBody, EndOutcome, EndRequest, FindBody,
+    FindRequest, FindResult, Freshness, HANDLE_BYTES, KEY_BYTES, MAX_LINEAGE_BYTES,
+    MAX_LIST_ENTRIES, MAX_REVISION, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, Malformed,
+    MemoryContent, NAME_BYTES, Operation, ReachBody, ReachOutcome, ReachRequest, ReachSource,
+    ReadBody, ReadOutcome, ReadRequest, Refusal, Retention, Scope, WriteBody, WriteForm,
     WriteOutcome, choose_version, decode_request,
 };
 use serde::Serialize;
@@ -137,6 +137,7 @@ fn report(
         lacking: Vec::new(),
         issued_handles: HashSet::new(),
         classes: HashMap::new(),
+        further: None,
     };
     let cases: Vec<CaseReport> = cases
         .iter()
@@ -192,6 +193,9 @@ struct Run<'p> {
     /// The retention class that the run's first capability of a source under version 2 names, or that it names none: a
     /// constant of the build, which every later one names alike.
     classes: HashMap<String, Option<Retention>>,
+    /// The operations beside Find and Read that `memory` lists in the run's first bound answer, which each later one of
+    /// either version lists alike.
+    further: Option<HashSet<Operation>>,
 }
 
 /// What one case has learned so far: its names' values, the pairs the provider stored and the answers it
@@ -428,6 +432,8 @@ impl Run<'_> {
                     content,
                     writer: put.writer.clone(),
                     lineage: put.lineage.clone(),
+                    author: put.author.clone(),
+                    own: put.own,
                 };
                 let workspace = state.workspaces[&put.workspace].id.clone();
                 let statement = Statement::Put {
@@ -675,14 +681,28 @@ impl Run<'_> {
                         ));
                     }
                 }
-                let unlisted = |entry: &&Unsupported| {
-                    let (source, operation) = (MEMORY_SOURCE.into(), entry.operation);
-                    !offered.contains(&Needed { source, operation })
+                let is_listed = |operation: Operation| {
+                    let source = MEMORY_SOURCE.into();
+                    offered.contains(&Needed { source, operation })
                 };
-                if let Some(entry) = unsupported.iter().find(unlisted) {
+                let further: HashSet<Operation> = (offered.iter())
+                    .filter(|needed| needed.source == MEMORY_SOURCE)
+                    .map(|needed| needed.operation)
+                    .filter(|operation| !matches!(operation, Operation::Find | Operation::Read))
+                    .collect();
+                let first = self.further.get_or_insert_with(|| further.clone());
+                if *first != further {
                     return Err(format!(
-                        "the binding's `unsupported` names {:?}, which the capability of `memory` does not list",
-                        entry.operation
+                        "a build lists each further operation of `memory` for every binding of either version, and this one lists {further:?}, not the run's first {first:?}"
+                    ));
+                }
+                // Ahead of the needs: a build that does not serve the case is held to this all the same.
+                let expected: Vec<_> = (stated.iter().copied())
+                    .filter(|entry| is_listed(entry.operation))
+                    .collect();
+                if !holds_alike(&unsupported, &expected) {
+                    return Err(format!(
+                        "expected the binding's `unsupported` to hold {expected:?}, what the case states of the operations that `memory` lists, it holds {unsupported:?}"
                     ));
                 }
                 let mut taking = HashSet::new();
@@ -722,11 +742,6 @@ impl Run<'_> {
                     let lacking = lacking.into_iter().map(|needed| (bound, needed));
                     self.lacking.push(lacking.collect());
                     return Ok(first);
-                }
-                if !holds_alike(&unsupported, stated) {
-                    return Err(format!(
-                        "expected the binding's `unsupported` to hold {stated:?}, it holds {unsupported:?}"
-                    ));
                 }
                 // Behind the needs, since a case that the build does not serve is no failure.
                 for (source, expected) in retention {
@@ -1073,8 +1088,28 @@ impl CaseState {
         let Some(grant) = self.grants.get(gateway) else {
             return true;
         };
+        let reader = memory.memory.author.as_ref().filter(|_| memory.memory.own);
+        if !grant.reads(reader) {
+            return false;
+        }
         let stated = |name: &str| &self.workspaces[name].statement;
         grant.source(&memory.home, stated) == Some(grant.records_source(source))
+    }
+
+    /// What a result on the gateway says of who finds and reads the memory, who wrote it and whom it applies to: the put's
+    /// own words under version 2, and `None` on another binding.
+    fn attribution(&self, gateway: &str, memory: &Remembered) -> Option<Attribution> {
+        let grant = self.grants.get(gateway)?;
+        let Memory { author, own, .. } = &memory.memory;
+        (grant.version == Some(CONTRACT_VERSION_2)).then(|| Attribution {
+            scope: if *own {
+                Scope::Principal
+            } else {
+                Scope::Workspace
+            },
+            author: author.clone(),
+            applies_to: author.clone().filter(|_| *own),
+        })
     }
 
     /// The key and the revision that a call sends for the key reference.
@@ -1183,7 +1218,7 @@ impl Run<'_> {
         // was searched. `current` says that the state searched is not behind the records visible to the binding. Once the
         // store is lost, neither `memory` nor a source that a store state put behind holds a result or reports that it
         // was read; `complete` with `current` stays open, since the provider may find no term in the query. The revision
-        // is judged behind `found` and ahead of the joins, the loss and the mix behind the joins, so an answer that
+        // is judged behind `found` and ahead of the joins, the loss, the mix and the provenance behind the joins, so an answer that
         // breaks several rules keeps the reason of the first one judged.
         let (mut any_lost, mut unheld, mut of_records, mut of_copy) = (false, false, true, true);
         if let FindBody::Found { results, sources } = &answer.body {
@@ -1273,6 +1308,17 @@ impl Run<'_> {
         }
         if !(of_records || of_copy) {
             return Err("the results of memory are neither all from its records nor all from the copy of memory behind them".into());
+        }
+        // Each other result names a memory's key, as judged above.
+        let attributed = |result: &FindResult| {
+            let mut memories = state.memories.values();
+            let memory = memories.find(|m| m.key == result.key && !supplied(&sent.request, result));
+            result.provenance == memory.and_then(|m| state.attribution(&find.gateway, m))
+        };
+        if let FindBody::Found { results, .. } = &answer.body
+            && !results.iter().all(attributed)
+        {
+            return Err("a result's provenance is not its memory's scope, author and applicability, which a binding of version 2 is sent, or stands on a binding of version 1 or on a candidate".into());
         }
         if let Some(name) = &find.name {
             state.finds.insert(name.clone(), answer.body);
@@ -1602,10 +1648,14 @@ fn read_met(
                 Err("the provenance's source kind is not the memory's writer".into())
             } else if provenance.lineage != memory.lineage {
                 Err("the provenance's lineage is not the memory's".into())
-            } else if provenance.scope != Scope::Workspace {
-                Err("the provenance's scope is not workspace".into())
             } else {
-                Ok(())
+                // A binding of version 1 is sent neither member, and each record it reads has the scope `workspace`.
+                let expected = state.attribution(&read.gateway, remembered);
+                if provenance.attribution() == expected.unwrap_or(Attribution::WORKSPACE) {
+                    Ok(())
+                } else {
+                    Err("the provenance's scope, author and applicability are not the memory's, or not those of the binding's version".into())
+                }
             }
         }
         (ReadOutcome::Changed { .. }, ReadWord::Changed, Some(_))

@@ -13,8 +13,7 @@ use std::time::{Duration, Instant};
 
 use portable_conformance::{
     CAUTIONED_SOURCE, CaseResult, Caution, Memory, Needed, NotServed, Opened, Provider,
-    ProviderError, Sent, SentCapture, Statement, StoreState, Stored, fixtures_dir,
-    fixtures_version_2_dir, load_cases, run, run_dir,
+    ProviderError, Sent, SentCapture, Statement, StoreState, Stored, fixtures_dir, load_cases, run,
 };
 use portable_contract::{
     BindAnswer, BindBody, BindRequest, CONTRACT_VERSION, CaptureAnswer, CaptureBody, DEADLINE_MS,
@@ -23,20 +22,26 @@ use portable_contract::{
     ReadRequest, Refusal, Request, WriteAnswer, WriteBody, WriteRequest, decode_request,
 };
 use portable_gateway::{
-    Gateway, GatewayConfig, Received, SeedError, SeedMemory, SeedStatement, Written, seed,
-    unmapped_root,
+    Gateway, GatewayConfig, Received, SeedError, SeedMemory, SeedStanding, SeedStatement, Written,
+    seed_as, unmapped_root,
 };
 use serde_json::json;
 
 use super::label::disposition;
 use super::sequences::{Rng, sent};
 use super::support::direct_host::FixtureProcess;
+use super::version_2::passes_but_for_the_optional_operations;
 use super::writes::writes;
 use super::{Daemon, bind_request, commit_answer, open_stores, route_on};
 
-/// The principal and host session every seeded statement binds as. Every principal of a workspace reads the
-/// workspace's whole memory, so the cases' principals read what these write.
+/// The principal and host session of a seeded statement that names no author; one that names its author binds as it. Every
+/// principal of a workspace reads what a statement with no author writes.
 const SEEDER: (&str, &str) = ("conformance-seeder", "conformance-seed");
+
+/// The principal a statement binds as, which writes it.
+fn writer(author: Option<&String>) -> &str {
+    author.map_or(SEEDER.0, String::as_str)
+}
 
 /// The host revision the run of the case files passes in, which its report names.
 const HOST_REVISION: &str = "gateway-library-conformance-test";
@@ -54,6 +59,8 @@ struct Kept {
     category: String,
     source_kind: String,
     lineage: String,
+    author: Option<String>,
+    standing: SeedStanding,
 }
 
 /// One case's store: a fixture daemon of its own with the gateway configuration that reaches it, the directories
@@ -158,8 +165,9 @@ async fn admitted(
     config: &GatewayConfig,
     request: &BindRequest,
     statement: &SeedStatement<'_>,
+    standing: SeedStanding,
 ) -> Result<Written, SeedError> {
-    let sent = async || seed(config, request, statement).await;
+    let sent = async || seed_as(config, request, statement, standing).await;
     repeated(sent, |answer| {
         let busy = [Refusal::DaemonUnreachable, Refusal::DaemonBusy];
         matches!(answer, Err(SeedError::Refused(refusal)) if busy.contains(refusal))
@@ -279,7 +287,7 @@ impl Store {
 
     /// The project root a workspace's memory stands under, which a plugin's route names.
     fn project_root(&self, workspace: &str) -> Result<PathBuf, ProviderError> {
-        let request = self.seeder(workspace)?;
+        let request = self.seeder(workspace, None)?;
         match request.directory.filter(|_| request.existing_project) {
             Some(directory) => std::fs::canonicalize(directory)
                 .map_err(|error| failed("a project directory", error)),
@@ -288,7 +296,11 @@ impl Store {
     }
 
     /// The Bind request the seeding function derives the workspace's root and session from.
-    fn seeder(&self, workspace: &str) -> Result<BindRequest, ProviderError> {
+    fn seeder(
+        &self,
+        workspace: &str,
+        author: Option<&String>,
+    ) -> Result<BindRequest, ProviderError> {
         let stated = self.workspaces.get(workspace).ok_or_else(|| {
             ProviderError("a memory of a workspace no statement named".to_owned())
         })?;
@@ -296,7 +308,7 @@ impl Store {
             host_session: SEEDER.1.to_owned(),
             directory: stated.directory.clone(),
             existing_project: stated.existing_project,
-            ..bind_request("seed", &[1], workspace, SEEDER.0)
+            ..bind_request("seed", &[1], workspace, writer(author))
         })
     }
 
@@ -384,11 +396,19 @@ impl Provider for Library {
                         source_kind: &memory.writer,
                         lineage: &memory.lineage,
                     },
-                    writer: SEEDER.0,
+                    writer: writer(memory.author.as_ref()),
                 };
-                let request = store.seeder(workspace)?;
+                let standing = match (&memory.author, memory.own) {
+                    (None, true) => {
+                        return Err(ProviderError("an own memory names no author".into()));
+                    }
+                    (Some(_), true) => SeedStanding::Own,
+                    (Some(_), false) => SeedStanding::Authored,
+                    (None, false) => SeedStanding::Unnamed,
+                };
+                let request = store.seeder(workspace, memory.author.as_ref())?;
                 let head = runtime
-                    .block_on(admitted(&config, &request, &put))
+                    .block_on(admitted(&config, &request, &put, standing))
                     .map_err(|error| failed("a put", error))?;
                 let stored = Stored {
                     key: head.object_id.clone(),
@@ -400,6 +420,8 @@ impl Provider for Library {
                     category: memory.content.category.clone(),
                     source_kind: memory.writer.clone(),
                     lineage: memory.lineage.clone(),
+                    author: memory.author.clone(),
+                    standing,
                 };
                 store.memories.insert(stored.key.clone(), kept);
                 Ok(Some(stored))
@@ -420,11 +442,11 @@ impl Provider for Library {
                         source_kind: &kept.source_kind,
                         lineage: &kept.lineage,
                     },
-                    writer: SEEDER.0,
+                    writer: writer(kept.author.as_ref()),
                 };
-                let request = store.seeder(&kept.workspace)?;
+                let request = store.seeder(&kept.workspace, kept.author.as_ref())?;
                 let head = runtime
-                    .block_on(admitted(&config, &request, &correct))
+                    .block_on(admitted(&config, &request, &correct, kept.standing))
                     .map_err(|error| failed("a correction", error))?;
                 let stored = Stored {
                     key: key.clone(),
@@ -437,11 +459,11 @@ impl Provider for Library {
                 let kept = store.kept(key, *revision)?;
                 let retire = SeedStatement::Retire {
                     memory: &kept.head,
-                    writer: SEEDER.0,
+                    writer: writer(kept.author.as_ref()),
                 };
-                let request = store.seeder(&kept.workspace)?;
+                let request = store.seeder(&kept.workspace, kept.author.as_ref())?;
                 runtime
-                    .block_on(admitted(&config, &request, &retire))
+                    .block_on(admitted(&config, &request, &retire, kept.standing))
                     .map_err(|error| failed("a retirement", error))?;
                 Ok(None)
             }
@@ -809,21 +831,7 @@ fn every_case_file_runs_through_the_library() {
 /// which is reported as not served with the word that the case names.
 #[test]
 fn every_case_of_version_2_that_the_library_serves_passes_through_it() {
-    let dir = fixtures_version_2_dir();
-    let report = run_dir(&mut Library::new(), &dir, "gateway-library").expect("the cases load");
-    assert_eq!(report.cases.len(), 41);
-    let cases = load_cases(&dir).expect("the cases load");
-    for (case, ran) in cases.iter().zip(&report.cases) {
-        let served =
-            |needed: &Needed| matches!(needed.operation, Operation::Find | Operation::Read);
-        let lacking = (case.capability.clone()).filter(|needed| !served(needed));
-        let expected = lacking.map_or(CaseResult::Pass, |capability| CaseResult::NotServed {
-            capability,
-        });
-        assert_eq!(ran.result, expected, "{}", case.name);
-    }
-    assert_eq!(report.not_served.len(), 10);
-    assert!(report.passed);
+    passes_but_for_the_optional_operations(&mut Library::new(), "gateway-library");
 }
 
 /// A case's restart of the store starts another daemon in place of the first. Rejects a provider that takes the step and
@@ -859,6 +867,8 @@ fn a_store_stated_unavailable_twice_stays_unavailable() {
         },
         writer: "assistant".to_owned(),
         lineage: "test".to_owned(),
+        author: None,
+        own: false,
     };
     let put = Statement::Put {
         workspace: "w".to_owned(),

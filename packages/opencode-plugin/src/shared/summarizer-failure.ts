@@ -142,7 +142,7 @@ const WORDS: Readonly<Record<string, Words>> = {
     unavailable: {
         short: (model) => `${model} does not answer`,
         fact: (model) =>
-            `The provider of ${model} gave no answer in time, was busy, or is over a limit of your account.`,
+            `The provider of ${model} could not be reached, gave no answer in time, was busy, or is over a limit of your account.`,
         step: () => TRIES_AGAIN,
         otherModel: true,
     },

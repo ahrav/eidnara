@@ -165,6 +165,12 @@ fn a_line_that_is_no_answer_costs_nothing_where_it_holds_no_list() {
         let (answer, bytes) = asked(|| decode_answer::<ReadAnswer>(line.as_bytes()));
         assert_eq!((answer, bytes), (None, 0), "{line}");
     }
+    // A valid author costs nothing beside an `applies_to` that is no name.
+    let line = format!(
+        r#"{{"request_id":"{id}","outcome":"content","revision":1,"content":{{"category":"c","summary":"s","rationale":"r"}},"provenance":{{"source_kind":"k","lineage":"l","scope":"workspace","author":"alice","applies_to":7}}}}"#
+    );
+    let (answer, bytes) = asked(|| decode_answer::<ReadAnswer>(line.as_bytes()));
+    assert_eq!((answer, bytes), (None, 0), "{line}");
     let unbound = format!(
         r#"{{"request_id":"{id}","version":1,"scope":{{"workspace":"ws","principal":"p"}}}}"#
     );
@@ -389,6 +395,16 @@ fn an_operation_or_retention_word_this_crate_does_not_know_costs_nothing() {
         assert_eq!(capabilities[0].retention, Some(class), "{word}");
         assert_eq!(bytes, plain_bytes, "{word}");
     }
+    // Nor does an entry of `unsupported` that is left out.
+    let lacking = |entries: &str| {
+        let member = format!(r#""version":2,"unsupported":[{entries}]"#);
+        let line = known.replace(r#""version":1"#, &member);
+        asked(|| decode_answer::<BindAnswer>(line.as_bytes()))
+    };
+    let entry = r#"{"operation":"infer","reason":"needs_inference"}"#;
+    let plain = lacking("");
+    assert!(plain.0.is_some());
+    assert_eq!(lacking(&[entry; 1000].join(",")), plain);
     // An escaped word reads as its plain spelling and costs what the plain line costs, a word known or not.
     let refusal = |word: &str| format!(r#"{{"request_id":"b-1","refusal":"{word}"}}"#);
     let spelled: String = "malformed_request"

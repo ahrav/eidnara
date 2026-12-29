@@ -7,7 +7,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::{Map, Value};
 
 use crate::json::{self, Reader, Text};
-use crate::request::word_ok;
+use crate::request::{present, word_ok};
 use crate::{
     CONTRACT_VERSION_2, HANDLE_BYTES, KEY_BYTES, MAX_LINEAGE_BYTES, MAX_LIST_ENTRIES, MAX_REVISION,
     MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, NAME_BYTES, Operation, WORD_BYTES,
@@ -41,7 +41,8 @@ use crate::{
 /// defined member under version 2 alone, and an unknown one in an answer of another version. An entry of a bound
 /// answer's `unsupported` that is no object, that names no operation this crate knows, `infer` among the words it does
 /// not, or that holds no string as its `reason` is dropped in the same way. That member is read under version 2 alone,
-/// and one that is no list reads as absent.
+/// and one that is no list reads as absent. The decoder compares an entry with neither the Bind nor `capabilities`: a
+/// client that is to know what a binding serves reads the three together.
 /// A defined string or a read member name that is no Unicode text, a defined member that appears twice, and a
 /// present `request_id` or `refusal` that is not a string make the line undecodable, and so does a line that
 /// holds neither. A line that holds `refusal` is read from `request_id`, `refusal` and `versions` alone: these are
@@ -57,7 +58,8 @@ use crate::{
 /// grows, with each entry's strings, so the entries read before a line turns out to hold `refusal`, to lack a
 /// member or to be no JSON are allocated and dropped; a list whose every entry is required ends at the first
 /// entry that is none. A line that holds `refusal`, and one that does not decode as the type's body, is read a
-/// second time, and so are the lists of `capabilities` and `unsupported`, once `version` is known.
+/// second time, and so is the list of `capabilities`, once `version` is known, and the whole of a bound answer of version
+/// 2, for its `unsupported`.
 ///
 /// [`MAX_LINE_BYTES`]: crate::MAX_LINE_BYTES
 /// [`MAX_LIST_ENTRIES`]: crate::MAX_LIST_ENTRIES
@@ -235,13 +237,13 @@ fn revision(line: &mut Reader) -> Option<Option<u64>> {
 impl Sealed for BindAnswer {
     fn body(line: &mut Reader, _: &mut u32) -> Option<Self> {
         let (mut request_id, mut version, mut handle) = (None, None, None);
-        let (mut capabilities, mut unsupported, mut scope) = (None, None, [None; 2]);
+        let (mut capabilities, mut scope) = (None, [None; 2]);
+        let mut whole = line.clone();
         let members = [
             "request_id",
             "version",
             "handle",
             "capabilities",
-            "unsupported",
             "scope",
             "refusal",
         ];
@@ -251,8 +253,7 @@ impl Sealed for BindAnswer {
                 1 => version = line.raw()?.parse().ok(),
                 2 => handle = line.string()?.filter(|handle| handle.within(HANDLE_BYTES)),
                 3 => capabilities = Some(line.raw()?),
-                4 => unsupported = Some(line.raw()?),
-                5 => scope = strings(line, ["workspace", "principal"], [NAME_BYTES; 2])?,
+                4 => scope = strings(line, ["workspace", "principal"], [NAME_BYTES; 2])?,
                 _ => return None,
             }
             Some(())
@@ -262,16 +263,20 @@ impl Sealed for BindAnswer {
         };
         let (request_id, version, handle) = (request_id?, version?, handle?);
         line.ended().then_some(())?;
-        // `version`, which says whether an entry's `retention` and `unsupported` are defined, may stand behind them.
+        // `version`, which says whether an entry's `retention` is defined, may stand behind the list.
         let classed = version == CONTRACT_VERSION_2;
         let mut list = Reader::new(capabilities?);
         let capabilities = entries(&mut list, false, |entry| capability(entry, classed))??;
-        let unsupported = match unsupported {
-            Some(list) if classed => {
-                entries(&mut Reader::new(list), false, self::unsupported)?.unwrap_or_default()
-            }
-            _ => Vec::new(),
-        };
+        // `unsupported` is a member under version 2 alone, so it is read in a pass of its own once the version is known,
+        // and a line of another version may hold anything there.
+        let mut unsupported = None;
+        if classed {
+            whole.object(&["unsupported"], |line, _| {
+                unsupported = entries(line, false, self::unsupported)?;
+                Some(())
+            })?;
+        }
+        let unsupported = unsupported.unwrap_or_default();
         Some(Self {
             request_id: Some(request_id.into_string()),
             body: BindBody::Bound {
@@ -390,13 +395,19 @@ impl Sealed for FindAnswer {
 
 /// Reads one entry of `results`; `None` within stands for an entry that is no result.
 fn find_result(line: &mut Reader) -> Option<Option<FindResult>> {
-    let (mut source, mut key, mut revision, mut label) = (None, None, None, None);
-    line.object(&["source", "key", "revision", "label"], |line, member| {
+    let (mut source, mut key, mut revision) = (None, None, None);
+    let (mut label, mut provenance) = (None, None);
+    let members = ["source", "key", "revision", "label", "provenance"];
+    line.object(&members, |line, member| {
         match member {
             0 => source = line.string()?.filter(is_name),
             1 => key = line.string()?.filter(|key| key.within(KEY_BYTES)),
             2 => revision = self::revision(line)?,
             3 => label = Some(line.string()?),
+            4 => {
+                let names = ["scope", "author", "applies_to"];
+                provenance = Some(strings(line, names, [ANY_LENGTH, NAME_BYTES, NAME_BYTES])?);
+            }
             _ => return None,
         }
         Some(())
@@ -406,12 +417,35 @@ fn find_result(line: &mut Reader) -> Option<Option<FindResult>> {
     else {
         return Some(None);
     };
+    let provenance = match provenance {
+        Some(members) => match attribution(members) {
+            None => return Some(None),
+            stated => stated,
+        },
+        None => None,
+    };
     Some(Some(FindResult {
         source: source.into_string(),
         key: key.into_string(),
         revision,
         label,
+        provenance,
     }))
+}
+
+/// The `scope`, `author` and `applies_to` of a provenance; `None` where it holds no scope, or another of the three with
+/// no value of its type. Such a name does not read as an absent one, since an absent `applies_to` says that the record
+/// applies to the whole workspace.
+fn attribution([scope, author, applies_to]: [Option<Option<Text>>; 3]) -> Option<Attribution> {
+    let scope = named(scope??)?;
+    if matches!((&author, &applies_to), (Some(None), _) | (_, Some(None))) {
+        return None;
+    }
+    Some(Attribution {
+        scope,
+        author: author.flatten().map(Text::into_string),
+        applies_to: applies_to.flatten().map(Text::into_string),
+    })
 }
 
 /// Reads one entry of `sources`, whose bit in `unsearched` is `place`; `None` within stands for an entry that is no
@@ -453,7 +487,7 @@ fn source_report(
 impl Sealed for ReadAnswer {
     fn body(line: &mut Reader, _: &mut u32) -> Option<Self> {
         let (mut request_id, mut outcome, mut revision, mut key) = (None, None, None, None);
-        let (mut content, mut provenance) = ([None; 3], [None; 4]);
+        let (mut content, mut provenance) = ([None; 3], [None; 6]);
         let members = [
             "request_id",
             "outcome",
@@ -474,9 +508,23 @@ impl Sealed for ReadAnswer {
                     content = strings(line, names, [(0, MAX_TEXT_FIELD_BYTES); 3])?;
                 }
                 5 => {
-                    let names = ["source_kind", "lineage", "label", "scope"];
-                    let (kind, lineage) = ((0, MAX_SOURCE_KIND_BYTES), (0, MAX_LINEAGE_BYTES));
-                    provenance = strings(line, names, [kind, lineage, ANY_LENGTH, ANY_LENGTH])?;
+                    let names = [
+                        "source_kind",
+                        "lineage",
+                        "label",
+                        "scope",
+                        "author",
+                        "applies_to",
+                    ];
+                    let bounds = [
+                        (0, MAX_SOURCE_KIND_BYTES),
+                        (0, MAX_LINEAGE_BYTES),
+                        ANY_LENGTH,
+                        ANY_LENGTH,
+                        NAME_BYTES,
+                        NAME_BYTES,
+                    ];
+                    provenance = strings(line, names, bounds)?;
                 }
                 _ => return None,
             }
@@ -497,11 +545,17 @@ impl Sealed for ReadAnswer {
                 else {
                     return None;
                 };
-                let [Some(Some(source_kind)), Some(Some(lineage)), label, scope] = provenance
+                let [
+                    Some(Some(source_kind)),
+                    Some(Some(lineage)),
+                    label,
+                    stored @ ..,
+                ] = provenance
                 else {
                     return None;
                 };
-                let (revision, label, scope) = (revision?, optional(label)?, named(scope??)?);
+                let (revision, label) = (revision?, optional(label)?);
+                let attribution = attribution(stored)?;
                 ReadOutcome::Content {
                     revision,
                     content: MemoryContent {
@@ -513,7 +567,9 @@ impl Sealed for ReadAnswer {
                         source_kind: source_kind.into_string(),
                         lineage: lineage.into_string(),
                         label,
-                        scope,
+                        scope: attribution.scope,
+                        author: attribution.author,
+                        applies_to: attribution.applies_to,
                     },
                 }
             }
@@ -800,12 +856,14 @@ pub enum Retention {
 /// An operation that a binding of version 2 does not serve though the build lists it, and why.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Unsupported {
+    /// One of the words of Bind's `operations`. An entry of the line with a word this crate does not know is left out.
     #[serde(deserialize_with = "word")]
     pub operation: Operation,
     #[serde(deserialize_with = "word")]
     pub reason: UnsupportedReason,
 }
 
+/// Why a binding does not serve an operation that its build lists. A client reads every reason as not served.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[non_exhaustive]
@@ -873,6 +931,14 @@ pub struct FindResult {
         deserialize_with = "word"
     )]
     pub label: Option<Label>,
+    /// Under version 2, what Read's provenance says of who can read the record, who made it and whom it applies to. A
+    /// version 1 binding is sent none, and a result of `host_records`, which names a record of the host's own, carries none.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    pub provenance: Option<Attribution>,
 }
 
 /// What a Find did with one requested source.
@@ -1191,15 +1257,75 @@ pub struct Provenance {
     pub label: Option<Label>,
     #[serde(deserialize_with = "word")]
     pub scope: Scope,
+    /// As [`Attribution::author`].
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    pub author: Option<String>,
+    /// As [`Attribution::applies_to`].
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    pub applies_to: Option<String>,
 }
 
-/// The part of its workspace a record belongs to.
+/// Three stored values of a record, each answered as stored and none derived from another. Neither `author` nor
+/// `applies_to` decides who finds or reads the record. Both are names as they were stored, unmasked, and the `Debug` form
+/// prints them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Attribution {
+    #[serde(deserialize_with = "word")]
+    pub scope: Scope,
+    /// The principal in whose name the revision was written; absent where none was named, and under version 1.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    pub author: Option<String>,
+    /// The one principal the record applies to; absent where it applies to the whole workspace, and under version 1.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    pub applies_to: Option<String>,
+}
+
+impl Provenance {
+    /// The three values that a version 2 Find's result gives of the same record.
+    pub fn attribution(&self) -> Attribution {
+        Attribution {
+            scope: self.scope,
+            author: self.author.clone(),
+            applies_to: self.applies_to.clone(),
+        }
+    }
+}
+
+impl Attribution {
+    /// What Read's provenance says of each record on a version 1 binding, and of a workspace's record that names no author
+    /// and applies to all of the workspace.
+    pub const WORKSPACE: Self = Self {
+        scope: Scope::Workspace,
+        author: None,
+        applies_to: None,
+    };
+}
+
+/// Who finds and reads a record.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum Scope {
     /// The workspace whose memory the record's source is, shared by every principal bound to it.
     Workspace,
+    /// Version 2's word: the binding's principal alone finds and reads the record.
+    Principal,
     /// Decoded from a scope word this crate does not know; the caller shares the record no further than the
     /// binding. It is never encoded.
     #[serde(other, skip_serializing)]
@@ -1387,7 +1513,9 @@ mod tests {
                     source_kind: text(),
                     lineage: text(),
                     label: None,
-                    scope: Scope::Workspace,
+                    scope: Scope::Principal,
+                    author: Some(text()),
+                    applies_to: Some(text()),
                 },
             },
             ReadOutcome::Changed {

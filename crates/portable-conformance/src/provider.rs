@@ -47,7 +47,10 @@ pub const MAX_ROOT_BYTES: usize = MAX_DIRECTORY_BYTES - 1 - MAX_DIRECTORY_NAME_B
 /// supplied, which a result equal to them in source, key and revision is, and which alone a source that takes
 /// candidates returns, the run fails a result under a key no put returned, and holds a memory the case hid or retired,
 /// one whose head lies past a field's bound, or one of a workspace the binding does not reach, out of every source by
-/// that key. It takes any other result of `memory` only at a revision whose text lies within those bounds: the memory's
+/// that key. A memory that one principal wrote for itself is one the binding does not reach, but on a binding of version 2
+/// for that principal. The run requires of each result under version 2 a provenance of the memory's scope, author and
+/// applicability, and none under version 1 or on a candidate; a Read's provenance holds the same three under version 2,
+/// and the scope `workspace` with neither name under version 1. It takes any other result of `memory` only at a revision whose text lies within those bounds: the memory's
 /// latest or, only where the answer reports `memory` as `stale`, the one it held when a store state last put a copy of
 /// `memory` behind. The key and revision pairs of such results in one answer all fit the latest revisions, or all fit
 /// those of that copy: the run compares the pairs, and does not see which state the provider searched. Once the store is
@@ -181,8 +184,8 @@ pub enum Statement {
     },
     /// A new memory of the workspace.
     Put { workspace: String, memory: Memory },
-    /// A correction of the memory stored under this pair: it keeps the memory's key, workspace, category, writer
-    /// and lineage, takes new text and gives the memory a revision it never held, and `seed` returns that key with
+    /// A correction of the memory stored under this pair: it keeps the memory's key, workspace, category, writer,
+    /// lineage and author, and whose own it is, takes new text and gives the memory a revision it never held, and `seed` returns that key with
     /// that revision. `changed.json` fails on a stub that gives it another key, and on one that keeps its revision
     /// (`a_failed_case_names_the_rule_or_the_bound_its_provider_broke`), and reads the corrected text with the put's
     /// category, writer and lineage.
@@ -236,7 +239,14 @@ pub struct Memory {
     pub writer: String,
     /// The lineage name the writer chose, which a Read's provenance answers as it stands.
     pub lineage: String,
+    /// The principal in whose name the memory is written, which an answer of version 2 names as its author.
+    pub author: Option<String>,
+    /// Whether the author alone finds and reads the memory, under version 2 alone, and it applies to that principal.
+    pub own: bool,
 }
+
+/// What a put that keeps a memory for one principal is refused with where it names none.
+pub(crate) const OWN_WITHOUT_AUTHOR: &str = "a principal's own memory names its author";
 
 /// The key and revision a provider gave a memory when it stored a statement.
 #[derive(Debug, Clone, PartialEq, Eq)]

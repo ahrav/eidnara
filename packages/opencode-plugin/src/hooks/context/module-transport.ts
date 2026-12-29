@@ -91,7 +91,8 @@ const DEFAULT_MODULE_ID = "context";
 const CONNECT_BACKOFF_INITIAL_MS = 1_000;
 const CONNECT_BACKOFF_MAX_MS = 30_000;
 const HANDSHAKE_TIMEOUT_MS = 2_000;
-const CONNECTION_BACKOFF_CODE = "EIDNARA_HOST_CONNECTION_BACKOFF";
+/** Of a call that the pause behind a failed start or dial refused. Nothing of it was sent. */
+export const CONNECTION_BACKOFF_CODE = "EIDNARA_HOST_CONNECTION_BACKOFF";
 const MODULE_SEND_TIMEOUT_MS = 15_000;
 export const TRANSFORM_SEND_TIMEOUT_MS = 5_000;
 /** Consumers use this deadline for the module's exported `history_summarizer::MAX_WRAPUP_REQUEST_BUDGET`. */
@@ -187,6 +188,7 @@ export interface LazyManagedDemandStartOptions {
 }
 
 let configuredManagedDemandStart: ManagedDemandStart | undefined;
+let configuredPrincipal: string | undefined;
 
 /** The providers that a route claims as called elsewhere: those in `addresses`, and each one while these are not known. */
 const movedProviders = (addresses: MovedAddresses | undefined): readonly string[] =>
@@ -673,6 +675,14 @@ export function createLazyManagedDemandStart(
 
 export function configureManagedDemandStart(demandStart: ManagedDemandStart | undefined): void {
     configuredManagedDemandStart = demandStart;
+}
+
+/**
+ * Names the person that the user configuration names, or nobody, for each route that this process opens from now on. A
+ * route that is open keeps the name it was opened with.
+ */
+export function configurePrincipal(principal: string | undefined): void {
+    configuredPrincipal = principal;
 }
 
 function errorChainSome(
@@ -1747,6 +1757,7 @@ export class HostModuleTransport {
                 project_root: projectRoot,
                 harness: getHarness(),
                 session: sessionId,
+                ...(configuredPrincipal === undefined ? {} : { principal: configuredPrincipal }),
             };
             // The opening is the session's and not its first caller's: its waits and the starts of its tries share one budget of its own. Momentary target unavailability retries inside it with the facade's managed-route backoff.
             const budget = Deadline.start(ROUTE_OPENING_BUDGET_MS);

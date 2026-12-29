@@ -709,6 +709,7 @@ impl Provider for Stub {
                             key,
                             revision,
                             label,
+                            provenance: None,
                         };
                         ranked.push((terms.iter().filter(matches).count(), number, result));
                     }
@@ -851,6 +852,8 @@ impl Provider for Stub {
                             lineage: "l".into(),
                             label: None,
                             scope: Scope::Workspace,
+                            author: None,
+                            applies_to: None,
                         },
                     },
                     None if self.is(Fault::InventsChange) => ReadOutcome::Changed {
@@ -958,6 +961,8 @@ impl Stub {
                 } else {
                     Scope::Workspace
                 },
+                author: None,
+                applies_to: None,
             },
         }
     }
@@ -1029,6 +1034,7 @@ impl Stub {
             if matched > 0 {
                 let result = FindResult {
                     source: source.into(),
+                    provenance: None,
                     key: row.key.clone(),
                     revision: match self.fault {
                         Some(

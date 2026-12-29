@@ -507,9 +507,9 @@ fn find_and_read_hold_no_field_for_a_project_a_user_or_a_harness() {
     }
 }
 
-/// No request states what a provider keeps: a member that names a retention class is refused in each of the five, and in
-/// an entry of a `reach` or of `candidates`, whatever word it holds. Each line without the member decodes. Rejects a
-/// request that can raise what is kept.
+/// No request states what a provider keeps: a member that names a retention class is refused in each of the seven, a
+/// `write` of each form among them, and in an entry of a `reach` or of `candidates`, whatever word it holds. Each line
+/// without the member decodes. Rejects a request that can raise what is kept.
 #[test]
 fn a_request_that_names_a_retention_class_is_refused() {
     let find = find(
@@ -517,6 +517,8 @@ fn a_request_that_names_a_retention_class_is_refused() {
     );
     let reach = reach(&reach_entries(1));
     let bind = BIND.replace("b-1", "r-1");
+    let writes = write_forms().map(|form| write(&form));
+    let capture = offer(PART);
     let rows = [
         (&bind, r#""request_id":"r-1""#),
         (&find, r#""request_id":"r-1""#),
@@ -525,6 +527,11 @@ fn a_request_that_names_a_retention_class_is_refused() {
         (&END.to_owned(), r#""request_id":"r-1""#),
         (&reach, r#""request_id":"r-1""#),
         (&reach, r#""workspace":"ws-0""#),
+        (&writes[0], r#""request_id":"r-1""#),
+        (&writes[1], r#""request_id":"r-1""#),
+        (&writes[2], r#""request_id":"r-1""#),
+        (&capture, r#""request_id":"r-1""#),
+        (&capture, r#""by":"user""#),
     ];
     for (line, beside) in rows {
         decoded(line);
@@ -916,9 +923,11 @@ fn unknown_repeated_missing_and_misshapen_fields_are_refused() {
         r#""request_id":"r-1","#,
         r#""request_id":"r-1","request_id":"r-2","#,
     ));
-    // Of these the first five are words of Bind's `operations` that no request stands behind.
-    for word in ["capture", "select", "summarize", "edit", "infer", "erase"] {
-        refused_with_id(&format!(r#"{{"{word}":{{"request_id":"r-1"}}}}"#));
+    // Of these the first four are words of Bind's `operations` that no request stands behind.
+    for word in ["select", "summarize", "edit", "infer", "erase"] {
+        let line = format!(r#"{{"{word}":{{"request_id":"r-1"}}}}"#);
+        refused_with_id(&line);
+        faults(&line, "no_operation", None);
     }
     refused_with_id(r#"{"later_operation":{"x":[1],"request_id":"r-1"}}"#);
     refused_without_id(r#"{"later":{"request_id":"r-1"},"later":{"request_id":"r-2"}}"#);

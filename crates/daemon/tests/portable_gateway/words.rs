@@ -10,6 +10,9 @@ use super::scripted::json_lines;
 
 const WORDS: [&str; 5] = ["capture", "select", "summarize", "edit", "infer"];
 
+/// The words that name no request: a `capture` is one.
+const UNREQUESTED: [&str; 4] = ["select", "summarize", "edit", "infer"];
+
 /// With `infer` and without it. The handle alone, which each Bind draws, is left out of the comparison.
 #[tokio::test]
 async fn a_bind_that_lists_the_words_is_answered_as_one_that_lists_none() {
@@ -47,13 +50,17 @@ async fn a_line_named_for_a_word_is_refused_under_its_id_with_no_call() {
         let request = json!({"request_id": word, "handle": bound.handle, "deadline_ms": 1000});
         json!({ word: request }).to_string() + "\n"
     };
-    let input: String = WORDS.into_iter().map(line).collect();
+    let input: String = UNREQUESTED.into_iter().map(line).collect();
     let (mut output, mut log) = (Vec::new(), Vec::new());
     let served = serve(&mut bound.gateway, input.as_bytes(), &mut output, &mut log).await;
     assert_eq!(served.unwrap(), Served::Ended);
     let refused = |word| json!({"request_id": word, "refusal": "malformed_request"});
-    assert_eq!(json_lines(output), WORDS.map(refused));
+    assert_eq!(json_lines(output), UNREQUESTED.map(refused));
     assert_eq!(double.store().seam_calls, before);
+    // A line that named a request and lacked a member of it would be refused with another fault.
+    for line in &json_lines(log)[..UNREQUESTED.len()] {
+        assert_eq!(line["fault"], json!({"what": "no_operation"}), "{line}");
+    }
     // The control: a Find of the same binding calls the daemon and finds the memory.
     let found = bound.find(&["memory"], "alpha", 5).await;
     assert_eq!(found["results"][0]["key"], "own", "{found}");
