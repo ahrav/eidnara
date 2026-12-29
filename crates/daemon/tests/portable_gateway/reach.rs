@@ -706,9 +706,10 @@ async fn a_route_lost_alone_is_its_sources_loss_and_a_lost_connection_the_gatewa
         let mut bound = Bound::reached(&double, &entries).await;
         bound.candidates.clone_from(&candidates);
         double.store().failing = vec![(alias.clone(), kind, fails)];
-        // Ahead of the cut a lost source leaves its place to the next record, and behind it to none.
-        let mut results = vec![(HOST, "two"), ("a", "in-a"), ("memory", "own")];
-        results.extend((kind == "page").then_some(("memory", "below")));
+        // Ahead of the cut a lost source leaves its place to the next record, and behind it to none. The binding's own
+        // source stands ahead of `a` in the Find, so its two records stand ahead of the newer one of `a`.
+        let mut results = vec![(HOST, "two"), ("memory", "own"), ("memory", "below")];
+        results.extend((kind == "page").then_some(("a", "in-a")));
         let reports = vec![
             complete("memory"),
             complete("a"),
@@ -859,7 +860,8 @@ async fn an_equal_record_of_the_next_source_parts_no_tie() {
 
 /// SC2 over drawn stores: a Find of sources in a drawn order, the host's candidates among them, answers what one sort
 /// of all their records gives, by the
-/// count of terms, the commit, the source's place and the key. A candidate has no commit and stands behind each memory
+/// count of terms, a memory ahead of a candidate, the source's place, the commit and the key. A candidate has no commit
+/// and stands behind each memory
 /// that holds as many terms. Commits are drawn from a few, so equal ranks are common, and a memory's key is drawn beside
 /// its object id, so the two order equal memories of one source apart. The keys are looked up once for each source that
 /// has a result, and for no other.
@@ -901,23 +903,25 @@ async fn a_find_over_drawn_workspaces_answers_the_one_sort_of_their_records() {
             if let Some(place) = order.iter().position(|asked| *asked == source)
                 && matched > 0
             {
-                expected.push((3 - matched, 3 - seq, place, id));
+                // A candidate, which has no commit, stands behind every memory that holds as many terms, whatever the
+                // place of its source.
+                expected.push((3 - matched, seq == 0, place, 3 - seq, id));
             }
         }
         expected.sort();
-        let ranks = |one: &(usize, i64, usize, String)| (one.0, one.1);
+        type Ranked = (usize, bool, usize, i64, String);
+        let ranks = |one: &Ranked| (one.0, one.1, one.2, one.3);
         ties += expected
             .windows(2)
             .filter(|pair| ranks(&pair[0]) == ranks(&pair[1]))
             .count();
         let limit = 1 + rng.below(8);
-        let place = |one: &(usize, i64, usize, String)| (ranks(one), one.2);
-        let is_parted = |ends: &[(usize, i64, usize, String)]| place(&ends[0]) == place(&ends[1]);
+        let is_parted = |ends: &[Ranked]| ranks(&ends[0]) == ranks(&ends[1]);
         let ends = expected.get(limit - 1..=limit);
-        parted += usize::from(ends.is_some_and(|ends| ends[0].1 < 3 && is_parted(ends)));
+        parted += usize::from(ends.is_some_and(|ends| !ends[0].1 && is_parted(ends)));
         let results = expected.iter().take(limit);
         let results: Vec<(&str, &str)> = results
-            .map(|(_, _, place, id)| (order[*place], id.as_str()))
+            .map(|(_, _, place, _, id)| (order[*place], id.as_str()))
             .collect();
         let mut bound = Bound::reached(&double, &entries).await;
         bound.candidates = candidates;
@@ -963,17 +967,19 @@ async fn the_sources_of_a_find_share_one_deadline() {
             4,
             vec![complete("a"), late("b"), unread("c"), unread("d")],
         ),
-        // `c` spends the budget: the row of `d` takes no candidate's place, and `b`, below the cut, waits for nothing.
+        // `c` spends the budget: the row of `b`, which stands first among the sources, takes no candidate's place, and
+        // `d`, below the cut, waits for nothing.
         (
             1000,
             1,
-            vec![complete("b"), late("d"), unread("c"), complete(HOST)],
+            vec![late("b"), complete("d"), unread("c"), complete(HOST)],
         ),
         // The page of `c` is read in time and its key is not. What `b` confirmed ahead of that stands.
         (600, 4, vec![complete("a"), complete("b"), late("c")]),
         // Both take their time: the page of `c` gets what `b` left of the budget.
         (600, 4, vec![late("b"), unread("c")]),
-        (600, 1, vec![complete("a"), complete("b"), late("c")]),
+        // The row of `b` stands in the cut and is confirmed in time; `c`, below the cut, waits for no key.
+        (600, 1, vec![complete("a"), complete("b"), complete("c")]),
         (600, 1, vec![complete("a"), late("c"), complete("b")]),
         // The candidate was decided ahead of the scans, and stands in the cut behind `c`.
         (600, 2, vec![late("c"), complete(HOST), complete("a")]),
@@ -996,6 +1002,7 @@ async fn the_sources_of_a_find_share_one_deadline() {
         let results: &[(&str, &str)] = match (takes_ms, limit, sources.len()) {
             (600, 2, _) | (1000, 1, _) => &[(HOST, "mine")],
             (600, 4, 3) => &[("b", "in-b")],
+            (600, 1, 3) if sources[1] == "b" => &[("b", "in-b")],
             _ => &[],
         };
         let answer = bound.find(&sources, "alpha", limit).await;
@@ -1045,7 +1052,9 @@ async fn an_alias_whose_memory_is_off_answers_as_binds_own_workspace_does() {
         let answer = one_off.find(&order, "alpha", 4).await;
         assert_eq!(answer, found(&[own], reports.clone()));
         let answer = on.find(&order, "alpha", 4).await;
-        assert_eq!(answer, found(&[("a", "in-a"), own], reports));
+        // The two hold as many terms, so they stand in the order of the Find's sources.
+        let both = order.map(|source| if source == "a" { ("a", "in-a") } else { own });
+        assert_eq!(answer, found(&both, reports));
     }
 }
 
@@ -1188,19 +1197,20 @@ async fn a_source_lost_behind_its_first_page_leaves_its_state_to_the_next() {
 #[tokio::test]
 async fn a_record_hidden_between_the_checks_of_two_sources_is_no_result() {
     let order = ["a", "b", "c"];
-    let all: &[_] = &[("c", "in-c"), ("b", "in-b"), ("a", "in-a")];
+    // In the order of the Find's sources, which stands ahead of the commits: `in-c` is the newest.
+    let all: &[_] = &[("a", "in-a"), ("b", "in-b"), ("c", "in-c")];
     let whole = found(all, order.map(complete).to_vec());
     let beside = |of_a: Value| vec![of_a, interrupted("b"), complete("c")];
     let lost = order.map(|source| word(source, "unavailable")).to_vec();
     let (route, connection) = (CallFailed::RouteEnded, CallFailed::Unanswered);
     let cases = [
-        (false, 0, None, &all[..1], beside(interrupted("a"))),
-        (false, 1000, None, &all[..1], beside(late("a"))),
+        (false, 0, None, &all[2..], beside(interrupted("a"))),
+        (false, 1000, None, &all[2..], beside(late("a"))),
         (
             false,
             0,
             Some(route),
-            &all[..1],
+            &all[2..],
             beside(word("a", "unavailable")),
         ),
         (false, 0, Some(connection), &all[..0], lost),
@@ -1545,6 +1555,9 @@ async fn an_alias_keeps_the_memory_switch_that_its_reach_read() {
             let mut find = find_over(handle, &order, "plugin", 4);
             find.deadline_ms = 5000;
             let answer = decoded(&super::find(gateway, &find).await);
+            // The two hold as many terms, so they stand in the order of the Find's sources.
+            let mut expected = expected.clone();
+            expected.sort_by_key(|(source, _)| order.iter().position(|asked| asked == source));
             assert_eq!(
                 without_id(answer, "f-1"),
                 found(&expected, order.map(complete).to_vec())

@@ -1632,7 +1632,10 @@ says so.
   takes from a query. A candidate that holds none of them is no result. In the one list of a Find, a record that holds
   more distinct terms stands first; of records that hold equally many, memories stand first, the newest first; of two
   candidates that hold equally many, the one whose key is lower in byte order. Under version 1 the order of the
-  request's `sources` and `candidates` plays no part.
+  request's `sources` and `candidates` plays no part. Under version 2, of memories that hold equally many terms those
+  of the source that stands earlier in the Find's `sources` stand first, and of one source's the newest: a host that
+  lists its sources from the narrowest scope outwards is answered the narrowest scope's records first among equals,
+  and a source with many newer records takes no place from one listed ahead of it at the cut.
 - No index of candidates: `stale` is never reached for `host_records`, and nothing is reconciled after a restart.
 - A Find of `host_records` alone sends the daemon nothing.
 - A Find that searches both `memory` and `host_records` and whose deadline ends the work after `memory` has read at least

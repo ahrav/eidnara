@@ -933,16 +933,23 @@ pub(crate) async fn search<D: Daemon>(
 }
 
 /// The one ranked list of a Find, which [`search`] cuts: more distinct terms first, and of records that hold equally many
-/// a memory ahead of a candidate, then the newer memory, then the one whose source stands earlier in the request, then
-/// the lower object id, which on a version 2 binding [`keys`] replaces by the key.
+/// a memory ahead of a candidate, then the memory whose source stands earlier in the request, then the newer memory of
+/// one source, then the lower object id, which on a version 2 binding [`keys`] replaces by the key. A host that lists
+/// its sources from the narrowest scope outwards is so answered the narrowest scope's records first among equals, as
+/// a lookup along a chain of nested scopes answers them, and a wide scope with many newer records takes no place
+/// from a narrow one at the cut. A binding with one source of memory, every version 1 binding among them, is ranked as
+/// before.
 /// The candidates keep the order they are given in. `memories` are laid in the order of their
 /// sources, each source's in rank order, and the sort is stable.
 fn ranking(memories: Vec<(usize, Memory)>, candidates: Vec<Ranked>) -> Vec<Ranked> {
     let ranked = |(position, memory)| Ranked::Memory(position, memory);
     let mut list: Vec<Ranked> = memories.into_iter().map(ranked).chain(candidates).collect();
     list.sort_by_key(|record| match record {
-        Ranked::Memory(_, memory) => (Reverse(memory.matched), Reverse(Some(memory.recency))),
-        Ranked::Candidate(matched, _) => (Reverse(*matched), Reverse(None)),
+        Ranked::Memory(position, memory) => {
+            let recency = Reverse(memory.recency);
+            (Reverse(memory.matched), false, *position, recency)
+        }
+        Ranked::Candidate(matched, _) => (Reverse(*matched), true, 0, Reverse(0)),
     });
     list
 }
@@ -1619,5 +1626,51 @@ mod tests {
             .expect("the sentence ends its list and names the bound");
         let listed: BTreeSet<&str> = list.split('`').skip(1).step_by(2).collect();
         assert_eq!(listed, BTreeSet::from(STOP_WORDS));
+    }
+
+    /// Among memories that hold as many terms the place of the source decides ahead of the age, so a host that lists its
+    /// narrowest scope first is answered that scope's record ahead of a newer one of a wider scope. More terms still
+    /// stand first whatever the source, and a candidate stands behind a memory of as many. A ranking by age ahead of
+    /// the source's place, which the gateway had, puts the wide scope's newest record ahead of both narrow ones and
+    /// fails here.
+    #[test]
+    fn a_source_listed_earlier_stands_ahead_of_a_newer_record_of_a_later_one() {
+        let memory = |id: &str, matched, recency| Memory {
+            matched,
+            recency,
+            object_id: id.to_owned(),
+            revision: 1,
+            attribution: None,
+            is_undecided: false,
+        };
+        // Laid as `memories` lays them: in the order of their sources, each source's in rank order.
+        let memories = vec![
+            (0, memory("narrow-new", 1, 5)),
+            (0, memory("narrow-old", 1, 2)),
+            (1, memory("wide-two-terms", 2, 1)),
+            (1, memory("wide-newest", 1, 9)),
+        ];
+        let candidate = FindResult {
+            source: "host_records".to_owned(),
+            key: "candidate".to_owned(),
+            revision: 0,
+            label: None,
+            provenance: None,
+        };
+        let list = ranking(memories, vec![Ranked::Candidate(1, candidate)]);
+        let order: Vec<&str> = (list.iter())
+            .map(|record| match record {
+                Ranked::Memory(_, memory) => memory.object_id.as_str(),
+                Ranked::Candidate(_, result) => result.key.as_str(),
+            })
+            .collect();
+        let expected = [
+            "wide-two-terms",
+            "narrow-new",
+            "narrow-old",
+            "wide-newest",
+            "candidate",
+        ];
+        assert_eq!(order, expected);
     }
 }

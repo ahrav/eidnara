@@ -789,10 +789,15 @@ impl Provider for ScriptedProvider {
             })
             .chain(candidates.iter().map(|(_, entry)| entry.matched_text()))
             .collect();
-        // A write is numbered from 1, so a memory stands ahead of a candidate that holds as many terms. Equal ranks take
-        // the order of the Find's sources, and then the keys' byte order.
+        // A write is numbered from 1, so a memory stands ahead of a candidate that holds as many terms. Of memories that
+        // hold as many, the one whose source stands earlier in the Find's sources comes first, then the newer of one
+        // source, and then the keys' byte order. The place is laid above the write's number in the ordinal that the
+        // reference function takes for recency, so that function stays as it is: a Find names at most 16 sources, and
+        // a write's number stays far below 2^56.
+        let outward =
+            |place: usize| 15_u64.saturating_sub(u64::try_from(place).unwrap_or(u64::MAX)) << 56;
         let orders: Vec<(u64, Vec<u8>)> = (scanned.iter())
-            .map(|&(place, row)| (row.written, place, &row.key))
+            .map(|&(place, row)| (outward(place) | row.written, place, &row.key))
             .chain((candidates.iter()).map(|&(place, entry)| (0, place, &entry.key)))
             .map(|(recency, place, key)| (recency, [&place.to_be_bytes(), key.as_bytes()].concat()))
             .collect();

@@ -910,8 +910,8 @@ impl<D: Daemon> Gateway<D> {
     /// The candidates are ranked first, from the request alone and against the terms the memory is searched with, and
     /// their source reports `complete`, or `unavailable` where the budget ends before they are ranked. Their results
     /// and those of every source of memory are one list, cut once at the limit: more distinct terms first, then a memory
-    /// ahead of a candidate, the newer memory first, and of two memories of one commit the one whose source stands earlier
-    /// in the request's `sources`, or on version 2, of two of one source, the one of the lesser key. A memory within the cut
+    /// ahead of a candidate, then the memory whose source stands earlier in the request's `sources`, the newer memory of
+    /// one source first, or on version 2, of two of one source and one commit, the one of the lesser key. A memory within the cut
     /// that the search leaves out leaves its place empty; a source
     /// whose scan the deadline ends ranks no memory, and the memories of a source are results only where their rows were
     /// confirmed by then, so where the deadline ends a scan the candidates within the cut stand alone. Where a first page

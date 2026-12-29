@@ -84,7 +84,8 @@ async fn behind_an_end_of_an_alias_the_gateway_answers_as_one_that_never_reached
     double.write("w-a", 2, "a-1", "alpha");
     double.write("w-a", 3, "a-2", "alpha");
     double.write("w-b", 1, "in-b", "bravo");
-    let sources = ["memory", "alias_a", "alias_b"];
+    // The alias stands first among the sources, so that its two records take the limit's two places ahead of the own one.
+    let sources = ["alias_a", "memory", "alias_b"];
     let entries = [("alias_a", "w-a"), ("alias_b", "w-b")];
     let mut bound = reached(&double, &entries).await;
     let handle = bound.handle.clone();
