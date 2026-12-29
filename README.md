@@ -661,10 +661,18 @@ What a fresh install does:
   sign-in that this session has; one whose key is not the daemon's, or whose harness calls the provider at another
   address, sends nothing of it. So what you typed under the
   first account and what still waits can be sent with the second one: Eidnara does not keep two accounts apart in one
-  project folder. Look at that count before you change a key or a sign-in; where none waits, the status says nothing of
-  it. `/eidnara-memory-mark drop-waiting` drops them unread, and with `all` those of every project of this harness
-  under the same `principal`, or none; it
-  asks first, or tells you the line that ends in `--yes`, and says `Nothing Waits` where none does. Taking a message
+  project folder. Look at that count before you change a key or a sign-in (in Pi a session's open sends what waits, so
+  look with `eidnara projects`); where none waits, the status says nothing of
+  it. `/eidnara-memory-mark drop-waiting` drops them unread where no session of that project was opened since, and with
+  `all` those of every project of this harness under the same `principal`, or none; it
+  asks first, or tells you the line that ends in `--yes`, and says `Nothing Waits` where none does.
+
+  `eidnara projects` lists every project of your data root from a shell, with its stored memories and what waits in it,
+  and opens no session. The store names a project by a digest of its root's path, and the command prints the path where
+  the store keeps one. A project that you moved keeps its memories under the old path, and the list shows them there. The
+  count is of the memories stored, also those that you rejected.
+
+  Taking a message
   back, with `/undo` in OpenCode or in Pi's tree, takes nothing out of the queue: it can still become a memory. Capture
   makes no memory of what a drop took, also when its session is opened again within 30 days. A fork that you made of
   that session can offer the messages again, and so can the session itself where you delete it and bring it back. Where

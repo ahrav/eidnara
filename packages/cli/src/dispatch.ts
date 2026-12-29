@@ -4,6 +4,7 @@ import { isPromptCancelledError } from "./lib/prompts";
 export interface CliDispatchDependencies {
     runDaemon: (args: string[]) => Promise<number>;
     runReview: (args: string[]) => Promise<number>;
+    runProjects: (args: string[]) => Promise<number>;
     stdout: (line: string) => void;
     stderr: (line: string) => void;
 }
@@ -16,6 +17,10 @@ const defaultDependencies: CliDispatchDependencies = {
     runReview: async (args) => {
         const { runReviewCommand } = await import("./commands/review");
         return runReviewCommand(args);
+    },
+    runProjects: async (args) => {
+        const { runProjectsCommand } = await import("./commands/projects");
+        return runProjectsCommand(args);
     },
     stdout: (line) => console.log(line),
     stderr: (line) => console.error(line),
@@ -52,6 +57,7 @@ export function usageText(): string {
         "    review show      Show the proposal a completed outcome selected",
         "    review outcome   Show a decision's unretired serves and the serves disputed after",
         "    review status    Show host-wide MemoryReviewer counters",
+        "    `eidnara projects [--json]`: list every project that this data root holds memory for. It reads only and sends nothing to a model.",
         "",
         "  Daemon output:",
         "    --json            Emit one eidnara.daemon/v1 JSON object",
@@ -135,6 +141,10 @@ export async function dispatchCli(
 
         if (command === "review") {
             return await dependencies.runReview(rest);
+        }
+
+        if (command === "projects") {
+            return await dependencies.runProjects(rest);
         }
 
         if (command === "setup") {

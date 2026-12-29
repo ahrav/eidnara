@@ -16,6 +16,7 @@ eidnara doctor --force       # repair configuration conflicts
 eidnara doctor --issue       # write a report for a public issue
 eidnara daemon <action>      # start | stop | restart | status | doctor
 eidnara review <action>      # list | show <causal-identity> | outcome <decision-object-id> | status
+eidnara projects [--json]    # every project of the data root, what is stored for it and what waits
 eidnara --version
 eidnara --help
 ```
