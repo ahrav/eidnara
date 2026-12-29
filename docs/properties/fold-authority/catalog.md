@@ -91,7 +91,8 @@ FA-E01, FA-E02, FA-N05, FA-N06, and the KD records cite code and tests at
 `07ea883b5`, the head of #1071, which holds the four stacked code PRs of
 #1060; the records were first read at `a15da13a4` and every `file:line`
 was moved to `07ea883b5` by a line diff and re-read there. KD-E05 cites the
-tree at the head of the change that adds it. Every other
+tree at the head of the change that adds it, and later tests by name.
+Every other
 record keeps the boundary above. The recorded runs are
 the verification blocks of these PR descriptions:
 
@@ -2282,7 +2283,8 @@ KD-P01 to KD-P12. Tickets #1061 to #1064 carry the code and the witnesses in
 the stacked PRs #1068, #1069, #1070, and #1071; this part records them. Every
 `file:line` in these records is verified at `07ea883b5`, the head of #1071,
 which holds all four PRs. KD-E05, which succeeds KD-E02 after #1565, is
-verified at the head of the change that adds it, and its record says so. Ticket
+verified at the head of the change that adds it, and its record says so; the
+tests that #2277 adds to it are cited by name. Ticket
 decomposition settled three of the specification's open questions with the
 owner's approval on 2026-10-21:
 
@@ -2607,6 +2609,8 @@ Existing check: `crates/daemon/src/pi_native_serving_tests.rs:868`,
 `:262`, `:301`, `:315`, `:345`, `:374`, `:420`, `:444`, `:468`, `:489`,
 `:506`, `:526`, `:555`, `:569`, `:593`;
 `crates/daemon/src/canonical_memory.rs:2270`, `:3720`, `:3786`, `:3876`;
+`crates/daemon/src/canonical_memory.rs#a_statement_kept_for_one_principal_has_one_digest_dated_and_undated`;
+`crates/daemon/src/transform/memory_epoch.rs#an_m0_from_before_the_principals_mark_rebuilds_once_and_the_marked_one_stands`;
 `packages/e2e-tests/tests/memory-epoch-opencode.test.ts:12` and
 `packages/e2e-tests/tests/memory-epoch-pi.test.ts:20`, OpenCode 1.19.6 and
 Pi 1.10.0 against a mock that rejects signed thinking under a changed
