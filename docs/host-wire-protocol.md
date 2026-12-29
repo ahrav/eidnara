@@ -2817,8 +2817,9 @@ line and never drops it. Where every stored summary is shown there is no such li
 a pass serves behind the ones in m0 stand in the next message, m1, and the response's `boundary` covers them too. That
 text begins with `<session-history-since>` on a line of its own. Then come `<memory-updates>`, where the new summaries
 correct a value in m0, and `<new-history_segments>`, each closed on a line of its own; the user's changed profile and
-notes follow them. The daemon escapes what stands in these two blocks, and not the text of a note, which can hold the
-same tags. So the plugins read the two at their places alone, and take a closing tag for theirs only where what m1 has
+notes follow them. The daemon escapes what stands in these two blocks and the text of a note. An m1 that an earlier
+build rendered can hold a note whose text is not escaped, with the same tags in it. So the plugins read the two at
+their places alone, and take a closing tag for theirs only where what m1 has
 there follows it: the opening of `<new-history_segments>` behind `<memory-updates>`, and behind that block the changed
 profile, the notes or the end of m1. The Pi plugin writes m1 up to the closing tag of `<new-history_segments>` behind m0
 into Pi's session file, and nothing of an m1 without that block. Where one of the two does not end, or m1 is one
