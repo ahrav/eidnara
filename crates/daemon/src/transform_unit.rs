@@ -168,7 +168,8 @@ pub(crate) struct PassHold {
 /// Keeps a paged session's `Applying` phase until the pass has settled or has been given up.
 /// The page lane holds one clone to disarm after `finish_apply`; the pass holds another, so
 /// the phase is released after the last unit's thread has finished, never while it may still
-/// be committing.
+/// be committing. The lineage rule's job that reads the window holds one too, so the staged
+/// bytes stay counted until it is over.
 pub(crate) struct PageApplyGuard {
     core: Arc<HandlerCore>,
     session_id: String,

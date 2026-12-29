@@ -194,17 +194,23 @@ fn a_held_ingest_the_store_cannot_read_back_commits_nothing() {
     let ours = ProjectScope::new(&fixture.ours).unwrap();
     let their_key = format!("{}:artifact_ingest:upload", fixture.theirs);
     let standing = fixture.counts();
+    // The object of the one payload that every request of this test offers.
+    let digest = format!("{:x}", Sha256::digest(TEXT));
+    let objects = fixture.dir.path().join("kernel/artifacts/objects");
+    let object = objects.join(&digest[..2]).join(&digest[2..]);
     for key in [their_key.as_str(), "source-evidence:unit"] {
         let refused = store.ingest_artifact_held_by(request(key, "held"), &ours);
         assert_eq!(
             refused.unwrap_err().kind(),
             ArtifactErrorKind::ReferenceCommit
         );
+        assert!(!object.exists(), "{key}: a refused ingest keeps no bytes");
         let refused = store.ingest_exact_artifact_held_by(request(key, "held"), &ours);
         assert_eq!(
             refused.unwrap_err().kind(),
             ArtifactErrorKind::ReferenceCommit
         );
+        assert!(!object.exists(), "{key}: a refused ingest keeps no bytes");
         assert_eq!(fixture.counts(), standing, "{key}");
         // The batch's own key is that of the row's commit. A descriptor under the second project's scope names it.
         for scope in [None, Some("theirs")] {
@@ -269,6 +275,7 @@ fn a_held_ingest_the_store_cannot_read_back_commits_nothing() {
         }
     }
     let held = [None, Some(&fixture.ours), Some(&fixture.theirs)];
+    assert!(object.exists(), "the batch that committed keeps its bytes");
     assert_eq!(
         ["zero", "one", "two"].map(|id| fixture.holder(id)),
         held.map(Option::<&String>::cloned)

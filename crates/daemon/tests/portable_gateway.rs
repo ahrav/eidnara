@@ -14,6 +14,8 @@ mod support;
 mod bytes_in_common;
 #[path = "portable_gateway/captured.rs"]
 mod captured;
+#[path = "portable_gateway/captures.rs"]
+mod captures;
 #[path = "portable_gateway/config_faults.rs"]
 mod config_faults;
 #[path = "portable_gateway/config_log.rs"]
@@ -68,6 +70,8 @@ mod seeder;
 mod sequences;
 #[path = "portable_gateway/settled.rs"]
 mod settled;
+#[path = "portable_gateway/six_scopes.rs"]
+mod six_scopes;
 #[path = "portable_gateway/tools.rs"]
 mod tools;
 #[path = "portable_gateway/version_2.rs"]

@@ -639,14 +639,16 @@ impl Envelope<'_> {
         self.tx
             .query_row_cached(
                 &format!(
-                    "SELECT e.artifact_digest,e.invalidated_commit_seq IS NULL AND NOT {EVIDENCE_CITED_SQL}
+                    "SELECT e.artifact_digest,e.invalidated_commit_seq IS NULL,
+                            e.invalidated_commit_seq IS NULL AND NOT {EVIDENCE_CITED_SQL}
                      FROM evidence_meta e WHERE e.object_id=?1"
                 ),
                 [object_id],
                 |row| {
                     Ok(EvidenceStanding {
                         artifact_digest: row.get(0)?,
-                        retirable: row.get(1)?,
+                        live: row.get(1)?,
+                        retirable: row.get(2)?,
                     })
                 },
             )
@@ -748,7 +750,9 @@ impl Envelope<'_> {
 /// An evidence object as [`Envelope::evidence_standing`] reads it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EvidenceStanding {
+    /// The artifact's digest, or in a retired row the value behind its overwrite ([`crate::is_forgotten_address`]).
     pub artifact_digest: String,
+    pub live: bool,
     /// Whether [`Envelope::retire_evidence`] would retire it: it is live, and no live observation, decision, decision
     /// event or asserted edge cites it.
     pub retirable: bool,
