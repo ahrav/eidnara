@@ -233,6 +233,30 @@ pub enum WriteForm {
     Put(PutForm),
     Correct(CorrectForm),
     Retire(RetireForm),
+    /// A prototype of the outside seat h224, which the contract's document does not define: a reference to a record
+    /// that the host owns, for a source whose retention class is `reference`.
+    Refer(ReferForm),
+}
+
+/// A reference to a record that the host owns: the host's own key and revision of it, and the metadata that the host
+/// permits a provider to keep and to match a query against. It holds no content of the record, and its members are a
+/// candidate's without the source.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReferForm {
+    pub key: String,
+    pub revision: u64,
+    /// The permitted metadata, which the query is matched against and which no answer returns.
+    #[serde(deserialize_with = "bounded::<MAX_CANDIDATE_FIELDS, _, _>")]
+    pub fields: Vec<String>,
+}
+
+impl ReferForm {
+    /// The text a provider matches the query's terms against, as [`Candidate::matched_text`] gives it.
+    #[must_use]
+    pub fn matched_text(&self) -> String {
+        self.fields.join("\n")
+    }
 }
 
 /// A new record with this text.
@@ -285,6 +309,8 @@ struct WriteMembers {
     correct: Option<CorrectForm>,
     #[serde(default, deserialize_with = "present")]
     retire: Option<RetireForm>,
+    #[serde(default, deserialize_with = "present")]
+    refer: Option<ReferForm>,
 }
 
 /// The error of a `write` that holds no form or more than one.
@@ -294,10 +320,12 @@ impl TryFrom<WriteMembers> for WriteRequest {
     type Error = &'static str;
 
     fn try_from(members: WriteMembers) -> Result<Self, Self::Error> {
-        let form = match (members.put, members.correct, members.retire) {
-            (Some(put), None, None) => WriteForm::Put(put),
-            (None, Some(correct), None) => WriteForm::Correct(correct),
-            (None, None, Some(retire)) => WriteForm::Retire(retire),
+        let forms = (members.put, members.correct, members.retire, members.refer);
+        let form = match forms {
+            (Some(put), None, None, None) => WriteForm::Put(put),
+            (None, Some(correct), None, None) => WriteForm::Correct(correct),
+            (None, None, Some(retire), None) => WriteForm::Retire(retire),
+            (None, None, None, Some(refer)) => WriteForm::Refer(refer),
             _ => return Err(NOT_ONE_FORM),
         };
         Ok(Self {
@@ -480,7 +508,7 @@ impl Fault {
 }
 
 /// The members of the six request tables.
-const MEMBERS: [&str; 21] = [
+const MEMBERS: [&str; 22] = [
     "request_id",
     "versions",
     "workspace",
@@ -502,6 +530,7 @@ const MEMBERS: [&str; 21] = [
     "put",
     "correct",
     "retire",
+    "refer",
 ];
 
 /// The most bytes of a refused line that [`request_fault`] reads a second time for its member.
@@ -831,6 +860,7 @@ impl WriteForm {
             Self::Put(_) => "put",
             Self::Correct(_) => "correct",
             Self::Retire(_) => "retire",
+            Self::Refer(_) => "refer",
         }
     }
 
@@ -843,6 +873,12 @@ impl WriteForm {
                 pair_ok(&correct.key, correct.revision) && content_ok(&correct.content)
             }
             Self::Retire(retire) => pair_ok(&retire.key, retire.revision),
+            Self::Refer(refer) => {
+                pair_ok(&refer.key, refer.revision)
+                    && refer.fields.len() <= MAX_CANDIDATE_FIELDS
+                    && refer.fields.iter().map(String::len).sum::<usize>()
+                        <= MAX_CANDIDATE_FIELDS_TOTAL_BYTES
+            }
         }
     }
 }

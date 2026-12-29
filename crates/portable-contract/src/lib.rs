@@ -58,8 +58,8 @@ pub use rank::{
 };
 pub use request::{
     BindRequest, Candidate, CorrectForm, EndRequest, Fault, FindRequest, Malformed, Operation,
-    PutForm, ReachRequest, ReachSource, ReadRequest, Request, RetireForm, Rule, WriteForm,
-    WriteRequest, decode_request, decode_request_or_fault, request_fault,
+    PutForm, ReachRequest, ReachSource, ReadRequest, ReferForm, Request, RetireForm, Rule,
+    WriteForm, WriteRequest, decode_request, decode_request_or_fault, request_fault,
 };
 
 /// The contract version that release 1 states and serves.
@@ -75,6 +75,11 @@ pub const SERVED_VERSIONS: &[u32] = &[CONTRACT_VERSION, CONTRACT_VERSION_2];
 /// The source of the records a host sends in a Find's `candidates`, one fixed name for every host. A build serves it
 /// only where its capabilities list it.
 pub const HOST_RECORDS_SOURCE: &str = "host_records";
+
+/// A prototype of the outside seat h224, which the contract's document does not define: the source of the references
+/// that a host hands in to records of its own, by a `write` of the form `refer`. A provider keeps the host's key, its
+/// revision and the permitted metadata of each, and no content, so the source's retention class is `reference`.
+pub const HOST_REFERENCES_SOURCE: &str = "host_references";
 
 /// A line holds fewer bytes than this before its line feed, and a last line with no line feed the same.
 pub const MAX_LINE_BYTES: usize = 16 * 1024 * 1024;

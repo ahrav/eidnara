@@ -798,7 +798,9 @@ impl Paired for ReadAnswer {
             return true;
         };
         match outcome {
-            ReadOutcome::Content { revision, .. } => *revision == read.revision,
+            ReadOutcome::Content { revision, .. } | ReadOutcome::Reference { revision } => {
+                *revision == read.revision
+            }
             ReadOutcome::Changed { key, revision } => {
                 (key, *revision) != (&read.key, read.revision)
             }

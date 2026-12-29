@@ -709,6 +709,7 @@ fn an_answer_to_a_write_fails_its_case_where_its_pair_is_out_of_bounds_or_ruled_
                 WriteForm::Put(_) => (String::new(), 0),
                 WriteForm::Correct(form) => (form.key.clone(), form.revision),
                 WriteForm::Retire(form) => (form.key.clone(), form.revision),
+                WriteForm::Refer(form) => (form.key.clone(), form.revision),
             };
             let key = if named == "sent" { sent } else { named.clone() };
             let revision = revision(at);
@@ -1574,12 +1575,13 @@ impl Provider for Faulty {
                     key: retire.key,
                     revision: retire.revision,
                 },
+                WriteForm::Refer(_) => unreachable!("no case of these sends a reference"),
             };
             self.inner.seed(&statement)?;
         }
         let mut answer = self.inner.write(gateway, sent)?;
         let (form, key) = match &sent.request.form {
-            WriteForm::Put(_) => return Ok(answer),
+            WriteForm::Put(_) | WriteForm::Refer(_) => return Ok(answer),
             WriteForm::Correct(correct) => ("correct", &correct.key),
             WriteForm::Retire(retire) => ("retire", &retire.key),
         };

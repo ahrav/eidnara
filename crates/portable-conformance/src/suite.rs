@@ -899,6 +899,8 @@ fn names_its_pair(form: &WriteForm, outcome: &WriteOutcome) -> Result<(), String
         WriteForm::Correct(sent) if is_written => *key == sent.key && revision != sent.revision,
         WriteForm::Correct(sent) => (key, revision) != (&sent.key, sent.revision),
         WriteForm::Retire(sent) => ((key, revision) == (&sent.key, sent.revision)) == is_written,
+        // A reference that was handed in is kept under the host's own pair.
+        WriteForm::Refer(sent) => ((key, revision) == (&sent.key, sent.revision)) == is_written,
     };
     is_its_own
         .then_some(())

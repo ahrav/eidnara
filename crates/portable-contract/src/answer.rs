@@ -553,6 +553,9 @@ impl Sealed for ReadAnswer {
             },
             Some("missing") => ReadOutcome::Missing,
             Some("denied") => ReadOutcome::Denied,
+            Some("reference") => ReadOutcome::Reference {
+                revision: revision?,
+            },
             _ => ReadOutcome::Unavailable,
         };
         Some(Self {
@@ -981,6 +984,12 @@ pub enum ReadOutcome {
     },
     Missing,
     Denied,
+    /// A prototype of the outside seat h224, which the contract's document does not define: the pair is current and
+    /// names a record that the host owns. The provider holds no content of it, so the answer carries none: the host
+    /// rereads the record through its own access.
+    Reference {
+        revision: u64,
+    },
     /// Decoded also from an outcome word this crate does not know.
     #[serde(other)]
     Unavailable,
@@ -1403,6 +1412,7 @@ mod tests {
             },
             ReadOutcome::Missing,
             ReadOutcome::Denied,
+            ReadOutcome::Reference { revision: 3 },
             ReadOutcome::Unavailable,
         ];
         for outcome in outcomes {
@@ -1411,6 +1421,7 @@ mod tests {
                 | ReadOutcome::Changed { .. }
                 | ReadOutcome::Missing
                 | ReadOutcome::Denied
+                | ReadOutcome::Reference { .. }
                 | ReadOutcome::Unavailable => {}
             }
             let answer = ReadAnswer {

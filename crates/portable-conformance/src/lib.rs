@@ -91,7 +91,7 @@ pub use provider::{
     Caution, MAX_ROOT_BYTES, Memory, Opened, Provider, ProviderError, Sent, Statement, StoreState,
     Stored,
 };
-pub use scripted::{DERIVED_SOURCE, ScriptedProvider};
+pub use scripted::{DERIVED_SOURCE, ReferenceReaders, ScriptedProvider};
 pub use suite::{
     CaseReport, CaseResult, NO_BINDING, NotServed, Report, UNWRITTEN_KEY, ahead_revision, run,
     run_dir,
