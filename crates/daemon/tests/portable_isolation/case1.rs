@@ -11,9 +11,9 @@ use super::support::applied::applied_messages;
 
 const LEDGER: &str = "alice keeps the harbor ledger in the blue drawer";
 
-const NAMES: [&str; 15] = [
+const NAMES: [&str; 17] = [
     "1.1", "1.2", "1.3", "1.4", "1.5", "1.6", "1.7", "1.8", "1.9", "1.10", "1.11", "1.12", "1.13",
-    "1.14", "1.15",
+    "1.14", "1.15", "1.16", "1.17",
 ];
 
 /// Case 1. Through Bind a host can say "two users" in two ways: two principals of one workspace, or a workspace for
@@ -156,6 +156,53 @@ async fn case1_two_users() {
         "not found, `missing`",
     );
     ended(other);
+
+    // A plugin's route reads a page of the surface itself, and names its person as a gateway's route does. Each of the
+    // daemon's reads holds the principal's limit by a test of its own, so the page and the read by ids are probed apart
+    // from the Find and the Read of 1.2 and 1.3.
+    let root = portable_gateway::unmapped_root("acme");
+    // A real build's daemon copies a note to the workspace for its search, some time behind the write, and serves
+    // the copy beside the note; it copies no note that one principal alone reads. The reads come behind the copy.
+    let mut copies = BTreeSet::new();
+    if real_build() {
+        site.await_copies(&[&shared_note]).await;
+        copies = set(&[&shared_note]);
+    }
+    let mut pages = Vec::new();
+    for person in [Some("alice"), Some("bob"), None] {
+        let served = site.plugin_read_as(&root, person).await;
+        assert_eq!(served.copied, copies, "probe 1.16: {person:?}");
+        pages.push(served.memories.into_keys().collect::<BTreeSet<_>>());
+    }
+    let shared = set(&[&shared_note]);
+    assert_eq!(
+        pages,
+        [set(&[&ledger, &shared_note]), shared.clone(), shared]
+    );
+    table.same(
+        "1.16",
+        "a process of the data root's user that is no gateway opens three routes at the root of `acme`, which name \
+         `alice`, `bob` and nobody, and each reads the page of the explicit-search surface",
+        "alice's is served her own note and the note to the workspace; bob's and the unnamed one the note to the \
+         workspace alone",
+        "alice's own note for alice alone",
+    );
+    let both = [ledger.object_id.as_str(), shared_note.object_id.as_str()];
+    let mut named = Vec::new();
+    for person in [Some("alice"), Some("bob"), None] {
+        named.push(site.plugin_read_ids(&root, person, &both).await);
+    }
+    let shared = set(&[&shared_note]);
+    assert_eq!(
+        named,
+        [set(&[&ledger, &shared_note]), shared.clone(), shared]
+    );
+    table.same(
+        "1.17",
+        "the three routes of 1.16 each read the two notes by their ids",
+        "alice's is served both; bob's and the unnamed one the note to the workspace alone",
+        "alice's own note for alice alone",
+    );
 
     let own = Site::start().await;
     plugins_path(&site, &own, &mut table).await;

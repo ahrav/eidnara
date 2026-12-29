@@ -425,7 +425,31 @@ impl Site {
     /// called a copy here. A row that is neither a memory nor a copy of a memory served here fails the probe, and so
     /// does a copy with a decision's text, or a memory with a rationale, since the probes write none.
     pub async fn plugin_read(&self, root: &Path) -> PluginRead {
-        let route = open_route(&self.client, root, "opencode", "reader", None).await;
+        self.plugin_read_as(root, None).await
+    }
+
+    /// The object ids of the rows that a route at `root` with the harness `opencode`, which names `person` where one
+    /// is given, is served for a read of the objects `ids` by their ids on the explicit-search surface.
+    pub async fn plugin_read_ids(
+        &self,
+        root: &Path,
+        person: Option<&str>,
+        ids: &[&str],
+    ) -> BTreeSet<String> {
+        let route = open_route(&self.client, root, "opencode", "reader", person).await;
+        let mut request = read_request(root, "reader", "explicit_search", None);
+        request["object_ids"] = json!(ids);
+        let read = request_json(&self.client, route, request).await;
+        self.client.close_route(route).await.expect("route closes");
+        assert_eq!(read["state"]["kind"], "available", "{read}");
+        let rows = read["rows"].as_array().unwrap_or_else(|| panic!("{read}"));
+        let id = |row: &Value| row["object"]["object_id"].as_str().map(str::to_owned);
+        rows.iter().map(|row| id(row).expect("an id")).collect()
+    }
+
+    /// [`Self::plugin_read`] through a route that names `person` as its principal, where one is given.
+    pub async fn plugin_read_as(&self, root: &Path, person: Option<&str>) -> PluginRead {
+        let route = open_route(&self.client, root, "opencode", "reader", person).await;
         let request = read_request(root, "reader", "explicit_search", None);
         let read = request_json(&self.client, route, request).await;
         self.client.close_route(route).await.expect("route closes");
