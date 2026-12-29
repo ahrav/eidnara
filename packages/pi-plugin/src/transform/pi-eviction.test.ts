@@ -13,7 +13,7 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import { HostModuleTransport } from "@eidnara/opencode/hooks/context/module-transport";
 import { HostCallError } from "@eidnara/opencode/shared/host-client";
-import { sessionLog } from "@eidnara/opencode/shared/logger";
+import * as loggerModule from "@eidnara/opencode/shared/logger";
 import { Type } from "typebox";
 
 import { createTestAgentSession, type TestAgentSession } from "../__tests__/agent-session";
@@ -299,13 +299,15 @@ describe("Pi eviction", () => {
         }
     });
 
-    it("cancels Pi's compaction over an Eidnara compaction after a declined pass", async () => {
+    it("cancels Pi's compaction over an Eidnara compaction after a declined pass, and says so", async () => {
         const { call } = foldingDaemon(true);
+        const { ui, notices } = recordingUi();
         try {
             harness = await createTestAgentSession({
                 cwd: root,
                 extensionFactories: [eidnaraPiExtension],
                 settings: SETTINGS,
+                ui,
             });
             await harness.session.prompt(`one ${"x".repeat(400)}`);
             await harness.session.prompt(`two ${"x".repeat(400)}`);
@@ -320,11 +322,9 @@ describe("Pi eviction", () => {
             });
             await harness.session.prompt(`three ${"x".repeat(400)}`);
             const requests = harness.requests.length;
-            const outcome = await harness.session.compact().then(
-                () => "compacted",
-                (error: Error) => error.message,
-            );
-            expect(outcome).toBe("Compaction cancelled");
+            const shown = [...notices];
+            expect(await compactWith(harness, undefined)).toBe("Compaction cancelled");
+            expect(notices).toEqual([...shown, CANCELLED_NOTICE]);
             expect(compactions(harness)).toEqual([evicted as CompactionEntry]);
             expect(harness.requests).toHaveLength(requests);
         } finally {
@@ -335,10 +335,19 @@ describe("Pi eviction", () => {
     const QUESTION =
         "Eidnara takes in nothing more of this session as it is, and Pi's own summary can end that. Once Eidnara can take the session in again, its own summaries of it are deleted. Your memories stay. Go on?";
     const CANCELLED = "Compaction cancelled";
+    const INSTRUCTIONS = "keep the migration decisions";
     const UNANSWERED_NOTICE: [string, string | undefined] = [
         "Eidnara manages this session's context, so /compact was cancelled: its question got no answer, and nothing was lost.",
         "info",
     ];
+
+    function refuseRequests(call: ReturnType<typeof foldingDaemon>["call"]): void {
+        call.mockImplementation(async ({ method }) => {
+            if (method === "transform")
+                throw new HostCallError("terminal", "refused", "unrecognized_request_shape");
+            return method === "transform.boundary" ? { anchors: [] } : { state: "accepted" };
+        });
+    }
 
     /**
      * A session that Eidnara has folded and whose requests the daemon refuses from then on, as where a message holds half
@@ -369,11 +378,7 @@ describe("Pi eviction", () => {
         await eventually(() => compactions(h).length > 0);
         await h.session.prompt("three");
         const ahead = h.sessionManager.getLeafId() as string;
-        daemon.call.mockImplementation(async ({ method }) => {
-            if (method === "transform")
-                throw new HostCallError("terminal", "refused", "unrecognized_request_shape");
-            return method === "transform.boundary" ? { anchors: [] } : { state: "accepted" };
-        });
+        refuseRequests(daemon.call);
         await h.session.prompt("cut in two: \ud83d");
         return { h, asked, notices, ahead, call: daemon.call, serves };
     }
@@ -383,14 +388,15 @@ describe("Pi eviction", () => {
         try {
             const ends = compactionEnds(h);
             const before = h.requests.length;
-            // What Pi asks for by itself at its threshold stays cancelled, and asks nobody.
+            const shown = [...notices];
+            // What Pi asks for by itself at its threshold stays cancelled, and asks and tells nobody.
             await h.session.prompt(`big ${"x".repeat(20_000)}`);
             await eventually(() => ends.length > 0);
             expect(ends).toMatchObject([{ reason: "threshold", aborted: true }]);
             expect(asked).toEqual([]);
+            expect(notices).toEqual(shown);
 
             h.respond([fauxAssistantMessage("pi summary")]);
-            const shown = [...notices];
             expect(await compactWith(h, "Keep the names.")).toBe("compacted");
             expect(notices).toEqual(shown);
             expect(asked).toEqual([[QUESTION, "No", "Yes", 120_000]]);
@@ -422,6 +428,7 @@ describe("Pi eviction", () => {
         ["has no interface", undefined, 0, []],
     ] as const)("cancels /compact in a refused session and says who did where its question got no answer: the user %s", async (_what, answer, questions, told) => {
         const { h, asked, notices, call } = await refusedSession(answer);
+        const logged = recordingLog();
         try {
             const before = h.requests.length;
             const entries = h.sessionManager.getEntries().length;
@@ -435,17 +442,23 @@ describe("Pi eviction", () => {
             expect(notices).toEqual(answer ? [...shown, ...told, UNUSED] : []);
             expect(h.requests).toHaveLength(before);
             expect(h.sessionManager.getEntries()).toHaveLength(entries);
+            // The log tells of the two cancels, and of what was typed behind the second it holds nothing.
+            expect(logged.written()).toContain("compact");
+            expect(logged.written()).not.toContain(INSTRUCTIONS);
         } finally {
+            logged.restore();
             call.mockRestore();
         }
     });
 
     it("asks nothing once the user has gone to another place of the session, until a request there is refused", async () => {
-        const { h, asked, ahead, call } = await refusedSession(() => "No");
+        const { h, asked, notices, ahead, call } = await refusedSession(() => "No");
         try {
+            const shown = [...notices];
             await h.session.navigateTree(ahead);
             await expect(h.session.compact()).rejects.toThrow(CANCELLED);
             expect(asked).toEqual([]);
+            expect(notices).toEqual([...shown, CANCELLED_NOTICE]);
             await h.session.prompt("cut in two again: \ud83d");
             await expect(h.session.compact()).rejects.toThrow(CANCELLED);
             expect(asked).toHaveLength(1);
@@ -494,7 +507,10 @@ describe("Pi eviction", () => {
         }
     });
 
-    it("ends the question with the /compact that asked it, and shows no notice", async () => {
+    it.each([
+        ["with", INSTRUCTIONS],
+        ["without", undefined],
+    ])("ends the question with the /compact %s instructions that asked it, and shows no notice", async (_, given) => {
         const isOpen = Promise.withResolvers<void>();
         const { h, asked, notices, call } = await refusedSession(async (signal) => {
             isOpen.resolve();
@@ -503,7 +519,7 @@ describe("Pi eviction", () => {
         });
         try {
             const shown = [...notices];
-            const outcome = h.session.compact().catch((error: Error) => error.message);
+            const outcome = h.session.compact(given).catch((error: Error) => error.message);
             await isOpen.promise;
             h.session.abortCompaction();
             expect(await outcome).toBe(CANCELLED);
@@ -527,12 +543,18 @@ describe("Pi eviction", () => {
     });
 
     it("asks nothing once Eidnara has taken the session in again", async () => {
-        const { h, asked, call, serves } = await refusedSession(() => "Yes");
+        const answers = [undefined, "No", "Yes"];
+        const { h, asked, notices, call, serves } = await refusedSession(() => answers.shift());
         try {
+            const shown = [...notices];
+            await expect(h.session.compact()).rejects.toThrow(CANCELLED);
+            await expect(h.session.compact()).rejects.toThrow(CANCELLED);
             if (serves) call.mockImplementation(serves);
             await h.session.prompt("later");
             await expect(h.session.compact()).rejects.toThrow(CANCELLED);
-            expect(asked).toEqual([]);
+            expect(asked).toHaveLength(2);
+            // The first question got no answer and the second a no, and neither end reaches past its own /compact.
+            expect(notices).toEqual([...shown, UNANSWERED_NOTICE, CANCELLED_NOTICE]);
             expect(compactions(h)).toHaveLength(1);
         } finally {
             call.mockRestore();
@@ -1129,17 +1151,44 @@ describe("Pi eviction", () => {
             expect(notices).toEqual([]);
             expect(await compactWith(harness, undefined)).toBe("Compaction cancelled");
             expect(notices).toEqual([CANCELLED_NOTICE]);
+            expect(await compactWith(harness, INSTRUCTIONS)).toBe("Compaction cancelled");
+            expect(notices).toEqual([CANCELLED_NOTICE, UNUSED]);
         } finally {
             call.mockRestore();
         }
     });
 
-    const INSTRUCTIONS = "keep the migration decisions";
     /** A run that ends in it schedules no eviction, so the next one is left to `/compact`. */
     const failedAnswer = fauxAssistantMessage("", {
         stopReason: "error",
         errorMessage: "400 invalid request",
     });
+
+    /** Every way into the log. The levels of `log` and `sessionLog` stay in place for the code under test. */
+    function recordingLog() {
+        const { log, sessionLog } = loggerModule;
+        const levels = ["debug", "info", "warn", "error"] as const;
+        const spies: { mock: { calls: unknown[][] }; mockRestore: () => void }[] = [
+            log,
+            sessionLog,
+        ].flatMap((real) => levels.map((level) => spyOn(real, level)));
+        spies.push(
+            Object.assign(spyOn(loggerModule, "log"), log),
+            Object.assign(spyOn(loggerModule, "sessionLog"), sessionLog),
+            spyOn(loggerModule, "logFact"),
+        );
+        return {
+            /** What was logged, call by call, with the text of each error. */
+            written: () =>
+                spies
+                    .flatMap((spy) => spy.mock.calls)
+                    .map((call) => Bun.inspect(call, { depth: 8 }))
+                    .join("\n"),
+            restore: () => {
+                for (const spy of spies.reverse()) spy.mockRestore();
+            },
+        };
+    }
 
     /**
      * An interface that records its notices, and throws on each when `fails`. What Eidnara says
@@ -1173,7 +1222,7 @@ describe("Pi eviction", () => {
      */
     async function evictedSession(
         { boundaries }: { boundaries: (string | undefined)[] },
-        ui: { notify: (text: string, type?: string) => void } | undefined,
+        ui: Parameters<typeof createTestAgentSession>[0]["ui"],
         extensions: ExtensionFactory[] = [eidnaraPiExtension],
     ) {
         const h = await createTestAgentSession({
@@ -1236,6 +1285,14 @@ describe("Pi eviction", () => {
             UNUSED,
         ],
         [
+            "a cancel did not use /compact's instructions in another script",
+            true,
+            "決定を残す。",
+            "Compaction cancelled",
+            0,
+            UNUSED,
+        ],
+        [
             "Eidnara cancelled a /compact with no instructions",
             true,
             undefined,
@@ -1246,7 +1303,15 @@ describe("Pi eviction", () => {
         [
             "Eidnara cancelled a /compact with blank instructions",
             true,
-            "  ",
+            " \n\t",
+            "Compaction cancelled",
+            0,
+            CANCELLED_NOTICE,
+        ],
+        [
+            "Eidnara cancelled a /compact whose instructions a client sent as null",
+            true,
+            null,
             "Compaction cancelled",
             0,
             CANCELLED_NOTICE,
@@ -1254,8 +1319,10 @@ describe("Pi eviction", () => {
     ] as const)("tells the user once that %s", async (_, fixed, given, outcome, added, notice) => {
         const daemon = foldingDaemon(fixed);
         const { ui, notices } = recordingUi();
+        let logged: ReturnType<typeof recordingLog> | undefined;
         try {
             const h = await evictedSession(daemon, ui);
+            logged = recordingLog();
             const before = compactions(h).length;
             const entries = h.sessionManager.getEntries().length;
             const requests = h.requests.length;
@@ -1272,10 +1339,28 @@ describe("Pi eviction", () => {
             expect(h.sessionManager.getEntries()).toHaveLength(entries + added);
             expect(compactions(h).every((entry) => entry.summary === M0)).toBe(true);
             expect(h.requests).toHaveLength(requests);
-            if (added > 0) return;
-            expect(await compactWith(h, given)).toBe(outcome);
-            expect(notices).toEqual([notice, notice]);
+            if (added > 0) {
+                // Behind a compaction Pi refuses a /compact by itself, ahead of the hook, and nothing more is shown.
+                expect(await compactWith(h, undefined)).toBe("Already compacted");
+                expect(notices).toEqual([notice]);
+            } else {
+                expect(await compactWith(h, given)).toBe(outcome);
+                expect(notices).toEqual([notice, notice]);
+                // The notice and the warning are apart: neither takes the other's place later.
+                const [other, otherNotice] =
+                    notice === UNUSED
+                        ? ([undefined, CANCELLED_NOTICE] as const)
+                        : ([INSTRUCTIONS, UNUSED] as const);
+                expect(await compactWith(h, other)).toBe(outcome);
+                expect(notices).toEqual([notice, notice, otherNotice]);
+            }
+            // The log tells of these calls, and where a notice was shown too it holds nothing the user typed.
+            const written = logged.written();
+            expect(written).toContain("compact");
+            for (const typed of [INSTRUCTIONS, given])
+                if (typed?.trim()) expect(written).not.toContain(typed);
         } finally {
+            logged?.restore();
             daemon.call.mockRestore();
         }
     });
@@ -1311,9 +1396,14 @@ describe("Pi eviction", () => {
         }
     });
 
-    it("shows no notice where the plugin's own eviction ends in a cancel", async () => {
+    it.each([
+        ["ends in a cancel", false],
+        ["ends in a cancel in a session whose requests are refused, and asks nothing", true],
+    ])("shows no notice where the plugin's own eviction %s", async (_, refused) => {
         const daemon = foldingDaemon();
         const { ui, notices } = recordingUi();
+        const asked: string[] = [];
+        const select = async (title: string) => void asked.push(title);
         const { reasons, recordsReasons } = recordingReasons();
         // The boundary leaves the branch between the eviction's timer and the plugin's answer.
         const leaving = answering(() => {
@@ -1322,11 +1412,19 @@ describe("Pi eviction", () => {
             return undefined;
         });
         try {
-            const h = await evictedSession(daemon, ui, [
+            const h = await evictedSession(daemon, { ...ui, select }, [
                 recordsReasons,
                 leaving.extension,
                 eidnaraPiExtension,
             ]);
+            if (refused) {
+                refuseRequests(daemon.call);
+                h.respond([failedAnswer]);
+                await h.session.prompt("cut in two: \ud83d");
+                // The refusal is told once, and from here a /compact that is cancelled would ask.
+                expect(notices.map(([, level]) => level)).toEqual(["warning"]);
+                notices.length = 0;
+            }
             const before = compactions(h).length;
             const ends = compactionEnds(h);
             reasons.length = 0;
@@ -1338,6 +1436,7 @@ describe("Pi eviction", () => {
             expect(ends.map(({ aborted }) => aborted)).toEqual([true]);
             expect(compactions(h)).toHaveLength(before);
             expect(notices).toEqual([]);
+            expect(asked).toEqual([]);
         } finally {
             daemon.call.mockRestore();
         }
@@ -1356,6 +1455,7 @@ describe("Pi eviction", () => {
         try {
             const h = await evictedSession(daemon, undefined, [watching, eidnaraPiExtension]);
             expect(await compactWith(h, undefined)).toBe("Compaction cancelled");
+            expect(await compactWith(h, INSTRUCTIONS)).toBe("Compaction cancelled");
             expect(silent).toBeDefined();
             expect(notices).toEqual([]);
         } finally {
@@ -1392,21 +1492,24 @@ describe("Pi eviction", () => {
     ] as const)("%s when the notice about %s fails", async (_, _about, fixed, given, outcome, added, notice) => {
         const daemon = foldingDaemon(fixed);
         const { ui, notices } = recordingUi(true);
-        const logged = spyOn(sessionLog, "info");
+        const logged = recordingLog();
         try {
             const h = await evictedSession(daemon, ui);
             const before = compactions(h).length;
             const requests = h.requests.length;
             expect(await compactWith(h, given)).toBe(outcome);
             expect(notices).toEqual([notice]);
-            const lines = logged.mock.calls.map(([, message]) => message);
-            expect(lines.filter((line) => line.includes("notice not shown"))).toHaveLength(1);
+            // The log holds the failure once, with the error's own text, and nothing of what the user typed.
+            const written = logged.written();
+            expect(written.split("notice not shown")).toHaveLength(2);
+            expect(written).toContain("notify failed");
+            expect(written).not.toContain(INSTRUCTIONS);
             // Pi compacts by itself, with a model call, when a hook throws.
             expect(compactions(h)).toHaveLength(before + added);
             expect(compactions(h).at(-1)).toMatchObject({ summary: M0, fromHook: true });
             expect(h.requests).toHaveLength(requests);
         } finally {
-            logged.mockRestore();
+            logged.restore();
             daemon.call.mockRestore();
         }
     });
@@ -1450,6 +1553,8 @@ describe("Pi eviction", () => {
     });
 
     const unreadable = hiding("customInstructions");
+    const unreadableReason = hiding("reason");
+    const unreadableSignal = hiding("signal");
     it.each([
         ["are blank", "  ", [eidnaraPiExtension]],
         ["are no text", { keep: "all" }, [eidnaraPiExtension]],
@@ -1474,18 +1579,36 @@ describe("Pi eviction", () => {
     });
 
     it.each([
-        ["are no text", { keep: "all" }, [eidnaraPiExtension]],
-        ["cannot be read", INSTRUCTIONS, [unreadable.extension, eidnaraPiExtension]],
-    ] as const)("cancels, with no notice, when a caller's instructions %s", async (_, given, extensions) => {
+        ["a caller's instructions are no text", { keep: "all" }, [eidnaraPiExtension]],
+        ["a caller's instructions are a number", 0, [eidnaraPiExtension]],
+        [
+            "a caller's instructions cannot be read",
+            INSTRUCTIONS,
+            [unreadable.extension, eidnaraPiExtension],
+        ],
+        [
+            "the reason of Pi's event cannot be read",
+            undefined,
+            [unreadableReason.extension, eidnaraPiExtension],
+        ],
+        [
+            "the signal of Pi's event cannot be read",
+            undefined,
+            [unreadableSignal.extension, eidnaraPiExtension],
+        ],
+    ] as const)("cancels, with no notice, when %s", async (_, given, extensions) => {
         const daemon = foldingDaemon(true);
         const { ui, notices } = recordingUi();
+        const hidden = [unreadable, unreadableReason, unreadableSignal];
         try {
             const h = await evictedSession(daemon, ui, [...extensions]);
-            unreadable.armed.now = true;
+            const requests = h.requests.length;
+            for (const { armed } of hidden) armed.now = true;
             expect(await compactWith(h, given)).toBe("Compaction cancelled");
+            expect(h.requests).toHaveLength(requests);
             expect(notices).toEqual([]);
         } finally {
-            unreadable.armed.now = false;
+            for (const { armed } of hidden) armed.now = false;
             daemon.call.mockRestore();
         }
     });
