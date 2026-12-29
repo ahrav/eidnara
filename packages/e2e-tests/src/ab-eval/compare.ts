@@ -4,8 +4,8 @@
  * form of a record is that of `crates/eval-core/src/compare.rs`. The driver reads no label and knows no right answer.
  */
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { join, relative } from "node:path";
 import { ConverseStreamCommand } from "@aws-sdk/client-bedrock-runtime";
 import { canonicalJson } from "../canonical-json";
 import { waitFor } from "../harness-primitives";
@@ -212,8 +212,23 @@ interface Cell {
     age: Age;
 }
 
+/**
+ * What the driver read of an arm while it lived, which a head states beside the caller's values so that the agreement
+ * of a cell compares the arms themselves: the files of the working directory at the arm's end, the output limits
+ * that the harness's requests asked for, and the PATH of the harness at each session's open.
+ */
+interface LivedInputs {
+    tree: string;
+    outputTokens: number[];
+    paths: string[];
+}
+
 /** The five fixed inputs, of one cell for a record's head and of them all for the manifest. */
-function fixedInputs({ workflow, inputs }: Comparison, cell?: Cell): FixedInputs {
+function fixedInputs(
+    { workflow, inputs }: Comparison,
+    cell?: Cell,
+    lived?: LivedInputs,
+): FixedInputs {
     const { harness, age } = cell ?? {};
     const { tools } = inputs.permissions;
     const { context_window_tokens, ...budgets } = inputs.budget;
@@ -228,12 +243,18 @@ function fixedInputs({ workflow, inputs }: Comparison, cell?: Cell): FixedInputs
             principal: "the user that runs the driver",
             sandbox: "off",
             tools: harness ? tools[harness.name] : tools,
+            ...(lived && { path: lived.paths }),
         }),
         evidence: digest({
             workflow: sha256(JSON.stringify(workflow)),
             project: age ? projects[age] : projects,
+            ...(lived && { tree: lived.tree }),
         }),
-        model: digest({ harness: inputs.model, product: { identifier } }),
+        model: digest({
+            harness: inputs.model,
+            product: { identifier },
+            ...(lived && { asked_output_tokens: lived.outputTokens }),
+        }),
         budget: {
             task_budgets: { ...budgets, hard_deadline_ms: inputs.time.task_deadline_ms },
             context_window_tokens,
@@ -251,6 +272,36 @@ type Heard = CallRecord & { reported?: ReportedUsage };
 interface LivingArm {
     arm: Arm;
     calls: Heard[];
+    /** The PATH of the harness at each session's open, with the arm's own directory as a place. */
+    paths?: Set<string>;
+}
+
+/** The PATH of the arm's harness as its process holds it, or a word where no process runs between two prompts. */
+function harnessPath(arm: Arm): string {
+    const pid = arm.harnessPid();
+    if (pid === undefined) return "no process at a session's open";
+    const environ = readFileSync(`/proc/${pid}/environ`, "utf8").split("\0");
+    const path = environ.find((entry) => entry.startsWith("PATH=")) ?? "PATH=";
+    return path.slice("PATH=".length).replaceAll(arm.ctx.root, "<arm>");
+}
+
+/** The digest of the files under `dir`, `.git` aside: each path with the digest of its content. */
+function treeDigest(dir: string): string {
+    const files: [string, string][] = [];
+    const walk = (at: string) => {
+        for (const entry of readdirSync(at, { withFileTypes: true })) {
+            const path = join(at, entry.name);
+            if (entry.isDirectory()) {
+                if (entry.name !== ".git") walk(path);
+            } else {
+                const content = entry.isFile() ? readFileSync(path) : "no file";
+                const of = createHash("sha256").update(content).digest("hex");
+                files.push([relative(dir, path), of]);
+            }
+        }
+    };
+    walk(dir);
+    return sha256(canonicalJson(files.sort(([a], [b]) => (a < b ? -1 : 1))));
 }
 
 /** The daemon of an Eidnara arm, and the arm's open session as a caller of its routes. */
@@ -554,6 +605,7 @@ async function livedSessions(
     let storedCount: number | undefined;
     for (const [session, turns] of workflow.projects[age].sessions.entries()) {
         await arm.openSession(session);
+        living.paths?.add(harnessPath(arm));
         for (const [index, turn] of turns.entries()) {
             const at = { id: `${session}:${index}`, session, turn: index };
             if ("task" in turn) {
@@ -637,6 +689,8 @@ async function runArm(
     writeRepo(project, workdir);
     initRepo(workdir, project.commit_date);
     const calls: Heard[] = [];
+    const limits = new Set<number>();
+    const paths = new Set<string>();
     const models = new Set<unknown>();
     const spec = armOf(harness, means, name);
     const context: ArmContext = {
@@ -650,7 +704,11 @@ async function runArm(
             outputTokens: inputs.model.output_tokens,
         },
         enforceWindow: true,
-        onCall: (call, reported) => calls.push({ ...call, reported }),
+        onCall: (call, reported) => {
+            calls.push({ ...call, reported });
+            const isHarness = call.role === "main" && !PRODUCT_CALLERS.includes(call.caller);
+            if (isHarness && call.maxTokens !== undefined) limits.add(call.maxTokens);
+        },
         fixtureBin: comparison.fixtureBin,
         upstream: (command, sent) => {
             models.add(command.input.modelId);
@@ -659,13 +717,15 @@ async function runArm(
     };
     const arm = harness.command ? new CommandArm(spec, context, harness) : makeArm(spec, context);
     let lived: Awaited<ReturnType<typeof livedSessions>>;
+    let tree: string;
     try {
         await arm.start();
         const pid = arm.hostPid();
         if (pid !== undefined && fileMark(`/proc/${pid}/exe`) !== build) {
             throw new Error("the daemon runs another build than the manifest states");
         }
-        lived = await livedSessions({ arm, calls }, comparison, cell);
+        lived = await livedSessions({ arm, calls, paths }, comparison, cell);
+        tree = treeDigest(workdir);
     } catch (error) {
         await arm.stop().catch(() => undefined);
         throw new Error(`the arm ${name}: ${error}`, { cause: error });
@@ -680,7 +740,11 @@ async function runArm(
         means,
         workflow: workflow.id,
         age,
-        fixed: fixedInputs(comparison, cell),
+        fixed: fixedInputs(comparison, cell, {
+            tree,
+            outputTokens: [...limits].sort((a, b) => a - b),
+            paths: [...paths].sort(),
+        }),
         run: livedRun(arm, lived),
         tasks: rows.length,
     };

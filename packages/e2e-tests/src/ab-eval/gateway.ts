@@ -64,6 +64,8 @@ export interface CallRecord {
     toolsUsed?: string[];
     /** The names of the tools the request offers the model. */
     toolsOffered?: string[];
+    /** The output limit that the request asks for, where it states one. */
+    maxTokens?: number;
     error?: string;
 }
 
@@ -610,6 +612,7 @@ export class BedrockGateway {
         const toolsOffered = (body.toolConfig?.tools ?? []).flatMap((tool) =>
             tool.toolSpec ? [tool.toolSpec.name] : [],
         );
+        const asked = (body.inferenceConfig as { maxTokens?: unknown } | undefined)?.maxTokens;
         const base: CallBase = {
             invalidToolPairing: orphanToolResult(body),
             ts: Date.now(),
@@ -620,6 +623,7 @@ export class BedrockGateway {
             estimatedInputTokens: estimateTokens(received.body.length),
             requestBytes: received.body.length,
             toolsOffered,
+            ...(typeof asked === "number" && { maxTokens: asked }),
         };
         // The agent's own requests hold the driver's prompt, and so do a title's, a compaction's and the
         // product's own. A subagent's does not, unless its task quotes the prompt whole, nor does a late one of an earlier
