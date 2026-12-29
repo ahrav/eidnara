@@ -37,7 +37,7 @@ const outDir = process.argv[2] ?? ".";
 const only = (process.argv[3] ?? "").split(",").filter(Boolean);
 /** A phase runs where the run names it; with no phase named, every road of both harnesses runs and the Pi-only extras do not. */
 const runs = (phase: string): boolean =>
-    only.includes(phase) || (only.length === 0 && !["review", "move", "reach", "fold", "ownrevise"].includes(phase));
+    only.includes(phase) || (only.length === 0 && !["review", "move", "reach", "fold", "ownrevise", "notes", "samename"].includes(phase));
 mkdirSync(outDir, { recursive: true });
 const RECORDS = join(outDir, "records.jsonl");
 const record = (entry: Record<string, unknown>): void =>
@@ -235,7 +235,8 @@ const HOST_BIN = join(import.meta.dir, "../../../target/debug/eidnara-host");
 const A0 = await person("A0", undefined);
 const A = await person("A", "ana");
 const B = await person("B", "ben");
-const people = [A0, A, B];
+const twin = await person("T", "ana");
+const people = [A0, A, B, twin];
 
 try {
     await awaitStore(stack, workdir);
@@ -243,6 +244,7 @@ try {
         A0,
         A,
         B,
+        twin,
         open,
         end: close,
         prompt,

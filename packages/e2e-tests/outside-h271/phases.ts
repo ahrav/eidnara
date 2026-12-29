@@ -21,6 +21,8 @@ export interface Io<P> {
     A0: P;
     A: P;
     B: P;
+    /** A further home whose user file holds the first person's name: the name is no password. */
+    twin?: P;
     open(p: P): Promise<string>;
     end(p: P): Promise<void>;
     prompt(p: P, text: string): Promise<void>;
@@ -195,6 +197,27 @@ export async function phases<P>(io: Io<P>): Promise<void> {
         await io.block(A, "after-tool");
         for (const token of ["zp01", "yp01", "xp01", "zc01"]) await io.tool(A, "after-tool-own-search", "eidnara_search", { query: token });
         await io.list(A, "after-tool-own", "zp01");
+    }
+    if (io.runs("samename") && io.twin) {
+        // Another home sets the first person's name in its own file and opens a session of the project.
+        await io.block(io.twin, "same-name");
+        await io.tool(io.twin, "same-name-search", "eidnara_search", { query: "zp01" });
+    }
+    if (io.runs("notes")) {
+        // The note tool: a plain note is the session's, and a note with a condition would be the whole project's.
+        await io.open(A);
+        const first = PREFS[0] as (typeof PREFS)[number];
+        const second = PREFS[1] as (typeof PREFS)[number];
+        await io.tool(A, "note-plain", "eidnara_note", { action: "write", content: first.text });
+        await io.tool(A, "note-conditioned", "eidnara_note", {
+            action: "write",
+            content: second.text,
+            surface_condition: "when the next answer is written",
+        });
+        await io.tool(A, "note-own-read", "eidnara_note", { action: "read", filter: "all" });
+        await io.open(B);
+        await io.tool(B, "note-read", "eidnara_note", { action: "read", filter: "all" });
+        for (const token of [first.token, second.token]) await io.tool(B, "after-notes-search", "eidnara_search", { query: token });
     }
     if (io.runs("ownrevise")) {
         // The first person's model changes her own notes: a revise of one, a merge of two, and a merge of one of
