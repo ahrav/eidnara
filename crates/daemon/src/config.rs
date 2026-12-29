@@ -5719,15 +5719,20 @@ mod tests {
         }
     }
 
-    /// The four built-in guidance assets must each carry exactly one section marker,
+    /// The built-in guidance assets must each carry exactly one section marker,
     /// the same rule `resolve_user_guidance_override` applies to an override.
     #[test]
     fn built_in_guidance_assets_carry_one_eidnara_marker_each() {
+        use crate::prompt_surface::{GuidanceVariant, PromptSurfacePreset, memory_off_guidance};
         for asset in [
             crate::prompt_surface::GUIDANCE_FULL_PRIMARY,
             crate::prompt_surface::GUIDANCE_FULL_NO_REDUCE,
             crate::prompt_surface::GUIDANCE_LIGHT_PRIMARY_TEXT,
             crate::prompt_surface::GUIDANCE_LIGHT_NO_REDUCE_TEXT,
+            memory_off_guidance(PromptSurfacePreset::Full, GuidanceVariant::Full),
+            memory_off_guidance(PromptSurfacePreset::Full, GuidanceVariant::NoReduce),
+            memory_off_guidance(PromptSurfacePreset::Light, GuidanceVariant::Full),
+            memory_off_guidance(PromptSurfacePreset::Light, GuidanceVariant::NoReduce),
         ] {
             assert_eq!(guidance_marker_count(asset), 1);
             assert!(asset.starts_with("## Eidnara\n"));

@@ -10316,7 +10316,10 @@ impl HandlerCore {
         } else {
             prompt_surface::GuidanceVariant::NoReduce
         };
-        let asset = prompt_surface::guidance_asset(selection.preset, variant);
+        let mut asset = prompt_surface::guidance_asset(selection.preset, variant);
+        if !binding.config.memory_enabled {
+            asset.bytes = prompt_surface::memory_off_guidance(selection.preset, variant);
+        }
         let base_text = selection
             .guidance_override
             .as_deref()
@@ -37167,6 +37170,122 @@ mod tests {
             assert_eq!(light["served_preset"], "light");
             assert_eq!(light["fallback_notice"], Value::Null);
         }
+    }
+
+    /// What the guidance `on` keeps where the route's memory is off: every line that does not name `eidnara_memory`, and of these five lines the part from the first text through the second. No other line that names the tool stays.
+    fn guidance_less_memory(on: &str) -> String {
+        let kept = [
+            (
+                "- **Your context is continuously managed.**",
+                "- **",
+                "compacted into `<session-history>`.",
+            ),
+            (
+                "**Check durable knowledge before asking the user**",
+                "These examples apply",
+                "includes memory:",
+            ),
+            (
+                "`eidnara_search` returns ranked results.",
+                "`eidnara_search`",
+                "ranked results.",
+            ),
+            (
+                "Keep your user's instructions and intent.",
+                "Keep your",
+                "gave to a question tool either.",
+            ),
+            (
+                "Check durable knowledge before asking.",
+                "Search only named sources:",
+                "may expose notes or summaries.",
+            ),
+        ];
+        on.lines()
+            .filter_map(|line| {
+                if !line.contains("eidnara_memory") {
+                    return Some(line);
+                }
+                let (_, from, through) = kept.iter().find(|(open, ..)| line.starts_with(open))?;
+                let line = &line[line.find(from).unwrap()..];
+                Some(&line[..line.find(through).unwrap() + through.len()])
+            })
+            .map(|line| format!("{line}\n"))
+            .collect()
+    }
+
+    // Rejects one asset for both variants, a twin that lacks the sentences on the user's own messages, a changed byte with memory on, and a guidance that goes by the switch on capture.
+    #[tokio::test(flavor = "current_thread")]
+    async fn guidance_of_a_route_whose_memory_is_off_names_no_memory_tool() {
+        let producer = Arc::new(ProducerState::default());
+        let (handler, _store, _dir, project) = handler_with_store(producer, default_test_config());
+        let files = tempfile::tempdir().unwrap();
+        let user = files.path().join("eidnara.jsonc");
+        let own = "## Eidnara\n\nMy own words on eidnara_memory.";
+        std::fs::write(files.path().join("own.md"), own).unwrap();
+        let mut routes = 0;
+        let mut ask = |text: &str, preset: &str, tool_present: bool, profile: &str| {
+            std::fs::write(&user, text).unwrap();
+            routes += 1;
+            let session = format!("ses-{routes}");
+            let mut route = binding(project.to_str().unwrap(), &session);
+            route.config = ConfigCache::default().effective_for_paths(&user, files.path());
+            handler.bind_route(test_route(100 + routes), route);
+            handler
+                .guidance_dates
+                .lock()
+                .unwrap()
+                .insert(session.clone(), "Today's date: Fri Jan 01 2016".to_string());
+            let request = json!({
+                "kind": "guidance.get",
+                "session_id": session,
+                "serializer_profile": profile,
+                "tool_present": tool_present,
+                "preset": preset,
+            });
+            call_dispatch_request_on_channel(&handler, 100 + routes, request)
+        };
+        let off = r#"{ "memory": { "enabled": false } }"#;
+        for (preset, tool_present, standing) in [
+            ("full", true, prompt_surface::GUIDANCE_FULL_PRIMARY),
+            ("full", false, prompt_surface::GUIDANCE_FULL_NO_REDUCE),
+            ("light", true, prompt_surface::GUIDANCE_LIGHT_PRIMARY_TEXT),
+            (
+                "light",
+                false,
+                prompt_surface::GUIDANCE_LIGHT_NO_REDUCE_TEXT,
+            ),
+        ] {
+            let dated = |text: &str| format!("{text}\nToday's date: Fri Jan 01 2016");
+            for profile in ["claude-code-anthropic", "opencode-aisdk", "pi"] {
+                let case = format!("{preset} {tool_present} {profile}");
+                for on in ["{}", r#"{ "memory": { "auto_capture": false } }"#] {
+                    let given = ask(on, preset, tool_present, profile).await;
+                    assert_eq!(given["bytes"], dated(standing), "{case} {on}");
+                    let hash = sha256_hex(dated(standing).as_bytes());
+                    assert_eq!(given["hash"], hash, "{case} {on}");
+                }
+                let given = ask(off, preset, tool_present, profile).await;
+                let bytes = given["bytes"].as_str().unwrap();
+                assert_eq!(bytes.find("eidnara_memory"), None, "{case}: {bytes}");
+                assert_eq!(
+                    bytes.lines().filter(|line| *line == "## Eidnara").count(),
+                    1
+                );
+                assert_eq!(bytes, dated(&guidance_less_memory(standing)), "{case}");
+                assert_eq!(given["served_preset"], preset);
+                assert_eq!(given["preset_fallback"], false);
+            }
+        }
+        let own_file = r#"{
+            "memory": { "enabled": false },
+            "prompt_surface": { "guidance_override_path": "own.md" }
+        }"#;
+        let given = ask(own_file, "full", true, "opencode-aisdk").await;
+        assert_eq!(
+            given["bytes"],
+            format!("{own}\nToday's date: Fri Jan 01 2016")
+        );
     }
 
     #[tokio::test(flavor = "current_thread")]

@@ -34,6 +34,13 @@ const DAEMON_GUIDANCE_ASSETS = [
     ["PRIMARY light (reduce=on)", "guidance_light_primary.txt"],
     ["PRIMARY light (reduce=off)", "guidance_light_no_reduce.txt"],
 ] as const;
+/** Those of a route whose memory is off, which hold no line on the memory tool. */
+const MEMORY_OFF_GUIDANCE_ASSETS = [
+    ["PRIMARY full (reduce=on, memory=off)", "guidance_primary_memory_off.txt"],
+    ["PRIMARY full (reduce=off, memory=off)", "guidance_no_reduce_memory_off.txt"],
+    ["PRIMARY light (reduce=on, memory=off)", "guidance_light_primary_memory_off.txt"],
+    ["PRIMARY light (reduce=off, memory=off)", "guidance_light_no_reduce_memory_off.txt"],
+] as const;
 
 const FOLDING_SUMMARIZER = {
     model: "anthropic/claude-haiku-4-5",
@@ -327,11 +334,12 @@ describe("A1 prompt-surface golden", () => {
         const document = readA1GoldenDocument();
         const guidance = readA1GoldenGuidance(document);
         const baselines = readA1GoldenHashBaselines(document);
-        const expectedVariants = DAEMON_GUIDANCE_ASSETS.map(([variant]) => variant);
+        const assets = [...DAEMON_GUIDANCE_ASSETS, ...MEMORY_OFF_GUIDANCE_ASSETS];
+        const expectedVariants = assets.map(([variant]) => variant);
 
         expect(Object.keys(guidance)).toEqual(expectedVariants);
         expect(Object.keys(baselines)).toEqual(expectedVariants);
-        for (const [variant, asset] of DAEMON_GUIDANCE_ASSETS) {
+        for (const [variant, asset] of assets) {
             const source = readGuidanceAsset(asset);
             expect(
                 source.endsWith("\n") && !source.endsWith("\n\n"),

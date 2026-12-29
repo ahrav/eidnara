@@ -223,6 +223,17 @@ pub fn guidance_asset(preset: PromptSurfacePreset, variant: GuidanceVariant) -> 
     }
 }
 
+/// The authored guidance for a route whose memory is off: that of [`guidance_asset`] less what it says of `eidnara_memory`, with no word that the other lacks. So a change of the one is a change of both.
+pub fn memory_off_guidance(preset: PromptSurfacePreset, variant: GuidanceVariant) -> &'static str {
+    use {GuidanceVariant::NoReduce, PromptSurfacePreset::Light};
+    match (preset, variant) {
+        (Light, NoReduce) => include_str!("../assets/guidance_light_no_reduce_memory_off.txt"),
+        (Light, _) => include_str!("../assets/guidance_light_primary_memory_off.txt"),
+        (_, NoReduce) => include_str!("../assets/guidance_no_reduce_memory_off.txt"),
+        _ => include_str!("../assets/guidance_primary_memory_off.txt"),
+    }
+}
+
 pub fn is_known_tool_id(tool_id: &str) -> bool {
     PROMPT_SURFACE_TOOL_IDS.contains(&tool_id)
 }
@@ -407,6 +418,16 @@ mod tests {
         GUIDANCE_LIGHT_NO_REDUCE_TEXT,
     ];
 
+    /// The guidance of each route, with memory on and off.
+    fn every_guidance() -> impl Iterator<Item = &'static str> {
+        let presets = [PromptSurfacePreset::Full, PromptSurfacePreset::Light];
+        let off = presets.into_iter().flat_map(|preset| {
+            [GuidanceVariant::Full, GuidanceVariant::NoReduce]
+                .map(|variant| memory_off_guidance(preset, variant))
+        });
+        BUILT_IN_GUIDANCE.into_iter().chain(off)
+    }
+
     /// The hand-written decode accepts exactly what the derive accepted: a variant name as a
     /// string or as the only key of an object whose value is `null`.
     #[test]
@@ -565,7 +586,7 @@ mod tests {
             shape("value", MarkerForm::Entry),
             shape("", MarkerForm::Entry),
         ]);
-        for guidance in BUILT_IN_GUIDANCE {
+        for guidance in every_guidance() {
             let paragraph = guidance
                 .lines()
                 .find(|line| line.contains(&shape("value", MarkerForm::Splice)))
@@ -595,7 +616,7 @@ mod tests {
     #[test]
     fn no_guidance_holds_text_the_secret_scanner_flags() {
         let redactor = context_core::redaction::Redactor::new().unwrap();
-        for guidance in BUILT_IN_GUIDANCE {
+        for guidance in every_guidance() {
             assert_eq!(redactor.redact(guidance).unwrap().detections, []);
         }
     }
