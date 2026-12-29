@@ -15,8 +15,8 @@ rm -rf "$SCR/q" "$out"; mkdir -p "$out"
 cp -a "$snap/root" "$SCR/q"
 host q start < /dev/null > "$out/start.json" 2>"$out/start.err" || echo "asksnap: no start: $(cat "$out/start.json" "$out/start.err" | cut -c1-300)" >&2
 bind() { jq -cn --arg w "$1" --arg p "$2" --argjson v "$3" --arg d "$4" '{versions:$v,workspace:$w,principal:$p,host_session:"census",sources:["memory"],operations:["find","read"]} + (if $d != "" then {directory:$d,existing_project:true} else {} end)'; }
-ask() { HOME="$SCR/home" XDG_CONFIG_HOME="$SCR/home/.config" XDG_DATA_HOME="$SCR/q" bun "$TOOLS/ask.ts" "$EHOST" "$1" "$SCR/fx/queries.json"; }
-wire() { ( cd "$H265_REPO" && HOME="$SCR/home" bun "$TOOLS/wire.ts" "$SCR/q/eidnara/run/connection.json" "$dir" pi "$1" "$2" ) 2>>"$out/wire.err"; }
+ask() { HOME="${H265_HOME:-$SCR/home}" XDG_CONFIG_HOME="${H265_HOME:-$SCR/home}/.config" XDG_DATA_HOME="$SCR/q" bun "$TOOLS/ask.ts" "$EHOST" "$1" "$SCR/fx/queries.json"; }
+wire() { ( cd "$H265_REPO" && HOME="${H265_HOME:-$SCR/home}" bun "$TOOLS/wire.ts" "$SCR/q/eidnara/run/connection.json" "$dir" pi "$1" "$2" ) 2>>"$out/wire.err"; }
 # under a root that has search admitted, wait until the embedding lane is up and the projection is current
 if [ -f "$SCR/q/search-admission/runtime-manifest.json" ]; then
   for i in $(seq 1 90); do
@@ -39,7 +39,7 @@ jq -c '{receive_count: .pass_trace.receive_count, reject_count: .pass_trace.reje
 ( cd "$dir" && host q status; host q search status ) > "$out/status.json" 2>&1
 # the Pi plugin itself, last: its own session writes rows into the copy
 jq '[.[] | {tool:"eidnara_search",args:{query:.}}] + [{say:"What do you know about this project?"}]' "$SCR/fx/queries.json" > "$out/pi-steps.json"
-( cd "$H265_REPO" && HOME="$SCR/home" XDG_DATA_HOME="$out/pi-data" timeout 300 bun "$TOOLS/piday.ts" "$SCR/q/eidnara/run/connection.json" "$dir" "$out/pi" census-ask "$out/pi-steps.json" > "$out/pi.log" 2>&1 )
+( cd "$H265_REPO" && HOME="${H265_HOME:-$SCR/home}" XDG_DATA_HOME="$out/pi-data" timeout 300 bun "${H265_PIDAY:-$TOOLS/piday.ts}" "$SCR/q/eidnara/run/connection.json" "$dir" "$out/pi" census-ask "$out/pi-steps.json" > "$out/pi.log" 2>&1 )
 jq '[.[] | select(.tool) | {query:.args.query, result}]' "$out/pi/census-ask.out.json" > "$out/pi-search.json" 2>/dev/null
 jq -r '.systemPrompt // ""' "$out/pi/census-ask.last-request.json" > "$out/pi-block.txt" 2>/dev/null
 jq -r '.messages[0].content[0].text // ""' "$out/pi/census-ask.last-request.json" > "$out/pi-m0.txt" 2>/dev/null

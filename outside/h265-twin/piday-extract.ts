@@ -1,0 +1,106 @@
+// One scripted Pi session with the product's own Pi extension, in process, against a daemon that runs already.
+// usage: bun piday.ts <connection.json> <project dir> <work dir> <session id> <steps.json>
+// A step is {"say": text}, a typed message of the user, or {"tool": name, "args": {...}}, a tool call of the model.
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+const REPO = process.env.H265_REPO ?? "";
+const [connectionFile, project, work, sessionId, stepsFile] = process.argv.slice(2);
+if (!connectionFile || !project || !work || !sessionId || !stepsFile) throw new Error("usage");
+type Step = { say?: string; tool?: string; args?: Record<string, unknown>; wait_ms?: number; as?: string };
+const steps = JSON.parse(readFileSync(stepsFile, "utf8")) as Step[];
+
+const configHome = join(work, "config");
+mkdirSync(join(configHome, "eidnara"), { recursive: true });
+writeFileSync(
+    join(configHome, "eidnara", "eidnara.jsonc"),
+    JSON.stringify({ host: { connection_file: connectionFile }, source_capture: { enabled: true }, history_summarizer: { model: "faux/faux-model" } }),
+);
+process.env.XDG_CONFIG_HOME = configHome;
+
+const agent = await import(join(REPO, "packages/pi-plugin/src/__tests__/agent-session.ts"));
+const extension = await import(join(REPO, "packages/pi-plugin/src/index.ts"));
+
+mkdirSync(join(work, "sessions"), { recursive: true });
+const file = join(work, "sessions", `${sessionId}.jsonl`);
+let exists = true;
+try { readFileSync(file); } catch { exists = false; }
+if (!exists) {
+    writeFileSync(file, `${JSON.stringify({ type: "session", version: 3, id: sessionId, timestamp: new Date().toISOString(), cwd: project })}\n`);
+}
+const notices: string[] = [];
+const harness = await agent.createTestAgentSession({
+    cwd: project,
+    extensionFactories: [extension.default],
+    sessionManager: agent.openSessionFile(file, project),
+    contextWindow: 1_000_000,
+    tools: ["eidnara_memory", "eidnara_note", "eidnara_search", "todowrite", "read"],
+    ui: { notify: (message: string, kind?: string) => void notices.push(`${kind ?? "info"}: ${message}`) },
+});
+const text = (message: unknown): string => {
+    const content = (message as { content?: unknown })?.content;
+    if (typeof content === "string") return content;
+    if (!Array.isArray(content)) return "";
+    return (content as { type?: string; text?: string }[]).filter((part) => part.type === "text").map((part) => part.text ?? "").join("");
+};
+const turn = (content: unknown[], stopReason: "stop" | "toolUse") => ({
+    role: "assistant", content, api: "faux", provider: "faux", model: "faux-model",
+    usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+    stopReason, timestamp: Date.now(),
+});
+const idsFile = join(work, "ids.json");
+let ids: Record<string, string> = {};
+try { ids = JSON.parse(readFileSync(idsFile, "utf8")); } catch { ids = {}; }
+const named = (args: Record<string, unknown> | undefined) => Object.fromEntries(Object.entries(args ?? {}).map(([key, value]) => [key, typeof value === "string" && value.startsWith("@") ? (ids[value.slice(1)] ?? value) : value]));
+// A scripted extractor: the request that carries capture's system prompt is answered in capture's own form, one memory
+// for each user message that is one plain sentence, none for the rest. Every other request takes the next scripted
+// turn of the session, or "ok".
+const mainQueue: unknown[] = [];
+const isRule = (text: string) => !text.includes("\n") && text.length <= 200 && /[.]$/.test(text) && !/^(Use the tool|What |Keep this)/.test(text);
+const categoryOf = (text: string) => (/port|listens|volume|holds/.test(text) ? "CONFIG_VALUES" : /called|named/.test(text) ? "NAMING" : /never|no |only/i.test(text) ? "CONSTRAINTS" : "PROJECT_RULES");
+const dispatcher = (context: { messages?: { role?: string; content?: unknown }[]; systemPrompt?: string }) => {
+    const whole = JSON.stringify(context);
+    if (!whole.includes("Extract durable project memory from conversation text")) return mainQueue.shift() ?? turn([{ type: "text", text: "ok" }], "stop");
+    const user = [...(context.messages ?? [])].reverse().find((message) => message.role === "user");
+    const raw = typeof user?.content === "string" ? user.content : ((user?.content as { text?: string }[] | undefined) ?? []).map((part) => part.text ?? "").join("");
+    let sources: { id: string; role: string; text: string }[] = [];
+    try { sources = (JSON.parse(raw) as { messages: typeof sources }).messages; } catch { sources = []; }
+    const decisions = sources.map((source) => ({
+        message_id: source.id,
+        memories: source.role === "user" && isRule(source.text) ? [{ category: categoryOf(source.text), content: source.text, quote: source.text, speaker: "user", lifetime: "lasting" }] : [],
+    }));
+    return turn([{ type: "text", text: JSON.stringify({ version: 1, decisions }) }], "stop");
+};
+harness.respond(Array.from({ length: 200 }, () => dispatcher));
+const out: unknown[] = [];
+let calls = 0;
+try {
+    for (const step of steps) {
+        if (step.wait_ms) await Bun.sleep(step.wait_ms);
+        if (step.say !== undefined) {
+            await harness.session.prompt(step.say);
+            out.push({ say: step.say });
+        } else if (step.tool !== undefined) {
+            calls += 1;
+            const id = `call-${sessionId}-${calls}`;
+            mainQueue.push(
+                turn([{ type: "toolCall", id, name: step.tool, arguments: named(step.args) }], "toolUse"),
+                turn([{ type: "text", text: "done" }], "stop"),
+            );
+            await harness.session.prompt("Use the tool.");
+            const results = harness.session.messages as { role?: string; toolCallId?: string }[];
+            const result = text(results.find(({ role, toolCallId }) => role === "toolResult" && toolCallId === id));
+            out.push({ tool: step.tool, args: named(step.args), result });
+            if (step.as) { try { const id = (JSON.parse(result) as { objectId?: string }).objectId; if (id) { ids[step.as] = id; writeFileSync(idsFile, JSON.stringify(ids)); } } catch { /* a refusal has no id */ } }
+        }
+    }
+} finally {
+    const last = harness.requests.filter((request: { systemPrompt?: string }) => !(request.systemPrompt ?? "").startsWith("Extract durable")).at(-1);
+    out.push({ requests: harness.requests.length, last_system_prompt_bytes: last?.systemPrompt?.length ?? 0, notices, prompts: [...new Set(harness.requests.map((request: { systemPrompt?: string }) => (request.systemPrompt ?? "").slice(0, 60)))] });
+    writeFileSync(join(work, `${sessionId}.out.json`), `${JSON.stringify(out, null, 1)}\n`);
+    writeFileSync(join(work, `${sessionId}.last-request.json`), `${JSON.stringify(last ?? null, null, 1)}\n`);
+    writeFileSync(join(work, `${sessionId}.extract-requests.json`), `${JSON.stringify(harness.requests.filter((request: { systemPrompt?: string }) => (request.systemPrompt ?? "").startsWith("Extract durable")), null, 1)}\n`);
+    await harness.dispose();
+}
+console.log(JSON.stringify({ session: sessionId, steps: steps.length, requests: harness.requests.length, notices: notices.length }));
+process.exit(0);

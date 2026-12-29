@@ -63,3 +63,8 @@ The second fixture, with a search projection, takes the payload of `bun run inpu
 and `host s1 install-search-admission $S/admission/runtime-manifest.json $S/admission/campaign-evidence.json`.
 
 The outputs of the seat's own run stand under `~/research/outside/` on its host.
+
+The third fixture, with a model that reads what was typed: a second home whose `eidnara.jsonc` holds
+`{ "source_capture": { "enabled": true }, "history_summarizer": { "model": "faux/faux-model" } }`, then
+`export H265_HOME=$S/home2 H265_PIDAY=$T/piday-extract.ts` ahead of `day.sh` and `asksnap.sh`, and the steps
+`fixture/pi-day-1w.json` and `pi-day-2w.json`, which end in a wait for the queue to be worked.

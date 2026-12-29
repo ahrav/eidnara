@@ -1,0 +1,27 @@
+# a rule typed in A, its session ended before a model read it
+{"session":"acme-late","steps":1,"requests":1,"notices":1}
+job|acme-late|user|1||0|The release manager this quarter is Priya.
+job|acme-late|assistant|1||0|ok
+$ 16:08:57 eidnara-host workspace delete-memory --workspace any --directory /w7/acme/app --operator op-h265
+{"cause":"claim_artifacts","joined":[],"state":"pending"}
+exit=1
+$ 16:09:02 eidnara-host workspace delete-memory --workspace any --directory /w7/acme/app --operator op-h265
+{"joined":[],"state":"done"}
+exit=0
+$ 16:09:02 eidnara-host workspace delete-memory --workspace tenant7-acme --operator op-h265
+{"cause":"claim_artifacts","joined":[],"state":"pending"}
+exit=1
+$ 16:09:07 eidnara-host workspace delete-memory --workspace tenant7-acme --operator op-h265
+{"joined":[],"state":"done"}
+exit=0
+job|acme-late|user|1||1|project_deleted|0
+job|acme-late|assistant|1||1|project_deleted|0
+# a later session in A, open long enough for the queue to be worked
+{"session":"acme-after","steps":3,"requests":3,"notices":1}
+job|acme-after|user|1|204|0||0
+job|acme-after|assistant|1|205|0||0
+job|acme-after|user|1||0|cancelled|14
+job|acme-after|assistant|1||0|cancelled|2
+job|acme-late|user|1||1|project_deleted|0
+job|acme-late|assistant|1||1|project_deleted|0
+decisions that hold Priya|0

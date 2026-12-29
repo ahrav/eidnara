@@ -17,6 +17,7 @@ workspace touched no other.
 | `mkws.sh` | a project directory with one fixed commit and the evidence file, equal in every workspace |
 | `seed.sh` | the gateway's seeding road: 7 puts, a correction and a retirement, mapped and unmapped |
 | `piday.ts`, `ocday.ts`, `day.sh` | one scripted session of the product's Pi extension in process, or of the installed OpenCode with the built plugin and a mock provider |
+| `piday-extract.ts` | the same Pi session with a scripted extractor: a request that carries capture's system prompt is answered in capture's own form, so that typed rules become memories (needs `history_summarizer.model` set to `faux/faux-model` in the daemon's file; `H265_HOME`, `H265_PIDAY`) |
 | `wire.ts` | one request of a plugin's kind on a context route (`session.delete`, `session.status`, `eidnara_note`, `kernel.read`) |
 | `ask.ts` | fifteen Finds with a Read of every result through `eidnara-host gateway` |
 | `snap.sh`, `census.sh` | with the daemon stopped: a copy of the data root and its census (`files.tsv`, `rows/<store>/<table>.rows`, `counts.tsv`) |

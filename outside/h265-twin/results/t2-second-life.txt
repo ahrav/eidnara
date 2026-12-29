@@ -1,0 +1,14 @@
+# session.delete acme-day-1
+{"deleted_rows":66,"ok":true}
+# session.delete acme-day-2
+{"deleted_rows":47,"ok":true}
+# session.delete acme-late
+{"deleted_rows":7,"ok":true}
+# session.delete acme-after
+{"deleted_rows":12,"ok":true}
+# a second life: a new session id, the same typed rules
+{"session":"acme-new","steps":11,"requests":32,"notices":1}
+{"tool":"eidnara_memory","r":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":223,\"knownAsOf\":223,\"objectId\":\"mem_1bc"}
+{"tool":"eidnara_memory","r":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":229,\"knownAsOf\":229,\"objectId\":\"mem_bfa"}
+{"tool":"eidnara_memory","r":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":235,\"knownAsOf\":235,\"objectId\":\"mem_c8e"}
+{"tool":"eidnara_note","r":"Saved session note #5."}
