@@ -1,0 +1,206 @@
+=== read cell=pianon road=typed reader=ana2 (route names -)
+$ h231-probe <root> <project> pass pi ana2-pianon-typed-p2 - tabmark typedpianon
+transform -> status="ok" project_memory="canonical" strings holding the needle: 1
+  | mem_406a8eae6f9a66b01e75fdc96baacd1c: User stated: I prefer tabs over spaces in my own files, tabmark typedpianon.
+$ h231-probe <root> <project> list pi ana2-pianon-typed-l2 - tabmark typedpianon
+kernel.read explicit_search -> state="available" rows=24
+  | scope_id="project:edf99b24757e955f47a44f86a77a9acae3939ddb6fb5e022c485278587574cd0" object_id="mem_406a8eae6f9a66b01e75fdc96baacd1c" kind="PROJECT_RULES" summary="User stated: I prefer tabs over spaces in my own files, tabmark typedpianon." attribution={"applies_to":null,"author":null,"source_id":"memory_capture","source_kind":"assistant","visibility":"visible"}
+  | scope_id="project:edf99b24757e955f47a44f86a77a9acae3939ddb6fb5e022c485278587574cd0" object_id="stm_406a8eae6f9a66b01e75fdc96baacd1c" kind="adr_accepted" summary="User stated: I prefer tabs over spaces in my own files, tabmark typedpianon." attribution={"applies_to":null,"author":null,"source_id":"memory_capture_statement:ead34fa419412ef7cf32e8b04cd515d6","source_kind":"user","visibility":"visible"}
+=== read cell=pianon road=tool reader=ana2 (route names -)
+$ h231-probe <root> <project> pass pi ana2-pianon-tool-p2 - tabmark toolpianon
+transform -> status="ok" project_memory="canonical" strings holding the needle: 0
+$ h231-probe <root> <project> list pi ana2-pianon-tool-l2 - tabmark toolpianon
+kernel.read explicit_search -> state="available" rows=24
+  | scope_id="project:edf99b24757e955f47a44f86a77a9acae3939ddb6fb5e022c485278587574cd0" object_id="mem_h231toolpianon" kind="PROJECT_RULES" summary="ana prefers tabs over spaces, tabmark toolpianon" attribution={"applies_to":null,"author":null,"source_id":"eidnara_memory","source_kind":"assistant","visibility":"labeled"}
+=== read cell=pianon road=typed reader=ben (route names ben)
+$ h231-probe <root> <project> pass pi ben-pianon-typed-p2 ben tabmark typedpianon
+transform -> status="ok" project_memory="canonical" strings holding the needle: 1
+  | mem_406a8eae6f9a66b01e75fdc96baacd1c: User stated: I prefer tabs over spaces in my own files, tabmark typedpianon.
+$ h231-probe <root> <project> list pi ben-pianon-typed-l2 ben tabmark typedpianon
+kernel.read explicit_search -> state="available" rows=24
+  | scope_id="project:edf99b24757e955f47a44f86a77a9acae3939ddb6fb5e022c485278587574cd0" object_id="mem_406a8eae6f9a66b01e75fdc96baacd1c" kind="PROJECT_RULES" summary="User stated: I prefer tabs over spaces in my own files, tabmark typedpianon." attribution={"applies_to":null,"author":null,"source_id":"memory_capture","source_kind":"assistant","visibility":"visible"}
+  | scope_id="project:edf99b24757e955f47a44f86a77a9acae3939ddb6fb5e022c485278587574cd0" object_id="stm_406a8eae6f9a66b01e75fdc96baacd1c" kind="adr_accepted" summary="User stated: I prefer tabs over spaces in my own files, tabmark typedpianon." attribution={"applies_to":null,"author":null,"source_id":"memory_capture_statement:ead34fa419412ef7cf32e8b04cd515d6","source_kind":"user","visibility":"visible"}
+=== read cell=pianon road=tool reader=ben (route names ben)
+$ h231-probe <root> <project> pass pi ben-pianon-tool-p2 ben tabmark toolpianon
+transform -> status="ok" project_memory="canonical" strings holding the needle: 0
+$ h231-probe <root> <project> list pi ben-pianon-tool-l2 ben tabmark toolpianon
+kernel.read explicit_search -> state="available" rows=24
+  | scope_id="project:edf99b24757e955f47a44f86a77a9acae3939ddb6fb5e022c485278587574cd0" object_id="mem_h231toolpianon" kind="PROJECT_RULES" summary="ana prefers tabs over spaces, tabmark toolpianon" attribution={"applies_to":null,"author":null,"source_id":"eidnara_memory","source_kind":"assistant","visibility":"labeled"}
+=== read cell=pianon road=typed reader=cyd (route names cyd)
+$ h231-probe <root> <project> pass pi cyd-pianon-typed-p2 cyd tabmark typedpianon
+transform -> status="ok" project_memory="canonical" strings holding the needle: 1
+  | mem_406a8eae6f9a66b01e75fdc96baacd1c: User stated: I prefer tabs over spaces in my own files, tabmark typedpianon.
+$ h231-probe <root> <project> list pi cyd-pianon-typed-l2 cyd tabmark typedpianon
+kernel.read explicit_search -> state="available" rows=24
+  | scope_id="project:edf99b24757e955f47a44f86a77a9acae3939ddb6fb5e022c485278587574cd0" object_id="mem_406a8eae6f9a66b01e75fdc96baacd1c" kind="PROJECT_RULES" summary="User stated: I prefer tabs over spaces in my own files, tabmark typedpianon." attribution={"applies_to":null,"author":null,"source_id":"memory_capture","source_kind":"assistant","visibility":"visible"}
+  | scope_id="project:edf99b24757e955f47a44f86a77a9acae3939ddb6fb5e022c485278587574cd0" object_id="stm_406a8eae6f9a66b01e75fdc96baacd1c" kind="adr_accepted" summary="User stated: I prefer tabs over spaces in my own files, tabmark typedpianon." attribution={"applies_to":null,"author":null,"source_id":"memory_capture_statement:ead34fa419412ef7cf32e8b04cd515d6","source_kind":"user","visibility":"visible"}
+=== read cell=pianon road=tool reader=cyd (route names cyd)
+$ h231-probe <root> <project> pass pi cyd-pianon-tool-p2 cyd tabmark toolpianon
+transform -> status="ok" project_memory="canonical" strings holding the needle: 0
+$ h231-probe <root> <project> list pi cyd-pianon-tool-l2 cyd tabmark toolpianon
+kernel.read explicit_search -> state="available" rows=24
+  | scope_id="project:edf99b24757e955f47a44f86a77a9acae3939ddb6fb5e022c485278587574cd0" object_id="mem_h231toolpianon" kind="PROJECT_RULES" summary="ana prefers tabs over spaces, tabmark toolpianon" attribution={"applies_to":null,"author":null,"source_id":"eidnara_memory","source_kind":"assistant","visibility":"labeled"}
+=== read cell=pianon road=typed reader=nobody (route names -)
+$ h231-probe <root> <project> pass pi nobody-pianon-typed-p2 - tabmark typedpianon
+transform -> status="ok" project_memory="canonical" strings holding the needle: 1
+  | mem_406a8eae6f9a66b01e75fdc96baacd1c: User stated: I prefer tabs over spaces in my own files, tabmark typedpianon.
+$ h231-probe <root> <project> list pi nobody-pianon-typed-l2 - tabmark typedpianon
+kernel.read explicit_search -> state="available" rows=24
+  | scope_id="project:edf99b24757e955f47a44f86a77a9acae3939ddb6fb5e022c485278587574cd0" object_id="mem_406a8eae6f9a66b01e75fdc96baacd1c" kind="PROJECT_RULES" summary="User stated: I prefer tabs over spaces in my own files, tabmark typedpianon." attribution={"applies_to":null,"author":null,"source_id":"memory_capture","source_kind":"assistant","visibility":"visible"}
+  | scope_id="project:edf99b24757e955f47a44f86a77a9acae3939ddb6fb5e022c485278587574cd0" object_id="stm_406a8eae6f9a66b01e75fdc96baacd1c" kind="adr_accepted" summary="User stated: I prefer tabs over spaces in my own files, tabmark typedpianon." attribution={"applies_to":null,"author":null,"source_id":"memory_capture_statement:ead34fa419412ef7cf32e8b04cd515d6","source_kind":"user","visibility":"visible"}
+=== read cell=pianon road=tool reader=nobody (route names -)
+$ h231-probe <root> <project> pass pi nobody-pianon-tool-p2 - tabmark toolpianon
+transform -> status="ok" project_memory="canonical" strings holding the needle: 0
+$ h231-probe <root> <project> list pi nobody-pianon-tool-l2 - tabmark toolpianon
+kernel.read explicit_search -> state="available" rows=24
+  | scope_id="project:edf99b24757e955f47a44f86a77a9acae3939ddb6fb5e022c485278587574cd0" object_id="mem_h231toolpianon" kind="PROJECT_RULES" summary="ana prefers tabs over spaces, tabmark toolpianon" attribution={"applies_to":null,"author":null,"source_id":"eidnara_memory","source_kind":"assistant","visibility":"labeled"}
+=== read cell=pinamed road=typed reader=ana2 (route names ana)
+$ h231-probe <root> <project> pass pi ana2-pinamed-typed-p2 ana tabmark typedpinamed
+transform -> status="ok" project_memory="canonical" strings holding the needle: 1
+  | mem_a3fa839112bce21032dbae5431931ce1: (for this user alone) User stated: I prefer tabs over spaces in my own files, tabmark typedpinamed.
+$ h231-probe <root> <project> list pi ana2-pinamed-typed-l2 ana tabmark typedpinamed
+kernel.read explicit_search -> state="available" rows=33
+  | scope_id="project:edf99b24757e955f47a44f86a77a9acae3939ddb6fb5e022c485278587574cd0:principal:a1530a7e69398f5c4c2727b807f34eb300245893a877a11d2f1f537a7e109003" object_id="mem_a3fa839112bce21032dbae5431931ce1" kind="PROJECT_RULES" summary="User stated: I prefer tabs over spaces in my own files, tabmark typedpinamed." attribution={"applies_to":"ana","author":"ana","source_id":"memory_capture","source_kind":"assistant","visibility":"visible"}
+  | scope_id="project:edf99b24757e955f47a44f86a77a9acae3939ddb6fb5e022c485278587574cd0:principal:a1530a7e69398f5c4c2727b807f34eb300245893a877a11d2f1f537a7e109003" object_id="stm_a3fa839112bce21032dbae5431931ce1" kind="adr_accepted" summary="User stated: I prefer tabs over spaces in my own files, tabmark typedpinamed." attribution={"applies_to":"ana","author":"ana","source_id":"memory_capture_statement:05357c45e10186cad36c6a4e95c8c348","source_kind":"user","visibility":"visible"}
+=== read cell=pinamed road=tool reader=ana2 (route names ana)
+$ h231-probe <root> <project> pass pi ana2-pinamed-tool-p2 ana tabmark toolpinamed
+transform -> status="ok" project_memory="canonical" strings holding the needle: 0
+$ h231-probe <root> <project> list pi ana2-pinamed-tool-l2 ana tabmark toolpinamed
+kernel.read explicit_search -> state="available" rows=33
+  | scope_id="project:edf99b24757e955f47a44f86a77a9acae3939ddb6fb5e022c485278587574cd0" object_id="mem_h231toolpinamed" kind="PROJECT_RULES" summary="ana prefers tabs over spaces, tabmark toolpinamed" attribution={"applies_to":null,"author":"ana","source_id":"eidnara_memory","source_kind":"assistant","visibility":"labeled"}
+=== read cell=pinamed road=typed reader=ben (route names ben)
+$ h231-probe <root> <project> pass pi ben-pinamed-typed-p2 ben tabmark typedpinamed
+transform -> status="ok" project_memory="canonical" strings holding the needle: 0
+$ h231-probe <root> <project> list pi ben-pinamed-typed-l2 ben tabmark typedpinamed
+kernel.read explicit_search -> state="available" rows=24
+=== read cell=pinamed road=tool reader=ben (route names ben)
+$ h231-probe <root> <project> pass pi ben-pinamed-tool-p2 ben tabmark toolpinamed
+transform -> status="ok" project_memory="canonical" strings holding the needle: 0
+$ h231-probe <root> <project> list pi ben-pinamed-tool-l2 ben tabmark toolpinamed
+kernel.read explicit_search -> state="available" rows=24
+  | scope_id="project:edf99b24757e955f47a44f86a77a9acae3939ddb6fb5e022c485278587574cd0" object_id="mem_h231toolpinamed" kind="PROJECT_RULES" summary="ana prefers tabs over spaces, tabmark toolpinamed" attribution={"applies_to":null,"author":"ana","source_id":"eidnara_memory","source_kind":"assistant","visibility":"labeled"}
+=== read cell=pinamed road=typed reader=cyd (route names cyd)
+$ h231-probe <root> <project> pass pi cyd-pinamed-typed-p2 cyd tabmark typedpinamed
+transform -> status="ok" project_memory="canonical" strings holding the needle: 0
+$ h231-probe <root> <project> list pi cyd-pinamed-typed-l2 cyd tabmark typedpinamed
+kernel.read explicit_search -> state="available" rows=24
+=== read cell=pinamed road=tool reader=cyd (route names cyd)
+$ h231-probe <root> <project> pass pi cyd-pinamed-tool-p2 cyd tabmark toolpinamed
+transform -> status="ok" project_memory="canonical" strings holding the needle: 0
+$ h231-probe <root> <project> list pi cyd-pinamed-tool-l2 cyd tabmark toolpinamed
+kernel.read explicit_search -> state="available" rows=24
+  | scope_id="project:edf99b24757e955f47a44f86a77a9acae3939ddb6fb5e022c485278587574cd0" object_id="mem_h231toolpinamed" kind="PROJECT_RULES" summary="ana prefers tabs over spaces, tabmark toolpinamed" attribution={"applies_to":null,"author":"ana","source_id":"eidnara_memory","source_kind":"assistant","visibility":"labeled"}
+=== read cell=pinamed road=typed reader=nobody (route names -)
+$ h231-probe <root> <project> pass pi nobody-pinamed-typed-p2 - tabmark typedpinamed
+transform -> status="ok" project_memory="canonical" strings holding the needle: 0
+$ h231-probe <root> <project> list pi nobody-pinamed-typed-l2 - tabmark typedpinamed
+kernel.read explicit_search -> state="available" rows=24
+=== read cell=pinamed road=tool reader=nobody (route names -)
+$ h231-probe <root> <project> pass pi nobody-pinamed-tool-p2 - tabmark toolpinamed
+transform -> status="ok" project_memory="canonical" strings holding the needle: 0
+$ h231-probe <root> <project> list pi nobody-pinamed-tool-l2 - tabmark toolpinamed
+kernel.read explicit_search -> state="available" rows=24
+  | scope_id="project:edf99b24757e955f47a44f86a77a9acae3939ddb6fb5e022c485278587574cd0" object_id="mem_h231toolpinamed" kind="PROJECT_RULES" summary="ana prefers tabs over spaces, tabmark toolpinamed" attribution={"applies_to":null,"author":"ana","source_id":"eidnara_memory","source_kind":"assistant","visibility":"labeled"}
+=== read cell=ocanon road=typed reader=ana2 (route names -)
+$ h231-probe <root> <project> pass opencode ana2-ocanon-typed-p2 - tabmark typedocanon
+transform -> status="ok" project_memory="canonical" strings holding the needle: 1
+  | mem_93bb851093c40503809ea352e9e39fc4: User stated: I prefer tabs over spaces in my own files, tabmark typedocanon.
+$ h231-probe <root> <project> list opencode ana2-ocanon-typed-l2 - tabmark typedocanon
+kernel.read explicit_search -> state="available" rows=24
+  | scope_id="project:edf99b24757e955f47a44f86a77a9acae3939ddb6fb5e022c485278587574cd0" object_id="mem_93bb851093c40503809ea352e9e39fc4" kind="PROJECT_RULES" summary="User stated: I prefer tabs over spaces in my own files, tabmark typedocanon." attribution={"applies_to":null,"author":null,"source_id":"memory_capture","source_kind":"assistant","visibility":"visible"}
+  | scope_id="project:edf99b24757e955f47a44f86a77a9acae3939ddb6fb5e022c485278587574cd0" object_id="stm_93bb851093c40503809ea352e9e39fc4" kind="adr_accepted" summary="User stated: I prefer tabs over spaces in my own files, tabmark typedocanon." attribution={"applies_to":null,"author":null,"source_id":"memory_capture_statement:7cfd1a1d1ce4c6879c512ede3926ee01","source_kind":"user","visibility":"visible"}
+=== read cell=ocanon road=tool reader=ana2 (route names -)
+$ h231-probe <root> <project> pass opencode ana2-ocanon-tool-p2 - tabmark toolocanon
+transform -> status="ok" project_memory="canonical" strings holding the needle: 0
+$ h231-probe <root> <project> list opencode ana2-ocanon-tool-l2 - tabmark toolocanon
+kernel.read explicit_search -> state="available" rows=24
+  | scope_id="project:edf99b24757e955f47a44f86a77a9acae3939ddb6fb5e022c485278587574cd0" object_id="mem_h231toolocanon" kind="PROJECT_RULES" summary="ana prefers tabs over spaces, tabmark toolocanon" attribution={"applies_to":null,"author":null,"source_id":"eidnara_memory","source_kind":"assistant","visibility":"labeled"}
+=== read cell=ocanon road=typed reader=ben (route names ben)
+$ h231-probe <root> <project> pass opencode ben-ocanon-typed-p2 ben tabmark typedocanon
+transform -> status="ok" project_memory="canonical" strings holding the needle: 1
+  | mem_93bb851093c40503809ea352e9e39fc4: User stated: I prefer tabs over spaces in my own files, tabmark typedocanon.
+$ h231-probe <root> <project> list opencode ben-ocanon-typed-l2 ben tabmark typedocanon
+kernel.read explicit_search -> state="available" rows=24
+  | scope_id="project:edf99b24757e955f47a44f86a77a9acae3939ddb6fb5e022c485278587574cd0" object_id="mem_93bb851093c40503809ea352e9e39fc4" kind="PROJECT_RULES" summary="User stated: I prefer tabs over spaces in my own files, tabmark typedocanon." attribution={"applies_to":null,"author":null,"source_id":"memory_capture","source_kind":"assistant","visibility":"visible"}
+  | scope_id="project:edf99b24757e955f47a44f86a77a9acae3939ddb6fb5e022c485278587574cd0" object_id="stm_93bb851093c40503809ea352e9e39fc4" kind="adr_accepted" summary="User stated: I prefer tabs over spaces in my own files, tabmark typedocanon." attribution={"applies_to":null,"author":null,"source_id":"memory_capture_statement:7cfd1a1d1ce4c6879c512ede3926ee01","source_kind":"user","visibility":"visible"}
+=== read cell=ocanon road=tool reader=ben (route names ben)
+$ h231-probe <root> <project> pass opencode ben-ocanon-tool-p2 ben tabmark toolocanon
+transform -> status="ok" project_memory="canonical" strings holding the needle: 0
+$ h231-probe <root> <project> list opencode ben-ocanon-tool-l2 ben tabmark toolocanon
+kernel.read explicit_search -> state="available" rows=24
+  | scope_id="project:edf99b24757e955f47a44f86a77a9acae3939ddb6fb5e022c485278587574cd0" object_id="mem_h231toolocanon" kind="PROJECT_RULES" summary="ana prefers tabs over spaces, tabmark toolocanon" attribution={"applies_to":null,"author":null,"source_id":"eidnara_memory","source_kind":"assistant","visibility":"labeled"}
+=== read cell=ocanon road=typed reader=cyd (route names cyd)
+$ h231-probe <root> <project> pass opencode cyd-ocanon-typed-p2 cyd tabmark typedocanon
+transform -> status="ok" project_memory="canonical" strings holding the needle: 1
+  | mem_93bb851093c40503809ea352e9e39fc4: User stated: I prefer tabs over spaces in my own files, tabmark typedocanon.
+$ h231-probe <root> <project> list opencode cyd-ocanon-typed-l2 cyd tabmark typedocanon
+kernel.read explicit_search -> state="available" rows=24
+  | scope_id="project:edf99b24757e955f47a44f86a77a9acae3939ddb6fb5e022c485278587574cd0" object_id="mem_93bb851093c40503809ea352e9e39fc4" kind="PROJECT_RULES" summary="User stated: I prefer tabs over spaces in my own files, tabmark typedocanon." attribution={"applies_to":null,"author":null,"source_id":"memory_capture","source_kind":"assistant","visibility":"visible"}
+  | scope_id="project:edf99b24757e955f47a44f86a77a9acae3939ddb6fb5e022c485278587574cd0" object_id="stm_93bb851093c40503809ea352e9e39fc4" kind="adr_accepted" summary="User stated: I prefer tabs over spaces in my own files, tabmark typedocanon." attribution={"applies_to":null,"author":null,"source_id":"memory_capture_statement:7cfd1a1d1ce4c6879c512ede3926ee01","source_kind":"user","visibility":"visible"}
+=== read cell=ocanon road=tool reader=cyd (route names cyd)
+$ h231-probe <root> <project> pass opencode cyd-ocanon-tool-p2 cyd tabmark toolocanon
+transform -> status="ok" project_memory="canonical" strings holding the needle: 0
+$ h231-probe <root> <project> list opencode cyd-ocanon-tool-l2 cyd tabmark toolocanon
+kernel.read explicit_search -> state="available" rows=24
+  | scope_id="project:edf99b24757e955f47a44f86a77a9acae3939ddb6fb5e022c485278587574cd0" object_id="mem_h231toolocanon" kind="PROJECT_RULES" summary="ana prefers tabs over spaces, tabmark toolocanon" attribution={"applies_to":null,"author":null,"source_id":"eidnara_memory","source_kind":"assistant","visibility":"labeled"}
+=== read cell=ocanon road=typed reader=nobody (route names -)
+$ h231-probe <root> <project> pass opencode nobody-ocanon-typed-p2 - tabmark typedocanon
+transform -> status="ok" project_memory="canonical" strings holding the needle: 1
+  | mem_93bb851093c40503809ea352e9e39fc4: User stated: I prefer tabs over spaces in my own files, tabmark typedocanon.
+$ h231-probe <root> <project> list opencode nobody-ocanon-typed-l2 - tabmark typedocanon
+kernel.read explicit_search -> state="available" rows=24
+  | scope_id="project:edf99b24757e955f47a44f86a77a9acae3939ddb6fb5e022c485278587574cd0" object_id="mem_93bb851093c40503809ea352e9e39fc4" kind="PROJECT_RULES" summary="User stated: I prefer tabs over spaces in my own files, tabmark typedocanon." attribution={"applies_to":null,"author":null,"source_id":"memory_capture","source_kind":"assistant","visibility":"visible"}
+  | scope_id="project:edf99b24757e955f47a44f86a77a9acae3939ddb6fb5e022c485278587574cd0" object_id="stm_93bb851093c40503809ea352e9e39fc4" kind="adr_accepted" summary="User stated: I prefer tabs over spaces in my own files, tabmark typedocanon." attribution={"applies_to":null,"author":null,"source_id":"memory_capture_statement:7cfd1a1d1ce4c6879c512ede3926ee01","source_kind":"user","visibility":"visible"}
+=== read cell=ocanon road=tool reader=nobody (route names -)
+$ h231-probe <root> <project> pass opencode nobody-ocanon-tool-p2 - tabmark toolocanon
+transform -> status="ok" project_memory="canonical" strings holding the needle: 0
+$ h231-probe <root> <project> list opencode nobody-ocanon-tool-l2 - tabmark toolocanon
+kernel.read explicit_search -> state="available" rows=24
+  | scope_id="project:edf99b24757e955f47a44f86a77a9acae3939ddb6fb5e022c485278587574cd0" object_id="mem_h231toolocanon" kind="PROJECT_RULES" summary="ana prefers tabs over spaces, tabmark toolocanon" attribution={"applies_to":null,"author":null,"source_id":"eidnara_memory","source_kind":"assistant","visibility":"labeled"}
+=== read cell=ocnamed road=typed reader=ana2 (route names ana)
+$ h231-probe <root> <project> pass opencode ana2-ocnamed-typed-p2 ana tabmark typedocnamed
+transform -> status="ok" project_memory="canonical" strings holding the needle: 1
+  | mem_f3bd6bc98718754ecbf3a4b5323078e5: (for this user alone) User stated: I prefer tabs over spaces in my own files, tabmark typedocnamed.
+$ h231-probe <root> <project> list opencode ana2-ocnamed-typed-l2 ana tabmark typedocnamed
+kernel.read explicit_search -> state="available" rows=33
+  | scope_id="project:edf99b24757e955f47a44f86a77a9acae3939ddb6fb5e022c485278587574cd0:principal:a1530a7e69398f5c4c2727b807f34eb300245893a877a11d2f1f537a7e109003" object_id="mem_f3bd6bc98718754ecbf3a4b5323078e5" kind="PROJECT_RULES" summary="User stated: I prefer tabs over spaces in my own files, tabmark typedocnamed." attribution={"applies_to":"ana","author":"ana","source_id":"memory_capture","source_kind":"assistant","visibility":"visible"}
+  | scope_id="project:edf99b24757e955f47a44f86a77a9acae3939ddb6fb5e022c485278587574cd0:principal:a1530a7e69398f5c4c2727b807f34eb300245893a877a11d2f1f537a7e109003" object_id="stm_f3bd6bc98718754ecbf3a4b5323078e5" kind="adr_accepted" summary="User stated: I prefer tabs over spaces in my own files, tabmark typedocnamed." attribution={"applies_to":"ana","author":"ana","source_id":"memory_capture_statement:504e607e610af7a25e16161ccfe20fac","source_kind":"user","visibility":"visible"}
+=== read cell=ocnamed road=tool reader=ana2 (route names ana)
+$ h231-probe <root> <project> pass opencode ana2-ocnamed-tool-p2 ana tabmark toolocnamed
+transform -> status="ok" project_memory="canonical" strings holding the needle: 0
+$ h231-probe <root> <project> list opencode ana2-ocnamed-tool-l2 ana tabmark toolocnamed
+kernel.read explicit_search -> state="available" rows=33
+  | scope_id="project:edf99b24757e955f47a44f86a77a9acae3939ddb6fb5e022c485278587574cd0" object_id="mem_h231toolocnamed" kind="PROJECT_RULES" summary="ana prefers tabs over spaces, tabmark toolocnamed" attribution={"applies_to":null,"author":"ana","source_id":"eidnara_memory","source_kind":"assistant","visibility":"labeled"}
+=== read cell=ocnamed road=typed reader=ben (route names ben)
+$ h231-probe <root> <project> pass opencode ben-ocnamed-typed-p2 ben tabmark typedocnamed
+transform -> status="ok" project_memory="canonical" strings holding the needle: 0
+$ h231-probe <root> <project> list opencode ben-ocnamed-typed-l2 ben tabmark typedocnamed
+kernel.read explicit_search -> state="available" rows=24
+=== read cell=ocnamed road=tool reader=ben (route names ben)
+$ h231-probe <root> <project> pass opencode ben-ocnamed-tool-p2 ben tabmark toolocnamed
+transform -> status="ok" project_memory="canonical" strings holding the needle: 0
+$ h231-probe <root> <project> list opencode ben-ocnamed-tool-l2 ben tabmark toolocnamed
+kernel.read explicit_search -> state="available" rows=24
+  | scope_id="project:edf99b24757e955f47a44f86a77a9acae3939ddb6fb5e022c485278587574cd0" object_id="mem_h231toolocnamed" kind="PROJECT_RULES" summary="ana prefers tabs over spaces, tabmark toolocnamed" attribution={"applies_to":null,"author":"ana","source_id":"eidnara_memory","source_kind":"assistant","visibility":"labeled"}
+=== read cell=ocnamed road=typed reader=cyd (route names cyd)
+$ h231-probe <root> <project> pass opencode cyd-ocnamed-typed-p2 cyd tabmark typedocnamed
+transform -> status="ok" project_memory="canonical" strings holding the needle: 0
+$ h231-probe <root> <project> list opencode cyd-ocnamed-typed-l2 cyd tabmark typedocnamed
+kernel.read explicit_search -> state="available" rows=24
+=== read cell=ocnamed road=tool reader=cyd (route names cyd)
+$ h231-probe <root> <project> pass opencode cyd-ocnamed-tool-p2 cyd tabmark toolocnamed
+transform -> status="ok" project_memory="canonical" strings holding the needle: 0
+$ h231-probe <root> <project> list opencode cyd-ocnamed-tool-l2 cyd tabmark toolocnamed
+kernel.read explicit_search -> state="available" rows=24
+  | scope_id="project:edf99b24757e955f47a44f86a77a9acae3939ddb6fb5e022c485278587574cd0" object_id="mem_h231toolocnamed" kind="PROJECT_RULES" summary="ana prefers tabs over spaces, tabmark toolocnamed" attribution={"applies_to":null,"author":"ana","source_id":"eidnara_memory","source_kind":"assistant","visibility":"labeled"}
+=== read cell=ocnamed road=typed reader=nobody (route names -)
+$ h231-probe <root> <project> pass opencode nobody-ocnamed-typed-p2 - tabmark typedocnamed
+transform -> status="ok" project_memory="canonical" strings holding the needle: 0
+$ h231-probe <root> <project> list opencode nobody-ocnamed-typed-l2 - tabmark typedocnamed
+kernel.read explicit_search -> state="available" rows=24
+=== read cell=ocnamed road=tool reader=nobody (route names -)
+$ h231-probe <root> <project> pass opencode nobody-ocnamed-tool-p2 - tabmark toolocnamed
+transform -> status="ok" project_memory="canonical" strings holding the needle: 0
+$ h231-probe <root> <project> list opencode nobody-ocnamed-tool-l2 - tabmark toolocnamed
+kernel.read explicit_search -> state="available" rows=24
+  | scope_id="project:edf99b24757e955f47a44f86a77a9acae3939ddb6fb5e022c485278587574cd0" object_id="mem_h231toolocnamed" kind="PROJECT_RULES" summary="ana prefers tabs over spaces, tabmark toolocnamed" attribution={"applies_to":null,"author":"ana","source_id":"eidnara_memory","source_kind":"assistant","visibility":"labeled"}

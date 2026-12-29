@@ -137,7 +137,8 @@ async fn main() {
             holding(&answer, needle, &mut found);
             println!("transform -> status={} project_memory={} strings holding the needle: {}", answer["status"], answer["project_memory"]["kind"], found.len());
             for text in found {
-                for line in text.lines().filter(|line| line.contains(needle.as_str())) {
+                let whole = std::env::var_os("H231_WHOLE").is_some();
+                for line in text.lines().filter(|line| whole || line.contains(needle.as_str())) {
                     println!("  | {line}");
                 }
             }

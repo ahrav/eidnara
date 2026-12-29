@@ -1,0 +1,51 @@
+# the block of a session of ana (its route names ana) at the project, whole; the daemon is the build of the two prototype commits (binary sha256 e19d3f5f...)
+$ H231_WHOLE=1 h231-probe <root> <project> pass pi ana-whole-after ana project-memory
+transform -> status="ok" project_memory="canonical" strings holding the needle: 1
+  | <session-history></session-history>
+  | 
+  | <project-memory>
+  | <PROJECT_RULES>
+  | mem_28f0a6b5157db1f2d509554446915e38: (for this user alone) User stated: The orchard project ships on Thursdays, tabmark rulepinamed.
+  | mem_406a8eae6f9a66b01e75fdc96baacd1c: User stated: I prefer tabs over spaces in my own files, tabmark typedpianon.
+  | mem_93bb851093c40503809ea352e9e39fc4: User stated: I prefer tabs over spaces in my own files, tabmark typedocanon.
+  | mem_a3fa839112bce21032dbae5431931ce1: (for this user alone) User stated: I prefer tabs over spaces in my own files, tabmark typedpinamed.
+  | mem_f3bd6bc98718754ecbf3a4b5323078e5: (for this user alone) User stated: I prefer tabs over spaces in my own files, tabmark typedocnamed.
+  | </PROJECT_RULES>
+  | The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+  | </project-memory>
+# the block of a session of ben (its route names ben)
+transform -> status="ok" project_memory="canonical" strings holding the needle: 1
+  | <session-history></session-history>
+  | 
+  | <project-memory>
+  | <PROJECT_RULES>
+  | mem_406a8eae6f9a66b01e75fdc96baacd1c: User stated: I prefer tabs over spaces in my own files, tabmark typedpianon.
+  | mem_93bb851093c40503809ea352e9e39fc4: User stated: I prefer tabs over spaces in my own files, tabmark typedocanon.
+  | </PROJECT_RULES>
+  | The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+  | </project-memory>
+# the block of a session that names nobody
+transform -> status="ok" project_memory="canonical" strings holding the needle: 1
+  | <session-history></session-history>
+  | 
+  | <project-memory>
+  | <PROJECT_RULES>
+  | mem_406a8eae6f9a66b01e75fdc96baacd1c: User stated: I prefer tabs over spaces in my own files, tabmark typedpianon.
+  | mem_93bb851093c40503809ea352e9e39fc4: User stated: I prefer tabs over spaces in my own files, tabmark typedocanon.
+  | </PROJECT_RULES>
+  | The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+  | </project-memory>
+# the same in opencode, ana
+transform -> status="ok" project_memory="canonical" strings holding the needle: 1
+  | <session-history></session-history>
+  | 
+  | <project-memory>
+  | <PROJECT_RULES>
+  | mem_28f0a6b5157db1f2d509554446915e38: (for this user alone) User stated: The orchard project ships on Thursdays, tabmark rulepinamed.
+  | mem_406a8eae6f9a66b01e75fdc96baacd1c: User stated: I prefer tabs over spaces in my own files, tabmark typedpianon.
+  | mem_93bb851093c40503809ea352e9e39fc4: User stated: I prefer tabs over spaces in my own files, tabmark typedocanon.
+  | mem_a3fa839112bce21032dbae5431931ce1: (for this user alone) User stated: I prefer tabs over spaces in my own files, tabmark typedpinamed.
+  | mem_f3bd6bc98718754ecbf3a4b5323078e5: (for this user alone) User stated: I prefer tabs over spaces in my own files, tabmark typedocnamed.
+  | </PROJECT_RULES>
+  | The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+  | </project-memory>

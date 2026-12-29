@@ -1,0 +1,27 @@
+Seat h231: what was run on the branch eid-outside/eid-1/outside-h231-fields, 29 December 2026, x86_64, 96 cores.
+
+Commit 5e2215242 (the order of a Find's memories):
+  cargo test --locked -p portable-gateway                         41 + 2 + 1 passed
+  cargo test --locked -p portable-conformance                     262 passed (no test or case file held the earlier order)
+  cargo test --locked -p daemon --test portable_gateway           332 passed (7 failed until six tests of reach.rs and one of end.rs were set to the new order)
+  cargo clippy --locked -p portable-gateway -p portable-conformance --all-targets --all-features -- -D warnings      exit 0
+  cargo clippy --locked -p daemon --test portable_gateway --all-features -- -D warnings                              exit 0
+  the new unit test, with the place taken out of the sort key again: FAILED, left ["wide-two-terms", "wide-newest", "narrow-new", "narrow-old", "candidate"]
+
+Commit 01c2975a2 (the block's line says whom an own record is for):
+  cargo test --locked -p daemon --lib canonical_memory            47 passed
+  cargo test --locked -p daemon --lib block_order                 64 passed
+  cargo test --locked -p daemon --test portable_isolation --test principal_records    30 and 15 passed
+  cargo clippy --locked -p daemon --all-targets --all-features -- -D warnings          exit 0
+  cargo test --locked -p daemon --lib (whole, twice)              4,340 passed, 11 failed, 19 ignored each time
+  the same at the base 491158677, in a worktree of its own        4,339 passed, 11 failed, 19 ignored
+      the failures at the base and on the branch are one test of kernel_routes::chain and nine or ten of
+      tests::blocking_unit_tests::host_tests ("test operation must finish before the watchdog"); each passes when
+      run by itself (--lib kernel_routes::chain::tests: 36 passed; --lib blocking_unit_tests::host_tests: 11 passed).
+
+Both commits:
+  cargo fmt --all -- --check                                      exit 0
+  bun scripts/check-doc-anchors.ts 491158677                      "no citation fails" (notices of moved lines alone)
+  sh scripts/forbid-comment-markers.sh                            exit 0
+
+Not run: the daemon's other test targets, the real-build lanes (portable_build), the TypeScript suites, the workspace-wide clippy.

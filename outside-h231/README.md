@@ -1,10 +1,10 @@
 # Outside seat h231 (explore, fields): the six scopes in one retrieval
 
 This directory stands on the seat's own branch alone, for no pull request. It holds the programs and the logs behind
-the requests `OUTSIDE-explore-*` of 29 December 2026. The prototype is the commit ahead of it on this branch
-(`Rank a Find's memories by the place of their source ahead of their age`).
+the requests `OUTSIDE-explore-*` of 29 December 2026. The prototypes are two commits of this branch
+(`Rank a Find's memories by the place of their source ahead of their age` and `Say in the block's line that a record is kept for the session's user alone`).
 
-The runs: a release build of `main` at `491158677` (`run1` to `run11`) and of the prototype (`run12` to `run14`), on
+The runs: a release build of `main` at `491158677` (`run1` to `run11`) and of the prototypes (`run12` to `run17`), on
 x86_64 Linux, one daemon under a data root of its own, made-up text, no model.
 
 | File | What it is |
@@ -21,5 +21,7 @@ x86_64 Linux, one daemon under a data root of its own, made-up text, no model.
 | `run8-store.log` | the scope objects and the records' three facts in a copy of the kernel's store |
 | `seed-cut.sh`, `cut.ts`, `run5-cut-before.log`, `run12-cut-after.log` | one Find over five sources where the organization holds 33 newer records |
 | `seed-big.sh`, `budget.ts`, `run10-*.log`, `run11-budget-before.log`, `run13-budget-after.log` | the same with a wide scope of 30,000 records, at deadlines from 20 ms to 5,000 ms |
+| `plugin-reads.sh`, `run15-block-before.log`, `run16-block-after.log`, `run17-*` | the block of a named session before and after the second prototype, and the 32 reads again |
+| `checks.txt` | the checks run on the two prototype commits, and the same suite at the base |
 
 The scripts name the seat's scratch directory by its whole path; set the path at their head to run them elsewhere.
