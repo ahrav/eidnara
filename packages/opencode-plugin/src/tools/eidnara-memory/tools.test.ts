@@ -2164,6 +2164,8 @@ describe("eidnara_memory create of a finding", () => {
             { ...bare, evidence: " \n" },
             { ...bare, reason: "kept" },
             reduced({ ...bare, evidence: null }),
+            // A category that the shape check admits behind a trim asks for evidence as well.
+            { ...bare, category: " FINDING " },
         ]) {
             expect(await execute(args)).toBe(refusal);
         }

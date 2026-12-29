@@ -645,8 +645,21 @@ describe("Pi eidnara_memory create of a finding", () => {
         ]);
     });
 
-    it("refuses a finding without evidence by what is missing and sends nothing", async () => {
-        const tool = harness();
+    it("refuses a finding without evidence by what is missing ahead of every lookup", async () => {
+        const looked: string[] = [];
+        const look = (name: string) => () => {
+            looked.push(name);
+            throw new Error(name);
+        };
+        const tool = createEidnaraMemoryTool({
+            kernelClient: look("client"),
+            resolveProjectPath: look("project"),
+        });
+        const execute = (args: object) =>
+            tool.execute("call-bare", args as never, undefined, undefined, {
+                cwd: CWD,
+                sessionManager: { getSessionId: look("session") },
+            } as never);
         const { evidence: _, ...bare } = finding;
         for (const args of [
             bare,
@@ -654,13 +667,15 @@ describe("Pi eidnara_memory create of a finding", () => {
             { ...bare, reason: "kept" },
             reduced({ ...bare, evidence: null }),
         ]) {
-            const result = await tool.execute(args, "call-bare");
+            const result = await execute(args);
             expect(result.isError).toBe(true);
             expect(textOf(result)).toBe(
                 "Error: a FINDING needs 'evidence'. Say what showed it: a command and its output, a file and its line, or a test.",
             );
         }
-        expect(tool.transport.calls).toHaveLength(0);
+        // No client was asked for, so nothing was sent; a finding with evidence reaches a lookup, whichever the wrapper makes first.
+        expect(looked).toEqual([]);
+        await expect(execute(finding)).rejects.toThrow(/^(project|session|client)$/);
     });
 });
 

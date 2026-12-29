@@ -660,13 +660,26 @@ describe("executeEidnaraMemory evidence", () => {
     const NEEDS_EVIDENCE =
         "a FINDING needs 'evidence'. Say what showed it: a command and its output, a file and its line, or a test.";
     const write = async (
-        { client, kernel }: ReturnType<typeof harness>,
+        { client, kernel, transport }: ReturnType<typeof harness>,
         action: EidnaraMemoryAction,
         args: EidnaraMemoryArgs,
         call: string,
     ) => {
+        const before = transport.calls.length;
         const reply = JSON.parse(await run(client, action, args, call)) as CommitReply;
         expect(reply.outcome).toBe("applied");
+        // A write sends its evidence, stated or kept from the finding it replaces, as the rationale and nowhere else: not behind the summary, not in the commit's cause.
+        const stored = kernel.objects.get(reply.objectId)?.decision;
+        const kept = stored?.decision_kind === "FINDING" ? stored.payload.rationale : "";
+        const evidence = args.evidence?.trim() || kept;
+        if (evidence) {
+            const text = JSON.stringify(evidence).slice(1, -1);
+            const sent = transport.calls.slice(before).map((made) => made.body);
+            expect(JSON.stringify(sent)).toContain(text);
+            const beside = (key: string, value: unknown) =>
+                key === "rationale" ? undefined : value;
+            expect(JSON.stringify(sent, beside)).not.toContain(text);
+        }
         // A redelivery is answered from the first write, whichever text that one stored.
         const live = kernel.liveRows();
         expect(JSON.parse(await run(client, action, args, call))).toMatchObject({
@@ -723,7 +736,9 @@ describe("executeEidnaraMemory evidence", () => {
 
     test("a finding keeps its evidence through a revise or a merge that gives a reason, and new evidence replaces it", async () => {
         const h = harness();
-        const finding = { category: "FINDING", content: CONTENT, evidence: "first run" };
+        // A command and its output: the evidence is kept whole.
+        const firstRun = "first run\nits output";
+        const finding = { category: "FINDING", content: CONTENT, evidence: firstRun };
         const first = await write(h, "create", finding, "call-1");
         const other = await write(h, "create", { ...finding, evidence: "other run" }, "call-2");
         const reason = "clarified";
@@ -733,11 +748,11 @@ describe("executeEidnaraMemory evidence", () => {
             rawArgs({ objectId: first.objectId, content: "Use it.", reason, evidence: " " }),
             "call-3",
         );
-        expect(kept.rationale).toBe("first run");
+        expect(kept.rationale).toBe(firstRun);
         const objectIds = [kept.objectId, other.objectId];
         const one = { objectIds, category: "FINDING", content: "One.", reason };
         const merged = await write(h, "merge", one, "call-4");
-        expect(merged.rationale).toBe("first run");
+        expect(merged.rationale).toBe(firstRun);
         const shown = { objectId: merged.objectId, reason, evidence: "second run" };
         const revised = await write(h, "revise", shown, "call-5");
         expect(revised.rationale).toBe("second run");
@@ -748,7 +763,16 @@ describe("executeEidnaraMemory evidence", () => {
         const both = { objectIds: [revised.objectId, third.objectId], content: "One." };
         const shownTwice = await write(h, "merge", { ...both, evidence: "both runs" }, "call-7");
         expect(shownTwice.rationale).toBe("both runs");
-        const archive = { objectId: shownTwice.objectId, reason: "fixed", evidence: "a run" };
+        // A restated category beside a blank and a null evidence, as a call that fell back to its raw arguments sends them: the revise is applied and keeps the evidence.
+        const restated = rawArgs({
+            objectId: shownTwice.objectId,
+            category: " FINDING ",
+            reason,
+            evidence: null,
+        });
+        const still = await write(h, "revise", restated, "call-restated");
+        expect(still.rationale).toBe("both runs");
+        const archive = { objectId: still.objectId, reason: "fixed", evidence: "a run" };
         await run(h.client, "archive", archive, "call-8");
         const commit = h.transport.calls.at(-1)?.body as { intent: { cause: string } };
         expect(commit.intent.cause).toBe("call-8 reason: fixed");

@@ -1163,6 +1163,11 @@ describe("eidnara_search through the fused route", () => {
                     "Evidence: cargo test -p importer fails",
                 ],
             ]);
+            // The plugins' own scan ranks the evidence as well: a word that it alone holds finds its finding and no other row.
+            if (fallback) {
+                const found = await run({ query: "AttemptsExhausted" });
+                expect(found.text.match(/ id=\S+/g)).toEqual([` id=${id(3)}`]);
+            }
         }
     });
 

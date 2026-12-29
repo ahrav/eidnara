@@ -41,9 +41,9 @@ function antiMemoryResult(rationale?: string): AntiMemorySearchResult {
     };
 }
 
-/** 2,001 bytes, whose byte 1,024 is the first of a two-byte character. */
-const tooLong = (letter: string) => `${letter}${"é".repeat(1000)}`;
-const cut = (letter: string) => `${letter}${"é".repeat(511)}`;
+/** A text over the bound, and its cut. Behind one letter, byte 1,024 is the first of a two-byte character: the cut holds 1,023 bytes, and a bound one byte over shows. Behind a letter and a pad, the cut holds 1,024 bytes, the bound itself, and a bound one byte short shows. */
+const tooLong = (letter: string, pad = "") => `${letter}${pad}${"é".repeat(1000)}`;
+const cut = (letter: string, pad = "") => `${letter}${pad}${"é".repeat(511)}`;
 
 describe("boundDynamicField", () => {
     it("returns short fields unchanged", () => {
@@ -124,26 +124,30 @@ describe("packed search text rendering", () => {
             "Evidence: src/queue.rs:41 returns AttemptsExhausted",
             "Changed (moot)",
         ]);
-        const long = { ...finding, content: tooLong("c"), evidence: tooLong("e") };
-        expect(formatSearchResults("import", [long]).split("\n").slice(2, 5)).toEqual([
-            header,
-            cut("c"),
-            `Evidence: ${cut("e")}`,
-        ]);
+        for (const pad of ["", "x"]) {
+            const long = { ...finding, content: tooLong("c", pad), evidence: tooLong("e", pad) };
+            expect(formatSearchResults("import", [long]).split("\n").slice(2, 5)).toEqual([
+                header,
+                cut("c", pad),
+                `Evidence: ${cut("e", pad)}`,
+            ]);
+        }
     });
 
     it("cuts each part of a rejected approach and its rationale as a field of its own", () => {
-        const rejected = {
-            ...antiMemoryResult(tooLong("r")),
-            rejectedStrategy: tooLong("s"),
-            rejectionReason: tooLong("w"),
-            saferAlternative: tooLong("a"),
-            trigger: tooLong("t"),
-        };
-        expect(formatSearchResults("q", [rejected]).split("\n").slice(3)).toEqual([
-            `⚠ Previously rejected: ${cut("s")}. Reason: ${cut("w")}. Safer alternative: ${cut("a")}. Verify before proceeding: confirm the rejection no longer applies to ${cut("t")}. (see ${rejected.objectId})`,
-            `Rationale: ${cut("r")}`,
-        ]);
+        for (const pad of ["", "x"]) {
+            const rejected = {
+                ...antiMemoryResult(tooLong("r", pad)),
+                rejectedStrategy: tooLong("s", pad),
+                rejectionReason: tooLong("w", pad),
+                saferAlternative: tooLong("a", pad),
+                trigger: tooLong("t", pad),
+            };
+            expect(formatSearchResults("q", [rejected]).split("\n").slice(3)).toEqual([
+                `⚠ Previously rejected: ${cut("s", pad)}. Reason: ${cut("w", pad)}. Safer alternative: ${cut("a", pad)}. Verify before proceeding: confirm the rejection no longer applies to ${cut("t", pad)}. (see ${rejected.objectId})`,
+                `Rationale: ${cut("r", pad)}`,
+            ]);
+        }
     });
 
     it("bounds the echoed query", () => {

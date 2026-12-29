@@ -173,13 +173,16 @@ describe("createEidnaraSearchTool", () => {
         const openCode = (sessionID: string) =>
             ({ sessionID, directory: process.cwd(), callID: "call-1", agent: "primary" }) as never;
         const pi = (session: string) => fakeContext(session, process.cwd()) as never;
+        // A file and its line, twice, and a command and its output: evidence of several lines is stored and shown whole, whichever harness wrote it.
+        const lines = "src/queue.rs:41 returns AttemptsExhausted\nsrc/queue.rs:57 gives up";
+        const output = "cargo test -p exporter\ntest export::drains_the_queue ... FAILED";
         await createEidnaraMemoryTools(deps).eidnara_memory.execute(
-            args("The nightly import stops.", "src/queue.rs:41 returns AttemptsExhausted"),
+            args("The nightly import stops.", lines),
             openCode("ses-1"),
         );
         await createEidnaraMemoryTool(deps).execute(
             "call-1",
-            args("The weekly export hangs.", "cargo test -p exporter fails"),
+            args("The weekly export hangs.", output),
             undefined,
             undefined,
             pi("ses-2"),
@@ -198,14 +201,8 @@ describe("createEidnaraSearchTool", () => {
             openCode("ses-4"),
         );
         for (const [text, body] of [
-            [
-                textOf(inPi),
-                "The nightly import stops.\nEvidence: src/queue.rs:41 returns AttemptsExhausted",
-            ],
-            [
-                String(inOpenCode),
-                "The weekly export hangs.\nEvidence: cargo test -p exporter fails",
-            ],
+            [textOf(inPi), `The nightly import stops.\nEvidence: ${lines}`],
+            [String(inOpenCode), `The weekly export hangs.\nEvidence: ${output}`],
         ] as const) {
             const [block = ""] = text.split("\n\n").filter((part) => part.startsWith("[1]"));
             expect(block).toContain(" category=FINDING ");
