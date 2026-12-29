@@ -427,7 +427,7 @@ fn extraction_answer(prompt: &Value) -> String {
                     // is what it changes.
                     let changed = existing.iter().find(|row| {
                         row["can_replace"] == true
-                            && row["user_statement"] == true
+                            && (row["user_statement"] == true || is_plan(text))
                             && names(&content(row), topic)
                     });
                     if let Some(row) = changed {
