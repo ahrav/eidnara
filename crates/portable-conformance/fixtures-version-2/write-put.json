@@ -11,11 +11,13 @@
     {"read": {"gateway": "g", "source": "memory", "key": {"latest": "kept"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "kept"}}},
     {"bind": {"gateway": "h", "workspace": "a", "principal": "alice", "host_session": "t", "versions": [2], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
     {"read": {"gateway": "h", "source": "memory", "key": {"latest": "new"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "new"}}},
+    {"bind": {"gateway": "k", "workspace": "b", "principal": "bob", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "k", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 0, "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
+    {"read": {"gateway": "k", "source": "memory", "key": {"latest": "new"}, "deadline_ms": 1000, "expect": {"outcome": "missing"}}},
     {"write": {"gateway": "g", "source": "memory", "write_id": "a-second-lamp", "deadline_ms": 5000, "form": {"correct": {"key": {"latest": "new"}, "content": {"category": "DECISION", "summary": "delta foxtrot", "rationale": "the text that the correct gave"}}}, "expect": {"written": {"memory": "new"}}}},
     {"read": {"gateway": "h", "source": "memory", "key": {"first": "new"}, "deadline_ms": 1000, "expect": {"outcome": "changed", "memory": "new"}}},
     {"read": {"gateway": "h", "source": "memory", "key": {"latest": "new"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "new"}}},
     {"find": {"gateway": "h", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 2, "includes": ["kept", "new"], "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
-    {"bind": {"gateway": "k", "workspace": "b", "principal": "bob", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
     {"find": {"gateway": "k", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 0, "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
     {"read": {"gateway": "k", "source": "memory", "key": {"latest": "new"}, "deadline_ms": 1000, "expect": {"outcome": "missing"}}}
   ]

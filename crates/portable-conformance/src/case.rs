@@ -434,6 +434,8 @@ pub enum WriteExpect {
     Changed {
         memory: String,
     },
+    /// The binding reaches no live record under the key of a `correct` or a `retire`: the key was never written, its record
+    /// is retired, or it is another workspace's or another principal's own.
     Missing {
         /// An earlier `write` that expects `missing`, whose answer this one equals in every member but the request id: the
         /// word is all that either holds, so the run compares no more than it.
@@ -856,7 +858,6 @@ struct Declared {
     behind: Vec<(usize, String)>,
     /// What each memory is after each of its statements, in the case's order.
     history: HashMap<String, Vec<Mark>>,
-    puts: HashMap<String, usize>,
     /// The workspace each memory was put in.
     homes: HashMap<String, String>,
     /// The one principal that finds and reads each memory that is a principal's own.
@@ -977,7 +978,6 @@ impl Declared {
         [summary, rationale]: [&str; 2],
     ) {
         (self.homes).insert(memory.to_owned(), workspace.to_owned());
-        (self.puts).insert(memory.to_owned(), self.step);
         self.categorize(memory, category);
         self.text(memory, summary, rationale);
         self.record(memory);
@@ -1385,7 +1385,8 @@ impl Declared {
                 return refuse(CLASH);
             }
             for memory in &held.must {
-                if self.puts.get(*memory).is_some_and(|&at| at > member.step) {
+                let put = self.history.get(*memory).and_then(|marks| marks.first());
+                if put.is_some_and(|put| put.step > member.step) {
                     return refuse(&format!("{memory:?} is put after a Find that holds it"));
                 }
                 if let Err(reason) = self.source(member.grant.as_ref(), memory) {
@@ -2652,7 +2653,7 @@ impl WriteCall {
         let extra = Map::new();
         if decode_request(&Sent { request, extra }.line()).is_err() {
             return match self.expect {
-                WriteExpect::Refused(Refusal::MalformedRequest) => Ok(()),
+                WriteExpect::Refused(Refusal::MalformedRequest) => self.joins(declared),
                 _ => Err("the call's request is malformed, so it is refused".into()),
             };
         }
@@ -3435,16 +3436,20 @@ impl Declared {
         self.corrected.get(memory).map_or(0, |n| *n)
     }
 
-    /// The snapshot starts with empty `equal_finds`, `equal_reads`, `writes` and `history`; the live case retains their
-    /// contents.
+    /// The snapshot starts with empty `equal_finds`, `equal_reads`, `writes`, `history`, `spent`, `written` and
+    /// `named_writes`; the live case retains their contents.
     fn snapshot(&mut self) -> Declared {
         let finds = std::mem::take(&mut self.equal_finds);
         let reads = std::mem::take(&mut self.equal_reads);
         let writes = std::mem::take(&mut self.writes);
         let history = std::mem::take(&mut self.history);
+        let spent = std::mem::take(&mut self.spent);
+        let written = std::mem::take(&mut self.written);
+        let named_writes = std::mem::take(&mut self.named_writes);
         let then = self.clone();
         (self.equal_finds, self.equal_reads) = (finds, reads);
         (self.writes, self.history) = (writes, history);
+        (self.spent, self.written, self.named_writes) = (spent, written, named_writes);
         then
     }
 

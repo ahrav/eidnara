@@ -30,6 +30,8 @@ mod gateway_process;
 mod host_records;
 #[path = "portable_gateway/sequences.rs"]
 mod sequences;
+#[path = "portable_gateway/version_2.rs"]
+mod version_2;
 
 use std::collections::HashSet;
 use std::io::Write as _;
@@ -48,8 +50,8 @@ use gateway_process::{
 };
 use portable_conformance::{
     BindExpect, BuildProvider, CAUTIONED_SOURCE, Case, CaseResult, Caution, Launch, Memory, Needed,
-    Provider, ProviderError, Routes, ScriptedProvider, Sent, Statement, Step, StoreState, Stored,
-    ThroughClient, WriteExpect, comparison, fixtures_dir, fixtures_version_2_dir, load_cases, run,
+    Provider, ProviderError, Report, Routes, ScriptedProvider, Sent, Statement, Step, StoreState,
+    Stored, ThroughClient, comparison, fixtures_dir, fixtures_version_2_dir, load_cases, run,
     run_dir,
 };
 use portable_contract::{
@@ -3312,50 +3314,40 @@ fn the_release_cases_give_the_same_results_through_a_client_that_is_a_program_in
     assert_eq!(words.lines().count(), 330, "one word for each line sent");
 }
 
-/// Runs the case files of `dir` on a real build, which leaves no daemon behind the run and passes each of the `count` but
-/// the `unserved` that send a `write` which their binding allows: those need `write` of `memory`, which no build lists.
-fn passes_on_a_real_build(dir: &Path, count: usize, unserved: usize) {
-    let cases = load_cases(dir).expect("the case files load");
+/// Runs the case files of `dir` on a real build, which leaves no daemon behind the run.
+fn run_on_a_real_build(dir: &Path) -> Report {
     let build = Build::new();
     let mut provider = build.provider();
-    let report = run(&mut provider, &cases, HOST_REVISION);
+    let report = run_dir(&mut provider, dir, HOST_REVISION).expect("the case files load");
     provider
         .stop()
         .expect("the last case's gateways close and the daemon stops");
     assert_eq!(build.state(), "stopped", "the run left its daemon running");
-    assert_eq!(
-        (report.cases.len(), report.not_served.len()),
-        (count, unserved)
-    );
-    for (case, ran) in cases.iter().zip(&report.cases) {
-        let is_allowed =
-            |step: &Step| matches!(step, Step::Write(write) if write.expect != WriteExpect::Denied);
-        let capability = Needed {
-            source: "memory".to_owned(),
-            operation: Operation::Write,
-        };
-        let expected = if case.steps.iter().any(is_allowed) {
-            CaseResult::NotServed { capability }
-        } else {
-            CaseResult::Pass
-        };
-        assert_eq!(ran.result, expected, "{}", case.name);
+    report
+}
+
+/// The same run, which serves and passes each of the `count`.
+fn passes_on_a_real_build(dir: &Path, count: usize) {
+    let report = run_on_a_real_build(dir);
+    assert_eq!(report.cases.len(), count);
+    for case in &report.cases {
+        assert_eq!(case.result, CaseResult::Pass, "{}", case.name);
     }
-    assert!(report.passed);
 }
 
 /// The reach cases of the conformance crate, `tests/cases/reach`, which state rules of the contract that no file of
 /// the release set reaches.
 #[test]
 fn every_reach_case_passes_on_a_real_build() {
-    passes_on_a_real_build(&fixtures_dir().join("../tests/cases/reach"), 3, 0);
+    passes_on_a_real_build(&fixtures_dir().join("../tests/cases/reach"), 3);
 }
 
-/// Version 2's cases, `fixtures-version-2` of the conformance crate: a real build passes each but the six whose `write` a
-/// binding allows, and the report lists those as not served.
+/// Version 2's cases, `fixtures-version-2` of the conformance crate, but the six whose `write` a binding allows, which the
+/// report lists as not served.
 #[test]
 fn every_case_of_version_2_passes_on_a_real_build_but_those_of_a_write_it_does_not_serve() {
-    passes_on_a_real_build(&fixtures_version_2_dir(), 34, 6);
+    let report = run_on_a_real_build(&fixtures_version_2_dir());
+    version_2::holds_each_case_but_those_of_a_write(&report);
 }
 
 /// The build's own matcher, which counts the terms of a query of forty and more in one pass over a text: it finds a
@@ -3364,7 +3356,7 @@ fn every_case_of_version_2_passes_on_a_real_build_but_those_of_a_write_it_does_n
 #[test]
 fn a_query_of_forty_six_terms_finds_what_the_query_of_thirty_nine_does_on_a_real_build() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/portable-build");
-    passes_on_a_real_build(&dir, 1, 0);
+    passes_on_a_real_build(&dir, 1);
 }
 
 /// RT1 from the release's own install text, the README's section on the pinned build, which lays CF3's marker itself: its

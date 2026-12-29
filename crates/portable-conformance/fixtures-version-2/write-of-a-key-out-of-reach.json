@@ -13,14 +13,19 @@
     {"write": {"gateway": "g", "source": "memory", "write_id": "a-third-lamp", "deadline_ms": 5000, "form": {"correct": {"key": {"latest": "theirs"}, "content": {"category": "DECISION", "summary": "delta", "rationale": "a text that no answer holds"}}}, "expect": {"missing": {"equal_to": "unwritten"}}}},
     {"write": {"gateway": "g", "source": "memory", "write_id": "a-fourth-lamp", "deadline_ms": 5000, "form": {"retire": {"key": {"latest": "theirs"}}}, "expect": {"missing": {"equal_to": "unwritten"}}}},
     {"write": {"gateway": "g", "source": "memory", "write_id": "a-fifth-lamp", "deadline_ms": 5000, "form": {"correct": {"key": {"ahead": "theirs"}, "content": {"category": "DECISION", "summary": "delta", "rationale": "a text that no answer holds"}}}, "expect": {"missing": {"equal_to": "unwritten"}}}},
+    {"write": {"gateway": "g", "source": "memory", "write_id": "a-tenth-lamp", "deadline_ms": 5000, "form": {"retire": {"key": {"ahead": "theirs"}}}, "expect": {"missing": {"equal_to": "unwritten"}}}},
     {"write": {"gateway": "g", "source": "memory", "write_id": "a-sixth-lamp", "deadline_ms": 5000, "form": {"correct": {"key": {"latest": "hers"}, "content": {"category": "DECISION", "summary": "delta", "rationale": "a text that no answer holds"}}}, "expect": {"missing": {"equal_to": "unwritten"}}}},
     {"write": {"gateway": "g", "source": "memory", "write_id": "a-seventh-lamp", "deadline_ms": 5000, "form": {"retire": {"key": {"latest": "hers"}}}, "expect": {"missing": {"equal_to": "unwritten"}}}},
+    {"write": {"gateway": "g", "source": "memory", "write_id": "an-eleventh-lamp", "deadline_ms": 5000, "form": {"correct": {"key": {"ahead": "hers"}, "content": {"category": "DECISION", "summary": "delta", "rationale": "a text that no answer holds"}}}, "expect": {"missing": {"equal_to": "unwritten"}}}},
+    {"write": {"gateway": "g", "source": "memory", "write_id": "a-twelfth-lamp", "deadline_ms": 5000, "form": {"retire": {"key": {"ahead": "hers"}}}, "expect": {"missing": {"equal_to": "unwritten"}}}},
     {"write": {"gateway": "g", "source": "memory", "write_id": "an-eighth-lamp", "deadline_ms": 5000, "form": {"correct": {"key": {"latest": "gone"}, "content": {"category": "DECISION", "summary": "delta", "rationale": "a text that no answer holds"}}}, "expect": {"missing": {"equal_to": "unwritten"}}}},
     {"write": {"gateway": "g", "source": "memory", "write_id": "a-ninth-lamp", "deadline_ms": 5000, "form": {"retire": {"key": {"latest": "gone"}}}, "expect": {"missing": {"equal_to": "unwritten"}}}},
     {"find": {"gateway": "g", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 0, "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
     {"bind": {"gateway": "h", "workspace": "b", "principal": "bob", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
     {"read": {"gateway": "h", "source": "memory", "key": {"latest": "theirs"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "theirs"}}},
+    {"find": {"gateway": "h", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 1, "includes": ["theirs"], "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
     {"bind": {"gateway": "k", "workspace": "a", "principal": "alice", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
-    {"read": {"gateway": "k", "source": "memory", "key": {"latest": "hers"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "hers"}}}
+    {"read": {"gateway": "k", "source": "memory", "key": {"latest": "hers"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "hers"}}},
+    {"find": {"gateway": "k", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 1, "includes": ["hers"], "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}}
   ]
 }

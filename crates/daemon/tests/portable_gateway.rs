@@ -64,6 +64,8 @@ mod sequences;
 mod settled;
 #[path = "portable_gateway/tools.rs"]
 mod tools;
+#[path = "portable_gateway/version_2.rs"]
+mod version_2;
 #[path = "portable_gateway/writes.rs"]
 mod writes;
 

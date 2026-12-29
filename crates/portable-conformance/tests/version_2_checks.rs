@@ -943,6 +943,12 @@ fn a_write_moves_the_memory_it_names_for_each_step_behind_it() {
         write
     };
     let nobody = || named(retire(json!("unwritten"), json!({"missing": {}})));
+    let malformed = || {
+        let mut write = nobody();
+        write["write"]["deadline_ms"] = json!(0);
+        write["write"]["expect"] = json!({"refused": "malformed_request"});
+        write
+    };
     let denied = || {
         let mut other = write("denied");
         other["write"]["source"] = "north".into();
@@ -1011,6 +1017,12 @@ fn a_write_moves_the_memory_it_names_for_each_step_behind_it() {
             Some("another answer than the earlier"),
         ),
         (vec![nobody(), nobody()], Some("\"w\" is declared twice")),
+        (vec![malformed(), nobody()], Some("\"w\" is declared twice")),
+        (vec![nobody(), malformed()], Some("\"w\" is declared twice")),
+        (
+            vec![malformed(), retire(json!("unwritten"), missing("w"))],
+            Some("another answer than the earlier"),
+        ),
         (vec![nobody(), retire(latest("in-b"), missing("w"))], None),
         (then(put("new"), finds(json!(["in-a", "new"]))), None),
         (

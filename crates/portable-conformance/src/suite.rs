@@ -230,7 +230,7 @@ struct BindTarget {
 
 struct Remembered {
     memory: Memory,
-    /// The case's name of the workspace the put named, which the memory belongs to.
+    /// The case's name of the workspace the memory belongs to: the one its put named, or that of the binding of a `write`.
     home: String,
     /// The key the put returned, which every correction keeps.
     key: String,
@@ -242,8 +242,9 @@ struct Remembered {
     issued: Vec<u64>,
     /// The revisions whose text, as the put or correction that returned them gave it, passes a field's bound.
     past_bound: HashSet<u64>,
-    /// The latest revision when a store state last put a copy of `memory` behind, at which the copy may answer.
-    copied: Option<u64>,
+    /// The latest revision when a store state last put a copy of `memory` behind, at which the copy may answer, and its
+    /// author.
+    copied: Option<(u64, Option<String>)>,
     /// The caution stated of the memory since its latest correction, which every answer that holds it carries.
     caution: Option<Caution>,
     /// Whether a hide or a retirement named the memory, which every binding then reads as an unwritten key.
@@ -520,7 +521,9 @@ impl Run<'_> {
                 if matches!(store, crate::provider::StoreState::Behind { source } if source == MEMORY_SOURCE)
                 {
                     let memories = state.memories.values_mut();
-                    memories.for_each(|memory| memory.copied = Some(memory.latest));
+                    memories.for_each(|memory| {
+                        memory.copied = Some((memory.latest, memory.memory.author.clone()));
+                    });
                 }
                 self.provider.set_store(store).map_err(failed)?;
             }
@@ -843,8 +846,8 @@ impl Run<'_> {
         Ok(())
     }
 
-    /// Holds a `write` to its case, and to `denied` exactly where its binding does not allow it. A build that answers one
-    /// `denied` serves version 2, which defines it.
+    /// Holds a `write` to its case, and to `denied` exactly where its binding does not allow it, and moves the memory of one
+    /// that is `written`. A build that answers one `denied` serves version 2, which defines it.
     fn write(&mut self, state: &mut CaseState, write: &WriteCall) -> Result<(), String> {
         let handle = state.handle(write.handle_of.as_ref().unwrap_or(&write.gateway));
         let request = write.request(self.request_id(), handle, |key| state.pair(key));
@@ -907,7 +910,10 @@ fn names_its_pair(form: &WriteForm, outcome: &WriteOutcome) -> Result<(), String
     pair_bounds(key, revision).map_err(|bound| format!("the `write`'s answer names {bound}"))?;
     let is_its_own = match form {
         WriteForm::Put(_) => is_written,
-        WriteForm::Correct(sent) if is_written => *key == sent.key && revision != sent.revision,
+        // A pair at the last revision has no next one, so its `correct` is refused.
+        WriteForm::Correct(sent) if is_written => {
+            *key == sent.key && ![revision, MAX_REVISION].contains(&sent.revision)
+        }
         WriteForm::Correct(sent) => (key, revision) != (&sent.key, sent.revision),
         WriteForm::Retire(sent) => ((key, revision) == (&sent.key, sent.revision)) == is_written,
     };
@@ -1108,19 +1114,27 @@ impl CaseState {
         grant.source(&memory.home, stated) == Some(grant.records_source(source))
     }
 
-    /// What a result on the gateway says of who finds and reads the memory, who wrote it and whom it applies to: the put's
-    /// own words under version 2, and `None` on another binding.
-    fn attribution(&self, gateway: &str, memory: &Remembered) -> Option<Attribution> {
+    /// What an answer on the gateway says of who finds and reads the memory at the revision, who wrote it and whom it applies
+    /// to, and `None` on another binding than one of version 2. The author is the one that a statement's put names, or the
+    /// principal whose `write` gave the revision; a copy of `memory` keeps that of its own.
+    fn attribution(
+        &self,
+        gateway: &str,
+        memory: &Remembered,
+        revision: u64,
+    ) -> Option<Attribution> {
         let grant = self.grants.get(gateway)?;
-        let Memory { author, own, .. } = &memory.memory;
+        let own = memory.memory.own;
+        let copied = (memory.copied.iter()).find(|(at, _)| *at == revision);
+        let author = copied.map_or(&memory.memory.author, |(_, author)| author);
         (grant.version == Some(CONTRACT_VERSION_2)).then(|| Attribution {
-            scope: if *own {
+            scope: if own {
                 Scope::Principal
             } else {
                 Scope::Workspace
             },
             author: author.clone(),
-            applies_to: author.clone().filter(|_| *own),
+            applies_to: author.clone().filter(|_| own),
         })
     }
 
@@ -1283,7 +1297,8 @@ impl Run<'_> {
                     }
                     Some(memory) if result.source == MEMORY_SOURCE => {
                         let latest = memory.latest == result.revision;
-                        let copied = stale && memory.copied == Some(result.revision);
+                        let copy = memory.copied.as_ref();
+                        let copied = stale && copy.is_some_and(|(at, _)| *at == result.revision);
                         unheld |= !(latest || copied);
                         of_records &= latest;
                         of_copy &= copied;
@@ -1325,7 +1340,8 @@ impl Run<'_> {
         let attributed = |result: &FindResult| {
             let mut memories = state.memories.values();
             let memory = memories.find(|m| m.key == result.key && !supplied(&sent.request, result));
-            result.provenance == memory.and_then(|m| state.attribution(&find.gateway, m))
+            result.provenance
+                == memory.and_then(|m| state.attribution(&find.gateway, m, result.revision))
         };
         if let FindBody::Found { results, .. } = &answer.body
             && !results.iter().all(attributed)
@@ -1551,6 +1567,7 @@ impl Run<'_> {
             && let ReadBody::Answered(ReadOutcome::Content { provenance, .. }) = &answer.body
             && let Some(memory) = read.key.memory()
             && let Some(memory) = state.memories.get_mut(memory)
+            && memory.is_unstated
         {
             memory.is_unstated = false;
             memory.memory.writer.clone_from(&provenance.source_kind);
@@ -1672,7 +1689,7 @@ fn read_met(
                 Err("the provenance's lineage is not the memory's".into())
             } else {
                 // A binding of version 1 is sent neither member, and each record it reads has the scope `workspace`.
-                let expected = state.attribution(&read.gateway, remembered);
+                let expected = state.attribution(&read.gateway, remembered, request.revision);
                 if provenance.attribution() == expected.unwrap_or(Attribution::WORKSPACE) {
                     Ok(())
                 } else {

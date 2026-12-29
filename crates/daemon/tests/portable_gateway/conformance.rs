@@ -1,7 +1,8 @@
 //! The conformance case files through the gateway library, in process, over the fixture daemon: a provider of
 //! the conformance crate's interface whose Bind, `reach`, `end`, `write`, Find and Read are the library's own, which seeds through the
-//! library's seeding function and opens a fresh daemon for each case. Its Bind lists what the library lists, so
-//! the `stale` cases, the cautions file and the two files that hide a memory alone go unserved. The lane of draws (`draws.rs`) and the
+//! library's seeding function and opens a fresh daemon for each case. Its Bind lists what the library lists, so of the
+//! release's files the `stale` cases, the cautions file and the two files that hide a memory alone go unserved, and of
+//! version 2's the six whose `write` a binding allows (`version_2.rs`). The lane of draws (`draws.rs`) and the
 //! race (`race.rs`) drive the same provider: they state a caution, end the daemon and start another on its state,
 //! call from a second set of gateways beside the writes, and end a call's budget at a reading of the gateways' clock.
 
@@ -13,8 +14,8 @@ use std::time::{Duration, Instant};
 
 use portable_conformance::{
     CAUTIONED_SOURCE, CaseResult, Caution, Memory, Needed, NotServed, Opened, Provider,
-    ProviderError, Sent, Statement, Step, StoreState, Stored, WriteExpect, fixtures_dir,
-    fixtures_version_2_dir, load_cases, run,
+    ProviderError, Sent, Statement, StoreState, Stored, fixtures_dir, fixtures_version_2_dir,
+    load_cases, run, run_dir,
 };
 use portable_contract::{
     BindAnswer, BindBody, BindRequest, CONTRACT_VERSION, DEADLINE_MS, EndAnswer, EndBody,
@@ -30,6 +31,7 @@ use portable_gateway::{
 use super::label::disposition;
 use super::sequences::{Rng, sent};
 use super::support::direct_host::FixtureProcess;
+use super::version_2;
 use super::writes::writes;
 use super::{Daemon, bind_request, commit_answer, open_stores, route_on};
 
@@ -800,28 +802,13 @@ fn every_case_file_runs_through_the_library() {
     assert!(report.passed);
 }
 
-/// Version 2's cases pass through the library but the six that send a `write` which their binding allows: those need
-/// `write` of `memory`, which the library does not list, and the report lists them as not served.
+/// Version 2's cases pass through the library but the six whose `write` a binding allows, which the report lists as not
+/// served.
 #[test]
 fn every_case_of_version_2_passes_through_the_library_but_those_of_a_write_it_does_not_serve() {
-    let cases = load_cases(&fixtures_version_2_dir()).expect("the cases load");
-    let report = run(&mut Library::new(), &cases, "gateway-library");
-    assert_eq!((report.cases.len(), report.not_served.len()), (34, 6));
-    for (case, ran) in cases.iter().zip(&report.cases) {
-        let is_allowed =
-            |step: &Step| matches!(step, Step::Write(write) if write.expect != WriteExpect::Denied);
-        let capability = Needed {
-            source: "memory".to_owned(),
-            operation: Operation::Write,
-        };
-        let expected = if case.steps.iter().any(is_allowed) {
-            CaseResult::NotServed { capability }
-        } else {
-            CaseResult::Pass
-        };
-        assert_eq!(ran.result, expected, "{}", case.name);
-    }
-    assert!(report.passed);
+    let dir = fixtures_version_2_dir();
+    let report = run_dir(&mut Library::new(), &dir, "gateway-library").expect("the cases load");
+    version_2::holds_each_case_but_those_of_a_write(&report);
 }
 
 /// A case's restart of the store starts another daemon in place of the first. Rejects a provider that takes the step and

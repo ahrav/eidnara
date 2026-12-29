@@ -178,15 +178,20 @@ impl ScriptedProvider {
         }
     }
 
-    /// The same provider, which lists `write` of `memory` for every binding and serves it on one of version 2 whose Bind
-    /// listed `write` and `memory`.
+    /// The same provider with version 2 and with `write`, over a fresh store: it lists `write` of `memory` for every binding
+    /// and serves it on one of version 2 whose Bind listed `write` and `memory`. It keeps no `write_id`, so it tells no
+    /// `write` sent again: it judges each as a first one, and a client's retry of a `put` stores a second record.
     #[must_use]
-    pub fn with_write(mut self) -> Self {
-        let memory = |of: &&mut Capability| of.source == MEMORY_SOURCE;
-        let memory = self.capabilities.iter_mut().find(memory);
-        let operations = &mut memory.expect("every listing holds `memory`").operations;
-        *operations = vec![Operation::Find, Operation::Read, Operation::Write];
-        self
+    pub fn with_write(self) -> Self {
+        let mut listed = Self::listing(self.capabilities).with_version_2();
+        for memory in listed
+            .capabilities
+            .iter_mut()
+            .filter(|of| of.source == MEMORY_SOURCE)
+        {
+            memory.operations = vec![Operation::Find, Operation::Read, Operation::Write];
+        }
+        listed
     }
 
     fn listing(capabilities: Vec<Capability>) -> Self {
@@ -240,26 +245,11 @@ impl ScriptedProvider {
             && self.lists(binding.version, source, Operation::Write)
     }
 
-    /// What a Read of the pair answers on a binding that allows it, and what a `write` of the pair rests on.
-    fn read_at(&self, binding: &Binding, source: &str, key: &str, revision: u64) -> ReadOutcome {
-        if self.store.unavailable {
-            return ReadOutcome::Unavailable;
-        }
+    /// The visible row that holds the key, on which a Read of the key and a `write` of it rest alike.
+    fn head(&self, binding: &Binding, source: &str, key: &str) -> Option<&Row> {
         let owner = binding.reached(source);
-        let found = (self.store.rows.iter())
-            .find(|row| row.key == key && row.visible_to(owner, binding.reader()));
-        match found {
-            None => ReadOutcome::Missing,
-            Some(row) if row.revision == revision => ReadOutcome::Content {
-                revision: row.revision,
-                content: row.memory.content.clone(),
-                provenance: row.provenance(binding.reader().is_some()),
-            },
-            Some(row) => ReadOutcome::Changed {
-                key: row.key.clone(),
-                revision: row.revision,
-            },
-        }
+        (self.store.rows.iter())
+            .find(|row| row.key == key && row.visible_to(owner, binding.reader()))
     }
 
     /// Applies a `write` whose pair, where it names one, is the head's. A `put` stores a row as a statement does, a
@@ -827,20 +817,27 @@ impl Provider for ScriptedProvider {
             None => WriteOutcome::Denied,
             Some(_) if self.store.unavailable => WriteOutcome::Unavailable,
             Some(binding) => {
-                let at = |key, revision| self.read_at(binding, &request.source, key, revision);
-                let head = match &request.form {
+                let pair = match &request.form {
                     WriteForm::Put(_) => None,
-                    WriteForm::Correct(form) => Some(at(&form.key, form.revision)),
-                    WriteForm::Retire(form) => Some(at(&form.key, form.revision)),
+                    WriteForm::Correct(form) => Some((&form.key, form.revision)),
+                    WriteForm::Retire(form) => Some((&form.key, form.revision)),
                 };
-                match head {
-                    Some(ReadOutcome::Missing) => WriteOutcome::Missing,
-                    Some(ReadOutcome::Changed { key, revision }) => {
-                        WriteOutcome::Changed { key, revision }
-                    }
-                    _ => {
-                        let author = Some(binding.request.principal.clone());
-                        let owner = binding.owner.clone();
+                // What a Read of the pair answers, where that is not the pair's content.
+                let unmet =
+                    pair.and_then(
+                        |(key, sent)| match self.head(binding, &request.source, key) {
+                            None => Some(WriteOutcome::Missing),
+                            Some(row) => (row.revision != sent).then(|| WriteOutcome::Changed {
+                                key: key.clone(),
+                                revision: row.revision,
+                            }),
+                        },
+                    );
+                let author = Some(binding.request.principal.clone());
+                let owner = binding.owner.clone();
+                match unmet {
+                    Some(outcome) => outcome,
+                    None => {
                         let written = self.apply(owner, author, request.form.clone())?;
                         let Stored { key, revision } = written;
                         WriteOutcome::Written { key, revision }
@@ -984,7 +981,19 @@ impl Provider for ScriptedProvider {
             .filter(|binding| self.serves(binding, &request.source, Operation::Read));
         let outcome = match binding {
             None => ReadOutcome::Denied,
-            Some(binding) => self.read_at(binding, &request.source, &request.key, request.revision),
+            Some(_) if self.store.unavailable => ReadOutcome::Unavailable,
+            Some(binding) => match self.head(binding, &request.source, &request.key) {
+                None => ReadOutcome::Missing,
+                Some(row) if row.revision == request.revision => ReadOutcome::Content {
+                    revision: row.revision,
+                    content: row.memory.content.clone(),
+                    provenance: row.provenance(binding.reader().is_some()),
+                },
+                Some(row) => ReadOutcome::Changed {
+                    key: row.key.clone(),
+                    revision: row.revision,
+                },
+            },
         };
         Ok(ReadAnswer {
             request_id: Some(request.request_id.clone()),

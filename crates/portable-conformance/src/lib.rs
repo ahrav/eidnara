@@ -30,8 +30,9 @@
 //! take candidates, which are the same under each version. No case of the release is one:
 //! [`ScriptedProvider::both_versions`] serves this crate's own once [`ScriptedProvider::with_write`] lets it serve a
 //! `write`, and the gateway of the same commit, which lists no `write`, serves each but those whose `write` a binding
-//! allows. All of them fail behind [`ThroughClient`] and [`ThroughProgram`], which carry version 1 alone, and nine of them
-//! ask more than the contract. `four-workspaces`, `end-of-an-alias` and `host-records-change-between-finds` rank records
+//! allows. All of them fail behind [`ThroughClient`] and [`ThroughProgram`], which carry version 1 alone. A case that
+//! expects a result takes each word of its query as a term, which the contract leaves to the provider, and nine of them
+//! ask more beside. `four-workspaces`, `end-of-an-alias` and `host-records-change-between-finds` rank records
 //! by their count of terms, where the contract leaves scoring to the provider. The last of these and
 //! `host-records-key-and-revision` expect no result for a candidate that holds no term, which the contract says of a
 //! record of `memory`. `class-of-each-source` expects a

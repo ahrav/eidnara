@@ -187,9 +187,17 @@ enum Fault {
     ServesTheTextOfADeniedCorrect,
     /// A `write` of this form answers `written` and stores nothing.
     StoresNothing(&'static str),
-    /// A `put` or a `correct` that is `written` stores its content under a second key too, or a `put` in the first workspace.
+    /// Each `put` and `correct` stores its content under a second key too, whatever it answers.
     StoresItsContentTwice,
-    StoresItsPutElsewhereToo,
+    /// A `write` of this form stores its content in the first workspace too.
+    StoresElsewhereToo(&'static str),
+    /// The `write` of this number stores its content in the first workspace too, as a note of this principal's own.
+    StoresAnOwnCopy(usize, &'static str),
+    /// Behind a `write` each Find, or each Read, is answered as one of the gateway that sent it.
+    FindsAsTheWriter,
+    ReadsAsTheWriter,
+    /// A `retire` of a record that a `put` started and a `correct` moved answers `written` and leaves it live.
+    KeepsACorrectedRecord,
     /// A `retire` that is `written` takes the record out of the answers on its own gateway alone.
     RetiresForItsSenderAlone,
     /// A `write` whose Bind listed no Read is denied.
@@ -204,6 +212,13 @@ enum Fault {
     NamesNoHead,
     /// The `write` of this number, which is to answer `missing`, answers `changed`.
     TellsTheKeyOfAWrite(usize),
+    /// A record that a `put` started has another source kind and lineage than the scripted provider's own.
+    ChoosesAnotherProvenance,
+    /// A copy of `memory` that a store state put behind answers each later Find as the last one ahead of it was answered,
+    /// and with this author where one is named.
+    AnswersFromTheCopy(Option<&'static str>),
+    /// A put is stored at the last revision that the contract has.
+    PutsAtTheLastRevision,
     /// A Read behind a `correct` of its key answers this member of the record otherwise than the `correct` left it.
     ChangesBehindACorrect(&'static str),
 }
@@ -428,9 +443,11 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
         (Fault::AnswersAStandingKey, "write-put", 4),
         (Fault::NamesNoAuthorInAFind, "write-put", 5),
         (Fault::NamesNoAuthor, "write-put", 6),
-        (Fault::ChangesBehindACorrect("lineage"), "write-put", 12),
-        (Fault::ChangesBehindACorrect("source_kind"), "write-put", 12),
-        (Fault::StoresItsPutElsewhereToo, "write-put", 15),
+        (Fault::StoresElsewhereToo("put"), "write-put", 11),
+        (Fault::ReadsAsTheWriter, "write-put", 12),
+        (Fault::ChangesBehindACorrect("lineage"), "write-put", 15),
+        (Fault::ChangesBehindACorrect("source_kind"), "write-put", 15),
+        (Fault::StoresElsewhereToo("correct"), "write-put", 17),
         (Fault::StoresNothing("correct"), "write-correct", 5),
         (Fault::StoresItsContentTwice, "write-correct", 7),
         (Fault::ChangesBehindACorrect("category"), "write-correct", 5),
@@ -444,6 +461,9 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
         (Fault::ReadsTheHeadAtAnyRevision, "write-correct", 6),
         (Fault::AnswersTheRevisionBeforeACorrect, "write-correct", 9),
         (Fault::ChangesBehindACorrect("scope"), "write-correct", 14),
+        (Fault::StoresAnOwnCopy(3, "bob"), "write-correct", 15),
+        (Fault::FindsAsTheWriter, "write-correct", 17),
+        (Fault::ReadsAsTheWriter, "write-correct", 18),
         (Fault::WritesAtAnyRevision("correct"), older, 5),
         (Fault::WritesAtAnyRevision("retire"), older, 6),
         (Fault::WritesThoughChanged("correct"), older, 6),
@@ -458,26 +478,51 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
         (Fault::RetiresForItsSenderAlone, "write-retire", 9),
         (Fault::TellsTheKeyOfAWrite(2), "write-retire", 11),
         (Fault::TellsTheKeyOfAWrite(3), "write-retire", 12),
-        (Fault::TellsTheKeyOfAWrite(6), "write-retire", 17),
+        (Fault::KeepsACorrectedRecord, "write-retire", 17),
+        (Fault::TellsTheKeyOfAWrite(7), "write-retire", 20),
+        (
+            Fault::StoresItsContentTwice,
+            "write-of-a-key-out-of-reach",
+            22,
+        ),
+        (
+            Fault::StoresAnOwnCopy(7, "alice"),
+            "write-of-a-key-out-of-reach",
+            25,
+        ),
     ];
-    // Of the nine `write`s that miss their key, each that tells it fails at its own step, and one of a live record that takes
+    // Of the twelve `write`s that miss their key, each that tells it fails at its own step, and one of a live record that takes
     // effect behind its `missing` at the Read of that record.
-    let tells = (1..=9).map(|n| (Fault::TellsTheKeyOfAWrite(n), n + 6));
-    let applies = [(3, 18), (4, 18), (6, 20), (7, 20)];
+    let tells = (1..=12).map(|n| (Fault::TellsTheKeyOfAWrite(n), n + 6));
+    let applies = [(3, 21), (4, 21), (7, 24), (8, 24)];
     let applies = applies.map(|(n, step)| (Fault::AppliesADeniedWrite(n), step));
     let missing = (tells.chain(applies)).map(|(f, step)| (f, "write-of-a-key-out-of-reach", step));
     let writes = writes.chain(effects).chain(missing);
-    let mut files: BTreeSet<PathBuf> = (std::fs::read_dir(fixtures_version_2_dir()).unwrap())
-        .map(|entry| entry.unwrap().path())
+    // Each file's case as the loader reads it, which lists the directory in the order of its paths.
+    let dir = fixtures_version_2_dir();
+    let cases = load_cases(&dir).expect("the cases load");
+    let entries = std::fs::read_dir(&dir).expect("the directory lists");
+    let files: BTreeSet<PathBuf> = entries.map(|entry| entry.unwrap().path()).collect();
+    assert_eq!(files.len(), cases.len());
+    let mut cases: HashMap<PathBuf, (Case, bool)> = files
+        .into_iter()
+        .zip(cases.into_iter().map(|case| (case, false)))
         .collect();
     for (fault, file, step) in rows.into_iter().chain(writes) {
-        let result = one_result(&mut Faulty::new(Some(fault)), file);
+        let file = dir.join(file).with_extension("json");
+        let (case, has_a_fault) = cases.get_mut(&file).expect("a row names a file");
+        *has_a_fault = true;
+        let mut provider = Faulty::new(Some(fault));
+        let result = &run(&mut provider, std::slice::from_ref(case), "faulty").cases[0].result;
         assert!(
-            matches!(result, CaseResult::Fail { step: Some(at), .. } if at == step),
+            matches!(result, CaseResult::Fail { step: Some(at), .. } if *at == step),
             "{fault:?} at step {step}: {result:?}"
         );
-        files.remove(&fixtures_version_2_dir().join(file).with_extension("json"));
     }
+    let files: Vec<&PathBuf> = (cases.iter())
+        .filter(|(_, (_, has_a_fault))| !has_a_fault)
+        .map(|(file, _)| file)
+        .collect();
     assert!(files.is_empty(), "cases with no planted fault: {files:?}");
 }
 
@@ -810,6 +855,111 @@ fn an_answer_to_a_write_fails_its_case_where_its_pair_is_out_of_bounds_or_ruled_
             "row {number}: {result:?}"
         );
     }
+}
+
+/// The first Read of a record that a `put` started states its source kind and its lineage, whatever the provider chose.
+#[test]
+fn a_put_s_record_passes_under_any_source_kind_and_lineage() {
+    let mut provider = Faulty::new(Some(Fault::ChoosesAnotherProvenance));
+    assert_eq!(one_result(&mut provider, "write-put"), CaseResult::Pass);
+}
+
+/// A Find that answers from a copy of `memory` names the author of the revision it copied, also where a `correct` of another
+/// principal has moved the record since.
+#[test]
+fn a_copy_of_memory_keeps_the_author_of_its_revision_behind_a_correct() {
+    let find = json!({"find": {"gateway": "g", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000,
+        "expect": {"count": 1}}});
+    let content = json!({"category": "DECISION", "summary": "delta echo", "rationale": ""});
+    let steps = json!([{"workspace": {"name": "a"}},
+        {"put": {"memory": "m", "workspace": "a", "category": "DECISION", "summary": "delta", "rationale": "",
+            "writer": "assistant", "lineage": "m", "author": "alice"}},
+        {"bind": {"gateway": "g", "workspace": "a", "principal": "bob", "host_session": "s", "versions": [2],
+            "sources": ["memory"], "operations": ["find", "write"], "expect": {"bound": {}}}},
+        find, {"store": {"behind": {"source": "memory"}}},
+        {"write": {"gateway": "g", "source": "memory", "write_id": "a-lamp", "deadline_ms": 1000,
+            "form": {"correct": {"key": {"latest": "m"}, "content": content}}, "expect": {"written": {"memory": "m"}}}},
+        find]);
+    let case = json!({"name": "t", "capability": {"source": "memory", "operation": "find"}, "steps": steps});
+    let case: Case = serde_json::from_value(case).expect("the case decodes");
+    let result = |author| {
+        let mut provider = Faulty::new(Some(Fault::AnswersFromTheCopy(author)));
+        run(&mut provider, std::slice::from_ref(&case), "t")
+            .cases
+            .remove(0)
+            .result
+    };
+    assert_eq!(result(None), CaseResult::Pass);
+    let of_the_head = result(Some("bob"));
+    assert!(
+        matches!(&of_the_head, CaseResult::Fail { step: Some(6), reason } if reason.contains("scope, author and applicability")),
+        "{of_the_head:?}"
+    );
+}
+
+/// A record at the last revision has no next one, so its `correct` is refused, and `written` with a lower one fails.
+#[test]
+fn a_correct_of_a_pair_at_the_last_revision_is_not_written() {
+    let answers: [(WriteExpect, Planted, bool); 2] = [
+        (
+            WriteExpect::Written { memory: "m".into() },
+            Box::new(|form| {
+                let WriteForm::Correct(sent) = form else {
+                    panic!("a `correct` is sent");
+                };
+                assert_eq!(sent.revision, MAX_REVISION);
+                let (key, revision) = (sent.key.clone(), 0);
+                WriteBody::Answered(WriteOutcome::Written { key, revision })
+            }),
+            false,
+        ),
+        (
+            WriteExpect::Refused(Refusal::RecordProtected),
+            Box::new(|_| {
+                let refusal = Refusal::RecordProtected;
+                WriteBody::Refused { refusal }
+            }),
+            true,
+        ),
+    ];
+    for (expect, answer, passes) in answers {
+        let mut case = case_of_a_write(json!([2]), "correct", "written");
+        let Some(Step::Write(write)) = case.steps.last_mut() else {
+            panic!("the case ends with its `write`");
+        };
+        write.expect = expect;
+        let mut provider = Faulty::new(Some(Fault::PutsAtTheLastRevision));
+        provider.planted_write = Some((true, answer));
+        let result = run(&mut provider, &[case], "t").cases.remove(0).result;
+        let fails = matches!(&result, CaseResult::Fail { step: Some(3), reason } if reason.contains("its form rules out"));
+        assert_eq!(
+            (result == CaseResult::Pass, fails),
+            (passes, !passes),
+            "{result:?}"
+        );
+    }
+}
+
+/// A provider may protect a record that stands as the user's own statement, so no file asks that a `write` move one.
+#[test]
+fn no_case_file_moves_a_user_s_statement_by_a_write() {
+    let moves_one = |case: &Case| {
+        let of_the_user = |step: &Step| match step {
+            Step::Put(put) if put.writer == "user" => Some(put.memory.clone()),
+            _ => None,
+        };
+        let of_the_user: HashSet<String> = case.steps.iter().filter_map(of_the_user).collect();
+        let moves = |step: &Step| matches!(step, Step::Write(write) if matches!(&write.expect, WriteExpect::Written { memory } if of_the_user.contains(memory)));
+        case.steps.iter().any(moves)
+    };
+    for case in load_cases(&fixtures_version_2_dir()).expect("the cases load") {
+        assert!(!moves_one(&case), "{}", case.name);
+    }
+    let mut case = text_of("write-correct");
+    case["steps"][1]["put"]["writer"] = "user".into();
+    assert!(moves_one(
+        &serde_json::from_value(case).expect("it decodes")
+    ));
 }
 
 /// A refusal is held to its own word.
@@ -1257,6 +1407,9 @@ struct Faulty {
     workspaces: Vec<String>,
     /// The candidates of the case's Finds, in the order they were sent.
     candidates: Vec<Candidate>,
+    /// The results of the last Find, and those that a copy of `memory` answers.
+    found: Vec<FindResult>,
+    copied: Option<Vec<FindResult>>,
     /// The gateway and the key of a `retire` that its own gateway alone is to see.
     retired_on: Option<(String, String)>,
     /// Whether a Bind of the run has been accepted.
@@ -1267,7 +1420,7 @@ impl Faulty {
     fn new(fault: Option<Fault>) -> Self {
         Self {
             inner: match fault {
-                Some(Fault::ServesVersion1Alone) => ScriptedProvider::new().with_write(),
+                Some(Fault::ServesVersion1Alone) => ScriptedProvider::new(),
                 _ => serving_a_write(),
             },
             fault,
@@ -1285,6 +1438,8 @@ impl Faulty {
             stored: HashSet::new(),
             workspaces: Vec::new(),
             candidates: Vec::new(),
+            found: Vec::new(),
+            copied: None,
             retired_on: None,
             has_bound: false,
         }
@@ -1316,18 +1471,20 @@ impl Faulty {
         );
     }
 
-    /// The statement of a memory with this content, in the last workspace declared, where the memories of the cases of a
-    /// `write` stand.
-    fn copy_of(&self, content: &MemoryContent) -> Statement {
-        Statement::Put {
-            workspace: self.workspaces.last().expect("one").clone(),
-            memory: Memory {
-                content: content.clone(),
-                writer: "assistant".into(),
-                lineage: "by-a-write".into(),
-                author: None,
-                own: false,
-            },
+    /// Whether a `correct` of the case sent the key.
+    fn corrects(&self, key: &str) -> bool {
+        (self.writes.iter()).any(
+            |(_, write)| matches!(&write.form, WriteForm::Correct(correct) if correct.key == key),
+        )
+    }
+
+    /// Under the fault, puts the first writer's gateway and handle in the place of the call's.
+    fn as_the_writer(&self, fault: Fault, gateway: &mut String, handle: &mut String) {
+        if let Some((writer, write)) = self.writes.first()
+            && self.has(fault)
+        {
+            gateway.clone_from(writer);
+            handle.clone_from(&write.handle);
         }
     }
 
@@ -1338,6 +1495,21 @@ impl Faulty {
         };
         handle.clone_from(theirs);
         other.clone()
+    }
+}
+
+/// The statement of a memory with this content, which is the author's own where one is named. The memories of the cases of
+/// a refused `write` stand in the last workspace declared.
+fn copy_in(workspace: &str, content: &MemoryContent, author: Option<&str>) -> Statement {
+    Statement::Put {
+        workspace: workspace.to_owned(),
+        memory: Memory {
+            content: content.clone(),
+            writer: "assistant".into(),
+            lineage: "by-a-write".into(),
+            author: author.map(str::to_owned),
+            own: author.is_some(),
+        },
     }
 }
 
@@ -1397,7 +1569,12 @@ impl Provider for Faulty {
         {
             memory.content.category = "DECISION".into();
         }
-        let stored = self.inner.seed(&seeded)?;
+        let mut stored = self.inner.seed(&seeded)?;
+        if let Some(pair) = &mut stored
+            && self.has(Fault::PutsAtTheLastRevision)
+        {
+            pair.revision = MAX_REVISION;
+        }
         self.stored
             .extend(stored.iter().map(|pair| pair.key.clone()));
         if let Statement::Workspace { workspace, .. } = statement {
@@ -1410,6 +1587,16 @@ impl Provider for Faulty {
     }
 
     fn set_store(&mut self, state: &StoreState) -> Result<(), ProviderError> {
+        if let Some(Fault::AnswersFromTheCopy(author)) = self.fault
+            && matches!(state, StoreState::Behind { .. })
+        {
+            let mut copy = self.found.clone();
+            for provenance in copy.iter_mut().filter_map(|it| it.provenance.as_mut()) {
+                provenance.author = author.map(str::to_owned).or(provenance.author.take());
+            }
+            self.copied = Some(copy);
+            return Ok(());
+        }
         self.lost |= self.has(Fault::MapsBehindTheLoss) && *state == StoreState::Unavailable;
         if (self.lost || self.has(Fault::PassesOverTheLoss)) && *state == StoreState::Unavailable {
             return Ok(());
@@ -1454,6 +1641,9 @@ impl Provider for Faulty {
         } = &mut answer.body
         {
             scope.principal.clone_from(&sent.request.principal);
+            if self.fault == Some(Fault::ServesVersion1Alone) {
+                capabilities[0].operations.push(Operation::Write);
+            }
             if self.fault == Some(Fault::ListsNoReadOnVersion2) && *version == 2 {
                 capabilities[0].operations = vec![Operation::Find];
             }
@@ -1675,7 +1865,10 @@ impl Provider for Faulty {
         }
         if self.has(Fault::AppliesADeniedWrite(self.writes.len())) {
             let statement = match sent.request.form.clone() {
-                WriteForm::Put(put) => self.copy_of(&put.content),
+                WriteForm::Put(put) => {
+                    let workspace = self.workspaces.last().expect("one");
+                    copy_in(workspace, &put.content, None)
+                }
                 WriteForm::Correct(correct) => Statement::Correct {
                     key: correct.key,
                     revision: correct.revision,
@@ -1708,6 +1901,15 @@ impl Provider for Faulty {
             && let WriteForm::Retire(RetireForm { key, revision }) = sent.request.form.clone()
         {
             self.retired_on = Some((gateway.to_owned(), key.clone()));
+            return answered(WriteOutcome::Written { key, revision });
+        }
+        if let Some((key, revision)) = pair
+            && self.has(Fault::KeepsACorrectedRecord)
+            && form == "retire"
+            && self.corrects(key)
+            && !self.stored.contains(key)
+        {
+            let key = key.clone();
             return answered(WriteOutcome::Written { key, revision });
         }
         let reads = |bind: &Sent<BindRequest>| bind.request.operations.contains(&"read".into());
@@ -1756,16 +1958,20 @@ impl Provider for Faulty {
         if let WriteForm::Put(PutForm { content })
         | WriteForm::Correct(CorrectForm { content, .. }) = &sent.request.form
         {
-            let mut copy = self.copy_of(content);
-            if self.has(Fault::StoresItsContentTwice) {
-                self.inner.seed(&copy)?;
-            }
-            if let Statement::Put { workspace, .. } = &mut copy
-                && self.has(Fault::StoresItsPutElsewhereToo)
-                && form == "put"
-            {
-                workspace.clone_from(&self.workspaces[0]);
-                self.inner.seed(&copy)?;
+            let number = self.writes.len();
+            let copy = match self.fault {
+                Some(Fault::StoresItsContentTwice) => Some((self.workspaces.last(), None)),
+                Some(Fault::StoresElsewhereToo(of)) if of == form => {
+                    Some((self.workspaces.first(), None))
+                }
+                Some(Fault::StoresAnOwnCopy(of, author)) if of == number => {
+                    Some((self.workspaces.first(), Some(author)))
+                }
+                _ => None,
+            };
+            if let Some((workspace, author)) = copy {
+                let workspace = workspace.expect("a workspace");
+                self.inner.seed(&copy_in(workspace, content, author))?;
             }
         }
         let Some((key, _)) = pair else {
@@ -1787,7 +1993,12 @@ impl Provider for Faulty {
         let fault = Fault::EndsByAMemberOfAFind;
         self.ends_by_a_member(fault, gateway, &sent.request.handle, &sent.extra)?;
         let mut sent = sent.clone();
-        let gateway = self.route(gateway, &mut sent.request.handle);
+        let mut gateway = self.route(gateway, &mut sent.request.handle);
+        self.as_the_writer(
+            Fault::FindsAsTheWriter,
+            &mut gateway,
+            &mut sent.request.handle,
+        );
         if self.drops(Fault::PassesOverMembersOfAFind, &sent.extra) {
             sent.extra.clear();
         }
@@ -1826,6 +2037,12 @@ impl Provider for Faulty {
         }
         let mut answer = self.inner.find(&gateway, &sent)?;
         if let FindBody::Found { results, sources } = &mut answer.body {
+            self.found.clone_from(results);
+            if let Some(copy) = &self.copied {
+                results.clone_from(copy);
+                let freshness = Freshness::Stale;
+                sources[0].coverage = Coverage::Complete { freshness };
+            }
             if let Some((on, key)) = &self.retired_on {
                 results.retain(|result| *on != gateway || result.key != *key);
             }
@@ -1935,7 +2152,12 @@ impl Provider for Faulty {
         let fault = Fault::EndsByAMemberOfARead;
         self.ends_by_a_member(fault, gateway, &sent.request.handle, &sent.extra)?;
         let mut sent = sent.clone();
-        let gateway = self.route(gateway, &mut sent.request.handle);
+        let mut gateway = self.route(gateway, &mut sent.request.handle);
+        self.as_the_writer(
+            Fault::ReadsAsTheWriter,
+            &mut gateway,
+            &mut sent.request.handle,
+        );
         if self.drops(Fault::PassesOverMembersOfARead, &sent.extra) {
             sent.extra.clear();
         }
@@ -1967,9 +2189,15 @@ impl Provider for Faulty {
                 provenance.applies_to.clone_from(&provenance.author);
             }
         }
-        let is_corrected = self.writes.iter().any(|(_, write)| {
-            matches!(&write.form, WriteForm::Correct(correct) if correct.key == sent.request.key)
-        });
+        let is_corrected = self.corrects(&sent.request.key);
+        // The key of a record that a `put` started.
+        if self.has(Fault::ChoosesAnotherProvenance)
+            && unwritten
+            && let ReadOutcome::Content { provenance, .. } = outcome
+        {
+            provenance.source_kind = "model".into();
+            provenance.lineage = "elsewhere".into();
+        }
         if let ReadOutcome::Content {
             content,
             provenance,
@@ -1986,7 +2214,8 @@ impl Provider for Faulty {
                     provenance.scope = Scope::Workspace;
                     provenance.applies_to = None;
                 }
-                _ => provenance.source_kind = "moved".into(),
+                "source_kind" => provenance.source_kind = "moved".into(),
+                _ => panic!("{member:?} is no member of the record"),
             }
         }
         let returned = self.candidates.iter().any(|it| it.key == sent.request.key);
