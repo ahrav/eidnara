@@ -604,7 +604,8 @@ export async function runDoctor(
             failed = "parse failed";
             checkNesting(rawText, 1);
             const substituted = substituteConfigVariables({
-                text: rawText,
+                // The keys that take literals alone go out first, as in the loader.
+                text: tier.isProjectConfig ? rawText : screenUserTier(rawText).text,
                 configPath: tier.path,
                 isProjectConfig: tier.isProjectConfig,
             }).text;

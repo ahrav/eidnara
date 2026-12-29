@@ -1,10 +1,8 @@
 import { realpathSync } from "node:fs";
 import hostRelease from "../../../../../release/host-release.json";
-import productionInputs from "../../../../../release/production-inputs.lock.json";
 import { calledEndpoint, type ShownEndpoint } from "../../shared/bedrock";
 import { getDataDir } from "../../shared/data-path";
 import { getHarness } from "../../shared/harness";
-import { anyRelease, installFitsClosure } from "../../shared/harness-closure-fit";
 import {
     AdmissionClass,
     AwsSourceError,
@@ -83,6 +81,14 @@ import {
 } from "../../shared/provider-address";
 import { isRecord } from "../../shared/record-type-guard";
 import type { Withheld } from "../../shared/runner-notice";
+import {
+    CLOSURE_HARNESSES,
+    type ClosureHarness,
+    type HarnessClosure,
+    lockedHarnessClosures,
+    type RunnerOffer,
+    runnerOffer,
+} from "../../shared/runner-offer";
 import { withTimeout } from "../../shared/with-timeout";
 import type { ModuleMethod } from "./module-wire";
 import type { RustModeModuleClient } from "./transform-session-client";
@@ -288,88 +294,6 @@ export function managedCredentialSourceVersion(
         : "";
 }
 
-interface ClosureAnchor<From extends string> {
-    readonly from: From;
-    readonly source_path: string;
-    readonly packages?: Readonly<Record<string, string>>;
-}
-
-interface HarnessClosure {
-    /** The release of the harness that the closure pins. */
-    readonly version: string;
-    readonly manifest_sha256: string;
-    readonly source_roots: readonly string[];
-    readonly platforms: readonly string[];
-    readonly anchors: Readonly<
-        Record<string, ClosureAnchor<"executable" | "interpreter" | "entrypoint">>
-    >;
-}
-
-/** The harnesses the lock qualifies closures for; `lockedHarnessClosures` reads the lock by these names. */
-const CLOSURE_HARNESSES = ["opencode", "pi"] as const;
-type ClosureHarness = (typeof CLOSURE_HARNESSES)[number];
-
-/** A release of a harness as the lock writes it. */
-interface LockedRelease {
-    readonly version: string;
-    readonly closure: {
-        readonly sha256: string;
-        readonly source_roots: readonly string[];
-        readonly platforms: readonly string[];
-        readonly anchors: Readonly<Record<string, ClosureAnchor<string>>>;
-    };
-}
-
-/** Declared, since the type that the compiler reads from the lock has `also_qualified` only while a harness has one. */
-const LOCKED_HARNESSES: Readonly<
-    Record<ClosureHarness, LockedRelease & { readonly also_qualified?: readonly LockedRelease[] }>
-> = productionInputs.harnesses;
-
-/**
- * The closures the lock qualifies for `harness`: the one of the release that CI runs, then those of
- * `also_qualified`. Each carries the digest the daemon pins, the source
- * roots, the platforms, and one anchor per root naming which process path
- * (executable, interpreter, or entrypoint) resolves that root and the
- * path the anchor file has inside it. An executable is the root itself,
- * under any name.
- */
-function lockedHarnessClosures(harness: ClosureHarness): HarnessClosure[] {
-    const locked = LOCKED_HARNESSES[harness];
-    return [locked, ...(locked.also_qualified ?? [])].map(({ version, closure }) => {
-        const anchors: Record<string, HarnessClosure["anchors"][string]> = {};
-        for (const [root, anchor] of Object.entries(closure.anchors)) {
-            if (
-                anchor.from !== "executable" &&
-                anchor.from !== "interpreter" &&
-                anchor.from !== "entrypoint"
-            ) {
-                throw new Error(
-                    `locked closure anchor for ${harness}/${root} names an unknown source`,
-                );
-            }
-            anchors[root] = {
-                from: anchor.from,
-                source_path: anchor.source_path,
-                ...(anchor.packages === undefined ? {} : { packages: anchor.packages }),
-            };
-        }
-        return {
-            version,
-            manifest_sha256: closure.sha256,
-            source_roots: closure.source_roots,
-            platforms: closure.platforms,
-            anchors,
-        };
-    });
-}
-
-/** The lock begins with the release that CI runs, so a place in the list says nothing of an age. */
-function newestOf(closures: readonly HarnessClosure[]): HarnessClosure | undefined {
-    const newerFirst = (a: HarnessClosure, b: HarnessClosure) =>
-        b.version.localeCompare(a.version, "en", { numeric: true });
-    return [...closures].sort(newerFirst)[0];
-}
-
 /**
  * The harness a parent package declares for its closure. Only a package the
  * release contract names as a parent may carry a closure; the CLI is a parent
@@ -388,138 +312,6 @@ export function harnessForParentPackage(parentPackageName: string): ClosureHarne
     return null;
 }
 
-/**
- * Whether the launcher of Pi's own installer started this Pi on the Node.js that the installer brought, which it puts
- * ahead of PATH. The launcher leaves its directory in `PI_MANAGED_INSTALL_ROOT`. Each child inherits that, so this Pi has
- * to be one of the releases there, and its Node.js the one that the launcher takes.
- */
-function isInstallersNode(
-    executable: string,
-    entrypoint: string | undefined,
-    resolvePath: (path: string) => string,
-    env: Readonly<Record<string, string | undefined>>,
-): boolean {
-    const install = env.PI_MANAGED_INSTALL_ROOT;
-    const data = env.XDG_DATA_HOME || (env.HOME && `${env.HOME}/.local/share`);
-    if (!install || !data || entrypoint === undefined) return false;
-    try {
-        return (
-            resolvePath(entrypoint).startsWith(`${resolvePath(`${install}/releases`)}/`) &&
-            resolvePath(executable) === resolvePath(`${data}/pi-node/current/bin/node`)
-        );
-    } catch {
-        return false;
-    }
-}
-
-function closureCandidate(
-    closure: HarnessClosure,
-    executable: string,
-    entrypoint: string | undefined,
-    resolvePath: (path: string) => string,
-    interpreterVersion: string,
-    env: Readonly<Record<string, string | undefined>>,
-):
-    | { candidate: { manifest_sha256: string; source_roots: Record<string, string> } }
-    | { withheld: string; otherRelease?: true; otherNode?: Withheld["otherNode"] } {
-    const platform =
-        process.platform === "linux" && process.arch === "x64" ? "linux-x64-gnu" : undefined;
-    if (platform === undefined || !closure.platforms.includes(platform)) {
-        return { withheld: `the closure is qualified for ${closure.platforms.join(", ")} only` };
-    }
-    const sourceRoots: Record<string, string> = {};
-    for (const root of closure.source_roots) {
-        const anchor = closure.anchors[root];
-        if (anchor === undefined) return { withheld: `the lock names no anchor for ${root}` };
-        if (
-            anchor.from === "interpreter" &&
-            interpreterVersion !== productionInputs.harness_runtimes.node
-        ) {
-            return {
-                withheld: `Node ${interpreterVersion} is not the pinned Node ${productionInputs.harness_runtimes.node}`,
-                otherNode: isInstallersNode(executable, entrypoint, resolvePath, env)
-                    ? "brought"
-                    : true,
-            };
-        }
-        const unresolved = anchor.from === "entrypoint" ? entrypoint : executable;
-        if (unresolved === undefined || !unresolved.startsWith("/")) {
-            return { withheld: `the ${anchor.from} path is not absolute` };
-        }
-        let actual: string;
-        try {
-            actual = resolvePath(unresolved);
-        } catch {
-            return { withheld: `the ${anchor.from} path does not resolve` };
-        }
-        if (anchor.from === "executable") {
-            // npm calls the program opencode.exe, OpenCode's own script and archives opencode, and its bytes decide.
-            // The daemon checks them when it copies the program, and takes a copy that it has ahead of that. So each
-            // program is offered: behind an upgrade the daemon goes on with its copy of the pinned release.
-            sourceRoots[root] = actual;
-            continue;
-        }
-        const suffix = `/${anchor.source_path}`;
-        if (!actual.endsWith(suffix)) {
-            return { withheld: `the ${anchor.from} is not the pinned ${anchor.source_path}` };
-        }
-        const sourceRoot = actual.slice(0, -suffix.length) || "/";
-        if (anchor.packages !== undefined) {
-            const fit = installFitsClosure(sourceRoot, anchor.packages);
-            if (!fit.fits) {
-                const own = anchor.source_path.startsWith(`${fit.directory}/`);
-                const otherRelease = own && fit.reason === "holds another version";
-                const withheld = `${fit.directory} ${fit.reason}`;
-                return otherRelease ? { withheld, otherRelease } : { withheld };
-            }
-        }
-        sourceRoots[root] = sourceRoot;
-    }
-    return {
-        candidate: { manifest_sha256: closure.manifest_sha256, source_roots: sourceRoots },
-    };
-}
-
-/** What a process offers a daemon for its harness: the files of a pinned release, or without them the digest of one and the reason. */
-interface RunnerOffer {
-    candidate?: { manifest_sha256: string; source_roots: Record<string, string> };
-    withheld?: Withheld;
-}
-
-function runnerOffer(
-    closures: readonly HarnessClosure[],
-    executable: string,
-    entrypoint: string | undefined,
-    resolvePath: (path: string) => string,
-    interpreterVersion: string,
-    env: Readonly<Record<string, string | undefined>> = process.env,
-): RunnerOffer {
-    // The offer follows the install on the disk at this moment. Behind an upgrade in place that can be another
-    // release than the one that runs here.
-    const attempts = closures.map((closure) =>
-        closureCandidate(closure, executable, entrypoint, resolvePath, interpreterVersion, env),
-    );
-    // Where no closure fits, the reason that counts is that of the one whose release is installed.
-    const installed = attempts.findIndex((attempt) => !("otherRelease" in attempt));
-    const result = attempts.find((attempt) => "candidate" in attempt) ??
-        attempts[installed] ?? {
-            withheld: `the installed release is not ${anyRelease(closures.map(({ version }) => version))}`,
-        };
-    if ("candidate" in result) return { candidate: result.candidate };
-    // The daemon can have its copy from before an upgrade. It takes the one of this digest, or of another that it
-    // pins for the harness.
-    const named = closures[installed] ?? newestOf(closures);
-    return {
-        withheld: {
-            reason: result.withheld,
-            ...("otherNode" in result ? { otherNode: result.otherNode } : {}),
-        },
-        ...(named === undefined
-            ? {}
-            : { candidate: { manifest_sha256: named.manifest_sha256, source_roots: {} } }),
-    };
-}
-
 /** Why this process has no files of a pinned release to offer a daemon; `undefined` where it offers some. */
 export function withheldRunner(harness: ClosureHarness): Withheld | undefined {
     return runnerOffer(
@@ -531,15 +323,18 @@ export function withheldRunner(harness: ClosureHarness): Withheld | undefined {
     ).withheld;
 }
 
-const reportedWithholds = new Set<string>();
+const loggedOffers = new Set<string>();
 
-/** Each harness logs a given withholding reason once per process. */
-function logWithheldCandidate(harness: ClosureHarness, reason: string): void {
-    const key = `${harness}\u0000${reason}`;
-    if (reportedWithholds.has(key)) return;
-    reportedWithholds.add(key);
-    log(`[managed-start] ${harness} offers no files of the pinned release: ${reason}`);
+/** Says in the log once per process what a harness offers a daemon. */
+function logOffer(harness: ClosureHarness, what: string): void {
+    const line = `[managed-start] ${harness} ${what}`;
+    if (loggedOffers.has(line)) return;
+    loggedOffers.add(line);
+    log(line);
 }
+
+const logWithheldCandidate = (harness: ClosureHarness, reason: string): void =>
+    logOffer(harness, `offers no files of the pinned release: ${reason}`);
 
 export function buildManagedStartupEnvelope(
     parentPackageName: string,
@@ -576,10 +371,12 @@ export function buildManagedStartupEnvelope(
             entrypoint,
             resolvePath,
             interpreterVersion,
-            env,
         );
         candidate = offer.candidate;
         if (offer.withheld !== undefined) reportWithheld(harness, offer.withheld.reason);
+        else if (offer.passedOver !== undefined)
+            logOffer(harness, `offers what setup fetched, and not its own: ${offer.passedOver}`);
+        else logOffer(harness, "offers its own files");
     }
     const opencode = harness === "opencode" ? candidate : undefined;
     const pi = harness === "pi" ? candidate : undefined;
@@ -813,8 +610,12 @@ const PASSING: ReadonlySet<string> = new Set([
     "server_busy",
     "store_unavailable",
 ]);
-/** The name of the error of a session whose own calls fill its lane. The file system has the code `EBUSY` too. */
+/** The name of the error of a call that has to wait and finds each place taken, in its own lane or over all sessions. The file system has the code `EBUSY` too. */
 const LANE_FULL = "ModuleLaneFullError";
+/** Whether `error` refused the call for want of a place in its lane, ahead of any send. */
+export function isLaneFull(error: unknown): boolean {
+    return error instanceof Error && error.name === LANE_FULL && errorCodeOf(error) === "EBUSY";
+}
 /**
  * Whether `error` refused the call ahead of any work for a place that comes free by itself: in the session's lane, in the
  * ring to the daemon, or behind the pages of another pass. The connection is sound, so it is no failure of that.
@@ -825,7 +626,7 @@ function isOutOfPlace(error: unknown): boolean {
         return error.kind === "terminal"
             ? code === "authority_transform_page_in_progress"
             : error.kind === "not_sent" && code === "ring_full";
-    return code === "EBUSY" && error instanceof Error && error.name === LANE_FULL;
+    return isLaneFull(error);
 }
 /** What the native addon says of a dial that no daemon took up, or that another one answered. It gives no code. */
 const DIAL_FAILED = /^shared-memory (?:setup failed|identity mismatch)/;

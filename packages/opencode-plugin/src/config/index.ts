@@ -60,6 +60,7 @@ import {
     redactConfigIssuePath,
     redactConfigValue,
 } from "./schema/issue-path";
+import { takeUnreadTransientTools } from "./transient-tools";
 import { type SubstituteFailure, substituteConfigVariables } from "./variable";
 
 export type { ConfigAdmission } from "./fold-authority";
@@ -114,6 +115,8 @@ interface LoadedConfigFileDetailed extends LoadedConfigFile, ConfigKeySource {
     authorityRejections: string[];
     /** Whether the file is no JSONC as it is written, where `config` was read behind the replacement of its tokens. */
     unread?: boolean;
+    /** The warning on the user's file where its list of transient tools cannot be read. */
+    unreadTransientTools?: string;
     /** The file whose read failed, where `path` is that of the `eidnara.json` beside it. */
     unreadPath?: string;
 }
@@ -123,6 +126,7 @@ function failedLoad(
     source: "user" | "project",
     warning: string,
     outcome: LoadOutcome,
+    writtenText?: string,
 ): LoadedConfigFileDetailed {
     return {
         path: configPath,
@@ -134,6 +138,7 @@ function failedLoad(
         source,
         substitutionFailures: [],
         authorityRejections: [warning],
+        unreadTransientTools: takeUnreadTransientTools(source, configPath, writtenText, {}),
     };
 }
 
@@ -165,6 +170,7 @@ function loadConfigTextDetailed(
     source: "user" | "project",
     refusals: readonly string[] = [],
 ): LoadedConfigFileDetailed {
+    const readByTheDaemon = refusals.length === 0 ? rawText : undefined;
     try {
         checkNesting(rawText, 1);
         const screen = source === "user" ? screenUserTier(rawText) : screenProjectTier(rawText);
@@ -222,6 +228,12 @@ function loadConfigTextDetailed(
                 ...screen.rejections,
                 ...rejectedAuthorityKeys(rejectedKeyPaths),
             ].map(prefix),
+            unreadTransientTools: takeUnreadTransientTools(
+                source,
+                configPath,
+                readByTheDaemon,
+                config,
+            ),
         };
     } catch (error) {
         const failure = error instanceof Error ? error.message : String(error);
@@ -230,6 +242,7 @@ function loadConfigTextDetailed(
             source,
             `${configPath}: failed to load config: ${[...refusals, failure].join("; ")}`,
             "project-file-parse-error",
+            readByTheDaemon,
         );
         if (source === "user" && writesPrincipal(rawText)) failed.config.principal = null;
         return failed;
@@ -707,6 +720,9 @@ export function inspectPluginConfig(directory: string): LoadResultDetailed {
         ...keepMemorySwitchOptOuts(config, optOutTiers),
     ];
     allWarnings.unshift(...settled.map((w) => `[config] ${w}`));
+
+    const unread = userLoaded?.unreadTransientTools;
+    if (unread !== undefined) allWarnings.unshift(`[user config] ${unread}`);
 
     if (allWarnings.length > 0) {
         config.configWarnings = allWarnings;

@@ -169,6 +169,7 @@ describe("registerEidnaraTools", () => {
                 "objectId",
                 "objectIds",
                 "reason",
+                "evidence",
             ],
             eidnara_note: [
                 "action",

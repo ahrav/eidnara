@@ -27,6 +27,7 @@ import {
     parseAntiMemoryContent,
 } from "../../shared/kernel-client/anti-memory";
 import { isRecord } from "../../shared/record-type-guard";
+import { FINDING_CATEGORY } from "../eidnara-memory/constants";
 import {
     MAX_QUERY_ATOMS,
     MAX_RENDER_FIELD_BYTES,
@@ -64,6 +65,8 @@ export interface MemorySearchResult {
     work?: WorkInProgress;
     /** Present on a labeled capture row whose rationale holds `changed_by`: a session review found a later user message that replaced the statement or made it moot. */
     changedBy?: MemoryChange;
+    /** The rationale of a finding, which `content` then leaves out. */
+    evidence?: string;
 }
 
 /** A labeled row whose `changed_by` holds `effect` `replaced` or `moot`, a string `session`, and a string `message` supplies `effect`, and `memory` when the record names the row of the user's later sentence as a string. */
@@ -255,21 +258,26 @@ export function contestExcerpt(text: string): string {
     }
 }
 
-/** Host wire protocol section 7.9 limits verbatim contesting IDs to 128 characters. */
+/** The longest ID of a memory named by a row's record that is shown verbatim (host wire protocol, section 7.9). */
 export const CONTEST_ID_CHARS = 128;
 
 const PLAIN_CONTEST_ID = new RegExp(`^[A-Za-z0-9_.:-]{1,${CONTEST_ID_CHARS}}$`);
 
+/** Whether the id of a memory that a row's record names, as what contests, ends or changes it, is shown as written. It judges the characters and the length alone. The search quotes any other id, and the memory list leaves it out. */
+export function isPlainContestId(id: string): boolean {
+    return PLAIN_CONTEST_ID.test(id);
+}
+
 /** IDs outside `PLAIN_CONTEST_ID` use `contestExcerpt`'s bounded quoting to contain writer-controlled text (host wire protocol, section 7.9). */
 export function contestMemoryId(id: string): string {
-    return PLAIN_CONTEST_ID.test(id) ? id : contestExcerpt(id);
+    return isPlainContestId(id) ? id : contestExcerpt(id);
 }
 
 /** The id of the memory a capture recorded as contradicting a user's statement. The record names the memory and holds none of its text. `undefined` for a row capture did not write and for a rationale that names no contesting memory. */
 function contestingMemoryOf(row: ReadRow, decision: ReadDecision): string | undefined {
     const { rationale } = decision.payload;
     // The shape of a capture decision, as the daemon's `is_capture_memory` reads it.
-    const captured = isCaptureRow(row);
+    const captured = holdsCaptureRecord(row);
     if (!captured || !rationale.includes("contested_by")) return undefined;
     let parsed: unknown;
     try {
@@ -297,9 +305,14 @@ export function isCaptureRow(row: ReadRow): boolean {
     );
 }
 
+/** Whether the row's rationale can be capture's record. That of a finding is its evidence, also where the finding came of a captured memory. */
+function holdsCaptureRecord(row: ReadRow): boolean {
+    return isCaptureRow(row) && row.decision?.decision_kind !== FINDING_CATEGORY;
+}
+
 /** The record that capture keeps in the rationale of its row (host wire protocol, sections 7.9 and 7.13): a JSON object whose `source` is capture's. `undefined` for every other row and rationale, such as the reason of an agent that revised a captured memory. */
-function captureRecordOf(row: ReadRow): Record<string, unknown> | undefined {
-    if (!row.decision || !isCaptureRow(row)) return undefined;
+export function captureRecordOf(row: ReadRow): Record<string, unknown> | undefined {
+    if (!row.decision || !holdsCaptureRecord(row)) return undefined;
     try {
         const parsed: unknown = JSON.parse(row.decision.payload.rationale);
         return isRecord(parsed) && parsed.source === CAPTURE_SOURCE_ID ? parsed : undefined;
@@ -310,7 +323,7 @@ function captureRecordOf(row: ReadRow): Record<string, unknown> | undefined {
 
 function workInProgressOf(row: ReadRow, decision: ReadDecision): WorkInProgress | undefined {
     const { rationale } = decision.payload;
-    if (!isCaptureRow(row) || !rationale.includes("current_work")) return undefined;
+    if (!holdsCaptureRecord(row) || !rationale.includes("current_work")) return undefined;
     let parsed: unknown;
     try {
         parsed = JSON.parse(rationale);
@@ -333,7 +346,7 @@ function workInProgressOf(row: ReadRow, decision: ReadDecision): WorkInProgress 
 
 function changeOf(row: ReadRow, decision: ReadDecision): MemoryChange | undefined {
     const { rationale } = decision.payload;
-    if (!isCaptureRow(row) || !row.labeled || !rationale.includes("changed_by")) return undefined;
+    if (!holdsCaptureRecord(row) || !row.labeled) return undefined;
     let parsed: unknown;
     try {
         parsed = JSON.parse(rationale);
@@ -487,12 +500,15 @@ export function memoryResultFromRow(
     const contestingMemoryId = decision ? contestingMemoryOf(row, decision) : undefined;
     const work = decision ? workInProgressOf(row, decision) : undefined;
     const changedBy = decision ? changeOf(row, decision) : undefined;
+    const evidence =
+        decision?.decision_kind === FINDING_CATEGORY ? decision.payload.rationale : undefined;
     return {
         source: "memory",
         // A hit can match in the rationale alone, or in what a capture's record says there, so the rationale renders too; the hit would otherwise display none of the matched terms and read as unrelated.
-        content: decision?.payload.rationale
-            ? `${decision.payload.summary}\n${decision.payload.rationale}`
-            : (decision?.payload.summary ?? ""),
+        content:
+            decision?.payload.rationale && evidence === undefined
+                ? `${decision.payload.summary}\n${decision.payload.rationale}`
+                : (decision?.payload.summary ?? ""),
         score,
         objectId: row.object.object_id,
         category: decision?.decision_kind ?? row.object.object_kind,
@@ -501,6 +517,7 @@ export function memoryResultFromRow(
         ...(contestingMemoryId === undefined ? {} : { contestingMemoryId }),
         ...(work === undefined ? {} : { work }),
         ...(changedBy === undefined ? {} : { changedBy }),
+        ...(evidence ? { evidence } : {}),
     };
 }
 

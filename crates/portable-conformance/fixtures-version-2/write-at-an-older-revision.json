@@ -1,0 +1,19 @@
+{
+  "name": "a correct and a retire at an older revision answer changed with the head's pair and write nothing, behind a statement's correction and behind a write's",
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"put": {"memory": "kept", "workspace": "a", "category": "DECISION", "summary": "delta echo", "rationale": "the first text", "writer": "assistant", "lineage": "kept"}},
+    {"correct": {"memory": "kept", "summary": "delta foxtrot", "rationale": "the second text"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "bob", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read", "write"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "g", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "name": "before", "expect": {"count": 1, "includes": ["kept"], "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
+    {"write": {"gateway": "g", "source": "memory", "write_id": "a-first-lamp", "deadline_ms": 5000, "form": {"correct": {"key": {"first": "kept"}, "content": {"category": "DECISION", "summary": "delta golf", "rationale": "a text that no answer holds"}}}, "expect": {"changed": {"memory": "kept"}}}},
+    {"write": {"gateway": "g", "source": "memory", "write_id": "a-second-lamp", "deadline_ms": 5000, "form": {"retire": {"key": {"first": "kept"}}}, "expect": {"changed": {"memory": "kept"}}}},
+    {"find": {"gateway": "g", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"equal_to": "before"}}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "kept"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "kept"}}},
+    {"write": {"gateway": "g", "source": "memory", "write_id": "a-third-lamp", "deadline_ms": 5000, "form": {"correct": {"key": {"latest": "kept"}, "content": {"category": "DECISION", "summary": "delta hotel", "rationale": "the third text"}}}, "expect": {"written": {"memory": "kept"}}}},
+    {"write": {"gateway": "g", "source": "memory", "write_id": "a-fourth-lamp", "deadline_ms": 5000, "form": {"correct": {"key": {"first": "kept"}, "content": {"category": "DECISION", "summary": "delta golf", "rationale": "a text that no answer holds"}}}, "expect": {"changed": {"memory": "kept"}}}},
+    {"write": {"gateway": "g", "source": "memory", "write_id": "a-fifth-lamp", "deadline_ms": 5000, "form": {"retire": {"key": {"first": "kept"}}}, "expect": {"changed": {"memory": "kept"}}}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "kept"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "kept"}}},
+    {"find": {"gateway": "g", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 1, "includes": ["kept"], "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}}
+  ]
+}

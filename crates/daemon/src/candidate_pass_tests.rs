@@ -161,6 +161,7 @@ fn publish_as(
         epoch: handler.source_capture.epoch(),
         documents: None,
         candidates,
+        transient_tools: Default::default(),
     };
     handler
         .capture_after_response(offer)
@@ -1662,6 +1663,7 @@ async fn a_job_whose_document_capture_ends_in_deadline_still_offers_its_publishe
         epoch: handler.source_capture.epoch(),
         documents: Some(reads),
         candidates: true,
+        transient_tools: Default::default(),
     };
     handler
         .capture_after_response(offer)
