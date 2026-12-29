@@ -34,7 +34,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::broker::{check_render, check_whole_artifact};
 use super::coordinator::{MAX_REPORTED_MODEL_CHARS, Rejection};
-use super::host_execution::{CHILD_SESSION_PREFIX, HostExecution};
+use super::host_execution::{CHILD_SESSION_PREFIX, HostAnswer, HostExecution};
 use super::model_request::{ResponseAccounting, SendError};
 use super::model_response::StopReason;
 use super::steps::unfenced;
@@ -1971,27 +1971,32 @@ pub async fn pass(
                     &gate,
                 ) => answered,
             };
-            let text = match answered {
+            let (text, credit) = match answered {
                 // A response the provider stopped carries no answer and no model id: the request is settled with no change.
-                Ok(text) if text.stop_reason == Some(StopReason::Refusal) => {
+                Ok(answer) if answer.text.stop_reason == Some(StopReason::Refusal) => {
                     sent_any = true;
                     continue;
                 }
-                Ok(text) if !host.answered_by_requested(text.model.as_deref()) => {
-                    outcome.rejection = Some(Rejection::ModelMismatch {
-                        reported: text
-                            .model
-                            .as_deref()
-                            .map(|model| model.chars().take(MAX_REPORTED_MODEL_CHARS).collect()),
-                        expected: host.expected_model().to_string(),
-                    });
+                Ok(answer) if !host.answered_by_requested(answer.text.model.as_deref()) => {
+                    outcome.rejection =
+                        Some(Rejection::ModelMismatch {
+                            reported: answer.text.model.as_deref().map(|model| {
+                                model.chars().take(MAX_REPORTED_MODEL_CHARS).collect()
+                            }),
+                            expected: host.expected_model().to_string(),
+                        });
                     break;
                 }
-                Ok(text) if text.stop_reason == Some(StopReason::EndTurn) => {
+                Ok(HostAnswer { text, usage }) if text.stop_reason == Some(StopReason::EndTurn) => {
                     sent_any = true;
-                    text.text
+                    (text.text, usage)
                 }
-                Ok(_) => {
+                Ok(answer) => {
+                    if answer.text.stop_reason == Some(StopReason::MaxTokens)
+                        && let Some(usage) = answer.usage
+                    {
+                        usage.refuse();
+                    }
                     sent_any = true;
                     reportln!(
                         "daemon: memory_reviewer change detection answer ended before its end"
@@ -2027,6 +2032,9 @@ pub async fn pass(
                 }
             };
             let Some(answered) = parse_answer(&text, &chunk, read.messages.len()) else {
+                if let Some(credit) = credit {
+                    credit.refuse();
+                }
                 reportln!("daemon: memory_reviewer change detection answer is not the closed form");
                 complete = false;
                 break;

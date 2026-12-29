@@ -17,7 +17,7 @@ pub(crate) mod stepped_clock;
 pub(crate) mod switch;
 #[cfg(test)]
 pub(crate) use cite::CITATION_EVENT_KIND;
-pub(crate) use deleted::{CommitGate, DeletedSessions};
+pub(crate) use deleted::{CommitGate, DeletedSessions, MAX_DELETED_SESSIONS};
 pub(crate) use failures::entry_row as is_entry_row;
 pub(crate) use failures::is_record_id as is_memory_id;
 pub(crate) use failures::{DeleteFence, FailureMemo, is_failure_lineage};
