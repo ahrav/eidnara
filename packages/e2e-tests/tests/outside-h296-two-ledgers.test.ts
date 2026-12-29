@@ -64,6 +64,10 @@ const OWN_COMPACTION = process.env.H296_OWN_COMPACTION === "1";
 const REFUSES_OVER = process.env.H296_REFUSES_OVER !== "0";
 /** What each answer of the scripted model takes, as a model does. */
 const LATENCY_MS = Number(process.env.H296_LATENCY_MS ?? 0);
+/** How many turns an undo takes back. */
+const UNDO_BACK = Number(process.env.H296_UNDO_BACK ?? 3);
+/** Whether the record takes the daemon's status line behind each disturbed turn. */
+const SAYS_STATUS = process.env.H296_STATUS === "1";
 const MODEL_ID = "mock-sonnet";
 
 const EIDNARA = {
@@ -142,6 +146,8 @@ interface Rig {
     ): Promise<string>;
     pluginLog(): string;
     daemonLog(): string;
+    /** The line that `session.status` gives of the session, which `/eidnara-status` shows. */
+    status(): Promise<string>;
     dispose(): Promise<void>;
 }
 
@@ -310,6 +316,11 @@ async function openCodeRig(scratch: string): Promise<Rig> {
         },
         pluginLog: () => h.diagnosticLog(),
         daemonLog: () => h.host.logFile(),
+        status: async () =>
+            String(
+                (await h.host.primaryStatus(sessionId, h.env.workdir, "session.status")).summary ??
+                    "",
+            ),
         dispose: () => h.dispose(),
     };
 }
@@ -331,7 +342,10 @@ export default function (pi) {
 }
 `;
 
-async function piRig(scratch: string): Promise<Rig> {
+async function piRig(
+    scratch: string,
+    note: (event: string, detail?: string) => void,
+): Promise<Rig> {
     const flag = join(scratch, "refuse.flag");
     // The harness's sweep of fixtures that an ended run left reads the roots of this prefix.
     const hostRoot = realpathSync(mkdtempSync(join(tmpdir(), "opencode-e2e-h296-")));
@@ -372,7 +386,15 @@ async function piRig(scratch: string): Promise<Rig> {
         modelContextLimit: WINDOW,
         ...(OWN_COMPACTION ? { piSettingsExtra: { compaction: { enabled: true } } } : {}),
     };
+    /** Pi can compact by itself, at a threshold or behind a refusal for length; the record says when and why. */
+    const watch = (client: PiRpcClient): void => {
+        client.onEvent((event: PiRpcEvent) => {
+            if (event.type === "compaction_start" || event.type === "compaction_end")
+                note(`pi-${event.type}`, JSON.stringify(event).slice(0, 400));
+        });
+    };
     let rpc = new PiRpcClient(options);
+    watch(rpc);
     await rpc.start();
     const state = async (): Promise<{ sessionId: string; sessionFile: string }> => {
         const answer = requireSuccessfulResponse(
@@ -413,6 +435,15 @@ async function piRig(scratch: string): Promise<Rig> {
                     ),
                 );
                 await ended;
+                // Behind a refusal for length Pi compacts and asks again by itself: the turn is over once Pi is at rest.
+                let quiet = 0;
+                for (const end = Date.now() + timeoutMs; quiet < 3 && Date.now() < end; ) {
+                    const at = requireSuccessfulResponse(
+                        await rpc.sendCommand<Record<string, unknown>>("get_state"),
+                    );
+                    quiet = at.isStreaming === false && at.isCompacting === false ? quiet + 1 : 0;
+                    await Bun.sleep(50);
+                }
             } catch (error) {
                 void ended.catch(() => undefined);
                 throw error;
@@ -431,6 +462,7 @@ async function piRig(scratch: string): Promise<Rig> {
                 sessionFile: current.sessionFile,
                 keepsConfigs: true,
             });
+            watch(rpc);
             await rpc.start();
             current = await state();
         },
@@ -473,6 +505,15 @@ async function piRig(scratch: string): Promise<Rig> {
             return existsSync(path) ? readFileSync(path, "utf8") : "";
         },
         daemonLog: () => stack.logFile(),
+        status: async () =>
+            String(
+                (
+                    await stack.contextRequest(
+                        { project_root: env.workdir, harness: "pi", session: current.sessionId },
+                        { method: "session.status", session_id: current.sessionId },
+                    )
+                ).summary ?? "",
+            ),
         dispose: async () => {
             await rpc.shutdown().catch(() => undefined);
             await mock.stop().catch(() => undefined);
@@ -548,7 +589,10 @@ describe.skipIf(OUT === "")(`h296 two ledgers: ${HARNESS}, ${CASE}`, () => {
         const scratch = realpathSync(mkdtempSync(join(tmpdir(), "h296-scratch-")));
         const ledger = join(OUT, "ledger.jsonl");
         writeFileSync(ledger, "");
-        const rig = HARNESS === "pi" ? await piRig(scratch) : await openCodeRig(scratch);
+        const rig =
+            HARNESS === "pi"
+                ? await piRig(scratch, (event, detail) => note(event, detail))
+                : await openCodeRig(scratch);
         const rows: Row[] = [];
         let turn = 0;
         let step = 0;
@@ -746,7 +790,7 @@ describe.skipIf(OUT === "")(`h296 two ledgers: ${HARNESS}, ${CASE}`, () => {
                         note("forked", await rig.fork());
                         break;
                     case "undo":
-                        note("undone", await rig.undo(`PROMPT-${turn - 3}`));
+                        note("undone", await rig.undo(`PROMPT-${turn - UNDO_BACK}`));
                         break;
                     case "compact":
                         note("compacted", await rig.compact());
@@ -765,6 +809,13 @@ describe.skipIf(OUT === "")(`h296 two ledgers: ${HARNESS}, ${CASE}`, () => {
                 }
             };
             const after = async (): Promise<void> => {
+                if (SAYS_STATUS)
+                    note(
+                        "status",
+                        await rig
+                            .status()
+                            .catch((error) => `unread: ${String(error).slice(0, 200)}`),
+                    );
                 if (CASE === "away") {
                     await rig.startDaemon();
                     note("daemon-started", "on the same data root");
