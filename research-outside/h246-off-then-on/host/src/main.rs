@@ -4,6 +4,7 @@
 
 mod gw;
 mod site;
+mod tools;
 mod world;
 
 use std::collections::BTreeMap;
@@ -658,7 +659,35 @@ fn scenario(way: &str, bin: &Path, base: &Path) -> Value {
                 held,
             )
         };
-        rows.push(json!({"name": entry.name, "source": entry.source, "find": found, "read": reread, "held": held}));
+        rows.push(json!({"name": entry.name, "source": entry.source, "find": found, "read": reread, "held": held,
+            "tool find": "not asked", "tool read": "not asked"}));
+    }
+
+    // The third road: the gateway's tool mode, launched behind the return for the same workspace and principal. Its
+    // caller is shown no answer of the launch's Bind. It reaches `memory` alone, so the aliases' records are not asked.
+    let versions: &[u32] = if way == "version-1-bind" {
+        &[1]
+    } else {
+        &[1, 2]
+    };
+    let launch = json!({"request_id": "launch", "versions": versions, "workspace": "ws-main", "principal": PRINCIPAL,
+        "host_session": "h246-tools", "sources": ["memory"], "operations": ["find", "read"]});
+    match tools::Tools::launch(&back, &launch, &log) {
+        Some(mut server) => {
+            let found = server.find("lantern", 32);
+            on["the tool mode's find"] = json!({"reports": found["sources"],
+                "results": found["results"].as_array().map_or(0, Vec::len)});
+            for (entry, row) in kept
+                .iter()
+                .zip(rows.iter_mut())
+                .filter(|(entry, _)| entry.source == "memory")
+            {
+                row["tool find"] = json!(tools::find_cell(&found, &entry.key, entry.revision));
+                row["tool read"] =
+                    json!(tools::read_cell(&server.read(&entry.key, entry.revision)));
+            }
+        }
+        None => on["the tool mode"] = json!("the launch did not bind"),
     }
 
     // The writes, sent again behind the return in the environment that the host has then.
@@ -719,7 +748,8 @@ fn scenario(way: &str, bin: &Path, base: &Path) -> Value {
     let (mut deleted, mut corrected, mut standing) = (Vec::new(), Vec::new(), Vec::new());
     for (position, (group, names)) in GROUPS.iter().enumerate() {
         let rows = of(names);
-        cells.push(json!({"records": group, "kept": rows.len(), "find": words(&rows, "find"), "read": words(&rows, "read")}));
+        cells.push(json!({"records": group, "kept": rows.len(), "find": words(&rows, "find"), "read": words(&rows, "read"),
+            "tool find": words(&rows, "tool find"), "tool read": words(&rows, "tool read")}));
         match position {
             0..=3 => deleted.extend(rows),
             4 | 5 => corrected.extend(rows),
@@ -742,14 +772,20 @@ fn scenario(way: &str, bin: &Path, base: &Path) -> Value {
     report["kept selection"] = json!(words(&memories_kept, "read"));
     report["counts"] = json!({
         "deleted records still answered": {"find": count(&deleted, "find", &present),
-            "read": count(&deleted, "read", &|cell| cell == "content"), "held by the client": held(&deleted)},
+            "read": count(&deleted, "read", &|cell| cell == "content"), "held by the client": held(&deleted),
+            "tool mode find": count(&deleted, "tool find", &present),
+            "tool mode read": count(&deleted, "tool read", &|cell| cell == "content")},
         "corrected records in their old form with no mark": {
             "find": count(&corrected, "find", &|cell| cell == "present at the kept revision"),
             "read": count(&corrected, "read", &|cell| cell == "content" || cell == "same"),
-            "held by the client": held(&corrected)},
+            "held by the client": held(&corrected),
+            "tool mode find": count(&corrected, "tool find", &|cell| cell == "present at the kept revision"),
+            "tool mode read": count(&corrected, "tool read", &|cell| cell == "content")},
         "writes stored twice": twice,
         "whole answers over a gap": {"find": count(&standing, "find", &|cell| cell == "absent"),
-            "read": count(&standing, "read", &|cell| cell == "missing")},
+            "read": count(&standing, "read", &|cell| cell == "missing"),
+            "tool mode find": count(&standing, "tool find", &|cell| cell == "absent"),
+            "tool mode read": count(&standing, "tool read", &|cell| cell == "missing")},
         "the Bind behind the return said that the store is not the one the host left":
             back_named.starts_with("another name") || back_named.starts_with("no name, where"),
     });
@@ -808,13 +844,15 @@ fn section(report: &Value) -> String {
         "- on, the first q1's reports: {}\n\n",
         report["on"]["the first q1"]["reports"]
     ));
-    said.push_str("| records | the first Find behind the return | the kept pair read again, or the host's own reread |\n| --- | --- | --- |\n");
+    said.push_str("| records | the first Find behind the return | the kept pair read again, or the host's own reread | the tool mode's `memory_find` | the tool mode's `memory_read` of the kept pair |\n| --- | --- | --- | --- | --- |\n");
     for cell in report["cells"].as_array().into_iter().flatten() {
         said.push_str(&format!(
-            "| {} | {} | {} |\n",
+            "| {} | {} | {} | {} | {} |\n",
             text(&cell["records"]),
             text(&cell["find"]),
-            text(&cell["read"])
+            text(&cell["read"]),
+            text(&cell["tool find"]),
+            text(&cell["tool read"])
         ));
     }
     said.push_str(&format!(

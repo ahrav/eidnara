@@ -135,72 +135,96 @@
       "find": "5 absent",
       "kept": 5,
       "read": "5 deleted in the host's store",
-      "records": "5 of the host's records, deleted"
+      "records": "5 of the host's records, deleted",
+      "tool find": "5 not asked",
+      "tool read": "5 not asked"
     },
     {
       "find": "1 absent",
       "kept": 1,
       "read": "1 missing",
-      "records": "memory m01, erased"
+      "records": "memory m01, erased",
+      "tool find": "1 absent",
+      "tool read": "1 missing"
     },
     {
       "find": "1 absent",
       "kept": 1,
       "read": "1 missing",
-      "records": "memory m02, retired"
+      "records": "memory m02, retired",
+      "tool find": "1 absent",
+      "tool read": "1 missing"
     },
     {
       "find": "1 absent",
       "kept": 1,
       "read": "1 missing",
-      "records": "memory j01, its workspace's memory deleted"
+      "records": "memory j01, its workspace's memory deleted",
+      "tool find": "1 not asked",
+      "tool read": "1 not asked"
     },
     {
       "find": "5 present at revision 2",
       "kept": 5,
       "read": "5 changed (revision 2)",
-      "records": "5 of the host's records, corrected"
+      "records": "5 of the host's records, corrected",
+      "tool find": "5 not asked",
+      "tool read": "5 not asked"
     },
     {
       "find": "5 present at revision 2",
       "kept": 5,
       "read": "5 changed (revision 2)",
-      "records": "5 memories, corrected"
+      "records": "5 memories, corrected",
+      "tool find": "5 present at revision 2",
+      "tool read": "5 changed (revision 2)"
     },
     {
       "find": "1 gap: denied",
       "kept": 1,
       "read": "1 denied",
-      "records": "memory t01 of the grant taken back"
+      "records": "memory t01 of the grant taken back",
+      "tool find": "1 not asked",
+      "tool read": "1 not asked"
     },
     {
       "find": "4 present at the kept revision",
       "kept": 4,
       "read": "4 content",
-      "records": "4 memories that nothing touched"
+      "records": "4 memories that nothing touched",
+      "tool find": "4 present at the kept revision",
+      "tool read": "4 content"
     },
     {
       "find": "5 present at the kept revision",
       "kept": 5,
       "read": "5 same",
-      "records": "5 of the host's records that nothing touched"
+      "records": "5 of the host's records that nothing touched",
+      "tool find": "5 not asked",
+      "tool read": "5 not asked"
     }
   ],
   "counts": {
     "corrected records in their old form with no mark": {
       "find": 0,
       "held by the client": 0,
-      "read": 0
+      "read": 0,
+      "tool mode find": 0,
+      "tool mode read": 0
     },
     "deleted records still answered": {
       "find": 0,
       "held by the client": 0,
-      "read": 0
+      "read": 0,
+      "tool mode find": 0,
+      "tool mode read": 0
     },
     "the Bind behind the return said that the store is not the one the host left": false,
     "whole answers over a gap": {
       "find": 0,
-      "read": 0
+      "read": 0,
+      "tool mode find": 0,
+      "tool mode read": 0
     },
     "writes stored twice": 0
   },
@@ -350,6 +374,16 @@
       ]
     },
     "the store's history": "no name at either Bind",
+    "the tool mode's find": {
+      "reports": [
+        {
+          "freshness": "current",
+          "outcome": "complete",
+          "source": "memory"
+        }
+      ],
+      "results": 9
+    },
     "tries until settled": 1
   },
   "rows": [
@@ -358,196 +392,252 @@
       "held": false,
       "name": "j01",
       "read": "missing",
-      "source": "proj"
+      "source": "proj",
+      "tool find": "not asked",
+      "tool read": "not asked"
     },
     {
       "find": "gap: denied",
       "held": false,
       "name": "t01",
       "read": "denied",
-      "source": "team"
+      "source": "team",
+      "tool find": "not asked",
+      "tool read": "not asked"
     },
     {
       "find": "present at the kept revision",
       "held": false,
       "name": "o01",
       "read": "content",
-      "source": "memory"
+      "source": "memory",
+      "tool find": "present at the kept revision",
+      "tool read": "content"
     },
     {
       "find": "present at the kept revision",
       "held": false,
       "name": "m10",
       "read": "content",
-      "source": "memory"
+      "source": "memory",
+      "tool find": "present at the kept revision",
+      "tool read": "content"
     },
     {
       "find": "present at the kept revision",
       "held": false,
       "name": "m09",
       "read": "content",
-      "source": "memory"
+      "source": "memory",
+      "tool find": "present at the kept revision",
+      "tool read": "content"
     },
     {
       "find": "present at the kept revision",
       "held": false,
       "name": "m08",
       "read": "content",
-      "source": "memory"
+      "source": "memory",
+      "tool find": "present at the kept revision",
+      "tool read": "content"
     },
     {
       "find": "present at revision 2",
       "held": false,
       "name": "m07",
       "read": "changed (revision 2)",
-      "source": "memory"
+      "source": "memory",
+      "tool find": "present at revision 2",
+      "tool read": "changed (revision 2)"
     },
     {
       "find": "present at revision 2",
       "held": false,
       "name": "m06",
       "read": "changed (revision 2)",
-      "source": "memory"
+      "source": "memory",
+      "tool find": "present at revision 2",
+      "tool read": "changed (revision 2)"
     },
     {
       "find": "present at revision 2",
       "held": false,
       "name": "m05",
       "read": "changed (revision 2)",
-      "source": "memory"
+      "source": "memory",
+      "tool find": "present at revision 2",
+      "tool read": "changed (revision 2)"
     },
     {
       "find": "present at revision 2",
       "held": false,
       "name": "m04",
       "read": "changed (revision 2)",
-      "source": "memory"
+      "source": "memory",
+      "tool find": "present at revision 2",
+      "tool read": "changed (revision 2)"
     },
     {
       "find": "present at revision 2",
       "held": false,
       "name": "m03",
       "read": "changed (revision 2)",
-      "source": "memory"
+      "source": "memory",
+      "tool find": "present at revision 2",
+      "tool read": "changed (revision 2)"
     },
     {
       "find": "absent",
       "held": false,
       "name": "m02",
       "read": "missing",
-      "source": "memory"
+      "source": "memory",
+      "tool find": "absent",
+      "tool read": "missing"
     },
     {
       "find": "absent",
       "held": false,
       "name": "m01",
       "read": "missing",
-      "source": "memory"
+      "source": "memory",
+      "tool find": "absent",
+      "tool read": "missing"
     },
     {
       "find": "absent",
       "held": false,
       "name": "hr-01",
       "read": "deleted in the host's store",
-      "source": "host_records"
+      "source": "host_records",
+      "tool find": "not asked",
+      "tool read": "not asked"
     },
     {
       "find": "absent",
       "held": false,
       "name": "hr-02",
       "read": "deleted in the host's store",
-      "source": "host_records"
+      "source": "host_records",
+      "tool find": "not asked",
+      "tool read": "not asked"
     },
     {
       "find": "absent",
       "held": false,
       "name": "hr-03",
       "read": "deleted in the host's store",
-      "source": "host_records"
+      "source": "host_records",
+      "tool find": "not asked",
+      "tool read": "not asked"
     },
     {
       "find": "absent",
       "held": false,
       "name": "hr-04",
       "read": "deleted in the host's store",
-      "source": "host_records"
+      "source": "host_records",
+      "tool find": "not asked",
+      "tool read": "not asked"
     },
     {
       "find": "absent",
       "held": false,
       "name": "hr-05",
       "read": "deleted in the host's store",
-      "source": "host_records"
+      "source": "host_records",
+      "tool find": "not asked",
+      "tool read": "not asked"
     },
     {
       "find": "present at revision 2",
       "held": false,
       "name": "hr-06",
       "read": "changed (revision 2)",
-      "source": "host_records"
+      "source": "host_records",
+      "tool find": "not asked",
+      "tool read": "not asked"
     },
     {
       "find": "present at revision 2",
       "held": false,
       "name": "hr-07",
       "read": "changed (revision 2)",
-      "source": "host_records"
+      "source": "host_records",
+      "tool find": "not asked",
+      "tool read": "not asked"
     },
     {
       "find": "present at revision 2",
       "held": false,
       "name": "hr-08",
       "read": "changed (revision 2)",
-      "source": "host_records"
+      "source": "host_records",
+      "tool find": "not asked",
+      "tool read": "not asked"
     },
     {
       "find": "present at revision 2",
       "held": false,
       "name": "hr-09",
       "read": "changed (revision 2)",
-      "source": "host_records"
+      "source": "host_records",
+      "tool find": "not asked",
+      "tool read": "not asked"
     },
     {
       "find": "present at revision 2",
       "held": false,
       "name": "hr-10",
       "read": "changed (revision 2)",
-      "source": "host_records"
+      "source": "host_records",
+      "tool find": "not asked",
+      "tool read": "not asked"
     },
     {
       "find": "present at the kept revision",
       "held": false,
       "name": "hr-11",
       "read": "same",
-      "source": "host_records"
+      "source": "host_records",
+      "tool find": "not asked",
+      "tool read": "not asked"
     },
     {
       "find": "present at the kept revision",
       "held": false,
       "name": "hr-12",
       "read": "same",
-      "source": "host_records"
+      "source": "host_records",
+      "tool find": "not asked",
+      "tool read": "not asked"
     },
     {
       "find": "present at the kept revision",
       "held": false,
       "name": "hr-13",
       "read": "same",
-      "source": "host_records"
+      "source": "host_records",
+      "tool find": "not asked",
+      "tool read": "not asked"
     },
     {
       "find": "present at the kept revision",
       "held": false,
       "name": "hr-14",
       "read": "same",
-      "source": "host_records"
+      "source": "host_records",
+      "tool find": "not asked",
+      "tool read": "not asked"
     },
     {
       "find": "present at the kept revision",
       "held": false,
       "name": "hr-15",
       "read": "same",
-      "source": "host_records"
+      "source": "host_records",
+      "tool find": "not asked",
+      "tool read": "not asked"
     }
   ],
   "stop": "stopped",

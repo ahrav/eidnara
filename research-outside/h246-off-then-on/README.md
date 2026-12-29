@@ -6,6 +6,8 @@ build of the default branch at `012d425fa` and on the commit ahead of this one, 
 
 - `host/` is the host: a package of its own, outside the workspace. `Client` of `portable-contract` sends Bind,
   Find and Read; `reach` and `end`, which that client does not send, go out as lines of the crate's request types.
+  Behind the return it also asks the gateway's tool mode, `gateway --tools`, as a harness with tool access alone
+  would (`host/src/tools.rs`).
   It uses no file of the daemon's own client. The memory is written and changed through the product's own commands:
   `eidnara-host gateway --seed`, `workspace erase-record` and `workspace delete-memory`.
 - `evidence/before.md` and `evidence/before/` hold the run on `012d425fa`, `evidence/behind.md` and
@@ -30,5 +32,6 @@ mkdir -m 700 "$scratch/run"
 behind the two arguments runs that way alone. A run of all ten ways took about 2 minutes 40 seconds.
 
 What a run does not establish: the cells are counts of answers on a store of twenty memories with no load beside
-it, each way once per run; the before table was run five times and the behind table three times, with equal cells each time.
-The tool mode, the pinned build of release 1 and the plugins were not driven.
+it, each way once per run. The cells of the gateway's road were equal in six runs before and in four behind, and the
+tool mode's road was run once on each build. The pinned build of release 1 and the plugins were not driven, and no
+clock was moved: the day of a run lasts seconds.
