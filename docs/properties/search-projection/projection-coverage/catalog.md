@@ -65,7 +65,7 @@ Oracle notation is descriptive, not a proposed public API:
 | [projection-occurrence-payload-separation](#projection-occurrence-payload-separation) | safety | test-only | always | active | medium |
 | [projection-source-inventory-complete](#projection-source-inventory-complete) | safety | test-only | always | active | medium |
 | [projection-raw-tools-exact-and-lexical](#projection-raw-tools-exact-and-lexical) | safety | test-only | always | active | medium |
-| [projection-n13-hooks-stay-gated](#projection-n13-hooks-stay-gated) | safety | test-only | always | active | medium |
+| [projection-n13-hooks-stay-gated](#projection-n13-hooks-stay-gated) | safety | explicit-config-only | always | active | medium |
 | [projection-canonical-eligibility-authority](#projection-canonical-eligibility-authority) | safety | test-only | always | active | medium |
 | [projection-lexical-dense-coverage-distinct](#projection-lexical-dense-coverage-distinct) | safety | test-only | always | active | medium |
 | [projection-bounded-admission-preserves-progress](#projection-bounded-admission-preserves-progress) | safety | test-only | always | active | medium |
@@ -232,10 +232,13 @@ Open questions:
 ### projection-n13-hooks-stay-gated
 
 Type: safety
-Reachability: test-only
+Reachability: explicit-config-only
 Status: active
-Exercised: not yet - the RP2.9 evidence gate and its activation transitions are
-proposed; live absent-route/configuration rejection is adjacent behavior only.
+Exercised: partial - message cleanup alone: in the current tree
+`message_cleanup_waits_for_its_hook_and_the_other_work_goes_on`
+(`crates/daemon/tests/search_lifecycle_owner.rs`) runs it through the lifecycle
+owner with its hook left out, with no manifest, and with the hook enabled; the
+other hooks and gate combinations are not covered here.
 Guarantee: N1.3-dependent hooks execute only after their class coverage,
 freshness, resource and both-harness capability gates are accepted.
 Check: `always` - for every N1.3 hook and activation attempt, missing, failed or
@@ -248,12 +251,13 @@ Required faults and enabling state: Hostile user/project enable flags and each
 N1.3 entry point; later fixtures vary one gate at a time and include an
 unsupported adapter.
 Confidence: medium - [evidence](evidence/projection-n13-hooks-stay-gated.md).
-Production routing/configuration reject absent paths; no product path interprets
-the proposed RP2.9 evidence gate, so that obligation has no production reachability.
+Production routing/configuration reject absent paths. In the current tree the
+search lifecycle owner runs message cleanup behind the hook's gate where an
+operator has installed the admission records.
 Existing check: `crates/daemon/src/config.rs:3649-3704`
 (`no_tier_can_enable_indexing_embedding_git_or_mural` in the current tree,
 corrected by symbol from lines 2023 to 2071) and
-`crates/daemon/src/lib.rs:50734-50774`, status unaudited.
+`crates/daemon/src/lib.rs:50734-50774` in the current tree, status unaudited.
 These checks assert absent entry points, not evidence-gate decisions.
 Impact: Product hooks can run against missing durable sources, stale coverage
 or unsupported harness behavior.
