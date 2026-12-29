@@ -725,7 +725,7 @@ describe("Pi status dialog", () => {
         });
         reset();
         await showStatusDialog(fakePi, ctx as never, deps(fake.kernelClient));
-        expect(text()).toContain("· memories 2, 1 by search alone ");
+        expect(text()).toContain("· memories 2, 1+ by search alone ");
         reset();
         const off = { ...deps(fake.kernelClient), beginsWithMemories: false };
         await showStatusDialog(fakePi, ctx as never, off);
@@ -778,7 +778,7 @@ describe("Pi status dialog", () => {
         await showStatusDialog(fakePi, ctx as never, deps(fake.kernelClient));
         const shown = text().replace(/[│\s]+/g, " ");
         expect(shown).toContain(
-            "· memories 4, 1 by search alone (unavailable:no_required_consumer) ",
+            "· memories 4, 1+ by search alone (unavailable:no_required_consumer) ",
         );
     });
 

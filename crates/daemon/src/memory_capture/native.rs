@@ -36,11 +36,26 @@ pub(crate) struct NativeCaptureState {
     /// The rejected memories users have stated again, oldest first, until the
     /// session where one was said ends a drain.
     repeats: std::collections::VecDeque<RejectedRepeat>,
+    /// How often an erase dropped starts. A publication reads it ahead of its commit ([`Self::hold_repeats`]).
+    pub(super) erases: u64,
     #[cfg(test)]
     pub(crate) compact_for_test: Option<bool>,
     /// Runs in each claim before it looks for work.
     #[cfg(test)]
     pub(crate) preparing_for_test: Option<Arc<dyn Fn() + Send + Sync>>,
+    /// Runs ahead of each `batch` of a project's erase, and behind each publication's commit, ahead of the `hold` of its repeats.
+    #[cfg(test)]
+    pub(crate) step_for_test: Option<Arc<dyn Fn(&'static str) + Send + Sync>>,
+}
+
+#[cfg(test)]
+pub(crate) fn step_for_test(state: &Mutex<NativeCaptureState>, step: &'static str) {
+    let run = (state.lock().unwrap_or_else(PoisonError::into_inner))
+        .step_for_test
+        .clone();
+    if let Some(run) = run {
+        run(step);
+    }
 }
 
 /// How long capture publication waits: one call's shared allowance for
@@ -85,20 +100,29 @@ impl NativeCaptureState {
         self.unanswered.forget(rowid);
     }
 
-    /// Holds, for the session of `job`, the rejected `memories` its message states
-    /// again. One that already waits for the session is held once.
-    pub(super) fn hold_repeats(&mut self, job: &CaptureJob, memories: Vec<String>) {
-        for memory in memories {
+    /// Holds, for the session of `job`, the rejected memories its message states
+    /// again. One that already waits for the session is held once, with the start of
+    /// the sentence that was committed last. An erase that ran since `erases` was read can have overwritten that
+    /// sentence, so its start is left out.
+    pub(super) fn hold_repeats(
+        &mut self,
+        job: &CaptureJob,
+        repeated: Vec<RepeatedRule>,
+        erases: u64,
+    ) {
+        for RepeatedRule { memory, row, start } in repeated {
             let repeat = RejectedRepeat {
                 key: (job.project.clone(), job.harness.clone()),
                 session: job.session_id.clone(),
                 memory,
+                row,
+                start: start.filter(|_| erases == self.erases),
                 is_logged: false,
             };
             let mut held = self.repeats.iter_mut();
             if let Some(held) = held.find(|held| held.is_of(&repeat)) {
                 // It was stated once more, so an unattended caller hears of it once more too.
-                held.is_logged = false;
+                *held = repeat;
                 continue;
             }
             if self.repeats.len() == MAX_HELD_REPEATS {
@@ -117,10 +141,14 @@ impl NativeCaptureState {
         mut answer: Value,
     ) -> PreparedOutcome {
         let mut told = Vec::new();
+        let mut starts = serde_json::Map::new();
         self.repeats.retain_mut(|repeat| {
             let theirs = repeat.key == *key && repeat.session == session;
             if theirs && !(is_unattended && repeat.is_logged) {
                 told.push(repeat.memory.clone());
+                if let Some(start) = &repeat.start {
+                    starts.insert(repeat.memory.clone(), json!(start));
+                }
                 repeat.is_logged = true;
             }
             !theirs || is_unattended
@@ -128,7 +156,21 @@ impl NativeCaptureState {
         if !told.is_empty() {
             answer["rejected_repeats"] = json!(told);
         }
+        if !starts.is_empty() {
+            answer["rejected_repeat_starts"] = Value::Object(starts);
+        }
         respond(answer)
+    }
+
+    /// Drops the start held for a repeat of `project`, those of each principal among them, where `is_erased` says of the rejected memory, or of the row that
+    /// holds the repeat, that its text was erased. The id still waits for its session.
+    pub(crate) fn drop_starts(&mut self, project: &str, is_erased: impl Fn(&str) -> bool) {
+        self.erases += 1;
+        for repeat in &mut self.repeats {
+            if repeat.key.0.split(':').next() == Some(project) {
+                (repeat.start).take_if(|_| is_erased(&repeat.memory) || is_erased(&repeat.row));
+            }
+        }
     }
 
     /// Releases what is held for a deleted session: its sources' readings, their ends without an answer, and its
@@ -210,6 +252,26 @@ impl NativeCaptureState {
             .collect()
     }
 
+    /// Holds a repeat of `memory` in `project` with a start.
+    pub(crate) fn hold_start_for_test(&mut self, project: &str, memory: &str) {
+        self.repeats.push_back(RejectedRepeat {
+            key: (project.to_owned(), "pi".to_owned()),
+            session: "session".to_owned(),
+            memory: memory.to_owned(),
+            row: "row".to_owned(),
+            start: Some("Use port 4321".to_owned()),
+            is_logged: false,
+        });
+    }
+
+    /// The rejected memories whose repeats are held with a start.
+    pub(crate) fn held_starts_for_test(&self) -> Vec<String> {
+        (self.repeats.iter())
+            .filter(|repeat| repeat.start.is_some())
+            .map(|repeat| repeat.memory.clone())
+            .collect()
+    }
+
     /// The count of sources that hold a reading.
     pub(crate) fn held_readings_for_test(&self) -> usize {
         self.readings.held_for_test()
@@ -230,6 +292,10 @@ struct RejectedRepeat {
     key: LeaseKey,
     session: String,
     memory: String,
+    /// The row of the sentence that states it again.
+    row: String,
+    /// How that sentence starts ([`RepeatedRule::start`]).
+    start: Option<String>,
     /// Whether an unattended caller was answered with it.
     is_logged: bool,
 }

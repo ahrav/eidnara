@@ -88,6 +88,10 @@ pub struct Launch {
 /// The provider over a build started as child processes, on Linux. It links neither the internal client nor the
 /// daemon.
 ///
+/// It writes a case's memories by the build's seeding mode, and a memory with an `author` in that name. This source's
+/// build refuses a later `correct` or `retire` of such a memory, unless it is the author's `own` or its `lineage` is
+/// `eidnara_memory`. That is this build's rule and none of the contract's.
+///
 /// The data root a constructor takes is an existing directory with neither an `eidnara` nor a `portable-conformance`
 /// directory in it, so one made new for each run. The running user or root owns it and every directory above it, and
 /// none of them is writable by its group or others unless sticky. The write bit of the running user's own private group

@@ -75,7 +75,7 @@ asserts a violation.
 | `disposition_identity_replayed` | `stored_receipt` returns `Some` with equal digest for a disposition intent | replay |
 | `disposition_identity_reused` | `stored_receipt` returns `Conflict` for a disposition intent | replay |
 | `disposition_replayed_after_subject_moved` | a replay whose stored `dispositions[0].disposition` differs from the subject's current stored disposition | replay |
-| `command_received_mismatched_verdict` | `verdictFor` returns null in either step | command |
+| `command_received_mismatched_verdict` | `verdictFor` returns null for the preview under the commit's operation key or for the commit | command |
 | `command_preview_visibility_changes` | a preview answer with `visibility_changes == true` and no `receipt`, so the command reaches its confirmation branch | command |
 | `disposition_on_authority_bearer` | `subject_grants_authority(subject) == true` before a disposition write | cascade |
 | `disposition_cascade_demoted_dependents` | `demote_dependents_if_authority_lost` returns a non-zero demoted count after a disposition | cascade |
@@ -97,20 +97,20 @@ constructs the state a marker would observe, verified by reading the test.
 
 | Marker | Constructing test | What it constructs |
 |---|---|---|
-| `disposition_subject_above_candidate` | `a_dispute_with_evidence_never_raises_standing_across_the_grid` (`crates/kernel/src/admission.rs:5593`); `a_dispute_on_an_authority_bearer_copies_its_reason_onto_demoted_dependents` (`crates/daemon/tests/kernel_routes.rs:6221`) | the grid judges disputes against every effective maturity, including above Candidate; the route test disputes an `AcceptedAdr` approval whose historical maturity it asserts is not `candidate` (the prior's effective maturity is not asserted) |
-| `disposition_lateral_move_attempted` | `a_dispute_is_denied_against_a_more_restrictive_prior_and_lateral_from_stale` (`kernel_routes.rs:6148`) | `mark_disputed` against a `stale` prior, an equal-rank move that lands `disputed` with `denied: false`; the other equal-rank pairs are not constructed |
-| `disposition_relaxation_attempted` | `a_dispute_is_denied_against_a_more_restrictive_prior_and_lateral_from_stale` (`kernel_routes.rs:6168`); the grid (`admission.rs:5593`) | `mark_disputed` against `rejected`, `contradicted`, and `quarantined` priors, recorded `denied: true` |
-| `admission_write_with_evidence_id` | `a_dispute_citing_live_project_evidence_lands_with_the_id_and_the_reporter` (`kernel_routes.rs:5725`); `kernel_routes.rs:6148`, `:6201` | route disputes whose admission row carries the cited `evidence_id` |
-| `disposition_identity_replayed` | `dispute_identities_land_replay_and_refuse_reuse_like_every_envelope` (`kernel_routes.rs:6118`); `memory-mark-command.test.ts:340` | a byte-identical repeat returns `replayed: true` with no new row |
-| `disposition_identity_reused` | `kernel_routes.rs:6082` | the same key with another `request_digest` answers `operation_key_reused` |
-| `preview_then_commit_same_tip` | `a_dispute_citing_a_repository_file_records_it_in_the_reason` (`kernel_routes.rs:5882`); `assert_refused_without_writing` (`kernel_routes.rs:5705`) used by `:5803`, `:5882`, `:5973` | a preview and a commit of the same operations with no intervening commit |
-| `disposition_on_authority_bearer` | `kernel_routes.rs:6201` | a route dispute on an approval that a verified dependent cites |
-| `disposition_cascade_demoted_dependents` | `kernel_routes.rs:6201` | the dependent's `approval_revoked` row at the dispute's `commit_seq`, in the same commit as the bearer's row |
+| `disposition_subject_above_candidate` | `a_dispute_with_evidence_never_raises_standing_across_the_grid` (`crates/kernel/src/admission.rs#a_dispute_with_evidence_never_raises_standing_across_the_grid`); `a_dispute_on_an_authority_bearer_copies_its_reason_onto_demoted_dependents` (`crates/daemon/tests/kernel_routes.rs#a_dispute_on_an_authority_bearer_copies_its_reason_onto_demoted_dependents`) | the grid judges disputes against every effective maturity, including above Candidate; the route test disputes an `AcceptedAdr` approval whose historical maturity it asserts is not `candidate` (the prior's effective maturity is not asserted) |
+| `disposition_lateral_move_attempted` | `a_dispute_is_denied_against_a_more_restrictive_prior_and_lateral_from_stale` (`crates/daemon/tests/kernel_routes.rs#a_dispute_is_denied_against_a_more_restrictive_prior_and_lateral_from_stale`) | `mark_disputed` against a `stale` prior, an equal-rank move that lands `disputed` with `denied: false`; the other equal-rank pairs are not constructed |
+| `disposition_relaxation_attempted` | `a_dispute_is_denied_against_a_more_restrictive_prior_and_lateral_from_stale` (`crates/daemon/tests/kernel_routes.rs#a_dispute_is_denied_against_a_more_restrictive_prior_and_lateral_from_stale`); the grid (`crates/kernel/src/admission.rs#a_dispute_with_evidence_never_raises_standing_across_the_grid`) | `mark_disputed` against `rejected`, `contradicted`, and `quarantined` priors, recorded `denied: true` |
+| `admission_write_with_evidence_id` | `a_dispute_citing_live_project_evidence_lands_with_the_id_and_the_reporter` (`crates/daemon/tests/kernel_routes.rs#a_dispute_citing_live_project_evidence_lands_with_the_id_and_the_reporter`); `crates/daemon/tests/kernel_routes.rs#a_dispute_is_denied_against_a_more_restrictive_prior_and_lateral_from_stale`, `crates/daemon/tests/kernel_routes.rs#a_dispute_on_an_authority_bearer_copies_its_reason_onto_demoted_dependents` | route disputes whose admission row carries the cited `evidence_id` |
+| `disposition_identity_replayed` | `dispute_identities_land_replay_and_refuse_reuse_like_every_envelope` (`crates/daemon/tests/kernel_routes.rs#dispute_identities_land_replay_and_refuse_reuse_like_every_envelope`); `memory-mark-command.test.ts:357` | a byte-identical repeat returns `replayed: true` with no new row |
+| `disposition_identity_reused` | `crates/daemon/tests/kernel_routes.rs#dispute_identities_land_replay_and_refuse_reuse_like_every_envelope` | the same key with another `request_digest` answers `operation_key_reused` |
+| `preview_then_commit_same_tip` | `a_dispute_citing_a_repository_file_records_it_in_the_reason` (`crates/daemon/tests/kernel_routes.rs#a_dispute_citing_a_repository_file_records_it_in_the_reason`); each test that calls `crates/daemon/tests/kernel_routes.rs#assert_refused_without_writing` | a preview and a commit of the same operations with no intervening commit |
+| `disposition_on_authority_bearer` | `crates/daemon/tests/kernel_routes.rs#a_dispute_on_an_authority_bearer_copies_its_reason_onto_demoted_dependents` | a route dispute on an approval that a verified dependent cites |
+| `disposition_cascade_demoted_dependents` | `crates/daemon/tests/kernel_routes.rs#a_dispute_on_an_authority_bearer_copies_its_reason_onto_demoted_dependents` | the dependent's `approval_revoked` row at the dispute's `commit_seq`, in the same commit as the bearer's row |
 
 The same tests also construct `disposition_subject_classes_differ_from_caller`
-(`kernel_routes.rs:5725` disputes route-written subjects under
-`source_kind: "user"`; `:6201` disputes an `ExplicitUser` approval under
-`assistant`).
+(`crates/daemon/tests/kernel_routes.rs#a_dispute_citing_live_project_evidence_lands_with_the_id_and_the_reporter` disputes route-written subjects under
+`source_kind: "user"`; `crates/daemon/tests/kernel_routes.rs#a_dispute_on_an_authority_bearer_copies_its_reason_onto_demoted_dependents` disputes an `ExplicitUser` approval under
+`source_kind: "user"`, behind the refusal of the same dispute under `assistant`).
 
 Every other marker in the table above stays a queued coverage check with
 no owning ticket: `disposition_relaxation_with_valid_approval`,
@@ -156,7 +156,7 @@ no owning ticket: `disposition_relaxation_with_valid_approval`,
    prior)` pairs with and without an interleaved move: covers the preview
    record and the replay-after-move branch; `/testing:stateful-workload-
    design`.
-7. TypeScript: extend the `FakeKernelTransport` harness to capture both
-   bodies and assert equality; cheap, closes the command record's gap.
+7. TypeScript: extend the `FakeKernelTransport` harness to capture the commit and
+   the preview under its operation key and assert equality; cheap, closes the command record's gap.
 8. Reason bound and redaction unit tests: lowest value until OQ4-1 makes
    `reason` a structured carrier.
