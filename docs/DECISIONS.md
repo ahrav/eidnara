@@ -1623,7 +1623,9 @@ repository.
   with the turn as well. At the end of a run Pi waits for the capture, up to 15 seconds where the daemon is slow. From
   the moment the run is stopped it waits three seconds at most, and the capture goes on by itself. As it quits it waits
   three seconds at most, for all that the daemon still has to answer together, and a start of the daemon goes on by
-  itself. A quit in the middle of an answer stops the run first, and both waits together take the three seconds.
+  itself. A quit in the middle of an answer stops the run first, and both waits together take the three seconds. Where
+  that start is the first under its data root and still copies the daemon's files, the quit waits three seconds more,
+  once in the life of a data root.
   OpenCode's report of the end of a turn names the session alone, so it counts for a
   prompt only where OpenCode has reported that prompt's message ahead of it. Without a run there is no wait. A request
   waits once, not once for each try, and where the time ran out no request waits again until a fold has moved the
@@ -1799,8 +1801,8 @@ repository.
   says to close a terminal. A wait for a summary (D79) that follows in the same request has what is left of the 90
   seconds, and a request that has waited for a summary does not wait for the daemon. The end of the turn ends the wait,
   as in D79. After a wait in vain no request of the session waits until a pass was applied. While a request waits, the
-  look for the boundary has the five seconds of a call and not the one second that it has otherwise, and each try asks
-  for the daemon without waiting out the time between two tries of the transport. That time does not grow by these
+  look for the boundary has the five seconds of a call and not the shorter time that a pass has otherwise, and each try
+  asks for the daemon without waiting out the time between two tries of the transport. That time does not grow by these
   tries. A pass that was sent and got no answer can have been done all the same, and the daemon can follow a run of the
   summarizer since. The next try sends its pass all the same and does not wait for that run: its summary is stored by the
   fences of the store, also behind a later pass. That of a wrapup is not, and every pass ends it, the lost one as well as
