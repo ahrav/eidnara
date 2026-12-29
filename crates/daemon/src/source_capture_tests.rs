@@ -593,6 +593,7 @@ async fn capture_job(
             documents: None,
             candidates: false,
             transient_tools: Default::default(),
+            transient_answers: TransientAnswers::default(),
         })
         .unwrap()
         .into_job(
@@ -865,6 +866,7 @@ async fn the_capture_report_carries_no_unit_text() {
             documents: None,
             candidates: false,
             transient_tools: Default::default(),
+            transient_answers: TransientAnswers::default(),
         })
     };
     let foreign = vec![Arc::new(json!({
@@ -1456,6 +1458,7 @@ async fn a_window_past_the_remaining_budget_is_refused_resident_short() {
             documents: None,
             candidates: false,
             transient_tools: Default::default(),
+            transient_answers: TransientAnswers::default(),
         })
     };
     let held = offer().expect("the first window fits");
@@ -1656,6 +1659,7 @@ async fn identity_keys_past_the_remaining_budget_end_resident_short() {
             documents: None,
             candidates: false,
             transient_tools: Default::default(),
+            transient_answers: TransientAnswers::default(),
         })
         .expect("the filler fits");
     let parts: Vec<Value> = (0..9_000)

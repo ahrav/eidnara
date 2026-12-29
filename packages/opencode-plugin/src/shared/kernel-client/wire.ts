@@ -200,12 +200,10 @@ export function parseKernelState(raw: unknown): MemoryState {
                 ? { kind: "conflict", reason: raw.reason as ConflictReason }
                 : UNRECOGNIZED;
         case "invalid":
+            if (raw.reason === "unsupported_retention" && raw.path === "memory_write")
+                return { kind: "invalid", reason: raw.reason, path: raw.path };
             return oneOf(INVALID_REASONS, raw.reason)
-                ? {
-                      kind: "invalid",
-                      reason: raw.reason as DaemonInvalidReason,
-                      ...(raw.path === "memory_write" ? { path: raw.path } : {}),
-                  }
+                ? { kind: "invalid", reason: raw.reason as DaemonInvalidReason }
                 : UNRECOGNIZED;
         default:
             return UNRECOGNIZED;

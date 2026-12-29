@@ -110,7 +110,8 @@ pub struct BoundaryBlock<'a> {
     /// Reusing the measurement avoids repeated token estimation for unchanged tails.
     pub original_token_count: usize,
     pub rendered: Option<String>,
-    /// The block of a transient answer (`crate::transient`): a call of one is counted by its tool's name, beside the answer's text too.
+    /// The result of a transient tool, or a block of a transient answer (`crate::transient`): a call of one is counted by its tool's name, beside the answer's text too.
+    /// The flag takes nothing out. Who builds the block gives it a null input, the text that is shown for it and the outcome that is shown.
     pub withheld: bool,
     /// Ignored user text mirrors OpenCode text parts marked `ignored`.
     /// Ignored user text contributes to the live-prompt floor, protecting the current user prompt.
@@ -1832,7 +1833,7 @@ fn text_parts(message: &BoundaryMsg) -> Vec<String> {
         .collect()
 }
 
-/// Each returned flag identifies a digest. A result with an outcome renders its digest ([`crate::tool_outcome::digest`]) under its paired call's summary ([`crate::history_summarizer_chunk::format_answered_call`]); with `bare_calls`, a call paired with no result in its own message renders its summary alone ([`crate::history_summarizer_chunk::format_tool_summary`]).
+/// Each returned flag identifies a digest. A result with an outcome renders its digest ([`crate::tool_outcome::digest`]) under its paired call's summary ([`crate::history_summarizer_chunk::format_answered_call`]); with `bare_calls`, a call paired with no result in its own message renders its summary alone ([`crate::history_summarizer_chunk::format_tool_summary`]), and so does each withheld call.
 fn tool_call_parts(
     blocks: &[BoundaryBlock],
     pairs: &ToolPairs,

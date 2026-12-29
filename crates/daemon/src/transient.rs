@@ -9,15 +9,18 @@
 //!
 //! The model's first answer to a transient result is transient too, whole ([`TransientAnswers`]).
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
 use memory_store::{BlockIdentity, MemoryStore, MemoryStoreError, ModuleMeta};
 use serde_json::Value;
 
-use crate::harness_sources::QUESTION_TOOL;
-use crate::injection::id_digest;
-use crate::tool_vocabulary::is_injected_todo_tool;
+use crate::codec;
+use crate::injection::{id_digest, is_prompt};
+use crate::memory_capture::execution_id;
+use crate::retained_size::{ARC_ALLOCATION_OVERHEAD_BYTES, btree_map_allocation_bytes};
+use crate::tool_vocabulary::{QUESTION_TOOL, is_injected_todo_tool};
 use crate::transform::{TransformRequest, carries_synthetic_todo};
 use crate::wire::{BlockKind, IngressMessage, WireBlock};
 
@@ -190,7 +193,7 @@ pub(crate) struct TransientAnswers {
 }
 
 impl TransientAnswers {
-    /// Walks `messages` in their order. `native` holds the harness's own rows. `known` holds the stored identities of the messages: where a fold, or the harness's own compaction, has taken the result or a part of its run, the answer is known by the word that a pass has stored of it. Without a listed tool there is none.
+    /// Walks `messages` in their order. `native` holds the harness's own rows. `known` holds the stored identities of the messages: where a fold, or the harness's own compaction, has taken the result or a part of its run, the answer is known by the word that a pass has stored of it, also once the user's list leaves its tool out. Without a listed tool there is none.
     ///
     /// The person's messages between a result and its answer change nothing, and neither does a step that the provider refused, that the person aborted or that ended with its process: nothing of it is kept, and the next one answers.
     pub(crate) fn of(
@@ -203,37 +206,35 @@ impl TransientAnswers {
         if tools.is_empty() {
             return Self::default();
         }
-        let not_ended = native.iter().filter(|row| is_not_ended(row));
-        let not_ended: BTreeSet<String> = not_ended.filter_map(|row| row_id(row)).collect();
-        let is_broken_off =
-            |message: &IngressMessage| message.ck.meta.errored || not_ended.contains(&message.mid);
-        let behind = last.waits_behind;
-        let last = LastWindow {
-            waits_behind: behind.map(|behind| behind.trim_end_matches(SUFFIX_FOLLOWS)),
-            ..last
+        let ids = |is: &dyn Fn(&Value) -> bool| -> BTreeSet<String> {
+            let rows = native.iter().filter(|row| is(row));
+            rows.filter_map(|row| Some(row_id(row, tools)?.into_owned()))
+                .collect()
         };
+        let not_ended = ids(&is_not_ended);
+        let bare = ids(&says_a_bare_text);
+        let runs = native.iter().filter_map(|row| runs_a_command(row));
+        let runs: BTreeSet<&str> = runs.collect();
+        let commands = ids(&|row| is_a_persons_command(row, &runs));
         let resumes_at = last.resumes_at(messages, known);
         let mut is_awaited = resumes_at == Some(0);
         let mut blocks: BTreeMap<String, BTreeSet<usize>> = BTreeMap::new();
-        let mut withheld_lists: BTreeSet<&str> = BTreeSet::new();
-        // Whether a step that the model ended stands ahead, and whether the window shows a result of it that was listed when
-        // a pass withheld it. That result then says itself what its answer is now, and the answer's stored word says nothing.
-        let (mut has_step, mut shows_its_results) = (false, false);
+        // The to-do calls so far, by the id of their execution, and whether each is withheld.
+        let mut lists: BTreeMap<&str, bool> = BTreeMap::new();
         for (at, message) in messages.iter().enumerate() {
-            let content = message.ck.content();
-            let is_the_models = is_the_models(message);
-            let is_broken_off = is_broken_off(message);
+            let is_the_models = is_the_models(message) && !commands.contains(&message.mid);
+            let is_broken_off = message.ck.meta.errored || not_ended.contains(&message.mid);
             let stored = known.get(&message.mid).map_or(&[][..], Vec::as_slice);
-            let has_the_word = |index: usize, kind: &BlockKind| {
-                stored.get(index).is_some_and(|stored| {
-                    stored.kind_tag == kind.tag() && stored.byte_fingerprint == TRANSIENT_DIGEST
-                })
-            };
-            let mut step = Step::behind(is_the_models && is_awaited);
+            let content = message.ck.content();
+            let mut withheld = withheld_before(content, stored);
+            let mut is_withheld = is_the_models && is_awaited;
             // Whether a call of the step itself has brought a transient result, which the next step answers.
             let mut opens_the_next = false;
-            let mut has_answered = false;
-            let mut withheld = BTreeSet::new();
+            let (mut says, mut has_answered) = (false, false);
+            if is_withheld && bare.contains(&message.mid) {
+                blocks.insert(message.mid.clone(), BTreeSet::new());
+                (is_awaited, has_answered) = (is_broken_off, !is_broken_off);
+            }
             for (index, block) in content.iter().enumerate() {
                 let kind = block.kind();
                 if let BlockKind::ToolResult {
@@ -243,59 +244,50 @@ impl TransientAnswers {
                     ..
                 } = kind
                 {
-                    let is_cut_from_its_call =
-                        !has_step && is_injected_todo_tool(tool_name) && has_the_word(index, kind);
-                    if withheld_lists.remove(id.as_str()) || is_cut_from_its_call {
+                    let is_of_an_answer = match lists.get(execution_id(block, id)) {
+                        Some(is_withheld) => *is_withheld,
+                        // A fold has taken its call.
+                        None => {
+                            is_injected_todo_tool(tool_name)
+                                && stored.get(index).is_some_and(is_the_word)
+                        }
+                    };
+                    if is_of_an_answer {
                         withheld.insert(index);
                     }
                     if tools.marks(block) {
                         is_awaited = true;
                         // The provider ran the tool within the step, and what stands behind the result answers it.
                         if *provider_executed && is_the_models {
-                            step = Step::Answers;
+                            (is_withheld, says) = (true, false);
                         } else {
                             opens_the_next = true;
                         }
                     }
                     continue;
                 }
-                if matches!(kind, BlockKind::Opaque(part) if part.kind == "step-start") {
-                    step = Step::behind(is_the_models && is_awaited);
-                    opens_the_next = false;
+                if is_mark(kind, "step-start") {
+                    is_withheld = is_the_models && is_awaited;
+                    (opens_the_next, says) = (false, false);
                 }
-                if step != Step::Durable || (!shows_its_results && has_the_word(index, kind)) {
+                if is_withheld {
                     withheld.insert(index);
-                    if let BlockKind::ToolCall { id, name, .. } = kind
-                        && is_injected_todo_tool(name)
-                    {
-                        withheld_lists.insert(id);
-                    }
                 }
-                if step == Step::Answers && !is_broken_off && is_said(kind) {
-                    step = Step::HasAnswered;
-                    is_awaited = opens_the_next;
-                    has_answered = true;
+                if let BlockKind::ToolCall { id, name, .. } = kind
+                    && is_injected_todo_tool(name)
+                {
+                    lists.insert(execution_id(block, id), withheld.contains(&index));
+                }
+                says |= !matches!(kind, BlockKind::Opaque(_));
+                // What broke off behind a step that has its own end is a later one.
+                if is_withheld && says && (!is_broken_off || is_mark(kind, "step-finish")) {
+                    (is_awaited, has_answered) = (opens_the_next, true);
                 }
             }
             if !withheld.is_empty() {
                 blocks.insert(message.mid.clone(), withheld);
             }
             is_awaited |= resumes_at == Some(at + 1) && !has_answered;
-            let is_step = is_the_models
-                && !is_broken_off
-                && content.iter().any(|block| is_said(block.kind()));
-            let mut content = content.iter().enumerate();
-            let shows_a_result = content.any(|(index, block)| {
-                let kind = block.kind();
-                matches!(kind, BlockKind::ToolResult { .. })
-                    && has_the_word(index, kind)
-                    && !blocks
-                        .get(&message.mid)
-                        .is_some_and(|own| own.contains(&index))
-            });
-            shows_its_results =
-                (shows_its_results && !is_step) || ((is_step || has_step) && shows_a_result);
-            has_step |= is_step;
         }
         let newest = messages.last().map(|message| place_of(&message.mid));
         let newest = newest.or_else(|| last.waits_behind.map(str::to_owned));
@@ -313,21 +305,44 @@ impl TransientAnswers {
         meta: &ModuleMeta,
     ) -> Result<Self, MemoryStoreError> {
         let mids = request.messages.iter().map(|message| message.mid.as_str());
-        let known = store.load_block_identities(&request.session_id, &mids.collect::<Vec<_>>())?;
-        let last = LastWindow {
-            waits_behind: meta.transient_behind.as_deref(),
-            first: meta.first_message_digest.as_deref(),
-        };
+        let mids: Vec<_> = mids.collect();
+        let mut known = store.load_block_identities(&request.session_id, &mids)?;
+        // A conversation that goes on under a new key takes over in this very pass what is stored under the ones before it.
+        let mut taken_over = None;
+        if request.lineage_switched {
+            let hops = request
+                .constituents
+                .iter()
+                .rev()
+                .map(|(earlier, ..)| earlier);
+            for earlier in hops.take(5).chain([&request.prior_conversation_key]) {
+                for (mid, stored) in store.load_block_identities(earlier, &mids)? {
+                    known.entry(mid).or_insert(stored);
+                }
+                if meta.last_committed_pass_at_ms == 0 && taken_over.is_none() {
+                    let earlier = store.load_meta(earlier)?;
+                    taken_over = Some(earlier).filter(|meta| meta.transient_behind.is_some());
+                }
+            }
+        }
+        let last = LastWindow::of(taken_over.as_ref().unwrap_or(meta));
         let native = request.native_messages.as_deref().unwrap_or_default();
         let tools = &request.transient_tools;
         Ok(Self::of(&request.messages, native, tools, &known, last))
     }
 
     /// The rows of `window`, OpenCode's or Pi's, without what the model said in the answers, and how many rows hold one. The results of an answer's calls stay, but for a to-do list. A `question` call keeps what it asked, by which the person's typed answer is told.
-    pub(crate) fn cut_from(&self, mut window: Vec<Arc<Value>>) -> (Vec<Arc<Value>>, usize) {
+    pub(crate) fn cut_from(
+        &self,
+        mut window: Vec<Arc<Value>>,
+        tools: &TransientTools,
+    ) -> (Vec<Arc<Value>>, usize) {
         let mut answers = 0;
+        if self.is_empty() {
+            return (window, answers);
+        }
         for row in &mut window {
-            if !row_id(row).is_some_and(|id| self.include(&id)) {
+            if !row_id(row, tools).is_some_and(|id| self.include(&id)) {
                 continue;
             }
             answers += 1;
@@ -335,6 +350,11 @@ impl TransientAnswers {
             // Pi's to-do tool keeps the list here too.
             if let Some(details) = row.pointer_mut("/message/details") {
                 *details = Value::Null;
+            }
+            if let Some(said) = row.pointer_mut("/message/content")
+                && said.is_string()
+            {
+                *said = Value::Null;
             }
             for said in ["/parts", "/message/content"] {
                 let Some(said) = row.pointer_mut(said).and_then(Value::as_array_mut) else {
@@ -358,15 +378,14 @@ impl TransientAnswers {
 
     pub(crate) fn heap_bytes(&self) -> usize {
         let of_message = |(mid, blocks): (&String, &BTreeSet<usize>)| {
-            mid.capacity()
-                + size_of::<(String, BTreeSet<usize>)>()
-                + size_of_val(blocks) * blocks.len()
+            mid.capacity() + btree_map_allocation_bytes::<usize, ()>(blocks.len())
         };
-        let not_ended = self.not_ended.iter();
-        self.blocks.iter().map(of_message).sum::<usize>()
-            + not_ended
-                .map(|mid| mid.capacity() + size_of::<String>())
-                .sum::<usize>()
+        2 * ARC_ALLOCATION_OVERHEAD_BYTES
+            + btree_map_allocation_bytes::<String, BTreeSet<usize>>(self.blocks.len())
+            + self.blocks.iter().map(of_message).sum::<usize>()
+            + btree_map_allocation_bytes::<String, ()>(self.not_ended.len())
+            + self.not_ended.iter().map(String::capacity).sum::<usize>()
+            + self.waits_behind.as_ref().map_or(0, String::capacity)
     }
 
     pub(crate) fn is_empty(&self) -> bool {
@@ -394,25 +413,16 @@ impl TransientAnswers {
     }
 }
 
-/// What a step of the model's is to a transient result ahead of it. It answers with the first thing said, and once: a result of its own calls waits for the next step.
-#[derive(Clone, Copy, PartialEq)]
-enum Step {
-    Durable,
-    Answers,
-    HasAnswered,
-}
-
-impl Step {
-    fn behind(is_awaited: bool) -> Self {
-        if is_awaited {
-            Self::Answers
-        } else {
-            Self::Durable
+impl<'a> LastWindow<'a> {
+    pub(crate) fn of(meta: &'a ModuleMeta) -> Self {
+        let behind = meta.transient_behind.as_deref();
+        Self {
+            waits_behind: behind
+                .map(|behind| behind.strip_suffix(SUFFIX_FOLLOWS).unwrap_or(behind)),
+            first: meta.first_message_digest.as_deref(),
         }
     }
-}
 
-impl LastWindow<'_> {
     /// The place in `messages` where the answer that the last pass left to come is awaited again: behind the last message that it had, or at the beginning where a fold or the harness's compaction has taken all that it had. A turn that the user took back leaves none.
     fn resumes_at(
         &self,
@@ -423,6 +433,14 @@ impl LastWindow<'_> {
         let is_last = |message: &Arc<IngressMessage>| place_of(&message.mid) == behind;
         if let Some(at) = messages.iter().rposition(is_last) {
             return Some(at + 1);
+        }
+        // Behind an undo of the very first turn the next prompt stands alone. A compaction leaves its summary ahead of one.
+        if let [only] = messages
+            && is_prompt(only)
+            && !only.ck.meta.summary
+            && !codec::pi::is_reserved_id(&only.mid)
+        {
+            return None;
         }
         // OpenCode's own compaction message holds no block, so the first one that counts can stand behind it.
         let was_seen = messages.iter().any(|message| {
@@ -440,7 +458,20 @@ pub(crate) fn place_of(mid: &str) -> String {
 }
 
 /// Stands behind the place in the session's state where later messages followed the window. The answer is among them, or the user's next words are.
-pub(crate) const SUFFIX_FOLLOWS: char = '+';
+const SUFFIX_FOLLOWS: char = '+';
+
+/// What the session's state keeps of the wait that `answers` leave ([`ModuleMeta::transient_behind`]).
+pub(crate) fn stored_wait(answers: &TransientAnswers, suffix_follows: bool) -> Option<String> {
+    let mut behind = answers.waits_behind.clone()?;
+    behind.extend(suffix_follows.then_some(SUFFIX_FOLLOWS));
+    Some(behind)
+}
+
+/// Whether `meta` says that the step under way answers a transient result. Where later messages followed the window, it does not know that.
+pub(crate) fn step_answers(meta: &ModuleMeta) -> bool {
+    let behind = meta.transient_behind.as_deref();
+    behind.is_some_and(|behind| !behind.ends_with(SUFFIX_FOLLOWS))
+}
 
 /// Whether the model made `message`: the daemon's own to-do pair and a harness's own summary are no answers.
 fn is_the_models(message: &IngressMessage) -> bool {
@@ -450,15 +481,41 @@ fn is_the_models(message: &IngressMessage) -> bool {
         && !carries_synthetic_todo(message)
 }
 
-/// Whether a block of the model's own is a text, a reasoning or a call, and no mark of the harness's.
-fn is_said(kind: &BlockKind) -> bool {
-    !matches!(kind, BlockKind::Opaque(_) | BlockKind::ToolResult { .. })
+/// Whether `kind` is a part of OpenCode that marks a step under the name `mark`.
+fn is_mark(kind: &BlockKind, mark: &str) -> bool {
+    matches!(kind, BlockKind::Opaque(part) if part.kind == mark)
 }
 
-/// The id of `row`, a native row of OpenCode or Pi, which is its message's.
-fn row_id(row: &Value) -> Option<String> {
-    let id = row.pointer("/info/id").or_else(|| row.get("id"));
-    id.and_then(Value::as_str).map(str::to_owned)
+/// Whether the stored identity of a block holds the fixed word.
+fn is_the_word(stored: &BlockIdentity) -> bool {
+    stored.byte_fingerprint == TRANSIENT_DIGEST
+}
+
+/// The blocks of `content` that stand in an answer by the word that an earlier pass has `stored` of it: each behind such a block in its step. Where a block was taken out or put in since, so that the kinds do not line up, each that the model said is one.
+fn withheld_before(content: &[WireBlock], stored: &[BlockIdentity]) -> BTreeSet<usize> {
+    let is_answer =
+        |stored: &BlockIdentity| stored.kind_tag != "tool_result" && is_the_word(stored);
+    if !stored.iter().any(is_answer) {
+        return BTreeSet::new();
+    }
+    let mut both = stored.iter().zip(content);
+    let lines_up = stored.len() <= content.len()
+        && both.all(|(stored, block)| stored.kind_tag == block.kind().tag());
+    let mut is_behind = false;
+    let said = content.iter().enumerate().filter(|(index, block)| {
+        is_behind &= !is_mark(block.kind(), "step-start");
+        is_behind |= stored.get(*index).is_some_and(is_answer);
+        (is_behind || !lines_up) && !matches!(block.kind(), BlockKind::ToolResult { .. })
+    });
+    said.map(|(index, _)| index).collect()
+}
+
+/// The id of `row`, a native row of OpenCode or Pi, as its codec gives it to the message.
+fn row_id<'r>(row: &'r Value, tools: &TransientTools) -> Option<Cow<'r, str>> {
+    match row.get("message") {
+        Some(_) => codec::pi::row_id(row).map(Cow::Borrowed),
+        None => Some(codec::opencode::message_key(row, tools)),
+    }
 }
 
 /// Whether `row`, a native row of OpenCode or Pi, is of a step that the model did not end: the person aborted it in Pi, or its process ended in OpenCode. A step that failed or was aborted in OpenCode has the codec's own mark.
@@ -466,8 +523,35 @@ fn is_not_ended(row: &Value) -> bool {
     row.pointer("/message/stopReason").and_then(Value::as_str) == Some("aborted")
         || (row.pointer("/info/role").and_then(Value::as_str) == Some("assistant")
             && row
-                .pointer("/info/time")
-                .is_some_and(|time| time.is_object() && time.get("completed").is_none()))
+                .pointer("/info/time/completed")
+                .and_then(Value::as_f64)
+                .is_none())
+}
+
+/// Whether `row` is an assistant's in Pi whose content is a text and no list. The codec gives it no block, and source capture reads it.
+fn says_a_bare_text(row: &Value) -> bool {
+    (row.pointer("/message/content")).is_some_and(Value::is_string)
+        && row.pointer("/message/role").and_then(Value::as_str) == Some("assistant")
+}
+
+/// The id of `row` where it is the message of OpenCode under which the person ran a command: the line that says so, or the command that runs in a subagent.
+fn runs_a_command(row: &Value) -> Option<&str> {
+    codec::opencode::host_line_id(row).or_else(|| {
+        let id = row.pointer("/info/id").and_then(Value::as_str);
+        id.filter(|_| has_part(row, "subtask"))
+    })
+}
+
+/// Whether `row` is what OpenCode writes of a command that the person ran under one of the messages `runs`. The model had no step in it.
+fn is_a_persons_command(row: &Value, runs: &BTreeSet<&str>) -> bool {
+    let parent = row.pointer("/info/parentID").and_then(Value::as_str);
+    parent.is_some_and(|parent| runs.contains(parent)) && !has_part(row, "step-start")
+}
+
+fn has_part(row: &Value, kind: &str) -> bool {
+    let parts = row.get("parts").and_then(Value::as_array);
+    let mut parts = parts.into_iter().flatten();
+    parts.any(|part| part.get("type").and_then(Value::as_str) == Some(kind))
 }
 
 /// The entries of `/retention/transient_tools` in `tier`. The error names the first fault and nothing of the entry. The plugins find the same faults in the same words (`faultOf` in `config/transient-tools.ts`).

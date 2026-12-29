@@ -270,7 +270,7 @@ describe("executeEidnaraMemory", () => {
     });
 
     test("a write beside a transient result prints one sentence, whatever it names", async () => {
-        const { kernel, client } = harness();
+        const { kernel, transport, client } = harness();
         kernel.seedDecision({ object_id: "mem_a", decision_kind: "NAMING", summary: "A." });
         kernel.seedDecision({ object_id: "mem_b", decision_kind: "NAMING", summary: "B." });
         const writes: [EidnaraMemoryAction, EidnaraMemoryArgs][] = [
@@ -302,6 +302,18 @@ describe("executeEidnaraMemory", () => {
             const applied = await run(client, action, args, `call-${action}`);
             expect(JSON.parse(applied)).toMatchObject({ outcome: "applied" });
             await refuses(action, args);
+            // Behind a lost first send the client does not know whether that one was applied, and no word of a target follows.
+            const send = transport.call.bind(transport);
+            transport.call = async (call) => {
+                if (call.method !== "kernel.commit") return send(call);
+                transport.call = send;
+                throw new HostCallError("outcome_unknown", "dropped", "connection_dropped");
+            };
+            kernel.nextCommitState = { kind: "invalid", reason: "unsupported_retention" };
+            const unknown = await run(client, action, args, `call-${action}`);
+            expect(unknown).toStartWith("Error: ");
+            expect(unknown).not.toContain("mem_");
+            expect<unknown>([kernel.nextCommitState, transport.call]).toEqual([null, send]);
         }
     });
 

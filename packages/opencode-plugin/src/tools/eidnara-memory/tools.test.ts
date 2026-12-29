@@ -1623,6 +1623,15 @@ describe("eidnara_memory dispute", () => {
         expect(h.kernel.objects.get("mem_labeled")?.disposition).toBe("active");
     });
 
+    test("beside a transient result it is refused at its preview in the ruled sentence", async () => {
+        const h = disputeHarness();
+        h.kernel.nextCommitState = { kind: "invalid", reason: "unsupported_retention" };
+        expect(await h.execute(byId, "call-beside")).toBe(
+            "Error: dispute refused at preview: Nothing was written, because this request holds the result of a tool whose results the user's configuration keeps out of Eidnara; answer first, then make the write in a later turn and leave out everything that this result told you. (invalid:unsupported_retention)",
+        );
+        expect(commits(h.transport)).toHaveLength(1);
+    });
+
     test("is refused on a memory that rests on a stored approval", async () => {
         const h = disputeHarness();
         h.kernel.seedApproval("approval-1");

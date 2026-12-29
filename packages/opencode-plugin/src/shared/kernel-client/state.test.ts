@@ -78,6 +78,8 @@ describe("state vocabulary", () => {
     test("a path that this client does not know is no reason to lose the refusal", () => {
         const refused = { kind: "invalid", reason: "unsupported_retention" } as const;
         expect(parseKernelState({ ...refused, path: "another_write" })).toEqual(refused);
+        const missing = { kind: "invalid", reason: "not_found" } as const;
+        expect(parseKernelState({ ...missing, path: "memory_write" })).toEqual(missing);
     });
 
     test("unavailable and lag guidance never tells the caller to retry, but where the call found no place to wait", () => {

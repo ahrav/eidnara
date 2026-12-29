@@ -55,6 +55,7 @@ use crate::tail_hygiene::{
     CHANNEL2_SEVERITY_THRESHOLD, HygieneBand, effective_tail_hygiene, hygiene_band,
     measure_tail_hygiene, refresh_tail_hygiene_baseline,
 };
+use crate::tool_vocabulary::is_injected_todo_tool;
 use crate::transient::{TRANSIENT_DIGEST, TransientAnswers, TransientTools};
 use crate::wire;
 use cache_stability::{CoreState, FrozenUnit, PassInput};
@@ -242,6 +243,8 @@ pub struct ServedMessage {
     retained_bytes: usize,
     /// The deepest container nesting in `canonical_bytes`; the root object is depth 1.
     nesting_depth: usize,
+    /// The message holds a transient answer, or the result of its to-do call.
+    holds_an_answer: bool,
 }
 
 impl ServedMessage {
@@ -322,6 +325,15 @@ impl ServedMessage {
             })
             .collect::<Vec<_>>();
         drop(block_ranges);
+        let holds_an_answer = projected.iter().any(|block| {
+            block.transient
+                && match block.wire.kind() {
+                    wire::BlockKind::ToolResult { tool_name, .. } => {
+                        is_injected_todo_tool(tool_name)
+                    }
+                    _ => true,
+                }
+        });
         let message = Arc::new(message);
         let block_fingerprints: Arc<[(String, usize)]> = Arc::from(block_fingerprints);
         let retained_bytes =
@@ -332,6 +344,7 @@ impl ServedMessage {
             block_fingerprints,
             retained_bytes,
             nesting_depth,
+            holds_an_answer,
         }
     }
 
@@ -3317,11 +3330,10 @@ pub(crate) fn run_transform_attempt_hook(session_id: &str) {
     }
 }
 
-/// A transient result, and each block of a message that holds a transient answer, has the fixed word and no size here, also where a drop has taken its text: no pass sees a change of it, and the record of a divergence behind it, which is stored and logged, counts nothing of it.
+/// A transient result, and each block of a message that holds a transient answer but the results of its other calls, has the fixed word and no size here, also where a drop has taken its text: no pass sees a change of it, and the record of a divergence behind it, which is stored and logged, counts nothing of it.
 fn served_output_fingerprints(
     messages: &[ServedMessage],
     tools: &TransientTools,
-    answers: &TransientAnswers,
 ) -> Vec<ServedBlockFingerprint> {
     let mut synthetic_index = 0usize;
     let mut fingerprints = Vec::new();
@@ -3358,10 +3370,10 @@ fn served_output_fingerprints(
         {
             let block = &message.content()[block_index];
             let is_withheld = tools.marks(block)
-                || (answers.include(&message_id)
+                || (message.holds_an_answer
                     && match block.kind() {
                         wire::BlockKind::ToolResult { tool_name, .. } => {
-                            crate::tool_vocabulary::is_injected_todo_tool(tool_name)
+                            is_injected_todo_tool(tool_name)
                         }
                         _ => true,
                     });
@@ -4495,9 +4507,8 @@ fn apply_once(
     }
     let rebased_ingress = rebased_req.as_ref().map(normalize_synthetic_todo_ingress);
     let req = rebased_ingress.as_ref().unwrap_or(ingress_req);
-    let served_fingerprints = |messages: &[ServedMessage]| {
-        served_output_fingerprints(messages, ctx.transient_tools, &req.transient_answers)
-    };
+    let served_fingerprints =
+        |messages: &[ServedMessage]| served_output_fingerprints(messages, ctx.transient_tools);
 
     let projection = if rebased_req.is_some() {
         let rebase_projection_started_at = Instant::now();
@@ -5568,7 +5579,9 @@ fn apply_once(
     {
         let newest_end = u64::try_from(newest.end_message).unwrap_or(0);
         for message in req.projection.live_messages() {
-            if message.ordinal <= newest_end && !window_identities.stored.contains_key(&message.mid)
+            if message.ordinal <= newest_end
+                && !req.transient_answers.include(&message.mid)
+                && !window_identities.stored.contains_key(&message.mid)
             {
                 window_identities.remove(&message.mid);
             }
@@ -7475,10 +7488,8 @@ fn apply_ingress_scalars(
     req: &TransformRequest,
     projection: &FlatProjection,
 ) {
-    (meta.transient_behind).clone_from(&req.transient_answers.waits_behind);
-    if let Some(behind) = (meta.transient_behind.as_mut()).filter(|_| req.suffix_follows) {
-        behind.push(crate::transient::SUFFIX_FOLLOWS);
-    }
+    meta.transient_behind =
+        crate::transient::stored_wait(&req.transient_answers, req.suffix_follows);
     // The newest message stands behind a window that a suffix follows, and has no ordinal yet.
     if !req.suffix_follows {
         let newest_live = projection
@@ -17570,14 +17581,11 @@ pub(crate) mod tests {
         let synthetic =
             ServedMessage::from_message(WireMessage::synthetic_user_text("synthetic".to_string()));
 
-        let block_ids = served_output_fingerprints(
-            &[single, multiple, synthetic],
-            TransientTools::none(),
-            &TransientAnswers::default(),
-        )
-        .into_iter()
-        .map(|fingerprint| fingerprint.block_id)
-        .collect::<Vec<_>>();
+        let block_ids =
+            served_output_fingerprints(&[single, multiple, synthetic], TransientTools::none())
+                .into_iter()
+                .map(|fingerprint| fingerprint.block_id)
+                .collect::<Vec<_>>();
         assert_eq!(
             block_ids,
             ["single#0", "multiple#0", "multiple#1", "eidnara_m0#0"]
@@ -18404,11 +18412,7 @@ pub(crate) mod tests {
             .iter()
             .map(|m| ServedMessage::from_message(std::ops::Deref::deref(m).clone()))
             .collect();
-        let forced_fps = served_output_fingerprints(
-            &forced_messages,
-            TransientTools::none(),
-            &TransientAnswers::default(),
-        );
+        let forced_fps = served_output_fingerprints(&forced_messages, TransientTools::none());
         assert_eq!(
             forced_fps,
             retained_derived(&store, session).unwrap().served,
@@ -36441,11 +36445,8 @@ pub(crate) mod tests {
                 }
                 let mut result = transform_with_projection(&s, request, &smart_pctx()).unwrap();
                 let served = canonical_output(result.response.messages());
-                let fingerprints = served_output_fingerprints(
-                    result.response.messages(),
-                    TransientTools::none(),
-                    &TransientAnswers::default(),
-                );
+                let fingerprints =
+                    served_output_fingerprints(result.response.messages(), TransientTools::none());
                 if mode != "fresh" {
                     assert_eq!(result.response.action, "PASSTHROUGH");
                     assert!(
@@ -36504,11 +36505,7 @@ pub(crate) mod tests {
                     );
                     assert_eq!(overlaid_bytes[1..], served[1..]);
                     assert_eq!(
-                        served_output_fingerprints(
-                            &overlaid,
-                            TransientTools::none(),
-                            &TransientAnswers::default(),
-                        )[1..],
+                        served_output_fingerprints(&overlaid, TransientTools::none())[1..],
                         fingerprints[1..]
                     );
                 }

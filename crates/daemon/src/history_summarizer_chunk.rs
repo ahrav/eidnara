@@ -37,7 +37,7 @@ use crate::history_summarizer_validate::{
 use crate::wire::{BlockKind, FlatBlock, IngressMessage};
 use std::sync::Arc;
 
-/// Stores block identity and UTF-8 byte length without retaining block content. The length of a transient result is 0.
+/// Stores block identity and UTF-8 byte length without retaining block content. The length of a transient block is 0.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChunkSnapshotOwnedItem {
     pub id: String,
@@ -1956,7 +1956,7 @@ mod tests {
         );
     }
 
-    /// The fingerprint counts bytes. It is stored, so it counts none of a transient result, also of one that the provider
+    /// The fingerprint counts bytes. It is stored, so it counts none of a transient block, also of one that the provider
     /// ran itself, and none of the answer behind it.
     #[test]
     fn the_fingerprint_of_a_chunk_counts_nothing_of_a_transient_result() {

@@ -253,6 +253,7 @@ impl Rig {
                 documents: None,
                 candidates: true,
                 transient_tools: Default::default(),
+                transient_answers: TransientAnswers::default(),
             })
             .expect("a charged window")
             .run();
@@ -7726,6 +7727,7 @@ async fn each_session_review_of_a_pass_evaluates_the_owners_record_again() {
                 documents: None,
                 candidates: true,
                 transient_tools: Default::default(),
+                transient_answers: TransientAnswers::default(),
             })
             .expect("a charged window")
             .run();

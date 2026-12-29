@@ -155,8 +155,10 @@ impl CommitRequest {
     /// that it cites among them, also where a revised memory gives it another source kind.
     fn is_the_models_own(&self) -> bool {
         let is_disposition = |operation: &Operation| operation.disposition().is_some();
-        let is_mark = self.source_kind == "user" && self.operations.iter().all(is_disposition);
-        let is_erase = (self.operations.iter()).any(|operation| operation.erase().is_some());
+        let is_mark = self.source_kind == "user"
+            && !self.operations.is_empty()
+            && self.operations.iter().all(is_disposition);
+        let is_erase = matches!(&*self.operations, [only] if only.erase().is_some());
         !is_mark && !is_erase
     }
 }
@@ -1575,7 +1577,7 @@ impl HandlerCore {
             Err(outcome) => return outcome,
         };
         // Ahead of each check of what the commit holds, and of the receipt, so the answer tells nothing of either.
-        if parsed.is_the_models_own() && self.transient_result_waits(channel) {
+        if parsed.is_the_models_own() && self.transient_result_waits(channel).await {
             return state_only(KernelOutcome::invalid(InvalidReason::UnsupportedRetention));
         }
         if parsed.operations.len() > MAX_OPERATIONS {
@@ -1719,6 +1721,7 @@ impl HandlerCore {
             store: self.store(),
             gate: Arc::clone(&self.capture_commit_gate),
             held: Arc::clone(&self.native_capture),
+            routes: Arc::clone(&self.bindings),
         };
         let write = write_unit(runner, move || {
             match run_and_settle(&store, plan, &waiting, data_home.as_deref(), &shared) {

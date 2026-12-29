@@ -363,6 +363,14 @@ function requireVisible(
     return targets.map((id) => byId.get(id) as ReadRow);
 }
 
+/** Whether the daemon's answer to a probe is one that stands ahead of its receipts, so that no word of the targets may follow it: the refusal beside a transient result, or an outcome that is not known. */
+function tellsNothingOfTargets(probe: CommitResult): boolean {
+    return (
+        isRefusedBesideTransient(probe) ||
+        (!isAvailable(probe) && stateKey(probe.state) === "unavailable:outcome_unknown")
+    );
+}
+
 function requireTarget(args: EidnaraMemoryArgs): string {
     if (args.objectId !== undefined && typeof args.objectId !== "string") {
         throw new MemoryInputError("'objectId' must be a string");
@@ -910,7 +918,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             if (isAvailable(probe) && probe.receipt.replayed) {
                 return renderCommit(action, probe, [], replayed.object.object_id);
             }
-            if (isRefusedBesideTransient(probe)) return renderCommit(action, probe, []);
+            if (tellsNothingOfTargets(probe)) return renderCommit(action, probe, []);
         }
         const predecessors = requireVisible(read.rows, [target], derivedId("mem", identity, 0));
         const merged = revisionArgs(args, predecessors);
@@ -997,7 +1005,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         if (isAvailable(probe) && probe.receipt.replayed) {
             return renderCommit(action, probe, [], replayed.object.object_id);
         }
-        if (isRefusedBesideTransient(probe)) return renderCommit(action, probe, []);
+        if (tellsNothingOfTargets(probe)) return renderCommit(action, probe, []);
     }
     const predecessors = requireVisible(read.rows, targets, derivedId("mem", identity, 0));
     const predecessorCategory = requireMergeableCategory(predecessors);

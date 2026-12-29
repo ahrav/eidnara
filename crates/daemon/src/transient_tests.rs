@@ -422,7 +422,7 @@ pub(super) fn found_below(root: &Path, needles: &[(String, Vec<u8>)]) -> BTreeSe
 }
 
 /// Calls `look` with each value of the store at `path` under `table.column`, and with a blob's inflated bytes.
-pub(super) fn each_cell(path: &Path, mut look: impl FnMut(&str, &[u8])) {
+fn each_cell(path: &Path, mut look: impl FnMut(&str, &[u8])) {
     use rusqlite::types::ValueRef;
     use std::io::Read;
     let flags = rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY;
@@ -1045,9 +1045,14 @@ fn a_pass_run_again_writes_the_same_rows() {
     // The answer says what the result says.
     let [first, other] = ["seven amber maps", "amber seven maps"].map(|words| {
         let mut window = made_window(1, words);
-        let said = json!({ "mid": "b1", "ordinal": 4, "ck": { "role": "assistant", "meta": { "harness_id": "b1" },
-            "content": [{ "kind": { "type": "text", "text": words } }] } });
+        let todos = json!({ "todos": [{ "id": "1", "content": words, "status": "pending", "priority": "high" }] });
+        let said = json!({ "mid": "b1", "ordinal": 4, "ck": { "role": "assistant", "content": [
+            { "kind": { "type": "reasoning", "text": words } }, { "kind": { "type": "text", "text": words } },
+            { "kind": { "type": "tool_call", "id": "t1", "name": "todowrite", "input": todos } }] } });
         window.messages[3] = Arc::new(serde_json::from_value(said).unwrap());
+        let list = json!({ "mid": "b2", "ordinal": 5, "ck": { "role": "tool", "content": [
+            { "kind": { "type": "tool_result", "id": "t1", "tool_name": "todowrite", "output": { "kind": { "type": "text", "text": words } } } }] } });
+        window.messages.push(serde_json::from_value(list).unwrap());
         window
     });
     let tools = listed(&[VAULT]);
@@ -1422,7 +1427,7 @@ pub(super) async fn counts_in_host_status(handler: &Handler) -> Value {
 }
 
 /// The texts of the user's messages and the count of tool spans that source capture has published.
-pub(super) fn published(handler: &Handler) -> (usize, usize) {
+fn published(handler: &Handler) -> (usize, usize) {
     use kernel::source_identity::OccurrenceClass::{Messages, RawToolSpans};
     let store = handler.kernel.kernel_store().unwrap();
     let count = |class| source_capture_tests::live(&store, class).len();
@@ -1446,6 +1451,15 @@ async fn source_capture_publishes_no_unit_of_a_listed_tool() {
                 "time": { "start": now_ms() - 2, "end": now_ms() - 1 },
             } },
         ]);
+        turn
+    };
+    let asked_in_an_answer = || {
+        let mut turn = question();
+        let call = json!([{ "type": "step-start" }, { "type": "tool", "callID": "c0", "tool": VAULT, "state": {
+            "status": "completed", "title": "", "input": {}, "metadata": {}, "output": "made",
+            "time": { "start": now_ms() - 4, "end": now_ms() - 3 } } }]);
+        turn.rows
+            .insert(1, opencode_row("a0", "assistant", AT_MS, call));
         turn
     };
     let mut with_image = pi_turn();
@@ -1474,6 +1488,14 @@ async fn source_capture_publishes_no_unit_of_a_listed_tool() {
         ),
         ("a question", question(), listed(&["question"]), 1, (2, 0)),
         ("a question, unlisted", question(), vaults(), 0, (3, 1)),
+        // An answer that asks it: what it says goes, and the typed answer and the tool's output stay.
+        (
+            "a question in an answer",
+            asked_in_an_answer(),
+            vaults(),
+            2,
+            (2, 1),
+        ),
     ] {
         // The list is the bound route's alone.
         let (handler, _store, _dir, project) =
@@ -1497,8 +1519,8 @@ async fn source_capture_publishes_no_unit_of_a_listed_tool() {
 }
 
 /// The failed command of a listed tool is no fact, by the name that the result has and not the one of its call, and the
-/// count says so. A run of it that passes marks no earlier fact resolved, while the tool is listed. Once it is not, both
-/// are read as any other's.
+/// count says so. A run of it that passes marks no earlier fact resolved, while the tool is listed. Nor does it under
+/// another list, since its call stands in what was withheld as the answer to the first run. Without a list both are read as any other's.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_listed_tools_failed_command_is_no_fact() {
     let (handler, store, _dir, project) =
@@ -1534,7 +1556,15 @@ async fn a_listed_tools_failed_command_is_no_fact() {
         ("it fails, listed", is_listed(), &failed, 1, 0, false),
         ("it fails", is_not(), &failed, 1, 1, false),
         ("it passes, listed", is_listed(), &then_passed, 2, 1, false),
-        ("it passes", is_not(), &then_passed, 2, 1, true),
+        (
+            "it passes, behind another list",
+            is_not(),
+            &then_passed,
+            2,
+            1,
+            false,
+        ),
+        ("it passes", listed(&[]), &then_passed, 2, 1, true),
     ] {
         let mut bound = binding_with_harness(project.to_str().unwrap(), "pi", SESSION);
         bound.config = keeping(tools);
@@ -1637,6 +1667,7 @@ async fn a_handoff_is_charged_nothing_of_a_transient_result() {
             documents: None,
             candidates: false,
             transient_tools: tools,
+            transient_answers: TransientAnswers::default(),
         });
         held.map(|_held| handler.source_capture.report(false, now_ms())["retained_bytes"].clone())
     };
@@ -1793,7 +1824,8 @@ async fn the_log_names_each_path_once_for_a_route() {
         assert!(is_silent, "{line}");
     }
     for path in ["transient_source_capture", "transient_failed_command"] {
-        let line = format!("daemon: left out the result of a transient tool: {path}");
+        let line =
+            format!("daemon: left out a transient tool's result or the answer to one: {path}");
         let told = lines.iter().filter(|told| told.ends_with(&line)).count();
         assert_eq!(told, 2, "{path}: {log}");
     }

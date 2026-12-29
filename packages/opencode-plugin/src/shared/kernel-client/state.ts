@@ -69,8 +69,9 @@ export type MemoryState =
     | ({ kind: "abstained" } & LagFacts)
     | { kind: "unavailable"; reason: UnavailableReason }
     | { kind: "conflict"; reason: ConflictReason }
-    /** `path` names the daemon's path that refused, which `unsupported_retention` alone gives. */
-    | { kind: "invalid"; reason: InvalidReason; path?: "memory_write" }
+    | { kind: "invalid"; reason: Exclude<InvalidReason, "unsupported_retention"> }
+    /** `path` names the daemon's path that refused. */
+    | { kind: "invalid"; reason: "unsupported_retention"; path?: "memory_write" }
     | { kind: "disabled"; sources?: readonly MemoryOffSource[] }
     | { kind: "cancelled" };
 

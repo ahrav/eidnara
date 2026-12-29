@@ -24,6 +24,8 @@ use crate::prompt_surface::{EIDNARA_NOTE_TOOL, EIDNARA_REDUCE_TOOL};
 
 /// The harness's to-do tool; the injection path also synthesizes calls under this name.
 pub(crate) const TODO_TOOL: &str = "todowrite";
+/// OpenCode's tool that asks the person.
+pub(crate) const QUESTION_TOOL: &str = "question";
 
 const EDIT_TOOLS: &[&str] = &["edit", "write"];
 const ZERO_VALUE_META_TOOLS: &[&str] = &["bash_status", "bash_kill"];

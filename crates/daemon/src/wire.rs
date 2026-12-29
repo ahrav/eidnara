@@ -208,7 +208,7 @@ impl FlatBlock {
         &'t self,
         message: impl IntoIterator<Item = &'t FlatBlock>,
     ) -> Cow<'t, str> {
-        if !self.transient {
+        if !self.transient || self.text().is_empty() {
             return Cow::Borrowed(self.text());
         }
         let withheld = message.into_iter().filter(|block| block.transient);

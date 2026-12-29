@@ -2075,7 +2075,7 @@ pub struct PendingRewriteState {
 
 /// The durable identity fingerprint for one block of a message. The transform records
 /// the ordered vector per `mid` and rejects later drift instead of silently applying
-/// frozen reductions to a different block list. The word `transient` stands for the fingerprint of the result of a tool that the user lists as transient, and says nothing of its content.
+/// frozen reductions to a different block list. The word `transient` stands for the fingerprint of the result of a tool that the user lists as transient, and of what the model answered to one, and says nothing of the content.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BlockIdentity {
     pub kind_tag: String,
@@ -2163,7 +2163,7 @@ pub struct NoteNudgeAnchorSeed {
 }
 
 /// One entry per served block. `content_hash` is the first 128 bits of the block's SHA-256 in
-/// lowercase hex, which is enough to detect a changed block and keeps the O(W) list small. A result of a tool that the user lists as transient has the word `transient` there and the length 0.
+/// lowercase hex, which is enough to detect a changed block and keeps the O(W) list small. A result of a tool that the user lists as transient, and what the model answered to one, has the word `transient` there and the length 0.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ServedBlockFingerprint {
     pub block_id: String,
@@ -2248,7 +2248,7 @@ pub enum TailHygienePartKind {
 /// passes record newly appended content and update which content is considered recent without
 /// tokenizing the historical prefix again. One entry is stored per live-tail part, so an absent
 /// tag is omitted; a reader without `skip_serializing_if` still reads a missing `Option` as
-/// `None`. `content_hash` is the first 128 bits of the part's SHA-256 in lowercase hex, or the word `transient` for a result of a tool that the user lists as transient.
+/// `None`. `content_hash` is the first 128 bits of the part's SHA-256 in lowercase hex, or the word `transient` for a result of a tool that the user lists as transient and for what the model answered to one.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TailHygienePartMeasurement {
     pub key: String,
@@ -2549,9 +2549,10 @@ pub struct ModuleMeta {
     /// of the conversation that the note refers to.
     #[serde(default)]
     pub newest_live_block_id: Option<String>,
-    /// Whether the window of the newest committed pass holds the result of a tool that the user lists as transient and no
-    /// assistant message that answers it: the beginning of the digest of the id of that window's last message then, behind
-    /// which the answer comes, with a `+` where later messages followed the window. The step under way is that answer, so what it writes is kept nowhere. The id is only compared.
+    /// Set where the window of the newest committed pass holds the result of a tool that the user lists as transient and no
+    /// assistant message that answers it: the beginning of the digest of the id of that window's last message, behind which
+    /// the answer comes. The step under way is that answer, so the daemon refuses its memory and note writes. With a `+`
+    /// behind it later messages followed the window, nobody knows whose the step is, and the writes are taken. The id is only compared.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub transient_behind: Option<String>,
     /// A digest of the id of the array's first message, as the last pass saw it that had the array from its beginning. A
@@ -5708,6 +5709,28 @@ fn apply_block_identity_delta(
 
 fn delete_block_identities(tx: &GuardedConn<'_>, session_id: &str) -> rusqlite::Result<()> {
     BLOCK_IDENTITY_ROWS.delete_session_rows(tx, session_id)
+}
+
+/// Deletes the rows of a session whose folds are reset, but for those that hold the fixed word: by them a later pass knows a
+/// transient answer whose result has left the window. Such a row holds the kinds of its blocks and digests, and names no document's owner any more.
+fn reset_block_identities(tx: &GuardedConn<'_>, session_id: &str) -> rusqlite::Result<()> {
+    let kept = tx
+        .prepare_cached(
+            "SELECT mid, identities FROM block_identities AS kept
+              WHERE session_id = ?1 AND EXISTS(SELECT 1 FROM json_each(kept.identities)
+                    WHERE json_extract(value, '$.byte_fingerprint') = 'transient')",
+        )?
+        .query_map(params![session_id], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect::<rusqlite::Result<Vec<(String, String)>>>()?;
+    delete_block_identities(tx, session_id)?;
+    for (mid, identities) in kept {
+        tx.execute_cached(
+            "INSERT INTO block_identities (session_id, mid, identities)
+              VALUES (?1, reject_transaction_text(?2), redact_transaction_text(?3))",
+            params![session_id, mid, identities],
+        )?;
+    }
+    Ok(())
 }
 
 fn covered_system_ordinal(ordinal: u64) -> rusqlite::Result<i64> {
@@ -14968,6 +14991,9 @@ impl MemoryStore {
                 )),
                 history_summarizer: prior_meta.history_summarizer.cleared_of_in_flight_firing(),
                 eidnara_folds: replacement_authority.or(prior_meta.eidnara_folds),
+                // Whose answer is withheld is no matter of the folds.
+                transient_behind: prior_meta.transient_behind,
+                first_message_digest: prior_meta.first_message_digest,
                 ..ModuleMeta::default()
             };
             reset_meta.history_summarizer.forget_unrendered_above(0);
@@ -14994,7 +15020,7 @@ impl MemoryStore {
             ] {
                 retire_active_scan_owner_kind(tx, "session", session_id, owner_kind)?;
             }
-            delete_block_identities(tx, session_id)?;
+            reset_block_identities(tx, session_id)?;
             delete_covered_system_messages(tx, session_id)?;
             tx.execute(
                 "DELETE FROM chunk_transcripts WHERE session_id = ?1",

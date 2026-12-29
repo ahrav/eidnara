@@ -460,29 +460,28 @@ impl RouteBindings {
     ) -> Option<SessionBinding> {
         let seq = self.next_bind_seq;
         self.next_bind_seq += 1;
-        let held = self.holds_of(&binding.session);
-        let held = held
-            .first()
-            .map_or_else(memory_capture::RouteHold::default, |held| {
-                memory_capture::lock_hold(held).beside()
-            });
-        self.by_route
-            .insert(
-                channel,
-                BoundRoute {
-                    seq,
-                    binding,
-                    other_keys,
-                    first_pass_settled: false,
-                    scope_lists: Arc::default(),
-                    held,
-                },
-            )
-            .map(|previous| previous.binding)
+        let held = self.holds_of(&binding.session, Some(&binding.config.transient_tools));
+        let held = (held.first()).map(|held| memory_capture::lock_hold(held).beside());
+        let replaced = self.remove(&channel);
+        self.by_route.insert(
+            channel,
+            BoundRoute {
+                seq,
+                binding,
+                other_keys,
+                first_pass_settled: false,
+                scope_lists: Arc::default(),
+                held: held.unwrap_or_default(),
+            },
+        );
+        replaced
     }
 
+    /// A task that queues what the route held finds nothing of it left.
     fn remove(&mut self, channel: &RouteHandle) -> Option<SessionBinding> {
-        self.by_route.remove(channel).map(|route| route.binding)
+        let route = self.by_route.remove(channel)?;
+        *memory_capture::lock_hold(&route.held) = memory_capture::Hold::default();
+        Some(route.binding)
     }
 
     fn fold_authority_intent(&self, channel: RouteHandle) -> Option<BindingAuthority> {
@@ -522,11 +521,27 @@ impl RouteBindings {
         self.by_route.get(channel).map(|route| &route.binding)
     }
 
-    /// The holds of each route of `session`.
-    pub(crate) fn holds_of(&self, session: &str) -> Vec<memory_capture::RouteHold> {
+    /// The holds of each route of `session`, or of those that list `tools`: what a pass shows goes by the list of its route.
+    pub(crate) fn holds_of(
+        &self,
+        session: &str,
+        tools: Option<&TransientTools>,
+    ) -> Vec<memory_capture::RouteHold> {
         let routes = self.by_route.values();
-        let of_session = routes.filter(|route| route.binding.session == session);
+        let of_session = routes.filter(|route| {
+            let own = &route.binding.config.transient_tools;
+            route.binding.session == session && tools.is_none_or(|tools| own == tools)
+        });
         of_session.map(|route| Arc::clone(&route.held)).collect()
+    }
+
+    /// Drops what each route holds for the queues of `project`, and answers whether there was any.
+    pub(crate) fn drop_held_of(&self, project: &str) -> bool {
+        let mut found = false;
+        for route in self.by_route.values() {
+            found |= memory_capture::lock_hold(&route.held).drop_of(project);
+        }
+        found
     }
 
     fn values(&self) -> impl Iterator<Item = &SessionBinding> {
@@ -3149,6 +3164,8 @@ pub struct HandlerCore {
     capture_queue: Arc<memory_capture::CaptureQueueHealth>,
     block_order: Arc<block_order::Judging>,
     capture_commit_gate: Arc<memory_capture::CommitGate>,
+    /// What the holds of all routes are charged to.
+    hold_budget: host_runtime::wire::ByteBudget,
     capture_memo: Arc<Mutex<memory_capture::CaptureCheckpointMemo>>,
     named_files: Arc<named_files::NamedFiles>,
     /// The tool calls each session's failure recorder has judged, and the
@@ -3863,13 +3880,21 @@ impl HistorySummarizerProducerFactory for MissingProducerFactory {
     }
 }
 
+/// Whether the answer holds the window as it came. Such a window is not the session's, and shows nothing.
+fn is_passed_through(response: &transform::TransformResponse) -> bool {
+    response.action == memory_store::PassAction::Passthrough.as_str()
+}
+
+/// What capture takes of a pass on a route with a transient tool, once it has committed.
+struct AfterCommit {
+    checkpoint: Option<memory_capture::CaptureCheckpoint>,
+    shown: memory_capture::Shown,
+}
+
 /// What a pass hands from the pre-transform checks to its store work: everything the checks
 /// produced, owned.
 struct PassIntake {
-    /// What the window door of capture takes once the pass has committed.
-    checkpoint: Option<memory_capture::CaptureCheckpoint>,
-    /// What the pass shows of its messages once it has committed, on a route with a transient tool.
-    shown: Option<memory_capture::Shown>,
+    after_commit: Option<AfterCommit>,
     store: Arc<MemoryStore>,
     parsed: TransformRequest,
     binding: SessionBinding,
@@ -3901,6 +3926,8 @@ struct PassEnv {
     /// What the block holds that this pass composed last and committed. It is put on record once, as the pass ends: a run
     /// that the pass repeats can compose another block, and the answer carries the last one alone.
     composed: Mutex<Option<canonical_memory::ServedSet>>,
+    /// Taken by the first run of the pass that commits.
+    after_commit: Mutex<Option<AfterCommit>>,
     /// Set when this pass handed its serve to a tracked job: that job advances `last_transform_at` after its serve commits, so the pass thread makes no touch of its own.
     touch_delegated: std::sync::atomic::AtomicBool,
     snapshot_generation: u64,
@@ -4431,6 +4458,7 @@ impl Handler {
             capture_queue: Arc::default(),
             block_order: Arc::default(),
             capture_commit_gate: Arc::default(),
+            hold_budget: memory_capture::hold_budget(),
             source_capture: Arc::default(),
             use_outcome_writes: Arc::default(),
             use_outcome_lifecycle: Arc::default(),
@@ -5099,6 +5127,7 @@ impl Handler {
             capture_queue: Arc::default(),
             block_order: Arc::default(),
             capture_commit_gate: Arc::default(),
+            hold_budget: memory_capture::hold_budget(),
             source_capture: Arc::default(),
             use_outcome_writes: Arc::default(),
             use_outcome_lifecycle: Arc::default(),
@@ -5696,14 +5725,6 @@ impl HandlerCore {
             .expect("boundary token cache mutex")
             .remove(session);
         tail_hygiene::hygiene_memos().remove_session(session);
-        let holds = self
-            .bindings
-            .lock()
-            .expect("bindings mutex")
-            .holds_of(session);
-        for hold in holds {
-            *memory_capture::lock_hold(&hold) = memory_capture::Hold::default();
-        }
         // A route can close right after its last transform, before that
         // transform's detached checkpoint has run. Only deletion retires the
         // memo; a closed session's admitted text still awaits a later harness.
@@ -5713,6 +5734,10 @@ impl HandlerCore {
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
                 .remove_session(session);
+            let bindings = self.bindings.lock().expect("bindings mutex");
+            for hold in bindings.holds_of(session, None) {
+                *memory_capture::lock_hold(&hold) = memory_capture::Hold::default();
+            }
         }
         self.prompt_surface_epochs
             .lock()
@@ -8150,7 +8175,7 @@ impl HandlerCore {
     /// Whether the step under way in the session of `channel` answers a transient result, by its newest committed window
     /// ([`memory_store::ModuleMeta::transient_behind`]). A state that cannot be read counts as such a step.
     /// Without a listed tool there is none, whatever an earlier list left.
-    pub(crate) fn transient_result_waits(&self, channel: RouteHandle) -> bool {
+    pub(crate) async fn transient_result_waits(&self, channel: RouteHandle) -> bool {
         let session = {
             let bindings = self.bindings.lock().expect("bindings mutex");
             let listed = bindings.get(&channel);
@@ -8161,11 +8186,18 @@ impl HandlerCore {
             binding.session.clone()
         };
         let store = self.store();
-        let meta = store.and_then(|store| store.load_meta(&session).ok());
-        meta.is_none_or(|meta| {
-            let behind = meta.transient_behind.as_deref();
-            behind.is_some_and(|behind| !behind.ends_with(transient::SUFFIX_FOLLOWS))
-        })
+        let read = move || store.map(|store| store.load_meta(&session));
+        match kernel_routes::blocking(read).await {
+            Ok(Some(Ok(meta))) => transient::step_answers(&meta),
+            unread => {
+                if let Ok(Some(Err(error))) = unread {
+                    reportln!(
+                        "daemon: a write is refused beside a session state that cannot be read: {error}"
+                    );
+                }
+                true
+            }
+        }
     }
 
     async fn handle_todo_state_set_value(
@@ -10825,6 +10857,7 @@ impl HandlerCore {
         // run after a commit read the store again.
         let pass_state_load_started_at = Instant::now();
         let pass_load = store.load_meta(&parsed.session_id);
+        let pass_state_load_ms = pass_state_load_started_at.elapsed().as_secs_f64() * 1_000.0;
         if !parsed.transient_tools.is_empty() {
             let answers = pass_load.as_ref().map_err(ToString::to_string);
             let answers = answers.and_then(|meta| {
@@ -10841,7 +10874,6 @@ impl HandlerCore {
                 }
             };
         }
-        let pass_state_load_ms = pass_state_load_started_at.elapsed().as_secs_f64() * 1_000.0;
         let permit = match self.acquire_unit_permit().await {
             Ok(permit) => permit,
             Err(outcome) => return outcome,
@@ -10852,21 +10884,27 @@ impl HandlerCore {
         // learns a fragment only once the store accepted it, so a checkpoint
         // that never runs replays on the next sync. A drain answers `pending`
         // for this project until the checkpoint has run.
-        let mut checkpoint = self.capture_checkpoint(
+        let checkpoint = self.capture_checkpoint(
             Arc::clone(&store),
             &binding,
             &parsed,
             parsed.messages.len(),
             entry.meter.reserve(),
         );
-        let shown = (!parsed.transient_tools.is_empty())
-            .then(|| memory_capture::Shown::of(&parsed, entry.meter.reserve()));
         // On a route with a transient tool no message is a source until a pass that holds it has committed.
-        if parsed.transient_tools.is_empty()
-            && let Some(checkpoint) = checkpoint.take()
-        {
-            self.spawn_tracked_task(checkpoint.run());
-        }
+        let after_commit = if parsed.transient_tools.is_empty() {
+            if let Some(checkpoint) = checkpoint {
+                self.spawn_tracked_task(checkpoint.run());
+            }
+            None
+        } else {
+            let hold = self.route_hold(channel).unwrap_or_default();
+            let earlier = memory_capture::lock_hold(&hold).shown();
+            Some(AfterCommit {
+                checkpoint,
+                shown: memory_capture::Shown::of(&parsed, &self.hold_budget, &earlier),
+            })
+        };
         // A command result the window holds is recorded when it reports a
         // failure, off the reply's path as the capture checkpoint is.
         if let Some(checkpoint) = self.failure_checkpoint(&binding, &parsed) {
@@ -10884,23 +10922,16 @@ impl HandlerCore {
         // The pass leaves the configured documents it reads for its prompt here, and capture takes them once the response is built.
         let document_reads = (consents && binding.config.inject_docs)
             .then(|| Arc::new(project_docs::DocumentReads::default()));
-        let capture = consents.then(|| {
-            let window = parsed.native_messages.clone().unwrap_or_default();
-            let (window, left_out) = parsed.transient_answers.cut_from(window);
-            let transient_tools = binding.config.transient_tools.clone();
-            let path = source_capture::Count::TransientSourceCapture;
-            self.source_capture
-                .leave_out(path, &transient_tools, left_out);
-            source_capture::Offer {
-                profile: serializer_profile,
-                session_id: parsed.session_id.clone(),
-                project: binding.kernel_project.clone(),
-                window,
-                epoch: self.source_capture.epoch(),
-                documents: document_reads.clone(),
-                candidates: binding.config.contradiction_candidates_enabled,
-                transient_tools,
-            }
+        let capture = consents.then(|| source_capture::Offer {
+            profile: serializer_profile,
+            session_id: parsed.session_id.clone(),
+            project: binding.kernel_project.clone(),
+            window: parsed.native_messages.clone().unwrap_or_default(),
+            epoch: self.source_capture.epoch(),
+            documents: document_reads.clone(),
+            candidates: binding.config.contradiction_candidates_enabled,
+            transient_tools: binding.config.transient_tools.clone(),
+            transient_answers: parsed.transient_answers.clone(),
         });
         // Read after the lane wait, so a preceding pass's first-pass settlement is visible. A
         // route unbound or rebound during the waits no longer holds the resolved binding; the
@@ -10914,8 +10945,7 @@ impl HandlerCore {
             .unwrap_or_else(|| BindingAuthority::detached(&binding));
         let charges: Arc<[host_runtime::wire::ByteCharge]> = entry.meter.take_charges().into();
         let intake = PassIntake {
-            checkpoint,
-            shown,
+            after_commit,
             store,
             parsed,
             binding,
@@ -11058,7 +11088,6 @@ impl HandlerCore {
             intake.derived = snapshots.lease_derived(&intake.parsed.session_id);
             intake.snapshot_generation = snapshots.begin(&intake.parsed.session_id);
         }
-        let (checkpoint, shown) = (intake.checkpoint.take(), intake.shown.take());
         // Told here, since a pass can be refused or fail ahead of its summarizer step.
         self.end_retired_wrapup_run(&intake.parsed.session_id);
         let (env, start) = match self.start_transform_pass(intake) {
@@ -11072,14 +11101,10 @@ impl HandlerCore {
         if let Some(observed) = &env.named_files {
             self.keep_named_files(&env.binding, observed, env.pass_now);
         }
-        // A window that is passed through as it came is not the session's.
-        if let Some(shown) = shown
-            && pass.result.response.action != "PASSTHROUGH"
-        {
-            if let Some(checkpoint) = checkpoint {
-                self.spawn_tracked_task(checkpoint.run());
-            }
-            self.queue_shown_fragments(&env.binding, shown);
+        // A pass that wrote nothing shows nothing new. What an earlier one has shown can still wait for room in the queue.
+        let left = env.after_commit.lock().expect("after-commit mutex").take();
+        if left.is_some() && !is_passed_through(&pass.result.response) {
+            self.queue_shown_fragments(&env.binding, None);
         }
         if !env.parsed.is_subagent {
             self.look_at_the_switch(&env.binding);
@@ -11316,8 +11341,7 @@ impl HandlerCore {
         intake: PassIntake,
     ) -> Result<(PassEnv, PassStart), PreparedOutcome> {
         let PassIntake {
-            checkpoint: _,
-            shown: _,
+            after_commit,
             held,
             store,
             mut parsed,
@@ -11385,6 +11409,7 @@ impl HandlerCore {
             project_memory,
             named_files,
             composed: Mutex::default(),
+            after_commit: Mutex::new(after_commit),
             touch_delegated: std::sync::atomic::AtomicBool::new(false),
             snapshot_generation,
             pass_now,
@@ -11517,6 +11542,16 @@ impl HandlerCore {
         };
         let mut pass = transform_with_projection_cached(store, parsed, &producer_ctx)?;
         self.promote_derived_state(store, env, &mut pass);
+        // Here, since the pass can fail behind its commit, and what an earlier one has shown no longer holds then.
+        if pass.response.committed
+            && !is_passed_through(&pass.response)
+            && let Some(taken) = env.after_commit.lock().expect("after-commit mutex").take()
+        {
+            if let Some(checkpoint) = taken.checkpoint {
+                self.spawn_tracked_task(checkpoint.run());
+            }
+            self.queue_shown_fragments(binding, Some(taken.shown));
+        }
         if pass.response.committed
             && let Some(served) = pass.froze_composition.take()
         {
@@ -12720,7 +12755,7 @@ impl HandlerCore {
                 })
                 .collect::<Vec<_>>()
         });
-        let todo_synthetic_anchor_present = parsed.todo_synthetic_anchor.is_some();
+        let mut todo_synthetic_anchor_present = parsed.todo_synthetic_anchor.is_some();
         // Only an explicit JSON `null` clears the anchor. A non-null seed that does not rebuild
         // to its own `call_id` is malformed and must not be read as a clear.
         let todo_synthetic_anchor = match parsed.todo_synthetic_anchor.flatten() {
@@ -12740,6 +12775,19 @@ impl HandlerCore {
                 ))
             }
         };
+        // As `todo_state.set` stores none there: what is stored stays.
+        if !binding.config.transient_tools.is_empty() {
+            todo_synthetic_anchor_present = false;
+            parsed.last_todo_state = match store.load_meta(&binding.session) {
+                Ok(meta) => meta.last_todo_state,
+                Err(error) => {
+                    return PreparedOutcome::Error {
+                        code: "store_load_failed".to_string(),
+                        message: error.to_string(),
+                    };
+                }
+            };
+        }
         let emergency_latches = parsed.emergency_latches.map(|seed| {
             (
                 seed.last_input_sample,
@@ -15014,7 +15062,14 @@ impl HandlerCore {
             .unwrap_or("read");
         let is_mutation = matches!(action, "write" | "update" | "dismiss");
         // Ahead of each check of what the note holds, and of the receipt, so the answer tells nothing of either.
-        if is_mutation && self.transient_result_waits(channel) {
+        if is_mutation && self.transient_result_waits(channel).await {
+            // Of a session of another root the answer tells nothing but that.
+            if let Ok(binding) = self.facade_binding(channel)
+                && let Err(outcome) = self.ask_lineage(&binding.session, &binding).await
+                && matches!(&outcome, PreparedOutcome::Error { code, .. } if code == "session_unresolved")
+            {
+                return outcome;
+            }
             return tool_error_result(format!(
                 "Error: unsupported_retention ({}). {}",
                 transient::NOTE_WRITE,

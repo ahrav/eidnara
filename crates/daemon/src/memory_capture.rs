@@ -21,11 +21,11 @@ pub(crate) use cite::CITATION_EVENT_KIND;
 pub(crate) use deleted::{CommitGate, DeletedSessions, MAX_DELETED_SESSIONS};
 pub(crate) use failures::entry_row as is_entry_row;
 pub(crate) use failures::is_record_id as is_memory_id;
-pub(crate) use failures::{DeleteFence, FailureMemo, is_failure_lineage};
+pub(crate) use failures::{DeleteFence, FailureMemo, execution_id, is_failure_lineage};
 #[cfg(test)]
 pub(crate) use head::fixtures as head_fixtures;
 pub(crate) use head::{FrozenHead, observe_head, observe_head_in};
-pub(crate) use held::{Hold, RouteHold, Shown, lock_hold};
+pub(crate) use held::{Hold, RouteHold, Shown, hold_budget, lock_hold};
 use held::{Offered, Queue};
 #[cfg(test)]
 pub(crate) use native::CaptureWaits;
@@ -93,12 +93,13 @@ const MAX_CAPTURE_WORKERS: usize = 16;
 pub(crate) const WORKER_RETAINED_BYTES: u64 =
     kernel_routes::read::MAX_READ_ROW_BYTES as u64 * 9 / 2 + 4 * 1024 * 1024;
 /// The workers' reservations, and at their own bounds the failure recorder's memo and
-/// checkpoints, the readings, the ends without an answer, and the ids of deleted sessions.
+/// checkpoints, the readings, the ends without an answer, the ids of deleted sessions, and what waits for a pass.
 pub(crate) const RETAINED_BYTES_BOUND: u64 = MAX_CAPTURE_WORKERS as u64 * WORKER_RETAINED_BYTES
     + deleted::RETAINED_BYTES_BOUND
     + failures::RETAINED_BYTES_BOUND
     + reading::RETAINED_BYTES_BOUND
-    + native::RETAINED_BYTES_BOUND;
+    + native::RETAINED_BYTES_BOUND
+    + held::RETAINED_BYTES_BOUND;
 
 /// The `through` of a count of what waits: the highest row that it holds, and signs of that row and of the question that
 /// was counted for. Within one process a later message always stands above it.
@@ -2591,21 +2592,6 @@ impl HandlerCore {
         let Ok(offered) = <Vec<OfferedMessage>>::deserialize(received) else {
             return invalid_params_error("memory.capture requires messages");
         };
-        let tools = binding.config.transient_tools.clone();
-        // A fragment that has to wait for a pass outlives the request, so it has a charge of its own.
-        let mut charges = Vec::with_capacity(offered.len());
-        for message in &offered {
-            charges.push(if tools.is_empty() {
-                None
-            } else {
-                let bytes = message.text.len() + message.lead.len() + message.tail.len();
-                let Some(charge) = reserve.try_reserve(bytes + std::mem::size_of::<Offered>())
-                else {
-                    return crate::resident_capacity_error();
-                };
-                Some(charge)
-            });
-        }
         let (messages, beside): (Vec<CaptureMessage>, Vec<OfferedBeside>) =
             offered.into_iter().map(OfferedMessage::split).unzip();
         let sizes = beside
@@ -2647,12 +2633,11 @@ impl HandlerCore {
             project: capture_project(&binding),
             harness: binding.harness.clone(),
             session,
+            consent: (self.capture_consent).for_session(&binding.config.session_keys),
         });
         let gate = Arc::clone(&self.capture_commit_gate);
         let hold = self.route_hold(channel).unwrap_or_default();
-        let consent = self
-            .capture_consent
-            .for_session(&binding.config.session_keys);
+        let (tools, budget) = (binding.config.transient_tools, self.hold_budget.clone());
         // Session deletion sweeps under the same gate and leaves the session's id there. So none
         // comes between two messages of a batch, and a batch behind one stores nothing.
         //
@@ -2662,9 +2647,9 @@ impl HandlerCore {
         kernel_routes::blocking(move || {
             // The first local is dropped last, behind the copies that the charge is for.
             let _charge = charge;
-            let offered = messages.into_iter().zip(beside).zip(charges);
+            let offered = messages.into_iter().zip(beside);
             // A look can last, so it stands ahead of the gate that a deletion waits for.
-            let word = word_for_a_hand_in(&consent);
+            let word = word_for_a_hand_in(&queue.consent);
             let deleted = gate.lock().unwrap_or_else(PoisonError::into_inner);
             if deleted.contains(&queue.session) {
                 return respond(json!({"state":"accepted","jobs":[]}));
@@ -2677,16 +2662,16 @@ impl HandlerCore {
                 _ => return word.refusal(),
             };
             let mut offered: Vec<Offered> = offered
-                .map(|((message, beside), charge)| Offered {
+                .map(|(message, beside)| Offered {
                     queue: Arc::clone(&queue),
                     message,
                     beside,
-                    _charge: charge,
+                    charge: None,
                 })
                 .filter(|offered| read_from.takes(offered.beside.said_at_ms))
                 .collect();
             if !tools.is_empty() {
-                offered = lock_hold(&hold).sort(channel, &tools, offered);
+                offered = lock_hold(&hold).sort(channel, &tools, &budget, offered);
             }
             let mut accepted = Vec::new();
             for offered in &offered {
