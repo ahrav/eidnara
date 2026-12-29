@@ -19632,7 +19632,12 @@ async fn a_contesting_id_that_is_not_plain_is_shown_quoted() {
 /// keeps its line as it was stated.
 #[tokio::test]
 async fn a_contest_by_an_id_that_ends_in_a_keys_name_is_not_shown() {
-    for id in ["mem-API_KEY=", "mem-passphrase="] {
+    for id in [
+        "mem-API_KEY=",
+        "mem-API_KEY='",
+        "x API_KEY=",
+        "mem-passphrase=",
+    ] {
         let (handler, _dir, project, block) = contested_through(id).await;
         let rows = memory_rows(&handler, &project);
         let row = rows.iter().find(|row| row.1 == stated(LIMIT_300));

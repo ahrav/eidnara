@@ -1156,7 +1156,6 @@ mod trim_memories_tests {
             "; last changed at a time the read history does not show)",
         ] {
             let other = [CanonicalMemory {
-                mark: String::new(),
                 content: format!("docs/guide.md (use day{own}"),
                 ..short[0].clone()
             }];

@@ -1207,7 +1207,7 @@ pub(crate) fn date_statements(
 /// keeps that one alone: the mark of a contest or of a replaced
 /// value dates its statement itself. A statement
 /// whose commit `recorded_ms` holds no time for, or whose commit is later
-/// than the one that wrote its row, takes no mark.
+/// than the one that wrote its row, takes no minute.
 pub(crate) fn mark_recorded(
     response: &mut kernel_routes::read::ReadResponse,
     statements: &[UserStatement],
@@ -1218,9 +1218,8 @@ pub(crate) fn mark_recorded(
             .get(&statement.stated_seq)
             .filter(|_| statement.stated_seq <= statement.row_seq);
         if let Some(at_ms) = recorded {
-            let mark = format!(" [{}]", minute(*at_ms));
-            let id = statement.id.clone();
-            response.line_marks.entry(id).or_insert(mark);
+            let entry = response.line_marks.entry(statement.id.clone());
+            entry.or_insert_with(|| format!(" [{}]", minute(*at_ms)));
         }
     }
 }
