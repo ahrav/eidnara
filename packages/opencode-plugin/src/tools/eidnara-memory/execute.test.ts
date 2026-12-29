@@ -269,19 +269,26 @@ describe("executeEidnaraMemory", () => {
         );
     });
 
-    test("a redelivered archive whose receipt check finds the lane full says that nothing answered it, and does not ask for a new one", async () => {
+    test("a redelivered archive whose receipt check was never sent says that nothing answered it, and does not ask for a new one", async () => {
         const { kernel, transport, client } = harness();
         kernel.seedDecision({ object_id: "mem_a", decision_kind: "NAMING", summary: "A." });
         const archive = () => run(client, "archive", { objectId: "mem_a" }, "call-archive");
         expect(JSON.parse(await archive())).toMatchObject({ outcome: "applied" });
         const send = transport.call.bind(transport);
-        transport.call = async (call) => {
-            if (call.method !== "kernel.commit") return send(call);
-            throw new LaneFullError();
-        };
-        expect(await archive()).toBe(
-            "Error: The daemon did not answer whether mem_a is there or was archived by an earlier delivery of this call (unavailable:lane_full).",
-        );
+        const silent = { code: "startup_timeout", state: "running" };
+        for (const [error, key] of [
+            [new LaneFullError(), "lane_full"],
+            [Object.assign(new Error("refused"), silent), "daemon_silent"],
+            [Object.assign(new Error("late"), { code: "ETIMEDOUT" }), "deadline_passed"],
+        ] as const) {
+            transport.call = async (call) => {
+                if (call.method !== "kernel.commit") return send(call);
+                throw error;
+            };
+            expect(await archive()).toBe(
+                `Error: The daemon did not answer whether mem_a is there or was archived by an earlier delivery of this call (unavailable:${key}).`,
+            );
+        }
         transport.call = send;
         expect(JSON.parse(await archive())).toMatchObject({ outcome: "already applied" });
     });

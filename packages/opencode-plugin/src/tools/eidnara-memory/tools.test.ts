@@ -1640,12 +1640,13 @@ describe("eidnara_memory dispute", () => {
         expect(h.kernel.objects.get("mem_held")?.disposition).toBe("quarantined");
     });
 
-    test("a dispute that is recorded and meets a full lane behind its preview does not ask for a second one", async () => {
+    test("a dispute that is recorded and gets no verdict behind its preview does not ask for a second one, or say that nothing was written", async () => {
         const h = disputeHarness();
         const send = h.transport.call.bind(h.transport);
+        let refusal: Error = new LaneFullError();
         const refuseCommits = async (call: Parameters<typeof send>[0]) => {
             const isPreview = (call.body as { preview?: boolean }).preview === true;
-            if (call.method === "kernel.commit" && !isPreview) throw new LaneFullError();
+            if (call.method === "kernel.commit" && !isPreview) throw refusal;
             return send(call);
         };
         h.transport.call = refuseCommits;
@@ -1655,9 +1656,17 @@ describe("eidnara_memory dispute", () => {
         h.transport.call = send;
         expect(JSON.parse(await h.execute(byId, "call-a"))).toMatchObject({ outcome: "applied" });
         h.transport.call = refuseCommits;
-        expect(await h.execute(byId, "call-a")).toBe(
-            "Error: dispute refused at commit: The mark is recorded, and the daemon does not say what it did. (unavailable:lane_full)",
-        );
+        const silent = { code: "startup_timeout", state: "running" };
+        for (const [error, key] of [
+            [new LaneFullError(), "lane_full"],
+            [Object.assign(new Error("refused"), silent), "daemon_silent"],
+            [Object.assign(new Error("late"), { code: "ETIMEDOUT" }), "deadline_passed"],
+        ] as const) {
+            refusal = error;
+            expect(await h.execute(byId, "call-a")).toBe(
+                `Error: dispute refused at commit: The mark is recorded, and the daemon does not say what it did. (unavailable:${key})`,
+            );
+        }
         expect(h.kernel.receipts.size).toBe(1);
     });
 

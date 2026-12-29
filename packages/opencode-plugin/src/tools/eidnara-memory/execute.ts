@@ -865,9 +865,11 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             if (
                 refusal === "invalid:admission_policy" ||
                 refusal === "unavailable:lane_full" ||
+                refusal === "unavailable:daemon_silent" ||
+                refusal === "unavailable:deadline_passed" ||
                 refusal === "unavailable:outcome_unknown"
             ) {
-                // A route whose memory is off reads no row and refuses the probe ahead of the receipt ledger, and a probe that found no place to wait was never sent, so none of these answers tells of the target or of an earlier delivery.
+                // A route whose memory is off reads no row and refuses the probe ahead of the receipt ledger, and a probe that found no place to wait or no answer in time was never sent, so none of these answers tells of the target or of an earlier delivery.
                 return `Error: The daemon did not answer whether ${target} is there or was archived by an earlier delivery of this call (${refusal}).`;
             }
             throw new MemoryInputError(

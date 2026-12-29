@@ -81,11 +81,18 @@ export async function executeDispute(input: ExecuteDisputeArgs): Promise<string>
                       }
                     : {}),
             });
-        case "refused":
-            // The preview saw the receipt of this dispute, and the send for its verdict found no place.
-            if (outcome.open === "sent" && stateKey(outcome.state) === "unavailable:lane_full")
-                return "Error: dispute refused at commit: The mark is recorded, and the daemon does not say what it did. (unavailable:lane_full)";
-            return `Error: dispute refused at ${outcome.step}: ${renderToolStateText(outcome.state)} (${stateKey(outcome.state)})`;
+        case "refused": {
+            const key = stateKey(outcome.state);
+            const unsent = [
+                "unavailable:lane_full",
+                "unavailable:daemon_silent",
+                "unavailable:deadline_passed",
+            ];
+            // The preview saw the receipt of this dispute, and the send for its verdict found no place, or no answer in time.
+            if (outcome.open === "sent" && unsent.includes(key))
+                return `Error: dispute refused at commit: The mark is recorded, and the daemon does not say what it did. (${key})`;
+            return `Error: dispute refused at ${outcome.step}: ${renderToolStateText(outcome.state)} (${key})`;
+        }
         default:
             // `confirmed: true` means the runner never stops for confirmation.
             return `Error: dispute stopped at ${outcome.kind}; nothing was written.`;
