@@ -13,7 +13,7 @@ use crate::{AVAILABLE, GatewayConfig, MEMORY_SOURCE, word};
 /// The domain tag of the digest an erase's operation key is taken from.
 const ERASE_TAG: &[u8] = b"eidnara.erase.v1";
 
-/// The producer of an erase, and the principal of its Bind.
+/// The producer of an erase, and the principal of its Bind where the erase names none.
 const PRODUCER: &str = "eidnara-host";
 
 /// The audit cause of an erase, and the host session and the request id of its Bind.
@@ -29,6 +29,9 @@ pub struct RecordErase {
     pub key: String,
     /// Who ordered the erase, in 1 to 512 bytes that are not all blank; the daemon stores it.
     pub operator: String,
+    /// The principal whose own memories the erase reaches beside the workspace's, in 1 to 256 bytes with no NUL.
+    /// It is a claim of the operator's, which nothing checks.
+    pub principal: Option<String>,
 }
 
 impl RecordErase {
@@ -48,14 +51,18 @@ impl RecordErase {
             request_id: CAUSE.to_owned(),
             versions: vec![CONTRACT_VERSION],
             workspace: self.workspace.clone(),
-            principal: PRODUCER.to_owned(),
+            principal: self.principal.as_deref().unwrap_or(PRODUCER).to_owned(),
             host_session: CAUSE.to_owned(),
             sources: vec![MEMORY_SOURCE.to_owned()],
             operations: vec!["read".to_owned()],
             directory: self.directory.clone(),
             existing_project: self.directory.is_some(),
         };
-        let identity = Identity::of(&bind).map_err(|_| refused(&Refusal::MalformedRequest))?;
+        let identity = match self.principal {
+            Some(_) => Identity::named(&bind),
+            None => Identity::of(&bind),
+        };
+        let identity = identity.map_err(|_| refused(&Refusal::MalformedRequest))?;
         let daemon = Wire::new(config.connection_file());
         let (route, _) = route::open(&daemon, config, &identity).await.map_err(
             |(refusal, cause)| match cause {
@@ -76,7 +83,9 @@ impl RecordErase {
         };
         let answer = commit(&route, &intent, SOURCE_KIND, operation).await;
         route.close().await;
-        applied(answer, &[&self.workspace, &self.key, &self.operator])
+        let mut values = vec![&*self.workspace, &self.key, &self.operator];
+        values.extend(self.principal.as_deref());
+        applied(answer, &values)
     }
 
     fn operation_key(&self) -> String {
@@ -116,7 +125,8 @@ fn applied(answer: Result<Value, Failure>, values: &[&str]) -> Result<Value, Str
     })?;
     if let Some((kind, reason)) = rejection(&answer) {
         return Err(if (kind, reason) == ("invalid", "not_found") {
-            "no memory of that workspace or project has that key; nothing was written".to_owned()
+            // One line, whether or not another principal's memory has the key.
+            "no memory of that workspace or project has that key where this command reaches; nothing was written; a memory kept for one principal is reached only with --principal <name>".to_owned()
         } else {
             let reason = said(reason);
             format!("erase rejected ({kind}: {reason}); nothing was written")
