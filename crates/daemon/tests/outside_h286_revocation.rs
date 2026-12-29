@@ -1521,3 +1521,78 @@ async fn h286_m_an_end_while_a_find_is_in_work() {
         row(place, road, "`end` of the source", &column, leaked, &detail);
     }
 }
+
+/// A Find that is pending in the contract's client when the host decides to take the grant back: a second thread
+/// cancels it through the client's `Canceller`, and the thread that holds the client then calls `Client::end`. Counts
+/// the marked results that the client hands the host for that Find, and what it holds behind the `end`.
+#[tokio::test]
+async fn h286_n_a_find_pending_in_the_client() {
+    let world = World::lay().await;
+    let site = &world.site;
+    let (road, place) = ("the contract's client", "a Find pending in the client");
+    let how = "a cancel from a second thread, then `Client::end` of the source";
+    let (mut cancelled, mut handed, mut given) = (0, 0, 0);
+    let (mut longest_return, mut longest_end) = (0.0_f64, 0.0_f64);
+    let repetitions = 20;
+    for _ in 0..repetitions {
+        site.settled(1).await;
+        let (own, beside, mut client) = Own::start(site.data_root());
+        let handle = grant(&world, &mut client, "s-1");
+        let results = hold(&mut client, &handle);
+        let canceller = client.canceller();
+        let (reply, decided) = std::thread::scope(|scope| {
+            let pending = scope.spawn(|| {
+                client.find(FindRequest {
+                    request_id: String::new(),
+                    handle: handle.clone(),
+                    query: QUERY.to_owned(),
+                    sources: BOTH.map(str::to_owned).to_vec(),
+                    limit: 32,
+                    deadline_ms: 5_000,
+                    candidates: None,
+                })
+            });
+            std::thread::sleep(Duration::from_millis(3));
+            let decided = Instant::now();
+            canceller.cancel();
+            (pending.join().expect("the Find returns"), decided)
+        });
+        let returned = decided.elapsed().as_secs_f64() * 1e3;
+        longest_return = longest_return.max(returned);
+        match reply {
+            Reply::Answer(FindAnswer {
+                body: FindBody::Found { results, .. },
+                ..
+            }) => {
+                handed += results
+                    .iter()
+                    .filter(|result| result.source == ALIAS)
+                    .count()
+            }
+            Reply::Answer(_) => {}
+            Reply::Unavailable => cancelled += 1,
+        }
+        let end = EndRequest {
+            request_id: String::new(),
+            handle: handle.clone(),
+            source: Some(ALIAS.to_owned()),
+        };
+        let ended = client.end(end, WAIT);
+        assert!(matches!(ended, Reply::Answer(_)), "{ended:?}");
+        longest_end = longest_end.max(decided.elapsed().as_secs_f64() * 1e3);
+        given += given_marked(&client, &results);
+        closed(client, own, beside);
+    }
+    let detail = format!(
+        "{repetitions} repetitions, the cancel 3 ms behind the Find's call: the Find returned the client's \
+         `Unavailable` in {cancelled}, at most {longest_return:.2} ms behind the cancel; the client handed the host \
+         {handed} marked result(s) of those Finds and gave {given} marked text(s) behind `Client::end`, which had \
+         answered at most {longest_end:.1} ms behind the cancel"
+    );
+    row(place, road, how, "0 s", handed + given, &detail);
+}
+
+/// The marked texts that the client gives for `results`.
+fn given_marked(client: &Client, results: &[FindResult]) -> usize {
+    given(client, results).0
+}
