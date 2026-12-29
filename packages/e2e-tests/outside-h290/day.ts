@@ -322,6 +322,9 @@ const model: Upstream = (command, sent) => {
     const sorts = JSON.stringify(body.system ?? []).includes("You sort statements that a user made to a coding agent");
     const caller = sorts ? "judging" : classify(body);
     const bytes = Buffer.byteLength(JSON.stringify(command.input));
+    // `--dump`: the first request of each caller, whole, beside the run.
+    if (process.argv.includes("--dump") && !existsSync(join(side, `first-${caller}.json`)))
+        writeFileSync(join(side, `first-${caller}.json`), JSON.stringify(command.input, null, 1));
     const text = JSON.stringify(body.messages ?? []);
     appendFileSync(
         join(side, "calls.jsonl"),
