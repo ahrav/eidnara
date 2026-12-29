@@ -82,7 +82,7 @@ import { modelUsageLines } from "../shared/model-usage";
 import type { EidnaraRpcServer } from "../shared/rpc-server";
 import type { SidebarSnapshot, StatusDetail } from "../shared/rpc-types";
 import { awsCredentialsHealth, formatAwsCredentialsHealth } from "../shared/source-health";
-import { summarizerNotice } from "../shared/summarizer-failure";
+import { asksNoModel, summarizerNotice } from "../shared/summarizer-failure";
 import {
     resolveTailHygieneStatus,
     type WireTailHygieneBaseline,
@@ -1101,16 +1101,13 @@ export function registerRpcHandlers(
         if (compactionOff) detail.foldAuthorityLines?.push(`- ${compactionOff}`);
         // What is said in a subagent's session is never taken, whatever a file says.
         const projectOff = detail.isSubagent ? undefined : owner?.projectCaptureOff;
+        const isUnsummarized =
+            detail.isSubagent || asksNoModel(owner?.liveSessionState.unservedAddresses?.());
         const memory = [
             owner?.memoryOffUnread,
             memoryOffBeside(inputs.moduleStatus, memoryOff, projectOff),
             standing,
-            memoryStatusText(
-                inputs.moduleStatus,
-                owner?.memoryNotice,
-                projectOff,
-                detail.isSubagent,
-            ),
+            memoryStatusText(inputs.moduleStatus, owner?.memoryNotice, projectOff, isUnsummarized),
         ].filter((text) => text !== undefined);
         if (memory.length > 0) detail.memoryNotice = memory.join(" ");
         const offers = owner?.offersCapture === true && !detail.isSubagent;

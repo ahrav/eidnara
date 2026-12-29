@@ -322,8 +322,8 @@ export function projectCaptureOffText(
  * handed in, when the store can drop one. Where none waits: `notice` alone. `undefined` where none of these is.
  * While capture is off, by `capture`, it says so and neither `notice` nor that rule stands, also where nothing waits: the
  * user has no other place to see it. Its words then are `projectOff`, of {@link projectCaptureOffText}, where there is one,
- * and behind them that the session is still summarized, by {@link isStillSummarized} and not where it `isSubagent`: the
- * daemon summarizes none of a subagent.
+ * and behind them that the session is still summarized, by {@link isStillSummarized} and not where it `isUnsummarized`: a
+ * subagent's, of which the daemon summarizes none, and one for which it asks no model.
  * This session gives nothing to a model for it then, so a model that is missing does not matter. What the store of sources
  * and the reviews do goes by switches of their own, of which this says nothing.
  */
@@ -331,11 +331,11 @@ export function memoryStatusText(
     status: unknown,
     notice: string | undefined,
     projectOff?: string,
-    isSubagent = false,
+    isUnsummarized?: boolean,
 ): string | undefined {
     const lost = givenUpIn(status);
     const loss = lost && wholeNotice(givenUpParts(lost, undefined, true));
-    const texts = [waitingStatusText(status, notice, projectOff, isSubagent), loss];
+    const texts = [waitingStatusText(status, notice, projectOff, isUnsummarized), loss];
     return texts.filter((text) => text !== undefined).join(" ") || undefined;
 }
 
@@ -358,14 +358,15 @@ function isStillSummarized(status: unknown): boolean {
 function waitingStatusText(
     status: unknown,
     notice: string | undefined,
-    projectOff: string | undefined,
-    isSubagent: boolean,
+    projectOff?: string,
+    isUnsummarized?: boolean,
 ): string | undefined {
     const isOff = saysCaptureOff(status);
     const own =
         projectOff ??
         "Automatic capture is off: it takes nothing from what you say in this session now.";
-    const off = !isSubagent && isStillSummarized(status) ? `${own} ${STILL_SUMMARIZED}` : own;
+    const isSummarized = !isUnsummarized && isStillSummarized(status);
+    const off = isSummarized ? `${own} ${STILL_SUMMARIZED}` : own;
     const waits = waitingIn(status);
     if (waits === undefined) return isOff ? off : notice;
     const { count, since, others } = waits;

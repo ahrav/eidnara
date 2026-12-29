@@ -27,6 +27,7 @@ import { KernelClient, type KernelMemorySnapshot, unavailable } from "../shared/
 import { ANTI_MEMORY_CATEGORY, renderAntiMemoryContent } from "../shared/kernel-client/anti-memory";
 import { FakeKernel, FakeKernelTransport } from "../shared/kernel-client-testing/fake-kernel";
 import { MEMORY_EXTRACTION_WAITS_NOTICE, SETTINGS_REFUSED_NOTICE } from "../shared/memory-capture";
+import { NO_KEY, UNKNOWN_ADDRESS } from "../shared/moved-address";
 import type { EidnaraRpcServer } from "../shared/rpc-server";
 import {
     formatMemoryCount,
@@ -399,6 +400,30 @@ describe("registerRpcHandlers", () => {
             if (configHome === undefined) delete process.env.XDG_CONFIG_HOME;
             else process.env.XDG_CONFIG_HOME = configHome;
             rmSync(root, { recursive: true, force: true });
+        }
+    });
+
+    test("status-detail says that a session is still summarized while capture is off only where a model is asked for it", async () => {
+        const summary = "fold authority eidnara; user config none; session ses: idle";
+        const live = createLiveSessionState();
+        const { handlers } = register({}, { ...DAEMON_STATUS, capture: "off", summary }, live);
+        const off =
+            "Automatic capture is off: it takes nothing from what you say in this session now.";
+        for (const [unserved, said] of [
+            [
+                { openai: "https://gateway.example" },
+                `${off} A long session is still summarized by the summarizer model, and what you type is still kept with its history.`,
+            ],
+            [{ openai: NO_KEY }, off],
+            [UNKNOWN_ADDRESS, off],
+        ] as const) {
+            live.unservedAddresses = () => unserved;
+            const sessionId = "ses-handler-asks-none";
+            const detail = (await handlers.get("status-detail")?.({
+                sessionId,
+            })) as never as StatusDetail;
+            expect(detail.memoryNotice).toBe(said);
+            expect(detail.summarizerNotice?.unasked === true).toBe(said === off);
         }
     });
 

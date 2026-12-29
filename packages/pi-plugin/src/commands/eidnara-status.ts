@@ -16,6 +16,7 @@ import {
 } from "@eidnara/opencode/shared/memory-capture";
 import { statusProjectLines } from "@eidnara/opencode/shared/memory-project";
 import { modelUsageLines } from "@eidnara/opencode/shared/model-usage";
+import { asksNoModel } from "@eidnara/opencode/shared/summarizer-failure";
 import {
     formatTailHygiene,
     resolveTailHygieneStatus,
@@ -208,7 +209,12 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                     memoryOffBeside(daemonStatus, dialogDeps.storedMemoryOff, projectOff),
                     dialogDeps.standingNotice,
                     captureStatusText(daemonStatus, dialogDeps.offersCapture === true),
-                    memoryStatusText(daemonStatus, dialogDeps.memoryNotice, projectOff),
+                    memoryStatusText(
+                        daemonStatus,
+                        dialogDeps.memoryNotice,
+                        projectOff,
+                        asksNoModel(deps.unservedAddresses?.()),
+                    ),
                 ].filter((text) => text !== undefined);
                 if (memory.length > 0) lines.push("", `**Memory:** ${memory.join(" ")}`);
                 const spent = modelUsageLines(daemonStatus, true);

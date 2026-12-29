@@ -454,17 +454,16 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
         const status = await input.readStatus?.().catch(() => undefined);
         const waiting = waitingMessagesText(status);
         if (input.signal?.aborted) return undefined;
+        // A read of a route whose memory is off gives no row of any kind, as an empty store does. A status without a look
+        // says `off` or nothing, so the list speaks of it where it says that, or where there is none.
+        const mayBeOff = read.rows.length === 0 && (status === undefined || saysCaptureOff(status));
         const first =
             waiting === undefined
                 ? "has no memory to list."
                 : `has no memory to list yet: ${waiting}. /eidnara-status says why.`;
         return [
             `${project} ${first} A rejected memory is not listed, and files that a session named are no part of this list.`,
-            // A read of a route whose memory is off gives no row of any kind, as an empty store does. A status without a look
-            // says `off` or nothing, so memory may be off where it says that, or where there is none.
-            ...(read.rows.length === 0 && (status === undefined || saysCaptureOff(status))
-                ? [DAEMON_MAY_READ_OFF]
-                : []),
+            ...(mayBeOff ? [DAEMON_MAY_READ_OFF] : []),
             ...(input.memoryNotice === undefined ? [] : [input.memoryNotice]),
             'To store a rule, state it as a plain sentence in a message of its own, such as "From now on always run clippy." With memory.auto_capture on and a summarizer model configured and not turned off, that model can read it after the turn, and a rule it finds is normally listed here.',
         ].join("\n");

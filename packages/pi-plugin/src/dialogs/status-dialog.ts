@@ -46,6 +46,7 @@ import {
     formatAwsCredentialsHealth,
 } from "@eidnara/opencode/shared/source-health";
 import {
+    asksNoModel,
     type RefusedModels,
     refusedModelNotices,
     type SummarizerNotice,
@@ -642,7 +643,12 @@ export function buildPiStatusDetail(
     const memoryText =
         [
             deps.standingNotice,
-            memoryStatusText(daemonStatus, deps.memoryNotice, deps.projectCaptureOff),
+            memoryStatusText(
+                daemonStatus,
+                deps.memoryNotice,
+                deps.projectCaptureOff,
+                asksNoModel(deps.unservedAddresses?.()),
+            ),
         ]
             .filter((text) => text !== undefined)
             .join(" ") || undefined;

@@ -5,6 +5,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
 import type { RustModeModuleClient } from "@eidnara/opencode/hooks/context/transform-session-client";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
+import { NO_KEY, UNKNOWN_ADDRESS } from "@eidnara/opencode/shared/moved-address";
 import { checkoutTree, OWN_PROJECT_SENTENCE } from "@eidnara/opencode/testing/checkout-tree";
 import { plain } from "@eidnara/opencode/testing/plain";
 import { createFakePi, fakeContext, fakeKernelResolver } from "../__tests__/test-utils";
@@ -433,25 +434,39 @@ describe("Pi /eidnara-status", () => {
         );
     });
 
-    it("says that a session is still summarized while capture is off, in its dialog and in the text", async () => {
+    // Rejects the sentence beside one that says that the session gets no summaries, and its loss where a model is asked.
+    it("says that a session is still summarized while capture is off and a model is asked, in its dialog and in the text", async () => {
+        const off =
+            "Automatic capture is off: it takes nothing from what you say in this session now.";
         const still =
-            "Automatic capture is off: it takes nothing from what you say in this session now. A long session is still summarized by the summarizer model, and what you type is still kept with its history.";
+            "A long session is still summarized by the summarizer model, and what you type is still kept with its history.";
         const summary = "fold authority eidnara; user config none; session ses: idle";
         const status = { ...DAEMON_STATUS, capture: "off", summary };
         const module = fakeModuleClient(() => ({ result: status }));
-        const { pi, run } = harness();
-        registerCtxStatusCommand(pi, statusDeps(module.client));
-        let drawn = "";
-        const { ui } = dialogUi(async (dialog) => {
-            drawn = dialog
-                .render(200)
-                .join(" ")
-                .replace(/[│\s]+/g, " ");
-        });
-        await run("eidnara-status", "", { hasUI: true, ui });
-        expect(drawn).toContain(still);
-        const [entry] = await run("eidnara-status", "", { hasUI: false, mode: "print" });
-        expect(entry?.text).toContain(`**Memory:** ${still}`);
+        for (const [unserved, isSummarized] of [
+            [undefined, true],
+            [{ openai: "https://gateway.example" }, true],
+            [{ openai: NO_KEY }, false],
+            [UNKNOWN_ADDRESS, false],
+        ] as const) {
+            const { pi, run } = harness();
+            const unservedAddresses = () => unserved;
+            registerCtxStatusCommand(pi, { ...statusDeps(module.client), unservedAddresses });
+            let drawn = "";
+            const { ui } = dialogUi(async (dialog) => {
+                drawn = dialog
+                    .render(200)
+                    .join(" ")
+                    .replace(/[│\s]+/g, " ");
+            });
+            await run("eidnara-status", "", { hasUI: true, ui });
+            const [entry] = await run("eidnara-status", "", { hasUI: false, mode: "print" });
+            for (const text of [drawn, entry?.text ?? ""]) {
+                expect(text).toContain(isSummarized ? `${off} ${still}` : off);
+                expect(text.includes(still)).toBe(isSummarized);
+                expect(text.includes("gets no summaries")).toBe(!isSummarized);
+            }
+        }
     });
 
     it("names what capture gave up on, in its dialog also behind a refresh, over RPC and in the text", async () => {
