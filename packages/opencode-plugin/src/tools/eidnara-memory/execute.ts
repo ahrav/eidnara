@@ -988,6 +988,13 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
     }
     const predecessors = requireVisible(read.rows, targets, derivedId("mem", identity, 0));
     const predecessorCategory = requireMergeableCategory(predecessors);
+    // A survivor inherits the first target's evidence alone, which would drop every other target's without a word.
+    const shown = predecessors.filter((row) => row.decision?.payload.rationale).length;
+    if (predecessorCategory === FINDING_CATEGORY && shown > 1 && !args.evidence?.trim()) {
+        throw new MemoryInputError(
+            "merge of findings that each hold evidence requires 'evidence': state what shows the merged finding; the targets' evidence is not combined automatically",
+        );
+    }
     const merged = revisionArgs(args, predecessors);
     assertEidnaraMemoryWriteShape({ ...merged, action: "revise" });
     const category = merged.category?.trim();

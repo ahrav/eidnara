@@ -659,6 +659,8 @@ describe("executeEidnaraMemory", () => {
 describe("executeEidnaraMemory evidence", () => {
     const NEEDS_EVIDENCE =
         "a FINDING needs 'evidence'. Say what showed it: a command and its output, a file and its line, or a test.";
+    const MERGE_NEEDS_EVIDENCE =
+        "merge of findings that each hold evidence requires 'evidence': state what shows the merged finding; the targets' evidence is not combined automatically";
     const write = async (
         { client, kernel, transport }: ReturnType<typeof harness>,
         action: EidnaraMemoryAction,
@@ -749,29 +751,45 @@ describe("executeEidnaraMemory evidence", () => {
             "call-3",
         );
         expect(kept.rationale).toBe(firstRun);
-        const objectIds = [kept.objectId, other.objectId];
-        const one = { objectIds, category: "FINDING", content: "One.", reason };
-        const merged = await write(h, "merge", one, "call-4");
+        // A merge keeps the evidence where one target alone holds any: the second is a finding that another writer left without.
+        const bare = `mem_${"b".repeat(32)}`;
+        h.kernel.seedDecision({ object_id: bare, decision_kind: "FINDING", summary: "Bare." });
+        const one = { category: "FINDING", content: "One.", reason };
+        const merged = await write(
+            h,
+            "merge",
+            { ...one, objectIds: [kept.objectId, bare] },
+            "call-4",
+        );
         expect(merged.rationale).toBe(firstRun);
-        const shown = { objectId: merged.objectId, reason, evidence: "second run" };
-        const revised = await write(h, "revise", shown, "call-5");
+        // Two targets that each hold evidence: a survivor would keep the first one's and drop the other's without a word, so the merge asks for the evidence of the merged finding and writes nothing.
+        const both = { ...one, objectIds: [merged.objectId, other.objectId] };
+        const live = h.kernel.liveRows();
+        const commits = h.transport.methods().filter((method) => method === "kernel.commit");
+        await expect(run(h.client, "merge", both, "call-5")).rejects.toThrow(
+            new MemoryInputError(MERGE_NEEDS_EVIDENCE),
+        );
+        expect(h.kernel.liveRows()).toEqual(live);
+        expect(h.transport.methods().filter((method) => method === "kernel.commit")).toEqual(
+            commits,
+        );
+        const shownTwice = await write(h, "merge", { ...both, evidence: "both runs" }, "call-6");
+        expect(shownTwice.rationale).toBe("both runs");
+        const shown = { objectId: shownTwice.objectId, reason, evidence: "second run" };
+        const revised = await write(h, "revise", shown, "call-7");
         expect(revised.rationale).toBe("second run");
         await expect(
-            run(h.client, "revise", { ...shown, evidence: "third run" }, "call-5"),
+            run(h.client, "revise", { ...shown, evidence: "third run" }, "call-7"),
         ).rejects.toThrow("That write could not be matched with this request");
-        const third = await write(h, "create", finding, "call-6");
-        const both = { objectIds: [revised.objectId, third.objectId], content: "One." };
-        const shownTwice = await write(h, "merge", { ...both, evidence: "both runs" }, "call-7");
-        expect(shownTwice.rationale).toBe("both runs");
         // A restated category beside a blank and a null evidence, as a call that fell back to its raw arguments sends them: the revise is applied and keeps the evidence.
         const restated = rawArgs({
-            objectId: shownTwice.objectId,
+            objectId: revised.objectId,
             category: " FINDING ",
             reason,
             evidence: null,
         });
         const still = await write(h, "revise", restated, "call-restated");
-        expect(still.rationale).toBe("both runs");
+        expect(still.rationale).toBe("second run");
         const archive = { objectId: still.objectId, reason: "fixed", evidence: "a run" };
         await run(h.client, "archive", archive, "call-8");
         const commit = h.transport.calls.at(-1)?.body as { intent: { cause: string } };
