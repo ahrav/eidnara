@@ -1,0 +1,43 @@
+
+  ┃                                                                                                           Harbour notes
+  ┃  What do you know about this project?
+  ┃                                                                                                           Context
+                                                                                                              3,010 tokens
+     Understood. (scripted answer 6)                                                                          2% used
+                                                                                                              $0.00 spent
+     ▣  Build · Claude Haiku 4.5 (US) · 1.3s
+
+  ┃                                                                                                             ▼ Eidnara                   v0.1.0
+  ┃    Eidnara is running with a configuration warning:
+  ┃                                                                                                            ⚠ configuration root mismatch: run
+  ┃  • configuration root mismatch: the daemon reads /data/tsw/tmp/h215b.Sg59lB/o/home/mara/.config/           `eidnara daemon restart`
+  ┃  eidnara/eidnara.jsonc and this plugin reads /data/tsw/tmp/h215b.Sg59lB/i/home/dev/.config/eidnara/
+  ┃  eidnara.jsonc; run `eidnara daemon restart`.                                                              2.0% / 65%                3K / 150K
+  ┃
+  ┃  Fix: run `eidnara doctor`                                                                                 HistorySegments              9 (0%)
+  ┃                                                                                                            Everything else*          3K (100%)
+                                                                                                               * System prompt, tools, memory and
+                                                                                                               conversation, not measured apart.
+                                                                                                               Hygiene excludes reasoning.
+                                                                                                               Hygiene            0.0% · 0 / 8 tok
+
+                                                                                                               HistorySummarizer              idle
+                                                                                                               HistorySegments                   0
+
+                                                                                                               Memory
+                                                                                                               Memories                          2
+                                                                                                               Count of  …h215b.Sg59lB/i/workspace
+
+                                                                                                               Stats
+                                                                                                               Total tokens                     3K
+
+                                                                                                              LSP
+                                                                                                              LSPs are disabled
+
+  ┃
+  ┃
+  ┃                                                                                                           /data/tsw/tmp/h215b.Sg59lB/i/
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock                                                             workspace:main
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   /data/tsw/tmp/h215b.Sg59lB/i/workspace                               3.0K (2%) · $0.00  ctrl+p commands    • OpenCode 1.19.6
+

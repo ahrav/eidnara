@@ -161,3 +161,21 @@
 23:50:45 box shell rev-01-box-restart typed: eidnara daemon restart | head -2
 23:50:47 host shell rev-02-host-status typed: eidnara daemon status | head -3; echo ---; eidnara daemon doctor | head -2; echo ---; eidnara daemon stop | head -2; eidnara daemon status | head -1
 23:51:55 rig: both worlds, the daemon and the proxy are stopped again; the runs are over
+00:03:41 rig: a second scratch (/data/tsw/tmp/h215b.Sg59lB; the first was removed at the end of the runs): the tip's packages built and installed anew (the tarballs have the first build's sizes), the box with two install directories, one with the tip's OpenCode plugin and one with prototype 2's. Cell b in OpenCode, the project's file enabled false, before and after
+00:03:42 host shell oc2-00-host-start typed: eidnara daemon start | head -2; eidnara daemon status | head -1
+00:04:20 box q1 oc2-box-001 typed: Run the linter named quibble before each lanternquay push.
+00:04:24 box q1 oc2-box-001 seq=91
+00:04:34 rig: OpenCode before: the tip's plugin in the box, the project's file enabled false
+00:04:50 box q2 oc2-tip-001 typed: What do you know about this project?
+00:04:54 box q2 oc2-tip-001 seq=94
+00:04:54 box q2 oc2-tip-002 typed: Keep every public lanternquay function under forty lines.
+00:04:57 box q2 oc2-tip-002 seq=96
+00:05:29 rig: OpenCode after: prototype 2's plugin in the box (its configuration names /data/tsw/tmp/h215b.Sg59lB/i/home/dev/eidnara-install-proto), the same project's file, the same daemon
+00:05:45 box q3 oc2-proto-001 typed: What do you know about this project?
+00:05:49 box q3 oc2-proto-001 seq=99
+00:05:49 box q3 oc2-proto-002 typed: Name every lanternquay migration file with a four-digit prefix.
+00:05:52 box q3 oc2-proto-002 seq=100
+00:06:18 box q4 oc2-proto-010 typed: What do you know about this project?
+00:06:22 box q4 oc2-proto-010 seq=102
+00:06:44 host shell oc2-99-host-stop typed: eidnara daemon stop | head -1; eidnara daemon status | head -1
+00:06:48 rig: both worlds, the daemon and the proxy are stopped; the second scratch is removed behind this line

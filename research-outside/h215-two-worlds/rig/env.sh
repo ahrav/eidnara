@@ -5,7 +5,7 @@
 # for Bedrock, the seat's proxy with the seat's certificate, a tmux server on a socket of its own.
 # The data root of a world is BOXDATA or HOSTDATA below; a cell sets BOXDATA before it starts the box.
 # The login's own configuration is not read and not written.
-S=/data/tsw/tmp/h215.0wqo8T
+S=/data/tsw/tmp/h215b.Sg59lB
 R=/home/tsw/research/outside
 T=$R/rig/twoworld
 PORT=18215

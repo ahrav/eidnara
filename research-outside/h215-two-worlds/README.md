@@ -25,7 +25,7 @@ host's, both worlds share one loopback and one user id, and the repository "insi
   port and script (`rig/script.json`: the made-up rules of the repository `lanternquay`).
 - `rig/build-rest.sh`: the Install steps behind the cargo build.
 - `runs/`: what each command said, by cell: `a-` (a data root of its own inside), `b-` (the host's root mounted in at
-  its own path), `b2-` (at another path), `c-` (a start and a restart inside), `d-` and `d3-` (the inside ended), `oc-`, `rev-` (both worlds blind to each other's processes), `gw-`
+  its own path), `b2-` (at another path), `c-` (a start and a restart inside), `d-` and `d3-` (the inside ended), `oc-` and `oc2-` (OpenCode; `oc2-` is the worst cell before and after, from a second scratch), `rev-` (both worlds blind to each other's processes), `gw-`
   (the gateway's tool mode), `x-` (the staging race), `proto-` and `p2-` (the two prototypes), and the supervisor's
   logs `tw-host-*.log`, `tw-box-*.log`.
 - `shots/`: what each terminal showed, and `typed.log`: every typed line with its time and each change the rig made

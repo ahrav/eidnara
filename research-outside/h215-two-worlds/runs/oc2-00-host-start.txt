@@ -1,0 +1,4 @@
+Daemon start: running (started)
+Check artifact.current_generation: pass (healthy)
+Daemon status: running (healthy)
+exit 0
