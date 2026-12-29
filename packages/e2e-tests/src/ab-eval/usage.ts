@@ -92,6 +92,14 @@ export const COMPARE_FLAGS = {
     thresholds: optional("a thresholds file", "no verdicts"),
     kind: optional(KINDS, "a trial"),
     "payload-manifest": optional("a built payload's manifest", "the fixture's scan answers"),
+    "release-fixture": optional(
+        "an earlier release's direct_host_fixture, with --release-pi-plugin",
+        "the older-store test does not run",
+    ),
+    "release-pi-plugin": optional(
+        "an earlier release's packages/pi-plugin, with --release-fixture",
+        "the older-store test does not run",
+    ),
     "host-revision": optional("a text, with --contract-version", "not stated"),
     "contract-version": optional("a whole number, with --host-revision", "not stated"),
     "fixture-bin": FLAGS["fixture-bin"],

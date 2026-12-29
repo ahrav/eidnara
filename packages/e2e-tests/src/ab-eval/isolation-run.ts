@@ -20,6 +20,7 @@ export const CASES = [
 export interface Start {
     argv: string[];
     env?: Record<string, string>;
+    cwd?: string;
 }
 
 /** Runs a command to its end and returns its exit status. */

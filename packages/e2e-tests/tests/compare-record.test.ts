@@ -20,7 +20,12 @@ import { main } from "../scripts/eval-compare";
 import { type ArmContext, armRoot, makeArm } from "../src/ab-eval/arms";
 import { armOf, livedRun } from "../src/ab-eval/compare";
 import { readHarness } from "../src/ab-eval/harness-file";
-import { inventedArguments, inventedFile, model } from "../src/ab-eval/invented-harness";
+import {
+    inventedArguments,
+    inventedFile,
+    model,
+    withoutNamespaces,
+} from "../src/ab-eval/invented-harness";
 import type { Start } from "../src/ab-eval/isolation-run";
 import { detectHarnessRuntimeSources } from "../src/bedrock-peer/harness-runtime";
 import { EVAL_RUNNER } from "../src/rust-runner/daemon-examples";
@@ -41,32 +46,43 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
     }, WINDOW_MS);
     afterAll(() => rmSync(root, { recursive: true, force: true }));
 
-    /**
-     * Runs the command into `name`. The steps of the scorer and of the report are `eval_runner`'s own; ahead of the
-     * scoring step stands `change` over the run's directory, and `plant` leaves the isolation target's records.
-     */
-    async function run(name: string, plant: (start: Start) => void, change = (_: string) => {}) {
+    /** A run of the command over the test's checkout. */
+    interface Asked {
+        more?: string[];
+        /** Leaves the isolation target's records of one daemon. */
+        plant?: (records: string, daemon: string) => void;
+        /** Changes the run's directory ahead of the scoring step. */
+        change?: (out: string) => void;
+    }
+
+    /** Runs the command into `name`. The steps that score and report are `eval_runner`'s own. */
+    async function run(name: string, { more = [], plant = planted, change }: Asked = {}) {
         const out = join(root, name);
         const printed: string[] = [];
         const heard: string[] = [];
-        const start = (of: Start): number => {
-            if (of.argv[0] === "cargo") {
-                plant(of);
+        const start = ({ argv, env = {} }: Start): number => {
+            if (argv[0] === "cargo") {
+                plant(
+                    env.PORTABLE_ISOLATION_RECORD as string,
+                    env.PORTABLE_ISOLATION_DAEMON as string,
+                );
                 return 0;
             }
-            if (of.argv[1] === "compare-score") change(out);
-            const { exitCode, stdout, stderr } = Bun.spawnSync(of.argv);
+            if (argv[1] === "compare-score") change?.(out);
+            const { exitCode, stdout, stderr } = Bun.spawnSync(argv);
             printed.push(stdout.toString() + stderr.toString());
             return exitCode;
         };
         const spies = (["log", "error"] as const).map((of) =>
             spyOn(console, of).mockImplementation((text) => void heard.push(String(text))),
         );
+        const platform = () => ({ ok: true, target: "linux-x64-gnu" }) as const;
+        const { repo } = given;
         try {
-            const status = await main([...given.argv, "--out", out], {
-                repo: given.repo,
+            const status = await main([...given.argv, "--out", out, ...more], {
+                ...{ repo, start, platform },
+                isSandboxed: () => true,
                 upstream: model,
-                start,
             });
             return { status, out, printed, heard };
         } finally {
@@ -74,21 +90,29 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
         }
     }
 
-    /** What the isolation target would leave of its cases: every probe `same` on the daemon that it names. */
-    const planted = ({ env = {} }: Start) => {
-        const daemon = env.PORTABLE_ISOLATION_DAEMON as string;
-        for (let number = 1; number <= 6; number++)
-            writeFileSync(
-                join(env.PORTABLE_ISOLATION_RECORD as string, `case${number}-${daemon}.json`),
-                JSON.stringify({ case: number, daemon, probes: [] }),
-            );
+    const record = (records: string, number: number, daemon: string, probes: object) =>
+        writeFileSync(
+            join(records, `case-${number}-${daemon}.json`),
+            JSON.stringify({ case: number, daemon, probes }),
+        );
+    const NOT_RUN = { not_run: "an invented reason" };
+    /** Six cases, of which the first has a probe that the real build did not run and the fixture daemon registered. */
+    const planted = (records: string, daemon: string) => {
+        if (daemon === "fixture")
+            return record(records, 1, daemon, {
+                "1.1": "same",
+                "1.8": { registered: "duplicate_effect" },
+            });
+        for (let number = 2; number <= 6; number++)
+            record(records, number, daemon, { [`${number}.1`]: "same" });
+        record(records, 1, daemon, { "1.1": "same", "1.8": NOT_RUN });
     };
 
     it(
         "leaves the manifest, the records, the case records, the registry's copy, the scores and the report",
         async () => {
-            const { status, out, heard, printed } = await run("whole", planted);
-            expect({ status, heard, printed: printed.length }).toEqual({
+            const { status, out, heard, printed } = await run("whole");
+            expect({ status, heard, printed: printed.length }, printed.join()).toEqual({
                 status: 0,
                 heard: [],
                 printed: 2,
@@ -99,27 +123,77 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
             expect(readdirSync(join(out, "records")).sort()).toEqual(
                 [...names, "manifest.json"].sort(),
             );
-            expect(readdirSync(join(out, "isolation")).length).toBe(6);
+            expect(readdirSync(join(out, "isolation")).length).toBe(7);
             expect(readFileSync(join(out, "fault-cases.tsv"), "utf8")).toBe(
-                "# An invented registry.\n",
+                readFileSync(join(given.repo, "crates/eval-core/fault-cases.tsv"), "utf8"),
             );
             // The harness alone sees nothing of the earlier session; the keyed log returns its value.
             const { scores } = JSON.parse(readFileSync(join(out, "scores.json"), "utf8"));
-            const shares = scores.map((of: any) => [
-                of.age,
-                of.means,
-                of.correctness.numerator,
-                of.correctness.denominator,
-            ]);
+            const shares = scores.map(({ age, means, correctness: of }: any) =>
+                [age, means, of.numerator, of.denominator].join(),
+            );
             expect(shares.sort()).toEqual([
-                ["aged", "keyed", 1, 1],
-                ["aged", "none", 0, 1],
-                ["fresh", "keyed", 1, 1],
-                ["fresh", "none", 0, 1],
+                "aged,keyed,1,1",
+                "aged,none,0,1",
+                "fresh,keyed,1,1",
+                "fresh,none,0,1",
             ]);
             // A trial has no gate's object.
             expect(readdirSync(join(out, "report"))).toEqual(["report.md"]);
             expect(readFileSync(join(out, "report/report.md"), "utf8")).toContain("outside");
+        },
+        WINDOW_MS,
+    );
+
+    /** The arguments of a run of record. No arm of this harness starts a daemon, so no payload is read. */
+    const ofRecord = () => ["--kind", "held_out", "--payload-manifest", given.files.labels];
+
+    it(
+        "leaves the gate's object of a run of record, and none where an input is absent or a case is short",
+        async () => {
+            await withoutNamespaces(root, async () => {
+                const { status, out, heard } = await run("record", { more: ofRecord() });
+                expect({ status, heard }).toEqual({ status: 0, heard: [] });
+                const gate = JSON.parse(readFileSync(join(out, "report/gate.json"), "utf8"));
+                expect(gate).toMatchObject({
+                    kind: "held-out",
+                    combinations: [{ harness: "outside", workflow: "invented-workflow" }],
+                    unauthorized_disclosures: 0,
+                    prohibited_retention: 0,
+                    duplicate_effects: 1,
+                });
+                expect(gate.cases.length).toBe(6);
+                const lacking: [string, string, Asked["plant"]][] = [
+                    ["absent", "", () => {}],
+                    // Only the fixture daemon's records stand, a whole set of them.
+                    [
+                        "fixture",
+                        "",
+                        (records) => {
+                            for (let number = 1; number <= 6; number++)
+                                record(records, number, "fixture", { [`${number}.1`]: "same" });
+                        },
+                    ],
+                    [
+                        "short",
+                        "1.8",
+                        (records, daemon) => {
+                            if (daemon === "build") planted(records, daemon);
+                        },
+                    ],
+                ];
+                for (const [name, named, plant] of lacking) {
+                    const none = await run(name, { more: ofRecord(), plant });
+                    expect({ name, status: none.status, heard: none.heard }).toEqual({
+                        name,
+                        status: 1,
+                        heard: ["the run has no gate object"],
+                    });
+                    expect(readdirSync(join(none.out, "report"))).toEqual(["report.md"]);
+                    const { no_gate } = JSON.parse(none.printed[1] ?? "");
+                    expect(JSON.stringify(no_gate)).toContain(named);
+                }
+            });
         },
         WINDOW_MS,
     );
@@ -134,7 +208,7 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
                 other.fixed.evidence.digest = "f".repeat(64);
                 writeFileSync(record, [JSON.stringify(other), ...rows].join("\n"));
             };
-            const { status, out, printed } = await run("differing", planted, differing);
+            const { status, out, printed } = await run("differing", { change: differing });
             expect(status).toBe(2);
             expect(printed.length).toBe(1);
             expect(printed[0]).toStartWith("eval_runner: ");
@@ -158,7 +232,7 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
                 given.files.harness,
                 JSON.stringify(inventedFile(given.program, linking)),
             );
-            const { status, out, heard, printed } = await run("linked", planted);
+            const { status, out, heard, printed } = await run("linked");
             expect({ status, printed }).toEqual({ status: 1, printed: [] });
             expect(heard.length).toBe(1);
             expect(heard[0]).toContain("outside-fresh-keyed");

@@ -579,3 +579,6 @@ daemon alone, where a case is short, or where two records of a cell differ in a 
 records, and the command ends there with that step's line and status.
 
 A run's report stays outside the repository.
+
+Given an earlier release's fixture and Pi plugin, the command also runs the older-store test and leaves its result in the
+run's directory.

@@ -2,7 +2,7 @@
  * An invented harness with the driver `command` for the tests of a comparison: a program and its file, which a
  * test writes into its temporary directory, and what a run of it is given. Every text and figure is invented.
  */
-import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { GivenInputs } from "./compare";
 import { scriptedModel } from "./scripted-model";
@@ -246,4 +246,32 @@ export function inventedArguments(root: string, change: object = {}) {
         // No arm of this harness starts a daemon, so the build that the manifest states is a file of the test.
         .concat("--fixture-bin", program);
     return { repo, program, files, git, argv };
+}
+
+/**
+ * Runs `use` with a program in the place of `sudo` that makes no namespace: it writes down each path that the sandbox
+ * is asked to keep, and starts the harness. It returns those paths.
+ */
+export async function withoutNamespaces(root: string, use: () => Promise<unknown>) {
+    const log = join(root, "kept");
+    const sudo = join(root, "bin/sudo");
+    writeFileSync(
+        sudo,
+        `#!/bin/sh
+while [ "$1" != sh ]; do shift; done
+shift
+while [ "$1" != "--" ]; do echo "$1" >> ${log}; shift; done
+shift
+exec "$@"
+`,
+    );
+    chmodSync(sudo, 0o755);
+    const path = process.env.PATH;
+    process.env.PATH = `${join(root, "bin")}:${path}`;
+    try {
+        await use();
+    } finally {
+        process.env.PATH = path;
+    }
+    return new Set(readFileSync(log, "utf8").trim().split("\n"));
 }

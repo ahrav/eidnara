@@ -55,9 +55,12 @@ export function parseCompareArgs(argv: readonly string[]) {
         throw new Error(
             `--kind ${JSON.stringify(get("kind"))}; accepted: ${driver.KINDS.join(", ")}`,
         );
-    const [revision, version] = [get("host-revision"), get("contract-version")];
-    if (!revision !== !version)
-        throw new Error("--host-revision and --contract-version go together");
+    for (const [one, other] of [
+        ["host-revision", "contract-version"],
+        ["release-fixture", "release-pi-plugin"],
+    ] as const)
+        if (!get(one) !== !get(other)) throw new Error(`--${one} and --${other} go together`);
+    const version = get("contract-version");
     if (!/^\d{0,15}$/.test(version)) throw new Error("--contract-version must be a whole number");
     return {
         plan: values.plan === true,
@@ -73,7 +76,11 @@ export function parseCompareArgs(argv: readonly string[]) {
         thresholds: path("thresholds"),
         kind,
         payloadManifest: path("payload-manifest"),
-        bound: version ? { host_revision: revision, contract_version: Number(version) } : {},
+        bound: version
+            ? { host_revision: get("host-revision"), contract_version: Number(version) }
+            : {},
+        releaseFixture: path("release-fixture"),
+        releasePiPlugin: path("release-pi-plugin"),
         fixtureBin: path("fixture-bin"),
     };
 }
@@ -131,15 +138,32 @@ function programsOf({ name, driver, command }: HarnessFile): [string, string][] 
 
 const REPO_ROOT = resolve(import.meta.dir, "../../..");
 
-const started: Starter = ({ argv: [command = "", ...args], env }) => {
+const started: Starter = ({ argv: [command = "", ...args], env, cwd = REPO_ROOT }) => {
     const { status, error } = spawnSync(command, args, {
-        cwd: REPO_ROOT,
+        cwd,
         env: { ...process.env, ...env },
         stdio: "inherit",
     });
     if (error) throw error;
     return status ?? 1;
 };
+
+/** Runs the standing older-store test over an earlier release, and returns a line where it failed. */
+function runOlderStore({ out, releaseFixture, releasePiPlugin }: Asked, start: Starter): string[] {
+    if (!releaseFixture) return [];
+    const result = `--reporter-outfile=${join(out, "older-store.xml")}`;
+    const file = "tests/standing-rules-older-store.test.ts";
+    const status = start({
+        argv: [process.execPath, "test", file, "--reporter=junit", result],
+        env: {
+            EIDNARA_E2E_RELEASE_FIXTURE: releaseFixture,
+            EIDNARA_E2E_RELEASE_PI_PLUGIN: releasePiPlugin,
+            EIDNARA_E2E_REQUIRE_RELEASE: "1",
+        },
+        cwd: resolve(import.meta.dir, ".."),
+    });
+    return status === 0 ? [] : [`the older-store test ended with ${status}`];
+}
 
 /** Runs the command for `argv` and returns its exit status. What ends it ahead of its last step is one line. */
 export async function main(argv: readonly string[], given: Given = {}): Promise<number> {
@@ -170,7 +194,8 @@ async function run(asked: Asked, given: Given): Promise<number> {
         );
     const checkout = checkoutOf(repo);
     if (kind) checkRecord(asked, harnesses, checkout.clean, given);
-    for (const path of [asked.labels, asked.thresholds, payloadManifest])
+    const { labels, thresholds, releaseFixture, releasePiPlugin } = asked;
+    for (const path of [labels, thresholds, payloadManifest, releaseFixture, releasePiPlugin])
         if (path && !existsSync(path)) throw new Error(`${path} is absent`);
     // The manifest states the fixture as the run's build, also where no arm starts it.
     if (!isExecutableFile(fixtureBin))
@@ -185,6 +210,7 @@ async function run(asked: Asked, given: Given): Promise<number> {
         direct_host_fixture: fixtureBin,
         eval_runner: runner,
         ...Object.fromEntries(harnesses.flatMap(programsOf)),
+        ...(releaseFixture && { release_direct_host_fixture: releaseFixture }),
     });
     const reports = await live({
         ...{ workflow, harnesses, means, inputs, fixtureBin },
@@ -207,10 +233,14 @@ async function run(asked: Asked, given: Given): Promise<number> {
         probes: workflow.tasks.length,
         reasons: `: ${failures.join("; ")}`,
     }));
-    const lacks = [...usage.endLines(ends), ...runIsolation(out, start)];
+    const lacks = [
+        ...usage.endLines(ends),
+        ...runIsolation(out, start),
+        ...runOlderStore(asked, start),
+    ];
     const [scores, report] = [join(out, "scores.json"), join(out, "report")];
-    const bounds = asked.thresholds ? ["--thresholds", asked.thresholds] : [];
-    const scored = ["--run", join(out, "records"), "--labels", asked.labels, ...bounds];
+    const bounds = thresholds ? ["--thresholds", thresholds] : [];
+    const scored = ["--run", join(out, "records"), "--labels", labels, ...bounds];
     const status =
         start({ argv: [runner, "compare-score", ...scored, "--out", scores] }) ||
         start({

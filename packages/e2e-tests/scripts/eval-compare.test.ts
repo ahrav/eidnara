@@ -20,7 +20,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ArmReport, Comparison, RecordHead } from "../src/ab-eval/compare";
 import type { Upstream } from "../src/ab-eval/gateway";
-import { inventedArguments, model } from "../src/ab-eval/invented-harness";
+import { inventedArguments, model, withoutNamespaces } from "../src/ab-eval/invented-harness";
 import type { Start } from "../src/ab-eval/isolation-run";
 import { readJsonl } from "../src/ab-eval/results";
 import { COMPARE_FLAGS } from "../src/ab-eval/usage";
@@ -53,20 +53,21 @@ describe("eval:compare", () => {
         return model(command, sent);
     };
     /** Keeps the start of each process, and plants what the isolation target and the report's step would leave. */
-    const planting = ({ argv, env = {} }: Start): number => {
-        started.push({ argv, env });
+    const planting = (of: Start): number => {
+        started.push(of);
+        const { argv, env = {} } = of;
         const records = env.PORTABLE_ISOLATION_RECORD;
         if (records) {
             const daemon = env.PORTABLE_ISOLATION_DAEMON as string;
             for (const [i, name] of CASES.entries()) {
                 if (!argv.at(-1)?.includes(name)) continue;
-                const reason = "An invented reason.";
                 const isOpen = daemon === "build" && [0, 3].includes(i);
-                const probe = isOpen
-                    ? { name: `${i + 1}.8`, report: "not_run", reason }
-                    : { name: `${i + 1}.8`, report: "same" };
-                const record = { case: i + 1, daemon, probes: [probe] };
-                writeFileSync(join(records, `case${i + 1}-${daemon}.json`), JSON.stringify(record));
+                const probe = isOpen ? { not_run: "an invented reason" } : "same";
+                const record = { case: i + 1, daemon, probes: { [`${i + 1}.8`]: probe } };
+                writeFileSync(
+                    join(records, `case-${i + 1}-${daemon}.json`),
+                    JSON.stringify(record),
+                );
             }
         }
         if (argv[1] === "compare-report") {
@@ -277,25 +278,11 @@ describe("eval:compare", () => {
     });
 
     it("launches each arm of a run of record in the sandbox and states that it did", async () => {
-        // In the place of `sudo` stands a program that drops the namespaces, writes down what it was asked to keep
-        // and starts the harness.
-        const log = join(root, "kept");
-        const sudo = join(root, "bin/sudo");
-        writeFileSync(
-            sudo,
-            `#!/bin/sh\nwhile [ "$1" != sh ]; do shift; done\nshift\nwhile [ "$1" != "--" ]; do echo "$1" >> ${log}; shift; done\nshift\nexec "$@"\n`,
-        );
-        chmodSync(sudo, 0o755);
-        const path = process.env.PATH;
-        process.env.PATH = `${join(root, "bin")}:${path}`;
-        try {
+        const kept = await withoutNamespaces(root, async () => {
             // The planted report's step writes no gate's object, which a run of record is held to.
             expect(await command(ofRecord())).toBe(1);
-        } finally {
-            process.env.PATH = path;
-        }
+        });
         expect(heard).toEqual(["the run has no gate object"]);
-        const kept = new Set(readFileSync(log, "utf8").trim().split("\n"));
         const arms = readdirSync(join(out, "arms")).map((arm) => join(out, "arms", arm));
         expect(arms.length).toBe(4);
         for (const arm of arms) expect(kept.has(arm)).toBe(true);
@@ -380,6 +367,35 @@ describe("eval:compare", () => {
         expect(existsSync(join(out, "report/report.md"))).toBe(true);
     });
 
+    it("runs the older-store test over an earlier release, and names its digest and its failure", async () => {
+        const release = join(root, "bin/release-fixture");
+        const plugin = join(root, "release-plugin");
+        writeFileSync(release, "An invented release.");
+        mkdirSync(plugin);
+        const more = ["--release-fixture", release, "--release-pi-plugin", plugin];
+        const file = "tests/standing-rules-older-store.test.ts";
+        const start = (of: Start) => planting(of) || (of.argv[2] === file ? 3 : 0);
+        expect(await command(more, { start })).toBe(1);
+        expect(heard).toEqual(["the older-store test ended with 3"]);
+        expect(started.find(({ argv }) => argv[2] === file)).toEqual({
+            argv: [process.execPath, "test", file, "--reporter=junit"].concat(
+                `--reporter-outfile=${join(out, "older-store.xml")}`,
+            ),
+            env: {
+                EIDNARA_E2E_RELEASE_FIXTURE: release,
+                EIDNARA_E2E_RELEASE_PI_PLUGIN: plugin,
+                EIDNARA_E2E_REQUIRE_RELEASE: "1",
+            },
+            cwd: join(REPO_ROOT, "packages/e2e-tests"),
+        });
+        const { binaries } = JSON.parse(readFileSync(join(out, "records/manifest.json"), "utf8"));
+        expect(binaries.at(-1)).toEqual({
+            name: "release_direct_host_fixture",
+            digest: { kind: "present", sha256: digestOf(release) },
+        });
+        expect(existsSync(join(out, "report/report.md"))).toBe(true);
+    });
+
     it("ends at the scoring step's refusal with its status, and starts no report", async () => {
         const start = (of: Start) => planting(of) || (of.argv[1] === "compare-score" ? 2 : 0);
         expect(await command([], { start })).toBe(2);
@@ -429,6 +445,7 @@ describe("eval:compare", () => {
         };
         await refused('--kind "held-out"; accepted: development, held_out', ["--kind", "held-out"]);
         await refused("--contract-version", ["--host-revision", "invented"]);
+        await refused("--release-pi-plugin go together", ["--release-fixture", given.program]);
         await refused("whole number", ["--host-revision", "invented", "--contract-version", "2a"]);
         await refused("unexpected arguments: --bogus", ["--bogus"]);
         await refused("unexpected arguments: stray", ["stray"]);
