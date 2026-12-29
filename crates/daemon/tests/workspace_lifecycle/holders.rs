@@ -20,12 +20,13 @@ use daemon::claim_sources::ClaimMaterializer;
 use daemon::dispatch::PreparedOutcome;
 use daemon::harness_sources::{Harness, SessionIdentity, SourcePublisher, opencode_units};
 use daemon::kernel_route_fixtures::{
-    ensure_domain, ensure_route_scope, intent, route_identity, sha256_hex,
+    admission, ensure_domain, ensure_route_scope, intent, memory_decision_spec, route_identity,
+    sha256_hex,
 };
 use host_runtime::{BindOutcome, CompositeComponent as _, RouteHandle};
 use kernel::{
-    ArtifactHandle, DecisionEventPayload, DecisionEventSpec, KernelError, KernelStore,
-    ProviderEgress, Sensitivity,
+    ArtifactHandle, DecisionEventPayload, DecisionEventSpec, DecisionSpec, EventKind, KernelError,
+    KernelStore, ProviderEgress, Sensitivity, SourceClass, TaintClass,
 };
 use rusqlite::{Connection, OpenFlags};
 use serde_json::{Value, json};
@@ -66,6 +67,8 @@ enum Holder {
     },
     /// A memory whose own text is the bytes.
     Memory { ws: Ws, object: String },
+    /// A memory whose own text is the bytes and that the user stated: the automatic surfaces serve it.
+    Stated { ws: Ws, object: String },
 }
 
 /// A way in which the product ends a holder.
@@ -255,7 +258,10 @@ fn cite(
 impl Holder {
     fn ws(&self) -> Ws {
         match self {
-            Self::Capture { ws, .. } | Self::Citer { ws, .. } | Self::Memory { ws, .. } => *ws,
+            Self::Capture { ws, .. }
+            | Self::Citer { ws, .. }
+            | Self::Memory { ws, .. }
+            | Self::Stated { ws, .. } => *ws,
         }
     }
 }
@@ -435,7 +441,9 @@ impl World {
                 self.pass()
             }
             (
-                Holder::Memory { ws, object } | Holder::Citer { ws, object, .. },
+                Holder::Memory { ws, object }
+                | Holder::Stated { ws, object }
+                | Holder::Citer { ws, object, .. },
                 Way::EraseRecord,
             ) => {
                 let key = format!("erase-{ordinal}");
@@ -454,13 +462,23 @@ impl World {
                 self.erases.push((holder.ws(), key, delete));
                 format!("{}; repeated: {}", said(&first), said(&second))
             }
-            (Holder::Memory { ws, object } | Holder::Citer { ws, object, .. }, Way::Correct) => {
+            (
+                Holder::Memory { ws, object }
+                | Holder::Stated { ws, object }
+                | Holder::Citer { ws, object, .. },
+                Way::Correct,
+            ) => {
                 let words = prose(&format!("{object}again"), 12);
                 let correction = supersede(object, &format!("{object}-2"), 2, &words);
                 let key = format!("correct-{ordinal}");
                 said(&self.commit(*ws, &key, vec![correction]).await)
             }
-            (Holder::Memory { ws, object } | Holder::Citer { ws, object, .. }, Way::Mark) => {
+            (
+                Holder::Memory { ws, object }
+                | Holder::Stated { ws, object }
+                | Holder::Citer { ws, object, .. },
+                Way::Mark,
+            ) => {
                 let key = format!("mark-{ordinal}");
                 let stale =
                     json!({"op": "disposition", "object_id": object, "event": "mark_stale"});
@@ -472,7 +490,12 @@ impl World {
                 let denied = &answer["dispositions"][0]["denied"];
                 format!("{}, denied {denied}", said(&answer))
             }
-            (Holder::Memory { ws, object } | Holder::Citer { ws, object, .. }, Way::Retire) => {
+            (
+                Holder::Memory { ws, object }
+                | Holder::Stated { ws, object }
+                | Holder::Citer { ws, object, .. },
+                Way::Retire,
+            ) => {
                 let key = format!("retire-{ordinal}");
                 let retire = json!({"op": "retire_decision", "object_id": object});
                 said(&self.commit(*ws, &key, vec![retire]).await)
@@ -661,6 +684,7 @@ impl World {
                     self.evidence_read(cited)
                 )
             }
+            Holder::Stated { ws, object } => self.stated_reads(*ws, object).await,
             Holder::Memory { ws, object } => {
                 let by_id = self.read(*ws, "explicit_search", Some(&[object])).await;
                 let list = self.read(*ws, "explicit_search", None).await;
@@ -787,6 +811,10 @@ enum Plant {
     /// The controls: one captured message alone, and one memory alone.
     OneCapture,
     OneMemory,
+    /// A memory that the user stated, of the same words, in each of two workspaces: the block's read serves it.
+    TwoStated,
+    /// Two memories that the user stated, of the same words, in one workspace.
+    TwoStatedTogether,
 }
 
 impl World {
@@ -907,6 +935,20 @@ impl World {
             Plant::OneMemory => {
                 vec![("memory", self.memory(Ws::Ours, "alone-a", "DECISION").await)]
             }
+            Plant::TwoStated => vec![
+                (
+                    "stated memory of workspace 1",
+                    self.stated(Ws::Ours, "ours-a"),
+                ),
+                (
+                    "stated memory of workspace 2",
+                    self.stated(Ws::Theirs, "theirs-b"),
+                ),
+            ],
+            Plant::TwoStatedTogether => vec![
+                ("first stated memory", self.stated(Ws::Ours, "first-a")),
+                ("second stated memory", self.stated(Ws::Ours, "second-b")),
+            ],
         }
     }
 }
@@ -1581,6 +1623,56 @@ const SCENARIOS: &[Scenario] = &[
     scenario("O06", Plant::OneMemory, 0, &[(0, Correct)], Nothing),
     scenario("O07", Plant::OneMemory, 0, &[(0, Retire)], Nothing),
     scenario("O08", Plant::OneMemory, 0, &[(0, Mark)], Nothing),
+    // The block's read and the search by words, with memories that the automatic surfaces serve.
+    scenario(
+        "B01",
+        Plant::TwoStated,
+        0,
+        &[(0, EraseRecord), (1, EraseRecord)],
+        Nothing,
+    ),
+    scenario(
+        "B02",
+        Plant::TwoStated,
+        0,
+        &[(1, EraseProject), (0, EraseProject)],
+        Nothing,
+    ),
+    scenario(
+        "B03",
+        Plant::TwoStated,
+        0,
+        &[(0, Mark), (1, EraseRecord)],
+        Nothing,
+    ),
+    scenario(
+        "B04",
+        Plant::TwoStated,
+        0,
+        &[(0, EraseRecord), (1, EraseRecord)],
+        Restart,
+    ),
+    scenario(
+        "B05",
+        Plant::TwoStated,
+        0,
+        &[(0, Correct), (1, Retire)],
+        Nothing,
+    ),
+    scenario(
+        "B06",
+        Plant::TwoStatedTogether,
+        0,
+        &[(0, EraseRecord), (1, EraseRecord)],
+        Nothing,
+    ),
+    scenario(
+        "B07",
+        Plant::TwoStatedTogether,
+        0,
+        &[(1, EraseRecord), (0, EraseRecord)],
+        Rebuild,
+    ),
     scenario(
         "K08",
         Plant::CaptureAndCiter,
@@ -1901,6 +1993,12 @@ impl Plant {
             }
             Self::OneCapture => "control: one captured message alone",
             Self::OneMemory => "control: one memory alone",
+            Self::TwoStated => {
+                "two workspaces, a memory of the same words each, stated by the user"
+            }
+            Self::TwoStatedTogether => {
+                "one workspace: two memories of the same words, stated by the user"
+            }
         }
     }
 }
@@ -1956,5 +2054,63 @@ async fn the_recount_is_timed_beside_the_collector() {
     println!("{out}");
     if let Ok(path) = std::env::var("H273_COST") {
         std::fs::write(path, &out).unwrap();
+    }
+}
+
+impl World {
+    /// Writes the memory `object` whose summary is the text as a statement of the user's, admitted as explicit user
+    /// text (as `a_delete_takes_a_decision_admitted_as_explicit_user_text` of `delete.rs` admits one), so that the
+    /// automatic surfaces serve it, and has the claim consumer publish it.
+    fn stated(&self, ws: Ws, object: &str) -> Holder {
+        let (store, root, text) = (self.store(), self.root(ws).to_path_buf(), self.text.clone());
+        let stated = store.commit(intent(&format!("stated:{object}")), |envelope| {
+            let (_, scope) = ensure_route_scope(envelope, &root)?;
+            ensure_domain(envelope, "memory")?;
+            envelope.insert_decision(DecisionSpec {
+                source_kind: "user".to_owned(),
+                ..memory_decision_spec(object, &scope, "adr_accepted", &text)
+            })?;
+            let user = (SourceClass::ExplicitUser, TaintClass::UserExplicit);
+            envelope.record_admission(admission(object, EventKind::AcceptedAdr, None, user))?;
+            Ok(String::new())
+        });
+        stated.expect("the stated memory");
+        materialize(&store);
+        Holder::Stated {
+            ws,
+            object: object.to_owned(),
+        }
+    }
+
+    /// The matching page of the workspace's memories for two words of the text: the search by words that the
+    /// portable Find scans by.
+    async fn search(&self, ws: Ws) -> Value {
+        let words: Vec<&str> = self.text.split(' ').take(2).collect();
+        let request = json!({
+            "method": "kernel.read",
+            "session_id": SESSION,
+            "project_root": self.root(ws).to_str().unwrap(),
+            "surface": "explicit_search",
+            "as_of": null,
+            "gated": false,
+            "matching": words.join(" "),
+            "decisions_of": "memory",
+        });
+        self.call(ws, request).await
+    }
+
+    /// The roads of a stated memory: by id, the list, the read behind the block, and the search by words.
+    async fn stated_reads(&self, ws: Ws, object: &str) -> String {
+        let by_id = self.read(ws, "explicit_search", Some(&[object])).await;
+        let list = self.read(ws, "explicit_search", None).await;
+        let block = self.read(ws, "auto_inject", None).await;
+        let search = self.search(ws).await;
+        format!(
+            "by id: {}; list: {}; block read: {}; search by words: {}",
+            self.row_of(&by_id, object),
+            self.row_of(&list, object),
+            self.row_of(&block, object),
+            self.row_of(&search, object)
+        )
     }
 }

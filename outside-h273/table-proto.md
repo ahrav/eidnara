@@ -85,7 +85,7 @@
 | 2 | capture of workspace 2 by SessionDelete at +0.0 d: ok | capture of workspace 1: evidence read: no (ReferenceUnavailable); descriptor retired<br>capture of workspace 2: evidence read: no (ReferenceUnavailable); descriptor retired | gone | consistent: file gone, no holder (0 held, 0 live but unowned, 2 ended) |
 | last | when the file leaves | gone with the end itself | | behind the last end: 0 live evidence rows that nothing owns or cites, 0 bytes; a hundred days on: 0 live evidence rows that nothing owns or cites, 0 bytes |
 
-(ran in 0.2 s)
+(ran in 0.3 s)
 
 ### W09 (TwoWorkspaces, Rebuild behind the first end): capture of workspace 1 by SessionDelete, then capture of workspace 2 by SessionDelete
 
@@ -111,7 +111,7 @@
 | 2 | capture of workspace 2 by Expiry at +30.0 d: sweep retired 1 kept 0, collector took 0 | capture of workspace 1: evidence read: no (ReferenceUnavailable); descriptor retired<br>capture of workspace 2: evidence read: no (ReferenceUnavailable); descriptor retired | stands | LEFT: file stands, no holder and no live row; last row ended at +30.0 d (0 held, 0 live but unowned, 2 ended) |
 | last | when the file leaves | gone at the maintenance 14 d behind the last end (sweep retired 0 kept 0, collector took 1) | | behind the last end: 0 live evidence rows that nothing owns or cites, 0 bytes; a hundred days on: 0 live evidence rows that nothing owns or cites, 0 bytes |
 
-(ran in 0.2 s)
+(ran in 0.3 s)
 
 ### W11 (TwoWorkspaces, Rebuild behind the first end): capture of workspace 1 by Expiry, then capture of workspace 2 by Expiry
 
@@ -125,7 +125,7 @@
 | rr | each erase repeated under its key: none was made | capture of workspace 1: evidence read: no (ReferenceUnavailable); descriptor retired<br>capture of workspace 2: evidence read: no (ReferenceUnavailable); descriptor retired | stands | LEFT: file stands, no holder and no live row; last row ended at +30.0 d (0 held, 0 live but unowned, 2 ended); families: no cell holds the text |
 | last | when the file leaves | gone at the maintenance 14 d behind the last end (sweep retired 0 kept 0, collector took 1) | | behind the last end: 0 live evidence rows that nothing owns or cites, 0 bytes; a hundred days on: 0 live evidence rows that nothing owns or cites, 0 bytes |
 
-(ran in 1.1 s)
+(ran in 1.2 s)
 
 ### S01 (TwoSessions, Nothing behind the first end): capture of session 1 by SessionDelete, then capture of session 2 by SessionDelete
 
@@ -181,7 +181,7 @@
 | 2 | capture of session 2 by SessionDelete at +0.0 d: ok | capture of session 1: evidence read: no (ReferenceUnavailable); descriptor retired<br>capture of session 2: evidence read: no (ReferenceUnavailable); descriptor retired | gone | consistent: file gone, no holder (0 held, 0 live but unowned, 2 ended) |
 | last | when the file leaves | gone with the end itself | | behind the last end: 0 live evidence rows that nothing owns or cites, 0 bytes; a hundred days on: 0 live evidence rows that nothing owns or cites, 0 bytes |
 
-(ran in 0.2 s)
+(ran in 0.3 s)
 
 ### S06 (TwoSessions, Rebuild behind the first end): capture of session 1 by SessionDelete, then capture of session 2 by SessionDelete
 
@@ -428,7 +428,7 @@
 | 2 | citing memory 1 by EraseProject at +0.0 d: available, erase pending (claim_artifacts); repeated: available, erase done; prototype released 1 rows, 1 artifacts gone | cited capture: evidence read: no (ReferenceUnavailable); descriptor retired<br>citing memory 1: memory by id: no row; live citations: 0; cited evidence read: no (ReferenceUnavailable) | gone | consistent: file gone, no holder (0 held, 0 live but unowned, 1 ended) |
 | last | when the file leaves | gone with the end itself | | behind the last end: 0 live evidence rows that nothing owns or cites, 0 bytes; a hundred days on: 0 live evidence rows that nothing owns or cites, 0 bytes |
 
-(ran in 0.2 s)
+(ran in 0.3 s)
 
 ### N01 (NoteAndRule, Nothing behind the first end): note by EraseRecord, then rule by EraseRecord
 
@@ -439,7 +439,7 @@
 | 2 | rule by EraseRecord at +0.0 d: available, erase pending (claim_artifacts); repeated: available, erase done | note: by id: no row; list: no row; block read: no row; claims: 0 of 1 live, 0 read by evidence<br>rule: by id: no row; list: no row; block read: no row; claims: 0 of 2 live, 0 read by evidence | gone | consistent: file gone, no holder (0 held, 0 live but unowned, 3 ended) |
 | last | when the file leaves | gone with the end itself | | behind the last end: 0 live evidence rows that nothing owns or cites, 0 bytes; a hundred days on: 0 live evidence rows that nothing owns or cites, 0 bytes |
 
-(ran in 0.2 s)
+(ran in 0.3 s)
 
 ### N02 (NoteAndRule, Nothing behind the first end): rule by EraseRecord, then note by EraseRecord
 
@@ -450,7 +450,7 @@
 | 2 | note by EraseRecord at +0.0 d: available, erase pending (claim_artifacts); repeated: available, erase done | note: by id: no row; list: no row; block read: no row; claims: 0 of 1 live, 0 read by evidence<br>rule: by id: no row; list: no row; block read: no row; claims: 0 of 2 live, 0 read by evidence | gone | consistent: file gone, no holder (0 held, 0 live but unowned, 3 ended) |
 | last | when the file leaves | gone with the end itself | | behind the last end: 0 live evidence rows that nothing owns or cites, 0 bytes; a hundred days on: 0 live evidence rows that nothing owns or cites, 0 bytes |
 
-(ran in 0.2 s)
+(ran in 0.3 s)
 
 ### N03 (NoteAndRule, Nothing behind the first end): note by Correct, then rule by EraseRecord
 
@@ -461,7 +461,7 @@
 | 2 | rule by EraseRecord at +0.0 d: available, erase pending (claim_artifacts); repeated: available, erase done | note: by id: no row; list: no row; block read: no row; claims: 0 of 1 live, 0 read by evidence<br>rule: by id: no row; list: no row; block read: no row; claims: 0 of 2 live, 0 read by evidence | gone | consistent: file gone, no holder (0 held, 0 live but unowned, 3 ended) |
 | last | when the file leaves | gone with the end itself | | behind the last end: 0 live evidence rows that nothing owns or cites, 0 bytes; a hundred days on: 0 live evidence rows that nothing owns or cites, 0 bytes |
 
-(ran in 0.3 s)
+(ran in 0.2 s)
 
 ### N04 (NoteAndRule, Nothing behind the first end): note by Mark, then rule by EraseRecord
 
@@ -483,7 +483,7 @@
 | 2 | rule by Correct at +0.0 d: available; prototype released 2 rows, 1 artifacts gone | note: by id: no row; list: no row; block read: no row; claims: 0 of 1 live, 0 read by evidence<br>rule: by id: no row; list: no row; block read: no row; claims: 0 of 2 live, 0 read by evidence | gone | consistent: file gone, no holder (0 held, 0 live but unowned, 3 ended) |
 | last | when the file leaves | gone with the end itself | | behind the last end: 0 live evidence rows that nothing owns or cites, 0 bytes; a hundred days on: 0 live evidence rows that nothing owns or cites, 0 bytes |
 
-(ran in 0.2 s)
+(ran in 0.3 s)
 
 ### N06 (NoteAndRule, Nothing behind the first end): note by EraseProject
 
@@ -519,7 +519,7 @@
 | rr | each erase repeated under its key: available, erase done; available, erase done | note: by id: no row; list: no row; block read: no row; claims: 0 of 1 live, 0 read by evidence<br>rule: by id: no row; list: no row; block read: no row; claims: 0 of 2 live, 0 read by evidence | gone | consistent: file gone, no holder (0 held, 0 live but unowned, 3 ended); families: no cell holds the text |
 | last | when the file leaves | gone with the end itself | | behind the last end: 0 live evidence rows that nothing owns or cites, 0 bytes; a hundred days on: 0 live evidence rows that nothing owns or cites, 0 bytes |
 
-(ran in 0.9 s)
+(ran in 1.0 s)
 
 ### M01 (TwoMemories, Nothing behind the first end): memory of workspace 1 by EraseRecord, then memory of workspace 2 by EraseRecord
 
@@ -530,7 +530,7 @@
 | 2 | memory of workspace 2 by EraseRecord at +0.0 d: available, erase pending (claim_artifacts); repeated: available, erase done | memory of workspace 1: by id: no row; list: no row; block read: no row; claims: 0 of 1 live, 0 read by evidence<br>memory of workspace 2: by id: no row; list: no row; block read: no row; claims: 0 of 1 live, 0 read by evidence | gone | consistent: file gone, no holder (0 held, 0 live but unowned, 2 ended) |
 | last | when the file leaves | gone with the end itself | | behind the last end: 0 live evidence rows that nothing owns or cites, 0 bytes; a hundred days on: 0 live evidence rows that nothing owns or cites, 0 bytes |
 
-(ran in 0.2 s)
+(ran in 0.3 s)
 
 ### M02 (TwoMemories, Nothing behind the first end): memory of workspace 2 by EraseRecord, then memory of workspace 1 by EraseRecord
 
@@ -541,7 +541,7 @@
 | 2 | memory of workspace 1 by EraseRecord at +0.0 d: available, erase pending (claim_artifacts); repeated: available, erase done | memory of workspace 1: by id: no row; list: no row; block read: no row; claims: 0 of 1 live, 0 read by evidence<br>memory of workspace 2: by id: no row; list: no row; block read: no row; claims: 0 of 1 live, 0 read by evidence | gone | consistent: file gone, no holder (0 held, 0 live but unowned, 2 ended) |
 | last | when the file leaves | gone with the end itself | | behind the last end: 0 live evidence rows that nothing owns or cites, 0 bytes; a hundred days on: 0 live evidence rows that nothing owns or cites, 0 bytes |
 
-(ran in 0.2 s)
+(ran in 0.3 s)
 
 ### M03 (TwoMemories, Nothing behind the first end): memory of workspace 1 by EraseProject, then memory of workspace 2 by EraseProject
 
@@ -563,7 +563,7 @@
 | 2 | memory of workspace 2 by EraseRecord at +0.0 d: available, erase pending (claim_artifacts); repeated: available, erase done | memory of workspace 1: by id: no row; list: no row; block read: no row; claims: 0 of 1 live, 0 read by evidence<br>memory of workspace 2: by id: no row; list: no row; block read: no row; claims: 0 of 1 live, 0 read by evidence | gone | consistent: file gone, no holder (0 held, 0 live but unowned, 2 ended) |
 | last | when the file leaves | gone with the end itself | | behind the last end: 0 live evidence rows that nothing owns or cites, 0 bytes; a hundred days on: 0 live evidence rows that nothing owns or cites, 0 bytes |
 
-(ran in 0.2 s)
+(ran in 0.3 s)
 
 ### M05 (TwoMemories, Restart behind the first end): memory of workspace 1 by EraseProject, then memory of workspace 2 by EraseRecord
 
@@ -810,6 +810,87 @@
 | last | when the file leaves | stands 100 d behind the last end; consistent: file stands under a holder (1 held, 0 live but unowned, 0 ended) | | behind the last end: 0 live evidence rows that nothing owns or cites, 0 bytes; a hundred days on: 0 live evidence rows that nothing owns or cites, 0 bytes |
 
 (ran in 0.3 s)
+
+### B01 (TwoStated, Nothing behind the first end): stated memory of workspace 1 by EraseRecord, then stated memory of workspace 2 by EraseRecord
+
+| step | ended, and what the product said | each holder then | file | recount of the reasons |
+|---|---|---|---|---|
+| 0 | planted | stated memory of workspace 1: by id: text (source ours-a-lineage, revision 1); list: text (source ours-a-lineage, revision 1); block read: text (source ours-a-lineage, revision 1); search by words: text (source ours-a-lineage, revision 1)<br>stated memory of workspace 2: by id: text (source theirs-b-lineage, revision 1); list: text (source theirs-b-lineage, revision 1); block read: text (source theirs-b-lineage, revision 1); search by words: text (source theirs-b-lineage, revision 1) | stands | consistent: file stands under a holder (2 held, 0 live but unowned, 0 ended) |
+| 1 | stated memory of workspace 1 by EraseRecord at +0.0 d: available, erase pending (claim_artifacts); repeated: available, erase done | stated memory of workspace 1: by id: no row; list: no row; block read: no row; search by words: no row<br>stated memory of workspace 2: by id: text (source theirs-b-lineage, revision 1); list: text (source theirs-b-lineage, revision 1); block read: text (source theirs-b-lineage, revision 1); search by words: text (source theirs-b-lineage, revision 1) | stands | consistent: file stands under a holder (1 held, 0 live but unowned, 1 ended) |
+| 2 | stated memory of workspace 2 by EraseRecord at +0.0 d: available, erase pending (claim_artifacts); repeated: available, erase done | stated memory of workspace 1: by id: no row; list: no row; block read: no row; search by words: no row<br>stated memory of workspace 2: by id: no row; list: no row; block read: no row; search by words: no row | gone | consistent: file gone, no holder (0 held, 0 live but unowned, 2 ended) |
+| last | when the file leaves | gone with the end itself | | behind the last end: 0 live evidence rows that nothing owns or cites, 0 bytes; a hundred days on: 0 live evidence rows that nothing owns or cites, 0 bytes |
+
+(ran in 0.3 s)
+
+### B02 (TwoStated, Nothing behind the first end): stated memory of workspace 2 by EraseProject, then stated memory of workspace 1 by EraseProject
+
+| step | ended, and what the product said | each holder then | file | recount of the reasons |
+|---|---|---|---|---|
+| 0 | planted | stated memory of workspace 1: by id: text (source ours-a-lineage, revision 1); list: text (source ours-a-lineage, revision 1); block read: text (source ours-a-lineage, revision 1); search by words: text (source ours-a-lineage, revision 1)<br>stated memory of workspace 2: by id: text (source theirs-b-lineage, revision 1); list: text (source theirs-b-lineage, revision 1); block read: text (source theirs-b-lineage, revision 1); search by words: text (source theirs-b-lineage, revision 1) | stands | consistent: file stands under a holder (2 held, 0 live but unowned, 0 ended) |
+| 1 | stated memory of workspace 2 by EraseProject at +0.0 d: available, erase pending (claim_artifacts); repeated: available, erase done | stated memory of workspace 1: by id: text (source ours-a-lineage, revision 1); list: text (source ours-a-lineage, revision 1); block read: text (source ours-a-lineage, revision 1); search by words: text (source ours-a-lineage, revision 1)<br>stated memory of workspace 2: by id: no row; list: no row; block read: no row; search by words: no row | stands | consistent: file stands under a holder (1 held, 0 live but unowned, 1 ended) |
+| 2 | stated memory of workspace 1 by EraseProject at +0.0 d: available, erase pending (claim_artifacts); repeated: available, erase done | stated memory of workspace 1: by id: no row; list: no row; block read: no row; search by words: no row<br>stated memory of workspace 2: by id: no row; list: no row; block read: no row; search by words: no row | gone | consistent: file gone, no holder (0 held, 0 live but unowned, 2 ended) |
+| last | when the file leaves | gone with the end itself | | behind the last end: 0 live evidence rows that nothing owns or cites, 0 bytes; a hundred days on: 0 live evidence rows that nothing owns or cites, 0 bytes |
+
+(ran in 0.3 s)
+
+### B03 (TwoStated, Nothing behind the first end): stated memory of workspace 1 by Mark, then stated memory of workspace 2 by EraseRecord
+
+| step | ended, and what the product said | each holder then | file | recount of the reasons |
+|---|---|---|---|---|
+| 0 | planted | stated memory of workspace 1: by id: text (source ours-a-lineage, revision 1); list: text (source ours-a-lineage, revision 1); block read: text (source ours-a-lineage, revision 1); search by words: text (source ours-a-lineage, revision 1)<br>stated memory of workspace 2: by id: text (source theirs-b-lineage, revision 1); list: text (source theirs-b-lineage, revision 1); block read: text (source theirs-b-lineage, revision 1); search by words: text (source theirs-b-lineage, revision 1) | stands | consistent: file stands under a holder (2 held, 0 live but unowned, 0 ended) |
+| 1 | stated memory of workspace 1 by Mark at +0.0 d: available, denied false | stated memory of workspace 1: by id: text (source ours-a-lineage, revision 1); list: text (source ours-a-lineage, revision 1); block read: no row; search by words: text (source ours-a-lineage, revision 1)<br>stated memory of workspace 2: by id: text (source theirs-b-lineage, revision 1); list: text (source theirs-b-lineage, revision 1); block read: text (source theirs-b-lineage, revision 1); search by words: text (source theirs-b-lineage, revision 1) | stands | consistent: file stands under a holder (2 held, 0 live but unowned, 0 ended) |
+| 2 | stated memory of workspace 2 by EraseRecord at +0.0 d: available, erase pending (claim_artifacts); repeated: available, erase done | stated memory of workspace 1: by id: text (source ours-a-lineage, revision 1); list: text (source ours-a-lineage, revision 1); block read: no row; search by words: text (source ours-a-lineage, revision 1)<br>stated memory of workspace 2: by id: no row; list: no row; block read: no row; search by words: no row | stands | consistent: file stands under a holder (1 held, 0 live but unowned, 1 ended) |
+| last | when the file leaves | stands 100 d behind the last end; consistent: file stands under a holder (1 held, 0 live but unowned, 1 ended) | | behind the last end: 0 live evidence rows that nothing owns or cites, 0 bytes; a hundred days on: 0 live evidence rows that nothing owns or cites, 0 bytes |
+
+(ran in 0.4 s)
+
+### B04 (TwoStated, Restart behind the first end): stated memory of workspace 1 by EraseRecord, then stated memory of workspace 2 by EraseRecord
+
+| step | ended, and what the product said | each holder then | file | recount of the reasons |
+|---|---|---|---|---|
+| 0 | planted | stated memory of workspace 1: by id: text (source ours-a-lineage, revision 1); list: text (source ours-a-lineage, revision 1); block read: text (source ours-a-lineage, revision 1); search by words: text (source ours-a-lineage, revision 1)<br>stated memory of workspace 2: by id: text (source theirs-b-lineage, revision 1); list: text (source theirs-b-lineage, revision 1); block read: text (source theirs-b-lineage, revision 1); search by words: text (source theirs-b-lineage, revision 1) | stands | consistent: file stands under a holder (2 held, 0 live but unowned, 0 ended) |
+| 1 | stated memory of workspace 1 by EraseRecord at +0.0 d: available, erase pending (claim_artifacts); repeated: available, erase done | stated memory of workspace 1: by id: no row; list: no row; block read: no row; search by words: no row<br>stated memory of workspace 2: by id: text (source theirs-b-lineage, revision 1); list: text (source theirs-b-lineage, revision 1); block read: text (source theirs-b-lineage, revision 1); search by words: text (source theirs-b-lineage, revision 1) | stands | consistent: file stands under a holder (1 held, 0 live but unowned, 1 ended) |
+| 1r | daemon restarted | stated memory of workspace 1: by id: no row; list: no row; block read: no row; search by words: no row<br>stated memory of workspace 2: by id: text (source theirs-b-lineage, revision 1); list: text (source theirs-b-lineage, revision 1); block read: text (source theirs-b-lineage, revision 1); search by words: text (source theirs-b-lineage, revision 1) | stands | consistent: file stands under a holder (1 held, 0 live but unowned, 1 ended) |
+| 2 | stated memory of workspace 2 by EraseRecord at +0.0 d: available, erase pending (claim_artifacts); repeated: available, erase done | stated memory of workspace 1: by id: no row; list: no row; block read: no row; search by words: no row<br>stated memory of workspace 2: by id: no row; list: no row; block read: no row; search by words: no row | gone | consistent: file gone, no holder (0 held, 0 live but unowned, 2 ended) |
+| last | when the file leaves | gone with the end itself | | behind the last end: 0 live evidence rows that nothing owns or cites, 0 bytes; a hundred days on: 0 live evidence rows that nothing owns or cites, 0 bytes |
+
+(ran in 0.3 s)
+
+### B05 (TwoStated, Nothing behind the first end): stated memory of workspace 1 by Correct, then stated memory of workspace 2 by Retire
+
+| step | ended, and what the product said | each holder then | file | recount of the reasons |
+|---|---|---|---|---|
+| 0 | planted | stated memory of workspace 1: by id: text (source ours-a-lineage, revision 1); list: text (source ours-a-lineage, revision 1); block read: text (source ours-a-lineage, revision 1); search by words: text (source ours-a-lineage, revision 1)<br>stated memory of workspace 2: by id: text (source theirs-b-lineage, revision 1); list: text (source theirs-b-lineage, revision 1); block read: text (source theirs-b-lineage, revision 1); search by words: text (source theirs-b-lineage, revision 1) | stands | consistent: file stands under a holder (2 held, 0 live but unowned, 0 ended) |
+| 1 | stated memory of workspace 1 by Correct at +0.0 d: invalid:admission_policy | stated memory of workspace 1: by id: text (source ours-a-lineage, revision 1); list: text (source ours-a-lineage, revision 1); block read: text (source ours-a-lineage, revision 1); search by words: text (source ours-a-lineage, revision 1)<br>stated memory of workspace 2: by id: text (source theirs-b-lineage, revision 1); list: text (source theirs-b-lineage, revision 1); block read: text (source theirs-b-lineage, revision 1); search by words: text (source theirs-b-lineage, revision 1) | stands | consistent: file stands under a holder (2 held, 0 live but unowned, 0 ended) |
+| 2 | stated memory of workspace 2 by Retire at +0.0 d: invalid:admission_policy | stated memory of workspace 1: by id: text (source ours-a-lineage, revision 1); list: text (source ours-a-lineage, revision 1); block read: text (source ours-a-lineage, revision 1); search by words: text (source ours-a-lineage, revision 1)<br>stated memory of workspace 2: by id: text (source theirs-b-lineage, revision 1); list: text (source theirs-b-lineage, revision 1); block read: text (source theirs-b-lineage, revision 1); search by words: text (source theirs-b-lineage, revision 1) | stands | consistent: file stands under a holder (2 held, 0 live but unowned, 0 ended) |
+| last | when the file leaves | stands 100 d behind the last end; consistent: file stands under a holder (2 held, 0 live but unowned, 0 ended) | | behind the last end: 0 live evidence rows that nothing owns or cites, 0 bytes; a hundred days on: 0 live evidence rows that nothing owns or cites, 0 bytes |
+
+(ran in 0.3 s)
+
+### B06 (TwoStatedTogether, Nothing behind the first end): first stated memory by EraseRecord, then second stated memory by EraseRecord
+
+| step | ended, and what the product said | each holder then | file | recount of the reasons |
+|---|---|---|---|---|
+| 0 | planted | first stated memory: by id: text (source first-a-lineage, revision 1); list: text (source first-a-lineage, revision 1); block read: text (source first-a-lineage, revision 1); search by words: text (source first-a-lineage, revision 1)<br>second stated memory: by id: text (source second-b-lineage, revision 1); list: text (source second-b-lineage, revision 1); block read: text (source second-b-lineage, revision 1); search by words: text (source second-b-lineage, revision 1) | stands | consistent: file stands under a holder (2 held, 0 live but unowned, 0 ended) |
+| 1 | first stated memory by EraseRecord at +0.0 d: available, erase pending (claim_artifacts); repeated: available, erase done | first stated memory: by id: no row; list: no row; block read: no row; search by words: no row<br>second stated memory: by id: text (source second-b-lineage, revision 1); list: text (source second-b-lineage, revision 1); block read: text (source second-b-lineage, revision 1); search by words: text (source second-b-lineage, revision 1) | stands | consistent: file stands under a holder (1 held, 0 live but unowned, 1 ended) |
+| 2 | second stated memory by EraseRecord at +0.0 d: available, erase pending (claim_artifacts); repeated: available, erase done | first stated memory: by id: no row; list: no row; block read: no row; search by words: no row<br>second stated memory: by id: no row; list: no row; block read: no row; search by words: no row | gone | consistent: file gone, no holder (0 held, 0 live but unowned, 2 ended) |
+| last | when the file leaves | gone with the end itself | | behind the last end: 0 live evidence rows that nothing owns or cites, 0 bytes; a hundred days on: 0 live evidence rows that nothing owns or cites, 0 bytes |
+
+(ran in 0.3 s)
+
+### B07 (TwoStatedTogether, Rebuild behind the first end): second stated memory by EraseRecord, then first stated memory by EraseRecord
+
+| step | ended, and what the product said | each holder then | file | recount of the reasons |
+|---|---|---|---|---|
+| 0 | planted | first stated memory: by id: text (source first-a-lineage, revision 1); list: text (source first-a-lineage, revision 1); block read: text (source first-a-lineage, revision 1); search by words: text (source first-a-lineage, revision 1)<br>second stated memory: by id: text (source second-b-lineage, revision 1); list: text (source second-b-lineage, revision 1); block read: text (source second-b-lineage, revision 1); search by words: text (source second-b-lineage, revision 1) | stands | consistent: file stands under a holder (2 held, 0 live but unowned, 0 ended); families: lexical: 2, lexical_content: 2, payloads: 1 |
+| 1 | second stated memory by EraseRecord at +0.0 d: available, erase pending (search_projection); repeated: available, erase pending (search_projection) | first stated memory: by id: text (source first-a-lineage, revision 1); list: text (source first-a-lineage, revision 1); block read: text (source first-a-lineage, revision 1); search by words: text (source first-a-lineage, revision 1)<br>second stated memory: by id: no row; list: no row; block read: no row; search by words: no row | stands | consistent: file stands under a holder (1 held, 0 live but unowned, 1 ended); families: lexical: 2, lexical_content: 2, payloads: 1 |
+| 1r | projection rebuilt | first stated memory: by id: text (source first-a-lineage, revision 1); list: text (source first-a-lineage, revision 1); block read: text (source first-a-lineage, revision 1); search by words: text (source first-a-lineage, revision 1)<br>second stated memory: by id: no row; list: no row; block read: no row; search by words: no row | stands | consistent: file stands under a holder (1 held, 0 live but unowned, 1 ended); families: lexical: 1, lexical_content: 1, payloads: 1 |
+| 2 | first stated memory by EraseRecord at +0.0 d: available, erase pending (search_projection); repeated: available, erase pending (search_projection) | first stated memory: by id: no row; list: no row; block read: no row; search by words: no row<br>second stated memory: by id: no row; list: no row; block read: no row; search by words: no row | stands | LEFT: file stands, no holder and no live row; last row ended at +0.0 d (0 held, 0 live but unowned, 2 ended); families: lexical: 1, lexical_content: 1, payloads: 1 |
+| r | projection rebuilt | first stated memory: by id: no row; list: no row; block read: no row; search by words: no row<br>second stated memory: by id: no row; list: no row; block read: no row; search by words: no row | stands | LEFT: file stands, no holder and no live row; last row ended at +0.0 d (0 held, 0 live but unowned, 2 ended); families: no cell holds the text |
+| rr | each erase repeated under its key: available, erase done; available, erase done | first stated memory: by id: no row; list: no row; block read: no row; search by words: no row<br>second stated memory: by id: no row; list: no row; block read: no row; search by words: no row | gone | consistent: file gone, no holder (0 held, 0 live but unowned, 2 ended); families: no cell holds the text |
+| last | when the file leaves | gone with the end itself | | behind the last end: 0 live evidence rows that nothing owns or cites, 0 bytes; a hundred days on: 0 live evidence rows that nothing owns or cites, 0 bytes |
+
+(ran in 0.9 s)
 
 ### K08 (CaptureAndCiter, Nothing behind the first end): cited capture by SessionDelete, then citing memory 1 by Retire
 
