@@ -537,6 +537,43 @@ fn the_roads_of_the_tip_by_what_they_store() {
         "h291 road o (a seeding put of the source kind `host_reference`): {:?}",
         ended(seeding)
     );
+    // A put with no text at all: the title as the category, the identifier as the lineage, and an empty summary.
+    let empty = &documents("o")[1];
+    let statement = json!({"workspace": WORKSPACE, "write": {"put": {"name": "no-text", "memory": {
+        "category": empty.title, "summary": "", "rationale": "", "source_kind": "assistant",
+        "lineage": empty.id}}}});
+    let mut seeding = Command::new(BIN);
+    seeding
+        .args(["gateway", "--seed", &statement.to_string()])
+        .env_clear()
+        .env("XDG_DATA_HOME", &root);
+    let (status, printed, said) = ended(seeding);
+    println!(
+        "h291 road o (a seeding put with an empty summary, the title as its category): status {status}, {printed:?}, {said:?}"
+    );
+    let by_title = found(
+        &mut host,
+        &handle,
+        &marker("o", "title", 1),
+        &["memory"],
+        None,
+    )
+    .0;
+    println!("h291 a Find for that title's marker: {}", json(&by_title));
+    if let Ok(written) = serde_json::from_str::<Value>(printed.trim()) {
+        let read = ReadRequest {
+            request_id: "read".to_owned(),
+            handle: handle.clone(),
+            source: "memory".to_owned(),
+            key: written["object_id"].as_str().unwrap_or_default().to_owned(),
+            revision: written["revision"].as_u64().unwrap_or_default(),
+            deadline_ms: 5_000,
+        };
+        println!(
+            "h291 the Read of the pair it printed: {:?}",
+            host.read(read)
+        );
+    }
 
     // The tool mode of this build, bound with both of its sources: what it says beside a tool caller's Find of
     // `host_records` alone, which no candidates can come with there, and beside one of `memory` and `host_records`.
