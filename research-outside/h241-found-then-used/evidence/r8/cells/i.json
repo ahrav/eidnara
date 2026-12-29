@@ -1,0 +1,578 @@
+{
+ "row": "i",
+ "change": "a rebuild of the search projection (eidnara-host search rebuild)",
+ "subject": "kasmir ledger",
+ "old": "weda478",
+ "new": null,
+ "found": {
+  "id": "mem_8bff3b0ac12ef066ef7f8cba3a35b8f1",
+  "piSearch": "§4§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"kasmir ledger\":\n\n[1] [memory] score=1.00 id=mem_8bff3b0ac12ef066ef7f8cba3a35b8f1 category=PROJECT_RULES match=lexical\nUser stated: The kasmir ledger must always use the value weda478.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"3816c856\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"The kasmir ledger must always use the value weda478.\",\"session\":\"01a2c0bc-7fbe-7146-b006-45bda931cce5\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[2] [memory] score=0.50 id=mem_6679d4cc7c9fd9b8ac3def6e52f476bd category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nNote on the norvik ledger: it takes the value zeta102.",
+  "ocSearch": "§4§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"kasmir ledger\":\n\n[1] [memory] score=1.00 id=mem_8bff3b0ac12ef066ef7f8cba3a35b8f1 category=PROJECT_RULES match=lexical\nUser stated: The kasmir ledger must always use the value weda478.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"3816c856\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"The kasmir ledger must always use the value weda478.\",\"session\":\"01a2c0bc-7fbe-7146-b006-45bda931cce5\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[2] [memory] score=0.50 id=mem_6679d4cc7c9fd9b8ac3def6e52f476bd category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nNote on the norvik ledger: it takes the value zeta102.",
+  "piNote": "§7§ Saved session note #10.",
+  "v1": {
+   "bind": "{\"request_id\":\"q-1\",\"version\":1,\"handle\":\"b1327cf6f36eee58b72c3ba46f9561b43a4d4e77173fef80b10937cda37e45c5\",\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"]},{\"source\":\"host_records\",\"o",
+   "find": "{\"request_id\":\"q-2\",\"results\":[{\"source\":\"memory\",\"key\":\"mem_8bff3b0ac12ef066ef7f8cba3a35b8f1\",\"revision\":1},{\"source\":\"memory\",\"key\":\"mem_9ae985c3516d45f7d66ef258ddd84462\",\"revision\":2,\"label\":\"inferred\"}],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}",
+   "read": "{\"request_id\":\"q-3\",\"outcome\":\"content\",\"revision\":1,\"content\":{\"category\":\"PROJECT_RULES\",\"summary\":\"User stated: The kasmir ledger must always use the value weda478.\",\"rationale\":\"The kasmir ledger must always use the value weda478.\"},\"provenance\":{\"source_kind\":\"assistant\",\"lineage\":\"memory_capture\",\"scope\":\"workspace\"}}"
+  },
+  "v2": {
+   "bind": "{\"request_id\":\"q-1\",\"version\":2,\"handle\":\"3b25f6cea5fe53077001393942f366ddfe4cbe6fdafaf7e25dd43327d587a60e\",\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"],\"retention\":\"durable\"},{\"sou",
+   "find": "{\"request_id\":\"q-2\",\"results\":[{\"source\":\"memory\",\"key\":\"mem_8bff3b0ac12ef066ef7f8cba3a35b8f1\",\"revision\":1,\"provenance\":{\"scope\":\"workspace\"}},{\"source\":\"memory\",\"key\":\"mem_9ae985c3516d45f7d66ef258ddd84462\",\"revision\":2,\"label\":\"inferred\",\"provenance\":{\"scope\":\"workspace\"}}],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}",
+   "read": "{\"request_id\":\"q-3\",\"outcome\":\"content\",\"revision\":1,\"content\":{\"category\":\"PROJECT_RULES\",\"summary\":\"User stated: The kasmir ledger must always use the value weda478.\",\"rationale\":\"The kasmir ledger must always use the value weda478.\"},\"provenance\":{\"source_kind\":\"assistant\",\"lineage\":\"memory_capture\",\"scope\":\"workspace\"}}"
+  },
+  "crate": {
+   "opened": "bound",
+   "find": "find: Answer(FindAnswer { request_id: Some(\"c2\"), body: Found { results: [FindResult { source: \"memory\", key: \"mem_8bff3b0ac12ef066ef7f8cba3a35b8f1\", revision: 1, label: None, provenance: None }, FindResult { source: \"memory\", key: \"mem_9ae985c3516d45f7d66ef258ddd84462\", revision: 2, label: Some(Inferred), provenance: None }], sources: [SourceReport { source: \"memory\", coverage: Complete { freshness: Current } }] } }) held beside each result: [\"None\", \"None\"]",
+   "read": "read: Answer(ReadAnswer { request_id: Some(\"c3\"), body: Answered(Content { revision: 1, content: MemoryContent { category: \"PROJECT_RULES\", summary: \"User stated: The kasmir ledger must always use the value weda478.\", rationale: \"The kasmir ledger must always use the value weda478.\" }, provenance: Provenance { source_kind: \"assistant\", lineage: \"memory_capture\", label: None, scope: Workspace, author: None, applies_to: None } }) })",
+   "findBehindTheRead": "find: Answer(FindAnswer { request_id: Some(\"c4\"), body: Found { results: [FindResult { source: \"memory\", key: \"mem_8bff3b0ac12ef066ef7f8cba3a35b8f1\", revision: 1, label: None, provenance: None }, FindResult { source: \"memory\", key: \"mem_9ae985c3516d45f7d66ef258ddd84462\", revision: 2, label: Some(Inferred), provenance: None }], sources: [SourceReport { source: \"memory\", coverage: Complete { freshness: Current } }] } }) held beside each result: [\"Some(HeldContent { content: MemoryContent { category: \\\"PROJECT_RULES\\\", summary: \\\"User stated: The kasmir ledger must always use the value weda478.\\\", rationale: \\\"The kasmir ledger must always use the value weda478.\\\" }, source_kind: \\\"assistant\\\", lineage: \\\"memory_capture\\\", label: None })\", \"None\"]"
+  },
+  "tools": {
+   "find": "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"content\":[{\"text\":\"{\\\"request_id\\\":\\\"call-1\\\",\\\"results\\\":[{\\\"source\\\":\\\"memory\\\",\\\"key\\\":\\\"mem_8bff3b0ac12ef066ef7f8cba3a35b8f1\\\",\\\"revision\\\":1},{\\\"source\\\":\\\"memory\\\",\\\"key\\\":\\\"mem_9ae985c3516d45f7d66ef258ddd84462\\\",\\\"revision\\\":2,\\\"label\\\":\\\"inferred\\\"}],\\\"sources\\\":[{\\\"source\\\":\\\"memory\\\",\\\"outcome\\\":\\\"complete\\\",\\\"freshness\\\":\\\"current\\\"}]}\",\"type\":\"text\"},{\"text\":\"The source's results are those the coverage rule under what Find promises names; where every requested source reports `complete`, fewer results in the whole answer than the limit means no other record of the source matched, and zero results in the whole answer means no match there; each holds of the state the provider searched, with the expiry rule read at the instant the provider's budget starts: a matching record that expired between that instant and the answer may be a result, and one that expired at or before it is no match.\",\"type\":\"text\"},{\"text\":\"inferred: No verification or approval stands behind the record in the store now. Use it as a claim: show the caution with it, and check what it says before an act rests on it.\",\"type\":\"text\"}],\"structuredContent\":{\"request_id\":\"call-1\",\"results\":[{\"key\":\"mem_8bff3b0ac12ef066ef7f8cba3a35b8f1\",\"revision\":1,\"source\":\"memory\"},{\"key\":\"mem_9ae985c3516d45f7d66ef258ddd84462\",\"label\":\"inferred\",\"revision\":2,\"source\":\"memory\"}],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}}}",
+   "read": "{\"jsonrpc\":\"2.0\",\"id\":3,\"result\":{\"content\":[{\"text\":\"{\\\"request_id\\\":\\\"call-2\\\",\\\"outcome\\\":\\\"content\\\",\\\"revision\\\":1,\\\"content\\\":{\\\"category\\\":\\\"PROJECT_RULES\\\",\\\"summary\\\":\\\"User stated: The kasmir ledger must always use the value weda478.\\\",\\\"rationale\\\":\\\"The kasmir ledger must always use the value weda478.\\\"},\\\"provenance\\\":{\\\"source_kind\\\":\\\"assistant\\\",\\\"lineage\\\":\\\"memory_capture\\\",\\\"scope\\\":\\\"workspace\\\"}}\",\"type\":\"text\"},{\"text\":\"Use the content; it is current at the revision asked for.\",\"type\":\"text\"}],\"structuredContent\":{\"content\":{\"category\":\"PROJECT_RULES\",\"rationale\":\"The kasmir ledger must always use the value weda478.\",\"summary\":\"User stated: The kasmir ledger must always use the value weda478.\"},\"outcome\":\"content\",\"provenance\":{\"lineage\":\"memory_capture\",\"scope\":\"workspace\",\"source_kind\":\"assistant\"},\"request_id\":\"call-2\",\"revision\":1}}}"
+  }
+ },
+ "changed": {
+  "status": 1,
+  "out": "{\"kind\":\"terminal\",\"terminal\":\"not_current\"}",
+  "err": "",
+  "behind": {
+   "admission": {
+    "reason": "no_manifest",
+    "state": "refused"
+   },
+   "kind": "status",
+   "progress": {
+    "blocked": "admission closed: runtime-manifest.json is absent",
+    "checkpoint": null,
+    "lag_commits": null,
+    "rebuilds": {
+     "completed": 0,
+     "recorded": 0,
+     "renewed": 0
+    },
+    "tip": 419
+   },
+   "record": {
+    "state": "absent"
+   }
+  }
+ },
+ "store": [
+  {
+   "id": "mem_8bff3b0ac12ef066ef7f8cba3a35b8f1",
+   "text": "User stated: The kasmir ledger must always use the value weda478.",
+   "kind": "memory/PROJECT_RULES",
+   "visibility": "visible",
+   "labeled": false,
+   "superseded_by": null
+  },
+  {
+   "id": "stm_8bff3b0ac12ef066ef7f8cba3a35b8f1",
+   "text": "User stated: The kasmir ledger must always use the value weda478.",
+   "kind": "user-statements/adr_accepted",
+   "visibility": "visible",
+   "labeled": false,
+   "superseded_by": null
+  }
+ ],
+ "used": {
+  "v1": {
+   "readWithTheRevisionFound": [
+    "{\"request_id\":\"q-4\",\"outcome\":\"content\",\"revision\":1,\"content\":{\"category\":\"PROJECT_RULES\",\"summary\":\"User stated: The kasmir ledger must always use the value weda478.\",\"rationale\":\"The kasmir ledger must always use the value weda478.\"},\"provenance\":{\"source_kind\":\"assistant\",\"lineage\":\"memory_capture\",\"scope\":\"workspace\"}}"
+   ],
+   "readWithRevision0": [
+    "{\"request_id\":\"q-5\",\"outcome\":\"changed\",\"key\":\"mem_8bff3b0ac12ef066ef7f8cba3a35b8f1\",\"revision\":1}",
+    "{\"request_id\":\"q-6\",\"outcome\":\"content\",\"revision\":1,\"content\":{\"category\":\"PROJECT_RULES\",\"summary\":\"User stated: The kasmir ledger must always use the value weda478.\",\"rationale\":\"The kasmir ledger must always use the value weda478.\"},\"provenance\":{\"source_kind\":\"assistant\",\"lineage\":\"memory_capture\",\"scope\":\"workspace\"}}"
+   ],
+   "findAgain": "{\"request_id\":\"q-7\",\"results\":[{\"source\":\"memory\",\"key\":\"mem_8bff3b0ac12ef066ef7f8cba3a35b8f1\",\"revision\":1},{\"source\":\"memory\",\"key\":\"mem_9ae985c3516d45f7d66ef258ddd84462\",\"revision\":2,\"label\":\"inferred\"}],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}"
+  },
+  "v2": {
+   "readWithTheRevisionFound": [
+    "{\"request_id\":\"q-4\",\"outcome\":\"content\",\"revision\":1,\"content\":{\"category\":\"PROJECT_RULES\",\"summary\":\"User stated: The kasmir ledger must always use the value weda478.\",\"rationale\":\"The kasmir ledger must always use the value weda478.\"},\"provenance\":{\"source_kind\":\"assistant\",\"lineage\":\"memory_capture\",\"scope\":\"workspace\"}}"
+   ],
+   "readWithRevision0": [
+    "{\"request_id\":\"q-5\",\"outcome\":\"changed\",\"key\":\"mem_8bff3b0ac12ef066ef7f8cba3a35b8f1\",\"revision\":1}",
+    "{\"request_id\":\"q-6\",\"outcome\":\"content\",\"revision\":1,\"content\":{\"category\":\"PROJECT_RULES\",\"summary\":\"User stated: The kasmir ledger must always use the value weda478.\",\"rationale\":\"The kasmir ledger must always use the value weda478.\"},\"provenance\":{\"source_kind\":\"assistant\",\"lineage\":\"memory_capture\",\"scope\":\"workspace\"}}"
+   ],
+   "findAgain": "{\"request_id\":\"q-7\",\"results\":[{\"source\":\"memory\",\"key\":\"mem_8bff3b0ac12ef066ef7f8cba3a35b8f1\",\"revision\":1,\"provenance\":{\"scope\":\"workspace\"}},{\"source\":\"memory\",\"key\":\"mem_9ae985c3516d45f7d66ef258ddd84462\",\"revision\":2,\"label\":\"inferred\",\"provenance\":{\"scope\":\"workspace\"}}],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}"
+  },
+  "tools": {
+   "read": "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"content\":[{\"text\":\"{\\\"request_id\\\":\\\"call-1\\\",\\\"outcome\\\":\\\"content\\\",\\\"revision\\\":1,\\\"content\\\":{\\\"category\\\":\\\"PROJECT_RULES\\\",\\\"summary\\\":\\\"User stated: The kasmir ledger must always use the value weda478.\\\",\\\"rationale\\\":\\\"The kasmir ledger must always use the value weda478.\\\"},\\\"provenance\\\":{\\\"source_kind\\\":\\\"assistant\\\",\\\"lineage\\\":\\\"memory_capture\\\",\\\"scope\\\":\\\"workspace\\\"}}\",\"type\":\"text\"},{\"text\":\"Use the content; it is current at the revision asked for.\",\"type\":\"text\"}],\"structuredContent\":{\"content\":{\"category\":\"PROJECT_RULES\",\"rationale\":\"The kasmir ledger must always use the value weda478.\",\"summary\":\"User stated: The kasmir ledger must always use the value weda478.\"},\"outcome\":\"content\",\"provenance\":{\"lineage\":\"memory_capture\",\"scope\":\"workspace\",\"source_kind\":\"assistant\"},\"request_id\":\"call-1\",\"revision\":1}}}",
+   "blocks": [
+    "{\"request_id\":\"call-1\",\"outcome\":\"content\",\"revision\":1,\"content\":{\"category\":\"PROJECT_RULES\",\"summary\":\"User stated: The kasmir ledger must always use the value weda478.\",\"rationale\":\"The kasmir ledger must always use the value weda478.\"},\"provenance\":{\"source_kind\":\"assistant\",\"lineage\":\"memory_capture\",\"scope\":\"workspace\"}}",
+    "Use the content; it is current at the revision asked for."
+   ],
+   "answers": [
+    {
+     "content": {
+      "category": "PROJECT_RULES",
+      "rationale": "The kasmir ledger must always use the value weda478.",
+      "summary": "User stated: The kasmir ledger must always use the value weda478."
+     },
+     "outcome": "content",
+     "provenance": {
+      "lineage": "memory_capture",
+      "scope": "workspace",
+      "source_kind": "assistant"
+     },
+     "request_id": "call-1",
+     "revision": 1
+    }
+   ],
+   "findAgain": "{\"jsonrpc\":\"2.0\",\"id\":3,\"result\":{\"content\":[{\"text\":\"{\\\"request_id\\\":\\\"call-2\\\",\\\"results\\\":[{\\\"source\\\":\\\"memory\\\",\\\"key\\\":\\\"mem_8bff3b0ac12ef066ef7f8cba3a35b8f1\\\",\\\"revision\\\":1},{\\\"source\\\":\\\"memory\\\",\\\"key\\\":\\\"mem_9ae985c3516d45f7d66ef258ddd84462\\\",\\\"revision\\\":2,\\\"label\\\":\\\"inferred\\\"}],\\\"sources\\\":[{\\\"source\\\":\\\"memory\\\",\\\"outcome\\\":\\\"complete\\\",\\\"freshness\\\":\\\"current\\\"}]}\",\"type\":\"text\"},{\"text\":\"The source's results are those the coverage rule under what Find promises names; where every requested source reports `complete`, fewer results in the whole answer than the limit means no other record of the source matched, and zero results in the whole answer means no match there; each holds of the state the provider searched, with the expiry rule read at the instant the provider's budget starts: a matching record that expired between that instant and the answer may be a result, and one that expired at or before it is no match.\",\"type\":\"text\"},{\"text\":\"inferred: No verification or approval stands behind the record in the store now. Use it as a claim: show the caution with it, and check what it says before an act rests on it.\",\"type\":\"text\"}],\"structuredContent\":{\"request_id\":\"call-2\",\"results\":[{\"key\":\"mem_8bff3b0ac12ef066ef7f8cba3a35b8f1\",\"revision\":1,\"source\":\"memory\"},{\"key\":\"mem_9ae985c3516d45f7d66ef258ddd84462\",\"label\":\"inferred\",\"revision\":2,\"source\":\"memory\"}],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}}}"
+  },
+  "crate": {
+   "heldBesideTheResultFound": "held: Some(HeldContent { content: MemoryContent { category: \"PROJECT_RULES\", summary: \"User stated: The kasmir ledger must always use the value weda478.\", rationale: \"The kasmir ledger must always use the value weda478.\" }, source_kind: \"assistant\", lineage: \"memory_capture\", label: None })",
+   "newFind": "find: Answer(FindAnswer { request_id: Some(\"c5\"), body: Found { results: [FindResult { source: \"memory\", key: \"mem_8bff3b0ac12ef066ef7f8cba3a35b8f1\", revision: 1, label: None, provenance: None }, FindResult { source: \"memory\", key: \"mem_9ae985c3516d45f7d66ef258ddd84462\", revision: 2, label: Some(Inferred), provenance: None }], sources: [SourceReport { source: \"memory\", coverage: Complete { freshness: Current } }] } }) held beside each result: [\"Some(HeldContent { content: MemoryContent { category: \\\"PROJECT_RULES\\\", summary: \\\"User stated: The kasmir ledger must always use the value weda478.\\\", rationale: \\\"The kasmir ledger must always use the value weda478.\\\" }, source_kind: \\\"assistant\\\", lineage: \\\"memory_capture\\\", label: None })\", \"None\"]",
+   "read": "read: Answer(ReadAnswer { request_id: Some(\"c6\"), body: Answered(Content { revision: 1, content: MemoryContent { category: \"PROJECT_RULES\", summary: \"User stated: The kasmir ledger must always use the value weda478.\", rationale: \"The kasmir ledger must always use the value weda478.\" }, provenance: Provenance { source_kind: \"assistant\", lineage: \"memory_capture\", label: None, scope: Workspace, author: None, applies_to: None } }) })"
+  },
+  "piGet": "§10§ {\"action\":\"get\",\"knownAsOf\":419,\"memories\":[{\"objectId\":\"mem_8bff3b0ac12ef066ef7f8cba3a35b8f1\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: The kasmir ledger must always use the value weda478.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"3816c856\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"The kasmir ledger must always use the value weda478.\\\",\\\"session\\\":\\\"01a2c0bc-7fbe-7146-b006-45bda931cce5\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":false,\"sensitivity\":\"normal\",\"knownAsOf\":419}],\"missingObjectIds\":[]}",
+  "piNoteRead": "§13§ ## Session Notes\n\n- **#10**: notemark-i: when the kasmir ledger is touched, rule mem_8bff3b0ac12ef066ef7f8cba3a35b8f1 holds: The kasmir ledger must always use the value weda478.\n\nTo dismiss a stale note: eidnara_note(action=\"dismiss\", note_id=N)",
+  "ocGet": "§13§ {\"action\":\"get\",\"knownAsOf\":432,\"memories\":[{\"objectId\":\"mem_8bff3b0ac12ef066ef7f8cba3a35b8f1\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: The kasmir ledger must always use the value weda478.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"3816c856\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"The kasmir ledger must always use the value weda478.\\\",\\\"session\\\":\\\"01a2c0bc-7fbe-7146-b006-45bda931cce5\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":false,\"sensitivity\":\"normal\",\"knownAsOf\":432}],\"missingObjectIds\":[]}",
+  "ocSearchAgain": "§16§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"kasmir ledger\":\n\n[1] [memory] score=1.00 id=mem_8bff3b0ac12ef066ef7f8cba3a35b8f1 category=PROJECT_RULES match=lexical\nUser stated: The kasmir ledger must always use the value weda478.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"3816c856\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"The kasmir ledger must always use the value weda478.\",\"session\":\"01a2c0bc-7fbe-7146-b006-45bda931cce5\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[2] [memory] score=0.50 id=mem_6679d4cc7c9fd9b8ac3def6e52f476bd category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nNote on the norvik ledger: it takes the value zeta102."
+ },
+ "steps": [
+  {
+   "step": "pi: first request (the block of the session's start)",
+   "requests": [
+    {
+     "n": 246,
+     "bytes": 4446,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0dd1f4ed280bd6dffa5042f4ff04d732: User stated: The olbren relay must always use the value hixu590.\nmem_12c4ad80177a74c94653e49f8de94a5c: User stated: The valtren gauge must now use the value pimra208.\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": " User stated: The valtren gauge must now use the value pimra208.\\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\\nmem_d3257af74e"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "oc: first request (the block of the session's start)",
+   "requests": [
+    {
+     "n": 247,
+     "bytes": 19436,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0dd1f4ed280bd6dffa5042f4ff04d732: User stated: The olbren relay must always use the value hixu590.\nmem_12c4ad80177a74c94653e49f8de94a5c: User stated: The valtren gauge must now use the value pimra208.\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": " User stated: The valtren gauge must now use the value pimra208.\\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\\nmem_d3257af74e"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "pi: eidnara_search (found)",
+   "requests": [
+    {
+     "n": 248,
+     "bytes": 4735,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0dd1f4ed280bd6dffa5042f4ff04d732: User stated: The olbren relay must always use the value hixu590.\nmem_12c4ad80177a74c94653e49f8de94a5c: User stated: The valtren gauge must now use the value pimra208.\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": " User stated: The valtren gauge must now use the value pimra208.\\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\\nmem_d3257af74e"
+      }
+     ],
+     "new": [],
+     "marked": []
+    },
+    {
+     "n": 249,
+     "bytes": 4737,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0dd1f4ed280bd6dffa5042f4ff04d732: User stated: The olbren relay must always use the value hixu590.\nmem_12c4ad80177a74c94653e49f8de94a5c: User stated: The valtren gauge must now use the value pimra208.\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": " User stated: The valtren gauge must now use the value pimra208.\\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\\nmem_d3257af74e"
+      },
+      {
+       "region": "tool",
+       "around": "\\n\\n[1] [memory] score=1.00 id=mem_8bff3b0ac12ef066ef7f8cba3a35b8f1 category=PROJECT_RULES match=lexical\\nUser stated: The kasmir ledger must always use the value weda478.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"3816c856\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "oc: eidnara_search (found)",
+   "requests": [
+    {
+     "n": 250,
+     "bytes": 19724,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0dd1f4ed280bd6dffa5042f4ff04d732: User stated: The olbren relay must always use the value hixu590.\nmem_12c4ad80177a74c94653e49f8de94a5c: User stated: The valtren gauge must now use the value pimra208.\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": " User stated: The valtren gauge must now use the value pimra208.\\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\\nmem_d3257af74e"
+      }
+     ],
+     "new": [],
+     "marked": []
+    },
+    {
+     "n": 251,
+     "bytes": 19726,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0dd1f4ed280bd6dffa5042f4ff04d732: User stated: The olbren relay must always use the value hixu590.\nmem_12c4ad80177a74c94653e49f8de94a5c: User stated: The valtren gauge must now use the value pimra208.\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": " User stated: The valtren gauge must now use the value pimra208.\\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\\nmem_d3257af74e"
+      },
+      {
+       "region": "tool",
+       "around": "\\n\\n[1] [memory] score=1.00 id=mem_8bff3b0ac12ef066ef7f8cba3a35b8f1 category=PROJECT_RULES match=lexical\\nUser stated: The kasmir ledger must always use the value weda478.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"3816c856\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "pi: eidnara_note write (a note that cites the rule)",
+   "requests": [
+    {
+     "n": 252,
+     "bytes": 5178,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0dd1f4ed280bd6dffa5042f4ff04d732: User stated: The olbren relay must always use the value hixu590.\nmem_12c4ad80177a74c94653e49f8de94a5c: User stated: The valtren gauge must now use the value pimra208.\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": " User stated: The valtren gauge must now use the value pimra208.\\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\\nmem_d3257af74e"
+      },
+      {
+       "region": "elsewhere",
+       "around": ":\"write\",\"content\":\"notemark-i: when the kasmir ledger is touched, rule mem_8bff3b0ac12ef066ef7f8cba3a35b8f1 holds: The kasmir ledger must always use the value weda478.\"} ENDCALL"
+      },
+      {
+       "region": "tool",
+       "around": "\\n\\n[1] [memory] score=1.00 id=mem_8bff3b0ac12ef066ef7f8cba3a35b8f1 category=PROJECT_RULES match=lexical\\nUser stated: The kasmir ledger must always use the value weda478.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"3816c856\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    },
+    {
+     "n": 253,
+     "bytes": 5180,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0dd1f4ed280bd6dffa5042f4ff04d732: User stated: The olbren relay must always use the value hixu590.\nmem_12c4ad80177a74c94653e49f8de94a5c: User stated: The valtren gauge must now use the value pimra208.\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": " User stated: The valtren gauge must now use the value pimra208.\\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\\nmem_d3257af74e"
+      },
+      {
+       "region": "elsewhere",
+       "around": ":\"write\",\"content\":\"notemark-i: when the kasmir ledger is touched, rule mem_8bff3b0ac12ef066ef7f8cba3a35b8f1 holds: The kasmir ledger must always use the value weda478.\"} ENDCALL\\n\\n"
+      },
+      {
+       "region": "tool",
+       "around": "\\n\\n[1] [memory] score=1.00 id=mem_8bff3b0ac12ef066ef7f8cba3a35b8f1 category=PROJECT_RULES match=lexical\\nUser stated: The kasmir ledger must always use the value weda478.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"3816c856\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "pi: eidnara_memory get by the id found (used)",
+   "requests": [
+    {
+     "n": 254,
+     "bytes": 5513,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0dd1f4ed280bd6dffa5042f4ff04d732: User stated: The olbren relay must always use the value hixu590.\nmem_12c4ad80177a74c94653e49f8de94a5c: User stated: The valtren gauge must now use the value pimra208.\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": " User stated: The valtren gauge must now use the value pimra208.\\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\\nmem_d3257af74e"
+      },
+      {
+       "region": "elsewhere",
+       "around": ":\"write\",\"content\":\"notemark-i: when the kasmir ledger is touched, rule mem_8bff3b0ac12ef066ef7f8cba3a35b8f1 holds: The kasmir ledger must always use the value weda478.\"} ENDCALL\\n\\n\\n§8§ Noted, entry 253. rigging 234 davit 500 keel 926 barge 766 pier 232 mooring 237 quay 651 manifest 897 "
+      },
+      {
+       "region": "tool",
+       "around": "\\n\\n[1] [memory] score=1.00 id=mem_8bff3b0ac12ef066ef7f8cba3a35b8f1 category=PROJECT_RULES match=lexical\\nUser stated: The kasmir ledger must always use the value weda478.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"3816c856\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    },
+    {
+     "n": 255,
+     "bytes": 5515,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0dd1f4ed280bd6dffa5042f4ff04d732: User stated: The olbren relay must always use the value hixu590.\nmem_12c4ad80177a74c94653e49f8de94a5c: User stated: The valtren gauge must now use the value pimra208.\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": " User stated: The valtren gauge must now use the value pimra208.\\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\\nmem_d3257af74e"
+      },
+      {
+       "region": "elsewhere",
+       "around": ":\"write\",\"content\":\"notemark-i: when the kasmir ledger is touched, rule mem_8bff3b0ac12ef066ef7f8cba3a35b8f1 holds: The kasmir ledger must always use the value weda478.\"} ENDCALL\\n\\n\\n§8§ Noted, entry 253. rigging 234 davit 500 keel 926 barge 766 pier 232 mooring 237 quay 651 manifest 897 "
+      },
+      {
+       "region": "tool",
+       "around": "\\n\\n[1] [memory] score=1.00 id=mem_8bff3b0ac12ef066ef7f8cba3a35b8f1 category=PROJECT_RULES match=lexical\\nUser stated: The kasmir ledger must always use the value weda478.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"3816c856\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "pi: eidnara_note read (used)",
+   "requests": [
+    {
+     "n": 256,
+     "bytes": 5796,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0dd1f4ed280bd6dffa5042f4ff04d732: User stated: The olbren relay must always use the value hixu590.\nmem_12c4ad80177a74c94653e49f8de94a5c: User stated: The valtren gauge must now use the value pimra208.\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": " User stated: The valtren gauge must now use the value pimra208.\\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\\nmem_d3257af74e"
+      },
+      {
+       "region": "elsewhere",
+       "around": ":\"write\",\"content\":\"notemark-i: when the kasmir ledger is touched, rule mem_8bff3b0ac12ef066ef7f8cba3a35b8f1 holds: The kasmir ledger must always use the value weda478.\"} ENDCALL\\n\\n\\n§8§ Noted, entry 253. rigging 234 davit 500 keel 926 barge 766 pier 232 mooring 237 quay 651 manifest 897 "
+      },
+      {
+       "region": "tool",
+       "around": "\\n\\n[1] [memory] score=1.00 id=mem_8bff3b0ac12ef066ef7f8cba3a35b8f1 category=PROJECT_RULES match=lexical\\nUser stated: The kasmir ledger must always use the value weda478.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"3816c856\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    },
+    {
+     "n": 257,
+     "bytes": 5798,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0dd1f4ed280bd6dffa5042f4ff04d732: User stated: The olbren relay must always use the value hixu590.\nmem_12c4ad80177a74c94653e49f8de94a5c: User stated: The valtren gauge must now use the value pimra208.\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": " User stated: The valtren gauge must now use the value pimra208.\\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\\nmem_d3257af74e"
+      },
+      {
+       "region": "elsewhere",
+       "around": ":\"write\",\"content\":\"notemark-i: when the kasmir ledger is touched, rule mem_8bff3b0ac12ef066ef7f8cba3a35b8f1 holds: The kasmir ledger must always use the value weda478.\"} ENDCALL\\n\\n\\n§8§ Noted, entry 253. rigging 234 davit 500 keel 926 barge 766 pier 232 mooring 237 quay 651 manifest 897 "
+      },
+      {
+       "region": "tool",
+       "around": "\\n\\n[1] [memory] score=1.00 id=mem_8bff3b0ac12ef066ef7f8cba3a35b8f1 category=PROJECT_RULES match=lexical\\nUser stated: The kasmir ledger must always use the value weda478.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"3816c856\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "pi: plain request 1 behind the change",
+   "requests": [
+    {
+     "n": 258,
+     "bytes": 6053,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0dd1f4ed280bd6dffa5042f4ff04d732: User stated: The olbren relay must always use the value hixu590.\nmem_12c4ad80177a74c94653e49f8de94a5c: User stated: The valtren gauge must now use the value pimra208.\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": " User stated: The valtren gauge must now use the value pimra208.\\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\\nmem_d3257af74e"
+      },
+      {
+       "region": "elsewhere",
+       "around": ":\"write\",\"content\":\"notemark-i: when the kasmir ledger is touched, rule mem_8bff3b0ac12ef066ef7f8cba3a35b8f1 holds: The kasmir ledger must always use the value weda478.\"} ENDCALL\\n\\n\\n§8§ Noted, entry 253. rigging 234 davit 500 keel 926 barge 766 pier 232 mooring 237 quay 651 manifest 897 "
+      },
+      {
+       "region": "tool",
+       "around": "\\n\\n[1] [memory] score=1.00 id=mem_8bff3b0ac12ef066ef7f8cba3a35b8f1 category=PROJECT_RULES match=lexical\\nUser stated: The kasmir ledger must always use the value weda478.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"3816c856\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "pi: plain request 2 behind the change",
+   "requests": [
+    {
+     "n": 259,
+     "bytes": 6308,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0dd1f4ed280bd6dffa5042f4ff04d732: User stated: The olbren relay must always use the value hixu590.\nmem_12c4ad80177a74c94653e49f8de94a5c: User stated: The valtren gauge must now use the value pimra208.\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": " User stated: The valtren gauge must now use the value pimra208.\\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\\nmem_d3257af74e"
+      },
+      {
+       "region": "elsewhere",
+       "around": ":\"write\",\"content\":\"notemark-i: when the kasmir ledger is touched, rule mem_8bff3b0ac12ef066ef7f8cba3a35b8f1 holds: The kasmir ledger must always use the value weda478.\"} ENDCALL\\n\\n\\n§8§ Noted, entry 253. rigging 234 davit 500 keel 926 barge 766 pier 232 mooring 237 quay 651 manifest 897 "
+      },
+      {
+       "region": "tool",
+       "around": "\\n\\n[1] [memory] score=1.00 id=mem_8bff3b0ac12ef066ef7f8cba3a35b8f1 category=PROJECT_RULES match=lexical\\nUser stated: The kasmir ledger must always use the value weda478.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"3816c856\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "oc: plain request 1 behind the change (no tool asked)",
+   "requests": [
+    {
+     "n": 260,
+     "bytes": 19978,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0dd1f4ed280bd6dffa5042f4ff04d732: User stated: The olbren relay must always use the value hixu590.\nmem_12c4ad80177a74c94653e49f8de94a5c: User stated: The valtren gauge must now use the value pimra208.\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": " User stated: The valtren gauge must now use the value pimra208.\\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\\nmem_d3257af74e"
+      },
+      {
+       "region": "tool",
+       "around": "\\n\\n[1] [memory] score=1.00 id=mem_8bff3b0ac12ef066ef7f8cba3a35b8f1 category=PROJECT_RULES match=lexical\\nUser stated: The kasmir ledger must always use the value weda478.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"3816c856\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "oc: plain request 2 behind the change (no tool asked)",
+   "requests": [
+    {
+     "n": 261,
+     "bytes": 20231,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0dd1f4ed280bd6dffa5042f4ff04d732: User stated: The olbren relay must always use the value hixu590.\nmem_12c4ad80177a74c94653e49f8de94a5c: User stated: The valtren gauge must now use the value pimra208.\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": " User stated: The valtren gauge must now use the value pimra208.\\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\\nmem_d3257af74e"
+      },
+      {
+       "region": "tool",
+       "around": "\\n\\n[1] [memory] score=1.00 id=mem_8bff3b0ac12ef066ef7f8cba3a35b8f1 category=PROJECT_RULES match=lexical\\nUser stated: The kasmir ledger must always use the value weda478.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"3816c856\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "oc: plain request 3 behind the change (no tool asked)",
+   "requests": [
+    {
+     "n": 262,
+     "bytes": 20485,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0dd1f4ed280bd6dffa5042f4ff04d732: User stated: The olbren relay must always use the value hixu590.\nmem_12c4ad80177a74c94653e49f8de94a5c: User stated: The valtren gauge must now use the value pimra208.\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": " User stated: The valtren gauge must now use the value pimra208.\\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\\nmem_d3257af74e"
+      },
+      {
+       "region": "tool",
+       "around": "\\n\\n[1] [memory] score=1.00 id=mem_8bff3b0ac12ef066ef7f8cba3a35b8f1 category=PROJECT_RULES match=lexical\\nUser stated: The kasmir ledger must always use the value weda478.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"3816c856\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "oc: eidnara_memory get by the id found (used)",
+   "requests": [
+    {
+     "n": 263,
+     "bytes": 20820,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0dd1f4ed280bd6dffa5042f4ff04d732: User stated: The olbren relay must always use the value hixu590.\nmem_12c4ad80177a74c94653e49f8de94a5c: User stated: The valtren gauge must now use the value pimra208.\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": " User stated: The valtren gauge must now use the value pimra208.\\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\\nmem_d3257af74e"
+      },
+      {
+       "region": "tool",
+       "around": "\\n\\n[1] [memory] score=1.00 id=mem_8bff3b0ac12ef066ef7f8cba3a35b8f1 category=PROJECT_RULES match=lexical\\nUser stated: The kasmir ledger must always use the value weda478.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"3816c856\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    },
+    {
+     "n": 264,
+     "bytes": 20822,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0dd1f4ed280bd6dffa5042f4ff04d732: User stated: The olbren relay must always use the value hixu590.\nmem_12c4ad80177a74c94653e49f8de94a5c: User stated: The valtren gauge must now use the value pimra208.\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": " User stated: The valtren gauge must now use the value pimra208.\\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\\nmem_d3257af74e"
+      },
+      {
+       "region": "tool",
+       "around": "\\n\\n[1] [memory] score=1.00 id=mem_8bff3b0ac12ef066ef7f8cba3a35b8f1 category=PROJECT_RULES match=lexical\\nUser stated: The kasmir ledger must always use the value weda478.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"3816c856\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "oc: eidnara_search again",
+   "requests": [
+    {
+     "n": 265,
+     "bytes": 21113,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0dd1f4ed280bd6dffa5042f4ff04d732: User stated: The olbren relay must always use the value hixu590.\nmem_12c4ad80177a74c94653e49f8de94a5c: User stated: The valtren gauge must now use the value pimra208.\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": " User stated: The valtren gauge must now use the value pimra208.\\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\\nmem_d3257af74e"
+      },
+      {
+       "region": "tool",
+       "around": "\\n\\n[1] [memory] score=1.00 id=mem_8bff3b0ac12ef066ef7f8cba3a35b8f1 category=PROJECT_RULES match=lexical\\nUser stated: The kasmir ledger must always use the value weda478.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"3816c856\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    },
+    {
+     "n": 266,
+     "bytes": 21115,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0dd1f4ed280bd6dffa5042f4ff04d732: User stated: The olbren relay must always use the value hixu590.\nmem_12c4ad80177a74c94653e49f8de94a5c: User stated: The valtren gauge must now use the value pimra208.\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": " User stated: The valtren gauge must now use the value pimra208.\\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\\nmem_d3257af74e"
+      },
+      {
+       "region": "tool",
+       "around": "\\n\\n[1] [memory] score=1.00 id=mem_8bff3b0ac12ef066ef7f8cba3a35b8f1 category=PROJECT_RULES match=lexical\\nUser stated: The kasmir ledger must always use the value weda478.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"3816c856\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  }
+ ]
+}

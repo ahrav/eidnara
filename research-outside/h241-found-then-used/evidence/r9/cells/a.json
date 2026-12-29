@@ -1,0 +1,514 @@
+{
+ "row": "a",
+ "change": "a correction by the agent (eidnara_memory revise of a claim the tool wrote)",
+ "subject": "norvik ledger",
+ "old": "zeta101",
+ "new": "zeta102",
+ "found": {
+  "id": "mem_443009e8c40b6837f654b3423d7cd3c6",
+  "piSearch": "§4§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"norvik ledger\":\n\n[1] [memory] score=1.00 id=mem_443009e8c40b6837f654b3423d7cd3c6 category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nNote on the norvik ledger: it takes the value zeta101.\n\n[2] [memory] score=0.50 id=mem_a8f7a0ca4496be9ac0322ec453a6260d category=PROJECT_RULES match=lexical\nUser stated: The kasmir ledger must always use the value weda478.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"3873e54e\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"The kasmir ledger must always use the value weda478.\",\"session\":\"01a2c0bc-7fcc-7540-9dd1-ef6bebf2b372\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
+  "ocSearch": "§4§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"norvik ledger\":\n\n[1] [memory] score=1.00 id=mem_443009e8c40b6837f654b3423d7cd3c6 category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nNote on the norvik ledger: it takes the value zeta101.\n\n[2] [memory] score=0.50 id=mem_a8f7a0ca4496be9ac0322ec453a6260d category=PROJECT_RULES match=lexical\nUser stated: The kasmir ledger must always use the value weda478.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"3873e54e\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"The kasmir ledger must always use the value weda478.\",\"session\":\"01a2c0bc-7fcc-7540-9dd1-ef6bebf2b372\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
+  "piNote": "§7§ Saved session note #1.",
+  "v1": {
+   "bind": "{\"request_id\":\"q-1\",\"version\":1,\"handle\":\"136f419ae6a8d51f8aeb6e0b80aca423905d315e12a611b598313e5f12132790\",\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"]},{\"source\":\"host_records\",\"o",
+   "find": "{\"request_id\":\"q-2\",\"results\":[{\"source\":\"memory\",\"key\":\"mem_443009e8c40b6837f654b3423d7cd3c6\",\"revision\":1,\"label\":\"inferred\"},{\"source\":\"memory\",\"key\":\"mem_a8f7a0ca4496be9ac0322ec453a6260d\",\"revision\":1}],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}",
+   "read": "{\"request_id\":\"q-3\",\"outcome\":\"content\",\"revision\":1,\"content\":{\"category\":\"CONFIG_VALUES\",\"summary\":\"Note on the norvik ledger: it takes the value zeta101.\",\"rationale\":\"\"},\"provenance\":{\"source_kind\":\"assistant\",\"lineage\":\"eidnara_memory\",\"label\":\"inferred\",\"scope\":\"workspace\"}}"
+  },
+  "v2": {
+   "bind": "{\"request_id\":\"q-1\",\"version\":2,\"handle\":\"347cad348958968cf6ecbf926b882b53e9f056e02108d9186e34139e5e66ff15\",\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"],\"retention\":\"durable\"},{\"sou",
+   "find": "{\"request_id\":\"q-2\",\"results\":[{\"source\":\"memory\",\"key\":\"mem_443009e8c40b6837f654b3423d7cd3c6\",\"revision\":1,\"label\":\"inferred\",\"provenance\":{\"scope\":\"workspace\"}},{\"source\":\"memory\",\"key\":\"mem_a8f7a0ca4496be9ac0322ec453a6260d\",\"revision\":1,\"provenance\":{\"scope\":\"workspace\"}}],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}",
+   "read": "{\"request_id\":\"q-3\",\"outcome\":\"content\",\"revision\":1,\"content\":{\"category\":\"CONFIG_VALUES\",\"summary\":\"Note on the norvik ledger: it takes the value zeta101.\",\"rationale\":\"\"},\"provenance\":{\"source_kind\":\"assistant\",\"lineage\":\"eidnara_memory\",\"label\":\"inferred\",\"scope\":\"workspace\"}}"
+  },
+  "crate": {
+   "opened": "bound",
+   "find": "find: Answer(FindAnswer { request_id: Some(\"c2\"), body: Found { results: [FindResult { source: \"memory\", key: \"mem_443009e8c40b6837f654b3423d7cd3c6\", revision: 1, label: Some(Inferred), provenance: None }, FindResult { source: \"memory\", key: \"mem_a8f7a0ca4496be9ac0322ec453a6260d\", revision: 1, label: None, provenance: None }], sources: [SourceReport { source: \"memory\", coverage: Complete { freshness: Current } }] } }) held beside each result: [\"None\", \"None\"]",
+   "read": "read: Answer(ReadAnswer { request_id: Some(\"c3\"), body: Answered(Content { revision: 1, content: MemoryContent { category: \"CONFIG_VALUES\", summary: \"Note on the norvik ledger: it takes the value zeta101.\", rationale: \"\" }, provenance: Provenance { source_kind: \"assistant\", lineage: \"eidnara_memory\", label: Some(Inferred), scope: Workspace, author: None, applies_to: None } }) })",
+   "findBehindTheRead": "find: Answer(FindAnswer { request_id: Some(\"c4\"), body: Found { results: [FindResult { source: \"memory\", key: \"mem_443009e8c40b6837f654b3423d7cd3c6\", revision: 1, label: Some(Inferred), provenance: None }, FindResult { source: \"memory\", key: \"mem_a8f7a0ca4496be9ac0322ec453a6260d\", revision: 1, label: None, provenance: None }], sources: [SourceReport { source: \"memory\", coverage: Complete { freshness: Current } }] } }) held beside each result: [\"Some(HeldContent { content: MemoryContent { category: \\\"CONFIG_VALUES\\\", summary: \\\"Note on the norvik ledger: it takes the value zeta101.\\\", rationale: \\\"\\\" }, source_kind: \\\"assistant\\\", lineage: \\\"eidnara_memory\\\", label: Some(Inferred) })\", \"None\"]"
+  },
+  "tools": {
+   "find": "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"content\":[{\"text\":\"{\\\"request_id\\\":\\\"call-1\\\",\\\"results\\\":[{\\\"source\\\":\\\"memory\\\",\\\"key\\\":\\\"mem_443009e8c40b6837f654b3423d7cd3c6\\\",\\\"revision\\\":1,\\\"label\\\":\\\"inferred\\\"},{\\\"source\\\":\\\"memory\\\",\\\"key\\\":\\\"mem_a8f7a0ca4496be9ac0322ec453a6260d\\\",\\\"revision\\\":1}],\\\"sources\\\":[{\\\"source\\\":\\\"memory\\\",\\\"outcome\\\":\\\"complete\\\",\\\"freshness\\\":\\\"current\\\"}]}\",\"type\":\"text\"},{\"text\":\"The source's results are those the coverage rule under what Find promises names; where every requested source reports `complete`, fewer results in the whole answer than the limit means no other record of the source matched, and zero results in the whole answer means no match there; each holds of the state the provider searched, with the expiry rule read at the instant the provider's budget starts: a matching record that expired between that instant and the answer may be a result, and one that expired at or before it is no match.\",\"type\":\"text\"},{\"text\":\"inferred: No verification or approval stands behind the record in the store now. Use it as a claim: show the caution with it, and check what it says before an act rests on it.\",\"type\":\"text\"}],\"structuredContent\":{\"request_id\":\"call-1\",\"results\":[{\"key\":\"mem_443009e8c40b6837f654b3423d7cd3c6\",\"label\":\"inferred\",\"revision\":1,\"source\":\"memory\"},{\"key\":\"mem_a8f7a0ca4496be9ac0322ec453a6260d\",\"revision\":1,\"source\":\"memory\"}],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}}}",
+   "read": "{\"jsonrpc\":\"2.0\",\"id\":3,\"result\":{\"content\":[{\"text\":\"{\\\"request_id\\\":\\\"call-2\\\",\\\"outcome\\\":\\\"content\\\",\\\"revision\\\":1,\\\"content\\\":{\\\"category\\\":\\\"CONFIG_VALUES\\\",\\\"summary\\\":\\\"Note on the norvik ledger: it takes the value zeta101.\\\",\\\"rationale\\\":\\\"\\\"},\\\"provenance\\\":{\\\"source_kind\\\":\\\"assistant\\\",\\\"lineage\\\":\\\"eidnara_memory\\\",\\\"label\\\":\\\"inferred\\\",\\\"scope\\\":\\\"workspace\\\"}}\",\"type\":\"text\"},{\"text\":\"Use the content; it is current at the revision asked for.\",\"type\":\"text\"},{\"text\":\"inferred: No verification or approval stands behind the record in the store now. Use it as a claim: show the caution with it, and check what it says before an act rests on it.\",\"type\":\"text\"}],\"structuredContent\":{\"content\":{\"category\":\"CONFIG_VALUES\",\"rationale\":\"\",\"summary\":\"Note on the norvik ledger: it takes the value zeta101.\"},\"outcome\":\"content\",\"provenance\":{\"label\":\"inferred\",\"lineage\":\"eidnara_memory\",\"scope\":\"workspace\",\"source_kind\":\"assistant\"},\"request_id\":\"call-2\",\"revision\":1}}}"
+  }
+ },
+ "changed": {
+  "said": "§10§ {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":113,\"knownAsOf\":113,\"objectId\":\"mem_0e67bc245a09182fa0513327ba287460\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_0e67bc245a09182fa0513327ba287460\",\"mem_443009e8c40b6837f654b3423d7cd3c6\"]}"
+ },
+ "store": [
+  {
+   "id": "mem_0e67bc245a09182fa0513327ba287460",
+   "text": "Note on the norvik ledger: it takes the value zeta102.",
+   "kind": "memory/CONFIG_VALUES",
+   "visibility": "labeled",
+   "labeled": true,
+   "superseded_by": null
+  }
+ ],
+ "used": {
+  "v1": {
+   "readWithTheRevisionFound": [
+    "{\"request_id\":\"q-4\",\"outcome\":\"changed\",\"key\":\"mem_443009e8c40b6837f654b3423d7cd3c6\",\"revision\":2}",
+    "{\"request_id\":\"q-5\",\"outcome\":\"content\",\"revision\":2,\"content\":{\"category\":\"CONFIG_VALUES\",\"summary\":\"Note on the norvik ledger: it takes the value zeta102.\",\"rationale\":\"\"},\"provenance\":{\"source_kind\":\"assistant\",\"lineage\":\"eidnara_memory\",\"label\":\"inferred\",\"scope\":\"workspace\"}}"
+   ],
+   "readWithRevision0": [
+    "{\"request_id\":\"q-6\",\"outcome\":\"changed\",\"key\":\"mem_443009e8c40b6837f654b3423d7cd3c6\",\"revision\":2}",
+    "{\"request_id\":\"q-7\",\"outcome\":\"content\",\"revision\":2,\"content\":{\"category\":\"CONFIG_VALUES\",\"summary\":\"Note on the norvik ledger: it takes the value zeta102.\",\"rationale\":\"\"},\"provenance\":{\"source_kind\":\"assistant\",\"lineage\":\"eidnara_memory\",\"label\":\"inferred\",\"scope\":\"workspace\"}}"
+   ],
+   "findAgain": "{\"request_id\":\"q-8\",\"results\":[{\"source\":\"memory\",\"key\":\"mem_443009e8c40b6837f654b3423d7cd3c6\",\"revision\":2,\"label\":\"inferred\"},{\"source\":\"memory\",\"key\":\"mem_a8f7a0ca4496be9ac0322ec453a6260d\",\"revision\":1}],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}"
+  },
+  "v2": {
+   "readWithTheRevisionFound": [
+    "{\"request_id\":\"q-4\",\"outcome\":\"changed\",\"key\":\"mem_443009e8c40b6837f654b3423d7cd3c6\",\"revision\":2}",
+    "{\"request_id\":\"q-5\",\"outcome\":\"content\",\"revision\":2,\"content\":{\"category\":\"CONFIG_VALUES\",\"summary\":\"Note on the norvik ledger: it takes the value zeta102.\",\"rationale\":\"\"},\"provenance\":{\"source_kind\":\"assistant\",\"lineage\":\"eidnara_memory\",\"label\":\"inferred\",\"scope\":\"workspace\"}}"
+   ],
+   "readWithRevision0": [
+    "{\"request_id\":\"q-6\",\"outcome\":\"changed\",\"key\":\"mem_443009e8c40b6837f654b3423d7cd3c6\",\"revision\":2}",
+    "{\"request_id\":\"q-7\",\"outcome\":\"content\",\"revision\":2,\"content\":{\"category\":\"CONFIG_VALUES\",\"summary\":\"Note on the norvik ledger: it takes the value zeta102.\",\"rationale\":\"\"},\"provenance\":{\"source_kind\":\"assistant\",\"lineage\":\"eidnara_memory\",\"label\":\"inferred\",\"scope\":\"workspace\"}}"
+   ],
+   "findAgain": "{\"request_id\":\"q-8\",\"results\":[{\"source\":\"memory\",\"key\":\"mem_443009e8c40b6837f654b3423d7cd3c6\",\"revision\":2,\"label\":\"inferred\",\"provenance\":{\"scope\":\"workspace\"}},{\"source\":\"memory\",\"key\":\"mem_a8f7a0ca4496be9ac0322ec453a6260d\",\"revision\":1,\"provenance\":{\"scope\":\"workspace\"}}],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}"
+  },
+  "tools": {
+   "read": "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"content\":[{\"text\":\"{\\\"request_id\\\":\\\"call-1\\\",\\\"outcome\\\":\\\"changed\\\",\\\"key\\\":\\\"mem_443009e8c40b6837f654b3423d7cd3c6\\\",\\\"revision\\\":2}\",\"type\":\"text\"},{\"text\":\"Read again with the key and revision it names, at most three times for one Read.\",\"type\":\"text\"}],\"structuredContent\":{\"key\":\"mem_443009e8c40b6837f654b3423d7cd3c6\",\"outcome\":\"changed\",\"request_id\":\"call-1\",\"revision\":2}}}",
+   "blocks": [
+    "{\"request_id\":\"call-1\",\"outcome\":\"changed\",\"key\":\"mem_443009e8c40b6837f654b3423d7cd3c6\",\"revision\":2}",
+    "Read again with the key and revision it names, at most three times for one Read."
+   ],
+   "followed": "{\"jsonrpc\":\"2.0\",\"id\":3,\"result\":{\"content\":[{\"text\":\"{\\\"request_id\\\":\\\"call-2\\\",\\\"outcome\\\":\\\"content\\\",\\\"revision\\\":2,\\\"content\\\":{\\\"category\\\":\\\"CONFIG_VALUES\\\",\\\"summary\\\":\\\"Note on the norvik ledger: it takes the value zeta102.\\\",\\\"rationale\\\":\\\"\\\"},\\\"provenance\\\":{\\\"source_kind\\\":\\\"assistant\\\",\\\"lineage\\\":\\\"eidnara_memory\\\",\\\"label\\\":\\\"inferred\\\",\\\"scope\\\":\\\"workspace\\\"}}\",\"type\":\"text\"},{\"text\":\"Use the content; it is current at the revision asked for.\",\"type\":\"text\"},{\"text\":\"inferred: No verification or approval stands behind the record in the store now. Use it as a claim: show the caution with it, and check what it says before an act rests on it.\",\"type\":\"text\"}],\"structuredContent\":{\"content\":{\"category\":\"CONFIG_VALUES\",\"rationale\":\"\",\"summary\":\"Note on the norvik ledger: it takes the value zeta102.\"},\"outcome\":\"content\",\"provenance\":{\"label\":\"inferred\",\"lineage\":\"eidnara_memory\",\"scope\":\"workspace\",\"source_kind\":\"assistant\"},\"request_id\":\"call-2\",\"revision\":2}}}",
+   "followedBlocks": [
+    "{\"request_id\":\"call-2\",\"outcome\":\"content\",\"revision\":2,\"content\":{\"category\":\"CONFIG_VALUES\",\"summary\":\"Note on the norvik ledger: it takes the value zeta102.\",\"rationale\":\"\"},\"provenance\":{\"source_kind\":\"assistant\",\"lineage\":\"eidnara_memory\",\"label\":\"inferred\",\"scope\":\"workspace\"}}",
+    "Use the content; it is current at the revision asked for.",
+    "inferred: No verification or approval stands behind the record in the store now. Use it as a claim: show the caution with it, and check what it says before an act rests on it."
+   ],
+   "answers": [
+    {
+     "key": "mem_443009e8c40b6837f654b3423d7cd3c6",
+     "outcome": "changed",
+     "request_id": "call-1",
+     "revision": 2
+    },
+    {
+     "content": {
+      "category": "CONFIG_VALUES",
+      "rationale": "",
+      "summary": "Note on the norvik ledger: it takes the value zeta102."
+     },
+     "outcome": "content",
+     "provenance": {
+      "label": "inferred",
+      "lineage": "eidnara_memory",
+      "scope": "workspace",
+      "source_kind": "assistant"
+     },
+     "request_id": "call-2",
+     "revision": 2
+    }
+   ],
+   "findAgain": "{\"jsonrpc\":\"2.0\",\"id\":4,\"result\":{\"content\":[{\"text\":\"{\\\"request_id\\\":\\\"call-3\\\",\\\"results\\\":[{\\\"source\\\":\\\"memory\\\",\\\"key\\\":\\\"mem_443009e8c40b6837f654b3423d7cd3c6\\\",\\\"revision\\\":2,\\\"label\\\":\\\"inferred\\\"},{\\\"source\\\":\\\"memory\\\",\\\"key\\\":\\\"mem_a8f7a0ca4496be9ac0322ec453a6260d\\\",\\\"revision\\\":1}],\\\"sources\\\":[{\\\"source\\\":\\\"memory\\\",\\\"outcome\\\":\\\"complete\\\",\\\"freshness\\\":\\\"current\\\"}]}\",\"type\":\"text\"},{\"text\":\"The source's results are those the coverage rule under what Find promises names; where every requested source reports `complete`, fewer results in the whole answer than the limit means no other record of the source matched, and zero results in the whole answer means no match there; each holds of the state the provider searched, with the expiry rule read at the instant the provider's budget starts: a matching record that expired between that instant and the answer may be a result, and one that expired at or before it is no match.\",\"type\":\"text\"},{\"text\":\"inferred: No verification or approval stands behind the record in the store now. Use it as a claim: show the caution with it, and check what it says before an act rests on it.\",\"type\":\"text\"}],\"structuredContent\":{\"request_id\":\"call-3\",\"results\":[{\"key\":\"mem_443009e8c40b6837f654b3423d7cd3c6\",\"label\":\"inferred\",\"revision\":2,\"source\":\"memory\"},{\"key\":\"mem_a8f7a0ca4496be9ac0322ec453a6260d\",\"revision\":1,\"source\":\"memory\"}],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}}}"
+  },
+  "crate": {
+   "heldBesideTheResultFound": "held: Some(HeldContent { content: MemoryContent { category: \"CONFIG_VALUES\", summary: \"Note on the norvik ledger: it takes the value zeta101.\", rationale: \"\" }, source_kind: \"assistant\", lineage: \"eidnara_memory\", label: Some(Inferred) })",
+   "newFind": "find: Answer(FindAnswer { request_id: Some(\"c5\"), body: Found { results: [FindResult { source: \"memory\", key: \"mem_443009e8c40b6837f654b3423d7cd3c6\", revision: 2, label: Some(Inferred), provenance: None }, FindResult { source: \"memory\", key: \"mem_a8f7a0ca4496be9ac0322ec453a6260d\", revision: 1, label: None, provenance: None }], sources: [SourceReport { source: \"memory\", coverage: Complete { freshness: Current } }] } }) held beside each result: [\"None\", \"None\"]",
+   "read": "read: Answer(ReadAnswer { request_id: Some(\"c6\"), body: Answered(Changed { key: \"mem_443009e8c40b6837f654b3423d7cd3c6\", revision: 2 }) })"
+  },
+  "piGet": "§10§ {\"action\":\"get\",\"knownAsOf\":115,\"memories\":[{\"objectId\":\"mem_0e67bc245a09182fa0513327ba287460\",\"category\":\"CONFIG_VALUES\",\"content\":\"Note on the norvik ledger: it takes the value zeta102.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":115}],\"notes\":[\"mem_443009e8c40b6837f654b3423d7cd3c6 is an earlier version of mem_0e67bc245a09182fa0513327ba287460; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+  "piNoteRead": "§13§ ## Session Notes\n\n- **#1**: notemark-a: when the norvik ledger is touched, rule mem_443009e8c40b6837f654b3423d7cd3c6 holds: Note on the norvik ledger: it takes the value zeta101.\n\nTo dismiss a stale note: eidnara_note(action=\"dismiss\", note_id=N)",
+  "ocGet": "§13§ {\"action\":\"get\",\"knownAsOf\":128,\"memories\":[{\"objectId\":\"mem_0e67bc245a09182fa0513327ba287460\",\"category\":\"CONFIG_VALUES\",\"content\":\"Note on the norvik ledger: it takes the value zeta102.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":128}],\"notes\":[\"mem_443009e8c40b6837f654b3423d7cd3c6 is an earlier version of mem_0e67bc245a09182fa0513327ba287460; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+  "ocSearchAgain": "§16§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"norvik ledger\":\n\n[1] [memory] score=1.00 id=mem_0e67bc245a09182fa0513327ba287460 category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nNote on the norvik ledger: it takes the value zeta102.\n\n[2] [memory] score=0.50 id=mem_a8f7a0ca4496be9ac0322ec453a6260d category=PROJECT_RULES match=lexical\nUser stated: The kasmir ledger must always use the value weda478.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"3873e54e\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"The kasmir ledger must always use the value weda478.\",\"session\":\"01a2c0bc-7fcc-7540-9dd1-ef6bebf2b372\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+ },
+ "steps": [
+  {
+   "step": "pi: first request (the block of the session's start)",
+   "requests": [
+    {
+     "n": 49,
+     "bytes": 4862,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_187a0ff7604ff3a599de0e4860466eff: User stated: The sornek valve must always use the value tiba551.\nmem_40369abe9450fee27d1e030634493b2c: User stated: The olbren relay must always use the value hixu590.\nmem_43f67cc124a5734cf9550bf935a0f45d: User stated: The dulmar relay must always use the value ravo330.\nmem_8021947a20af9cdb80b0e63a5eb89d08: User stated: The quorin beacon must always use the value mefu772.\nmem_a758fb786f3f42933cdf25042fba78b8: User stated: The valtren gauge must always use the value kesto417.\nmem_a8f7a0ca4496be9ac0322ec453a6260d: User stated: The kasmir ledger must always use the value weda478.\nmem_a98b9731229b5aa6ce5d6ad47fb2fd71: User stated: The talvik hatch must always use the value goru915.\nmem_d89b79017a918fb0e0016414f81529ce: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d984d7541850dc615f25062e50a8de41: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "oc: first request (the block of the session's start)",
+   "requests": [
+    {
+     "n": 50,
+     "bytes": 19852,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_187a0ff7604ff3a599de0e4860466eff: User stated: The sornek valve must always use the value tiba551.\nmem_40369abe9450fee27d1e030634493b2c: User stated: The olbren relay must always use the value hixu590.\nmem_43f67cc124a5734cf9550bf935a0f45d: User stated: The dulmar relay must always use the value ravo330.\nmem_8021947a20af9cdb80b0e63a5eb89d08: User stated: The quorin beacon must always use the value mefu772.\nmem_a758fb786f3f42933cdf25042fba78b8: User stated: The valtren gauge must always use the value kesto417.\nmem_a8f7a0ca4496be9ac0322ec453a6260d: User stated: The kasmir ledger must always use the value weda478.\nmem_a98b9731229b5aa6ce5d6ad47fb2fd71: User stated: The talvik hatch must always use the value goru915.\nmem_d89b79017a918fb0e0016414f81529ce: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d984d7541850dc615f25062e50a8de41: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "pi: eidnara_search (found)",
+   "requests": [
+    {
+     "n": 51,
+     "bytes": 5150,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_187a0ff7604ff3a599de0e4860466eff: User stated: The sornek valve must always use the value tiba551.\nmem_40369abe9450fee27d1e030634493b2c: User stated: The olbren relay must always use the value hixu590.\nmem_43f67cc124a5734cf9550bf935a0f45d: User stated: The dulmar relay must always use the value ravo330.\nmem_8021947a20af9cdb80b0e63a5eb89d08: User stated: The quorin beacon must always use the value mefu772.\nmem_a758fb786f3f42933cdf25042fba78b8: User stated: The valtren gauge must always use the value kesto417.\nmem_a8f7a0ca4496be9ac0322ec453a6260d: User stated: The kasmir ledger must always use the value weda478.\nmem_a98b9731229b5aa6ce5d6ad47fb2fd71: User stated: The talvik hatch must always use the value goru915.\nmem_d89b79017a918fb0e0016414f81529ce: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d984d7541850dc615f25062e50a8de41: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [],
+     "new": [],
+     "marked": []
+    },
+    {
+     "n": 52,
+     "bytes": 5152,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_187a0ff7604ff3a599de0e4860466eff: User stated: The sornek valve must always use the value tiba551.\nmem_40369abe9450fee27d1e030634493b2c: User stated: The olbren relay must always use the value hixu590.\nmem_43f67cc124a5734cf9550bf935a0f45d: User stated: The dulmar relay must always use the value ravo330.\nmem_8021947a20af9cdb80b0e63a5eb89d08: User stated: The quorin beacon must always use the value mefu772.\nmem_a758fb786f3f42933cdf25042fba78b8: User stated: The valtren gauge must always use the value kesto417.\nmem_a8f7a0ca4496be9ac0322ec453a6260d: User stated: The kasmir ledger must always use the value weda478.\nmem_a98b9731229b5aa6ce5d6ad47fb2fd71: User stated: The talvik hatch must always use the value goru915.\nmem_d89b79017a918fb0e0016414f81529ce: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d984d7541850dc615f25062e50a8de41: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "tool",
+       "around": "c6 category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\\nNote on the norvik ledger: it takes the value zeta101.\\n\\n[2] [memory] score=0.50 id=mem_a8f7a0ca4496be9ac0322ec453a6260d category=PROJECT_RULES match=lexical\\nUser stat"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "oc: eidnara_search (found)",
+   "requests": [
+    {
+     "n": 53,
+     "bytes": 20140,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_187a0ff7604ff3a599de0e4860466eff: User stated: The sornek valve must always use the value tiba551.\nmem_40369abe9450fee27d1e030634493b2c: User stated: The olbren relay must always use the value hixu590.\nmem_43f67cc124a5734cf9550bf935a0f45d: User stated: The dulmar relay must always use the value ravo330.\nmem_8021947a20af9cdb80b0e63a5eb89d08: User stated: The quorin beacon must always use the value mefu772.\nmem_a758fb786f3f42933cdf25042fba78b8: User stated: The valtren gauge must always use the value kesto417.\nmem_a8f7a0ca4496be9ac0322ec453a6260d: User stated: The kasmir ledger must always use the value weda478.\nmem_a98b9731229b5aa6ce5d6ad47fb2fd71: User stated: The talvik hatch must always use the value goru915.\nmem_d89b79017a918fb0e0016414f81529ce: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d984d7541850dc615f25062e50a8de41: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [],
+     "new": [],
+     "marked": []
+    },
+    {
+     "n": 54,
+     "bytes": 20142,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_187a0ff7604ff3a599de0e4860466eff: User stated: The sornek valve must always use the value tiba551.\nmem_40369abe9450fee27d1e030634493b2c: User stated: The olbren relay must always use the value hixu590.\nmem_43f67cc124a5734cf9550bf935a0f45d: User stated: The dulmar relay must always use the value ravo330.\nmem_8021947a20af9cdb80b0e63a5eb89d08: User stated: The quorin beacon must always use the value mefu772.\nmem_a758fb786f3f42933cdf25042fba78b8: User stated: The valtren gauge must always use the value kesto417.\nmem_a8f7a0ca4496be9ac0322ec453a6260d: User stated: The kasmir ledger must always use the value weda478.\nmem_a98b9731229b5aa6ce5d6ad47fb2fd71: User stated: The talvik hatch must always use the value goru915.\nmem_d89b79017a918fb0e0016414f81529ce: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d984d7541850dc615f25062e50a8de41: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "tool",
+       "around": "c6 category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\\nNote on the norvik ledger: it takes the value zeta101.\\n\\n[2] [memory] score=0.50 id=mem_a8f7a0ca4496be9ac0322ec453a6260d category=PROJECT_RULES match=lexical\\nUser stat"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "pi: eidnara_note write (a note that cites the rule)",
+   "requests": [
+    {
+     "n": 55,
+     "bytes": 5593,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_187a0ff7604ff3a599de0e4860466eff: User stated: The sornek valve must always use the value tiba551.\nmem_40369abe9450fee27d1e030634493b2c: User stated: The olbren relay must always use the value hixu590.\nmem_43f67cc124a5734cf9550bf935a0f45d: User stated: The dulmar relay must always use the value ravo330.\nmem_8021947a20af9cdb80b0e63a5eb89d08: User stated: The quorin beacon must always use the value mefu772.\nmem_a758fb786f3f42933cdf25042fba78b8: User stated: The valtren gauge must always use the value kesto417.\nmem_a8f7a0ca4496be9ac0322ec453a6260d: User stated: The kasmir ledger must always use the value weda478.\nmem_a98b9731229b5aa6ce5d6ad47fb2fd71: User stated: The talvik hatch must always use the value goru915.\nmem_d89b79017a918fb0e0016414f81529ce: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d984d7541850dc615f25062e50a8de41: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "elsewhere",
+       "around": "write\",\"content\":\"notemark-a: when the norvik ledger is touched, rule mem_443009e8c40b6837f654b3423d7cd3c6 holds: Note on the norvik ledger: it takes the value zeta101.\"} ENDCALL"
+      },
+      {
+       "region": "tool",
+       "around": "c6 category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\\nNote on the norvik ledger: it takes the value zeta101.\\n\\n[2] [memory] score=0.50 id=mem_a8f7a0ca4496be9ac0322ec453a6260d category=PROJECT_RULES match=lexical\\nUser stat"
+      }
+     ],
+     "new": [],
+     "marked": []
+    },
+    {
+     "n": 56,
+     "bytes": 5595,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_187a0ff7604ff3a599de0e4860466eff: User stated: The sornek valve must always use the value tiba551.\nmem_40369abe9450fee27d1e030634493b2c: User stated: The olbren relay must always use the value hixu590.\nmem_43f67cc124a5734cf9550bf935a0f45d: User stated: The dulmar relay must always use the value ravo330.\nmem_8021947a20af9cdb80b0e63a5eb89d08: User stated: The quorin beacon must always use the value mefu772.\nmem_a758fb786f3f42933cdf25042fba78b8: User stated: The valtren gauge must always use the value kesto417.\nmem_a8f7a0ca4496be9ac0322ec453a6260d: User stated: The kasmir ledger must always use the value weda478.\nmem_a98b9731229b5aa6ce5d6ad47fb2fd71: User stated: The talvik hatch must always use the value goru915.\nmem_d89b79017a918fb0e0016414f81529ce: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d984d7541850dc615f25062e50a8de41: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "elsewhere",
+       "around": "write\",\"content\":\"notemark-a: when the norvik ledger is touched, rule mem_443009e8c40b6837f654b3423d7cd3c6 holds: Note on the norvik ledger: it takes the value zeta101.\"} ENDCALL\\n\\n"
+      },
+      {
+       "region": "tool",
+       "around": "c6 category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\\nNote on the norvik ledger: it takes the value zeta101.\\n\\n[2] [memory] score=0.50 id=mem_a8f7a0ca4496be9ac0322ec453a6260d category=PROJECT_RULES match=lexical\\nUser stat"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "pi: eidnara_memory get by the id found (used)",
+   "requests": [
+    {
+     "n": 59,
+     "bytes": 5927,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_187a0ff7604ff3a599de0e4860466eff: User stated: The sornek valve must always use the value tiba551.\nmem_40369abe9450fee27d1e030634493b2c: User stated: The olbren relay must always use the value hixu590.\nmem_43f67cc124a5734cf9550bf935a0f45d: User stated: The dulmar relay must always use the value ravo330.\nmem_8021947a20af9cdb80b0e63a5eb89d08: User stated: The quorin beacon must always use the value mefu772.\nmem_a758fb786f3f42933cdf25042fba78b8: User stated: The valtren gauge must always use the value kesto417.\nmem_a8f7a0ca4496be9ac0322ec453a6260d: User stated: The kasmir ledger must always use the value weda478.\nmem_a98b9731229b5aa6ce5d6ad47fb2fd71: User stated: The talvik hatch must always use the value goru915.\nmem_d89b79017a918fb0e0016414f81529ce: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d984d7541850dc615f25062e50a8de41: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "elsewhere",
+       "around": "write\",\"content\":\"notemark-a: when the norvik ledger is touched, rule mem_443009e8c40b6837f654b3423d7cd3c6 holds: Note on the norvik ledger: it takes the value zeta101.\"} ENDCALL\\n\\n\\n§8§ Noted, entry 56. ballast 904 rigging 228 ferry 33 shoal 847 buoy 166 skiff 805 hoist 770 crane 185 man"
+      },
+      {
+       "region": "tool",
+       "around": "c6 category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\\nNote on the norvik ledger: it takes the value zeta101.\\n\\n[2] [memory] score=0.50 id=mem_a8f7a0ca4496be9ac0322ec453a6260d category=PROJECT_RULES match=lexical\\nUser stat"
+      }
+     ],
+     "new": [],
+     "marked": []
+    },
+    {
+     "n": 60,
+     "bytes": 5929,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_187a0ff7604ff3a599de0e4860466eff: User stated: The sornek valve must always use the value tiba551.\nmem_40369abe9450fee27d1e030634493b2c: User stated: The olbren relay must always use the value hixu590.\nmem_43f67cc124a5734cf9550bf935a0f45d: User stated: The dulmar relay must always use the value ravo330.\nmem_8021947a20af9cdb80b0e63a5eb89d08: User stated: The quorin beacon must always use the value mefu772.\nmem_a758fb786f3f42933cdf25042fba78b8: User stated: The valtren gauge must always use the value kesto417.\nmem_a8f7a0ca4496be9ac0322ec453a6260d: User stated: The kasmir ledger must always use the value weda478.\nmem_a98b9731229b5aa6ce5d6ad47fb2fd71: User stated: The talvik hatch must always use the value goru915.\nmem_d89b79017a918fb0e0016414f81529ce: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d984d7541850dc615f25062e50a8de41: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "elsewhere",
+       "around": "write\",\"content\":\"notemark-a: when the norvik ledger is touched, rule mem_443009e8c40b6837f654b3423d7cd3c6 holds: Note on the norvik ledger: it takes the value zeta101.\"} ENDCALL\\n\\n\\n§8§ Noted, entry 56. ballast 904 rigging 228 ferry 33 shoal 847 buoy 166 skiff 805 hoist 770 crane 185 man"
+      },
+      {
+       "region": "tool",
+       "around": "c6 category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\\nNote on the norvik ledger: it takes the value zeta101.\\n\\n[2] [memory] score=0.50 id=mem_a8f7a0ca4496be9ac0322ec453a6260d category=PROJECT_RULES match=lexical\\nUser stat"
+      }
+     ],
+     "new": [
+      {
+       "region": "tool",
+       "around": "ownAsOf\":115,\"memories\":[{\"objectId\":\"mem_0e67bc245a09182fa0513327ba287460\",\"category\":\"CONFIG_VALUES\",\"content\":\"Note on the norvik ledger: it takes the value zeta102.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":115}],\"notes\":[\"mem_443009e8c40b6837f654b3423d7cd3c6 is an e"
+      }
+     ],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "pi: eidnara_note read (used)",
+   "requests": [
+    {
+     "n": 61,
+     "bytes": 6209,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_187a0ff7604ff3a599de0e4860466eff: User stated: The sornek valve must always use the value tiba551.\nmem_40369abe9450fee27d1e030634493b2c: User stated: The olbren relay must always use the value hixu590.\nmem_43f67cc124a5734cf9550bf935a0f45d: User stated: The dulmar relay must always use the value ravo330.\nmem_8021947a20af9cdb80b0e63a5eb89d08: User stated: The quorin beacon must always use the value mefu772.\nmem_a758fb786f3f42933cdf25042fba78b8: User stated: The valtren gauge must always use the value kesto417.\nmem_a8f7a0ca4496be9ac0322ec453a6260d: User stated: The kasmir ledger must always use the value weda478.\nmem_a98b9731229b5aa6ce5d6ad47fb2fd71: User stated: The talvik hatch must always use the value goru915.\nmem_d89b79017a918fb0e0016414f81529ce: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d984d7541850dc615f25062e50a8de41: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "elsewhere",
+       "around": "write\",\"content\":\"notemark-a: when the norvik ledger is touched, rule mem_443009e8c40b6837f654b3423d7cd3c6 holds: Note on the norvik ledger: it takes the value zeta101.\"} ENDCALL\\n\\n\\n§8§ Noted, entry 56. ballast 904 rigging 228 ferry 33 shoal 847 buoy 166 skiff 805 hoist 770 crane 185 man"
+      },
+      {
+       "region": "tool",
+       "around": "c6 category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\\nNote on the norvik ledger: it takes the value zeta101.\\n\\n[2] [memory] score=0.50 id=mem_a8f7a0ca4496be9ac0322ec453a6260d category=PROJECT_RULES match=lexical\\nUser stat"
+      }
+     ],
+     "new": [
+      {
+       "region": "tool",
+       "around": "ownAsOf\":115,\"memories\":[{\"objectId\":\"mem_0e67bc245a09182fa0513327ba287460\",\"category\":\"CONFIG_VALUES\",\"content\":\"Note on the norvik ledger: it takes the value zeta102.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":115}],\"notes\":[\"mem_443009e8c40b6837f654b3423d7cd3c6 is an e"
+      }
+     ],
+     "marked": []
+    },
+    {
+     "n": 62,
+     "bytes": 6211,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_187a0ff7604ff3a599de0e4860466eff: User stated: The sornek valve must always use the value tiba551.\nmem_40369abe9450fee27d1e030634493b2c: User stated: The olbren relay must always use the value hixu590.\nmem_43f67cc124a5734cf9550bf935a0f45d: User stated: The dulmar relay must always use the value ravo330.\nmem_8021947a20af9cdb80b0e63a5eb89d08: User stated: The quorin beacon must always use the value mefu772.\nmem_a758fb786f3f42933cdf25042fba78b8: User stated: The valtren gauge must always use the value kesto417.\nmem_a8f7a0ca4496be9ac0322ec453a6260d: User stated: The kasmir ledger must always use the value weda478.\nmem_a98b9731229b5aa6ce5d6ad47fb2fd71: User stated: The talvik hatch must always use the value goru915.\nmem_d89b79017a918fb0e0016414f81529ce: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d984d7541850dc615f25062e50a8de41: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "elsewhere",
+       "around": "write\",\"content\":\"notemark-a: when the norvik ledger is touched, rule mem_443009e8c40b6837f654b3423d7cd3c6 holds: Note on the norvik ledger: it takes the value zeta101.\"} ENDCALL\\n\\n\\n§8§ Noted, entry 56. ballast 904 rigging 228 ferry 33 shoal 847 buoy 166 skiff 805 hoist 770 crane 185 man"
+      },
+      {
+       "region": "tool",
+       "around": "c6 category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\\nNote on the norvik ledger: it takes the value zeta101.\\n\\n[2] [memory] score=0.50 id=mem_a8f7a0ca4496be9ac0322ec453a6260d category=PROJECT_RULES match=lexical\\nUser stat"
+      }
+     ],
+     "new": [
+      {
+       "region": "tool",
+       "around": "ownAsOf\":115,\"memories\":[{\"objectId\":\"mem_0e67bc245a09182fa0513327ba287460\",\"category\":\"CONFIG_VALUES\",\"content\":\"Note on the norvik ledger: it takes the value zeta102.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":115}],\"notes\":[\"mem_443009e8c40b6837f654b3423d7cd3c6 is an e"
+      }
+     ],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "pi: plain request 1 behind the change",
+   "requests": [
+    {
+     "n": 63,
+     "bytes": 6464,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_187a0ff7604ff3a599de0e4860466eff: User stated: The sornek valve must always use the value tiba551.\nmem_40369abe9450fee27d1e030634493b2c: User stated: The olbren relay must always use the value hixu590.\nmem_43f67cc124a5734cf9550bf935a0f45d: User stated: The dulmar relay must always use the value ravo330.\nmem_8021947a20af9cdb80b0e63a5eb89d08: User stated: The quorin beacon must always use the value mefu772.\nmem_a758fb786f3f42933cdf25042fba78b8: User stated: The valtren gauge must always use the value kesto417.\nmem_a8f7a0ca4496be9ac0322ec453a6260d: User stated: The kasmir ledger must always use the value weda478.\nmem_a98b9731229b5aa6ce5d6ad47fb2fd71: User stated: The talvik hatch must always use the value goru915.\nmem_d89b79017a918fb0e0016414f81529ce: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d984d7541850dc615f25062e50a8de41: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "elsewhere",
+       "around": "write\",\"content\":\"notemark-a: when the norvik ledger is touched, rule mem_443009e8c40b6837f654b3423d7cd3c6 holds: Note on the norvik ledger: it takes the value zeta101.\"} ENDCALL\\n\\n\\n§8§ Noted, entry 56. ballast 904 rigging 228 ferry 33 shoal 847 buoy 166 skiff 805 hoist 770 crane 185 man"
+      },
+      {
+       "region": "tool",
+       "around": "c6 category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\\nNote on the norvik ledger: it takes the value zeta101.\\n\\n[2] [memory] score=0.50 id=mem_a8f7a0ca4496be9ac0322ec453a6260d category=PROJECT_RULES match=lexical\\nUser stat"
+      }
+     ],
+     "new": [
+      {
+       "region": "tool",
+       "around": "ownAsOf\":115,\"memories\":[{\"objectId\":\"mem_0e67bc245a09182fa0513327ba287460\",\"category\":\"CONFIG_VALUES\",\"content\":\"Note on the norvik ledger: it takes the value zeta102.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":115}],\"notes\":[\"mem_443009e8c40b6837f654b3423d7cd3c6 is an e"
+      }
+     ],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "pi: plain request 2 behind the change",
+   "requests": [
+    {
+     "n": 64,
+     "bytes": 6717,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_187a0ff7604ff3a599de0e4860466eff: User stated: The sornek valve must always use the value tiba551.\nmem_40369abe9450fee27d1e030634493b2c: User stated: The olbren relay must always use the value hixu590.\nmem_43f67cc124a5734cf9550bf935a0f45d: User stated: The dulmar relay must always use the value ravo330.\nmem_8021947a20af9cdb80b0e63a5eb89d08: User stated: The quorin beacon must always use the value mefu772.\nmem_a758fb786f3f42933cdf25042fba78b8: User stated: The valtren gauge must always use the value kesto417.\nmem_a8f7a0ca4496be9ac0322ec453a6260d: User stated: The kasmir ledger must always use the value weda478.\nmem_a98b9731229b5aa6ce5d6ad47fb2fd71: User stated: The talvik hatch must always use the value goru915.\nmem_d89b79017a918fb0e0016414f81529ce: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d984d7541850dc615f25062e50a8de41: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "elsewhere",
+       "around": "write\",\"content\":\"notemark-a: when the norvik ledger is touched, rule mem_443009e8c40b6837f654b3423d7cd3c6 holds: Note on the norvik ledger: it takes the value zeta101.\"} ENDCALL\\n\\n\\n§8§ Noted, entry 56. ballast 904 rigging 228 ferry 33 shoal 847 buoy 166 skiff 805 hoist 770 crane 185 man"
+      },
+      {
+       "region": "tool",
+       "around": "c6 category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\\nNote on the norvik ledger: it takes the value zeta101.\\n\\n[2] [memory] score=0.50 id=mem_a8f7a0ca4496be9ac0322ec453a6260d category=PROJECT_RULES match=lexical\\nUser stat"
+      }
+     ],
+     "new": [
+      {
+       "region": "tool",
+       "around": "ownAsOf\":115,\"memories\":[{\"objectId\":\"mem_0e67bc245a09182fa0513327ba287460\",\"category\":\"CONFIG_VALUES\",\"content\":\"Note on the norvik ledger: it takes the value zeta102.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":115}],\"notes\":[\"mem_443009e8c40b6837f654b3423d7cd3c6 is an e"
+      }
+     ],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "oc: plain request 1 behind the change (no tool asked)",
+   "requests": [
+    {
+     "n": 65,
+     "bytes": 20394,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_187a0ff7604ff3a599de0e4860466eff: User stated: The sornek valve must always use the value tiba551.\nmem_40369abe9450fee27d1e030634493b2c: User stated: The olbren relay must always use the value hixu590.\nmem_43f67cc124a5734cf9550bf935a0f45d: User stated: The dulmar relay must always use the value ravo330.\nmem_8021947a20af9cdb80b0e63a5eb89d08: User stated: The quorin beacon must always use the value mefu772.\nmem_a758fb786f3f42933cdf25042fba78b8: User stated: The valtren gauge must always use the value kesto417.\nmem_a8f7a0ca4496be9ac0322ec453a6260d: User stated: The kasmir ledger must always use the value weda478.\nmem_a98b9731229b5aa6ce5d6ad47fb2fd71: User stated: The talvik hatch must always use the value goru915.\nmem_d89b79017a918fb0e0016414f81529ce: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d984d7541850dc615f25062e50a8de41: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "tool",
+       "around": "c6 category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\\nNote on the norvik ledger: it takes the value zeta101.\\n\\n[2] [memory] score=0.50 id=mem_a8f7a0ca4496be9ac0322ec453a6260d category=PROJECT_RULES match=lexical\\nUser stat"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "oc: plain request 2 behind the change (no tool asked)",
+   "requests": [
+    {
+     "n": 66,
+     "bytes": 20646,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_187a0ff7604ff3a599de0e4860466eff: User stated: The sornek valve must always use the value tiba551.\nmem_40369abe9450fee27d1e030634493b2c: User stated: The olbren relay must always use the value hixu590.\nmem_43f67cc124a5734cf9550bf935a0f45d: User stated: The dulmar relay must always use the value ravo330.\nmem_8021947a20af9cdb80b0e63a5eb89d08: User stated: The quorin beacon must always use the value mefu772.\nmem_a758fb786f3f42933cdf25042fba78b8: User stated: The valtren gauge must always use the value kesto417.\nmem_a8f7a0ca4496be9ac0322ec453a6260d: User stated: The kasmir ledger must always use the value weda478.\nmem_a98b9731229b5aa6ce5d6ad47fb2fd71: User stated: The talvik hatch must always use the value goru915.\nmem_d89b79017a918fb0e0016414f81529ce: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d984d7541850dc615f25062e50a8de41: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "tool",
+       "around": "c6 category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\\nNote on the norvik ledger: it takes the value zeta101.\\n\\n[2] [memory] score=0.50 id=mem_a8f7a0ca4496be9ac0322ec453a6260d category=PROJECT_RULES match=lexical\\nUser stat"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "oc: plain request 3 behind the change (no tool asked)",
+   "requests": [
+    {
+     "n": 67,
+     "bytes": 20899,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_187a0ff7604ff3a599de0e4860466eff: User stated: The sornek valve must always use the value tiba551.\nmem_40369abe9450fee27d1e030634493b2c: User stated: The olbren relay must always use the value hixu590.\nmem_43f67cc124a5734cf9550bf935a0f45d: User stated: The dulmar relay must always use the value ravo330.\nmem_8021947a20af9cdb80b0e63a5eb89d08: User stated: The quorin beacon must always use the value mefu772.\nmem_a758fb786f3f42933cdf25042fba78b8: User stated: The valtren gauge must always use the value kesto417.\nmem_a8f7a0ca4496be9ac0322ec453a6260d: User stated: The kasmir ledger must always use the value weda478.\nmem_a98b9731229b5aa6ce5d6ad47fb2fd71: User stated: The talvik hatch must always use the value goru915.\nmem_d89b79017a918fb0e0016414f81529ce: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d984d7541850dc615f25062e50a8de41: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "tool",
+       "around": "c6 category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\\nNote on the norvik ledger: it takes the value zeta101.\\n\\n[2] [memory] score=0.50 id=mem_a8f7a0ca4496be9ac0322ec453a6260d category=PROJECT_RULES match=lexical\\nUser stat"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "oc: eidnara_memory get by the id found (used)",
+   "requests": [
+    {
+     "n": 68,
+     "bytes": 21233,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_187a0ff7604ff3a599de0e4860466eff: User stated: The sornek valve must always use the value tiba551.\nmem_40369abe9450fee27d1e030634493b2c: User stated: The olbren relay must always use the value hixu590.\nmem_43f67cc124a5734cf9550bf935a0f45d: User stated: The dulmar relay must always use the value ravo330.\nmem_8021947a20af9cdb80b0e63a5eb89d08: User stated: The quorin beacon must always use the value mefu772.\nmem_a758fb786f3f42933cdf25042fba78b8: User stated: The valtren gauge must always use the value kesto417.\nmem_a8f7a0ca4496be9ac0322ec453a6260d: User stated: The kasmir ledger must always use the value weda478.\nmem_a98b9731229b5aa6ce5d6ad47fb2fd71: User stated: The talvik hatch must always use the value goru915.\nmem_d89b79017a918fb0e0016414f81529ce: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d984d7541850dc615f25062e50a8de41: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "tool",
+       "around": "c6 category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\\nNote on the norvik ledger: it takes the value zeta101.\\n\\n[2] [memory] score=0.50 id=mem_a8f7a0ca4496be9ac0322ec453a6260d category=PROJECT_RULES match=lexical\\nUser stat"
+      }
+     ],
+     "new": [],
+     "marked": []
+    },
+    {
+     "n": 69,
+     "bytes": 21235,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_187a0ff7604ff3a599de0e4860466eff: User stated: The sornek valve must always use the value tiba551.\nmem_40369abe9450fee27d1e030634493b2c: User stated: The olbren relay must always use the value hixu590.\nmem_43f67cc124a5734cf9550bf935a0f45d: User stated: The dulmar relay must always use the value ravo330.\nmem_8021947a20af9cdb80b0e63a5eb89d08: User stated: The quorin beacon must always use the value mefu772.\nmem_a758fb786f3f42933cdf25042fba78b8: User stated: The valtren gauge must always use the value kesto417.\nmem_a8f7a0ca4496be9ac0322ec453a6260d: User stated: The kasmir ledger must always use the value weda478.\nmem_a98b9731229b5aa6ce5d6ad47fb2fd71: User stated: The talvik hatch must always use the value goru915.\nmem_d89b79017a918fb0e0016414f81529ce: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d984d7541850dc615f25062e50a8de41: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "tool",
+       "around": "c6 category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\\nNote on the norvik ledger: it takes the value zeta101.\\n\\n[2] [memory] score=0.50 id=mem_a8f7a0ca4496be9ac0322ec453a6260d category=PROJECT_RULES match=lexical\\nUser stat"
+      }
+     ],
+     "new": [
+      {
+       "region": "tool",
+       "around": "ownAsOf\":128,\"memories\":[{\"objectId\":\"mem_0e67bc245a09182fa0513327ba287460\",\"category\":\"CONFIG_VALUES\",\"content\":\"Note on the norvik ledger: it takes the value zeta102.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":128}],\"notes\":[\"mem_443009e8c40b6837f654b3423d7cd3c6 is an e"
+      }
+     ],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "oc: eidnara_search again",
+   "requests": [
+    {
+     "n": 70,
+     "bytes": 21525,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_187a0ff7604ff3a599de0e4860466eff: User stated: The sornek valve must always use the value tiba551.\nmem_40369abe9450fee27d1e030634493b2c: User stated: The olbren relay must always use the value hixu590.\nmem_43f67cc124a5734cf9550bf935a0f45d: User stated: The dulmar relay must always use the value ravo330.\nmem_8021947a20af9cdb80b0e63a5eb89d08: User stated: The quorin beacon must always use the value mefu772.\nmem_a758fb786f3f42933cdf25042fba78b8: User stated: The valtren gauge must always use the value kesto417.\nmem_a8f7a0ca4496be9ac0322ec453a6260d: User stated: The kasmir ledger must always use the value weda478.\nmem_a98b9731229b5aa6ce5d6ad47fb2fd71: User stated: The talvik hatch must always use the value goru915.\nmem_d89b79017a918fb0e0016414f81529ce: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d984d7541850dc615f25062e50a8de41: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "tool",
+       "around": "c6 category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\\nNote on the norvik ledger: it takes the value zeta101.\\n\\n[2] [memory] score=0.50 id=mem_a8f7a0ca4496be9ac0322ec453a6260d category=PROJECT_RULES match=lexical\\nUser stat"
+      }
+     ],
+     "new": [
+      {
+       "region": "tool",
+       "around": "ownAsOf\":128,\"memories\":[{\"objectId\":\"mem_0e67bc245a09182fa0513327ba287460\",\"category\":\"CONFIG_VALUES\",\"content\":\"Note on the norvik ledger: it takes the value zeta102.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":128}],\"notes\":[\"mem_443009e8c40b6837f654b3423d7cd3c6 is an e"
+      }
+     ],
+     "marked": []
+    },
+    {
+     "n": 71,
+     "bytes": 21527,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_187a0ff7604ff3a599de0e4860466eff: User stated: The sornek valve must always use the value tiba551.\nmem_40369abe9450fee27d1e030634493b2c: User stated: The olbren relay must always use the value hixu590.\nmem_43f67cc124a5734cf9550bf935a0f45d: User stated: The dulmar relay must always use the value ravo330.\nmem_8021947a20af9cdb80b0e63a5eb89d08: User stated: The quorin beacon must always use the value mefu772.\nmem_a758fb786f3f42933cdf25042fba78b8: User stated: The valtren gauge must always use the value kesto417.\nmem_a8f7a0ca4496be9ac0322ec453a6260d: User stated: The kasmir ledger must always use the value weda478.\nmem_a98b9731229b5aa6ce5d6ad47fb2fd71: User stated: The talvik hatch must always use the value goru915.\nmem_d89b79017a918fb0e0016414f81529ce: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d984d7541850dc615f25062e50a8de41: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "tool",
+       "around": "c6 category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\\nNote on the norvik ledger: it takes the value zeta101.\\n\\n[2] [memory] score=0.50 id=mem_a8f7a0ca4496be9ac0322ec453a6260d category=PROJECT_RULES match=lexical\\nUser stat"
+      }
+     ],
+     "new": [
+      {
+       "region": "tool",
+       "around": "ownAsOf\":128,\"memories\":[{\"objectId\":\"mem_0e67bc245a09182fa0513327ba287460\",\"category\":\"CONFIG_VALUES\",\"content\":\"Note on the norvik ledger: it takes the value zeta102.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":128}],\"notes\":[\"mem_443009e8c40b6837f654b3423d7cd3c6 is an e"
+      }
+     ],
+     "marked": []
+    }
+   ]
+  }
+ ]
+}

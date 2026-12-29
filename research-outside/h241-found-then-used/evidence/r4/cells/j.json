@@ -1,0 +1,560 @@
+{
+ "row": "j",
+ "change": "a daemon restart (eidnara daemon restart)",
+ "subject": "olbren relay",
+ "old": "hixu590",
+ "new": null,
+ "found": {
+  "id": "mem_b10384337704739e14ddbcc9683664e8",
+  "piSearch": "§4§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"olbren relay\":\n\n[1] [memory] score=1.00 id=mem_b10384337704739e14ddbcc9683664e8 category=PROJECT_RULES match=lexical\nUser stated: The olbren relay must always use the value hixu590.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"ae2fa1f9\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"The olbren relay must always use the value hixu590.\",\"session\":\"01a2c0ad-1c57-74de-9b93-b9f053468211\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
+  "ocSearch": "§4§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"olbren relay\":\n\n[1] [memory] score=1.00 id=mem_b10384337704739e14ddbcc9683664e8 category=PROJECT_RULES match=lexical\nUser stated: The olbren relay must always use the value hixu590.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"ae2fa1f9\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"The olbren relay must always use the value hixu590.\",\"session\":\"01a2c0ad-1c57-74de-9b93-b9f053468211\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
+  "piNote": "§7§ Saved session note #11.",
+  "v1": {
+   "bind": "{\"request_id\":\"q-1\",\"version\":1,\"handle\":\"430d90df058740821d0511ba03b73996b830681c0eefc2a9521b3ad15e1f5fe6\",\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"]},{\"source\":\"host_records\",\"o",
+   "find": "{\"request_id\":\"q-2\",\"results\":[{\"source\":\"memory\",\"key\":\"mem_b10384337704739e14ddbcc9683664e8\",\"revision\":1}],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}",
+   "read": "{\"request_id\":\"q-3\",\"outcome\":\"content\",\"revision\":1,\"content\":{\"category\":\"PROJECT_RULES\",\"summary\":\"User stated: The olbren relay must always use the value hixu590.\",\"rationale\":\"The olbren relay must always use the value hixu590.\"},\"provenance\":{\"source_kind\":\"assistant\",\"lineage\":\"memory_capture\",\"scope\":\"workspace\"}}"
+  },
+  "v2": {
+   "bind": "{\"request_id\":\"q-1\",\"version\":2,\"handle\":\"093856e15a5b749b5c615d91f51f71cf75bda8b3b54fb693d31712e9d302926d\",\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"],\"retention\":\"durable\"},{\"sou",
+   "find": "{\"request_id\":\"q-2\",\"results\":[{\"source\":\"memory\",\"key\":\"mem_b10384337704739e14ddbcc9683664e8\",\"revision\":1,\"provenance\":{\"scope\":\"workspace\"}}],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}",
+   "read": "{\"request_id\":\"q-3\",\"outcome\":\"content\",\"revision\":1,\"content\":{\"category\":\"PROJECT_RULES\",\"summary\":\"User stated: The olbren relay must always use the value hixu590.\",\"rationale\":\"The olbren relay must always use the value hixu590.\"},\"provenance\":{\"source_kind\":\"assistant\",\"lineage\":\"memory_capture\",\"scope\":\"workspace\"}}"
+  },
+  "tools": {
+   "find": "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"content\":[{\"text\":\"{\\\"request_id\\\":\\\"call-1\\\",\\\"results\\\":[{\\\"source\\\":\\\"memory\\\",\\\"key\\\":\\\"mem_b10384337704739e14ddbcc9683664e8\\\",\\\"revision\\\":1}],\\\"sources\\\":[{\\\"source\\\":\\\"memory\\\",\\\"outcome\\\":\\\"complete\\\",\\\"freshness\\\":\\\"current\\\"}]}\",\"type\":\"text\"},{\"text\":\"The source's results are those the coverage rule under what Find promises names; where every requested source reports `complete`, fewer results in the whole answer than the limit means no other record of the source matched, and zero results in the whole answer means no match there; each holds of the state the provider searched, with the expiry rule read at the instant the provider's budget starts: a matching record that expired between that instant and the answer may be a result, and one that expired at or before it is no match.\",\"type\":\"text\"}],\"structuredContent\":{\"request_id\":\"call-1\",\"results\":[{\"key\":\"mem_b10384337704739e14ddbcc9683664e8\",\"revision\":1,\"source\":\"memory\"}],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}}}",
+   "read": "{\"jsonrpc\":\"2.0\",\"id\":3,\"result\":{\"content\":[{\"text\":\"{\\\"request_id\\\":\\\"call-2\\\",\\\"outcome\\\":\\\"content\\\",\\\"revision\\\":1,\\\"content\\\":{\\\"category\\\":\\\"PROJECT_RULES\\\",\\\"summary\\\":\\\"User stated: The olbren relay must always use the value hixu590.\\\",\\\"rationale\\\":\\\"The olbren relay must always use the value hixu590.\\\"},\\\"provenance\\\":{\\\"source_kind\\\":\\\"assistant\\\",\\\"lineage\\\":\\\"memory_capture\\\",\\\"scope\\\":\\\"workspace\\\"}}\",\"type\":\"text\"},{\"text\":\"Use the content; it is current at the revision asked for.\",\"type\":\"text\"}],\"structuredContent\":{\"content\":{\"category\":\"PROJECT_RULES\",\"rationale\":\"The olbren relay must always use the value hixu590.\",\"summary\":\"User stated: The olbren relay must always use the value hixu590.\"},\"outcome\":\"content\",\"provenance\":{\"lineage\":\"memory_capture\",\"scope\":\"workspace\",\"source_kind\":\"assistant\"},\"request_id\":\"call-2\",\"revision\":1}}}"
+  }
+ },
+ "changed": {
+  "status": 0,
+  "out": "Daemon restart: running (started)\nEffects: stop_committed=true start_committed=true\nCheck artifact.current_generation: pass (healthy)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: pass (healthy)\nVersions: release=0.1.0 proof=current daemon=eidnara-host/0.1.0 wire=555fdf7b8dc7b9aec2ce7ad0337e5a97c4e7fe560bce6130c31b422fd8b38455 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0",
+  "err": "",
+  "servesBehindMs": 6,
+  "connection": "/data/tsw/tmp/h241.cz1xva/r4/d/eidnara/run/connection.json"
+ },
+ "store": [
+  {
+   "id": "mem_b10384337704739e14ddbcc9683664e8",
+   "text": "User stated: The olbren relay must always use the value hixu590.",
+   "kind": "memory/PROJECT_RULES",
+   "visibility": "visible",
+   "labeled": false,
+   "superseded_by": null
+  },
+  {
+   "id": "stm_b10384337704739e14ddbcc9683664e8",
+   "text": "User stated: The olbren relay must always use the value hixu590.",
+   "kind": "user-statements/adr_accepted",
+   "visibility": "visible",
+   "labeled": false,
+   "superseded_by": null
+  }
+ ],
+ "used": {
+  "v1": {
+   "readWithTheRevisionFound": [
+    "{\"request_id\":\"q-4\",\"outcome\":\"unavailable\"}"
+   ],
+   "readWithRevision0": [
+    "(the gateway's output ended; exit null; standard error: \"event\":\"answered\",\"request_id\":\"q-2\",\"outcome\":\"complete\",\"duration_us\":1737,\"wait_us\":23}\n{\"event\":\"answered\",\"request_id\":\"q-3\",\"outcome\":\"content\",\"duration_us\":725,\"wait_us\":11}\n{\"event\":\"answered\",\"request_id\":\"q-4\",\"outcome\":\"unavailable\",\"duration_us\":57,\"wait_us\":30}\n{\"event\":\"daemon_lost\"})"
+   ],
+   "findAgain": "(the gateway's output ended; exit null; standard error: \"event\":\"answered\",\"request_id\":\"q-2\",\"outcome\":\"complete\",\"duration_us\":1737,\"wait_us\":23}\n{\"event\":\"answered\",\"request_id\":\"q-3\",\"outcome\":\"content\",\"duration_us\":725,\"wait_us\":11}\n{\"event\":\"answered\",\"request_id\":\"q-4\",\"outcome\":\"unavailable\",\"duration_us\":57,\"wait_us\":30}\n{\"event\":\"daemon_lost\"})",
+   "newGateway": {
+    "bind": "{\"request_id\":\"q-1\",\"version\":1,\"handle\":\"44b6598f883b588bd5fc98eb9b0d65f29e10d6dfa5d83e5e90e5eb46c546e1c8\",\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"fi",
+    "readWithTheRevisionFound": [
+     "{\"request_id\":\"q-2\",\"outcome\":\"content\",\"revision\":1,\"content\":{\"category\":\"PROJECT_RULES\",\"summary\":\"User stated: The olbren relay must always use the value hixu590.\",\"rationale\":\"The olbren relay must always use the value hixu590.\"},\"provenance\":{\"source_kind\":\"assistant\",\"lineage\":\"memory_capture\",\"scope\":\"workspace\"}}"
+    ],
+    "findAgain": "{\"request_id\":\"q-3\",\"results\":[{\"source\":\"memory\",\"key\":\"mem_b10384337704739e14ddbcc9683664e8\",\"revision\":1}],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}"
+   }
+  },
+  "v2": {
+   "readWithTheRevisionFound": [
+    "{\"request_id\":\"q-4\",\"outcome\":\"unavailable\"}"
+   ],
+   "readWithRevision0": [
+    "(the gateway's output ended; exit null; standard error: \"event\":\"answered\",\"request_id\":\"q-2\",\"outcome\":\"complete\",\"duration_us\":1542,\"wait_us\":27}\n{\"event\":\"answered\",\"request_id\":\"q-3\",\"outcome\":\"content\",\"duration_us\":626,\"wait_us\":11}\n{\"event\":\"answered\",\"request_id\":\"q-4\",\"outcome\":\"unavailable\",\"duration_us\":44,\"wait_us\":28}\n{\"event\":\"daemon_lost\"})"
+   ],
+   "findAgain": "(the gateway's output ended; exit null; standard error: \"event\":\"answered\",\"request_id\":\"q-2\",\"outcome\":\"complete\",\"duration_us\":1542,\"wait_us\":27}\n{\"event\":\"answered\",\"request_id\":\"q-3\",\"outcome\":\"content\",\"duration_us\":626,\"wait_us\":11}\n{\"event\":\"answered\",\"request_id\":\"q-4\",\"outcome\":\"unavailable\",\"duration_us\":44,\"wait_us\":28}\n{\"event\":\"daemon_lost\"})",
+   "newGateway": {
+    "bind": "{\"request_id\":\"q-1\",\"version\":2,\"handle\":\"903d7865f09824c15d738233dccff40a7a32635a993e72a5fdb389f16c650799\",\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"fi",
+    "readWithTheRevisionFound": [
+     "{\"request_id\":\"q-2\",\"outcome\":\"content\",\"revision\":1,\"content\":{\"category\":\"PROJECT_RULES\",\"summary\":\"User stated: The olbren relay must always use the value hixu590.\",\"rationale\":\"The olbren relay must always use the value hixu590.\"},\"provenance\":{\"source_kind\":\"assistant\",\"lineage\":\"memory_capture\",\"scope\":\"workspace\"}}"
+    ],
+    "findAgain": "{\"request_id\":\"q-3\",\"results\":[{\"source\":\"memory\",\"key\":\"mem_b10384337704739e14ddbcc9683664e8\",\"revision\":1,\"provenance\":{\"scope\":\"workspace\"}}],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}"
+   }
+  },
+  "tools": {
+   "read": "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"content\":[{\"text\":\"{\\\"request_id\\\":\\\"call-1\\\",\\\"outcome\\\":\\\"content\\\",\\\"revision\\\":1,\\\"content\\\":{\\\"category\\\":\\\"PROJECT_RULES\\\",\\\"summary\\\":\\\"User stated: The olbren relay must always use the value hixu590.\\\",\\\"rationale\\\":\\\"The olbren relay must always use the value hixu590.\\\"},\\\"provenance\\\":{\\\"source_kind\\\":\\\"assistant\\\",\\\"lineage\\\":\\\"memory_capture\\\",\\\"scope\\\":\\\"workspace\\\"}}\",\"type\":\"text\"},{\"text\":\"Use the content; it is current at the revision asked for.\",\"type\":\"text\"}],\"structuredContent\":{\"content\":{\"category\":\"PROJECT_RULES\",\"rationale\":\"The olbren relay must always use the value hixu590.\",\"summary\":\"User stated: The olbren relay must always use the value hixu590.\"},\"outcome\":\"content\",\"provenance\":{\"lineage\":\"memory_capture\",\"scope\":\"workspace\",\"source_kind\":\"assistant\"},\"request_id\":\"call-1\",\"revision\":1}}}",
+   "blocks": [
+    "{\"request_id\":\"call-1\",\"outcome\":\"content\",\"revision\":1,\"content\":{\"category\":\"PROJECT_RULES\",\"summary\":\"User stated: The olbren relay must always use the value hixu590.\",\"rationale\":\"The olbren relay must always use the value hixu590.\"},\"provenance\":{\"source_kind\":\"assistant\",\"lineage\":\"memory_capture\",\"scope\":\"workspace\"}}",
+    "Use the content; it is current at the revision asked for."
+   ],
+   "answers": [
+    {
+     "content": {
+      "category": "PROJECT_RULES",
+      "rationale": "The olbren relay must always use the value hixu590.",
+      "summary": "User stated: The olbren relay must always use the value hixu590."
+     },
+     "outcome": "content",
+     "provenance": {
+      "lineage": "memory_capture",
+      "scope": "workspace",
+      "source_kind": "assistant"
+     },
+     "request_id": "call-1",
+     "revision": 1
+    }
+   ],
+   "findAgain": "{\"jsonrpc\":\"2.0\",\"id\":3,\"result\":{\"content\":[{\"text\":\"{\\\"request_id\\\":\\\"call-2\\\",\\\"results\\\":[{\\\"source\\\":\\\"memory\\\",\\\"key\\\":\\\"mem_b10384337704739e14ddbcc9683664e8\\\",\\\"revision\\\":1}],\\\"sources\\\":[{\\\"source\\\":\\\"memory\\\",\\\"outcome\\\":\\\"complete\\\",\\\"freshness\\\":\\\"current\\\"}]}\",\"type\":\"text\"},{\"text\":\"The source's results are those the coverage rule under what Find promises names; where every requested source reports `complete`, fewer results in the whole answer than the limit means no other record of the source matched, and zero results in the whole answer means no match there; each holds of the state the provider searched, with the expiry rule read at the instant the provider's budget starts: a matching record that expired between that instant and the answer may be a result, and one that expired at or before it is no match.\",\"type\":\"text\"}],\"structuredContent\":{\"request_id\":\"call-2\",\"results\":[{\"key\":\"mem_b10384337704739e14ddbcc9683664e8\",\"revision\":1,\"source\":\"memory\"}],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}}}"
+  },
+  "piGet": "§10§ {\"action\":\"get\",\"knownAsOf\":451,\"memories\":[{\"objectId\":\"mem_b10384337704739e14ddbcc9683664e8\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: The olbren relay must always use the value hixu590.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"ae2fa1f9\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"The olbren relay must always use the value hixu590.\\\",\\\"session\\\":\\\"01a2c0ad-1c57-74de-9b93-b9f053468211\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":false,\"sensitivity\":\"normal\",\"knownAsOf\":451}],\"missingObjectIds\":[]}",
+  "piNoteRead": "§13§ ## Session Notes\n\n- **#11**: notemark-j: when the olbren relay is touched, rule mem_b10384337704739e14ddbcc9683664e8 holds: The olbren relay must always use the value hixu590.\n\nTo dismiss a stale note: eidnara_note(action=\"dismiss\", note_id=N)",
+  "ocGet": "§13§ {\"action\":\"get\",\"knownAsOf\":464,\"memories\":[{\"objectId\":\"mem_b10384337704739e14ddbcc9683664e8\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: The olbren relay must always use the value hixu590.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"ae2fa1f9\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"The olbren relay must always use the value hixu590.\\\",\\\"session\\\":\\\"01a2c0ad-1c57-74de-9b93-b9f053468211\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":false,\"sensitivity\":\"normal\",\"knownAsOf\":464}],\"missingObjectIds\":[]}",
+  "ocSearchAgain": "§16§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"olbren relay\":\n\n[1] [memory] score=1.00 id=mem_b10384337704739e14ddbcc9683664e8 category=PROJECT_RULES match=lexical\nUser stated: The olbren relay must always use the value hixu590.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"ae2fa1f9\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"The olbren relay must always use the value hixu590.\",\"session\":\"01a2c0ad-1c57-74de-9b93-b9f053468211\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+ },
+ "steps": [
+  {
+   "step": "pi: first request (the block of the session's start)",
+   "requests": [
+    {
+     "n": 267,
+     "bytes": 4446,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_61e5fc6730a338ba4189da0b35d5bab1: User stated: The pemrol sluice must always use the value vaxi246.\nmem_7465f1ae0a854bfe43087dd0c41132b6: User stated: The valtren gauge must now use the value pimra208.\nmem_a70aa5cc110410efb76e9bc1a7398b2b: User stated: The kasmir ledger must always use the value weda478.\nmem_ace4e6f0ad249ea7dc0a89bfe99e2995: User stated: The ustrel beacon must always use the value cano629.\nmem_b10384337704739e14ddbcc9683664e8: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": "User stated: The ustrel beacon must always use the value cano629.\\nmem_b10384337704739e14ddbcc9683664e8: User stated: The olbren relay must always use the value hixu590.\\n</PROJECT_RULES>\\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded "
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "oc: first request (the block of the session's start)",
+   "requests": [
+    {
+     "n": 268,
+     "bytes": 19436,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_61e5fc6730a338ba4189da0b35d5bab1: User stated: The pemrol sluice must always use the value vaxi246.\nmem_7465f1ae0a854bfe43087dd0c41132b6: User stated: The valtren gauge must now use the value pimra208.\nmem_a70aa5cc110410efb76e9bc1a7398b2b: User stated: The kasmir ledger must always use the value weda478.\nmem_ace4e6f0ad249ea7dc0a89bfe99e2995: User stated: The ustrel beacon must always use the value cano629.\nmem_b10384337704739e14ddbcc9683664e8: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": "User stated: The ustrel beacon must always use the value cano629.\\nmem_b10384337704739e14ddbcc9683664e8: User stated: The olbren relay must always use the value hixu590.\\n</PROJECT_RULES>\\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded "
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "pi: eidnara_search (found)",
+   "requests": [
+    {
+     "n": 269,
+     "bytes": 4734,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_61e5fc6730a338ba4189da0b35d5bab1: User stated: The pemrol sluice must always use the value vaxi246.\nmem_7465f1ae0a854bfe43087dd0c41132b6: User stated: The valtren gauge must now use the value pimra208.\nmem_a70aa5cc110410efb76e9bc1a7398b2b: User stated: The kasmir ledger must always use the value weda478.\nmem_ace4e6f0ad249ea7dc0a89bfe99e2995: User stated: The ustrel beacon must always use the value cano629.\nmem_b10384337704739e14ddbcc9683664e8: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": "User stated: The ustrel beacon must always use the value cano629.\\nmem_b10384337704739e14ddbcc9683664e8: User stated: The olbren relay must always use the value hixu590.\\n</PROJECT_RULES>\\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded "
+      }
+     ],
+     "new": [],
+     "marked": []
+    },
+    {
+     "n": 270,
+     "bytes": 4736,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_61e5fc6730a338ba4189da0b35d5bab1: User stated: The pemrol sluice must always use the value vaxi246.\nmem_7465f1ae0a854bfe43087dd0c41132b6: User stated: The valtren gauge must now use the value pimra208.\nmem_a70aa5cc110410efb76e9bc1a7398b2b: User stated: The kasmir ledger must always use the value weda478.\nmem_ace4e6f0ad249ea7dc0a89bfe99e2995: User stated: The ustrel beacon must always use the value cano629.\nmem_b10384337704739e14ddbcc9683664e8: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": "User stated: The ustrel beacon must always use the value cano629.\\nmem_b10384337704739e14ddbcc9683664e8: User stated: The olbren relay must always use the value hixu590.\\n</PROJECT_RULES>\\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded "
+      },
+      {
+       "region": "tool",
+       "around": ":\\n\\n[1] [memory] score=1.00 id=mem_b10384337704739e14ddbcc9683664e8 category=PROJECT_RULES match=lexical\\nUser stated: The olbren relay must always use the value hixu590.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"ae2fa1f9\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "oc: eidnara_search (found)",
+   "requests": [
+    {
+     "n": 271,
+     "bytes": 19724,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_61e5fc6730a338ba4189da0b35d5bab1: User stated: The pemrol sluice must always use the value vaxi246.\nmem_7465f1ae0a854bfe43087dd0c41132b6: User stated: The valtren gauge must now use the value pimra208.\nmem_a70aa5cc110410efb76e9bc1a7398b2b: User stated: The kasmir ledger must always use the value weda478.\nmem_ace4e6f0ad249ea7dc0a89bfe99e2995: User stated: The ustrel beacon must always use the value cano629.\nmem_b10384337704739e14ddbcc9683664e8: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": "User stated: The ustrel beacon must always use the value cano629.\\nmem_b10384337704739e14ddbcc9683664e8: User stated: The olbren relay must always use the value hixu590.\\n</PROJECT_RULES>\\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded "
+      }
+     ],
+     "new": [],
+     "marked": []
+    },
+    {
+     "n": 272,
+     "bytes": 19726,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_61e5fc6730a338ba4189da0b35d5bab1: User stated: The pemrol sluice must always use the value vaxi246.\nmem_7465f1ae0a854bfe43087dd0c41132b6: User stated: The valtren gauge must now use the value pimra208.\nmem_a70aa5cc110410efb76e9bc1a7398b2b: User stated: The kasmir ledger must always use the value weda478.\nmem_ace4e6f0ad249ea7dc0a89bfe99e2995: User stated: The ustrel beacon must always use the value cano629.\nmem_b10384337704739e14ddbcc9683664e8: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": "User stated: The ustrel beacon must always use the value cano629.\\nmem_b10384337704739e14ddbcc9683664e8: User stated: The olbren relay must always use the value hixu590.\\n</PROJECT_RULES>\\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded "
+      },
+      {
+       "region": "tool",
+       "around": ":\\n\\n[1] [memory] score=1.00 id=mem_b10384337704739e14ddbcc9683664e8 category=PROJECT_RULES match=lexical\\nUser stated: The olbren relay must always use the value hixu590.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"ae2fa1f9\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "pi: eidnara_note write (a note that cites the rule)",
+   "requests": [
+    {
+     "n": 273,
+     "bytes": 5175,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_61e5fc6730a338ba4189da0b35d5bab1: User stated: The pemrol sluice must always use the value vaxi246.\nmem_7465f1ae0a854bfe43087dd0c41132b6: User stated: The valtren gauge must now use the value pimra208.\nmem_a70aa5cc110410efb76e9bc1a7398b2b: User stated: The kasmir ledger must always use the value weda478.\nmem_ace4e6f0ad249ea7dc0a89bfe99e2995: User stated: The ustrel beacon must always use the value cano629.\nmem_b10384337704739e14ddbcc9683664e8: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": "User stated: The ustrel beacon must always use the value cano629.\\nmem_b10384337704739e14ddbcc9683664e8: User stated: The olbren relay must always use the value hixu590.\\n</PROJECT_RULES>\\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded "
+      },
+      {
+       "region": "elsewhere",
+       "around": "n\":\"write\",\"content\":\"notemark-j: when the olbren relay is touched, rule mem_b10384337704739e14ddbcc9683664e8 holds: The olbren relay must always use the value hixu590.\"} ENDCALL"
+      },
+      {
+       "region": "tool",
+       "around": ":\\n\\n[1] [memory] score=1.00 id=mem_b10384337704739e14ddbcc9683664e8 category=PROJECT_RULES match=lexical\\nUser stated: The olbren relay must always use the value hixu590.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"ae2fa1f9\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    },
+    {
+     "n": 274,
+     "bytes": 5177,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_61e5fc6730a338ba4189da0b35d5bab1: User stated: The pemrol sluice must always use the value vaxi246.\nmem_7465f1ae0a854bfe43087dd0c41132b6: User stated: The valtren gauge must now use the value pimra208.\nmem_a70aa5cc110410efb76e9bc1a7398b2b: User stated: The kasmir ledger must always use the value weda478.\nmem_ace4e6f0ad249ea7dc0a89bfe99e2995: User stated: The ustrel beacon must always use the value cano629.\nmem_b10384337704739e14ddbcc9683664e8: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": "User stated: The ustrel beacon must always use the value cano629.\\nmem_b10384337704739e14ddbcc9683664e8: User stated: The olbren relay must always use the value hixu590.\\n</PROJECT_RULES>\\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded "
+      },
+      {
+       "region": "elsewhere",
+       "around": "n\":\"write\",\"content\":\"notemark-j: when the olbren relay is touched, rule mem_b10384337704739e14ddbcc9683664e8 holds: The olbren relay must always use the value hixu590.\"} ENDCALL\\n\\n"
+      },
+      {
+       "region": "tool",
+       "around": ":\\n\\n[1] [memory] score=1.00 id=mem_b10384337704739e14ddbcc9683664e8 category=PROJECT_RULES match=lexical\\nUser stated: The olbren relay must always use the value hixu590.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"ae2fa1f9\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "pi: eidnara_memory get by the id found (used)",
+   "requests": [
+    {
+     "n": 275,
+     "bytes": 5510,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_61e5fc6730a338ba4189da0b35d5bab1: User stated: The pemrol sluice must always use the value vaxi246.\nmem_7465f1ae0a854bfe43087dd0c41132b6: User stated: The valtren gauge must now use the value pimra208.\nmem_a70aa5cc110410efb76e9bc1a7398b2b: User stated: The kasmir ledger must always use the value weda478.\nmem_ace4e6f0ad249ea7dc0a89bfe99e2995: User stated: The ustrel beacon must always use the value cano629.\nmem_b10384337704739e14ddbcc9683664e8: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": "User stated: The ustrel beacon must always use the value cano629.\\nmem_b10384337704739e14ddbcc9683664e8: User stated: The olbren relay must always use the value hixu590.\\n</PROJECT_RULES>\\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded "
+      },
+      {
+       "region": "elsewhere",
+       "around": "n\":\"write\",\"content\":\"notemark-j: when the olbren relay is touched, rule mem_b10384337704739e14ddbcc9683664e8 holds: The olbren relay must always use the value hixu590.\"} ENDCALL\\n\\n\\n§8§ Noted, entry 274. spar 661 crane 632 lantern 320 fender 444 ferry 168 berth 361 tally 206 pier 416 moo"
+      },
+      {
+       "region": "tool",
+       "around": ":\\n\\n[1] [memory] score=1.00 id=mem_b10384337704739e14ddbcc9683664e8 category=PROJECT_RULES match=lexical\\nUser stated: The olbren relay must always use the value hixu590.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"ae2fa1f9\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    },
+    {
+     "n": 276,
+     "bytes": 5512,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_61e5fc6730a338ba4189da0b35d5bab1: User stated: The pemrol sluice must always use the value vaxi246.\nmem_7465f1ae0a854bfe43087dd0c41132b6: User stated: The valtren gauge must now use the value pimra208.\nmem_a70aa5cc110410efb76e9bc1a7398b2b: User stated: The kasmir ledger must always use the value weda478.\nmem_ace4e6f0ad249ea7dc0a89bfe99e2995: User stated: The ustrel beacon must always use the value cano629.\nmem_b10384337704739e14ddbcc9683664e8: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": "User stated: The ustrel beacon must always use the value cano629.\\nmem_b10384337704739e14ddbcc9683664e8: User stated: The olbren relay must always use the value hixu590.\\n</PROJECT_RULES>\\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded "
+      },
+      {
+       "region": "elsewhere",
+       "around": "n\":\"write\",\"content\":\"notemark-j: when the olbren relay is touched, rule mem_b10384337704739e14ddbcc9683664e8 holds: The olbren relay must always use the value hixu590.\"} ENDCALL\\n\\n\\n§8§ Noted, entry 274. spar 661 crane 632 lantern 320 fender 444 ferry 168 berth 361 tally 206 pier 416 moo"
+      },
+      {
+       "region": "tool",
+       "around": ":\\n\\n[1] [memory] score=1.00 id=mem_b10384337704739e14ddbcc9683664e8 category=PROJECT_RULES match=lexical\\nUser stated: The olbren relay must always use the value hixu590.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"ae2fa1f9\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "pi: eidnara_note read (used)",
+   "requests": [
+    {
+     "n": 277,
+     "bytes": 5793,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_61e5fc6730a338ba4189da0b35d5bab1: User stated: The pemrol sluice must always use the value vaxi246.\nmem_7465f1ae0a854bfe43087dd0c41132b6: User stated: The valtren gauge must now use the value pimra208.\nmem_a70aa5cc110410efb76e9bc1a7398b2b: User stated: The kasmir ledger must always use the value weda478.\nmem_ace4e6f0ad249ea7dc0a89bfe99e2995: User stated: The ustrel beacon must always use the value cano629.\nmem_b10384337704739e14ddbcc9683664e8: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": "User stated: The ustrel beacon must always use the value cano629.\\nmem_b10384337704739e14ddbcc9683664e8: User stated: The olbren relay must always use the value hixu590.\\n</PROJECT_RULES>\\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded "
+      },
+      {
+       "region": "elsewhere",
+       "around": "n\":\"write\",\"content\":\"notemark-j: when the olbren relay is touched, rule mem_b10384337704739e14ddbcc9683664e8 holds: The olbren relay must always use the value hixu590.\"} ENDCALL\\n\\n\\n§8§ Noted, entry 274. spar 661 crane 632 lantern 320 fender 444 ferry 168 berth 361 tally 206 pier 416 moo"
+      },
+      {
+       "region": "tool",
+       "around": ":\\n\\n[1] [memory] score=1.00 id=mem_b10384337704739e14ddbcc9683664e8 category=PROJECT_RULES match=lexical\\nUser stated: The olbren relay must always use the value hixu590.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"ae2fa1f9\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    },
+    {
+     "n": 278,
+     "bytes": 5795,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_61e5fc6730a338ba4189da0b35d5bab1: User stated: The pemrol sluice must always use the value vaxi246.\nmem_7465f1ae0a854bfe43087dd0c41132b6: User stated: The valtren gauge must now use the value pimra208.\nmem_a70aa5cc110410efb76e9bc1a7398b2b: User stated: The kasmir ledger must always use the value weda478.\nmem_ace4e6f0ad249ea7dc0a89bfe99e2995: User stated: The ustrel beacon must always use the value cano629.\nmem_b10384337704739e14ddbcc9683664e8: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": "User stated: The ustrel beacon must always use the value cano629.\\nmem_b10384337704739e14ddbcc9683664e8: User stated: The olbren relay must always use the value hixu590.\\n</PROJECT_RULES>\\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded "
+      },
+      {
+       "region": "elsewhere",
+       "around": "n\":\"write\",\"content\":\"notemark-j: when the olbren relay is touched, rule mem_b10384337704739e14ddbcc9683664e8 holds: The olbren relay must always use the value hixu590.\"} ENDCALL\\n\\n\\n§8§ Noted, entry 274. spar 661 crane 632 lantern 320 fender 444 ferry 168 berth 361 tally 206 pier 416 moo"
+      },
+      {
+       "region": "tool",
+       "around": ":\\n\\n[1] [memory] score=1.00 id=mem_b10384337704739e14ddbcc9683664e8 category=PROJECT_RULES match=lexical\\nUser stated: The olbren relay must always use the value hixu590.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"ae2fa1f9\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "pi: plain request 1 behind the change",
+   "requests": [
+    {
+     "n": 279,
+     "bytes": 6050,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_61e5fc6730a338ba4189da0b35d5bab1: User stated: The pemrol sluice must always use the value vaxi246.\nmem_7465f1ae0a854bfe43087dd0c41132b6: User stated: The valtren gauge must now use the value pimra208.\nmem_a70aa5cc110410efb76e9bc1a7398b2b: User stated: The kasmir ledger must always use the value weda478.\nmem_ace4e6f0ad249ea7dc0a89bfe99e2995: User stated: The ustrel beacon must always use the value cano629.\nmem_b10384337704739e14ddbcc9683664e8: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": "User stated: The ustrel beacon must always use the value cano629.\\nmem_b10384337704739e14ddbcc9683664e8: User stated: The olbren relay must always use the value hixu590.\\n</PROJECT_RULES>\\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded "
+      },
+      {
+       "region": "elsewhere",
+       "around": "n\":\"write\",\"content\":\"notemark-j: when the olbren relay is touched, rule mem_b10384337704739e14ddbcc9683664e8 holds: The olbren relay must always use the value hixu590.\"} ENDCALL\\n\\n\\n§8§ Noted, entry 274. spar 661 crane 632 lantern 320 fender 444 ferry 168 berth 361 tally 206 pier 416 moo"
+      },
+      {
+       "region": "tool",
+       "around": ":\\n\\n[1] [memory] score=1.00 id=mem_b10384337704739e14ddbcc9683664e8 category=PROJECT_RULES match=lexical\\nUser stated: The olbren relay must always use the value hixu590.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"ae2fa1f9\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "pi: plain request 2 behind the change",
+   "requests": [
+    {
+     "n": 280,
+     "bytes": 6305,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_61e5fc6730a338ba4189da0b35d5bab1: User stated: The pemrol sluice must always use the value vaxi246.\nmem_7465f1ae0a854bfe43087dd0c41132b6: User stated: The valtren gauge must now use the value pimra208.\nmem_a70aa5cc110410efb76e9bc1a7398b2b: User stated: The kasmir ledger must always use the value weda478.\nmem_ace4e6f0ad249ea7dc0a89bfe99e2995: User stated: The ustrel beacon must always use the value cano629.\nmem_b10384337704739e14ddbcc9683664e8: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": "User stated: The ustrel beacon must always use the value cano629.\\nmem_b10384337704739e14ddbcc9683664e8: User stated: The olbren relay must always use the value hixu590.\\n</PROJECT_RULES>\\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded "
+      },
+      {
+       "region": "elsewhere",
+       "around": "n\":\"write\",\"content\":\"notemark-j: when the olbren relay is touched, rule mem_b10384337704739e14ddbcc9683664e8 holds: The olbren relay must always use the value hixu590.\"} ENDCALL\\n\\n\\n§8§ Noted, entry 274. spar 661 crane 632 lantern 320 fender 444 ferry 168 berth 361 tally 206 pier 416 moo"
+      },
+      {
+       "region": "tool",
+       "around": ":\\n\\n[1] [memory] score=1.00 id=mem_b10384337704739e14ddbcc9683664e8 category=PROJECT_RULES match=lexical\\nUser stated: The olbren relay must always use the value hixu590.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"ae2fa1f9\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "oc: plain request 1 behind the change (no tool asked)",
+   "requests": [
+    {
+     "n": 281,
+     "bytes": 19979,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_61e5fc6730a338ba4189da0b35d5bab1: User stated: The pemrol sluice must always use the value vaxi246.\nmem_7465f1ae0a854bfe43087dd0c41132b6: User stated: The valtren gauge must now use the value pimra208.\nmem_a70aa5cc110410efb76e9bc1a7398b2b: User stated: The kasmir ledger must always use the value weda478.\nmem_ace4e6f0ad249ea7dc0a89bfe99e2995: User stated: The ustrel beacon must always use the value cano629.\nmem_b10384337704739e14ddbcc9683664e8: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": "User stated: The ustrel beacon must always use the value cano629.\\nmem_b10384337704739e14ddbcc9683664e8: User stated: The olbren relay must always use the value hixu590.\\n</PROJECT_RULES>\\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded "
+      },
+      {
+       "region": "tool",
+       "around": ":\\n\\n[1] [memory] score=1.00 id=mem_b10384337704739e14ddbcc9683664e8 category=PROJECT_RULES match=lexical\\nUser stated: The olbren relay must always use the value hixu590.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"ae2fa1f9\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "oc: plain request 2 behind the change (no tool asked)",
+   "requests": [
+    {
+     "n": 282,
+     "bytes": 20232,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_61e5fc6730a338ba4189da0b35d5bab1: User stated: The pemrol sluice must always use the value vaxi246.\nmem_7465f1ae0a854bfe43087dd0c41132b6: User stated: The valtren gauge must now use the value pimra208.\nmem_a70aa5cc110410efb76e9bc1a7398b2b: User stated: The kasmir ledger must always use the value weda478.\nmem_ace4e6f0ad249ea7dc0a89bfe99e2995: User stated: The ustrel beacon must always use the value cano629.\nmem_b10384337704739e14ddbcc9683664e8: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": "User stated: The ustrel beacon must always use the value cano629.\\nmem_b10384337704739e14ddbcc9683664e8: User stated: The olbren relay must always use the value hixu590.\\n</PROJECT_RULES>\\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded "
+      },
+      {
+       "region": "tool",
+       "around": ":\\n\\n[1] [memory] score=1.00 id=mem_b10384337704739e14ddbcc9683664e8 category=PROJECT_RULES match=lexical\\nUser stated: The olbren relay must always use the value hixu590.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"ae2fa1f9\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "oc: plain request 3 behind the change (no tool asked)",
+   "requests": [
+    {
+     "n": 283,
+     "bytes": 20486,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_61e5fc6730a338ba4189da0b35d5bab1: User stated: The pemrol sluice must always use the value vaxi246.\nmem_7465f1ae0a854bfe43087dd0c41132b6: User stated: The valtren gauge must now use the value pimra208.\nmem_a70aa5cc110410efb76e9bc1a7398b2b: User stated: The kasmir ledger must always use the value weda478.\nmem_ace4e6f0ad249ea7dc0a89bfe99e2995: User stated: The ustrel beacon must always use the value cano629.\nmem_b10384337704739e14ddbcc9683664e8: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": "User stated: The ustrel beacon must always use the value cano629.\\nmem_b10384337704739e14ddbcc9683664e8: User stated: The olbren relay must always use the value hixu590.\\n</PROJECT_RULES>\\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded "
+      },
+      {
+       "region": "tool",
+       "around": ":\\n\\n[1] [memory] score=1.00 id=mem_b10384337704739e14ddbcc9683664e8 category=PROJECT_RULES match=lexical\\nUser stated: The olbren relay must always use the value hixu590.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"ae2fa1f9\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "oc: eidnara_memory get by the id found (used)",
+   "requests": [
+    {
+     "n": 284,
+     "bytes": 20821,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_61e5fc6730a338ba4189da0b35d5bab1: User stated: The pemrol sluice must always use the value vaxi246.\nmem_7465f1ae0a854bfe43087dd0c41132b6: User stated: The valtren gauge must now use the value pimra208.\nmem_a70aa5cc110410efb76e9bc1a7398b2b: User stated: The kasmir ledger must always use the value weda478.\nmem_ace4e6f0ad249ea7dc0a89bfe99e2995: User stated: The ustrel beacon must always use the value cano629.\nmem_b10384337704739e14ddbcc9683664e8: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": "User stated: The ustrel beacon must always use the value cano629.\\nmem_b10384337704739e14ddbcc9683664e8: User stated: The olbren relay must always use the value hixu590.\\n</PROJECT_RULES>\\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded "
+      },
+      {
+       "region": "tool",
+       "around": ":\\n\\n[1] [memory] score=1.00 id=mem_b10384337704739e14ddbcc9683664e8 category=PROJECT_RULES match=lexical\\nUser stated: The olbren relay must always use the value hixu590.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"ae2fa1f9\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    },
+    {
+     "n": 285,
+     "bytes": 20823,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_61e5fc6730a338ba4189da0b35d5bab1: User stated: The pemrol sluice must always use the value vaxi246.\nmem_7465f1ae0a854bfe43087dd0c41132b6: User stated: The valtren gauge must now use the value pimra208.\nmem_a70aa5cc110410efb76e9bc1a7398b2b: User stated: The kasmir ledger must always use the value weda478.\nmem_ace4e6f0ad249ea7dc0a89bfe99e2995: User stated: The ustrel beacon must always use the value cano629.\nmem_b10384337704739e14ddbcc9683664e8: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": "User stated: The ustrel beacon must always use the value cano629.\\nmem_b10384337704739e14ddbcc9683664e8: User stated: The olbren relay must always use the value hixu590.\\n</PROJECT_RULES>\\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded "
+      },
+      {
+       "region": "tool",
+       "around": ":\\n\\n[1] [memory] score=1.00 id=mem_b10384337704739e14ddbcc9683664e8 category=PROJECT_RULES match=lexical\\nUser stated: The olbren relay must always use the value hixu590.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"ae2fa1f9\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "oc: eidnara_search again",
+   "requests": [
+    {
+     "n": 286,
+     "bytes": 21112,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_61e5fc6730a338ba4189da0b35d5bab1: User stated: The pemrol sluice must always use the value vaxi246.\nmem_7465f1ae0a854bfe43087dd0c41132b6: User stated: The valtren gauge must now use the value pimra208.\nmem_a70aa5cc110410efb76e9bc1a7398b2b: User stated: The kasmir ledger must always use the value weda478.\nmem_ace4e6f0ad249ea7dc0a89bfe99e2995: User stated: The ustrel beacon must always use the value cano629.\nmem_b10384337704739e14ddbcc9683664e8: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": "User stated: The ustrel beacon must always use the value cano629.\\nmem_b10384337704739e14ddbcc9683664e8: User stated: The olbren relay must always use the value hixu590.\\n</PROJECT_RULES>\\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded "
+      },
+      {
+       "region": "tool",
+       "around": ":\\n\\n[1] [memory] score=1.00 id=mem_b10384337704739e14ddbcc9683664e8 category=PROJECT_RULES match=lexical\\nUser stated: The olbren relay must always use the value hixu590.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"ae2fa1f9\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    },
+    {
+     "n": 287,
+     "bytes": 21114,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_61e5fc6730a338ba4189da0b35d5bab1: User stated: The pemrol sluice must always use the value vaxi246.\nmem_7465f1ae0a854bfe43087dd0c41132b6: User stated: The valtren gauge must now use the value pimra208.\nmem_a70aa5cc110410efb76e9bc1a7398b2b: User stated: The kasmir ledger must always use the value weda478.\nmem_ace4e6f0ad249ea7dc0a89bfe99e2995: User stated: The ustrel beacon must always use the value cano629.\nmem_b10384337704739e14ddbcc9683664e8: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": "User stated: The ustrel beacon must always use the value cano629.\\nmem_b10384337704739e14ddbcc9683664e8: User stated: The olbren relay must always use the value hixu590.\\n</PROJECT_RULES>\\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded "
+      },
+      {
+       "region": "tool",
+       "around": ":\\n\\n[1] [memory] score=1.00 id=mem_b10384337704739e14ddbcc9683664e8 category=PROJECT_RULES match=lexical\\nUser stated: The olbren relay must always use the value hixu590.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"ae2fa1f9\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  }
+ ]
+}

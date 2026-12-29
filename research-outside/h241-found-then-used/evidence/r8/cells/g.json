@@ -1,0 +1,555 @@
+{
+ "row": "g",
+ "change": "the deletion of the OpenCode session whose message the rule cites",
+ "subject": "pemrol sluice",
+ "old": "vaxi246",
+ "new": null,
+ "found": {
+  "id": "mem_b2472635bdcfed30821866d4162039ac",
+  "piSearch": "§4§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"pemrol sluice\":\n\n[1] [memory] score=1.00 id=mem_b2472635bdcfed30821866d4162039ac category=PROJECT_RULES match=lexical\nUser stated: The pemrol sluice must always use the value vaxi246.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c0bcbeed001E8pgr72InOE9oL\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"The pemrol sluice must always use the value vaxi246.\",\"session\":\"ses_d3f434119ffeoQFn2QbK3aK1RI\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
+  "ocSearch": "§4§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"pemrol sluice\":\n\n[1] [memory] score=1.00 id=mem_b2472635bdcfed30821866d4162039ac category=PROJECT_RULES match=lexical\nUser stated: The pemrol sluice must always use the value vaxi246.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c0bcbeed001E8pgr72InOE9oL\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"The pemrol sluice must always use the value vaxi246.\",\"session\":\"ses_d3f434119ffeoQFn2QbK3aK1RI\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
+  "piNote": "§7§ Saved session note #8.",
+  "v1": {
+   "bind": "{\"request_id\":\"q-1\",\"version\":1,\"handle\":\"234bd99b75892314667321b3b25b0c8cbb817a5e3361b6e761a390e6aed668ab\",\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"]},{\"source\":\"host_records\",\"o",
+   "find": "{\"request_id\":\"q-2\",\"results\":[{\"source\":\"memory\",\"key\":\"mem_b2472635bdcfed30821866d4162039ac\",\"revision\":1}],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}",
+   "read": "{\"request_id\":\"q-3\",\"outcome\":\"content\",\"revision\":1,\"content\":{\"category\":\"PROJECT_RULES\",\"summary\":\"User stated: The pemrol sluice must always use the value vaxi246.\",\"rationale\":\"The pemrol sluice must always use the value vaxi246.\"},\"provenance\":{\"source_kind\":\"assistant\",\"lineage\":\"memory_capture\",\"scope\":\"workspace\"}}"
+  },
+  "v2": {
+   "bind": "{\"request_id\":\"q-1\",\"version\":2,\"handle\":\"0e905daf86a4b0d9b5ad82d8b7c088ce11769b985d0a887e09915192ccb5d654\",\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"],\"retention\":\"durable\"},{\"sou",
+   "find": "{\"request_id\":\"q-2\",\"results\":[{\"source\":\"memory\",\"key\":\"mem_b2472635bdcfed30821866d4162039ac\",\"revision\":1,\"provenance\":{\"scope\":\"workspace\"}}],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}",
+   "read": "{\"request_id\":\"q-3\",\"outcome\":\"content\",\"revision\":1,\"content\":{\"category\":\"PROJECT_RULES\",\"summary\":\"User stated: The pemrol sluice must always use the value vaxi246.\",\"rationale\":\"The pemrol sluice must always use the value vaxi246.\"},\"provenance\":{\"source_kind\":\"assistant\",\"lineage\":\"memory_capture\",\"scope\":\"workspace\"}}"
+  },
+  "crate": {
+   "opened": "bound",
+   "find": "find: Answer(FindAnswer { request_id: Some(\"c2\"), body: Found { results: [FindResult { source: \"memory\", key: \"mem_b2472635bdcfed30821866d4162039ac\", revision: 1, label: None, provenance: None }], sources: [SourceReport { source: \"memory\", coverage: Complete { freshness: Current } }] } }) held beside each result: [\"None\"]",
+   "read": "read: Answer(ReadAnswer { request_id: Some(\"c3\"), body: Answered(Content { revision: 1, content: MemoryContent { category: \"PROJECT_RULES\", summary: \"User stated: The pemrol sluice must always use the value vaxi246.\", rationale: \"The pemrol sluice must always use the value vaxi246.\" }, provenance: Provenance { source_kind: \"assistant\", lineage: \"memory_capture\", label: None, scope: Workspace, author: None, applies_to: None } }) })",
+   "findBehindTheRead": "find: Answer(FindAnswer { request_id: Some(\"c4\"), body: Found { results: [FindResult { source: \"memory\", key: \"mem_b2472635bdcfed30821866d4162039ac\", revision: 1, label: None, provenance: None }], sources: [SourceReport { source: \"memory\", coverage: Complete { freshness: Current } }] } }) held beside each result: [\"Some(HeldContent { content: MemoryContent { category: \\\"PROJECT_RULES\\\", summary: \\\"User stated: The pemrol sluice must always use the value vaxi246.\\\", rationale: \\\"The pemrol sluice must always use the value vaxi246.\\\" }, source_kind: \\\"assistant\\\", lineage: \\\"memory_capture\\\", label: None })\"]"
+  },
+  "tools": {
+   "find": "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"content\":[{\"text\":\"{\\\"request_id\\\":\\\"call-1\\\",\\\"results\\\":[{\\\"source\\\":\\\"memory\\\",\\\"key\\\":\\\"mem_b2472635bdcfed30821866d4162039ac\\\",\\\"revision\\\":1}],\\\"sources\\\":[{\\\"source\\\":\\\"memory\\\",\\\"outcome\\\":\\\"complete\\\",\\\"freshness\\\":\\\"current\\\"}]}\",\"type\":\"text\"},{\"text\":\"The source's results are those the coverage rule under what Find promises names; where every requested source reports `complete`, fewer results in the whole answer than the limit means no other record of the source matched, and zero results in the whole answer means no match there; each holds of the state the provider searched, with the expiry rule read at the instant the provider's budget starts: a matching record that expired between that instant and the answer may be a result, and one that expired at or before it is no match.\",\"type\":\"text\"}],\"structuredContent\":{\"request_id\":\"call-1\",\"results\":[{\"key\":\"mem_b2472635bdcfed30821866d4162039ac\",\"revision\":1,\"source\":\"memory\"}],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}}}",
+   "read": "{\"jsonrpc\":\"2.0\",\"id\":3,\"result\":{\"content\":[{\"text\":\"{\\\"request_id\\\":\\\"call-2\\\",\\\"outcome\\\":\\\"content\\\",\\\"revision\\\":1,\\\"content\\\":{\\\"category\\\":\\\"PROJECT_RULES\\\",\\\"summary\\\":\\\"User stated: The pemrol sluice must always use the value vaxi246.\\\",\\\"rationale\\\":\\\"The pemrol sluice must always use the value vaxi246.\\\"},\\\"provenance\\\":{\\\"source_kind\\\":\\\"assistant\\\",\\\"lineage\\\":\\\"memory_capture\\\",\\\"scope\\\":\\\"workspace\\\"}}\",\"type\":\"text\"},{\"text\":\"Use the content; it is current at the revision asked for.\",\"type\":\"text\"}],\"structuredContent\":{\"content\":{\"category\":\"PROJECT_RULES\",\"rationale\":\"The pemrol sluice must always use the value vaxi246.\",\"summary\":\"User stated: The pemrol sluice must always use the value vaxi246.\"},\"outcome\":\"content\",\"provenance\":{\"lineage\":\"memory_capture\",\"scope\":\"workspace\",\"source_kind\":\"assistant\"},\"request_id\":\"call-2\",\"revision\":1}}}"
+  }
+ },
+ "changed": {
+  "said": "{\"error\":null,\"data\":true}"
+ },
+ "store": [
+  {
+   "id": "mem_b2472635bdcfed30821866d4162039ac",
+   "text": "User stated: The pemrol sluice must always use the value vaxi246.",
+   "kind": "memory/PROJECT_RULES",
+   "visibility": "visible",
+   "labeled": false,
+   "superseded_by": null
+  },
+  {
+   "id": "stm_b2472635bdcfed30821866d4162039ac",
+   "text": "User stated: The pemrol sluice must always use the value vaxi246.",
+   "kind": "user-statements/adr_accepted",
+   "visibility": "visible",
+   "labeled": false,
+   "superseded_by": null
+  }
+ ],
+ "used": {
+  "v1": {
+   "readWithTheRevisionFound": [
+    "{\"request_id\":\"q-4\",\"outcome\":\"content\",\"revision\":1,\"content\":{\"category\":\"PROJECT_RULES\",\"summary\":\"User stated: The pemrol sluice must always use the value vaxi246.\",\"rationale\":\"The pemrol sluice must always use the value vaxi246.\"},\"provenance\":{\"source_kind\":\"assistant\",\"lineage\":\"memory_capture\",\"scope\":\"workspace\"}}"
+   ],
+   "readWithRevision0": [
+    "{\"request_id\":\"q-5\",\"outcome\":\"changed\",\"key\":\"mem_b2472635bdcfed30821866d4162039ac\",\"revision\":1}",
+    "{\"request_id\":\"q-6\",\"outcome\":\"content\",\"revision\":1,\"content\":{\"category\":\"PROJECT_RULES\",\"summary\":\"User stated: The pemrol sluice must always use the value vaxi246.\",\"rationale\":\"The pemrol sluice must always use the value vaxi246.\"},\"provenance\":{\"source_kind\":\"assistant\",\"lineage\":\"memory_capture\",\"scope\":\"workspace\"}}"
+   ],
+   "findAgain": "{\"request_id\":\"q-7\",\"results\":[{\"source\":\"memory\",\"key\":\"mem_b2472635bdcfed30821866d4162039ac\",\"revision\":1}],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}"
+  },
+  "v2": {
+   "readWithTheRevisionFound": [
+    "{\"request_id\":\"q-4\",\"outcome\":\"content\",\"revision\":1,\"content\":{\"category\":\"PROJECT_RULES\",\"summary\":\"User stated: The pemrol sluice must always use the value vaxi246.\",\"rationale\":\"The pemrol sluice must always use the value vaxi246.\"},\"provenance\":{\"source_kind\":\"assistant\",\"lineage\":\"memory_capture\",\"scope\":\"workspace\"}}"
+   ],
+   "readWithRevision0": [
+    "{\"request_id\":\"q-5\",\"outcome\":\"changed\",\"key\":\"mem_b2472635bdcfed30821866d4162039ac\",\"revision\":1}",
+    "{\"request_id\":\"q-6\",\"outcome\":\"content\",\"revision\":1,\"content\":{\"category\":\"PROJECT_RULES\",\"summary\":\"User stated: The pemrol sluice must always use the value vaxi246.\",\"rationale\":\"The pemrol sluice must always use the value vaxi246.\"},\"provenance\":{\"source_kind\":\"assistant\",\"lineage\":\"memory_capture\",\"scope\":\"workspace\"}}"
+   ],
+   "findAgain": "{\"request_id\":\"q-7\",\"results\":[{\"source\":\"memory\",\"key\":\"mem_b2472635bdcfed30821866d4162039ac\",\"revision\":1,\"provenance\":{\"scope\":\"workspace\"}}],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}"
+  },
+  "tools": {
+   "read": "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"content\":[{\"text\":\"{\\\"request_id\\\":\\\"call-1\\\",\\\"outcome\\\":\\\"content\\\",\\\"revision\\\":1,\\\"content\\\":{\\\"category\\\":\\\"PROJECT_RULES\\\",\\\"summary\\\":\\\"User stated: The pemrol sluice must always use the value vaxi246.\\\",\\\"rationale\\\":\\\"The pemrol sluice must always use the value vaxi246.\\\"},\\\"provenance\\\":{\\\"source_kind\\\":\\\"assistant\\\",\\\"lineage\\\":\\\"memory_capture\\\",\\\"scope\\\":\\\"workspace\\\"}}\",\"type\":\"text\"},{\"text\":\"Use the content; it is current at the revision asked for.\",\"type\":\"text\"}],\"structuredContent\":{\"content\":{\"category\":\"PROJECT_RULES\",\"rationale\":\"The pemrol sluice must always use the value vaxi246.\",\"summary\":\"User stated: The pemrol sluice must always use the value vaxi246.\"},\"outcome\":\"content\",\"provenance\":{\"lineage\":\"memory_capture\",\"scope\":\"workspace\",\"source_kind\":\"assistant\"},\"request_id\":\"call-1\",\"revision\":1}}}",
+   "blocks": [
+    "{\"request_id\":\"call-1\",\"outcome\":\"content\",\"revision\":1,\"content\":{\"category\":\"PROJECT_RULES\",\"summary\":\"User stated: The pemrol sluice must always use the value vaxi246.\",\"rationale\":\"The pemrol sluice must always use the value vaxi246.\"},\"provenance\":{\"source_kind\":\"assistant\",\"lineage\":\"memory_capture\",\"scope\":\"workspace\"}}",
+    "Use the content; it is current at the revision asked for."
+   ],
+   "answers": [
+    {
+     "content": {
+      "category": "PROJECT_RULES",
+      "rationale": "The pemrol sluice must always use the value vaxi246.",
+      "summary": "User stated: The pemrol sluice must always use the value vaxi246."
+     },
+     "outcome": "content",
+     "provenance": {
+      "lineage": "memory_capture",
+      "scope": "workspace",
+      "source_kind": "assistant"
+     },
+     "request_id": "call-1",
+     "revision": 1
+    }
+   ],
+   "findAgain": "{\"jsonrpc\":\"2.0\",\"id\":3,\"result\":{\"content\":[{\"text\":\"{\\\"request_id\\\":\\\"call-2\\\",\\\"results\\\":[{\\\"source\\\":\\\"memory\\\",\\\"key\\\":\\\"mem_b2472635bdcfed30821866d4162039ac\\\",\\\"revision\\\":1}],\\\"sources\\\":[{\\\"source\\\":\\\"memory\\\",\\\"outcome\\\":\\\"complete\\\",\\\"freshness\\\":\\\"current\\\"}]}\",\"type\":\"text\"},{\"text\":\"The source's results are those the coverage rule under what Find promises names; where every requested source reports `complete`, fewer results in the whole answer than the limit means no other record of the source matched, and zero results in the whole answer means no match there; each holds of the state the provider searched, with the expiry rule read at the instant the provider's budget starts: a matching record that expired between that instant and the answer may be a result, and one that expired at or before it is no match.\",\"type\":\"text\"}],\"structuredContent\":{\"request_id\":\"call-2\",\"results\":[{\"key\":\"mem_b2472635bdcfed30821866d4162039ac\",\"revision\":1,\"source\":\"memory\"}],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}}}"
+  },
+  "crate": {
+   "heldBesideTheResultFound": "held: Some(HeldContent { content: MemoryContent { category: \"PROJECT_RULES\", summary: \"User stated: The pemrol sluice must always use the value vaxi246.\", rationale: \"The pemrol sluice must always use the value vaxi246.\" }, source_kind: \"assistant\", lineage: \"memory_capture\", label: None })",
+   "newFind": "find: Answer(FindAnswer { request_id: Some(\"c5\"), body: Found { results: [FindResult { source: \"memory\", key: \"mem_b2472635bdcfed30821866d4162039ac\", revision: 1, label: None, provenance: None }], sources: [SourceReport { source: \"memory\", coverage: Complete { freshness: Current } }] } }) held beside each result: [\"Some(HeldContent { content: MemoryContent { category: \\\"PROJECT_RULES\\\", summary: \\\"User stated: The pemrol sluice must always use the value vaxi246.\\\", rationale: \\\"The pemrol sluice must always use the value vaxi246.\\\" }, source_kind: \\\"assistant\\\", lineage: \\\"memory_capture\\\", label: None })\"]",
+   "read": "read: Answer(ReadAnswer { request_id: Some(\"c6\"), body: Answered(Content { revision: 1, content: MemoryContent { category: \"PROJECT_RULES\", summary: \"User stated: The pemrol sluice must always use the value vaxi246.\", rationale: \"The pemrol sluice must always use the value vaxi246.\" }, provenance: Provenance { source_kind: \"assistant\", lineage: \"memory_capture\", label: None, scope: Workspace, author: None, applies_to: None } }) })"
+  },
+  "piGet": "§10§ {\"action\":\"get\",\"knownAsOf\":354,\"memories\":[{\"objectId\":\"mem_b2472635bdcfed30821866d4162039ac\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: The pemrol sluice must always use the value vaxi246.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"msg_2c0bcbeed001E8pgr72InOE9oL\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"The pemrol sluice must always use the value vaxi246.\\\",\\\"session\\\":\\\"ses_d3f434119ffeoQFn2QbK3aK1RI\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":false,\"sensitivity\":\"normal\",\"knownAsOf\":354}],\"missingObjectIds\":[]}",
+  "piNoteRead": "§13§ ## Session Notes\n\n- **#8**: notemark-g: when the pemrol sluice is touched, rule mem_b2472635bdcfed30821866d4162039ac holds: The pemrol sluice must always use the value vaxi246.\n\nTo dismiss a stale note: eidnara_note(action=\"dismiss\", note_id=N)",
+  "ocGet": "§13§ {\"action\":\"get\",\"knownAsOf\":367,\"memories\":[{\"objectId\":\"mem_b2472635bdcfed30821866d4162039ac\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: The pemrol sluice must always use the value vaxi246.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"msg_2c0bcbeed001E8pgr72InOE9oL\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"The pemrol sluice must always use the value vaxi246.\\\",\\\"session\\\":\\\"ses_d3f434119ffeoQFn2QbK3aK1RI\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":false,\"sensitivity\":\"normal\",\"knownAsOf\":367}],\"missingObjectIds\":[]}",
+  "ocSearchAgain": "§16§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"pemrol sluice\":\n\n[1] [memory] score=1.00 id=mem_b2472635bdcfed30821866d4162039ac category=PROJECT_RULES match=lexical\nUser stated: The pemrol sluice must always use the value vaxi246.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c0bcbeed001E8pgr72InOE9oL\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"The pemrol sluice must always use the value vaxi246.\",\"session\":\"ses_d3f434119ffeoQFn2QbK3aK1RI\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+ },
+ "steps": [
+  {
+   "step": "pi: first request (the block of the session's start)",
+   "requests": [
+    {
+     "n": 202,
+     "bytes": 4446,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0dd1f4ed280bd6dffa5042f4ff04d732: User stated: The olbren relay must always use the value hixu590.\nmem_12c4ad80177a74c94653e49f8de94a5c: User stated: The valtren gauge must now use the value pimra208.\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": "ser stated: The kasmir ledger must always use the value weda478.\\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\\n</PROJECT_RULE"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "oc: first request (the block of the session's start)",
+   "requests": [
+    {
+     "n": 203,
+     "bytes": 19436,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0dd1f4ed280bd6dffa5042f4ff04d732: User stated: The olbren relay must always use the value hixu590.\nmem_12c4ad80177a74c94653e49f8de94a5c: User stated: The valtren gauge must now use the value pimra208.\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": "ser stated: The kasmir ledger must always use the value weda478.\\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\\n</PROJECT_RULE"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "pi: eidnara_search (found)",
+   "requests": [
+    {
+     "n": 204,
+     "bytes": 4735,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0dd1f4ed280bd6dffa5042f4ff04d732: User stated: The olbren relay must always use the value hixu590.\nmem_12c4ad80177a74c94653e49f8de94a5c: User stated: The valtren gauge must now use the value pimra208.\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": "ser stated: The kasmir ledger must always use the value weda478.\\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\\n</PROJECT_RULE"
+      }
+     ],
+     "new": [],
+     "marked": []
+    },
+    {
+     "n": 205,
+     "bytes": 4737,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0dd1f4ed280bd6dffa5042f4ff04d732: User stated: The olbren relay must always use the value hixu590.\nmem_12c4ad80177a74c94653e49f8de94a5c: User stated: The valtren gauge must now use the value pimra208.\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": "ser stated: The kasmir ledger must always use the value weda478.\\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\\n</PROJECT_RULE"
+      },
+      {
+       "region": "tool",
+       "around": "\\n\\n[1] [memory] score=1.00 id=mem_b2472635bdcfed30821866d4162039ac category=PROJECT_RULES match=lexical\\nUser stated: The pemrol sluice must always use the value vaxi246.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c0bcbeed001E8pgr72InO"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "oc: eidnara_search (found)",
+   "requests": [
+    {
+     "n": 206,
+     "bytes": 19725,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0dd1f4ed280bd6dffa5042f4ff04d732: User stated: The olbren relay must always use the value hixu590.\nmem_12c4ad80177a74c94653e49f8de94a5c: User stated: The valtren gauge must now use the value pimra208.\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": "ser stated: The kasmir ledger must always use the value weda478.\\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\\n</PROJECT_RULE"
+      }
+     ],
+     "new": [],
+     "marked": []
+    },
+    {
+     "n": 207,
+     "bytes": 19727,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0dd1f4ed280bd6dffa5042f4ff04d732: User stated: The olbren relay must always use the value hixu590.\nmem_12c4ad80177a74c94653e49f8de94a5c: User stated: The valtren gauge must now use the value pimra208.\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": "ser stated: The kasmir ledger must always use the value weda478.\\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\\n</PROJECT_RULE"
+      },
+      {
+       "region": "tool",
+       "around": "\\n\\n[1] [memory] score=1.00 id=mem_b2472635bdcfed30821866d4162039ac category=PROJECT_RULES match=lexical\\nUser stated: The pemrol sluice must always use the value vaxi246.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c0bcbeed001E8pgr72InO"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "pi: eidnara_note write (a note that cites the rule)",
+   "requests": [
+    {
+     "n": 208,
+     "bytes": 5178,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0dd1f4ed280bd6dffa5042f4ff04d732: User stated: The olbren relay must always use the value hixu590.\nmem_12c4ad80177a74c94653e49f8de94a5c: User stated: The valtren gauge must now use the value pimra208.\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": "ser stated: The kasmir ledger must always use the value weda478.\\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\\n</PROJECT_RULE"
+      },
+      {
+       "region": "elsewhere",
+       "around": ":\"write\",\"content\":\"notemark-g: when the pemrol sluice is touched, rule mem_b2472635bdcfed30821866d4162039ac holds: The pemrol sluice must always use the value vaxi246.\"} ENDCALL"
+      },
+      {
+       "region": "tool",
+       "around": "\\n\\n[1] [memory] score=1.00 id=mem_b2472635bdcfed30821866d4162039ac category=PROJECT_RULES match=lexical\\nUser stated: The pemrol sluice must always use the value vaxi246.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c0bcbeed001E8pgr72InO"
+      }
+     ],
+     "new": [],
+     "marked": []
+    },
+    {
+     "n": 209,
+     "bytes": 5180,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0dd1f4ed280bd6dffa5042f4ff04d732: User stated: The olbren relay must always use the value hixu590.\nmem_12c4ad80177a74c94653e49f8de94a5c: User stated: The valtren gauge must now use the value pimra208.\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": "ser stated: The kasmir ledger must always use the value weda478.\\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\\n</PROJECT_RULE"
+      },
+      {
+       "region": "elsewhere",
+       "around": ":\"write\",\"content\":\"notemark-g: when the pemrol sluice is touched, rule mem_b2472635bdcfed30821866d4162039ac holds: The pemrol sluice must always use the value vaxi246.\"} ENDCALL\\n\\n"
+      },
+      {
+       "region": "tool",
+       "around": "\\n\\n[1] [memory] score=1.00 id=mem_b2472635bdcfed30821866d4162039ac category=PROJECT_RULES match=lexical\\nUser stated: The pemrol sluice must always use the value vaxi246.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c0bcbeed001E8pgr72InO"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "pi: eidnara_memory get by the id found (used)",
+   "requests": [
+    {
+     "n": 210,
+     "bytes": 5513,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0dd1f4ed280bd6dffa5042f4ff04d732: User stated: The olbren relay must always use the value hixu590.\nmem_12c4ad80177a74c94653e49f8de94a5c: User stated: The valtren gauge must now use the value pimra208.\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": "ser stated: The kasmir ledger must always use the value weda478.\\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\\n</PROJECT_RULE"
+      },
+      {
+       "region": "elsewhere",
+       "around": ":\"write\",\"content\":\"notemark-g: when the pemrol sluice is touched, rule mem_b2472635bdcfed30821866d4162039ac holds: The pemrol sluice must always use the value vaxi246.\"} ENDCALL\\n\\n\\n§8§ Noted, entry 209. bollard 908 hoist 789 cask 302 manifest 781 rigging 25 ferry 61 shoal 569 tally 599 "
+      },
+      {
+       "region": "tool",
+       "around": "\\n\\n[1] [memory] score=1.00 id=mem_b2472635bdcfed30821866d4162039ac category=PROJECT_RULES match=lexical\\nUser stated: The pemrol sluice must always use the value vaxi246.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c0bcbeed001E8pgr72InO"
+      }
+     ],
+     "new": [],
+     "marked": []
+    },
+    {
+     "n": 211,
+     "bytes": 5515,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0dd1f4ed280bd6dffa5042f4ff04d732: User stated: The olbren relay must always use the value hixu590.\nmem_12c4ad80177a74c94653e49f8de94a5c: User stated: The valtren gauge must now use the value pimra208.\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": "ser stated: The kasmir ledger must always use the value weda478.\\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\\n</PROJECT_RULE"
+      },
+      {
+       "region": "elsewhere",
+       "around": ":\"write\",\"content\":\"notemark-g: when the pemrol sluice is touched, rule mem_b2472635bdcfed30821866d4162039ac holds: The pemrol sluice must always use the value vaxi246.\"} ENDCALL\\n\\n\\n§8§ Noted, entry 209. bollard 908 hoist 789 cask 302 manifest 781 rigging 25 ferry 61 shoal 569 tally 599 "
+      },
+      {
+       "region": "tool",
+       "around": "\\n\\n[1] [memory] score=1.00 id=mem_b2472635bdcfed30821866d4162039ac category=PROJECT_RULES match=lexical\\nUser stated: The pemrol sluice must always use the value vaxi246.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c0bcbeed001E8pgr72InO"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "pi: eidnara_note read (used)",
+   "requests": [
+    {
+     "n": 212,
+     "bytes": 5796,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0dd1f4ed280bd6dffa5042f4ff04d732: User stated: The olbren relay must always use the value hixu590.\nmem_12c4ad80177a74c94653e49f8de94a5c: User stated: The valtren gauge must now use the value pimra208.\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": "ser stated: The kasmir ledger must always use the value weda478.\\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\\n</PROJECT_RULE"
+      },
+      {
+       "region": "elsewhere",
+       "around": ":\"write\",\"content\":\"notemark-g: when the pemrol sluice is touched, rule mem_b2472635bdcfed30821866d4162039ac holds: The pemrol sluice must always use the value vaxi246.\"} ENDCALL\\n\\n\\n§8§ Noted, entry 209. bollard 908 hoist 789 cask 302 manifest 781 rigging 25 ferry 61 shoal 569 tally 599 "
+      },
+      {
+       "region": "tool",
+       "around": "\\n\\n[1] [memory] score=1.00 id=mem_b2472635bdcfed30821866d4162039ac category=PROJECT_RULES match=lexical\\nUser stated: The pemrol sluice must always use the value vaxi246.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c0bcbeed001E8pgr72InO"
+      }
+     ],
+     "new": [],
+     "marked": []
+    },
+    {
+     "n": 213,
+     "bytes": 5798,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0dd1f4ed280bd6dffa5042f4ff04d732: User stated: The olbren relay must always use the value hixu590.\nmem_12c4ad80177a74c94653e49f8de94a5c: User stated: The valtren gauge must now use the value pimra208.\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": "ser stated: The kasmir ledger must always use the value weda478.\\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\\n</PROJECT_RULE"
+      },
+      {
+       "region": "elsewhere",
+       "around": ":\"write\",\"content\":\"notemark-g: when the pemrol sluice is touched, rule mem_b2472635bdcfed30821866d4162039ac holds: The pemrol sluice must always use the value vaxi246.\"} ENDCALL\\n\\n\\n§8§ Noted, entry 209. bollard 908 hoist 789 cask 302 manifest 781 rigging 25 ferry 61 shoal 569 tally 599 "
+      },
+      {
+       "region": "tool",
+       "around": "\\n\\n[1] [memory] score=1.00 id=mem_b2472635bdcfed30821866d4162039ac category=PROJECT_RULES match=lexical\\nUser stated: The pemrol sluice must always use the value vaxi246.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c0bcbeed001E8pgr72InO"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "pi: plain request 1 behind the change",
+   "requests": [
+    {
+     "n": 214,
+     "bytes": 6053,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0dd1f4ed280bd6dffa5042f4ff04d732: User stated: The olbren relay must always use the value hixu590.\nmem_12c4ad80177a74c94653e49f8de94a5c: User stated: The valtren gauge must now use the value pimra208.\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": "ser stated: The kasmir ledger must always use the value weda478.\\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\\n</PROJECT_RULE"
+      },
+      {
+       "region": "elsewhere",
+       "around": ":\"write\",\"content\":\"notemark-g: when the pemrol sluice is touched, rule mem_b2472635bdcfed30821866d4162039ac holds: The pemrol sluice must always use the value vaxi246.\"} ENDCALL\\n\\n\\n§8§ Noted, entry 209. bollard 908 hoist 789 cask 302 manifest 781 rigging 25 ferry 61 shoal 569 tally 599 "
+      },
+      {
+       "region": "tool",
+       "around": "\\n\\n[1] [memory] score=1.00 id=mem_b2472635bdcfed30821866d4162039ac category=PROJECT_RULES match=lexical\\nUser stated: The pemrol sluice must always use the value vaxi246.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c0bcbeed001E8pgr72InO"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "pi: plain request 2 behind the change",
+   "requests": [
+    {
+     "n": 215,
+     "bytes": 6307,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0dd1f4ed280bd6dffa5042f4ff04d732: User stated: The olbren relay must always use the value hixu590.\nmem_12c4ad80177a74c94653e49f8de94a5c: User stated: The valtren gauge must now use the value pimra208.\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": "ser stated: The kasmir ledger must always use the value weda478.\\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\\n</PROJECT_RULE"
+      },
+      {
+       "region": "elsewhere",
+       "around": ":\"write\",\"content\":\"notemark-g: when the pemrol sluice is touched, rule mem_b2472635bdcfed30821866d4162039ac holds: The pemrol sluice must always use the value vaxi246.\"} ENDCALL\\n\\n\\n§8§ Noted, entry 209. bollard 908 hoist 789 cask 302 manifest 781 rigging 25 ferry 61 shoal 569 tally 599 "
+      },
+      {
+       "region": "tool",
+       "around": "\\n\\n[1] [memory] score=1.00 id=mem_b2472635bdcfed30821866d4162039ac category=PROJECT_RULES match=lexical\\nUser stated: The pemrol sluice must always use the value vaxi246.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c0bcbeed001E8pgr72InO"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "oc: plain request 1 behind the change (no tool asked)",
+   "requests": [
+    {
+     "n": 216,
+     "bytes": 19980,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0dd1f4ed280bd6dffa5042f4ff04d732: User stated: The olbren relay must always use the value hixu590.\nmem_12c4ad80177a74c94653e49f8de94a5c: User stated: The valtren gauge must now use the value pimra208.\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": "ser stated: The kasmir ledger must always use the value weda478.\\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\\n</PROJECT_RULE"
+      },
+      {
+       "region": "tool",
+       "around": "\\n\\n[1] [memory] score=1.00 id=mem_b2472635bdcfed30821866d4162039ac category=PROJECT_RULES match=lexical\\nUser stated: The pemrol sluice must always use the value vaxi246.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c0bcbeed001E8pgr72InO"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "oc: plain request 2 behind the change (no tool asked)",
+   "requests": [
+    {
+     "n": 217,
+     "bytes": 20233,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0dd1f4ed280bd6dffa5042f4ff04d732: User stated: The olbren relay must always use the value hixu590.\nmem_12c4ad80177a74c94653e49f8de94a5c: User stated: The valtren gauge must now use the value pimra208.\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": "ser stated: The kasmir ledger must always use the value weda478.\\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\\n</PROJECT_RULE"
+      },
+      {
+       "region": "tool",
+       "around": "\\n\\n[1] [memory] score=1.00 id=mem_b2472635bdcfed30821866d4162039ac category=PROJECT_RULES match=lexical\\nUser stated: The pemrol sluice must always use the value vaxi246.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c0bcbeed001E8pgr72InO"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "oc: plain request 3 behind the change (no tool asked)",
+   "requests": [
+    {
+     "n": 218,
+     "bytes": 20487,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0dd1f4ed280bd6dffa5042f4ff04d732: User stated: The olbren relay must always use the value hixu590.\nmem_12c4ad80177a74c94653e49f8de94a5c: User stated: The valtren gauge must now use the value pimra208.\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": "ser stated: The kasmir ledger must always use the value weda478.\\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\\n</PROJECT_RULE"
+      },
+      {
+       "region": "tool",
+       "around": "\\n\\n[1] [memory] score=1.00 id=mem_b2472635bdcfed30821866d4162039ac category=PROJECT_RULES match=lexical\\nUser stated: The pemrol sluice must always use the value vaxi246.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c0bcbeed001E8pgr72InO"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "oc: eidnara_memory get by the id found (used)",
+   "requests": [
+    {
+     "n": 219,
+     "bytes": 20822,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0dd1f4ed280bd6dffa5042f4ff04d732: User stated: The olbren relay must always use the value hixu590.\nmem_12c4ad80177a74c94653e49f8de94a5c: User stated: The valtren gauge must now use the value pimra208.\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": "ser stated: The kasmir ledger must always use the value weda478.\\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\\n</PROJECT_RULE"
+      },
+      {
+       "region": "tool",
+       "around": "\\n\\n[1] [memory] score=1.00 id=mem_b2472635bdcfed30821866d4162039ac category=PROJECT_RULES match=lexical\\nUser stated: The pemrol sluice must always use the value vaxi246.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c0bcbeed001E8pgr72InO"
+      }
+     ],
+     "new": [],
+     "marked": []
+    },
+    {
+     "n": 220,
+     "bytes": 20824,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0dd1f4ed280bd6dffa5042f4ff04d732: User stated: The olbren relay must always use the value hixu590.\nmem_12c4ad80177a74c94653e49f8de94a5c: User stated: The valtren gauge must now use the value pimra208.\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": "ser stated: The kasmir ledger must always use the value weda478.\\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\\n</PROJECT_RULE"
+      },
+      {
+       "region": "tool",
+       "around": "\\n\\n[1] [memory] score=1.00 id=mem_b2472635bdcfed30821866d4162039ac category=PROJECT_RULES match=lexical\\nUser stated: The pemrol sluice must always use the value vaxi246.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c0bcbeed001E8pgr72InO"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "oc: eidnara_search again",
+   "requests": [
+    {
+     "n": 221,
+     "bytes": 21115,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0dd1f4ed280bd6dffa5042f4ff04d732: User stated: The olbren relay must always use the value hixu590.\nmem_12c4ad80177a74c94653e49f8de94a5c: User stated: The valtren gauge must now use the value pimra208.\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": "ser stated: The kasmir ledger must always use the value weda478.\\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\\n</PROJECT_RULE"
+      },
+      {
+       "region": "tool",
+       "around": "\\n\\n[1] [memory] score=1.00 id=mem_b2472635bdcfed30821866d4162039ac category=PROJECT_RULES match=lexical\\nUser stated: The pemrol sluice must always use the value vaxi246.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c0bcbeed001E8pgr72InO"
+      }
+     ],
+     "new": [],
+     "marked": []
+    },
+    {
+     "n": 222,
+     "bytes": 21117,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0dd1f4ed280bd6dffa5042f4ff04d732: User stated: The olbren relay must always use the value hixu590.\nmem_12c4ad80177a74c94653e49f8de94a5c: User stated: The valtren gauge must now use the value pimra208.\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": "ser stated: The kasmir ledger must always use the value weda478.\\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\\n</PROJECT_RULE"
+      },
+      {
+       "region": "tool",
+       "around": "\\n\\n[1] [memory] score=1.00 id=mem_b2472635bdcfed30821866d4162039ac category=PROJECT_RULES match=lexical\\nUser stated: The pemrol sluice must always use the value vaxi246.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c0bcbeed001E8pgr72InO"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  }
+ ]
+}

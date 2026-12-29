@@ -1,0 +1,22 @@
+{
+ "row": "k",
+ "change": "a grant taken back (end of a reached alias, version 2)",
+ "subject": "ustrel beacon",
+ "old": "cano629",
+ "bind": "{\"request_id\":\"q-1\",\"version\":2,\"handle\":\"f58d8cdc1bd0d72f94e6635db734799987219bc2c0c2a5428e1418e483f97847\",\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"],\"retention\":\"durable\"},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true,\"retention\":\"transient\"}],\"scope\":{\"workspace\":\"ws-h241-k\",\"principal\":\"p-1\"}}",
+ "reach": "{\"request_id\":\"q-2\",\"outcome\":\"reached\"}",
+ "found": {
+  "find": "{\"request_id\":\"q-3\",\"results\":[{\"source\":\"team\",\"key\":\"mem_ace4e6f0ad249ea7dc0a89bfe99e2995\",\"revision\":1,\"provenance\":{\"scope\":\"workspace\"}},{\"source\":\"team\",\"key\":\"mem_442b7e58c402e05df204f048f0bfe26f\",\"revision\":1,\"label\":\"disputed\",\"provenance\":{\"scope\":\"workspace\"}}],\"sources\":[{\"source\":\"team\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}",
+  "read": "{\"request_id\":\"q-4\",\"outcome\":\"content\",\"revision\":1,\"content\":{\"category\":\"PROJECT_RULES\",\"summary\":\"User stated: The ustrel beacon must always use the value cano629.\",\"rationale\":\"The ustrel beacon must always use the value cano629.\"},\"provenance\":{\"source_kind\":\"assistant\",\"lineage\":\"memory_capture\",\"scope\":\"workspace\"}}"
+ },
+ "changed": "{\"request_id\":\"q-5\",\"outcome\":\"ended\"}",
+ "used": {
+  "readWithTheRevisionFound": "{\"request_id\":\"q-6\",\"outcome\":\"denied\"}",
+  "readWithRevision0": "{\"request_id\":\"q-7\",\"outcome\":\"denied\"}",
+  "findAgain": "{\"request_id\":\"q-8\",\"results\":[],\"sources\":[{\"source\":\"team\",\"outcome\":\"denied\"}]}"
+ },
+ "version1": {
+  "end": "{\"request_id\":\"q-3\",\"outcome\":\"denied\"}",
+  "readBehindIt": "{\"request_id\":\"q-4\",\"outcome\":\"content\",\"revision\":1,\"content\":{\"category\":\"PROJECT_RULES\",\"summary\":\"User stated: The ustrel beacon must always use the value cano629.\",\"rationale\":\"The ustrel beacon must always use the value cano629.\"},\"provenance\":{\"source_kind\":\"assistant\",\"lineage\":\"memory_capture\",\"scope\":\"workspace\"}}"
+ }
+}

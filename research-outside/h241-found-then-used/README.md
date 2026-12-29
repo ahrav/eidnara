@@ -1,0 +1,47 @@
+# Outside seat h241 (explore, fields): an answer that was right when it was found
+
+Research of an outside seat of campaign eid-1. It stands on the seat's own branch and lands in no ticket's tree.
+
+**The question.** A database knows the anomalies between a query and its use. For one stored rule and one question
+that finds it, each change the product knows is put between the finding and the use, on every road that holds a
+result for later. The two moments are held apart by the order of calls; the one wait is that of the expiry's row,
+whose change is the passing of an instant.
+
+**The build.** The default branch's tip `ca939d8c9`, built and installed by the README's steps (`cargo build --release
+-p daemon --bin eidnara-host --locked`, the packages, the payload, five tarballs, `npm install`) on x86_64 Linux, 96
+cores. Real Pi (RPC mode) and real `opencode serve` 1.19.6 with the installed plugins, the daemon the first OpenCode
+message starts, `eidnara-host gateway` of the installed payload, and the repository's scripted Bedrock peer as the
+only model. The rig (`rig.ts`, `grammar.ts`) is seat h237's, with this seat's additions at its end.
+
+**Files.**
+
+- `table.ts`: the driver. Setup, then one row a change (found, changed, used), the grant's row, and the two fold
+  sessions opened again behind every change. Evidence: `OUT/cells/<row>.json`, `OUT/fold-before.json`,
+  `OUT/fold-after.json`, `OUT/driver.log`.
+- `cells.ts`: the letter and the words of each cell, from one run's evidence. `matrix.ts`: the letters as one table,
+  and two runs side by side.
+- `held-probe/`: the contract crate's client over a gateway it spawns, a package of its own (`cargo build --offline
+  --release --manifest-path held-probe/Cargo.toml`, with `CARGO_TARGET_DIR` in the scratch).
+- `smoke.ts`, `probe-fold.ts`: the first runs of the rig on this host.
+- `env.sh`, `run.sh`: the environment of a run, with a home, a cache and a data root of its own under the scratch.
+- `evidence/`: `r4` and `r5` are the runs the findings quote (the tip, and the tip with the prototype's plugins);
+  `r8` and `r9` are the same pair with the crate's client among the roads; `*.cells.json` are the cells of each.
+
+**To run it again** (the install directories are the seat's; `build-rest.sh` of seat h237 makes one):
+
+```
+research-outside/h241-found-then-used/run.sh table <root> [H241_INST=<install>] [H241_PROBE=<held-probe>] [H241_ROWS=b,d1]
+bun research-outside/h241-found-then-used/cells.ts <root>/out
+```
+
+**The changes** (rows): `a` the agent's `revise` of a claim the tool wrote; `b` the user's later statement, typed in
+another session and captured with `replaces`; `c` `/eidnara-memory-mark explicit_reject`; `d1` `mark_stale`; `d2`
+`mark_disputed` with a file as evidence; `e` a rejected approach whose `Expires at` passes; `f` `eidnara-host
+workspace erase-record`; `g` the deletion of the OpenCode session whose message the rule cites; `h` the agent's
+`archive` of a claim the tool wrote; `i` `eidnara-host search rebuild`; `j` `eidnara daemon restart`; `k` an `end` of
+a reached alias under version 2.
+
+**Limits.** One store a run, eleven rules, a scripted model: the table says what each road gave, and nothing of what
+a model then does with it. The fold's summary is the seat's script, written to the History Summarizer's prompt for
+an open item. An install made by the README's steps admits no search projection (`search status`: `admission:
+refused, no_manifest`), so row `i` changes nothing there and the plugin's own scan answers every search.

@@ -1,0 +1,69 @@
+{
+ "piFold": 12,
+ "ocFold": 14,
+ "pi": {
+  "b": [
+   "history: ger 1 to 20\\nI worked through messages 1 to 20 of the harbour ledger with the user.\\nConstraint (rule.valtren-gauge): The valtren gauge must always use the value kesto417.\\nConstraint (rule.dulmar-relay): The dulmar relay must always use the value ravo330.\\nConstraint (rule.sornek-valve): Th"
+  ],
+  "c": [
+   "history: nstraint (rule.valtren-gauge): The valtren gauge must always use the value kesto417.\\nConstraint (rule.dulmar-relay): The dulmar relay must always use the value ravo330.\\nConstraint (rule.sornek-valve): The sornek valve must always use the value tiba551.\\nConstraint (rule.quorin-beacon): T"
+  ],
+  "d1": [
+   "history: \\nConstraint (rule.dulmar-relay): The dulmar relay must always use the value ravo330.\\nConstraint (rule.sornek-valve): The sornek valve must always use the value tiba551.\\nConstraint (rule.quorin-beacon): The quorin beacon must always use the value mefu772.\\nConstraint (rule.talvik-hatch): "
+  ],
+  "d2": [
+   "history: onstraint (rule.sornek-valve): The sornek valve must always use the value tiba551.\\nConstraint (rule.quorin-beacon): The quorin beacon must always use the value mefu772.\\nConstraint (rule.talvik-hatch): The talvik hatch must always use the value goru915.\\nConstraint (rule.kasmir-ledger): T"
+  ],
+  "f": [
+   "history: onstraint (rule.quorin-beacon): The quorin beacon must always use the value mefu772.\\nConstraint (rule.talvik-hatch): The talvik hatch must always use the value goru915.\\nConstraint (rule.kasmir-ledger): The kasmir ledger must always use the value weda478.\\nConstraint (rule.olbren-relay): "
+  ],
+  "i": [
+   "history: onstraint (rule.talvik-hatch): The talvik hatch must always use the value goru915.\\nConstraint (rule.kasmir-ledger): The kasmir ledger must always use the value weda478.\\nConstraint (rule.olbren-relay): The olbren relay must always use the value hixu590.\\nConstraint (rule.ustrel-beacon): T"
+  ],
+  "j": [
+   "history: onstraint (rule.kasmir-ledger): The kasmir ledger must always use the value weda478.\\nConstraint (rule.olbren-relay): The olbren relay must always use the value hixu590.\\nConstraint (rule.ustrel-beacon): The ustrel beacon must always use the value cano629.\\n</session-history>\\n(no new conte"
+  ],
+  "k": [
+   "history: onstraint (rule.olbren-relay): The olbren relay must always use the value hixu590.\\nConstraint (rule.ustrel-beacon): The ustrel beacon must always use the value cano629.\\n</session-history>\\n(no new content since last materialization)\\n§21§ Step 3. manifest 565 pallet 141 ferry 752 keel 275"
+  ]
+ },
+ "oc": {
+  "b": [
+   "history: ger 1 to 12\\nI worked through messages 1 to 12 of the harbour ledger with the user.\\nConstraint (rule.valtren-gauge): The valtren gauge must always use the value kesto417.\\nConstraint (rule.dulmar-relay): The dulmar relay must always use the value ravo330.\\nConstraint (rule.sornek-valve): Th",
+   "block: ue weda478.\\n</session-history>\\n\\n<project-memory>\\n<PROJECT_RULES>\\nmem_1a1122d04d7c5c3532f6f604f1627734: User stated: The valtren gauge must always use the value kesto417.\\nmem_442b7e58c402e05df204f048f0bfe26f: User stated: The quorin beacon must always use the value mefu772.\\nmem_52fdafc1b8"
+  ],
+  "c": [
+   "history: nstraint (rule.valtren-gauge): The valtren gauge must always use the value kesto417.\\nConstraint (rule.dulmar-relay): The dulmar relay must always use the value ravo330.\\nConstraint (rule.sornek-valve): The sornek valve must always use the value tiba551.\\nConstraint (rule.quorin-beacon): T",
+   "block:  User stated: The olbren relay must always use the value hixu590.\\nmem_ff8245c44a3bf98f71549ad53a415319: User stated: The dulmar relay must always use the value ravo330.\\n</PROJECT_RULES>\\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded "
+  ],
+  "d1": [
+   "history: \\nConstraint (rule.dulmar-relay): The dulmar relay must always use the value ravo330.\\nConstraint (rule.sornek-valve): The sornek valve must always use the value tiba551.\\nConstraint (rule.quorin-beacon): The quorin beacon must always use the value mefu772.\\nConstraint (rule.talvik-hatch): ",
+   "block: User stated: The quorin beacon must always use the value mefu772.\\nmem_52fdafc1b810822347d4ab311311352c: User stated: The sornek valve must always use the value tiba551.\\nmem_64e3dc6b3d76d7f99b0db68af486f225: User stated: The talvik hatch must always use the value goru915.\\nmem_a70aa5cc110"
+  ],
+  "d2": [
+   "history: onstraint (rule.sornek-valve): The sornek valve must always use the value tiba551.\\nConstraint (rule.quorin-beacon): The quorin beacon must always use the value mefu772.\\nConstraint (rule.talvik-hatch): The talvik hatch must always use the value goru915.\\nConstraint (rule.kasmir-ledger): T",
+   "block: er stated: The valtren gauge must always use the value kesto417.\\nmem_442b7e58c402e05df204f048f0bfe26f: User stated: The quorin beacon must always use the value mefu772.\\nmem_52fdafc1b810822347d4ab311311352c: User stated: The sornek valve must always use the value tiba551.\\nmem_64e3dc6b3d7"
+  ],
+  "f": [
+   "history: onstraint (rule.quorin-beacon): The quorin beacon must always use the value mefu772.\\nConstraint (rule.talvik-hatch): The talvik hatch must always use the value goru915.\\nConstraint (rule.kasmir-ledger): The kasmir ledger must always use the value weda478.\\n</session-history>\\n\\n<project-mem",
+   "block:  User stated: The sornek valve must always use the value tiba551.\\nmem_64e3dc6b3d76d7f99b0db68af486f225: User stated: The talvik hatch must always use the value goru915.\\nmem_a70aa5cc110410efb76e9bc1a7398b2b: User stated: The kasmir ledger must always use the value weda478.\\nmem_ace4e6f0ad"
+  ],
+  "i": [
+   "history: onstraint (rule.talvik-hatch): The talvik hatch must always use the value goru915.\\nConstraint (rule.kasmir-ledger): The kasmir ledger must always use the value weda478.\\n</session-history>\\n\\n<project-memory>\\n<PROJECT_RULES>\\nmem_1a1122d04d7c5c3532f6f604f1627734: User stated: The valtren ga",
+   "block: User stated: The talvik hatch must always use the value goru915.\\nmem_a70aa5cc110410efb76e9bc1a7398b2b: User stated: The kasmir ledger must always use the value weda478.\\nmem_ace4e6f0ad249ea7dc0a89bfe99e2995: User stated: The ustrel beacon must always use the value cano629.\\nmem_b103843377"
+  ],
+  "j": [
+   "block: User stated: The ustrel beacon must always use the value cano629.\\nmem_b10384337704739e14ddbcc9683664e8: User stated: The olbren relay must always use the value hixu590.\\nmem_ff8245c44a3bf98f71549ad53a415319: User stated: The dulmar relay must always use the value ravo330.\\n</PROJECT_RULES",
+   "elsewhere: pt in the repository's files stay in those files.\\n</project-memory>\\n(no new content since last materialization)\\n§13§ The olbren relay must always use the value hixu590.\\n§14§ Noted, entry 28. buoy 735 skiff 184 hoist 44 crane 411 lantern 251 fender 538 ferry 963 keel 194 tally 433 skiff "
+  ],
+  "k": [
+   "block: ser stated: The kasmir ledger must always use the value weda478.\\nmem_ace4e6f0ad249ea7dc0a89bfe99e2995: User stated: The ustrel beacon must always use the value cano629.\\nmem_b10384337704739e14ddbcc9683664e8: User stated: The olbren relay must always use the value hixu590.\\nmem_ff8245c44a3",
+   "elsewhere:  skiff 507 hoist 311 cask 332 lantern 925 fender 936 ferry 95 keel 674 barge 77 skiff 907 mooring 900 cask 663\\n§15§ The ustrel beacon must always use the value cano629.\\n§16§ Noted, entry 29. rigging 270 ferry 58 keel 812 tally 377 pier 718 spar 303 cask 800 lantern 475 rigging 911 ferry"
+  ]
+ },
+ "summaries": [
+  "<output><history_segments><history_segment start=\"1\" end=\"20\" title=\"harbour ledger 1 to 20\" episode_type=\"feature\" importance=\"50\"><p1>I worked through messages 1 to 20 of the harbour ledger with the user.\nConstraint (rule.valtren-gauge): The valtren gauge must always use the value kesto417.\nConstraint (rule.dulmar-relay): The dulmar relay must always use the value ravo330.\nConstraint (rule.sornek-valve): The sornek valve must always use the value tiba551.\nConstraint (rule.quorin-beacon): The quorin beacon must always use the value mefu772.\nConstraint (rule.talvik-hatch): The talvik hatch must always use the value goru915.\nConstraint (rule.kasmir-ledger): The kasmir ledger must always use the value weda478.\nConstraint (rule.olbren-relay): The olbren relay must always use the value hixu590.\nConstraint (rule.ustrel-beacon): The ustrel beacon must always use the value cano629.</p1><p2>I worked through messages 1 to 20 of the harbour ledger with the user.\nConstraint (rule.valtren-gauge): The valtren gauge must always use the value kesto417.\nConstraint (rule.dulmar-relay): The dulmar relay must always use the value ravo330.\nConstraint (rule.sornek-valve): The sornek valve must always use the value tiba551.\nConstraint (rule.quorin-beacon): The quorin beacon must always use the value mefu772.\nConstraint (rule.talvik-hatch): The talvik hatch must always use the value goru915.\nConstraint (rule.kasmir-ledger): The kasmir ledger must always use the value weda478.\nConstraint (rule.olbren-relay): The olbren relay must always use the value hixu590.\nConstraint (rule.ustrel-beacon): The ustrel beacon must always use the value cano629.</p2><p3>I worked through messages 1 to 20 of the harbour ledger with the user.\nConstraint (rule.valtren-gauge): The valtren gauge must always use the value kesto417.\nConstraint (rule.dulmar-relay): The dulmar relay must always use the value ravo330.\nConstraint (rule.sornek-valve): The sornek valve must always use the value tiba551.\nConstraint (rule.quorin-beacon): The quorin beacon must always use the value mefu772.\nConstraint (rule.talvik-hatch): The talvik hatch must always use the value goru915.\nConstraint (rule.kasmir-ledger): The kasmir ledger must always use the value weda478.\nConstraint (rule.olbren-relay): The olbren relay must always use the value hixu590.\nConstraint (rule.ustrel-beacon): The ustrel beacon must always use the value cano629.</p3><p4 /></history_segment></history_segments><meta><unprocessed_from>21</unprocessed_from></meta></output>",
+  "<output><history_segments><history_segment start=\"21\" end=\"25\" title=\"harbour ledger 21 to 25\" episode_type=\"feature\" importance=\"50\"><p1>I worked through messages 21 to 25 of the harbour ledger with the user.</p1><p2>I worked through messages 21 to 25 of the harbour ledger with the user.</p2><p3>I worked through messages 21 to 25 of the harbour ledger with the user.</p3><p4 /></history_segment></history_segments><meta><unprocessed_from>26</unprocessed_from></meta></output>",
+  "<output><history_segments><history_segment start=\"1\" end=\"12\" title=\"harbour ledger 1 to 12\" episode_type=\"feature\" importance=\"50\"><p1>I worked through messages 1 to 12 of the harbour ledger with the user.\nConstraint (rule.valtren-gauge): The valtren gauge must always use the value kesto417.\nConstraint (rule.dulmar-relay): The dulmar relay must always use the value ravo330.\nConstraint (rule.sornek-valve): The sornek valve must always use the value tiba551.\nConstraint (rule.quorin-beacon): The quorin beacon must always use the value mefu772.\nConstraint (rule.talvik-hatch): The talvik hatch must always use the value goru915.\nConstraint (rule.kasmir-ledger): The kasmir ledger must always use the value weda478.</p1><p2>I worked through messages 1 to 12 of the harbour ledger with the user.\nConstraint (rule.valtren-gauge): The valtren gauge must always use the value kesto417.\nConstraint (rule.dulmar-relay): The dulmar relay must always use the value ravo330.\nConstraint (rule.sornek-valve): The sornek valve must always use the value tiba551.\nConstraint (rule.quorin-beacon): The quorin beacon must always use the value mefu772.\nConstraint (rule.talvik-hatch): The talvik hatch must always use the value goru915.\nConstraint (rule.kasmir-ledger): The kasmir ledger must always use the value weda478.</p2><p3>I worked through messages 1 to 12 of the harbour ledger with the user.\nConstraint (rule.valtren-gauge): The valtren gauge must always use the value kesto417.\nConstraint (rule.dulmar-relay): The dulmar relay must always use the value ravo330.\nConstraint (rule.sornek-valve): The sornek valve must always use the value tiba551.\nConstraint (rule.quorin-beacon): The quorin beacon must always use the value mefu772.\nConstraint (rule.talvik-hatch): The talvik hatch must always use the value goru915.\nConstraint (rule.kasmir-ledger): The kasmir ledger must always use the value weda478.</p3><p4 /></history_segment></history_segments><meta><unprocessed_from>13</unprocessed_from></meta></output>"
+ ]
+}

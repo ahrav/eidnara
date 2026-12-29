@@ -1,0 +1,12 @@
+# Seat h241: a probe of the contract crate's client and of what it holds, over a real `eidnara-host gateway`.
+# A package of its own, outside the workspace: built with `cargo build --offline --manifest-path` from the seat's scratch.
+[package]
+name = "held-probe"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+portable-contract = { path = "../../../crates/portable-contract" }

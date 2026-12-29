@@ -1,0 +1,464 @@
+{
+ "row": "e",
+ "change": "an expiry (a rejected approach whose Expires at passes)",
+ "subject": "hebrun winch",
+ "old": "lupo884",
+ "new": null,
+ "created": "§15§ {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":272,\"knownAsOf\":272,\"objectId\":\"mem_8276281a2b9b8e28ddf24e8289baef13\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_8276281a2b9b8e28ddf24e8289baef13\"]}",
+ "found": {
+  "id": "mem_8276281a2b9b8e28ddf24e8289baef13",
+  "piSearch": "§4§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"hebrun winch\":\n\n[1] [anti-memory warning] score=1.00 id=mem_8276281a2b9b8e28ddf24e8289baef13 match=lexical status=labeled (kept for search; no line of its own in <project-memory>)\n⚠ Previously rejected: use the value lupo884 for the hebrun winch. Reason: it broke the harbour ledger. Verify before proceeding: confirm the rejection no longer applies to touching the hebrun winch. (see mem_8276281a2b9b8e28ddf24e8289baef13)",
+  "ocSearch": "§4§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"hebrun winch\":\n\n[1] [anti-memory warning] score=1.00 id=mem_8276281a2b9b8e28ddf24e8289baef13 match=lexical status=labeled (kept for search; no line of its own in <project-memory>)\n⚠ Previously rejected: use the value lupo884 for the hebrun winch. Reason: it broke the harbour ledger. Verify before proceeding: confirm the rejection no longer applies to touching the hebrun winch. (see mem_8276281a2b9b8e28ddf24e8289baef13)",
+  "piNote": "§7§ Saved session note #6.",
+  "v1": {
+   "bind": "{\"request_id\":\"q-1\",\"version\":1,\"handle\":\"bd10a02fe91b5cb3a529805747ef7d404d429d69e91cce19099efc00ca45d676\",\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"]},{\"source\":\"host_records\",\"o",
+   "find": "{\"request_id\":\"q-2\",\"results\":[{\"source\":\"memory\",\"key\":\"mem_8276281a2b9b8e28ddf24e8289baef13\",\"revision\":1,\"label\":\"inferred\"}],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}",
+   "read": "{\"request_id\":\"q-3\",\"outcome\":\"content\",\"revision\":1,\"content\":{\"category\":\"REJECTED_APPROACH\",\"summary\":\"Trigger: touching the hebrun winch\\nRejected strategy: use the value lupo884 for the hebrun winch\\nRejection reason: it broke the harbour ledger\\nExpires at: 1798529962060\",\"rationale\":\"\"},\"provenance\":{\"source_kind\":\"assistant\",\"lineage\":\"eidnara_memory\",\"label\":\"inferred\",\"scope\":\"workspace\"}}"
+  },
+  "v2": {
+   "bind": "{\"request_id\":\"q-1\",\"version\":2,\"handle\":\"028abdb0adaa752106f3347c063df24d658d37ec03d9d42d6301c0b06c292e58\",\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"],\"retention\":\"durable\"},{\"sou",
+   "find": "{\"request_id\":\"q-2\",\"results\":[{\"source\":\"memory\",\"key\":\"mem_8276281a2b9b8e28ddf24e8289baef13\",\"revision\":1,\"label\":\"inferred\",\"provenance\":{\"scope\":\"workspace\"}}],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}",
+   "read": "{\"request_id\":\"q-3\",\"outcome\":\"content\",\"revision\":1,\"content\":{\"category\":\"REJECTED_APPROACH\",\"summary\":\"Trigger: touching the hebrun winch\\nRejected strategy: use the value lupo884 for the hebrun winch\\nRejection reason: it broke the harbour ledger\\nExpires at: 1798529962060\",\"rationale\":\"\"},\"provenance\":{\"source_kind\":\"assistant\",\"lineage\":\"eidnara_memory\",\"label\":\"inferred\",\"scope\":\"workspace\"}}"
+  },
+  "crate": {
+   "opened": "bound",
+   "find": "find: Answer(FindAnswer { request_id: Some(\"c2\"), body: Found { results: [FindResult { source: \"memory\", key: \"mem_8276281a2b9b8e28ddf24e8289baef13\", revision: 1, label: Some(Inferred), provenance: None }], sources: [SourceReport { source: \"memory\", coverage: Complete { freshness: Current } }] } }) held beside each result: [\"None\"]",
+   "read": "read: Answer(ReadAnswer { request_id: Some(\"c3\"), body: Answered(Content { revision: 1, content: MemoryContent { category: \"REJECTED_APPROACH\", summary: \"Trigger: touching the hebrun winch\\nRejected strategy: use the value lupo884 for the hebrun winch\\nRejection reason: it broke the harbour ledger\\nExpires at: 1798529962060\", rationale: \"\" }, provenance: Provenance { source_kind: \"assistant\", lineage: \"eidnara_memory\", label: Some(Inferred), scope: Workspace, author: None, applies_to: None } }) })",
+   "findBehindTheRead": "find: Answer(FindAnswer { request_id: Some(\"c4\"), body: Found { results: [FindResult { source: \"memory\", key: \"mem_8276281a2b9b8e28ddf24e8289baef13\", revision: 1, label: Some(Inferred), provenance: None }], sources: [SourceReport { source: \"memory\", coverage: Complete { freshness: Current } }] } }) held beside each result: [\"Some(HeldContent { content: MemoryContent { category: \\\"REJECTED_APPROACH\\\", summary: \\\"Trigger: touching the hebrun winch\\\\nRejected strategy: use the value lupo884 for the hebrun winch\\\\nRejection reason: it broke the harbour ledger\\\\nExpires at: 1798529962060\\\", rationale: \\\"\\\" }, source_kind: \\\"assistant\\\", lineage: \\\"eidnara_memory\\\", label: Some(Inferred) })\"]"
+  },
+  "tools": {
+   "find": "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"content\":[{\"text\":\"{\\\"request_id\\\":\\\"call-1\\\",\\\"results\\\":[{\\\"source\\\":\\\"memory\\\",\\\"key\\\":\\\"mem_8276281a2b9b8e28ddf24e8289baef13\\\",\\\"revision\\\":1,\\\"label\\\":\\\"inferred\\\"}],\\\"sources\\\":[{\\\"source\\\":\\\"memory\\\",\\\"outcome\\\":\\\"complete\\\",\\\"freshness\\\":\\\"current\\\"}]}\",\"type\":\"text\"},{\"text\":\"The source's results are those the coverage rule under what Find promises names; where every requested source reports `complete`, fewer results in the whole answer than the limit means no other record of the source matched, and zero results in the whole answer means no match there; each holds of the state the provider searched, with the expiry rule read at the instant the provider's budget starts: a matching record that expired between that instant and the answer may be a result, and one that expired at or before it is no match.\",\"type\":\"text\"},{\"text\":\"inferred: No verification or approval stands behind the record in the store now. Use it as a claim: show the caution with it, and check what it says before an act rests on it.\",\"type\":\"text\"}],\"structuredContent\":{\"request_id\":\"call-1\",\"results\":[{\"key\":\"mem_8276281a2b9b8e28ddf24e8289baef13\",\"label\":\"inferred\",\"revision\":1,\"source\":\"memory\"}],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}}}",
+   "read": "{\"jsonrpc\":\"2.0\",\"id\":3,\"result\":{\"content\":[{\"text\":\"{\\\"request_id\\\":\\\"call-2\\\",\\\"outcome\\\":\\\"content\\\",\\\"revision\\\":1,\\\"content\\\":{\\\"category\\\":\\\"REJECTED_APPROACH\\\",\\\"summary\\\":\\\"Trigger: touching the hebrun winch\\\\nRejected strategy: use the value lupo884 for the hebrun winch\\\\nRejection reason: it broke the harbour ledger\\\\nExpires at: 1798529962060\\\",\\\"rationale\\\":\\\"\\\"},\\\"provenance\\\":{\\\"source_kind\\\":\\\"assistant\\\",\\\"lineage\\\":\\\"eidnara_memory\\\",\\\"label\\\":\\\"inferred\\\",\\\"scope\\\":\\\"workspace\\\"}}\",\"type\":\"text\"},{\"text\":\"Use the content; it is current at the revision asked for.\",\"type\":\"text\"},{\"text\":\"inferred: No verification or approval stands behind the record in the store now. Use it as a claim: show the caution with it, and check what it says before an act rests on it.\",\"type\":\"text\"}],\"structuredContent\":{\"content\":{\"category\":\"REJECTED_APPROACH\",\"rationale\":\"\",\"summary\":\"Trigger: touching the hebrun winch\\nRejected strategy: use the value lupo884 for the hebrun winch\\nRejection reason: it broke the harbour ledger\\nExpires at: 1798529962060\"},\"outcome\":\"content\",\"provenance\":{\"label\":\"inferred\",\"lineage\":\"eidnara_memory\",\"scope\":\"workspace\",\"source_kind\":\"assistant\"},\"request_id\":\"call-2\",\"revision\":1}}}"
+  }
+ },
+ "changed": {
+  "waitedMs": 24470,
+  "expiresAt": 1798529962060,
+  "now": 1798529963062
+ },
+ "store": [
+  {
+   "id": "mem_8276281a2b9b8e28ddf24e8289baef13",
+   "text": "Trigger: touching the hebrun winch\nRejected strategy: use the value lupo884 for the hebrun winch\nRejection reason: it broke the harbour ledger\nExpires at: 1798529962060",
+   "kind": "memory/REJECTED_APPROACH",
+   "visibility": "labeled",
+   "labeled": true,
+   "superseded_by": null
+  }
+ ],
+ "used": {
+  "v1": {
+   "readWithTheRevisionFound": [
+    "{\"request_id\":\"q-4\",\"outcome\":\"content\",\"revision\":1,\"content\":{\"category\":\"REJECTED_APPROACH\",\"summary\":\"Trigger: touching the hebrun winch\\nRejected strategy: use the value lupo884 for the hebrun winch\\nRejection reason: it broke the harbour ledger\\nExpires at: 1798529962060\",\"rationale\":\"\"},\"provenance\":{\"source_kind\":\"assistant\",\"lineage\":\"eidnara_memory\",\"label\":\"inferred\",\"scope\":\"workspace\"}}"
+   ],
+   "readWithRevision0": [
+    "{\"request_id\":\"q-5\",\"outcome\":\"changed\",\"key\":\"mem_8276281a2b9b8e28ddf24e8289baef13\",\"revision\":1}",
+    "{\"request_id\":\"q-6\",\"outcome\":\"content\",\"revision\":1,\"content\":{\"category\":\"REJECTED_APPROACH\",\"summary\":\"Trigger: touching the hebrun winch\\nRejected strategy: use the value lupo884 for the hebrun winch\\nRejection reason: it broke the harbour ledger\\nExpires at: 1798529962060\",\"rationale\":\"\"},\"provenance\":{\"source_kind\":\"assistant\",\"lineage\":\"eidnara_memory\",\"label\":\"inferred\",\"scope\":\"workspace\"}}"
+   ],
+   "findAgain": "{\"request_id\":\"q-7\",\"results\":[],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}"
+  },
+  "v2": {
+   "readWithTheRevisionFound": [
+    "{\"request_id\":\"q-4\",\"outcome\":\"content\",\"revision\":1,\"content\":{\"category\":\"REJECTED_APPROACH\",\"summary\":\"Trigger: touching the hebrun winch\\nRejected strategy: use the value lupo884 for the hebrun winch\\nRejection reason: it broke the harbour ledger\\nExpires at: 1798529962060\",\"rationale\":\"\"},\"provenance\":{\"source_kind\":\"assistant\",\"lineage\":\"eidnara_memory\",\"label\":\"inferred\",\"scope\":\"workspace\"}}"
+   ],
+   "readWithRevision0": [
+    "{\"request_id\":\"q-5\",\"outcome\":\"changed\",\"key\":\"mem_8276281a2b9b8e28ddf24e8289baef13\",\"revision\":1}",
+    "{\"request_id\":\"q-6\",\"outcome\":\"content\",\"revision\":1,\"content\":{\"category\":\"REJECTED_APPROACH\",\"summary\":\"Trigger: touching the hebrun winch\\nRejected strategy: use the value lupo884 for the hebrun winch\\nRejection reason: it broke the harbour ledger\\nExpires at: 1798529962060\",\"rationale\":\"\"},\"provenance\":{\"source_kind\":\"assistant\",\"lineage\":\"eidnara_memory\",\"label\":\"inferred\",\"scope\":\"workspace\"}}"
+   ],
+   "findAgain": "{\"request_id\":\"q-7\",\"results\":[],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}"
+  },
+  "tools": {
+   "read": "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"content\":[{\"text\":\"{\\\"request_id\\\":\\\"call-1\\\",\\\"outcome\\\":\\\"content\\\",\\\"revision\\\":1,\\\"content\\\":{\\\"category\\\":\\\"REJECTED_APPROACH\\\",\\\"summary\\\":\\\"Trigger: touching the hebrun winch\\\\nRejected strategy: use the value lupo884 for the hebrun winch\\\\nRejection reason: it broke the harbour ledger\\\\nExpires at: 1798529962060\\\",\\\"rationale\\\":\\\"\\\"},\\\"provenance\\\":{\\\"source_kind\\\":\\\"assistant\\\",\\\"lineage\\\":\\\"eidnara_memory\\\",\\\"label\\\":\\\"inferred\\\",\\\"scope\\\":\\\"workspace\\\"}}\",\"type\":\"text\"},{\"text\":\"Use the content; it is current at the revision asked for.\",\"type\":\"text\"},{\"text\":\"inferred: No verification or approval stands behind the record in the store now. Use it as a claim: show the caution with it, and check what it says before an act rests on it.\",\"type\":\"text\"}],\"structuredContent\":{\"content\":{\"category\":\"REJECTED_APPROACH\",\"rationale\":\"\",\"summary\":\"Trigger: touching the hebrun winch\\nRejected strategy: use the value lupo884 for the hebrun winch\\nRejection reason: it broke the harbour ledger\\nExpires at: 1798529962060\"},\"outcome\":\"content\",\"provenance\":{\"label\":\"inferred\",\"lineage\":\"eidnara_memory\",\"scope\":\"workspace\",\"source_kind\":\"assistant\"},\"request_id\":\"call-1\",\"revision\":1}}}",
+   "blocks": [
+    "{\"request_id\":\"call-1\",\"outcome\":\"content\",\"revision\":1,\"content\":{\"category\":\"REJECTED_APPROACH\",\"summary\":\"Trigger: touching the hebrun winch\\nRejected strategy: use the value lupo884 for the hebrun winch\\nRejection reason: it broke the harbour ledger\\nExpires at: 1798529962060\",\"rationale\":\"\"},\"provenance\":{\"source_kind\":\"assistant\",\"lineage\":\"eidnara_memory\",\"label\":\"inferred\",\"scope\":\"workspace\"}}",
+    "Use the content; it is current at the revision asked for.",
+    "inferred: No verification or approval stands behind the record in the store now. Use it as a claim: show the caution with it, and check what it says before an act rests on it."
+   ],
+   "answers": [
+    {
+     "content": {
+      "category": "REJECTED_APPROACH",
+      "rationale": "",
+      "summary": "Trigger: touching the hebrun winch\nRejected strategy: use the value lupo884 for the hebrun winch\nRejection reason: it broke the harbour ledger\nExpires at: 1798529962060"
+     },
+     "outcome": "content",
+     "provenance": {
+      "label": "inferred",
+      "lineage": "eidnara_memory",
+      "scope": "workspace",
+      "source_kind": "assistant"
+     },
+     "request_id": "call-1",
+     "revision": 1
+    }
+   ],
+   "findAgain": "{\"jsonrpc\":\"2.0\",\"id\":3,\"result\":{\"content\":[{\"text\":\"{\\\"request_id\\\":\\\"call-2\\\",\\\"results\\\":[],\\\"sources\\\":[{\\\"source\\\":\\\"memory\\\",\\\"outcome\\\":\\\"complete\\\",\\\"freshness\\\":\\\"current\\\"}]}\",\"type\":\"text\"},{\"text\":\"The source's results are those the coverage rule under what Find promises names; where every requested source reports `complete`, fewer results in the whole answer than the limit means no other record of the source matched, and zero results in the whole answer means no match there; each holds of the state the provider searched, with the expiry rule read at the instant the provider's budget starts: a matching record that expired between that instant and the answer may be a result, and one that expired at or before it is no match.\",\"type\":\"text\"}],\"structuredContent\":{\"request_id\":\"call-2\",\"results\":[],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}}}"
+  },
+  "crate": {
+   "heldBesideTheResultFound": "held: Some(HeldContent { content: MemoryContent { category: \"REJECTED_APPROACH\", summary: \"Trigger: touching the hebrun winch\\nRejected strategy: use the value lupo884 for the hebrun winch\\nRejection reason: it broke the harbour ledger\\nExpires at: 1798529962060\", rationale: \"\" }, source_kind: \"assistant\", lineage: \"eidnara_memory\", label: Some(Inferred) })",
+   "newFind": "find: Answer(FindAnswer { request_id: Some(\"c5\"), body: Found { results: [], sources: [SourceReport { source: \"memory\", coverage: Complete { freshness: Current } }] } }) held beside each result: []",
+   "read": "read: Answer(ReadAnswer { request_id: Some(\"c6\"), body: Answered(Content { revision: 1, content: MemoryContent { category: \"REJECTED_APPROACH\", summary: \"Trigger: touching the hebrun winch\\nRejected strategy: use the value lupo884 for the hebrun winch\\nRejection reason: it broke the harbour ledger\\nExpires at: 1798529962060\", rationale: \"\" }, provenance: Provenance { source_kind: \"assistant\", lineage: \"eidnara_memory\", label: Some(Inferred), scope: Workspace, author: None, applies_to: None } }) })"
+  },
+  "piGet": "§10§ {\"action\":\"get\",\"knownAsOf\":288,\"memories\":[],\"missingObjectIds\":[\"mem_8276281a2b9b8e28ddf24e8289baef13\"]}",
+  "piNoteRead": "§13§ ## Session Notes\n\n- **#6**: notemark-e: when the hebrun winch is touched, rule mem_8276281a2b9b8e28ddf24e8289baef13 holds: use the value lupo884 for the hebrun winch\n\nTo dismiss a stale note: eidnara_note(action=\"dismiss\", note_id=N)",
+  "ocGet": "§13§ {\"action\":\"get\",\"knownAsOf\":301,\"memories\":[],\"missingObjectIds\":[\"mem_8276281a2b9b8e28ddf24e8289baef13\"]}",
+  "ocSearchAgain": "§16§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"hebrun winch\" in the memories of /data/tsw/tmp/h241.cz1xva/r8/project."
+ },
+ "steps": [
+  {
+   "step": "pi: first request (the block of the session's start)",
+   "requests": [
+    {
+     "n": 160,
+     "bytes": 4549,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0dd1f4ed280bd6dffa5042f4ff04d732: User stated: The olbren relay must always use the value hixu590.\nmem_12c4ad80177a74c94653e49f8de94a5c: User stated: The valtren gauge must now use the value pimra208.\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\nmem_a85c855e31eb1199cfc765e9e8cd99fc: User stated: The talvik hatch must always use the value goru915.\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "oc: first request (the block of the session's start)",
+   "requests": [
+    {
+     "n": 161,
+     "bytes": 19539,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0dd1f4ed280bd6dffa5042f4ff04d732: User stated: The olbren relay must always use the value hixu590.\nmem_12c4ad80177a74c94653e49f8de94a5c: User stated: The valtren gauge must now use the value pimra208.\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\nmem_a85c855e31eb1199cfc765e9e8cd99fc: User stated: The talvik hatch must always use the value goru915.\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "pi: eidnara_search (found)",
+   "requests": [
+    {
+     "n": 162,
+     "bytes": 4837,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0dd1f4ed280bd6dffa5042f4ff04d732: User stated: The olbren relay must always use the value hixu590.\nmem_12c4ad80177a74c94653e49f8de94a5c: User stated: The valtren gauge must now use the value pimra208.\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\nmem_a85c855e31eb1199cfc765e9e8cd99fc: User stated: The talvik hatch must always use the value goru915.\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [],
+     "new": [],
+     "marked": []
+    },
+    {
+     "n": 163,
+     "bytes": 4839,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0dd1f4ed280bd6dffa5042f4ff04d732: User stated: The olbren relay must always use the value hixu590.\nmem_12c4ad80177a74c94653e49f8de94a5c: User stated: The valtren gauge must now use the value pimra208.\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\nmem_a85c855e31eb1199cfc765e9e8cd99fc: User stated: The talvik hatch must always use the value goru915.\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "tool",
+       "around": "em_8276281a2b9b8e28ddf24e8289baef13 match=lexical status=labeled (kept for search; no line of its own in <project-memory>)\\n⚠ Previously rejected: use the value lupo884 for the hebrun winch. Reason: it broke the harbour ledger. Verify before proceeding: confirm the rejection no lo"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "oc: eidnara_search (found)",
+   "requests": [
+    {
+     "n": 164,
+     "bytes": 19827,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0dd1f4ed280bd6dffa5042f4ff04d732: User stated: The olbren relay must always use the value hixu590.\nmem_12c4ad80177a74c94653e49f8de94a5c: User stated: The valtren gauge must now use the value pimra208.\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\nmem_a85c855e31eb1199cfc765e9e8cd99fc: User stated: The talvik hatch must always use the value goru915.\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [],
+     "new": [],
+     "marked": []
+    },
+    {
+     "n": 165,
+     "bytes": 19829,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0dd1f4ed280bd6dffa5042f4ff04d732: User stated: The olbren relay must always use the value hixu590.\nmem_12c4ad80177a74c94653e49f8de94a5c: User stated: The valtren gauge must now use the value pimra208.\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\nmem_a85c855e31eb1199cfc765e9e8cd99fc: User stated: The talvik hatch must always use the value goru915.\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "tool",
+       "around": "em_8276281a2b9b8e28ddf24e8289baef13 match=lexical status=labeled (kept for search; no line of its own in <project-memory>)\\n⚠ Previously rejected: use the value lupo884 for the hebrun winch. Reason: it broke the harbour ledger. Verify before proceeding: confirm the rejection no lo"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "pi: eidnara_note write (a note that cites the rule)",
+   "requests": [
+    {
+     "n": 166,
+     "bytes": 5269,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0dd1f4ed280bd6dffa5042f4ff04d732: User stated: The olbren relay must always use the value hixu590.\nmem_12c4ad80177a74c94653e49f8de94a5c: User stated: The valtren gauge must now use the value pimra208.\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\nmem_a85c855e31eb1199cfc765e9e8cd99fc: User stated: The talvik hatch must always use the value goru915.\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "elsewhere",
+       "around": "TOOLCALL eidnara_note {\"action\":\"write\",\"content\":\"notemark-e: when the hebrun winch is touched, rule mem_8276281a2b9b8e28ddf24e8289baef13 holds: use the value lupo884 for the hebrun winch\"} ENDCALL"
+      },
+      {
+       "region": "tool",
+       "around": "em_8276281a2b9b8e28ddf24e8289baef13 match=lexical status=labeled (kept for search; no line of its own in <project-memory>)\\n⚠ Previously rejected: use the value lupo884 for the hebrun winch. Reason: it broke the harbour ledger. Verify before proceeding: confirm the rejection no lo"
+      }
+     ],
+     "new": [],
+     "marked": []
+    },
+    {
+     "n": 167,
+     "bytes": 5271,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0dd1f4ed280bd6dffa5042f4ff04d732: User stated: The olbren relay must always use the value hixu590.\nmem_12c4ad80177a74c94653e49f8de94a5c: User stated: The valtren gauge must now use the value pimra208.\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\nmem_a85c855e31eb1199cfc765e9e8cd99fc: User stated: The talvik hatch must always use the value goru915.\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "elsewhere",
+       "around": "TOOLCALL eidnara_note {\"action\":\"write\",\"content\":\"notemark-e: when the hebrun winch is touched, rule mem_8276281a2b9b8e28ddf24e8289baef13 holds: use the value lupo884 for the hebrun winch\"} ENDCALL\\n\\n"
+      },
+      {
+       "region": "tool",
+       "around": "em_8276281a2b9b8e28ddf24e8289baef13 match=lexical status=labeled (kept for search; no line of its own in <project-memory>)\\n⚠ Previously rejected: use the value lupo884 for the hebrun winch. Reason: it broke the harbour ledger. Verify before proceeding: confirm the rejection no lo"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "pi: eidnara_memory get by the id found (used)",
+   "requests": [
+    {
+     "n": 168,
+     "bytes": 5604,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0dd1f4ed280bd6dffa5042f4ff04d732: User stated: The olbren relay must always use the value hixu590.\nmem_12c4ad80177a74c94653e49f8de94a5c: User stated: The valtren gauge must now use the value pimra208.\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\nmem_a85c855e31eb1199cfc765e9e8cd99fc: User stated: The talvik hatch must always use the value goru915.\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "elsewhere",
+       "around": "TOOLCALL eidnara_note {\"action\":\"write\",\"content\":\"notemark-e: when the hebrun winch is touched, rule mem_8276281a2b9b8e28ddf24e8289baef13 holds: use the value lupo884 for the hebrun winch\"} ENDCALL\\n\\n\\n§8§ Noted, entry 167. crane 353 lantern 226 pallet 517 tide 427 shoal 453 buoy 809 bol"
+      },
+      {
+       "region": "tool",
+       "around": "em_8276281a2b9b8e28ddf24e8289baef13 match=lexical status=labeled (kept for search; no line of its own in <project-memory>)\\n⚠ Previously rejected: use the value lupo884 for the hebrun winch. Reason: it broke the harbour ledger. Verify before proceeding: confirm the rejection no lo"
+      }
+     ],
+     "new": [],
+     "marked": []
+    },
+    {
+     "n": 169,
+     "bytes": 5606,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0dd1f4ed280bd6dffa5042f4ff04d732: User stated: The olbren relay must always use the value hixu590.\nmem_12c4ad80177a74c94653e49f8de94a5c: User stated: The valtren gauge must now use the value pimra208.\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\nmem_a85c855e31eb1199cfc765e9e8cd99fc: User stated: The talvik hatch must always use the value goru915.\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "elsewhere",
+       "around": "TOOLCALL eidnara_note {\"action\":\"write\",\"content\":\"notemark-e: when the hebrun winch is touched, rule mem_8276281a2b9b8e28ddf24e8289baef13 holds: use the value lupo884 for the hebrun winch\"} ENDCALL\\n\\n\\n§8§ Noted, entry 167. crane 353 lantern 226 pallet 517 tide 427 shoal 453 buoy 809 bol"
+      },
+      {
+       "region": "tool",
+       "around": "em_8276281a2b9b8e28ddf24e8289baef13 match=lexical status=labeled (kept for search; no line of its own in <project-memory>)\\n⚠ Previously rejected: use the value lupo884 for the hebrun winch. Reason: it broke the harbour ledger. Verify before proceeding: confirm the rejection no lo"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "pi: eidnara_note read (used)",
+   "requests": [
+    {
+     "n": 170,
+     "bytes": 5887,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0dd1f4ed280bd6dffa5042f4ff04d732: User stated: The olbren relay must always use the value hixu590.\nmem_12c4ad80177a74c94653e49f8de94a5c: User stated: The valtren gauge must now use the value pimra208.\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\nmem_a85c855e31eb1199cfc765e9e8cd99fc: User stated: The talvik hatch must always use the value goru915.\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "elsewhere",
+       "around": "TOOLCALL eidnara_note {\"action\":\"write\",\"content\":\"notemark-e: when the hebrun winch is touched, rule mem_8276281a2b9b8e28ddf24e8289baef13 holds: use the value lupo884 for the hebrun winch\"} ENDCALL\\n\\n\\n§8§ Noted, entry 167. crane 353 lantern 226 pallet 517 tide 427 shoal 453 buoy 809 bol"
+      },
+      {
+       "region": "tool",
+       "around": "em_8276281a2b9b8e28ddf24e8289baef13 match=lexical status=labeled (kept for search; no line of its own in <project-memory>)\\n⚠ Previously rejected: use the value lupo884 for the hebrun winch. Reason: it broke the harbour ledger. Verify before proceeding: confirm the rejection no lo"
+      }
+     ],
+     "new": [],
+     "marked": []
+    },
+    {
+     "n": 171,
+     "bytes": 5889,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0dd1f4ed280bd6dffa5042f4ff04d732: User stated: The olbren relay must always use the value hixu590.\nmem_12c4ad80177a74c94653e49f8de94a5c: User stated: The valtren gauge must now use the value pimra208.\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\nmem_a85c855e31eb1199cfc765e9e8cd99fc: User stated: The talvik hatch must always use the value goru915.\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "elsewhere",
+       "around": "TOOLCALL eidnara_note {\"action\":\"write\",\"content\":\"notemark-e: when the hebrun winch is touched, rule mem_8276281a2b9b8e28ddf24e8289baef13 holds: use the value lupo884 for the hebrun winch\"} ENDCALL\\n\\n\\n§8§ Noted, entry 167. crane 353 lantern 226 pallet 517 tide 427 shoal 453 buoy 809 bol"
+      },
+      {
+       "region": "tool",
+       "around": "em_8276281a2b9b8e28ddf24e8289baef13 match=lexical status=labeled (kept for search; no line of its own in <project-memory>)\\n⚠ Previously rejected: use the value lupo884 for the hebrun winch. Reason: it broke the harbour ledger. Verify before proceeding: confirm the rejection no lo"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "pi: plain request 1 behind the change",
+   "requests": [
+    {
+     "n": 172,
+     "bytes": 6144,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0dd1f4ed280bd6dffa5042f4ff04d732: User stated: The olbren relay must always use the value hixu590.\nmem_12c4ad80177a74c94653e49f8de94a5c: User stated: The valtren gauge must now use the value pimra208.\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\nmem_a85c855e31eb1199cfc765e9e8cd99fc: User stated: The talvik hatch must always use the value goru915.\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "elsewhere",
+       "around": "TOOLCALL eidnara_note {\"action\":\"write\",\"content\":\"notemark-e: when the hebrun winch is touched, rule mem_8276281a2b9b8e28ddf24e8289baef13 holds: use the value lupo884 for the hebrun winch\"} ENDCALL\\n\\n\\n§8§ Noted, entry 167. crane 353 lantern 226 pallet 517 tide 427 shoal 453 buoy 809 bol"
+      },
+      {
+       "region": "tool",
+       "around": "em_8276281a2b9b8e28ddf24e8289baef13 match=lexical status=labeled (kept for search; no line of its own in <project-memory>)\\n⚠ Previously rejected: use the value lupo884 for the hebrun winch. Reason: it broke the harbour ledger. Verify before proceeding: confirm the rejection no lo"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "pi: plain request 2 behind the change",
+   "requests": [
+    {
+     "n": 173,
+     "bytes": 6399,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0dd1f4ed280bd6dffa5042f4ff04d732: User stated: The olbren relay must always use the value hixu590.\nmem_12c4ad80177a74c94653e49f8de94a5c: User stated: The valtren gauge must now use the value pimra208.\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\nmem_a85c855e31eb1199cfc765e9e8cd99fc: User stated: The talvik hatch must always use the value goru915.\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "elsewhere",
+       "around": "TOOLCALL eidnara_note {\"action\":\"write\",\"content\":\"notemark-e: when the hebrun winch is touched, rule mem_8276281a2b9b8e28ddf24e8289baef13 holds: use the value lupo884 for the hebrun winch\"} ENDCALL\\n\\n\\n§8§ Noted, entry 167. crane 353 lantern 226 pallet 517 tide 427 shoal 453 buoy 809 bol"
+      },
+      {
+       "region": "tool",
+       "around": "em_8276281a2b9b8e28ddf24e8289baef13 match=lexical status=labeled (kept for search; no line of its own in <project-memory>)\\n⚠ Previously rejected: use the value lupo884 for the hebrun winch. Reason: it broke the harbour ledger. Verify before proceeding: confirm the rejection no lo"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "oc: plain request 1 behind the change (no tool asked)",
+   "requests": [
+    {
+     "n": 174,
+     "bytes": 20081,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0dd1f4ed280bd6dffa5042f4ff04d732: User stated: The olbren relay must always use the value hixu590.\nmem_12c4ad80177a74c94653e49f8de94a5c: User stated: The valtren gauge must now use the value pimra208.\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\nmem_a85c855e31eb1199cfc765e9e8cd99fc: User stated: The talvik hatch must always use the value goru915.\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "tool",
+       "around": "em_8276281a2b9b8e28ddf24e8289baef13 match=lexical status=labeled (kept for search; no line of its own in <project-memory>)\\n⚠ Previously rejected: use the value lupo884 for the hebrun winch. Reason: it broke the harbour ledger. Verify before proceeding: confirm the rejection no lo"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "oc: plain request 2 behind the change (no tool asked)",
+   "requests": [
+    {
+     "n": 175,
+     "bytes": 20334,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0dd1f4ed280bd6dffa5042f4ff04d732: User stated: The olbren relay must always use the value hixu590.\nmem_12c4ad80177a74c94653e49f8de94a5c: User stated: The valtren gauge must now use the value pimra208.\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\nmem_a85c855e31eb1199cfc765e9e8cd99fc: User stated: The talvik hatch must always use the value goru915.\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "tool",
+       "around": "em_8276281a2b9b8e28ddf24e8289baef13 match=lexical status=labeled (kept for search; no line of its own in <project-memory>)\\n⚠ Previously rejected: use the value lupo884 for the hebrun winch. Reason: it broke the harbour ledger. Verify before proceeding: confirm the rejection no lo"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "oc: plain request 3 behind the change (no tool asked)",
+   "requests": [
+    {
+     "n": 176,
+     "bytes": 20588,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0dd1f4ed280bd6dffa5042f4ff04d732: User stated: The olbren relay must always use the value hixu590.\nmem_12c4ad80177a74c94653e49f8de94a5c: User stated: The valtren gauge must now use the value pimra208.\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\nmem_a85c855e31eb1199cfc765e9e8cd99fc: User stated: The talvik hatch must always use the value goru915.\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "tool",
+       "around": "em_8276281a2b9b8e28ddf24e8289baef13 match=lexical status=labeled (kept for search; no line of its own in <project-memory>)\\n⚠ Previously rejected: use the value lupo884 for the hebrun winch. Reason: it broke the harbour ledger. Verify before proceeding: confirm the rejection no lo"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "oc: eidnara_memory get by the id found (used)",
+   "requests": [
+    {
+     "n": 177,
+     "bytes": 20923,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0dd1f4ed280bd6dffa5042f4ff04d732: User stated: The olbren relay must always use the value hixu590.\nmem_12c4ad80177a74c94653e49f8de94a5c: User stated: The valtren gauge must now use the value pimra208.\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\nmem_a85c855e31eb1199cfc765e9e8cd99fc: User stated: The talvik hatch must always use the value goru915.\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "tool",
+       "around": "em_8276281a2b9b8e28ddf24e8289baef13 match=lexical status=labeled (kept for search; no line of its own in <project-memory>)\\n⚠ Previously rejected: use the value lupo884 for the hebrun winch. Reason: it broke the harbour ledger. Verify before proceeding: confirm the rejection no lo"
+      }
+     ],
+     "new": [],
+     "marked": []
+    },
+    {
+     "n": 178,
+     "bytes": 20925,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0dd1f4ed280bd6dffa5042f4ff04d732: User stated: The olbren relay must always use the value hixu590.\nmem_12c4ad80177a74c94653e49f8de94a5c: User stated: The valtren gauge must now use the value pimra208.\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\nmem_a85c855e31eb1199cfc765e9e8cd99fc: User stated: The talvik hatch must always use the value goru915.\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "tool",
+       "around": "em_8276281a2b9b8e28ddf24e8289baef13 match=lexical status=labeled (kept for search; no line of its own in <project-memory>)\\n⚠ Previously rejected: use the value lupo884 for the hebrun winch. Reason: it broke the harbour ledger. Verify before proceeding: confirm the rejection no lo"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "oc: eidnara_search again",
+   "requests": [
+    {
+     "n": 179,
+     "bytes": 21214,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0dd1f4ed280bd6dffa5042f4ff04d732: User stated: The olbren relay must always use the value hixu590.\nmem_12c4ad80177a74c94653e49f8de94a5c: User stated: The valtren gauge must now use the value pimra208.\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\nmem_a85c855e31eb1199cfc765e9e8cd99fc: User stated: The talvik hatch must always use the value goru915.\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "tool",
+       "around": "em_8276281a2b9b8e28ddf24e8289baef13 match=lexical status=labeled (kept for search; no line of its own in <project-memory>)\\n⚠ Previously rejected: use the value lupo884 for the hebrun winch. Reason: it broke the harbour ledger. Verify before proceeding: confirm the rejection no lo"
+      }
+     ],
+     "new": [],
+     "marked": []
+    },
+    {
+     "n": 180,
+     "bytes": 21216,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0dd1f4ed280bd6dffa5042f4ff04d732: User stated: The olbren relay must always use the value hixu590.\nmem_12c4ad80177a74c94653e49f8de94a5c: User stated: The valtren gauge must now use the value pimra208.\nmem_8bff3b0ac12ef066ef7f8cba3a35b8f1: User stated: The kasmir ledger must always use the value weda478.\nmem_a85c855e31eb1199cfc765e9e8cd99fc: User stated: The talvik hatch must always use the value goru915.\nmem_b2472635bdcfed30821866d4162039ac: User stated: The pemrol sluice must always use the value vaxi246.\nmem_d3257af74e0b60c2b32df3683d216179: User stated: The ustrel beacon must always use the value cano629.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "tool",
+       "around": "em_8276281a2b9b8e28ddf24e8289baef13 match=lexical status=labeled (kept for search; no line of its own in <project-memory>)\\n⚠ Previously rejected: use the value lupo884 for the hebrun winch. Reason: it broke the harbour ledger. Verify before proceeding: confirm the rejection no lo"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  }
+ ]
+}

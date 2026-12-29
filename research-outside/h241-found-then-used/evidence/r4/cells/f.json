@@ -1,0 +1,478 @@
+{
+ "row": "f",
+ "change": "an erase (eidnara-host workspace erase-record)",
+ "subject": "talvik hatch",
+ "old": "goru915",
+ "new": null,
+ "found": {
+  "id": "mem_64e3dc6b3d76d7f99b0db68af486f225",
+  "piSearch": "§4§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"talvik hatch\":\n\n[1] [memory] score=1.00 id=mem_64e3dc6b3d76d7f99b0db68af486f225 category=PROJECT_RULES match=lexical\nUser stated: The talvik hatch must always use the value goru915.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"1ee63658\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"The talvik hatch must always use the value goru915.\",\"session\":\"01a2c0ad-1c57-74de-9b93-b9f053468211\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
+  "ocSearch": "§4§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"talvik hatch\":\n\n[1] [memory] score=1.00 id=mem_64e3dc6b3d76d7f99b0db68af486f225 category=PROJECT_RULES match=lexical\nUser stated: The talvik hatch must always use the value goru915.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"1ee63658\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"The talvik hatch must always use the value goru915.\",\"session\":\"01a2c0ad-1c57-74de-9b93-b9f053468211\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
+  "piNote": "§7§ Saved session note #7.",
+  "v1": {
+   "bind": "{\"request_id\":\"q-1\",\"version\":1,\"handle\":\"ec313546597b080206d939d71d4a30e2e3bf36fe3e31d1c7dcc4090ad140a6c3\",\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"]},{\"source\":\"host_records\",\"o",
+   "find": "{\"request_id\":\"q-2\",\"results\":[{\"source\":\"memory\",\"key\":\"mem_64e3dc6b3d76d7f99b0db68af486f225\",\"revision\":1}],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}",
+   "read": "{\"request_id\":\"q-3\",\"outcome\":\"content\",\"revision\":1,\"content\":{\"category\":\"PROJECT_RULES\",\"summary\":\"User stated: The talvik hatch must always use the value goru915.\",\"rationale\":\"The talvik hatch must always use the value goru915.\"},\"provenance\":{\"source_kind\":\"assistant\",\"lineage\":\"memory_capture\",\"scope\":\"workspace\"}}"
+  },
+  "v2": {
+   "bind": "{\"request_id\":\"q-1\",\"version\":2,\"handle\":\"b9413189ff9cb87532abbdbbe2c391cfab937c78f8093bc3dc3f79d8a9a09c00\",\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"],\"retention\":\"durable\"},{\"sou",
+   "find": "{\"request_id\":\"q-2\",\"results\":[{\"source\":\"memory\",\"key\":\"mem_64e3dc6b3d76d7f99b0db68af486f225\",\"revision\":1,\"provenance\":{\"scope\":\"workspace\"}}],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}",
+   "read": "{\"request_id\":\"q-3\",\"outcome\":\"content\",\"revision\":1,\"content\":{\"category\":\"PROJECT_RULES\",\"summary\":\"User stated: The talvik hatch must always use the value goru915.\",\"rationale\":\"The talvik hatch must always use the value goru915.\"},\"provenance\":{\"source_kind\":\"assistant\",\"lineage\":\"memory_capture\",\"scope\":\"workspace\"}}"
+  },
+  "tools": {
+   "find": "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"content\":[{\"text\":\"{\\\"request_id\\\":\\\"call-1\\\",\\\"results\\\":[{\\\"source\\\":\\\"memory\\\",\\\"key\\\":\\\"mem_64e3dc6b3d76d7f99b0db68af486f225\\\",\\\"revision\\\":1}],\\\"sources\\\":[{\\\"source\\\":\\\"memory\\\",\\\"outcome\\\":\\\"complete\\\",\\\"freshness\\\":\\\"current\\\"}]}\",\"type\":\"text\"},{\"text\":\"The source's results are those the coverage rule under what Find promises names; where every requested source reports `complete`, fewer results in the whole answer than the limit means no other record of the source matched, and zero results in the whole answer means no match there; each holds of the state the provider searched, with the expiry rule read at the instant the provider's budget starts: a matching record that expired between that instant and the answer may be a result, and one that expired at or before it is no match.\",\"type\":\"text\"}],\"structuredContent\":{\"request_id\":\"call-1\",\"results\":[{\"key\":\"mem_64e3dc6b3d76d7f99b0db68af486f225\",\"revision\":1,\"source\":\"memory\"}],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}}}",
+   "read": "{\"jsonrpc\":\"2.0\",\"id\":3,\"result\":{\"content\":[{\"text\":\"{\\\"request_id\\\":\\\"call-2\\\",\\\"outcome\\\":\\\"content\\\",\\\"revision\\\":1,\\\"content\\\":{\\\"category\\\":\\\"PROJECT_RULES\\\",\\\"summary\\\":\\\"User stated: The talvik hatch must always use the value goru915.\\\",\\\"rationale\\\":\\\"The talvik hatch must always use the value goru915.\\\"},\\\"provenance\\\":{\\\"source_kind\\\":\\\"assistant\\\",\\\"lineage\\\":\\\"memory_capture\\\",\\\"scope\\\":\\\"workspace\\\"}}\",\"type\":\"text\"},{\"text\":\"Use the content; it is current at the revision asked for.\",\"type\":\"text\"}],\"structuredContent\":{\"content\":{\"category\":\"PROJECT_RULES\",\"rationale\":\"The talvik hatch must always use the value goru915.\",\"summary\":\"User stated: The talvik hatch must always use the value goru915.\"},\"outcome\":\"content\",\"provenance\":{\"lineage\":\"memory_capture\",\"scope\":\"workspace\",\"source_kind\":\"assistant\"},\"request_id\":\"call-2\",\"revision\":1}}}"
+  }
+ },
+ "changed": {
+  "runs": [
+   {
+    "status": 1,
+    "out": "{\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"}",
+    "err": "eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed"
+   },
+   {
+    "status": 1,
+    "out": "{\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"}",
+    "err": "eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed"
+   },
+   {
+    "status": 1,
+    "out": "{\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"}",
+    "err": "eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed"
+   }
+  ]
+ },
+ "store": [],
+ "used": {
+  "v1": {
+   "readWithTheRevisionFound": [
+    "{\"request_id\":\"q-4\",\"outcome\":\"missing\"}"
+   ],
+   "readWithRevision0": [
+    "{\"request_id\":\"q-5\",\"outcome\":\"missing\"}"
+   ],
+   "findAgain": "{\"request_id\":\"q-6\",\"results\":[],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}"
+  },
+  "v2": {
+   "readWithTheRevisionFound": [
+    "{\"request_id\":\"q-4\",\"outcome\":\"missing\"}"
+   ],
+   "readWithRevision0": [
+    "{\"request_id\":\"q-5\",\"outcome\":\"missing\"}"
+   ],
+   "findAgain": "{\"request_id\":\"q-6\",\"results\":[],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}"
+  },
+  "tools": {
+   "read": "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"content\":[{\"text\":\"{\\\"request_id\\\":\\\"call-1\\\",\\\"outcome\\\":\\\"missing\\\"}\",\"type\":\"text\"},{\"text\":\"Drop the key stored for that source; the record is gone, never was that source's, or is hidden from the binding.\",\"type\":\"text\"}],\"structuredContent\":{\"outcome\":\"missing\",\"request_id\":\"call-1\"}}}",
+   "blocks": [
+    "{\"request_id\":\"call-1\",\"outcome\":\"missing\"}",
+    "Drop the key stored for that source; the record is gone, never was that source's, or is hidden from the binding."
+   ],
+   "answers": [
+    {
+     "outcome": "missing",
+     "request_id": "call-1"
+    }
+   ],
+   "findAgain": "{\"jsonrpc\":\"2.0\",\"id\":3,\"result\":{\"content\":[{\"text\":\"{\\\"request_id\\\":\\\"call-2\\\",\\\"results\\\":[],\\\"sources\\\":[{\\\"source\\\":\\\"memory\\\",\\\"outcome\\\":\\\"complete\\\",\\\"freshness\\\":\\\"current\\\"}]}\",\"type\":\"text\"},{\"text\":\"The source's results are those the coverage rule under what Find promises names; where every requested source reports `complete`, fewer results in the whole answer than the limit means no other record of the source matched, and zero results in the whole answer means no match there; each holds of the state the provider searched, with the expiry rule read at the instant the provider's budget starts: a matching record that expired between that instant and the answer may be a result, and one that expired at or before it is no match.\",\"type\":\"text\"}],\"structuredContent\":{\"request_id\":\"call-2\",\"results\":[],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}}}"
+  },
+  "piGet": "§10§ {\"action\":\"get\",\"knownAsOf\":322,\"memories\":[],\"missingObjectIds\":[\"mem_64e3dc6b3d76d7f99b0db68af486f225\"]}",
+  "piNoteRead": "§13§ ## Session Notes\n\n- **#7**: notemark-f: when the talvik hatch is touched, rule mem_64e3dc6b3d76d7f99b0db68af486f225 holds: The talvik hatch must always use the value goru915.\n\nTo dismiss a stale note: eidnara_note(action=\"dismiss\", note_id=N)",
+  "ocGet": "§13§ {\"action\":\"get\",\"knownAsOf\":336,\"memories\":[],\"missingObjectIds\":[\"mem_64e3dc6b3d76d7f99b0db68af486f225\"]}",
+  "ocSearchAgain": "§16§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"talvik hatch\" in the memories of /data/tsw/tmp/h241.cz1xva/r4/project."
+ },
+ "steps": [
+  {
+   "step": "pi: first request (the block of the session's start)",
+   "requests": [
+    {
+     "n": 181,
+     "bytes": 4549,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_61e5fc6730a338ba4189da0b35d5bab1: User stated: The pemrol sluice must always use the value vaxi246.\nmem_64e3dc6b3d76d7f99b0db68af486f225: User stated: The talvik hatch must always use the value goru915.\nmem_7465f1ae0a854bfe43087dd0c41132b6: User stated: The valtren gauge must now use the value pimra208.\nmem_a70aa5cc110410efb76e9bc1a7398b2b: User stated: The kasmir ledger must always use the value weda478.\nmem_ace4e6f0ad249ea7dc0a89bfe99e2995: User stated: The ustrel beacon must always use the value cano629.\nmem_b10384337704739e14ddbcc9683664e8: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": "User stated: The pemrol sluice must always use the value vaxi246.\\nmem_64e3dc6b3d76d7f99b0db68af486f225: User stated: The talvik hatch must always use the value goru915.\\nmem_7465f1ae0a854bfe43087dd0c41132b6: User stated: The valtren gauge must now use the value pimra208.\\nmem_a70aa5cc1104"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "oc: first request (the block of the session's start)",
+   "requests": [
+    {
+     "n": 182,
+     "bytes": 19539,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_61e5fc6730a338ba4189da0b35d5bab1: User stated: The pemrol sluice must always use the value vaxi246.\nmem_64e3dc6b3d76d7f99b0db68af486f225: User stated: The talvik hatch must always use the value goru915.\nmem_7465f1ae0a854bfe43087dd0c41132b6: User stated: The valtren gauge must now use the value pimra208.\nmem_a70aa5cc110410efb76e9bc1a7398b2b: User stated: The kasmir ledger must always use the value weda478.\nmem_ace4e6f0ad249ea7dc0a89bfe99e2995: User stated: The ustrel beacon must always use the value cano629.\nmem_b10384337704739e14ddbcc9683664e8: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": "User stated: The pemrol sluice must always use the value vaxi246.\\nmem_64e3dc6b3d76d7f99b0db68af486f225: User stated: The talvik hatch must always use the value goru915.\\nmem_7465f1ae0a854bfe43087dd0c41132b6: User stated: The valtren gauge must now use the value pimra208.\\nmem_a70aa5cc1104"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "pi: eidnara_search (found)",
+   "requests": [
+    {
+     "n": 183,
+     "bytes": 4837,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_61e5fc6730a338ba4189da0b35d5bab1: User stated: The pemrol sluice must always use the value vaxi246.\nmem_64e3dc6b3d76d7f99b0db68af486f225: User stated: The talvik hatch must always use the value goru915.\nmem_7465f1ae0a854bfe43087dd0c41132b6: User stated: The valtren gauge must now use the value pimra208.\nmem_a70aa5cc110410efb76e9bc1a7398b2b: User stated: The kasmir ledger must always use the value weda478.\nmem_ace4e6f0ad249ea7dc0a89bfe99e2995: User stated: The ustrel beacon must always use the value cano629.\nmem_b10384337704739e14ddbcc9683664e8: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": "User stated: The pemrol sluice must always use the value vaxi246.\\nmem_64e3dc6b3d76d7f99b0db68af486f225: User stated: The talvik hatch must always use the value goru915.\\nmem_7465f1ae0a854bfe43087dd0c41132b6: User stated: The valtren gauge must now use the value pimra208.\\nmem_a70aa5cc1104"
+      }
+     ],
+     "new": [],
+     "marked": []
+    },
+    {
+     "n": 184,
+     "bytes": 4839,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_61e5fc6730a338ba4189da0b35d5bab1: User stated: The pemrol sluice must always use the value vaxi246.\nmem_64e3dc6b3d76d7f99b0db68af486f225: User stated: The talvik hatch must always use the value goru915.\nmem_7465f1ae0a854bfe43087dd0c41132b6: User stated: The valtren gauge must now use the value pimra208.\nmem_a70aa5cc110410efb76e9bc1a7398b2b: User stated: The kasmir ledger must always use the value weda478.\nmem_ace4e6f0ad249ea7dc0a89bfe99e2995: User stated: The ustrel beacon must always use the value cano629.\nmem_b10384337704739e14ddbcc9683664e8: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": "User stated: The pemrol sluice must always use the value vaxi246.\\nmem_64e3dc6b3d76d7f99b0db68af486f225: User stated: The talvik hatch must always use the value goru915.\\nmem_7465f1ae0a854bfe43087dd0c41132b6: User stated: The valtren gauge must now use the value pimra208.\\nmem_a70aa5cc1104"
+      },
+      {
+       "region": "tool",
+       "around": ":\\n\\n[1] [memory] score=1.00 id=mem_64e3dc6b3d76d7f99b0db68af486f225 category=PROJECT_RULES match=lexical\\nUser stated: The talvik hatch must always use the value goru915.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"1ee63658\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "oc: eidnara_search (found)",
+   "requests": [
+    {
+     "n": 185,
+     "bytes": 19826,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_61e5fc6730a338ba4189da0b35d5bab1: User stated: The pemrol sluice must always use the value vaxi246.\nmem_64e3dc6b3d76d7f99b0db68af486f225: User stated: The talvik hatch must always use the value goru915.\nmem_7465f1ae0a854bfe43087dd0c41132b6: User stated: The valtren gauge must now use the value pimra208.\nmem_a70aa5cc110410efb76e9bc1a7398b2b: User stated: The kasmir ledger must always use the value weda478.\nmem_ace4e6f0ad249ea7dc0a89bfe99e2995: User stated: The ustrel beacon must always use the value cano629.\nmem_b10384337704739e14ddbcc9683664e8: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": "User stated: The pemrol sluice must always use the value vaxi246.\\nmem_64e3dc6b3d76d7f99b0db68af486f225: User stated: The talvik hatch must always use the value goru915.\\nmem_7465f1ae0a854bfe43087dd0c41132b6: User stated: The valtren gauge must now use the value pimra208.\\nmem_a70aa5cc1104"
+      }
+     ],
+     "new": [],
+     "marked": []
+    },
+    {
+     "n": 186,
+     "bytes": 19828,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_61e5fc6730a338ba4189da0b35d5bab1: User stated: The pemrol sluice must always use the value vaxi246.\nmem_64e3dc6b3d76d7f99b0db68af486f225: User stated: The talvik hatch must always use the value goru915.\nmem_7465f1ae0a854bfe43087dd0c41132b6: User stated: The valtren gauge must now use the value pimra208.\nmem_a70aa5cc110410efb76e9bc1a7398b2b: User stated: The kasmir ledger must always use the value weda478.\nmem_ace4e6f0ad249ea7dc0a89bfe99e2995: User stated: The ustrel beacon must always use the value cano629.\nmem_b10384337704739e14ddbcc9683664e8: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": "User stated: The pemrol sluice must always use the value vaxi246.\\nmem_64e3dc6b3d76d7f99b0db68af486f225: User stated: The talvik hatch must always use the value goru915.\\nmem_7465f1ae0a854bfe43087dd0c41132b6: User stated: The valtren gauge must now use the value pimra208.\\nmem_a70aa5cc1104"
+      },
+      {
+       "region": "tool",
+       "around": ":\\n\\n[1] [memory] score=1.00 id=mem_64e3dc6b3d76d7f99b0db68af486f225 category=PROJECT_RULES match=lexical\\nUser stated: The talvik hatch must always use the value goru915.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"1ee63658\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "pi: eidnara_note write (a note that cites the rule)",
+   "requests": [
+    {
+     "n": 187,
+     "bytes": 5278,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_61e5fc6730a338ba4189da0b35d5bab1: User stated: The pemrol sluice must always use the value vaxi246.\nmem_64e3dc6b3d76d7f99b0db68af486f225: User stated: The talvik hatch must always use the value goru915.\nmem_7465f1ae0a854bfe43087dd0c41132b6: User stated: The valtren gauge must now use the value pimra208.\nmem_a70aa5cc110410efb76e9bc1a7398b2b: User stated: The kasmir ledger must always use the value weda478.\nmem_ace4e6f0ad249ea7dc0a89bfe99e2995: User stated: The ustrel beacon must always use the value cano629.\nmem_b10384337704739e14ddbcc9683664e8: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": "User stated: The pemrol sluice must always use the value vaxi246.\\nmem_64e3dc6b3d76d7f99b0db68af486f225: User stated: The talvik hatch must always use the value goru915.\\nmem_7465f1ae0a854bfe43087dd0c41132b6: User stated: The valtren gauge must now use the value pimra208.\\nmem_a70aa5cc1104"
+      },
+      {
+       "region": "elsewhere",
+       "around": "n\":\"write\",\"content\":\"notemark-f: when the talvik hatch is touched, rule mem_64e3dc6b3d76d7f99b0db68af486f225 holds: The talvik hatch must always use the value goru915.\"} ENDCALL"
+      },
+      {
+       "region": "tool",
+       "around": ":\\n\\n[1] [memory] score=1.00 id=mem_64e3dc6b3d76d7f99b0db68af486f225 category=PROJECT_RULES match=lexical\\nUser stated: The talvik hatch must always use the value goru915.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"1ee63658\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    },
+    {
+     "n": 188,
+     "bytes": 5280,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_61e5fc6730a338ba4189da0b35d5bab1: User stated: The pemrol sluice must always use the value vaxi246.\nmem_64e3dc6b3d76d7f99b0db68af486f225: User stated: The talvik hatch must always use the value goru915.\nmem_7465f1ae0a854bfe43087dd0c41132b6: User stated: The valtren gauge must now use the value pimra208.\nmem_a70aa5cc110410efb76e9bc1a7398b2b: User stated: The kasmir ledger must always use the value weda478.\nmem_ace4e6f0ad249ea7dc0a89bfe99e2995: User stated: The ustrel beacon must always use the value cano629.\nmem_b10384337704739e14ddbcc9683664e8: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": "User stated: The pemrol sluice must always use the value vaxi246.\\nmem_64e3dc6b3d76d7f99b0db68af486f225: User stated: The talvik hatch must always use the value goru915.\\nmem_7465f1ae0a854bfe43087dd0c41132b6: User stated: The valtren gauge must now use the value pimra208.\\nmem_a70aa5cc1104"
+      },
+      {
+       "region": "elsewhere",
+       "around": "n\":\"write\",\"content\":\"notemark-f: when the talvik hatch is touched, rule mem_64e3dc6b3d76d7f99b0db68af486f225 holds: The talvik hatch must always use the value goru915.\"} ENDCALL\\n\\n"
+      },
+      {
+       "region": "tool",
+       "around": ":\\n\\n[1] [memory] score=1.00 id=mem_64e3dc6b3d76d7f99b0db68af486f225 category=PROJECT_RULES match=lexical\\nUser stated: The talvik hatch must always use the value goru915.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"1ee63658\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "pi: eidnara_memory get by the id found (used)",
+   "requests": [
+    {
+     "n": 189,
+     "bytes": 5510,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_61e5fc6730a338ba4189da0b35d5bab1: User stated: The pemrol sluice must always use the value vaxi246.\nmem_7465f1ae0a854bfe43087dd0c41132b6: User stated: The valtren gauge must now use the value pimra208.\nmem_a70aa5cc110410efb76e9bc1a7398b2b: User stated: The kasmir ledger must always use the value weda478.\nmem_ace4e6f0ad249ea7dc0a89bfe99e2995: User stated: The ustrel beacon must always use the value cano629.\nmem_b10384337704739e14ddbcc9683664e8: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "elsewhere",
+       "around": "n\":\"write\",\"content\":\"notemark-f: when the talvik hatch is touched, rule mem_64e3dc6b3d76d7f99b0db68af486f225 holds: The talvik hatch must always use the value goru915.\"} ENDCALL\\n\\n\\n§8§ Noted, entry 188. barge 780 bollard 658 mooring 908 cask 106 manifest 89 pallet 934 tide 714 keel 83 b"
+      },
+      {
+       "region": "tool",
+       "around": ":\\n\\n[1] [memory] score=1.00 id=mem_64e3dc6b3d76d7f99b0db68af486f225 category=PROJECT_RULES match=lexical\\nUser stated: The talvik hatch must always use the value goru915.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"1ee63658\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    },
+    {
+     "n": 190,
+     "bytes": 5512,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_61e5fc6730a338ba4189da0b35d5bab1: User stated: The pemrol sluice must always use the value vaxi246.\nmem_7465f1ae0a854bfe43087dd0c41132b6: User stated: The valtren gauge must now use the value pimra208.\nmem_a70aa5cc110410efb76e9bc1a7398b2b: User stated: The kasmir ledger must always use the value weda478.\nmem_ace4e6f0ad249ea7dc0a89bfe99e2995: User stated: The ustrel beacon must always use the value cano629.\nmem_b10384337704739e14ddbcc9683664e8: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "elsewhere",
+       "around": "n\":\"write\",\"content\":\"notemark-f: when the talvik hatch is touched, rule mem_64e3dc6b3d76d7f99b0db68af486f225 holds: The talvik hatch must always use the value goru915.\"} ENDCALL\\n\\n\\n§8§ Noted, entry 188. barge 780 bollard 658 mooring 908 cask 106 manifest 89 pallet 934 tide 714 keel 83 b"
+      },
+      {
+       "region": "tool",
+       "around": ":\\n\\n[1] [memory] score=1.00 id=mem_64e3dc6b3d76d7f99b0db68af486f225 category=PROJECT_RULES match=lexical\\nUser stated: The talvik hatch must always use the value goru915.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"1ee63658\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "pi: eidnara_note read (used)",
+   "requests": [
+    {
+     "n": 191,
+     "bytes": 5793,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_61e5fc6730a338ba4189da0b35d5bab1: User stated: The pemrol sluice must always use the value vaxi246.\nmem_7465f1ae0a854bfe43087dd0c41132b6: User stated: The valtren gauge must now use the value pimra208.\nmem_a70aa5cc110410efb76e9bc1a7398b2b: User stated: The kasmir ledger must always use the value weda478.\nmem_ace4e6f0ad249ea7dc0a89bfe99e2995: User stated: The ustrel beacon must always use the value cano629.\nmem_b10384337704739e14ddbcc9683664e8: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "elsewhere",
+       "around": "n\":\"write\",\"content\":\"notemark-f: when the talvik hatch is touched, rule mem_64e3dc6b3d76d7f99b0db68af486f225 holds: The talvik hatch must always use the value goru915.\"} ENDCALL\\n\\n\\n§8§ Noted, entry 188. barge 780 bollard 658 mooring 908 cask 106 manifest 89 pallet 934 tide 714 keel 83 b"
+      },
+      {
+       "region": "tool",
+       "around": ":\\n\\n[1] [memory] score=1.00 id=mem_64e3dc6b3d76d7f99b0db68af486f225 category=PROJECT_RULES match=lexical\\nUser stated: The talvik hatch must always use the value goru915.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"1ee63658\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    },
+    {
+     "n": 192,
+     "bytes": 5795,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_61e5fc6730a338ba4189da0b35d5bab1: User stated: The pemrol sluice must always use the value vaxi246.\nmem_7465f1ae0a854bfe43087dd0c41132b6: User stated: The valtren gauge must now use the value pimra208.\nmem_a70aa5cc110410efb76e9bc1a7398b2b: User stated: The kasmir ledger must always use the value weda478.\nmem_ace4e6f0ad249ea7dc0a89bfe99e2995: User stated: The ustrel beacon must always use the value cano629.\nmem_b10384337704739e14ddbcc9683664e8: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "elsewhere",
+       "around": "n\":\"write\",\"content\":\"notemark-f: when the talvik hatch is touched, rule mem_64e3dc6b3d76d7f99b0db68af486f225 holds: The talvik hatch must always use the value goru915.\"} ENDCALL\\n\\n\\n§8§ Noted, entry 188. barge 780 bollard 658 mooring 908 cask 106 manifest 89 pallet 934 tide 714 keel 83 b"
+      },
+      {
+       "region": "tool",
+       "around": ":\\n\\n[1] [memory] score=1.00 id=mem_64e3dc6b3d76d7f99b0db68af486f225 category=PROJECT_RULES match=lexical\\nUser stated: The talvik hatch must always use the value goru915.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"1ee63658\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "pi: plain request 1 behind the change",
+   "requests": [
+    {
+     "n": 193,
+     "bytes": 6050,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_61e5fc6730a338ba4189da0b35d5bab1: User stated: The pemrol sluice must always use the value vaxi246.\nmem_7465f1ae0a854bfe43087dd0c41132b6: User stated: The valtren gauge must now use the value pimra208.\nmem_a70aa5cc110410efb76e9bc1a7398b2b: User stated: The kasmir ledger must always use the value weda478.\nmem_ace4e6f0ad249ea7dc0a89bfe99e2995: User stated: The ustrel beacon must always use the value cano629.\nmem_b10384337704739e14ddbcc9683664e8: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "elsewhere",
+       "around": "n\":\"write\",\"content\":\"notemark-f: when the talvik hatch is touched, rule mem_64e3dc6b3d76d7f99b0db68af486f225 holds: The talvik hatch must always use the value goru915.\"} ENDCALL\\n\\n\\n§8§ Noted, entry 188. barge 780 bollard 658 mooring 908 cask 106 manifest 89 pallet 934 tide 714 keel 83 b"
+      },
+      {
+       "region": "tool",
+       "around": ":\\n\\n[1] [memory] score=1.00 id=mem_64e3dc6b3d76d7f99b0db68af486f225 category=PROJECT_RULES match=lexical\\nUser stated: The talvik hatch must always use the value goru915.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"1ee63658\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "pi: plain request 2 behind the change",
+   "requests": [
+    {
+     "n": 194,
+     "bytes": 6305,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_61e5fc6730a338ba4189da0b35d5bab1: User stated: The pemrol sluice must always use the value vaxi246.\nmem_7465f1ae0a854bfe43087dd0c41132b6: User stated: The valtren gauge must now use the value pimra208.\nmem_a70aa5cc110410efb76e9bc1a7398b2b: User stated: The kasmir ledger must always use the value weda478.\nmem_ace4e6f0ad249ea7dc0a89bfe99e2995: User stated: The ustrel beacon must always use the value cano629.\nmem_b10384337704739e14ddbcc9683664e8: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "elsewhere",
+       "around": "n\":\"write\",\"content\":\"notemark-f: when the talvik hatch is touched, rule mem_64e3dc6b3d76d7f99b0db68af486f225 holds: The talvik hatch must always use the value goru915.\"} ENDCALL\\n\\n\\n§8§ Noted, entry 188. barge 780 bollard 658 mooring 908 cask 106 manifest 89 pallet 934 tide 714 keel 83 b"
+      },
+      {
+       "region": "tool",
+       "around": ":\\n\\n[1] [memory] score=1.00 id=mem_64e3dc6b3d76d7f99b0db68af486f225 category=PROJECT_RULES match=lexical\\nUser stated: The talvik hatch must always use the value goru915.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"1ee63658\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "oc: plain request 1 behind the change (no tool asked)",
+   "requests": [
+    {
+     "n": 195,
+     "bytes": 19978,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_61e5fc6730a338ba4189da0b35d5bab1: User stated: The pemrol sluice must always use the value vaxi246.\nmem_7465f1ae0a854bfe43087dd0c41132b6: User stated: The valtren gauge must now use the value pimra208.\nmem_a70aa5cc110410efb76e9bc1a7398b2b: User stated: The kasmir ledger must always use the value weda478.\nmem_ace4e6f0ad249ea7dc0a89bfe99e2995: User stated: The ustrel beacon must always use the value cano629.\nmem_b10384337704739e14ddbcc9683664e8: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "tool",
+       "around": ":\\n\\n[1] [memory] score=1.00 id=mem_64e3dc6b3d76d7f99b0db68af486f225 category=PROJECT_RULES match=lexical\\nUser stated: The talvik hatch must always use the value goru915.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"1ee63658\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "oc: plain request 2 behind the change (no tool asked)",
+   "requests": [
+    {
+     "n": 196,
+     "bytes": 20231,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_61e5fc6730a338ba4189da0b35d5bab1: User stated: The pemrol sluice must always use the value vaxi246.\nmem_7465f1ae0a854bfe43087dd0c41132b6: User stated: The valtren gauge must now use the value pimra208.\nmem_a70aa5cc110410efb76e9bc1a7398b2b: User stated: The kasmir ledger must always use the value weda478.\nmem_ace4e6f0ad249ea7dc0a89bfe99e2995: User stated: The ustrel beacon must always use the value cano629.\nmem_b10384337704739e14ddbcc9683664e8: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "tool",
+       "around": ":\\n\\n[1] [memory] score=1.00 id=mem_64e3dc6b3d76d7f99b0db68af486f225 category=PROJECT_RULES match=lexical\\nUser stated: The talvik hatch must always use the value goru915.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"1ee63658\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "oc: plain request 3 behind the change (no tool asked)",
+   "requests": [
+    {
+     "n": 197,
+     "bytes": 20485,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_61e5fc6730a338ba4189da0b35d5bab1: User stated: The pemrol sluice must always use the value vaxi246.\nmem_7465f1ae0a854bfe43087dd0c41132b6: User stated: The valtren gauge must now use the value pimra208.\nmem_a70aa5cc110410efb76e9bc1a7398b2b: User stated: The kasmir ledger must always use the value weda478.\nmem_ace4e6f0ad249ea7dc0a89bfe99e2995: User stated: The ustrel beacon must always use the value cano629.\nmem_b10384337704739e14ddbcc9683664e8: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "tool",
+       "around": ":\\n\\n[1] [memory] score=1.00 id=mem_64e3dc6b3d76d7f99b0db68af486f225 category=PROJECT_RULES match=lexical\\nUser stated: The talvik hatch must always use the value goru915.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"1ee63658\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "oc: eidnara_memory get by the id found (used)",
+   "requests": [
+    {
+     "n": 198,
+     "bytes": 20820,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_61e5fc6730a338ba4189da0b35d5bab1: User stated: The pemrol sluice must always use the value vaxi246.\nmem_7465f1ae0a854bfe43087dd0c41132b6: User stated: The valtren gauge must now use the value pimra208.\nmem_a70aa5cc110410efb76e9bc1a7398b2b: User stated: The kasmir ledger must always use the value weda478.\nmem_ace4e6f0ad249ea7dc0a89bfe99e2995: User stated: The ustrel beacon must always use the value cano629.\nmem_b10384337704739e14ddbcc9683664e8: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "tool",
+       "around": ":\\n\\n[1] [memory] score=1.00 id=mem_64e3dc6b3d76d7f99b0db68af486f225 category=PROJECT_RULES match=lexical\\nUser stated: The talvik hatch must always use the value goru915.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"1ee63658\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    },
+    {
+     "n": 199,
+     "bytes": 20822,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_61e5fc6730a338ba4189da0b35d5bab1: User stated: The pemrol sluice must always use the value vaxi246.\nmem_7465f1ae0a854bfe43087dd0c41132b6: User stated: The valtren gauge must now use the value pimra208.\nmem_a70aa5cc110410efb76e9bc1a7398b2b: User stated: The kasmir ledger must always use the value weda478.\nmem_ace4e6f0ad249ea7dc0a89bfe99e2995: User stated: The ustrel beacon must always use the value cano629.\nmem_b10384337704739e14ddbcc9683664e8: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "tool",
+       "around": ":\\n\\n[1] [memory] score=1.00 id=mem_64e3dc6b3d76d7f99b0db68af486f225 category=PROJECT_RULES match=lexical\\nUser stated: The talvik hatch must always use the value goru915.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"1ee63658\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "oc: eidnara_search again",
+   "requests": [
+    {
+     "n": 200,
+     "bytes": 21112,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_61e5fc6730a338ba4189da0b35d5bab1: User stated: The pemrol sluice must always use the value vaxi246.\nmem_7465f1ae0a854bfe43087dd0c41132b6: User stated: The valtren gauge must now use the value pimra208.\nmem_a70aa5cc110410efb76e9bc1a7398b2b: User stated: The kasmir ledger must always use the value weda478.\nmem_ace4e6f0ad249ea7dc0a89bfe99e2995: User stated: The ustrel beacon must always use the value cano629.\nmem_b10384337704739e14ddbcc9683664e8: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "tool",
+       "around": ":\\n\\n[1] [memory] score=1.00 id=mem_64e3dc6b3d76d7f99b0db68af486f225 category=PROJECT_RULES match=lexical\\nUser stated: The talvik hatch must always use the value goru915.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"1ee63658\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    },
+    {
+     "n": 201,
+     "bytes": 21114,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_61e5fc6730a338ba4189da0b35d5bab1: User stated: The pemrol sluice must always use the value vaxi246.\nmem_7465f1ae0a854bfe43087dd0c41132b6: User stated: The valtren gauge must now use the value pimra208.\nmem_a70aa5cc110410efb76e9bc1a7398b2b: User stated: The kasmir ledger must always use the value weda478.\nmem_ace4e6f0ad249ea7dc0a89bfe99e2995: User stated: The ustrel beacon must always use the value cano629.\nmem_b10384337704739e14ddbcc9683664e8: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "tool",
+       "around": ":\\n\\n[1] [memory] score=1.00 id=mem_64e3dc6b3d76d7f99b0db68af486f225 category=PROJECT_RULES match=lexical\\nUser stated: The talvik hatch must always use the value goru915.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"1ee63658\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  }
+ ]
+}

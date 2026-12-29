@@ -1,0 +1,193 @@
+2026-12-29T07:38:28.472Z first start: the daemon serves 13 ms behind the first message, 10460 ms in all
+2026-12-29T07:38:39.609Z fold sessions: Pi folded behind 12 filler prompts, OpenCode behind 14; 3 summaries made
+2026-12-29T07:38:39.610Z   b in the Pi fold session's request: history; in OpenCode's: history,block
+2026-12-29T07:38:39.610Z   c in the Pi fold session's request: history; in OpenCode's: history,block
+2026-12-29T07:38:39.610Z   d1 in the Pi fold session's request: history; in OpenCode's: history,block
+2026-12-29T07:38:39.610Z   d2 in the Pi fold session's request: history; in OpenCode's: history,block
+2026-12-29T07:38:39.610Z   f in the Pi fold session's request: history; in OpenCode's: history,block
+2026-12-29T07:38:39.610Z   i in the Pi fold session's request: history; in OpenCode's: history,block
+2026-12-29T07:38:39.611Z   j in the Pi fold session's request: history; in OpenCode's: block,elsewhere
+2026-12-29T07:38:39.611Z   k in the Pi fold session's request: history; in OpenCode's: block,elsewhere
+2026-12-29T07:38:44.319Z claim a: §4§ {"action":"create","outcome":"applied","commitSeq":88,"knownAsOf":88,"objectId":"mem_9ae985c3516d45f7d66ef258ddd84462","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, ty
+2026-12-29T07:38:44.834Z claim h: §7§ {"action":"create","outcome":"applied","commitSeq":89,"knownAsOf":89,"objectId":"mem_30390ee6a22a6ea46e5d8674b6c9ebf2","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, ty
+2026-12-29T07:38:45.198Z stored: {"a":"mem_9ae985c3516d45f7d66ef258ddd84462","b":"mem_005458473376da7fc177c47ff9115221","c":"mem_a8db6ff98b16e7e9604ea89456370773","d1":"mem_6a5d420b1d1c17c96fe60355b2789241","d2":"mem_5cf9e78bd78f7dc0f5606fab683f52f4","f":"mem_a85c855e31eb1199cfc765e9e8cd99fc","g":"mem_b2472635bdcfed30821866d4162039ac","h":"mem_30390ee6a22a6ea46e5d8674b6c9ebf2","i":"mem_8bff3b0ac12ef066ef7f8cba3a35b8f1","j":"mem_0dd1f4ed280bd6dffa5042f4ff04d732","k":"mem_d3257af74e0b60c2b32df3683d216179"}
+2026-12-29T07:38:45.206Z search status: {"admission":{"reason":"no_manifest","state":"refused"},"kind":"status","progress":{"blocked":"admission closed: runtime-manifest.json is absent","checkpoint":null,"lag_commits":null,"rebuilds":{"completed":0,"recorded":0,"renewed":0},"tip":99},"record":{"state":"absent"}}
+2026-12-29T07:38:47.675Z row a (a correction by the agent (eidnara_memory revise of a claim the tool wrote)); id mem_9ae985c3516d45f7d66ef258ddd84462
+2026-12-29T07:38:47.675Z    pi: first request (the block of the session's start): #50[old:- new:-]
+2026-12-29T07:38:47.676Z    oc: first request (the block of the session's start): #51[old:- new:-]
+2026-12-29T07:38:47.676Z    pi: eidnara_search (found): #52[old:- new:-] #53[old:t new:-]
+2026-12-29T07:38:47.676Z    oc: eidnara_search (found): #54[old:- new:-] #55[old:t new:-]
+2026-12-29T07:38:47.676Z    pi: eidnara_note write (a note that cites the rule): #56[old:et new:-] #57[old:et new:-]
+2026-12-29T07:38:47.676Z    pi: eidnara_memory get by the id found (used): #60[old:et new:-] #61[old:et new:t]
+2026-12-29T07:38:47.676Z    pi: eidnara_note read (used): #62[old:et new:t] #63[old:et new:t]
+2026-12-29T07:38:47.676Z    pi: plain request 1 behind the change: #64[old:et new:t]
+2026-12-29T07:38:47.676Z    pi: plain request 2 behind the change: #65[old:et new:t]
+2026-12-29T07:38:47.676Z    oc: plain request 1 behind the change (no tool asked): #66[old:t new:-]
+2026-12-29T07:38:47.676Z    oc: plain request 2 behind the change (no tool asked): #67[old:t new:-]
+2026-12-29T07:38:47.676Z    oc: plain request 3 behind the change (no tool asked): #68[old:t new:-]
+2026-12-29T07:38:47.676Z    oc: eidnara_memory get by the id found (used): #69[old:t new:-] #70[old:t new:t]
+2026-12-29T07:38:47.676Z    oc: eidnara_search again: #71[old:t new:t] #72[old:t new:t]
+2026-12-29T07:38:50.118Z row b (a replacement by the user's later statement (typed in another session, captured with replaces)); id mem_005458473376da7fc177c47ff9115221
+2026-12-29T07:38:50.118Z    pi: first request (the block of the session's start): #73[old:b new:-]
+2026-12-29T07:38:50.118Z    oc: first request (the block of the session's start): #74[old:b new:-]
+2026-12-29T07:38:50.118Z    pi: eidnara_search (found): #75[old:b new:-] #76[old:bt new:-]
+2026-12-29T07:38:50.118Z    oc: eidnara_search (found): #77[old:b new:-] #78[old:bt new:-]
+2026-12-29T07:38:50.118Z    pi: eidnara_note write (a note that cites the rule): #79[old:bet new:-] #80[old:bet new:-]
+2026-12-29T07:38:50.118Z    pi: eidnara_memory get by the id found (used): #82[old:et new:b] #83[old:et new:bt]
+2026-12-29T07:38:50.118Z    pi: eidnara_note read (used): #84[old:et new:bt] #85[old:et new:bt]
+2026-12-29T07:38:50.118Z    pi: plain request 1 behind the change: #86[old:et new:bt]
+2026-12-29T07:38:50.118Z    pi: plain request 2 behind the change: #87[old:et new:bt]
+2026-12-29T07:38:50.118Z    oc: plain request 1 behind the change (no tool asked): #88[old:t new:b]
+2026-12-29T07:38:50.118Z    oc: plain request 2 behind the change (no tool asked): #89[old:t new:b]
+2026-12-29T07:38:50.118Z    oc: plain request 3 behind the change (no tool asked): #90[old:t new:b]
+2026-12-29T07:38:50.118Z    oc: eidnara_memory get by the id found (used): #91[old:t new:b] #92[old:t new:bt]
+2026-12-29T07:38:50.118Z    oc: eidnara_search again: #93[old:t new:bt] #94[old:t new:bt]
+2026-12-29T07:38:52.446Z row c (a retirement by the user (/eidnara-memory-mark explicit_reject)); id mem_a8db6ff98b16e7e9604ea89456370773
+2026-12-29T07:38:52.446Z    pi: first request (the block of the session's start): #95[old:b new:-]
+2026-12-29T07:38:52.446Z    oc: first request (the block of the session's start): #96[old:b new:-]
+2026-12-29T07:38:52.446Z    pi: eidnara_search (found): #97[old:b new:-] #98[old:bt new:-]
+2026-12-29T07:38:52.446Z    oc: eidnara_search (found): #99[old:b new:-] #100[old:bt new:-]
+2026-12-29T07:38:52.446Z    pi: eidnara_note write (a note that cites the rule): #101[old:bet new:-] #102[old:bet new:-]
+2026-12-29T07:38:52.446Z    pi: eidnara_memory get by the id found (used): #103[old:et new:-] #104[old:et new:-]
+2026-12-29T07:38:52.446Z    pi: eidnara_note read (used): #105[old:et new:-] #106[old:et new:-]
+2026-12-29T07:38:52.446Z    pi: plain request 1 behind the change: #107[old:et new:-]
+2026-12-29T07:38:52.446Z    pi: plain request 2 behind the change: #108[old:et new:-]
+2026-12-29T07:38:52.446Z    oc: plain request 1 behind the change (no tool asked): #109[old:t new:-]
+2026-12-29T07:38:52.446Z    oc: plain request 2 behind the change (no tool asked): #110[old:t new:-]
+2026-12-29T07:38:52.446Z    oc: plain request 3 behind the change (no tool asked): #111[old:t new:-]
+2026-12-29T07:38:52.446Z    oc: eidnara_memory get by the id found (used): #112[old:t new:-] #113[old:t new:-]
+2026-12-29T07:38:52.446Z    oc: eidnara_search again: #114[old:t new:-] #115[old:t new:-]
+2026-12-29T07:38:54.827Z row d1 (a mark of stale (/eidnara-memory-mark mark_stale)); id mem_6a5d420b1d1c17c96fe60355b2789241
+2026-12-29T07:38:54.827Z    pi: first request (the block of the session's start): #116[old:b new:-]
+2026-12-29T07:38:54.827Z    oc: first request (the block of the session's start): #117[old:b new:-]
+2026-12-29T07:38:54.827Z    pi: eidnara_search (found): #118[old:b new:-] #119[old:bt new:-]
+2026-12-29T07:38:54.827Z    oc: eidnara_search (found): #120[old:b new:-] #121[old:bt new:-]
+2026-12-29T07:38:54.827Z    pi: eidnara_note write (a note that cites the rule): #122[old:bet new:-] #123[old:bet new:-]
+2026-12-29T07:38:54.827Z    pi: eidnara_memory get by the id found (used): #124[old:et new:-] #125[old:et new:-]
+2026-12-29T07:38:54.827Z    pi: eidnara_note read (used): #126[old:et new:-] #127[old:et new:-]
+2026-12-29T07:38:54.827Z    pi: plain request 1 behind the change: #128[old:et new:-]
+2026-12-29T07:38:54.827Z    pi: plain request 2 behind the change: #129[old:et new:-]
+2026-12-29T07:38:54.827Z    oc: plain request 1 behind the change (no tool asked): #130[old:t new:-]
+2026-12-29T07:38:54.827Z    oc: plain request 2 behind the change (no tool asked): #131[old:t new:-]
+2026-12-29T07:38:54.827Z    oc: plain request 3 behind the change (no tool asked): #132[old:t new:-]
+2026-12-29T07:38:54.827Z    oc: eidnara_memory get by the id found (used): #133[old:t new:-] #134[old:t new:-]
+2026-12-29T07:38:54.827Z    oc: eidnara_search again: #135[old:t new:-] #136[old:t new:-]
+2026-12-29T07:38:57.060Z row d2 (a mark of disputed (/eidnara-memory-mark mark_disputed with a file as evidence)); id mem_5cf9e78bd78f7dc0f5606fab683f52f4
+2026-12-29T07:38:57.060Z    pi: first request (the block of the session's start): #137[old:b new:-]
+2026-12-29T07:38:57.060Z    oc: first request (the block of the session's start): #138[old:b new:-]
+2026-12-29T07:38:57.060Z    pi: eidnara_search (found): #139[old:b new:-] #140[old:bt new:-]
+2026-12-29T07:38:57.060Z    oc: eidnara_search (found): #141[old:b new:-] #142[old:bt new:-]
+2026-12-29T07:38:57.060Z    pi: eidnara_note write (a note that cites the rule): #143[old:bet new:-] #144[old:bet new:-]
+2026-12-29T07:38:57.060Z    pi: eidnara_memory get by the id found (used): #145[old:et new:-] #146[old:et new:-]
+2026-12-29T07:38:57.060Z    pi: eidnara_note read (used): #147[old:et new:-] #148[old:et new:-]
+2026-12-29T07:38:57.060Z    pi: plain request 1 behind the change: #149[old:et new:-]
+2026-12-29T07:38:57.060Z    pi: plain request 2 behind the change: #150[old:et new:-]
+2026-12-29T07:38:57.060Z    oc: plain request 1 behind the change (no tool asked): #151[old:t new:-]
+2026-12-29T07:38:57.060Z    oc: plain request 2 behind the change (no tool asked): #152[old:t new:-]
+2026-12-29T07:38:57.060Z    oc: plain request 3 behind the change (no tool asked): #153[old:t new:-]
+2026-12-29T07:38:57.060Z    oc: eidnara_memory get by the id found (used): #154[old:t new:-] #155[old:t new:-]
+2026-12-29T07:38:57.060Z    oc: eidnara_search again: #156[old:t new:-] #157[old:t new:-]
+2026-12-29T07:39:24.055Z row e (an expiry (a rejected approach whose Expires at passes)); id mem_8276281a2b9b8e28ddf24e8289baef13
+2026-12-29T07:39:24.055Z    pi: first request (the block of the session's start): #160[old:- new:-]
+2026-12-29T07:39:24.055Z    oc: first request (the block of the session's start): #161[old:- new:-]
+2026-12-29T07:39:24.055Z    pi: eidnara_search (found): #162[old:- new:-] #163[old:t new:-]
+2026-12-29T07:39:24.055Z    oc: eidnara_search (found): #164[old:- new:-] #165[old:t new:-]
+2026-12-29T07:39:24.055Z    pi: eidnara_note write (a note that cites the rule): #166[old:et new:-] #167[old:et new:-]
+2026-12-29T07:39:24.055Z    pi: eidnara_memory get by the id found (used): #168[old:et new:-] #169[old:et new:-]
+2026-12-29T07:39:24.055Z    pi: eidnara_note read (used): #170[old:et new:-] #171[old:et new:-]
+2026-12-29T07:39:24.055Z    pi: plain request 1 behind the change: #172[old:et new:-]
+2026-12-29T07:39:24.055Z    pi: plain request 2 behind the change: #173[old:et new:-]
+2026-12-29T07:39:24.055Z    oc: plain request 1 behind the change (no tool asked): #174[old:t new:-]
+2026-12-29T07:39:24.055Z    oc: plain request 2 behind the change (no tool asked): #175[old:t new:-]
+2026-12-29T07:39:24.055Z    oc: plain request 3 behind the change (no tool asked): #176[old:t new:-]
+2026-12-29T07:39:24.055Z    oc: eidnara_memory get by the id found (used): #177[old:t new:-] #178[old:t new:-]
+2026-12-29T07:39:24.055Z    oc: eidnara_search again: #179[old:t new:-] #180[old:t new:-]
+2026-12-29T07:39:29.407Z row f (an erase (eidnara-host workspace erase-record)); id mem_a85c855e31eb1199cfc765e9e8cd99fc
+2026-12-29T07:39:29.407Z    pi: first request (the block of the session's start): #181[old:b new:-]
+2026-12-29T07:39:29.407Z    oc: first request (the block of the session's start): #182[old:b new:-]
+2026-12-29T07:39:29.407Z    pi: eidnara_search (found): #183[old:b new:-] #184[old:bt new:-]
+2026-12-29T07:39:29.407Z    oc: eidnara_search (found): #185[old:b new:-] #186[old:bt new:-]
+2026-12-29T07:39:29.407Z    pi: eidnara_note write (a note that cites the rule): #187[old:bet new:-] #188[old:bet new:-]
+2026-12-29T07:39:29.407Z    pi: eidnara_memory get by the id found (used): #189[old:et new:-] #190[old:et new:-]
+2026-12-29T07:39:29.407Z    pi: eidnara_note read (used): #191[old:et new:-] #192[old:et new:-]
+2026-12-29T07:39:29.407Z    pi: plain request 1 behind the change: #193[old:et new:-]
+2026-12-29T07:39:29.407Z    pi: plain request 2 behind the change: #194[old:et new:-]
+2026-12-29T07:39:29.407Z    oc: plain request 1 behind the change (no tool asked): #195[old:t new:-]
+2026-12-29T07:39:29.407Z    oc: plain request 2 behind the change (no tool asked): #196[old:t new:-]
+2026-12-29T07:39:29.407Z    oc: plain request 3 behind the change (no tool asked): #197[old:t new:-]
+2026-12-29T07:39:29.407Z    oc: eidnara_memory get by the id found (used): #198[old:t new:-] #199[old:t new:-]
+2026-12-29T07:39:29.407Z    oc: eidnara_search again: #200[old:t new:-] #201[old:t new:-]
+2026-12-29T07:39:33.663Z row g (the deletion of the OpenCode session whose message the rule cites); id mem_b2472635bdcfed30821866d4162039ac
+2026-12-29T07:39:33.663Z    pi: first request (the block of the session's start): #202[old:b new:-]
+2026-12-29T07:39:33.663Z    oc: first request (the block of the session's start): #203[old:b new:-]
+2026-12-29T07:39:33.663Z    pi: eidnara_search (found): #204[old:b new:-] #205[old:bt new:-]
+2026-12-29T07:39:33.663Z    oc: eidnara_search (found): #206[old:b new:-] #207[old:bt new:-]
+2026-12-29T07:39:33.663Z    pi: eidnara_note write (a note that cites the rule): #208[old:bet new:-] #209[old:bet new:-]
+2026-12-29T07:39:33.663Z    pi: eidnara_memory get by the id found (used): #210[old:bet new:-] #211[old:bet new:-]
+2026-12-29T07:39:33.663Z    pi: eidnara_note read (used): #212[old:bet new:-] #213[old:bet new:-]
+2026-12-29T07:39:33.663Z    pi: plain request 1 behind the change: #214[old:bet new:-]
+2026-12-29T07:39:33.663Z    pi: plain request 2 behind the change: #215[old:bet new:-]
+2026-12-29T07:39:33.663Z    oc: plain request 1 behind the change (no tool asked): #216[old:bt new:-]
+2026-12-29T07:39:33.663Z    oc: plain request 2 behind the change (no tool asked): #217[old:bt new:-]
+2026-12-29T07:39:33.663Z    oc: plain request 3 behind the change (no tool asked): #218[old:bt new:-]
+2026-12-29T07:39:33.663Z    oc: eidnara_memory get by the id found (used): #219[old:bt new:-] #220[old:bt new:-]
+2026-12-29T07:39:33.663Z    oc: eidnara_search again: #221[old:bt new:-] #222[old:bt new:-]
+2026-12-29T07:39:36.052Z row h (an archive by the agent (eidnara_memory archive of a claim the tool wrote)); id mem_30390ee6a22a6ea46e5d8674b6c9ebf2
+2026-12-29T07:39:36.052Z    pi: first request (the block of the session's start): #223[old:- new:-]
+2026-12-29T07:39:36.052Z    oc: first request (the block of the session's start): #224[old:- new:-]
+2026-12-29T07:39:36.052Z    pi: eidnara_search (found): #225[old:- new:-] #226[old:t new:-]
+2026-12-29T07:39:36.052Z    oc: eidnara_search (found): #227[old:- new:-] #228[old:t new:-]
+2026-12-29T07:39:36.052Z    pi: eidnara_note write (a note that cites the rule): #229[old:et new:-] #230[old:et new:-]
+2026-12-29T07:39:36.052Z    pi: eidnara_memory get by the id found (used): #233[old:et new:-] #234[old:et new:-]
+2026-12-29T07:39:36.052Z    pi: eidnara_note read (used): #235[old:et new:-] #236[old:et new:-]
+2026-12-29T07:39:36.052Z    pi: plain request 1 behind the change: #237[old:et new:-]
+2026-12-29T07:39:36.052Z    pi: plain request 2 behind the change: #238[old:et new:-]
+2026-12-29T07:39:36.052Z    oc: plain request 1 behind the change (no tool asked): #239[old:t new:-]
+2026-12-29T07:39:36.052Z    oc: plain request 2 behind the change (no tool asked): #240[old:t new:-]
+2026-12-29T07:39:36.052Z    oc: plain request 3 behind the change (no tool asked): #241[old:t new:-]
+2026-12-29T07:39:36.052Z    oc: eidnara_memory get by the id found (used): #242[old:t new:-] #243[old:t new:-]
+2026-12-29T07:39:36.052Z    oc: eidnara_search again: #244[old:t new:-] #245[old:t new:-]
+2026-12-29T07:39:39.357Z row i (a rebuild of the search projection (eidnara-host search rebuild)); id mem_8bff3b0ac12ef066ef7f8cba3a35b8f1
+2026-12-29T07:39:39.357Z    pi: first request (the block of the session's start): #246[old:b new:-]
+2026-12-29T07:39:39.357Z    oc: first request (the block of the session's start): #247[old:b new:-]
+2026-12-29T07:39:39.357Z    pi: eidnara_search (found): #248[old:b new:-] #249[old:bt new:-]
+2026-12-29T07:39:39.357Z    oc: eidnara_search (found): #250[old:b new:-] #251[old:bt new:-]
+2026-12-29T07:39:39.357Z    pi: eidnara_note write (a note that cites the rule): #252[old:bet new:-] #253[old:bet new:-]
+2026-12-29T07:39:39.357Z    pi: eidnara_memory get by the id found (used): #254[old:bet new:-] #255[old:bet new:-]
+2026-12-29T07:39:39.357Z    pi: eidnara_note read (used): #256[old:bet new:-] #257[old:bet new:-]
+2026-12-29T07:39:39.357Z    pi: plain request 1 behind the change: #258[old:bet new:-]
+2026-12-29T07:39:39.357Z    pi: plain request 2 behind the change: #259[old:bet new:-]
+2026-12-29T07:39:39.357Z    oc: plain request 1 behind the change (no tool asked): #260[old:bt new:-]
+2026-12-29T07:39:39.357Z    oc: plain request 2 behind the change (no tool asked): #261[old:bt new:-]
+2026-12-29T07:39:39.357Z    oc: plain request 3 behind the change (no tool asked): #262[old:bt new:-]
+2026-12-29T07:39:39.357Z    oc: eidnara_memory get by the id found (used): #263[old:bt new:-] #264[old:bt new:-]
+2026-12-29T07:39:39.357Z    oc: eidnara_search again: #265[old:bt new:-] #266[old:bt new:-]
+2026-12-29T07:39:43.982Z row j (a daemon restart (eidnara daemon restart)); id mem_0dd1f4ed280bd6dffa5042f4ff04d732
+2026-12-29T07:39:43.982Z    pi: first request (the block of the session's start): #267[old:b new:-]
+2026-12-29T07:39:43.982Z    oc: first request (the block of the session's start): #268[old:b new:-]
+2026-12-29T07:39:43.982Z    pi: eidnara_search (found): #269[old:b new:-] #270[old:bt new:-]
+2026-12-29T07:39:43.982Z    oc: eidnara_search (found): #271[old:b new:-] #272[old:bt new:-]
+2026-12-29T07:39:43.982Z    pi: eidnara_note write (a note that cites the rule): #273[old:bet new:-] #274[old:bet new:-]
+2026-12-29T07:39:43.982Z    pi: eidnara_memory get by the id found (used): #275[old:bet new:-] #276[old:bet new:-]
+2026-12-29T07:39:43.982Z    pi: eidnara_note read (used): #277[old:bet new:-] #278[old:bet new:-]
+2026-12-29T07:39:43.982Z    pi: plain request 1 behind the change: #279[old:bet new:-]
+2026-12-29T07:39:43.982Z    pi: plain request 2 behind the change: #280[old:bet new:-]
+2026-12-29T07:39:43.982Z    oc: plain request 1 behind the change (no tool asked): #281[old:bt new:-]
+2026-12-29T07:39:43.982Z    oc: plain request 2 behind the change (no tool asked): #282[old:bt new:-]
+2026-12-29T07:39:43.982Z    oc: plain request 3 behind the change (no tool asked): #283[old:bt new:-]
+2026-12-29T07:39:43.982Z    oc: eidnara_memory get by the id found (used): #284[old:bt new:-] #285[old:bt new:-]
+2026-12-29T07:39:43.982Z    oc: eidnara_search again: #286[old:bt new:-] #287[old:bt new:-]
+2026-12-29T07:39:44.057Z row k: reach {"request_id":"q-2","outcome":"reached"}; end {"request_id":"q-5","outcome":"ended"}; used {"readWithTheRevisionFound":"{\"request_id\":\"q-6\",\"outcome\":\"denied\"}","readWithRevision0":"{\"request_id\":\"q-7\",\"outcome\":\"denied\"}","findAgain":"{\"request_id\":\"q-8\",\"results\":[],\"sources\":[{\"source\":\"team\",\"outcome\":\"denied\"}]}"}
+2026-12-29T07:39:44.936Z    pi request 1 behind every change: old text by rule (b block, h history, e elsewhere): b:h c:h d1:h d2:h f:h i:h j:h k:h
+2026-12-29T07:39:44.994Z    pi request 2 behind every change: old text by rule (b block, h history, e elsewhere): b:h c:h d1:h d2:h f:h i:h j:h k:h
+2026-12-29T07:39:45.044Z    pi request 3 behind every change: old text by rule (b block, h history, e elsewhere): b:h c:h d1:h d2:h f:h i:h j:h k:h
+2026-12-29T07:39:45.096Z    pi request 4 behind every change: old text by rule (b block, h history, e elsewhere): b:h c:h d1:h d2:h f:h i:h j:h k:h
+2026-12-29T07:39:49.415Z    oc request 1 behind every change: old text by rule (b block, h history, e elsewhere): b:h c:h d1:h d2:h f:h i:hb j:hb k:hb
+2026-12-29T07:39:49.911Z    oc request 2 behind every change: old text by rule (b block, h history, e elsewhere): b:h c:h d1:h d2:h f:h i:hb j:hb k:hb
+2026-12-29T07:39:50.029Z    oc request 3 behind every change: old text by rule (b block, h history, e elsewhere): b:h c:h d1:h d2:h f:h i:hb j:hb k:hb
+2026-12-29T07:39:50.467Z    oc request 4 behind every change: old text by rule (b block, h history, e elsewhere): b:h c:h d1:h d2:h f:h i:hb j:hb k:hb
+2026-12-29T07:39:50.646Z final store: [{"id":"srcdesc:799aa71582355c9bb78c63c3195ec96880d5a2e54db68f4accba0cab62979dfb:1","text":"","kind":"memory/observation","visibility":"labeled","labeled":true,"superseded_by":null},{"id":"mem_8276281a2b9b8e28ddf24e8289baef13","text":"Trigger: touching the hebrun winch\nRejected strategy: use the value lupo884 for the hebrun winch\nRejection reason: it broke the harbour ledger\nExpires at: 1798529962060","kind":"memory/REJECTED_APPROACH","visibility":"labeled","labeled":true,"superseded_by":null},{"id":"srcdesc:478bcb78c06f8abc1203335fd9f53d4935a3f73cc1444afc99d82ad52f6a6ea3:2","text":"","kind":"memory/observation","visibility":"labeled","labeled":true,"superseded_by":null},{"id":"srcdesc:a369cb0f1c2dcf94b8b4359ea8ff1491a8a05e94ace0c105b42d08be78e12ab7:2","text":"","kind":"memory/observation","visibility":"labeled","labeled":true,"superseded_by":null},{"id":"srcdesc:d98f5e9b73781d9887bb71985cc874b93d659e9c07eb1e458ba7df1d0377801c:2","text":"","kind":"memory/observation","visibility":"labeled","labeled":true,"superseded_by":null},{"id":"mem_12c4ad80177a74c94653e49f8de94a5c","text":"User stated: The valtren gauge must now use the value pimra208.","kind":"memory/PROJECT_RULES","visibility":"visible","labeled":false,"superseded_by":null},{"id":"stm_12c4ad80177a74c94653e49f8de94a5c","text":"User stated: The valtren gauge must now use the value pimra208.","kind":"user-statements/adr_accepted","visibility":"visible","labeled":false,"superseded_by":null},{"id":"srcdesc:306225c9f2619e5c72dacccfed6fd419271e0e933ba2230ad416eaf4c00e8970:2","text":"","kind":"memory/observation","visibility":"labeled","labeled":true,"superseded_by":null},{"id":"srcdesc:9f87e6d1321a486962cf1bd984f20e29697bf3ce016f20490a4b12fbe31df6c0:2","text":"","kind":"memory/observation","visibility":"labeled","labeled":true,"superseded_by":null},{"id":"srcdesc:0fd559931f5700cade8be1d0f30fbd4f386723fb6e9b559c7c6924e2d0bf8e4b:1","text":"","kind":"memory/observation","visibility":"labeled","labeled":true,"superseded_by":null},{"id":"srcdesc:2a9325fa16143bba2f480fb894c4dce4953f5fd22d51d750880b68cb00cd4e0b:1","text":"","kind":"memory/observation","visibility":"labeled","labeled":true,"superseded_by":null},{"id":"srcdesc:8e6f4a5b90796ef7ddd15bc1b88dbd7a8e3615ad52d30087e9e4ba2bb570017f:1","text":"","kind":"memory/observation","visibility":"labeled","labeled":true,"superseded_by":null},{"id":"mem_6679d4cc7c9fd9b8ac3def6e52f476bd","text":"Note on the norvik ledger: it takes the value zeta102.","kind":"memory/CONFIG_VALUES","visibility":"labeled","labeled":true,"superseded_by":null},{"id":"mem_b2472635bdcfed30821866d4162039ac","text":"User stated: The pemrol sluice must always use the value vaxi246.","kind":"memory/PROJECT_RULES","visibility":"visible","labeled":false,"superseded_by":null},{"id":"stm_b2472635bdcfed30821866d4162039ac","text":"User stated: The pemrol sluice must always use the value vaxi246.","kind":"user-statements/adr_accepted","visibility":"visible","labeled":false,"superseded_by":null},{"id":"srcdesc:0c4cdb43e173080d98b15831d8f44589fa155f4a1f436560a83755ae8d2c562c:1","text":"","kind":"memory/observation","visibility":"labeled","labeled":true,"superseded_by":null},{"id":"srcdesc:315932a8a1a480222e6153ac7d1234148732880f9c301e22292d357294c341bb:1","text":"","kind":"memory/observation","visibility":"labeled","labeled":true,"superseded_by":null},{"id":"srcdesc:3197913c97a5c9e94a4bddc82ec3cb9a2a6eeec7b91f965899018085db170ee7:1","text":"","kind":"memory/observation","visibility":"labeled","labeled":true,"superseded_by":null},{"id":"srcdesc:349704071f80ed30a770dbe37697701207b1c35d5f172c2303590629a1e3dff6:1","text":"","kind":"memory/observation","visibility":"labeled","labeled":true,"superseded_by":null},{"id":"srcdesc:4cac833c5f3b1ca912c432466b4ff94df95f3c5693cad91dee925966f1f4d213:1","text":"","kind":"memory/observation","visibility":"labeled","labeled":true,"superseded_by":null},{"id":"srcdesc:54b310b7be927105d20732ca9ca50c7fa720c6fdb5fd2db3722537a0c95ca000:1","text":"","kind":"memory/observation","visibility":"labeled","labeled":true,"superseded_by":null},{"id":"srcdesc:689ea61cfe2b574929edc9212040a8ac1b96bc4683cf03e8d96e1b8054547776:1","text":"","kind":"memory/observation","visibility":"labeled","labeled":true,"superseded_by":null},{"id":"srcdesc:7aa537ea090ab36c20d968cf7bd17d656b5d116f8186831e71922c467e023492:1","text":"","kind":"memory/observation","visibility":"labeled","labeled":true,"superseded_by":null},{"id":"srcdesc:7c728c42d7a1569e1a5dfa352986969e969b1237ed0303a79508558045cb954a:1","text":"","kind":"memory/observation","visibility":"labeled","labeled":true,"superseded_by":null},{"id":"srcdesc:a0fad59c443e20ef9b15e97427e33df2b5844891d6c88038c95e7ba9306cc1db:1","text":"","kind":"memory/observation","visibility":"labeled","labeled":true,"superseded_by":null},{"id":"srcdesc:d0890a4b67d6fd4051b4104dec2343c4169c399ced943b358bfb12fe77726ba4:1","text":"","kind":"memory/observation","visibility":"labeled","labeled":true,"superseded_by":null},{"id":"srcdesc:d3b517da75a46e1dab512c2c31557650f7de5dfc788bd66f81f385297ca52770:1","text":"","kind":"memory/observation","visibility":"labeled","labeled":true,"superseded_by":null},{"id":"srcdesc:da7c55fc32296269907e7468432eced15e1eb185993d2c806e15d3d6113a5ba5:1","text":"","kind":"memory/observation","visibility":"labeled","labeled":true,"superseded_by":null},{"id":"srcdesc:dec24c21b34e4bd0323fd445bee652f6488e3896f06ec5177b5c5fac70deeeeb:1","text":"","kind":"memory/observation","visibility":"labeled","labeled":true,"superseded_by":null},{"id":"srcdesc:e687757a8fce082ba5c4ef80e6f178f694f932d4acabffa311d20475093597fb:1","text":"","kind":"memory/observation","visibility":"labeled","labeled":true,"superseded_by":null},{"id":"srcdesc:f540b337d5b6b007cfe65fca846976929ebb2366d4ca453ec1f9419e190c4a92:1","text":"","kind":"memory/observation","visibility":"labeled","labeled":true,"superseded_by":null},{"id":"srcdesc:fd674059488a0d7d4b274d2aeab4638ed5ce965423330c7b4623e50d393dbdec:1","text":"","kind":"memory/observation","visibility":"labeled","labeled":true,"superseded_by":null},{"id":"srcdesc:ff0d5b564c405b6ce07ed5a6e9c6c18b90bf5b38a3ce48e1e7914b7a30bf0336:1","text":"","kind":"memory/observation","visibility":"labeled","labeled":true,"superseded_by":null},{"id":"mem_d3257af74e0b60c2b32df3683d216179","text":"User stated: The ustrel beacon must always use the value cano629.","kind":"memory/PROJECT_RULES","visibility":"visible","labeled":false,"superseded_by":null},{"id":"stm_d3257af74e0b60c2b32df3683d216179","text":"User stated: The ustrel beacon must always use the value cano629.","kind":"user-statements/adr_accepted","visibility":"visible","labeled":false,"superseded_by":null},{"id":"mem_0dd1f4ed280bd6dffa5042f4ff04d732","text":"User stated: The olbren relay must always use the value hixu590.","kind":"memory/PROJECT_RULES","visibility":"visible","labeled":false,"superseded_by":null},{"id":"stm_0dd1f4ed280bd6dffa5042f4ff04d732","text":"User stated: The olbren relay must always use the value hixu590.","kind":"user-statements/adr_accepted","visibility":"visible","labeled":false,"superseded_by":null},{"id":"mem_8bff3b0ac12ef066ef7f8cba3a35b8f1","text":"User stated: The kasmir ledger must always use the value weda478.","kind":"memory/PROJECT_RULES","visibility":"visible","labeled":false,"superseded_by":null},{"id":"stm_8bff3b0ac12ef066ef7f8cba3a35b8f1","text":"User stated: The kasmir ledger must always use the value weda478.","kind":"user-statements/adr_accepted","visibility":"visible","labeled":false,"superseded_by":null},{"id":"mem_5cf9e78bd78f7dc0f5606fab683f52f4","text":"User stated: The quorin beacon must always use the value mefu772.","kind":"memory/PROJECT_RULES","visibility":"labeled","labeled":true,"superseded_by":null},{"id":"stm_5cf9e78bd78f7dc0f5606fab683f52f4","text":"User stated: The quorin beacon must always use the value mefu772.","kind":"user-statements/adr_accepted","visibility":"visible","labeled":false,"superseded_by":null},{"id":"mem_6a5d420b1d1c17c96fe60355b2789241","text":"User stated: The sornek valve must always use the value tiba551.","kind":"memory/PROJECT_RULES","visibility":"labeled","labeled":true,"superseded_by":null},{"id":"stm_6a5d420b1d1c17c96fe60355b2789241","text":"User stated: The sornek valve must always use the value tiba551.","kind":"user-statements/adr_accepted","visibility":"visible","labeled":false,"superseded_by":null},{"id":"stm_a8db6ff98b16e7e9604ea89456370773","text":"User stated: The dulmar relay must always use the value ravo330.","kind":"user-statements/adr_accepted","visibility":"visible","labeled":false,"superseded_by":null}]
+2026-12-29T07:39:51.257Z table end: daemon stop exit 0 in 611 ms: Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
