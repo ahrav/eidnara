@@ -27,7 +27,7 @@ import {
     parseAntiMemoryContent,
 } from "../../shared/kernel-client/anti-memory";
 import { isRecord } from "../../shared/record-type-guard";
-import { FINDING_CATEGORY } from "../eidnara-memory/constants";
+import { EIDNARA_MEMORY_SOURCE_ID, FINDING_CATEGORY } from "../eidnara-memory/constants";
 import {
     MAX_QUERY_ATOMS,
     MAX_RENDER_FIELD_BYTES,
@@ -514,6 +514,10 @@ export function memoryResultFromRow(
         objectId: row.object.object_id,
         category: decision?.decision_kind ?? row.object.object_kind,
         matchType,
+        // By the row's lineage and not by its text, which can open with the words of a quotation. A row without the name can be anyone's: a captured memory that the tool revised keeps capture's lineage.
+        ...(row.object.source_id === EIDNARA_MEMORY_SOURCE_ID
+            ? { sourceName: EIDNARA_MEMORY_SOURCE_ID }
+            : {}),
         ...(policyLabel ? { policyLabel } : {}),
         ...(contestingMemoryId === undefined ? {} : { contestingMemoryId }),
         ...(work === undefined ? {} : { work }),

@@ -60,6 +60,36 @@ function readRow(input: {
 }
 
 describe("memoryResultFromRow", () => {
+    test("a row of the memory tool's lineage names the tool in its header line, whatever its text or rationale opens with, and a row of another lineage names no writer", () => {
+        const record = JSON.stringify({ source: "memory_capture", session: "s1" });
+        const headerOf = (sourceId: string, summary: string, rationale = "", kind = "NAMING") => {
+            const row = readRow({
+                objectId: OBJECT_A,
+                decisionKind: kind,
+                summary,
+                rationale,
+                sourceId,
+            });
+            const { text } = packSearchResults(
+                "q",
+                [memoryResultFromRow(row, 1, "lexical")],
+                "/repo",
+            );
+            return text.split("\n")[2];
+        };
+        const labeled = "trust=[labeled] (kept for search; no line of its own in <project-memory>)";
+        const written = `[1] [memory] score=1.00 id=${OBJECT_A} category=NAMING source=eidnara_memory match=lexical ${labeled}`;
+        expect(headerOf("eidnara_memory", "The user stated: deploys go out.")).toBe(written);
+        expect(headerOf("eidnara_memory", "User stated: Deploys go out.", record)).toBe(written);
+
+        const unnamed = `[1] [memory] score=1.00 id=${OBJECT_A} category=NAMING match=lexical ${labeled}`;
+        expect(headerOf("wiki_import", "Deploys go out.")).toBe(unnamed);
+        // A captured memory that the tool revised to another category keeps capture's lineage.
+        expect(
+            headerOf("memory_capture", "Deploys go out.", "It is a rule.", "PROJECT_RULES"),
+        ).toBe(unnamed.replace("NAMING", "PROJECT_RULES"));
+    });
+
     test("a rejected-approach row surfaces as an anti-memory warning with the parsed fields", () => {
         const summary = renderAntiMemoryContent({
             trigger: "session caching",
@@ -689,6 +719,33 @@ describe("a contested statement in explicit search", () => {
         );
         expect(packed.text.match(/Contested by /g)).toHaveLength(1);
         expect(rationale).not.toContain("500");
+    });
+
+    test("a captured memory names no writer in its header line, approved or kept for search, contested or not", async () => {
+        const plain = JSON.stringify({ source: "memory_capture", session: "s1" });
+        for (const [labeled, tag] of [
+            [false, ""],
+            [true, " trust=[labeled] (kept for search; no line of its own in <project-memory>)"],
+        ] as const) {
+            for (const [rationale, contest] of [
+                [plain, []],
+                [contestedBy(record), [`Contested by ${OBJECT_B}: ${JSON.stringify(observation)}`]],
+            ] as const) {
+                const hit = memoryResultFromRow({ ...contested(rationale), labeled }, 1, "exact");
+                await resolveContests({
+                    client: fromRows([observed()]).client,
+                    results: [hit],
+                    rows: [observed()],
+                    asOf: null,
+                });
+                expect(packSearchResults("q", [hit], "/repo").text.split("\n").slice(2)).toEqual([
+                    `[1] [memory] score=1.00 id=${OBJECT_A} category=CONFIG_VALUES match=exact${tag}`,
+                    statement,
+                    rationale,
+                    ...contest,
+                ]);
+            }
+        }
     });
 
     test("checks the tip for a mark even when the report's text was already read", async () => {
@@ -1998,8 +2055,8 @@ describe("scanSnapshotForLexicalSearch over several pages", () => {
                 disposition,
             });
         expect(await blocksOf(kernel, "backup")).toEqual([
-            `[1] [memory] score=1.00 id=${OBJECT_A} category=PROJECT_RULES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nThe backup runs at night.`,
-            `[2] [memory] score=1.00 id=${OBJECT_B} category=PROJECT_RULES match=lexical trust=[stale] (marked stale: it no longer holds)\nThe backup runs at night.`,
+            `[1] [memory] score=1.00 id=${OBJECT_A} category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nThe backup runs at night.`,
+            `[2] [memory] score=1.00 id=${OBJECT_B} category=PROJECT_RULES source=eidnara_memory match=lexical trust=[stale] (marked stale: it no longer holds)\nThe backup runs at night.`,
         ]);
     });
 

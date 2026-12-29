@@ -41,6 +41,7 @@ import { isCaptureRow, readObjectRowsChunked } from "../eidnara-search/kernel-me
 import { executeCandidates } from "./candidates";
 import {
     EIDNARA_MEMORY_RESPONSE_BUDGET_BYTES,
+    EIDNARA_MEMORY_SOURCE_ID,
     FINDING_CATEGORY,
     GET_MAX_CLAIMS,
     MERGE_MAX_TARGETS,
@@ -55,8 +56,7 @@ import {
 
 /** Every memory the tool writes lives in this kernel domain. */
 export const EIDNARA_MEMORY_DOMAIN_ID = MEMORY_DOMAIN_ID;
-/** The lineage that a `create` names. A revise and a merge keep their targets' lineage and advance `source_revision`. */
-export const EIDNARA_MEMORY_SOURCE_ID = "eidnara_memory";
+export { EIDNARA_MEMORY_SOURCE_ID };
 export const EIDNARA_MEMORY_ACTOR = "agent:opencode";
 
 function uniqueIds(ids: readonly string[] | undefined): string[] {
