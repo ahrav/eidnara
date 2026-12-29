@@ -1398,13 +1398,15 @@ export class HostModuleTransport {
         projectRoot: string,
         mayGo?: () => boolean,
     ): Promise<void> {
-        await this.call({
+        const answer = await this.call({
             sessionId,
             projectRoot,
             method: "session.delete",
             body: { method: "session.delete", session_id: sessionId },
             mayGo,
         });
+        if (!isRecord(answer) || answer.ok !== true)
+            throw new Error("the daemon did not say that it deleted the session");
     }
 
     /** From here on no call of this transport asks for a managed start, also where it meets a lost connection. */
@@ -2347,7 +2349,10 @@ export function createHostModuleClient(
 
 /** The daemon client plus the teardown its owner calls when the runtime that created it is disposed. A disposed runtime that only closed its sessions would leave the transport's socket, channel poller, and ring mappings cached for the process lifetime, and a reload with a different connection file would then hold one live transport per reload. */
 export interface HostModuleClient extends RustModeModuleClient {
-    /** Rejects with nothing sent where `mayGo` answers `false`. It is asked in the moment ahead of each send. */
+    /**
+     * Resolves with the daemon's own yes alone. `mayGo` is asked in the moment ahead of each send, and rejects the call
+     * with nothing sent where it answers `false`.
+     */
     deleteSession(sessionId: string, projectRoot: string, mayGo?: () => boolean): Promise<void>;
     closeSession(sessionId: string): void;
     disconnect(): void;

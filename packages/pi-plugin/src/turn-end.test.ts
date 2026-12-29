@@ -256,6 +256,7 @@ it("a_session_whose_file_pi_removed_is_deleted_by_the_command_and_by_nothing_els
             rmSync(file);
             deleted.push([sent.sessionId, sent.projectRoot, mayGoThen, sent.mayGo?.()]);
             if (isOff) throw new Error("the daemon is off");
+            return { ok: true };
         }
         return { state: sent.method === "memory.capture" ? "accepted" : "ready" };
     });

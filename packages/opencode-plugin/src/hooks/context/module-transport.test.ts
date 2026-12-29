@@ -3343,6 +3343,26 @@ test("a deletion asks its caller in the moment ahead of each send, and a no send
     }
 });
 
+// Rejects a deletion that is taken for done by any answer that is no error.
+test("a deletion is over with the daemon's own yes alone", async () => {
+    const instance = new HostModuleTransport("/tmp/unused-eidnara-host.json");
+    const answered = spyOn(instance, "call");
+    for (const answer of [
+        undefined,
+        null,
+        "ok",
+        {},
+        { ok: false },
+        { ok: "true" },
+        { deleted_rows: 3 },
+    ]) {
+        answered.mockResolvedValue(answer);
+        await expect(instance.deleteSession("s", "/tmp")).rejects.toThrow("did not say");
+    }
+    answered.mockResolvedValue({ ok: true, deleted_rows: 0 });
+    await expect(instance.deleteSession("s", "/tmp")).resolves.toBeUndefined();
+});
+
 describe("credential rotation during a route bind", () => {
     test("the route binds and is cached under one credential snapshot even if the environment moves mid-bind", async () => {
         const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));

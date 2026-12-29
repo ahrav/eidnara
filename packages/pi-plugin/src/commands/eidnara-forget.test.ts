@@ -7,6 +7,7 @@ import {
     realpathSync,
     renameSync,
     rmSync,
+    symlinkSync,
     writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -22,7 +23,7 @@ import type { CtxStatusEntryData } from "./pi-command-utils";
 
 const originalDataHome = process.env.XDG_DATA_HOME;
 const HEAD = "## Eidnara: Deleted Session\n\n";
-const NOTHING = `${HEAD}Nothing was deleted. Only a yes, typed at the question in Pi's terminal, deletes.`;
+const NOTHING = `${HEAD}Nothing was deleted. Only a yes, typed at the question, deletes.`;
 let root = "";
 let project = "";
 let sessions = "";
@@ -60,7 +61,7 @@ function opened(sessionId: string, given: Partial<Place> = {}): Place {
     };
     writeFileSync(place.sessionFile, "{}\n");
     noteOpened(place);
-    return place;
+    return { ...place, resolvedFile: realpathSync(place.sessionFile) };
 }
 
 /** The same, and Pi has removed the file since. */
@@ -83,7 +84,7 @@ interface Said {
 type DeleteSession = (id: string, root: string, mayGo?: () => boolean) => Promise<void>;
 
 /** `answer` is the daemon's. The request goes out where the command lets it, as the transport asks it. */
-function forgetting(answer: () => Promise<void> = async () => undefined) {
+function forgetting(answer: () => Promise<void> = async () => undefined, isNamedDaemon = false) {
     const sent: [string, string][] = [];
     /** What happens elsewhere behind the yes, while the call waits for its lane and its route. */
     const wait = mock(() => undefined as unknown);
@@ -103,6 +104,7 @@ function forgetting(answer: () => Promise<void> = async () => undefined) {
     const lifetimes = createCommandLifetimes();
     registerEidnaraForgetCommand(pi, {
         client: { deleteSession, closeSession },
+        isNamedDaemon,
         lifetimes,
         projectRoot: ({ cwd }) => (cwd === root ? undefined : cwd),
         drawsEntries: true,
@@ -131,8 +133,8 @@ function forgetting(answer: () => Promise<void> = async () => undefined) {
     return { run, lifetimes, closeSession, sent, wait };
 }
 
-/** The line of the question that names what a yes deletes. */
-const named = (asked: string | undefined) => asked?.split("\n")[1];
+/** The files in the line of the question that names what a yes deletes, without the line's number. */
+const named = (asked: string | undefined) => asked?.split("\n")[1]?.replace(/^\d+\. /, "");
 
 describe("/eidnara-forget", () => {
     it("deletes what is stored of a session whose file is gone, on a typed yes alone", async () => {
@@ -155,7 +157,7 @@ describe("/eidnara-forget", () => {
         const { told } = await run({ typed: " YES " });
         expect(sent).toEqual([["one", project]]);
         expect(closeSession.mock.calls).toEqual([["one"]]);
-        expect(told).toBe(`${HEAD}Deleted: ${sessionFile}`);
+        expect(told).toBe(`${HEAD}Deleted: 1. ${sessionFile}`);
         expect(notes()).toHaveLength(1);
         expect((await run()).asked).toBeUndefined();
     });
@@ -177,32 +179,89 @@ describe("/eidnara-forget", () => {
 
         const { run, sent } = forgetting();
         const { listed, asked, told } = await run();
-        expect(listed).toEqual(files);
+        const numbered = (all: string[]) => all.map((file, at) => `${at + 1}. ${file}`);
+        expect(listed).toEqual(numbered(files));
         expect([asked, told]).toEqual([undefined, NOTHING]);
 
         const one = await run({ at: 17 });
         expect(sent).toEqual([["gone-07", project]]);
         expect(named(one.asked)).toBe(files[17]);
-        expect((await run()).listed).toEqual(files.filter((_, at) => at !== 17));
+        expect((await run()).listed).toEqual(numbered(files.filter((_, at) => at !== 17)));
         expect(named((await run({}, other)).asked)).toBe(fileIn(sessions, "elsewhere"));
     });
 
-    // Rejects a choice by the text of a line that two sessions share: Pi gives a reused path a session with a new id.
-    it("tells sessions apart whose paths read alike, and asks and answers by the line that was chosen", async () => {
-        const deep = (top: string) =>
-            fileIn(folder(join(top, ...Array.from({ length: 5 }, () => "d".repeat(100)))), "same");
-        const sessionFile = deep("a");
-        for (const id of ["first", "second"]) gone(id, { sessionFile });
-        // The shown end of this longer path is the same as that of the others.
-        gone("third", { sessionFile: deep("b") });
+    // Rejects a choice by the text of a line that sessions share: Pi gives a reused path a session with a new id.
+    it("tells sessions of one path apart by the number of the line, and names the chosen one's id", async () => {
+        const sessionFile = fileIn(sessions, "same");
+        const ids = ["first", "second", "third"];
+        for (const id of ids) gone(id, { sessionFile });
         const { run, sent } = forgetting();
         const { listed } = await run();
-        expect(new Set(listed).size).toBe(3);
-        const at = listed.findIndex((line) => line.endsWith("(session second)"));
-        const { asked, told } = await run({ at });
-        expect(sent).toEqual([["second", project]]);
-        expect(named(asked)).toBe(listed[at]);
-        expect(told).toBe(`${HEAD}Deleted: ${listed[at]}`);
+        expect(listed).toEqual([1, 2, 3].map((number) => `${number}. ${sessionFile}`));
+        const idAt = async (at: number) =>
+            /^The session's id is (.*)\.$/m.exec((await run({ at, typed: "no" })).asked ?? "")?.[1];
+        const shown = [await idAt(0), await idAt(1), await idAt(2)];
+        expect(shown.toSorted()).toEqual(ids);
+        const { asked, told } = await run({ at: 1 });
+        expect(sent).toEqual([[shown[1] as string, project]]);
+        expect(asked?.split("\n")[1]).toBe(listed[1] as string);
+        expect(told).toBe(`${HEAD}Deleted: ${listed[1]}`);
+    });
+
+    // The end of the path is what is shown, so these two clipped lines differ by their numbers alone.
+    it("keeps apart two long paths with one end", async () => {
+        const deep = (top: string) =>
+            fileIn(folder(join(top, ...Array.from({ length: 5 }, () => "d".repeat(100)))), "same");
+        for (const top of ["a", "b"]) gone(top, { sessionFile: deep(top) });
+        const { listed } = await forgetting().run();
+        expect(new Set(listed.map((line) => line.replace(/^\d+/, ""))).size).toBe(1);
+        expect(new Set(listed).size).toBe(2);
+    });
+
+    // Rejects a look at the path alone that Pi reports: behind a link that leads elsewhere now, its folder is empty.
+    it("offers no session whose file is still where a link led as it was noted", async () => {
+        const link = join(root, "link");
+        const point = (to: string) => {
+            rmSync(link, { force: true });
+            symlinkSync(folder(to), link);
+        };
+        const sessionFile = fileIn(link, "linked");
+        point("one");
+        opened("linked", { sessionFile });
+        point("two");
+        const { run } = forgetting();
+        expect((await run()).asked).toBeUndefined();
+        // The file was moved to where the link leads now.
+        const first = fileIn(join(root, "one"), "linked");
+        renameSync(first, sessionFile);
+        expect((await run()).asked).toBeUndefined();
+        renameSync(sessionFile, first);
+        // The same path leads to a second file, and each of the two holds the session back.
+        opened("linked", { sessionFile });
+        point("three");
+        rmSync(first);
+        expect((await run()).asked).toBeUndefined();
+        rmSync(fileIn(join(root, "two"), "linked"));
+        expect(named((await run()).asked)).toBe(sessionFile);
+        expect(notes()).toHaveLength(1);
+    });
+
+    // Rejects a deletion in a store that several data folders share: their notes are not here.
+    it("deletes nothing where the configuration names the daemon, and says why", async () => {
+        gone("one");
+        const { run, sent } = forgetting(undefined, true);
+        const { asked, told } = await run();
+        expect([asked, sent]).toEqual([undefined, []]);
+        expect(told).toStartWith(`${HEAD}Nothing was deleted: your configuration names a daemon`);
+        expect(told).toContain("host.connection_file");
+        expect(notes()).toHaveLength(2);
+    });
+
+    it("says that the records of failed commands stay, which can quote what a command printed", async () => {
+        gone("one");
+        const { asked } = await forgetting().run({ typed: "no" });
+        const [, stays] = asked?.split("What stays: ") ?? [];
+        expect(stays).toContain("with source capture on also the records of failed commands");
     });
 
     it("offers a session only where each noted place of its id is gone, and names them all", async () => {
@@ -236,21 +295,28 @@ describe("/eidnara-forget", () => {
         gone("one");
         expect((await run({ typed: "no" })).told).toContain(LEFT_OUT);
         const { told } = await run();
-        expect(told).toStartWith(`${HEAD}Deleted: ${fileIn(sessions, "one")}${LEFT_OUT}`);
+        expect(told).toStartWith(`${HEAD}Deleted: 1. ${fileIn(sessions, "one")}${LEFT_OUT}`);
         expect(sent).toEqual([["one", project]]);
     });
 
     // OpenCode 1.19.6 takes `ses` with nothing behind it for its own too (`packages/schema/src/session-id.ts:5`).
-    it("notes no id that can be OpenCode's, and offers none that was noted", async () => {
+    // The gateway's ids are `gw-` and a digest (`crates/portable-gateway/src/identity.rs#internal_session`).
+    it("notes no id that can be OpenCode's or the gateway's, and offers none that was noted", async () => {
         const count = notes().length;
-        for (const id of ["ses_0f1e2d3c4b5aAbCdEfGhIjKlMn", "ses", "session"]) {
+        const others = [
+            "ses_0f1e2d3c4b5aAbCdEfGhIjKlMn",
+            "ses",
+            "session",
+            `gw-${"0a".repeat(32)}`,
+        ];
+        for (const id of others) {
             const place = gone(id);
             expect(existsSync(noteFile(place))).toBe(false);
             writeFileSync(noteFile(place), JSON.stringify(place));
         }
-        expect(notes()).toHaveLength(count + 3);
+        expect(notes()).toHaveLength(count + 4);
         expect((await forgetting().run()).asked).toBeUndefined();
-        const place = gone("0199-ses");
+        const place = gone("0199-ses-gw-");
         expect(named((await forgetting().run()).asked)).toBe(place.sessionFile);
     });
 
@@ -267,6 +333,12 @@ describe("/eidnara-forget", () => {
         gone("damaged");
         const lost = opened("damaged", { sessionFile: fileIn(sessions, "still-there") });
         writeFileSync(noteFile(lost), "");
+        // Rejects a read that follows a link or has no bound, which a FIFO or a large file in a note's place holds up.
+        const linked = gone("linked-note");
+        renameSync(noteFile(linked), join(root, "elsewhere.json"));
+        symlinkSync(join(root, "elsewhere.json"), noteFile(linked));
+        const large = gone("large-note");
+        writeFileSync(noteFile(large), JSON.stringify(large).padEnd(64 * 1024 + 1));
         // A note under the name of another one.
         const renamed = gone("renamed");
         renameSync(noteFile(renamed), noteFile({ ...renamed, sessionId: "other-name" }));
@@ -296,7 +368,9 @@ describe("/eidnara-forget", () => {
             const count = notes().length;
             const { told } = await run();
             expect([what, sent]).toEqual([what, []]);
-            expect(told).toStartWith(`${HEAD}Left alone: ${place.sessionFile}\n\nA file of it is`);
+            expect(told).toStartWith(
+                `${HEAD}Left alone: 1. ${place.sessionFile}\n\nA file of it is`,
+            );
             expect(notes().length).toBeGreaterThanOrEqual(count);
             for (const name of notes())
                 rmSync(join(getEidnaraStorageDir(), "opened-pi", name), { force: true });
@@ -325,7 +399,7 @@ describe("/eidnara-forget", () => {
                 throw failure;
             });
             const { told } = await run();
-            expect(told).toStartWith(`${HEAD}Not confirmed: ${sessionFile}\n\n`);
+            expect(told).toStartWith(`${HEAD}Not confirmed: 1. ${sessionFile}\n\n`);
             expect(told).toContain("Nothing is sent again by itself.");
             expect([sent, closeSession.mock.calls]).toEqual([[["one", project]], [["one"]]]);
             expect(named((await run({ typed: "no" })).asked)).toBe(sessionFile);
@@ -355,20 +429,16 @@ describe("the note of where Pi keeps a session", () => {
     // Rejects one file for each id, which the later of two writers replaces: each has read it ahead of the other's.
     it("begins once Pi has made the file, and stands beside those of other places", () => {
         const count = notes().length;
-        const place = {
-            sessionId: "grows",
-            projectRoot: project,
-            sessionFile: fileIn(sessions, "grows"),
-        };
-        noteOpened(place);
+        const sessionFile = fileIn(sessions, "grows");
+        noteOpened({ sessionId: "grows", projectRoot: project, sessionFile });
         expect(notes()).toHaveLength(count);
         for (let turn = 0; turn < 2; turn += 1) opened("grows");
         expect(notes()).toHaveLength(count + 1);
         const files = [
-            place,
+            opened("grows"),
             opened("grows", { sessionFile: fileIn(sessions, "grown") }),
             opened("grows", { projectRoot: folder("other") }),
-            opened("other-id", { sessionFile: place.sessionFile }),
+            opened("other-id", { sessionFile }),
         ].map(noteFile);
         expect(new Set(files).size).toBe(4);
         for (const file of files) expect(existsSync(file)).toBe(true);

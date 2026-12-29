@@ -1,8 +1,11 @@
 import { createHash } from "node:crypto";
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { writeFileAtomicSync } from "@eidnara/opencode/shared/atomic-file";
 import { getEidnaraStorageDir } from "@eidnara/opencode/shared/data-path";
+import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
+
+const MAX_NOTE_BYTES = 64 * 1024;
 
 /**
  * One place where Pi kept the file of a session. Pi tells no extension that a session was deleted: it removes the file,
@@ -13,46 +16,56 @@ export interface Place {
     readonly sessionId: string;
     readonly projectRoot: string;
     readonly sessionFile: string;
+    /** Where the file lay behind the links on its path as it was noted. A link can lead elsewhere since. */
+    readonly resolvedFile: string;
 }
 
 const directory = (): string => join(getEidnaraStorageDir(), "opened-pi");
 const hash = (...parts: string[]): string =>
     createHash("sha256").update(JSON.stringify(parts)).digest("hex");
 /** The notes of one session begin alike, so one that cannot be read still says whose it is. */
-export const noteFile = ({ sessionId, projectRoot, sessionFile }: Place): string =>
-    join(directory(), `${hash(sessionId)}-${hash(projectRoot, sessionFile)}.json`);
+export const noteFile = ({ sessionId, projectRoot, sessionFile, resolvedFile }: Place): string =>
+    join(directory(), `${hash(sessionId)}-${hash(projectRoot, sessionFile, resolvedFile)}.json`);
 
 /**
  * The daemon deletes most rows by the session's id alone, and Pi takes any id by `--session-id`. Each id of OpenCode's
- * begins with these letters: `packages/schema/src/session-id.ts` of OpenCode 1.19.6, line 5.
+ * begins with `ses` (`packages/schema/src/session-id.ts` of OpenCode 1.19.6, line 5), and each of the gateway's with
+ * `gw-` (`crates/portable-gateway/src/identity.rs#internal_session`).
  */
-const canBeOpenCodes = ({ sessionId }: Place): boolean => sessionId.startsWith("ses");
+const canBeAnothers = (sessionId: string): boolean => /^(?:ses|gw-)/.test(sessionId);
 
 /** The place that `file` notes. One that cannot be read, or that has the name or the id of another's, gives none. */
 function read(file: string): Place | undefined {
     try {
-        const place = JSON.parse(readFileSync(file, "utf8")) as Place;
-        return noteFile(place) === file && !canBeOpenCodes(place) ? place : undefined;
+        const text = readRegularFileSync(file, MAX_NOTE_BYTES, { noFollow: true });
+        const place = JSON.parse(text) as Place;
+        return noteFile(place) === file && !canBeAnothers(place.sessionId) ? place : undefined;
     } catch {
         return undefined;
     }
 }
 
 /** Pi makes the file with the first message, and nothing is noted until then. */
-export function noteOpened(place: Place): void {
+export function noteOpened(opened: Omit<Place, "resolvedFile">): void {
+    if (canBeAnothers(opened.sessionId) || !existsSync(opened.sessionFile)) return;
+    const place = { ...opened, resolvedFile: realpathSync(opened.sessionFile) };
     const file = noteFile(place);
-    if (canBeOpenCodes(place) || read(file) || !existsSync(place.sessionFile)) return;
+    if (read(file)) return;
     mkdirSync(directory(), { recursive: true, mode: 0o700 });
     writeFileAtomicSync(file, JSON.stringify(place));
 }
 
 /**
- * Whether the file is gone. One that cannot be looked at counts as there, and so does one whose folder is missing: that
- * can lie on a disk that is not mounted.
+ * Whether the file is gone from both its paths. One that cannot be looked at counts as there, and so does one whose
+ * folder is missing: that can lie on a disk that is not mounted.
  */
-function isGone({ sessionFile: file }: Place): boolean {
+function isGone({ sessionFile, resolvedFile }: Place): boolean {
     try {
-        return !lstatSync(file, { throwIfNoEntry: false }) && statSync(dirname(file)).isDirectory();
+        return [sessionFile, resolvedFile].every(
+            (file) =>
+                !lstatSync(file, { throwIfNoEntry: false }) &&
+                statSync(dirname(file)).isDirectory(),
+        );
     } catch {
         return false;
     }

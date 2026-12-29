@@ -1159,6 +1159,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     registerEidnaraForgetCommand(pi, {
         client: moduleClient,
         drawsEntries: statusEntryRendererAvailable,
+        isNamedDaemon: daemonSessionDeps.isNamedDaemon === true,
         lifetimes: commandLifetimes,
         projectRoot: rootOfProject,
     });

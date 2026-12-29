@@ -1326,25 +1326,29 @@ installed, Pi moves its file to the trash: remove that one file there too if you
   you moved looks the same as one that you deleted, and so does one on a disk that is not mounted. So look at the names.
   The name of Pi's file begins with the time, in UTC, when the session began. To be sure, type `/session` in the session
   before you delete it: it shows the file.
-- What it deletes: what the daemon that Pi is connected to now stores of the one session that you choose. Its question
-  shows the file, and it deletes when you type `yes`. There is no way back. A message of yours that still waits to be
-  read for memory goes as well, and no memory comes of it. Where source capture or memory review is turned on, the
-  session's stored messages and outputs of tools go too, but for one that a memory cites. The file of such a text can lie
-  on the disk for some 30 days more, and nothing shows it.
-- What stays: the memories made of what you typed in the session, also where other sessions were shown them, the text of
-  the agent's notes, and your backups. The session's id stays with those memories, and in a record without text of which
-  memories the session was shown.
-  [Erasing one memory](#erasing-one-memory) says how one of these memories goes. A session that you made of this one by
-  `/fork` or `/clone` has the messages up to that point as its own: delete it in the same way.
+- What it deletes: what Eidnara's daemon stores of the one session that you choose. Its question shows the file and the
+  session's id, and it deletes when you type `yes`. There is no way back. A message of yours that still waits to be read
+  for memory goes as well, and no memory comes of it. Where source capture or memory review is turned on, the session's
+  stored messages and outputs of tools go too, but for one that a memory cites. The file of such a text can lie on the
+  disk for some 30 days more, and for longer where another record has or cites the same text.
+- What stays: the memories made of what you typed in the session, also where other sessions were shown them, the text
+  of the agent's notes, and your backups. With source capture turned on, the records of commands that failed stay too,
+  as memories of the project, and can quote what a command printed. The session's id stays with these memories, with
+  the paths of files that the session used, and in a record without text of which memories it was shown. [Erasing one
+  memory](#erasing-one-memory) says how one of these memories goes. A session that you made of this one by `/fork` or
+  `/clone` has the messages up to that point as its own: delete it in the same way.
 - What it leaves out: a session that you used in two projects, and it says how many those are; one whose folder is
-  missing; one whose id begins with `ses`, as OpenCode's do; one that you deleted before Eidnara noted where its file is,
-  which it does at the end of each turn since the release that brought the command; and one that ran with
-  `--no-session`. An empty list does not say that nothing is stored of such a session.
+  missing; one whose id begins with `ses` or `gw-`, as those of OpenCode and of the gateway do; one that you deleted
+  before Eidnara noted where its file is, which it does at the end of each turn since the release that brought the
+  command; and one that ran with `--no-session`. An empty list does not say that nothing is stored of such a session.
+- Where your configuration names a daemon with `host.connection_file`, the command deletes nothing: sessions of other
+  data folders can be stored there too, and it cannot see their files.
 - What it answers: deleted, not confirmed, or left alone, as where the file is back by then. Nothing is sent again by
   itself. Run the command again to see whether it still shows the session.
 - A Pi that still has the session open stores it anew with its next request, and Eidnara takes no memory from what you
-  type there until its daemon starts again. That Pi also writes a file at the old place, which Pi itself does not list.
-  The command shows the session again once you have closed that Pi and removed that file by hand.
+  type there until its daemon starts again, or 4,096 other sessions were deleted. That Pi also writes a file at the
+  old place, which Pi itself does not list. The command shows the session again once you have closed that Pi and
+  removed that file by hand.
 
 ### Erasing one memory
 
