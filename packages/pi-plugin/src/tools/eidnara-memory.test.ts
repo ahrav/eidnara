@@ -1,9 +1,14 @@
-import { describe, expect, it } from "bun:test";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { validateToolArguments } from "@earendil-works/pi-ai";
+import { HostModuleTransport } from "@eidnara/opencode/hooks/context/module-transport";
 import { renderToolStateText } from "@eidnara/opencode/shared/kernel-client";
-import { FakeKernel } from "@eidnara/opencode/shared/kernel-client-testing/fake-kernel";
+import {
+    FakeKernel,
+    FakeKernelTransport,
+} from "@eidnara/opencode/shared/kernel-client-testing/fake-kernel";
 import {
     MEMORY_STATE_TABLE,
     stubKernelClient,
@@ -15,7 +20,9 @@ import {
     type EidnaraMemoryAction,
     eidnaraMemoryActions,
 } from "@eidnara/opencode/tools/eidnara-memory/types";
-import { fakeKernelResolver } from "../__tests__/test-utils";
+import { createCountingPi, fakeKernelResolver } from "../__tests__/test-utils";
+import eidnaraPiExtension, { __test } from "../index";
+import { EIDNARA_PI_SUBAGENT_ENV } from "../subagent-runner";
 import { createEidnaraMemoryTool, PI_EIDNARA_MEMORY_ACTOR } from "./eidnara-memory";
 
 const PROJECT = "git:kernel-pi";
@@ -740,6 +747,18 @@ describe("Pi eidnara_memory on what serves a write", () => {
 
 describe("Pi eidnara_memory on a refused rewrite of the user's own rule", () => {
     const written = { category: "PROJECT_RULES", content: "Use tabs in Go." };
+    function kernelWithTwoRules() {
+        const kernel = new FakeKernel();
+        for (const object_id of ["mem_a", "mem_b"])
+            kernel.seedDecision({
+                object_id,
+                decision_kind: "PROJECT_RULES",
+                summary: `Rule ${object_id}.`,
+                source_id: "memory_capture",
+                labeled: false,
+            });
+        return kernel;
+    }
     const ONE_RULE =
         "Error: This memory rests on the user's own statement or on an approval, and this tool does not change or archive it; nothing was written. Tell the user the two ways, in a session opened at the root of this project: state the new rule in a message as a plain sentence, which normally replaces it while memory capture is on, or run /eidnara-memory-mark mark_stale mem_a to take it out. If memory was switched off for this session since this call read the memory, that is the cause instead.";
     const TWO_RULES =
@@ -753,15 +772,7 @@ describe("Pi eidnara_memory on a refused rewrite of the user's own rule", () => 
         ["archive", { objectId: "mem_a" }, ARCHIVED_RULE],
         ["merge", { objectIds: ["mem_a", "mem_b"], ...written }, TWO_RULES],
     ])("a_refused_rewrite_of_the_users_rule_names_that_cause_first_and_the_two_ways: %s", async (action, args, answer) => {
-        const kernel = new FakeKernel();
-        for (const object_id of ["mem_a", "mem_b"])
-            kernel.seedDecision({
-                object_id,
-                decision_kind: "PROJECT_RULES",
-                summary: `Rule ${object_id}.`,
-                source_id: "memory_capture",
-                labeled: false,
-            });
+        const kernel = kernelWithTwoRules();
         const tool = harness(kernel);
         const tip = kernel.tip;
         kernel.nextCommitState = { kind: "invalid", reason: "admission_policy" };
@@ -778,5 +789,115 @@ describe("Pi eidnara_memory on a refused rewrite of the user's own rule", () => 
         expect(harness().tool.description.split("\n")).toContain(
             "A memory that rests on the user's own statement or approval takes no revise, archive or merge from this tool: the daemon refuses it and writes nothing.",
         );
+    });
+
+    describe("with capture off, as Pi's entry file registers the tool", () => {
+        const oneRule = (cause: string) =>
+            `Error: This memory rests on the user's own statement or on an approval, and this tool does not change or archive it; nothing was written. Memory capture is off (${cause}), so a sentence that the user types now replaces nothing. Tell the user the one way, in a session opened at the root of this project: run /eidnara-memory-mark mark_stale mem_a to take it out, and then store the new rule with this tool's create. A rule stored so is found by a search and is given to no session unasked. If memory was switched off for this session since this call read the memory, that is the cause instead.`;
+        const twoRules = (cause: string) =>
+            `Error: mem_a and mem_b rest on the user's own statement or on an approval, and this tool does not change or archive them; nothing was written. Memory capture is off (${cause}), so a sentence that the user types now replaces nothing. Tell the user the one way, in a session opened at the root of this project: run /eidnara-memory-mark mark_stale with the id to take out, and then store the new rule with this tool's create. A rule stored so is found by a search and is given to no session unasked. If memory was switched off for this session since this call read the memory, that is the cause instead.`;
+        const revise = { action: "revise", objectId: "mem_a", ...written };
+        const merge = { action: "merge", objectIds: ["mem_a", "mem_b"], ...written };
+        const archive = { action: "archive", objectId: "mem_a" };
+        const environment = { ...process.env };
+        const startDirectory = process.cwd();
+        let root = "";
+
+        beforeEach(() => {
+            root = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-pi-capture-off-")));
+            process.env.XDG_CONFIG_HOME = join(root, "config");
+            process.env.XDG_DATA_HOME = join(root, "data");
+            delete process.env[EIDNARA_PI_SUBAGENT_ENV];
+            __test.clearPiEidnaraActive();
+        });
+        afterEach(() => {
+            spyOn(HostModuleTransport.prototype, "canDemandStart").mockRestore();
+            spyOn(HostModuleTransport.prototype, "call").mockRestore();
+            process.chdir(startDirectory);
+            for (const name of ["XDG_CONFIG_HOME", "XDG_DATA_HOME", EIDNARA_PI_SUBAGENT_ENV]) {
+                if (environment[name] === undefined) delete process.env[name];
+                else process.env[name] = environment[name];
+            }
+            __test.clearPiEidnaraActive();
+            rmSync(root, { recursive: true, force: true });
+        });
+
+        /** Writes `memory` into the settings file below `directory`, and returns the file. */
+        function settings(directory: string, memory: object): string {
+            mkdirSync(directory, { recursive: true });
+            const file = join(directory, "eidnara.jsonc");
+            writeFileSync(file, JSON.stringify({ memory }));
+            return file;
+        }
+        const project = (name: string) => {
+            const directory = join(root, name);
+            mkdirSync(join(directory, ".git"), { recursive: true });
+            return directory;
+        };
+
+        /** The tool as Pi's entry file registers it in a process started in `directory`. Every request of the process to a daemon goes to a fake kernel that holds two of the user's rules. */
+        async function registeredIn(directory: string) {
+            const kernel = kernelWithTwoRules();
+            const transport = new FakeKernelTransport(kernel);
+            spyOn(HostModuleTransport.prototype, "canDemandStart").mockReturnValue(true);
+            spyOn(HostModuleTransport.prototype, "call").mockImplementation((args) =>
+                transport.call(args as never),
+            );
+            process.chdir(directory);
+            const registrations = createCountingPi();
+            await eidnaraPiExtension(registrations.pi);
+            const tool = registrations.toolDefinitions.get("eidnara_memory");
+            const refused = async (args: object, cwd = directory) => {
+                kernel.nextCommitState = { kind: "invalid", reason: "admission_policy" };
+                const context = { cwd, sessionManager: { getSessionId: () => SESSION } };
+                const result = (await tool?.execute(
+                    "call-refused",
+                    args as never,
+                    undefined,
+                    undefined,
+                    context as never,
+                )) as ExecuteResult;
+                expect(result.isError).toBe(true);
+                return textOf(result);
+            };
+            return { kernel, transport, refused };
+        }
+
+        // Rejects a typed sentence as a way where nothing reads it, a tool that sets the mark or stores the new rule itself or reads the settings anew at the call, and new words for an archive, which asks for no new rule.
+        it("a_refused_rewrite_with_capture_off_names_the_file_and_the_one_way_and_writes_nothing", async () => {
+            const file = settings(join(root, "config", "eidnara"), { auto_capture: false });
+            const { kernel, transport, refused } = await registeredIn(project("own"));
+            // The process goes on with what it loaded.
+            settings(join(root, "config", "eidnara"), { auto_capture: true });
+            const held = () =>
+                structuredClone([[...kernel.objects], [...kernel.receipts], kernel.tip]);
+            const before = held();
+            const cause = `memory.auto_capture = false in your own file ${file}`;
+            expect(await refused(revise)).toBe(oneRule(cause));
+            expect(await refused(merge)).toBe(twoRules(cause));
+            expect(await refused(archive)).toBe(ARCHIVED_RULE);
+            expect(held()).toEqual(before);
+            const own = ["kernel.read", "kernel.commit"];
+            expect(transport.methods()).toEqual([...own, ...own, ...own]);
+            // Any change of a rule moves the tip, so one does show.
+            kernel.touch("mem_a");
+            expect(held()).not.toEqual(before);
+        });
+
+        // Rejects a tool that goes by the project in which Pi started, and a project's file named as the user's.
+        it("goes by the settings of the project that the session is in at the call", async () => {
+            const [off, on] = [project("off"), project("on")];
+            const file = settings(join(off, ".eidnara"), { auto_capture: false });
+            const cause = `memory.auto_capture = false in the project's file ${file}`;
+            for (const started of [off, on]) {
+                __test.clearPiEidnaraActive();
+                const { refused } = await registeredIn(started);
+                expect(await refused(revise, off)).toBe(oneRule(cause));
+                expect(await refused(merge, off)).toBe(twoRules(cause));
+                expect(await refused(revise, on)).toBe(ONE_RULE);
+                expect(await refused(merge, on)).toBe(TWO_RULES);
+                expect(await refused(archive, on)).toBe(ARCHIVED_RULE);
+            }
+        });
     });
 });

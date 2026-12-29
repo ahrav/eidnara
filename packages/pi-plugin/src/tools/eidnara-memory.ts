@@ -1,4 +1,5 @@
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
+import type { MemoryOffSource } from "@eidnara/opencode/config/project-security";
 import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
 import { MemoryInputError } from "@eidnara/opencode/shared/kernel-client/anti-memory";
 import { CANDIDATES_PAGE_MAX } from "@eidnara/opencode/shared/kernel-client/wire";
@@ -149,6 +150,8 @@ export interface EidnaraMemoryToolDeps {
     resolveProjectPath: (directory: string) => string | undefined;
     /** The actions the tool admits; the default excludes `dispute` and `candidates`, as in OpenCode. */
     allowedActions?: readonly EidnaraMemoryAction[];
+    /** The files that turn capture off for the project at `projectRoot`, as its load read them. */
+    captureOffSources?: (projectRoot: string) => readonly MemoryOffSource[] | undefined;
 }
 
 export function createEidnaraMemoryTool(deps: EidnaraMemoryToolDeps): ToolDefinition<ParamsSchema> {
@@ -206,10 +209,8 @@ export function createEidnaraMemoryTool(deps: EidnaraMemoryToolDeps): ToolDefini
                         "Error: eidnara_memory mutation requires a stable tool-call identity.",
                     );
                 }
-                const client = deps.kernelClient({
-                    sessionId,
-                    projectRoot: resolveProjectRootDirectory(ctx.cwd),
-                });
+                const projectRoot = resolveProjectRootDirectory(ctx.cwd);
+                const client = deps.kernelClient({ sessionId, projectRoot });
                 const text = await executeEidnaraMemory({
                     client,
                     args,
@@ -217,6 +218,7 @@ export function createEidnaraMemoryTool(deps: EidnaraMemoryToolDeps): ToolDefini
                     identity: { sessionId, toolCallId: toolCallId || "read" },
                     actor: PI_EIDNARA_MEMORY_ACTOR,
                     disputeAdmitted: actions.includes("dispute"),
+                    captureOffSources: () => deps.captureOffSources?.(projectRoot),
                     ...(signal ? { signal } : {}),
                 });
                 return text.startsWith("Error:") ? err(text) : ok(text);

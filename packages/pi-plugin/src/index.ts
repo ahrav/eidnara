@@ -870,6 +870,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         promptSurface: registrationPromptSurface,
         promptSurfaceRuntime,
         memoryActions: eidnaraMemoryActions(bootProjectDeps.config),
+        captureOffSources: (projectRoot) =>
+            resolveProjectDepsForDir(projectRoot).config.captureOffSources,
     });
     info(
         compactionOff

@@ -1,6 +1,12 @@
-import { describe, expect, setSystemTime, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, setSystemTime, spyOn, test } from "bun:test";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { CONTEXT_RESEARCHER_AGENT } from "../../agents/context-researcher";
+import { type EidnaraPluginConfig, loadPluginConfig } from "../../config";
+import { HostModuleTransport } from "../../hooks/context/module-transport";
 import { resolveSessionDirectory } from "../../hooks/context/session-directory";
+import { createToolRegistry } from "../../plugin/tool-registry";
 import { HostCallError } from "../../shared/host-client/errors";
 import { KernelClient, LaneFullError, TokenCache } from "../../shared/kernel-client";
 import { FakeKernel, FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
@@ -2316,6 +2322,10 @@ const ARCHIVED_RULE = (id: string) =>
 describe("eidnara_memory on a refused rewrite of the user's own rule", () => {
     const SEVERAL_RULES = (ids: string) =>
         `Error: ${ids} rest on the user's own statement or on an approval, and this tool does not change or archive them; nothing was written. Tell the user the two ways, in a session opened at the root of this project: state the new rule in a message as a plain sentence, which normally replaces it while memory capture is on, or run /eidnara-memory-mark mark_stale with the id to take out. If memory was switched off for this session since this call read the memory, that is the cause instead.`;
+    const ONE_RULE_CAPTURE_OFF = (id: string, cause: string) =>
+        `Error: This memory rests on the user's own statement or on an approval, and this tool does not change or archive it; nothing was written. Memory capture is off (${cause}), so a sentence that the user types now replaces nothing. Tell the user the one way, in a session opened at the root of this project: run /eidnara-memory-mark mark_stale ${id} to take it out, and then store the new rule with this tool's create. A rule stored so is found by a search and is given to no session unasked. If memory was switched off for this session since this call read the memory, that is the cause instead.`;
+    const SEVERAL_RULES_CAPTURE_OFF = (ids: string, cause: string) =>
+        `Error: ${ids} rest on the user's own statement or on an approval, and this tool does not change or archive them; nothing was written. Memory capture is off (${cause}), so a sentence that the user types now replaces nothing. Tell the user the one way, in a session opened at the root of this project: run /eidnara-memory-mark mark_stale with the id to take out, and then store the new rule with this tool's create. A rule stored so is found by a search and is given to no session unasked. If memory was switched off for this session since this call read the memory, that is the cause instead.`;
     const written = { category: "PROJECT_RULES", content: "Use tabs in Go." };
 
     function refusing() {
@@ -2469,5 +2479,102 @@ describe("eidnara_memory on a refused rewrite of the user's own rule", () => {
                 "Error: Memory is disabled by configuration (memory.enabled = false). The plugin read this when it was loaded. After a change of the setting, memory is back in a new session in Pi, and in OpenCode once the server is started anew.",
             );
         expect(tool.transport.calls).toHaveLength(0);
+    });
+
+    describe("as the plugin registers the tool with the settings it loaded", () => {
+        const configHome = process.env.XDG_CONFIG_HOME;
+        let root = "";
+        beforeEach(() => {
+            root = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-capture-off-")));
+            process.env.XDG_CONFIG_HOME = join(root, "config");
+        });
+        afterEach(() => {
+            spyOn(HostModuleTransport.prototype, "canDemandStart").mockRestore();
+            spyOn(HostModuleTransport.prototype, "call").mockRestore();
+            process.env.XDG_CONFIG_HOME = configHome;
+            rmSync(root, { recursive: true, force: true });
+        });
+
+        /** Writes the no to capture into the settings file of `tier`, and returns the file. */
+        function turnOffIn(tier: "user" | "project"): string {
+            const directory = join(root, tier === "user" ? "config/eidnara" : "project/.eidnara");
+            mkdirSync(directory, { recursive: true });
+            const file = join(directory, "eidnara.jsonc");
+            writeFileSync(file, JSON.stringify({ memory: { auto_capture: false } }));
+            return file;
+        }
+
+        /** The registered tool over the rules of `refusing`: every request of the process to a daemon goes to the harness's fake kernel. */
+        function registered(given: Partial<EidnaraPluginConfig> = {}) {
+            const { kernel, tool } = refusing();
+            const { transport } = tool;
+            spyOn(HostModuleTransport.prototype, "canDemandStart").mockReturnValue(true);
+            spyOn(HostModuleTransport.prototype, "call").mockImplementation((args) =>
+                transport.call(args as never),
+            );
+            const directory = join(root, "project");
+            const pluginConfig = { ...loadPluginConfig(directory), ...given };
+            const { eidnara_memory } = createToolRegistry({ pluginConfig, rustToolBackends: {} });
+            const refused = (args: Record<string, unknown>) => {
+                kernel.nextCommitState = { kind: "invalid", reason: "admission_policy" };
+                return eidnara_memory?.execute(
+                    args as never,
+                    { sessionID: SESSION, directory, callID: "call-refused" } as never,
+                );
+            };
+            return { kernel, transport, refused };
+        }
+
+        const revise = { action: "revise", objectId: "mem_a", ...written };
+        const merge = { action: "merge", objectIds: ["mem_a", "my rule"], ...written };
+        const archive = { action: "archive", objectId: "mem_a" };
+
+        // Rejects a typed sentence as a way where nothing reads it, a project's file named as the user's, one file named where two say no, and a tool that sets the mark or stores the new rule itself.
+        test.each([
+            [["user"]],
+            [["project"]],
+            [["user", "project"]],
+        ] as const)("a_refused_rewrite_with_capture_off_names_the_file_and_the_one_way_and_writes_nothing: %j", async (tiers) => {
+            const named = tiers.map(
+                (tier) =>
+                    `in ${tier === "user" ? "your own file" : "the project's file"} ${turnOffIn(tier)}`,
+            );
+            const cause = `memory.auto_capture = false ${named.join(" and ")}`;
+            const { kernel, transport, refused } = registered();
+            const held = () =>
+                structuredClone([[...kernel.objects], [...kernel.receipts], kernel.tip]);
+            const before = held();
+            expect(await refused(revise)).toBe(ONE_RULE_CAPTURE_OFF("mem_a", cause));
+            expect(await refused(merge)).toBe(
+                SEVERAL_RULES_CAPTURE_OFF("mem_a and --id=my%20rule", cause),
+            );
+            expect(held()).toEqual(before);
+            const own = ["kernel.read", "kernel.commit"];
+            expect(transport.methods()).toEqual([...own, ...own]);
+            // Any change of a rule moves the tip, so one does show.
+            kernel.touch("mem_a");
+            expect(held()).not.toEqual(before);
+        });
+
+        // Rejects new words for every refusal, and for an archive, which asks for no new rule.
+        test("with no such file, and for an archive also with one, the refusal keeps its words", async () => {
+            const { refused } = registered();
+            expect(await refused(revise)).toBe(ONE_RULE("mem_a"));
+            expect(await refused(merge)).toBe(SEVERAL_RULES("mem_a and --id=my%20rule"));
+            expect(await refused(archive)).toBe(ARCHIVED_RULE("mem_a"));
+            turnOffIn("user");
+            expect(await registered().refused(archive)).toBe(ARCHIVED_RULE("mem_a"));
+        });
+
+        // Rejects a file in which nobody wrote the `false` named as one that holds it.
+        test("a file that the load could not read is not named", async () => {
+            const unread = { tier: "user", shownPath: "/u/eidnara.jsonc", unread: true } as const;
+            const off = { tier: "project", shownPath: "/p/eidnara.jsonc" } as const;
+            const alone = registered({ captureOffSources: [unread] });
+            expect(await alone.refused(revise)).toBe(ONE_RULE("mem_a"));
+            const beside = registered({ captureOffSources: [unread, off] });
+            const cause = "memory.auto_capture = false in the project's file /p/eidnara.jsonc";
+            expect(await beside.refused(revise)).toBe(ONE_RULE_CAPTURE_OFF("mem_a", cause));
+        });
     });
 });
