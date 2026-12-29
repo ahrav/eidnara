@@ -183,9 +183,10 @@ afterEach(() => {
 });
 
 describe("registerRpcHandlers", () => {
-    test("registers exactly sidebar-snapshot, status-detail, and toast-duration", async () => {
+    test("registers exactly pasted, sidebar-snapshot, status-detail, and toast-duration", async () => {
         const { handlers } = register({ toast_duration_ms: 1234 });
         expect([...handlers.keys()].sort()).toEqual([
+            "pasted",
             "sidebar-snapshot",
             "status-detail",
             "toast-duration",

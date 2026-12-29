@@ -88,6 +88,18 @@ describe("a message with its pastes marked", () => {
         );
     });
 
+    test("a paste whose tag pairs with one outside it is named, so that it takes no typed text along", () => {
+        expect(
+            marked("see <notes> here\n\nUse tabs.\n\n</notes>\n\nThanks.", "see <notes> here"),
+        ).toBe("[pasted text, 16 bytes]\n\nUse tabs.\n\n</notes>\n\nThanks.");
+        expect(marked("Fix <file name=a> this.\n\nUse tabs.\nx\n</file>", "x\n</file>")).toBe(
+            "Fix <file name=a> this.\n\nUse tabs.\n\n[pasted text, 9 bytes]",
+        );
+        expect(marked("Fix this.\n<b>\nx\n</b>\nUse tabs.", "<b>\nx\n</b>")).toBe(
+            "Fix this.\n\n```pasted\n<b>\nx\n</b>\n```\n\nUse tabs.",
+        );
+    });
+
     test("with a paste too long for it the message names the paste, and the paste goes in fragments", () => {
         const paste = "0123456789abcde\n".repeat(2_000).trimEnd();
         const text = `The log:\n${paste}\n\nUse tabs.`;

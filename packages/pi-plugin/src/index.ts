@@ -1473,6 +1473,31 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             isUnattended: () => isUnattended,
         };
     }
+    /**
+     * What the terminal said was pasted. Pi's terminal hands each paste to a listener whole and
+     * between its two marks, ahead of the editor. A listener ends with its session, and the next start sets it again.
+     * A text that Pi takes from the clipboard itself (Ctrl+V, a right click) passes no listener and counts as typed.
+     */
+    const pasteMarks = new PasteMarks();
+    const PASTE_BEGINS = "\u001b[200~";
+    const PASTE_ENDS = "\u001b[201~";
+    /** How a tmux popup writes a control character of a paste, such as a line end: as the key that gives it. */
+    const CONTROL_KEY = /\p{Cc}\[\d+;5u/gu;
+    pi.on("session_start", (_event, ctx) => {
+        // A Pi from before the listener gives no mark, and a message of it is read as before.
+        if (ctx.mode !== "tui" || typeof ctx.ui.onTerminalInput !== "function") return;
+        ctx.ui.onTerminalInput((data) => {
+            try {
+                if (data.startsWith(PASTE_BEGINS) && data.endsWith(PASTE_ENDS)) {
+                    const pasted = data.slice(PASTE_BEGINS.length, -PASTE_ENDS.length);
+                    pasteMarks.add(pasteMark(pasted.replaceAll(CONTROL_KEY, "\n")));
+                }
+            } catch (error) {
+                warnFailed(readableSessionId(ctx), "pasted text not marked:", error);
+            }
+            return undefined;
+        });
+    });
     // Session entries are immutable and append-only, so a branch that still ends in the last
     // stored leaf only has new entries after it. A branch switch that dropped that leaf rescans.
     const checkpointedLeafBySession = new Map<string, string>();
@@ -1570,26 +1595,6 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         }
         return { entries: entries.reverse(), leaf: branch.idAt(branch.length - 1) };
     }
-    /**
-     * What the terminal said was pasted. Pi's terminal hands each paste to a listener whole and
-     * between its two marks, ahead of the editor. A listener ends with its session, and the next start sets it again.
-     * A text that Pi takes from the clipboard itself (Ctrl+V, a right click) passes no listener and counts as typed.
-     */
-    const pasteMarks = new PasteMarks();
-    const PASTE_BEGINS = "\u001b[200~";
-    const PASTE_ENDS = "\u001b[201~";
-    /** How a tmux popup writes a control character of a paste, such as a line end: as the key that gives it. */
-    const CONTROL_KEY = /\p{Cc}\[\d+;5u/gu;
-    pi.on("session_start", (_event, ctx) => {
-        if (ctx.mode !== "tui") return;
-        ctx.ui.onTerminalInput((data) => {
-            if (data.startsWith(PASTE_BEGINS) && data.endsWith(PASTE_ENDS)) {
-                const pasted = data.slice(PASTE_BEGINS.length, -PASTE_ENDS.length);
-                pasteMarks.add(pasteMark(pasted.replaceAll(CONTROL_KEY, "\n")));
-            }
-            return undefined;
-        });
-    });
     pi.on("input", (event, ctx) => {
         try {
             const pasted = event.source === "interactive" ? pasteMarks.spansIn(event.text) : [];

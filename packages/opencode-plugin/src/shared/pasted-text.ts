@@ -22,6 +22,8 @@ const HEAD_CHARS = 24;
 const MAX_MARKS = 64;
 /** How many places that begin like a paste are compared with it: a text of one letter repeated has as many as letters. */
 const MAX_PLACES = 64;
+/** A paste of more characters is taken to stand at the first place that holds it. */
+const MAX_CHOSEN_CHARS = 4096;
 
 /**
  * The characters of `text` that show, and where each stands. A harness's editor writes line ends and tabs its own way,
@@ -45,23 +47,25 @@ function visible(text: string): { chars: string; at: Uint32Array } {
 const digestOf = (chars: string): string =>
     createHash("sha256").update(chars, "utf16le").digest("hex");
 
-const WORD = /[\p{L}\p{N}]/u;
-
-/** The mark of a paste, `undefined` for one with no letter and no digit: it says nothing, and is found anywhere. */
+/** The mark of a paste, `undefined` for one that shows nothing. */
 export function pasteMark(pasted: string): PasteMark | undefined {
     const { chars } = visible(pasted);
-    return WORD.test(chars)
-        ? { chars: chars.length, digest: digestOf(chars), head: chars.slice(0, HEAD_CHARS) }
-        : undefined;
+    return chars === ""
+        ? undefined
+        : { chars: chars.length, digest: digestOf(chars), head: chars.slice(0, HEAD_CHARS) };
+}
+
+/** Whether nothing but white space stands beside the piece on its first and on its last line. */
+function isWholeLines(text: string, [start, end]: PastedSpan): boolean {
+    return (
+        /(?:^|\n)[^\S\n]*$/.test(text.slice(Math.max(0, start - 256), start)) &&
+        /^[^\S\n]*(?:\n|$)/.test(text.slice(end, end + 256))
+    );
 }
 
 /** Whether a paste fills lines of its own: a name or a path pasted inside a typed sentence is a part of that sentence. */
-function fillsLines(text: string, [start, end]: PastedSpan): boolean {
-    return (
-        text.slice(start, end).includes("\n") ||
-        (/(?:^|\n)[^\S\n]*$/.test(text.slice(Math.max(0, start - 256), start)) &&
-            /^[^\S\n]*(?:\n|$)/.test(text.slice(end, end + 256)))
-    );
+function fillsLines(text: string, span: PastedSpan): boolean {
+    return text.slice(...span).includes("\n") || isWholeLines(text, span);
 }
 
 /**
@@ -71,19 +75,30 @@ function fillsLines(text: string, [start, end]: PastedSpan): boolean {
  */
 export function pastedSpans(text: string, marks: Iterable<PasteMark>): PastedSpan[] {
     const { chars, at } = visible(text);
+    const unitsOf = (from: number, end: number): PastedSpan => [
+        at[from] as number,
+        (at[end - 1] as number) + 1,
+    ];
     const found: PastedSpan[] = [];
     for (const mark of marks) {
+        // A short paste can stand at several places, as a line of backticks does beside the fence that the user typed
+        // around it. The place that is whole lines is the likely one, and the first one else.
+        let place: PastedSpan | undefined;
         let from = chars.indexOf(mark.head);
         for (let places = 0; from >= 0 && places < MAX_PLACES; places++) {
             const end = from + mark.chars;
             if (end > chars.length) break;
             const isFree = found.every(([first, last]) => end <= first || from >= last);
             if (isFree && digestOf(chars.slice(from, end)) === mark.digest) {
-                found.push([from, end]);
-                break;
+                place ??= [from, end];
+                if (mark.chars > MAX_CHOSEN_CHARS || isWholeLines(text, unitsOf(from, end))) {
+                    place = [from, end];
+                    break;
+                }
             }
             from = chars.indexOf(mark.head, from + 1);
         }
+        if (place) found.push(place);
     }
     found.sort(([a], [b]) => a - b);
     let typed = "";
@@ -93,9 +108,9 @@ export function pastedSpans(text: string, marks: Iterable<PasteMark>): PastedSpa
         behind = last;
     }
     typed += chars.slice(behind);
-    if (!WORD.test(typed)) return [];
+    if (!/[\p{L}\p{N}]/u.test(typed)) return [];
     return found
-        .map(([first, last]): PastedSpan => [at[first] as number, (at[last - 1] as number) + 1])
+        .map(([first, last]) => unitsOf(first, last))
         .filter((span) => fillsLines(text, span));
 }
 
@@ -165,7 +180,7 @@ const HIDDEN_LINE_ENDS = /\r\n?|[\v\f\u0085\u2028\u2029]/g;
 export interface MarkedMessage {
     /** The message with each paste in a code fence of its own, or named by its size. */
     text: string;
-    /** The pastes that `text` names alone: with them it is longer than the limit, or they end the user's own fence. */
+    /** The pastes that `text` names alone: with them it is longer than the limit, or they reach past their fence. */
     named: PastedSpan[];
 }
 
@@ -190,6 +205,28 @@ export function markPasted(
     }
 }
 
+/** Where a line opens like a tag, and a line that closes one, as the daemon's capture reads them. */
+const OPENS_TAG = /<([A-Za-z][\w:.-]*)(?=[\s>])/g;
+const CLOSES_TAG = /^[^\S\n]*<\/([A-Za-z][\w:.-]*)(?:\s[^<>\n]*)?>[^\S\n]*$/gm;
+const tagNames = (tags: RegExp, text: string): Set<string> =>
+    new Set([...text.matchAll(tags)].map(([, name]) => name as string));
+
+/**
+ * Whether a tag that the paste opens is closed behind it, or one that it closes is opened ahead of it. Capture reads the
+ * two as one block of text that is not the user's, through every fence between them, and what was typed there goes with
+ * it.
+ */
+function pairsWithTagOutside(text: string, [start, end]: PastedSpan): boolean {
+    const pasted = text.slice(start, end);
+    if (!pasted.includes("<")) return false;
+    const later = tagNames(CLOSES_TAG, text.slice(end));
+    const earlier = tagNames(OPENS_TAG, text.slice(0, start));
+    return (
+        [...tagNames(OPENS_TAG, pasted)].some((name) => later.has(name)) ||
+        [...tagNames(CLOSES_TAG, pasted)].some((name) => earlier.has(name))
+    );
+}
+
 /** The text of {@link markPasted}, which names the pastes of `isNamed` and adds to them each that it has to name. */
 function withMarks(
     text: string,
@@ -199,7 +236,9 @@ function withMarks(
 ): string {
     let out = "";
     let behind = 0;
-    for (const [index, [start, end]] of spans.entries()) {
+    for (const [index, span] of spans.entries()) {
+        const [start, end] = span;
+        if (pairsWithTagOutside(text, span)) isNamed.add(index);
         out += text.slice(behind, start);
         behind = end;
         const name = `[pasted text, ${sizes[index]} bytes]`;

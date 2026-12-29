@@ -1432,9 +1432,11 @@ const tui = async (api, _options, _meta) => {
       ...mark
     }).catch(() => {});
   };
-  api.renderer.keyInput.on("paste", notePaste);
+  // A host from before the event gives no mark, and a message of it is read as before.
+  const keyInput = api.renderer?.keyInput;
+  keyInput?.on("paste", notePaste);
   api.lifecycle.onDispose(() => {
-    api.renderer.keyInput.off("paste", notePaste);
+    keyInput?.off("paste", notePaste);
     sidebarSlot.dispose();
     stopNotificationSocket();
     closeRpc();
