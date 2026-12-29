@@ -535,7 +535,7 @@
         {
             "path": "tests/named-session-pi.test.ts",
             "tier": "pi-rust",
-            "rationale": "a Pi session keeps the name that its extension was loaded with, in its status and for what it captures, while the user file names another person; a new session in the same process and a reload take the name of the file",
+            "rationale": "a Pi session keeps the name that its extension was loaded with, in its status and for what it captures, while the user file names another person; a new session in the same process, a reload and a resumed session take the name of the file; what was stated under no name reaches a named session, whose mark on it holds for the others",
             "contract_refs": [
                 "U5-PORT"
             ]

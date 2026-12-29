@@ -55,7 +55,7 @@ today.
 - Client: `targetIds` collects tokens for `supersede_decision` and
   `retire_decision` only (`packages/opencode-plugin/src/shared/kernel-client/client.ts:796-801`), so a disposition commit
   sends no tokens; `previewDispositions` sends `commitBody(.., true)`,
-  which adds `preview: true` (`:737-782`, `:920`, `:936`).
+  which adds `preview: true` (`commitBody` and `previewOnce` of `packages/opencode-plugin/src/shared/kernel-client/client.ts#KernelClient`).
 - Tests: the suite at `memory-mark-command.test.ts:488`, with the mismatched-
   verdict matrix at `:1543` and that of the advisory preview at `:1296`; PR A adds `:330` (both bodies carry the same
   operation with its evidence and `source_kind: "user"`), `:357`, and

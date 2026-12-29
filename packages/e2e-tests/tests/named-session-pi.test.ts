@@ -1,7 +1,7 @@
 /**
  * Whose name a session of Pi goes by once the user file names another person: the name of the last load of the
- * extension, which is at Pi's start, at a new session and at a reload. The status says it, and the daemon keeps what is
- * typed under it.
+ * extension, which is at Pi's start, at a new session, at a reload and at a resumed session. The status says it, and
+ * the daemon keeps what is typed under it. What was stated under no name is everybody's, and so is a mark on it.
  */
 
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
@@ -39,6 +39,8 @@ const RELOADER = `export default (pi) =>
     pi.registerCommand("test-reload", { description: "Reloads", handler: (_args, ctx) => ctx.reload() });
 `;
 
+const INDENT = "Indent each file with four spaces.";
+const CAROLS: Rule = { typed: INDENT, quote: INDENT, stated: INDENT };
 const LINTER = "Always run the linter before you commit.";
 const NOBODYS: Rule = { typed: LINTER, quote: LINTER, stated: LINTER };
 const LOWER = "Write every test name in lower case.";
@@ -98,7 +100,7 @@ describe.skipIf(!active)("the name of a Pi session behind a change of the user f
             if (dir) rmSync(dir, { recursive: true, force: true });
     });
 
-    it("is kept while the session is open, for what it captures too, and read anew at a new session and at a reload", async () => {
+    it("is kept while the session is open, for what it captures too, and read anew at a new session, at a reload and at a resumed one", async () => {
         if (!talk || !env || !host) throw new Error("nothing was started");
         const client = () => (talk as ReturnType<typeof piTalk>).client();
         const file = join(env.configDir, "eidnara", "eidnara.jsonc");
@@ -109,8 +111,10 @@ describe.skipIf(!active)("the name of a Pi session behind a change of the user f
             );
         const named = async (): Promise<string | undefined> =>
             /^Name: (\S+)/m.exec(await shownFor("/eidnara-status", "notify"))?.[1];
-        const sessionId = async () =>
-            (await client().sendCommand<{ sessionId?: string }>("get_state")).data?.sessionId;
+        const stateOf = async () =>
+            (await client().sendCommand<{ sessionId?: string; sessionFile?: string }>("get_state"))
+                .data;
+        const sessionId = async () => (await stateOf())?.sessionId;
 
         const open = await talk.open();
         expect(await named()).toBe("alice");
@@ -123,9 +127,11 @@ describe.skipIf(!active)("the name of a Pi session behind a change of the user f
         const his = { ...talk.identity("ses-bob"), principal: "bob" };
         expect((await storedStatements(host, his)).has(shownAs(RULE))).toBe(false);
         expect(await named()).toBe("alice");
+        const sessionPath = (await stateOf())?.sessionFile;
 
         await client().sendCommand("new_session");
         const next = await sessionId();
+        if (next === undefined) throw new Error("the new session has no id");
         expect(next).not.toBe(open);
         expect(await named()).toBe("bob");
 
@@ -134,6 +140,18 @@ describe.skipIf(!active)("the name of a Pi session behind a change of the user f
         await client().sendCommand("prompt", { message: "/test-reload" });
         expect(await named()).toBe("carol");
         expect(await sessionId()).toBe(next);
+        // The daemon holds what is typed now as hers too.
+        const hersToo = { ...talk.identity(next), principal: "carol" };
+        const carols = await state({ ...talk, open: async () => next, identity: () => hersToo }, [
+            CAROLS,
+        ]);
+        expect(carols.has(shownAs(CAROLS))).toBe(true);
+        expect((await storedStatements(host, his)).has(shownAs(CAROLS))).toBe(false);
+
+        names("dave");
+        await client().sendCommand("switch_session", { sessionPath });
+        expect(await sessionId()).toBe(open);
+        expect(await named()).toBe("dave");
     }, 300_000);
 
     it("gives a session that names a person what was captured with no name set, calls it the project's, and takes it out of everybody's block at a mark", async () => {
@@ -166,8 +184,9 @@ describe.skipIf(!active)("the name of a Pi session behind a change of the user f
 
         // His mark takes it out of the block of a session that names nobody too, and the other rule stays.
         const his = talk.identity(await talk.open());
-        const mark = { message: `/eidnara-memory-mark mark_stale ${id} --yes` };
-        expect((await talk.client().sendCommand("prompt", mark)).success).toBe(true);
+        await talk
+            .client()
+            .sendCommand("prompt", { message: `/eidnara-memory-mark mark_stale ${id} --yes` });
         const on = host;
         await waitFor(
             "bob's mark",

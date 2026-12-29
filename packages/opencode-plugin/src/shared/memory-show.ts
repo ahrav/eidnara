@@ -77,7 +77,7 @@ function sourceLines(row: ReadRow): string[] {
 /** Whether the row can enter the block, or the first reason that it gives why not. A contest is none: it alone takes no rule out of the block. */
 async function blockSentence(
     client: KernelClient,
-    { row, result, isStale, isDisputed, keptForSearch }: ListedMemory,
+    { row, result, isStale, isDisputed, keptForSearch, isNamed }: ListedMemory,
     signal: AbortSignal | undefined,
     autoInject: boolean | undefined,
 ): Promise<string> {
@@ -86,7 +86,7 @@ async function blockSentence(
         result.source === "memory" ? result : {};
     const cannot = "It cannot enter the block:";
     // In a session that names a person another one can have marked a memory of the project.
-    const marked = client.person() === undefined ? "you marked it stale" : "it was marked stale";
+    const marked = isNamed ? "it was marked stale" : "you marked it stale";
     if (isStale && changedBy?.effect !== "replaced") return `${cannot} ${marked}.`;
     if (changedBy || work?.state === "ended") {
         const id = changedBy ? changedBy.memory : work?.endedBy;

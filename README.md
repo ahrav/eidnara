@@ -1532,8 +1532,8 @@ holds for all of them: in a session that names a person, the list says of each m
 mark on one of the project's says before you confirm that it holds for all of them. To share one rule with another named
 person, state it with the name taken out, or have the agent write it with `eidnara_memory`, which keeps it for search
 alone; a correction of another person's rule, or of what you said before you set the name, is kept for you alone and
-leaves the old memory as it is. A receipt number and `knownAsOf` count the commits of the whole store, everybody's among
-them.
+leaves the old memory as it is: `/eidnara-memory-mark mark_stale <object_id>` takes the old one out of everybody's
+block. A receipt number and `knownAsOf` count the commits of the whole store, everybody's among them.
 
 OpenCode reads the name each time its server starts Eidnara for a directory, and every session whose route is opened
 from then on goes by the name that was read last: restart the server after you add, change or remove it. Pi reads the

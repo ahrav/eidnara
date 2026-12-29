@@ -250,6 +250,8 @@ export interface ListedMemory {
     keptForSearch: boolean;
     /** Whether `listed` goes by a fit of the block at the row's own snapshot. */
     isRoomTold: boolean;
+    /** Whether the session named a person when the row was read. */
+    isNamed: boolean;
     listed: string;
 }
 
@@ -307,6 +309,7 @@ export async function readListedMemory(
         isDisputed: disputed.has(objectId),
         unread: stale === undefined,
         isRoomTold,
+        isNamed,
     };
     return { state, memory: { row, result, ...marks, keptForSearch: kept.has(row), listed } };
 }
