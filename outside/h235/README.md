@@ -66,8 +66,10 @@ list that is no array); `pi-smoke` (the first trial).
   (`bun test src/index-transient-unread.test.ts` in `packages/pi-plugin`: 1 fail, 1 pass at `ede865e16` and at the
   commit `a331783ca` that adds it). The commit `c20f5a091` is the prototype of the notice, 14 lines in
   `packages/pi-plugin/src/config/index.ts` and `packages/pi-plugin/src/index.ts`; with it the test passes.
-- `a_harness_summary_carries_no_listed_tools_result_into_a_row` in `crates/daemon/src/transient_tests.rs`
-  (`cargo test --locked -p daemon --lib a_harness_summary_carries_no_listed_tools_result_into_a_row`: 1 failed).
+- `a_harness_summary_carries_no_listed_tools_result_into_a_row` in `crates/daemon/src/transient_tests.rs`, for Pi's
+  compaction summary and for OpenCode's (`cargo test --locked -p daemon --lib
+  a_harness_summary_carries_no_listed_tools_result_into_a_row`: 1 failed, at `3db3a82df` for Pi and at `6b98fbcfe`
+  for both).
 
 ## What it is not
 
