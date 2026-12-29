@@ -17693,6 +17693,50 @@ mod tests {
         assert_eq!(state("job-again"), (again, true, vec![]));
     }
 
+    /// A rule that was approved and that the user then took out stays out when it is said again, in the same characters
+    /// and with a letter decomposed alike. Each repeat names the rule that was taken out, which `rejected_repeats` tells
+    /// the session. A lookup of the statement's records by its bytes approves the decomposed one and names none.
+    #[test]
+    fn a_rejected_rule_said_again_in_another_unicode_form_stays_rejected() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = ProjectBinding::new(dir.path());
+        let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
+        let says = |key: &str, text: &str| {
+            let (mut source, plan) = stated_job(key, &[text.to_string()]);
+            source.session_id = key.into();
+            let frozen = serde_json::to_string(&plan).unwrap();
+            let time = PublicationTime {
+                deadline: Instant::now() + COMMIT_WAIT,
+                statement_scan: STATEMENT_SCAN,
+            };
+            let settled = SettlementOutcome::Settled;
+            let reasons = &mut Vec::new();
+            let (_, repeated) = publish_captured_memories(
+                &kernel, &project, &source, plan, &frozen, settled, false, time, reasons,
+            )
+            .unwrap();
+            (published_id(&source, 0), repeated)
+        };
+        let (first, repeated) = says("job-first", "The caf\u{e9} opens at nine.");
+        assert!(repeated.is_empty(), "{repeated:?}");
+        assert_eq!(delivered_rows(&kernel, &project).len(), 1);
+        let reject = kernel::EventKind::ExplicitReject;
+        dispose(&kernel, &project, &first, "reject-first", reject);
+        for (key, text) in [
+            ("job-same", "The caf\u{e9} opens at nine."),
+            ("job-decomposed", "The cafe\u{301} opens at nine."),
+        ] {
+            let (again, repeated) = says(key, text);
+            assert_eq!(
+                dispositions(&kernel, &[&first, &again]),
+                [Some(kernel::Disposition::Rejected); 2],
+                "{key}"
+            );
+            assert_eq!(repeated, std::slice::from_ref(&first), "{key}");
+            assert!(delivered_rows(&kernel, &project).is_empty(), "{key}");
+        }
+    }
+
     /// The repeats that wait for their sessions are bounded: past the bound the
     /// oldest goes. One that waits already is held once.
     #[test]
