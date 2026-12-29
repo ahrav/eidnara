@@ -1,0 +1,22 @@
+{
+  "contract_version": 1,
+  "build": "second-provider-h269 provider.ts sha256:c1024277a3614b394f3b6da48e3f2f52226a98e27b7bfd83d568e5ee7d41d35c [SECOND_WORDS=1 SECOND_EXTRA=1]",
+  "host_revision": "second-provider-h269 other case directories",
+  "cases": [
+    {
+      "name": "a bind whose versions, principal, host session, sources or operations fall outside their bounds is refused, never cut or cleaned, and the gateway it left unbound then binds with each of them at its bound",
+      "result": "pass"
+    },
+    {
+      "name": "a rejected approach whose summary fails the expiry form is found though the instant it names has passed, and one whose summary parses through blank lines, carriage returns, trimmed spaces and leading zeros is left out",
+      "result": "pass"
+    },
+    {
+      "name": "a query past its bound and a list of sources that is empty, past its bound, repeated or ill-formed are refused, never cut or cleaned, one at the bound is served, and the binding still serves",
+      "result": "pass"
+    }
+  ],
+  "not_served": [],
+  "listed_but_not_served": [],
+  "passed": true
+}

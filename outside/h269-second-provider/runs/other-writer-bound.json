@@ -1,0 +1,14 @@
+{
+  "contract_version": 1,
+  "build": "second-provider-h269 provider.ts sha256:c1024277a3614b394f3b6da48e3f2f52226a98e27b7bfd83d568e5ee7d41d35c [SECOND_WORDS=1 SECOND_EXTRA=1]",
+  "host_revision": "second-provider-h269 other case directories",
+  "cases": [
+    {
+      "name": "a memory whose writer passes the source kind bound is no result of find and reads missing, and one at the bound is served",
+      "result": "pass"
+    }
+  ],
+  "not_served": [],
+  "listed_but_not_served": [],
+  "passed": true
+}

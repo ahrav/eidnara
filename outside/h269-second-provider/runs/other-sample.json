@@ -1,0 +1,44 @@
+{
+  "contract_version": 1,
+  "build": "second-provider-h269 provider.ts sha256:c1024277a3614b394f3b6da48e3f2f52226a98e27b7bfd83d568e5ee7d41d35c [SECOND_WORDS=1 SECOND_EXTRA=1]",
+  "host_revision": "second-provider-h269 other case directories",
+  "cases": [
+    {
+      "name": "a corrected memory reads changed at its first pair and content at its latest",
+      "result": "pass"
+    },
+    {
+      "name": "a source served from derived state answers stale while it is behind",
+      "result": "pass"
+    },
+    {
+      "name": "find returns a seeded memory and read returns its text",
+      "result": "pass"
+    },
+    {
+      "name": "another workspace's memory changes no answer of a binding",
+      "result": "pass"
+    },
+    {
+      "name": "requests outside the binding or the contract are denied or refused, and a lost store is unavailable",
+      "result": "pass"
+    },
+    {
+      "name": "a pair stored before a restart of the gateway still reads",
+      "result": "pass"
+    },
+    {
+      "name": "the scan bound leaves a handful of memories partly read",
+      "result": "pass"
+    },
+    {
+      "name": "an expectation the answer does not meet fails the case",
+      "result": "fail",
+      "step": 3,
+      "reason": "the answer holds 1 results, not 0"
+    }
+  ],
+  "not_served": [],
+  "listed_but_not_served": [],
+  "passed": false
+}
