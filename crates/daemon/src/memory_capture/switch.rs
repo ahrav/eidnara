@@ -26,12 +26,12 @@
 use std::ffi::OsString;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use memory_store::{CaptureMark, MemoryStore};
 use serde_json::json;
 
-use super::{USER_FILE_ANSWERS, UserConsent};
+use super::{USER_FILE_ANSWERS, UserConsent, look_time};
 use crate::config::{
     CaptureConsent, CaptureModels, CaptureSetting, Changed, SessionKeys, SummaryWord,
 };
@@ -202,8 +202,8 @@ impl CaptureSwitch {
     /// whose file took [`USER_FILE_ANSWERS`] or longer, changes nothing, whatever it read. One that began late, for whoever had waited behind
     /// another, can still change the mark when he has given up.
     pub(crate) fn look(&self, says: impl FnOnce() -> Option<CaptureSetting>) -> CaptureWord {
-        let (began, began_ms) = (Instant::now(), now_ms());
-        let setting = says().filter(|_| began.elapsed() < USER_FILE_ANSWERS);
+        let (began, began_ms) = (look_time(), now_ms());
+        let setting = says().filter(|_| look_time().duration_since(began) < USER_FILE_ANSWERS);
         let Some(setting) = setting else {
             return CaptureWord::Unanswered;
         };
@@ -350,6 +350,7 @@ impl UserConsent<CaptureWord> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::Instant;
 
     /// A change at `at_ms`, on a file system that keeps nanoseconds or whole seconds alone.
     fn change(at_ms: i64, keeps_seconds: bool) -> Changed {

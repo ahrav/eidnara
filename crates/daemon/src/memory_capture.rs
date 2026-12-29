@@ -12,6 +12,8 @@ mod head;
 mod native;
 mod queue_health;
 mod reading;
+#[cfg(test)]
+pub(crate) mod stepped_clock;
 pub(crate) mod switch;
 #[cfg(test)]
 pub(crate) use cite::CITATION_EVENT_KIND;
@@ -2938,6 +2940,16 @@ struct CaptureWork {
 /// How long capture waits for the user's configuration file.
 const USER_FILE_ANSWERS: Duration = Duration::from_secs(2);
 
+/// The time that a look at the user's file goes by, and whoever waits for one: the machine's clock, and in a test one that
+/// the test steps where its thread holds one (`stepped_clock`).
+fn look_time() -> Instant {
+    #[cfg(test)]
+    if let Some(stepped) = stepped_clock::now() {
+        return stepped;
+    }
+    Instant::now()
+}
+
 /// How often a hand-in of messages puts its question where it has no answer: long enough to outlast a write that waits for
 /// SQLite's lock.
 const HAND_IN_ASKS: usize = 3;
@@ -3016,13 +3028,15 @@ impl<Answer: Clone + Default + Send + 'static> UserConsent<Answer> {
             answer: Answer::default(),
         };
         let looks = Arc::new((Mutex::new(looks), Condvar::new()));
+        #[cfg(test)]
+        stepped_clock::wakes(&looks);
         Self(Arc::new(move || {
-            let until = Instant::now() + USER_FILE_ANSWERS;
+            let until = look_time() + USER_FILE_ANSWERS;
             let mut state = looks.0.lock().unwrap_or_else(PoisonError::into_inner);
             let mine = state.begun + 1;
             loop {
                 // An answer that comes later is none, and nobody starts a look that he would not wait for.
-                let left = until.saturating_duration_since(Instant::now());
+                let left = until.saturating_duration_since(look_time());
                 if left.is_zero() {
                     return Answer::default();
                 }
