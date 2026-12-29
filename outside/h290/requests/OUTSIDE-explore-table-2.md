@@ -6,7 +6,7 @@ Nothing. This is an outside seat's finding for the lead.
 
 ## What I have
 
-Seat h290 (explore, system). The build, the day, the runs, their spread and their limits stand at the head of `OUTSIDE-explore-table-1.md`; "nothing moves" means that every figure of the variant's runs lies inside the range of the default's runs (8 in OpenCode, 6 in Pi). Bytes are of every request sent to any model over the day; all tasks are 4 of 4 right unless a row says otherwise.
+Seat h290 (explore, system), build of the default branch's tip `64398ec5b` on x86_64 (`uname -m`). The build, the day, the runs, their commands, their spread and their limits stand at the head of `OUTSIDE-explore-table-1.md`; "nothing moves" means that every figure of the variant's runs lies inside the range of the default's runs (8 in OpenCode, 6 in Pi). Bytes are of every request sent to any model over the day; all tasks are 4 of 4 right unless a row says otherwise.
 
 **Sizes, counts and times that the product reads.**
 

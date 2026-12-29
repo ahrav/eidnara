@@ -6,7 +6,7 @@ Nothing. This is an outside seat's finding for the lead.
 
 ## What I have
 
-Seat h290 (explore, system). The build, the day and its limits stand at the head of `OUTSIDE-explore-table-1.md`; the rows counted here are those of tables 1 and 2.
+Seat h290 (explore, system), build of the default branch's tip `64398ec5b` on x86_64 (`uname -m`). The build, the day, its commands and its limits stand at the head of `OUTSIDE-explore-table-1.md`; the rows counted here are those of tables 1 and 2.
 
 **What was counted.** 31 defaults that the product reads and that turn something on or set a size, a count or a time: 11 keys that are on, 13 sizes, and 7 with no key in the schema (the plugins' log level, the sorting of statements, the list of changed documents, Pi's list of named files, the user-profile block's budget, the tool mode's deadline and scan bound). Beside them stand 10 defaults (3 on, 7 numbers) that the schema calls accepted without effect.
 
