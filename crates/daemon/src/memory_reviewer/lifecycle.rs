@@ -364,6 +364,18 @@ fn kernel_slice(
     if cancelled() {
         return Ok(None);
     }
+    // Outside seat h273, a prototype behind `EIDNARA_H273_RELEASE`: evidence that lost its last reason is retired here, and its artifacts are handed to the collector as a session's delete hands its own.
+    if kernel::unowned_evidence::release_enabled() {
+        let released = kernel.release_unowned_evidence()?;
+        advanced |= !released.is_empty();
+        for digest in &released {
+            let until = std::time::Instant::now() + std::time::Duration::from_secs(1);
+            let _ = kernel.reclaim_artifact(digest, now_ms, until);
+        }
+    }
+    if cancelled() {
+        return Ok(None);
+    }
     // A cited use outcome is kept and counted again on every pass while its citation holds, so only retirements earn the next pass without the idle interval.
     advanced |= kernel.expire_use_outcomes(now_ms)?.retired > 0;
     Ok(

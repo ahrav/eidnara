@@ -43,6 +43,7 @@ mod source_descriptor;
 mod source_export;
 mod source_hold;
 pub mod source_identity;
+pub mod unowned_evidence;
 mod use_outcome;
 pub mod write_observer;
 

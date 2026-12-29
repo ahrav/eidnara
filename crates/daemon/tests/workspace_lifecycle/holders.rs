@@ -373,9 +373,30 @@ impl World {
 
     /// The daemon's maintenance at the clock's instant, in the order of `kernel_slice` (the reviewer's lifecycle): the
     /// sweep of the harness captures, then the collector. The claim consumer runs between the two, as the daemon's own
-    /// runs all the time.
+    /// runs all the time. With `H273_PRODUCT` the pass is the daemon's own (`sweep_and_sample`), whole, with the claim
+    /// consumer ahead of it and behind it; started with `EIDNARA_H273_RELEASE`, that pass holds the prototype of the
+    /// Kernel's `unowned_evidence`.
     fn pass(&self) -> String {
         let (store, now) = (self.store(), self.now());
+        if std::env::var_os("H273_PRODUCT").is_some() {
+            materialize(&store);
+            let memory = self.daemon().memory_store().expect("the Memory Store");
+            let pass = daemon::memory_reviewer::lifecycle::sweep_and_sample(
+                &memory,
+                Some(&store),
+                now,
+                None,
+                &|| false,
+            );
+            materialize(&store);
+            return match pass {
+                Some(pass) => format!(
+                    "the daemon's own pass: sweep retired {} kept {}, healthy {}",
+                    pass.harness_expiry.retired, pass.harness_expiry.retained, pass.healthy
+                ),
+                None => "the daemon's own pass was cancelled".to_owned(),
+            };
+        }
         let swept = match store.expire_harness_captures(now) {
             Ok(swept) => format!("sweep retired {} kept {}", swept.retired, swept.retained),
             Err(error) => format!("sweep failed: {error:?}"),
