@@ -744,8 +744,8 @@ fn stated(from: &str, to: &str) -> String {
     planted(STATED_RECORD, 0, from, to)
 }
 
-/// Rejects a member that is required, one that is read and dropped, and an agreement that compares
-/// what an arm lived.
+/// Rejects a member that is required, one that is read and dropped, an open member that refuses a
+/// name standing twice or keeps its first, and an agreement that compares what an arm lived.
 #[test]
 fn a_manifest_and_a_head_state_what_the_run_was() {
     let manifest = parse_comparison_manifest(STATED_MANIFEST).unwrap();
@@ -807,6 +807,10 @@ fn a_manifest_and_a_head_state_what_the_run_was() {
         assert!(run.contains(to), "{run}");
         assert_eq!(cell_agreement(&[record.clone(), other]), Ok(()));
     }
+    let twice = r#"{"state":"first","state":"last"}"#;
+    let twice = stated(r#"{"state":"invented","waiting":0}"#, twice);
+    let run = parse_comparison_record(&twice).unwrap().head.run.unwrap();
+    assert_eq!(run.search_admission, Some(json!({"state": "last"})));
     let mut unstated = record.clone();
     unstated.head.run = None;
     assert_eq!(cell_agreement(&[record, unstated]), Ok(()));
