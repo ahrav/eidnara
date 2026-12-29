@@ -754,8 +754,8 @@ fn read_at_tip(
 /// message that it comes from.
 pub(crate) type MayJoin<'a> = dyn Fn(bool, &str) -> bool + 'a;
 
-/// The part of a block's budget that the statements of its own session take at most. Beside the files that a block names
-/// and the lines that tell of more, each of them has room.
+/// The part of a block's budget that the statements of its own session take ahead of what others stated. Beside the files
+/// that a block names and the lines that tell of more, each of them has room. What the others leave free is theirs too.
 const OWN_STATEMENTS_SHARE: f64 = 0.25;
 
 /// How long the look for a session's own statements goes on, with the reads of what it finds. Where the look fails, those
@@ -870,7 +870,7 @@ pub(crate) fn with_own_statements(
         Vec::new(),
         Vec::new(),
         &std::collections::HashMap::new(),
-        budget * OWN_STATEMENTS_SHARE,
+        own_statements_room(common, budget),
         common.row_handle,
     );
     if let Some(incarnation) = common.incarnation {
@@ -880,6 +880,15 @@ pub(crate) fn with_own_statements(
         return Ok(common.clone());
     }
     Ok(common.with_own(own, budget))
+}
+
+/// The tokens that a session's own statements may take beside `common`: their share, and past it only what the block of
+/// `common` leaves free, so a line of another session gives way for the share alone.
+fn own_statements_room(common: &CanonicalMemorySnapshot, budget: f64) -> f64 {
+    let block =
+        crate::memory_render::render_delivered_memory_block_with(common.rows(), common.row_handle);
+    let free = budget - crate::token_cache::cached_estimate_tokens(&block) as f64;
+    free.max(budget * OWN_STATEMENTS_SHARE)
 }
 
 /// The message that a lasting statement of session `session_id` comes from, by its capture `rationale`. `None` for a

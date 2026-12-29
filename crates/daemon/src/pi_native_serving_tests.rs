@@ -2938,6 +2938,38 @@ async fn more_own_statements_than_a_quarter_of_the_budget_bring_the_newest_and_m
     assert_eq!(next["native_messages"], folded["native_messages"]);
 }
 
+/// A session that is alone in its project: what others leave free of the block's budget goes to its own rules, past the
+/// quarter that they have beside others, and the next pass composes nothing anew.
+#[tokio::test(flavor = "current_thread")]
+async fn own_statements_take_what_the_others_leave_free_of_the_block() {
+    let mut s = OwnSession::new().await;
+    for turn in 1..=4 {
+        s.turn(turn, false).await;
+    }
+    for n in 501..=620 {
+        s.state(n, OwnSession::said_in(1));
+    }
+    s.summarize(1, (1, 4));
+    let folded = s.flushed().await;
+    let own: Vec<usize> = (501..=620)
+        .filter(|n| OwnSession::shown(&folded, *n) == IN_BLOCK)
+        .collect();
+    assert!(own.iter().copied().eq(621 - own.len()..=620), "{own:?}");
+    let [lead, _] = OwnSession::parts(&folded);
+    let block = &lead[lead.find("<project-memory>").unwrap()..];
+    let is_own = |line: &&str| own.iter().any(|n| line.contains(&OwnSession::rule(*n)));
+    let lines: Vec<&str> = block.lines().filter(is_own).collect();
+    let budget = s.0.bound.config.memory_budget_tokens;
+    let tokens = |text: &str| crate::token_cache::cached_estimate_tokens(text) as f64;
+    // One look has 64 statements in hand at most, and the empty block has room for them all.
+    assert_eq!((own.len(), lines.len()), (64, 64));
+    assert!(tokens(&lines.join("\n")) > budget / 4.0);
+    assert!(tokens(block) <= budget, "{}", tokens(block));
+    let next = s.pass().await;
+    assert_ne!(next["action"], "HARD");
+    assert_eq!(next["native_messages"], folded["native_messages"]);
+}
+
 /// An m0 with statements of the session's own is shorter than 256 KiB. Where it would not be, the fold is served without them,
 /// and the passes behind it compose nothing anew.
 #[tokio::test(flavor = "current_thread")]
