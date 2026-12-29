@@ -23,7 +23,9 @@ use serde_json::{Value, json};
 
 use super::cited::ruling;
 use super::support::data_files::{self, files_holding, listing};
-use super::support::direct_host::{Launch, request_json, try_request_json, wait_for_store};
+use super::support::direct_host::{
+    FixtureProcess, Launch, request_json, try_request_json, wait_for_store,
+};
 use super::support::gateway_process::{
     GatewayProcess as Process, ended as run, erase_command, find, handle_of, private_dir, read,
 };
@@ -32,6 +34,9 @@ use super::support::gateway_process::{
 /// crate's own `eidnara-host`, started with a development payload as the conformance suite's real-build provider
 /// starts one; with any other value, or unset, it gets the fixture daemon.
 const DAEMON_VARIABLE: &str = "PORTABLE_ISOLATION_DAEMON";
+
+/// The fixture daemon and the directory of its data root.
+type Fixture = (FixtureProcess, tempfile::TempDir);
 
 /// A daemon of the run's kind, which ends when it is dropped, and its data root. The fixture daemon writes its log
 /// under the data root, as a real build's does.
@@ -50,7 +55,8 @@ fn start_daemon(config_home: &Path) -> (Box<dyn Any>, PathBuf) {
         let log = std::fs::read_to_string(root.join("daemon.log")).unwrap_or_default();
         panic!("the fixture daemon did not start; its log: {log}")
     });
-    (Box::new((fixture, state)), root)
+    let fixture: Fixture = (fixture, state);
+    (Box::new(fixture), root)
 }
 
 /// The permission bits of `directory`.
@@ -255,7 +261,7 @@ pub const MEMORY_STORE: &str = "eidnara/context/store.db";
 /// One daemon under a data root of its own, and a client of the test's own, which holds one of the
 /// connections the daemon admits.
 pub struct Site {
-    _daemon: Box<dyn Any>,
+    daemon: Box<dyn Any>,
     root: PathBuf,
     connection_file: PathBuf,
     pub client: Client,
@@ -277,7 +283,7 @@ impl Site {
         let client = Client::connect(connection_file.clone()).await;
         let client = client.expect("the test's client connects");
         let site = Self {
-            _daemon: daemon,
+            daemon,
             root,
             connection_file,
             client,
@@ -293,10 +299,61 @@ impl Site {
     /// Names a model in the site's user tier. Capture issues no lease and the daemon folds no session without one, and
     /// nothing the probes send calls it. A real build's daemon does not read the tier.
     pub fn name_a_model(&self) {
+        self.user_tier(json!({"history_summarizer": {"model": "test/model"}}));
+    }
+
+    /// [`Self::name_a_model`], with source capture on: the daemon then keeps what a session that names no principal said.
+    pub fn capture_sources(&self) {
+        self.user_tier(json!({
+            "history_summarizer": {"model": "test/model"},
+            "source_capture": {"enabled": true},
+        }));
+    }
+
+    fn user_tier(&self, config: Value) {
         let tier = self.config_home.join("eidnara");
         std::fs::create_dir(&tier).expect("the user tier's directory");
-        let config = json!({"history_summarizer": {"model": "test/model"}});
         std::fs::write(tier.join("eidnara.jsonc"), config.to_string()).expect("the user tier");
+    }
+
+    /// Whether the evidence row of each captured message that is `text` is live, by the id of its session, read from the
+    /// kernel's store file by the text's SHA-256.
+    pub fn captures(&self, text: &str) -> BTreeMap<String, bool> {
+        let store = self.store(KERNEL_STORE);
+        let sql = "SELECT o.observation_payload, e.invalidated_commit_seq IS NULL \
+                   FROM evidence_meta e JOIN observations o ON o.evidence_id = e.evidence_id \
+                   WHERE e.artifact_digest = ?1 AND o.observation_kind = 'source_descriptor'";
+        let mut statement = store.prepare(sql).expect("a query of the evidence");
+        let rows = statement.query_map([sha256_hex(text.as_bytes())], |row| {
+            Ok((row.get::<_, Vec<u8>>(0)?, row.get(1)?))
+        });
+        let mut captures = BTreeMap::new();
+        for row in rows.expect("the evidence rows") {
+            let (payload, live) = row.expect("an evidence row");
+            let mut identity = identity_of(&payload).into_iter();
+            let session = identity.find(|(field, _)| field == "session_id");
+            let (_, session) = session.expect("a message's session");
+            let earlier = captures.insert(session, live);
+            assert_eq!(earlier, None, "a session said {text:?} twice");
+        }
+        captures
+    }
+
+    /// Waits until the fixture daemon has captured `text` as a message of `session`, which it does behind the pass's
+    /// answer, and is done with that capture. It leaves out the messages of a pass that is answered while another's are
+    /// published, and the evidence row stands ahead of the publication's end.
+    pub async fn await_capture(&self, session: &str, text: &str) {
+        let deadline = Instant::now() + Duration::from_secs(20);
+        let daemon = self.daemon.downcast_ref::<Fixture>();
+        let (daemon, _) = daemon.expect("the fixture daemon");
+        let idle = || daemon.control(1, "source-capture-report")["result"]["idle"] == true;
+        while !(self.captures(text).contains_key(session) && idle()) {
+            assert!(
+                Instant::now() < deadline,
+                "{session}: its capture never stood, or never ended"
+            );
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
     }
 
     pub fn config(&self) -> GatewayConfig {
@@ -400,7 +457,6 @@ impl Site {
         (object_id, decision_id): (&str, &str),
         summary: &str,
     ) -> Value {
-        let route = open_route(&self.client, root, "opencode", "plugin-session", None).await;
         let operations = vec![json!({"op": "insert_decision", "spec": {
             "decision_id": decision_id,
             "object_id": object_id,
@@ -410,6 +466,12 @@ impl Site {
             "source_id": "eidnara_memory",
             "source_revision": 1,
         }})];
+        self.plugin_commit(root, key, operations).await
+    }
+
+    /// The daemon's answer to a plugin's commit of `operations` at `root` under the operation key `key`.
+    pub async fn plugin_commit(&self, root: &Path, key: &str, operations: Vec<Value>) -> Value {
+        let route = open_route(&self.client, root, "opencode", "plugin-session", None).await;
         let digest = sha256_hex(serde_json::to_string(&operations).unwrap().as_bytes());
         let mut request = commit_request(root, "plugin-session", key, operations, vec![]);
         request["intent"]["actor"] = json!("agent:opencode");
@@ -481,11 +543,7 @@ impl Site {
         (rows.expect("the descriptors"))
             .map(|row| {
                 let (descriptor, payload) = row.expect("a descriptor");
-                let payload: Value = serde_json::from_slice(&payload).expect("a JSON payload");
-                let detail = payload["detail"].as_str().expect("the payload's detail");
-                let detail: Value = serde_json::from_str(detail).expect("a JSON detail");
-                let memory = detail["identity"][0][1].as_str().expect("an id");
-                (descriptor, memory.to_owned())
+                (descriptor, identity_of(&payload)[0].1.clone())
             })
             .collect()
     }
@@ -588,6 +646,15 @@ impl Site {
         .unwrap_or_else(|error| panic!("the store {file} does not open: {error}"))
     }
 
+    /// The object id of the one live memory that the capture's queue made in this site.
+    pub fn captured_memory(&self) -> String {
+        let store = self.store(KERNEL_STORE);
+        let sql = "SELECT object_id FROM object_registry WHERE object_kind = 'decision' \
+                   AND source_id = 'memory_capture' AND invalidated_commit_seq IS NULL";
+        let id = store.query_one(sql, [], |row| row.get(0));
+        id.expect("one captured memory")
+    }
+
     /// The commits of the gateway library's `seed` that the kernel's store holds.
     pub fn seed_commits(&self) -> i64 {
         let sql = "SELECT count(*) FROM commit_log WHERE cause = 'portable_seed'";
@@ -609,6 +676,14 @@ impl Site {
             )
             .expect("the object is registered")
     }
+}
+
+/// The identity that the payload of a source descriptor names, field by field in its order.
+fn identity_of(payload: &[u8]) -> Vec<(String, String)> {
+    let payload: Value = serde_json::from_slice(payload).expect("a JSON payload");
+    let detail = payload["detail"].as_str().expect("the payload's detail");
+    let detail: Value = serde_json::from_str(detail).expect("a JSON detail");
+    serde_json::from_value(detail["identity"].clone()).expect("the identity's fields")
 }
 
 /// The handle of the answer to `bind`. The answer names the highest version that `bind` offered, and its workspace and
@@ -779,12 +854,16 @@ enum Report {
 }
 
 /// The probes that a real build's daemon, as the target starts it, does not run, each with whether it has a row.
-const NOT_RUN_ON_A_BUILD: [(&str, bool); 5] = [
+const NOT_RUN_ON_A_BUILD: [(&str, bool); 9] = [
     ("1.8", false),
     ("1.9", false),
     ("1.10", false),
     ("1.11", false),
     ("1.13", false),
+    ("1.15", false),
+    ("1.16", false),
+    ("1.17", false),
+    ("1.18", true),
 ];
 
 /// Where the probes of a case and its rows of the registry disagree: `pinned` holds the names the case has,
@@ -1312,22 +1391,25 @@ fn a_pinned_name_that_did_not_report_is_a_fault() {
 }
 
 /// A probe that did not run is a fault on the fixture daemon, with a row or without one. On a real build's daemon the
-/// five that need capture work may report so while they have none, and no other probe may. The registry has no row of
-/// theirs.
+/// eight that need capture work or source capture may report so while they have none, 1.18 while it has its row, and no
+/// other probe may. The registry has the row of 1.18 and none of the eight.
 #[test]
-fn a_probe_that_did_not_run_is_a_fault_but_for_five_on_a_real_build() {
+fn a_probe_that_did_not_run_is_a_fault_but_for_nine_on_a_real_build() {
     let faults = |names: &[&'static str], rows: &[&str], real_build| {
         let reported = names.iter().map(|name| (*name, Report::NotRun));
         faults(names, &reported.collect::<Vec<_>>(), rows, real_build)
     };
     let not_run =
         |name| format!("{name} did not run, which NOT_RUN_ON_A_BUILD does not allow here");
-    let five = ["1.8", "1.9", "1.10", "1.11", "1.13"];
-    assert_eq!(faults(&five, &[], true), Vec::<String>::new());
-    assert_eq!(faults(&five, &[], false), five.map(not_run));
-    for name in five {
-        assert_eq!(faults(&five, &[name], true), [not_run(name)]);
+    let eight = ["1.8", "1.9", "1.10", "1.11", "1.13", "1.15", "1.16", "1.17"];
+    assert_eq!(faults(&eight, &[], true), Vec::<String>::new());
+    assert_eq!(faults(&eight, &[], false), eight.map(not_run));
+    for name in eight {
+        assert_eq!(faults(&eight, &[name], true), [not_run(name)]);
     }
+    assert_eq!(faults(&["1.18"], &["1.18"], true), Vec::<String>::new());
+    assert_eq!(faults(&["1.18"], &["1.18"], false), [not_run("1.18")]);
+    assert_eq!(faults(&["1.18"], &[], true), [not_run("1.18")]);
     let others = ["1.6", "1.7"];
     assert_eq!(faults(&others, &["1.7"], true), others.map(not_run));
     for (name, row) in NOT_RUN_ON_A_BUILD {

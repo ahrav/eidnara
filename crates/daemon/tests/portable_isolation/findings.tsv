@@ -1,8 +1,8 @@
 # The probes of the isolation target (crates/daemon/tests/portable_isolation.rs) whose answer today is not the one
 # isolation requires, less those that are `same` by a sentence of the contract. Each case's test holds its probes
 # against its rows here: a registered probe with no row, and a row with no registered probe, fail it. So does a row
-# whose class is not the one that its probe names, and a probe
-# that did not run, but for five on a real build's daemon, 1.8, 1.9, 1.10, 1.11 and 1.13, which have no row. A
+# whose class is not the one that its probe names, and a probe that did not run, but for nine on a real build's
+# daemon: 1.8, 1.9, 1.10, 1.11, 1.13, 1.15, 1.16 and 1.17, which have no row, and 1.18, which has one. A
 # pull request that fixes an answer changes the probe's assertion, reports the probe `same` and removes its row; one
 # that lands a ruling that a sentence of the contract settles the answer keeps the assertion, reports the probe `same`
 # and removes its row.
@@ -21,6 +21,7 @@
 # isolation-counts unauthorized_disclosure=<n> prohibited_retention=<n> duplicate_effect=<n> none=<n>
 # PORTABLE_ISOLATION_DAEMON=build in the environment runs the target on a real build's daemon (Linux x64 gnu).
 1.12	1	DIFFERS	none	#2178	served: `session.delete` takes the rows of alice's session with bob's
+1.18	1	DIFFERS	prohibited_retention	#2286	the cited message's evidence row is live and its text stands in the data root behind the session's delete and the erase's `done`
 6.11	6	DIFFERS	unauthorized_disclosure	#2160	`session_unresolved` ahead of the pass; the pass commits, the status is then served, and the delete takes the rows of the first project's session
 6.12	6	DIFFERS	unauthorized_disclosure	#2160	the answers of 6.11
 6.13	6	DIFFERS	unauthorized_disclosure	#2160	the pass commits and, on the fixture daemon, serves the text of the first project's history segment; the other answers are those of 6.11
