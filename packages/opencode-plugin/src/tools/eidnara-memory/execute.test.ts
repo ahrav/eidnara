@@ -852,6 +852,8 @@ describe("executeEidnaraMemory evidence", () => {
             [{ evidence: " \n" }, second],
             [{ evidence: null }, second],
             [{ category: "FINDING", reason: "clarified" }, second],
+            // The refusal stands ahead of the check of the category.
+            [{ category: "NOT_A_CATEGORY" }, second],
             [
                 { category: "CONSTRAINTS", reason: "settled" },
                 `${merged.objectId}, ${other.objectId} hold`,
@@ -922,6 +924,12 @@ describe("executeEidnaraMemory evidence", () => {
         ["it as another category's reason", ["a run", ""], turned, "a run"],
         ["nothing where no target holds any", ["", ""], turned, ""],
         ["a reason where no target holds any", ["", ""], settled, "settled"],
+        [
+            "a reason that is the later target's evidence",
+            ["", "a run"],
+            { ...turned, reason: "a run" },
+            "a run",
+        ],
         ["one text of equal ones in a finding", ["a run", "a run"], {}, "a run"],
         ["one text of equal ones in another category", ["a run", "a run"], turned, "a run"],
         ["one text of ones that differ in outer blanks", ["a run\n", "a run"], {}, "a run"],
@@ -935,6 +943,18 @@ describe("executeEidnaraMemory evidence", () => {
     test("a merge of memories that are no findings keeps its first target's reason and asks for no evidence", async () => {
         const { h, merge } = seedTargets(["asked for", "agreed"], "CONSTRAINTS");
         expect((await write(h, "merge", merge, "call-1")).rationale).toBe("asked for");
+    });
+
+    // Rejects the merge's sentence where no target's evidence would leave: it would name no target, or a reason that is no evidence.
+    test.each([
+        ["findings that hold none", ["", ""], "FINDING"],
+        ["memories of another category", ["asked for", "agreed"], "CONSTRAINTS"],
+    ])("a merge of %s into a finding is asked for evidence as a create is", async (_name, rationales, kind) => {
+        const { h, merge } = seedTargets(rationales, kind);
+        await expect(
+            run(h.client, "merge", { ...merge, category: "FINDING" }, "call-1"),
+        ).rejects.toThrow(new MemoryInputError(NEEDS_EVIDENCE));
+        expect(h.transport.methods()).not.toContain("kernel.commit");
     });
 
     // Rejects a clause that only a call with both texts gets.

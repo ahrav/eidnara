@@ -1009,7 +1009,10 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
     // A survivor keeps one rationale, so a merge that would leave a target's evidence behind asks the caller for it.
     const kept = rationaleOf(merged);
     const left = predecessors
-        .filter((row) => !["", kept].includes(row.decision?.payload.rationale.trim() ?? ""))
+        .filter((row) => {
+            const held = row.decision?.payload.rationale.trim();
+            return held && held !== kept;
+        })
         .map((row) => row.object.object_id);
     if (predecessorCategory === FINDING_CATEGORY && left.length > 0 && !args.evidence?.trim()) {
         throw new MemoryInputError(
