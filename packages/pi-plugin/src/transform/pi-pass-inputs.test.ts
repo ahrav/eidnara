@@ -275,6 +275,7 @@ describe("Pi pass cache lifetime", () => {
 });
 
 describe("Pi pass budget of the summaries", () => {
+    // The bullet "Context management" of README.md states these figures and changes with them.
     it("is 15 percent of what a session may fill behind the room for the answer", () => {
         const wide = resolvePiWindowGeometry({
             model: { provider: "faux", id: "wide", contextWindow: 200_000, maxTokens: 64_000 },
