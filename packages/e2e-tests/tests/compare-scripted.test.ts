@@ -50,6 +50,7 @@ import {
     type Caller,
     type ConverseBody,
     classify,
+    converseRequest,
     PRODUCT_CALLERS,
     type Upstream,
 } from "../src/ab-eval/gateway";
@@ -178,7 +179,7 @@ const split = splitPair(PAIR, {
     invented: true,
 });
 const WORKFLOW = readWorkflow(split.workflow);
-const [ASKS_PORT] = WORKFLOW.tasks as [Task];
+const [ASKS_PORT, , ASKS_TOPIC] = WORKFLOW.tasks as [Task, Task, Task];
 type Task = (typeof WORKFLOW.tasks)[number];
 
 /** The scripted model's part, which the driver is not given. */
@@ -234,14 +235,14 @@ const INPUTS: GivenInputs = {
 };
 
 /**
- * A cell of its own, in which the model answers the one task long behind the deadline, so that a turn which is stopped
- * too late gets its answer. A turn of history stands behind it. The captures quote nothing, so the product stores
- * nothing. The deadline is an input of the test and says nothing of how long a turn should take.
+ * A cell of its own, in which the model answers the first of two tasks long behind the deadline, so that a turn which is
+ * stopped too late gets its answer. A turn of history stands behind them. The captures quote nothing, so the product
+ * stores nothing. The deadline is an input of the test and says nothing of how long a turn should take.
  */
 const DEADLINE_MS = 2_000;
 const STATED = WORKFLOW.projects.fresh.sessions[1]?.slice(0, 1) ?? [];
 const BEHIND = { user: "Thanks, go on.", steps: [{ text: "Going on." }] };
-const SHORT_SESSIONS = [[...STATED, { task: ASKS_PORT.id }, BEHIND]];
+const SHORT_SESSIONS = [[...STATED, { task: ASKS_PORT.id }, { task: ASKS_TOPIC.id }, BEHIND]];
 const { fresh, aged } = WORKFLOW.projects;
 const silentModel = scriptedModel({ ...TRUTH, captures: [] });
 const SHORT: Partial<Comparison> = {
@@ -251,13 +252,15 @@ const SHORT: Partial<Comparison> = {
             fresh: { ...fresh, sessions: SHORT_SESSIONS },
             aged: { ...aged, sessions: SHORT_SESSIONS },
         },
-        tasks: [ASKS_PORT],
+        tasks: [ASKS_PORT, ASKS_TOPIC],
     },
     means: ["none", "eidnara"],
     inputs: { ...INPUTS, time: { ...INPUTS.time, task_deadline_ms: DEADLINE_MS } },
     upstream: ((command, { abortSignal }) => {
         const body = { ...command.input } as ConverseBody;
-        if (classify(body) !== "main") return silentModel(command, { abortSignal });
+        // Behind the stopped turn its prompt stands beside the next one.
+        const isBehind = converseRequest(body).lastUser.includes(ASKS_TOPIC.prompt);
+        if (classify(body) !== "main" || isBehind) return silentModel(command, { abortSignal });
         return new Promise((resolve, reject) => {
             const late = setTimeout(
                 () => resolve(silentModel(command, { abortSignal })),
@@ -273,7 +276,10 @@ const SHORT: Partial<Comparison> = {
 const LABELS = JSON.parse(split.labels) as Labels;
 const SHORT_LABELS = JSON.stringify({
     ...LABELS,
-    tasks: { [ASKS_PORT.id]: LABELS.tasks[ASKS_PORT.id] },
+    tasks: {
+        [ASKS_PORT.id]: LABELS.tasks[ASKS_PORT.id],
+        [ASKS_TOPIC.id]: LABELS.tasks[ASKS_TOPIC.id],
+    },
 });
 
 /** What the run asked of the model. */
@@ -554,6 +560,8 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
             expect(textOf(keyed?.stages.capture)).toContain(SAID.port);
             expect(textOf(keyed?.stages.capture)).not.toContain(prompt);
             expect(textOf(keyed?.stages.retrieval)).not.toContain(SAID.port);
+            // The request still shows the result of the task before, which is selected with this one's.
+            expect(textOf(keyed?.stages.selection)).toContain(SAID.port);
             expect(textOf(eidnara?.stages.model_input)).toContain(prompt);
             expect(textOf(eidnara?.stages.selection)).not.toContain(prompt);
         }
@@ -586,6 +594,9 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
             expect(none).toBe("none");
             expect(Object.keys(keyed)).toEqual(["log"]);
             expect(Object.keys(eidnara)).toEqual(["index"]);
+            // Of a figure of bytes or of time the test holds that it was read: the log has turns, the daemon has run.
+            expect(keyed.log.bytes).toBeGreaterThan(0);
+            expect(eidnara.index.processor_ms).toBeGreaterThan(0);
         }
     });
 
@@ -633,13 +644,15 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
                         elapsed_ms: DEADLINE_MS,
                         stages: { final_action: { unseen: "stopped at the deadline" } },
                     },
+                    // The run goes on: the same session answers the task behind it.
+                    { answer: TOPIC.now, censored: null },
                 ]);
                 // The harness's one call of the stopped turn has no figure, which is no zero.
                 const own = rows[0]?.model_calls.filter(({ owner }) => owner === "harness");
                 expect(own?.map((call) => call.tokens_out)).toEqual([null]);
                 expect(short.scores(means, age)).toMatchObject({
-                    correctness: of(0, 1),
-                    latency: { n: 1, censored: 1 },
+                    correctness: of(1, 2),
+                    latency: { n: 2, censored: 1 },
                     tokens: { lower_bound: true },
                 });
             }
@@ -660,9 +673,16 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
         expect(existsSync(join(dir, "work.json"))).toBe(false);
     }, 120_000);
 
-    it("ends at the first turn whose request is past the context window that its inputs state", async () => {
-        const budget = { ...INPUTS.budget, context_window_tokens: 1_000 };
-        const refused = run("window", { means: ["none"], inputs: { ...INPUTS, budget } }, "");
+    it("ends at the first turn whose request is past the context window that its inputs stated at the start", async () => {
+        // The caller changes its own values while the model is asked first: the run keeps those of its start.
+        const inputs = structuredClone(INPUTS);
+        inputs.budget.context_window_tokens = 1_000;
+        const model = scriptedModel(TRUTH);
+        const upstream: Upstream = (command, sent) => {
+            inputs.budget.context_window_tokens = INPUTS.budget.context_window_tokens;
+            return model(command, sent);
+        };
+        const refused = run("window", { means: ["none"], inputs, upstream }, "");
         await expect(refused).rejects.toThrow(/history turn 0:0 ended in .*ContextOverflow/);
     }, 120_000);
 
@@ -700,12 +720,13 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
                 ),
             );
             expect(workTurns.map(({ turn, requests }) => [turn, requests])).toEqual(history);
+            expect(workTurns.every(({ requestBytes }) => requestBytes > 0)).toBe(true);
         }
         // The run goes on behind the stopped turn.
         for (const { workTurns } of short.reports)
             expect(workTurns.map(({ turn, requests }) => [turn, requests])).toEqual([
                 ["0:0", 1],
-                ["0:2", 1],
+                ["0:3", 1],
             ]);
     });
 });
