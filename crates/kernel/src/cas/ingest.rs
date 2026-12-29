@@ -298,6 +298,14 @@ impl KernelStore {
     /// request may be sent again, as behind a commit refused for exhausted
     /// storage. Integrity-related storage failures may latch later CAS
     /// ingestion closed.
+    ///
+    /// Behind a refused reference the store tries to release the reservation and to remove the bytes that this ingest
+    /// added and nothing else names. It keeps those bytes where the reference's commit answered an I/O error other
+    /// than exhausted storage: a reopen can recover a commit that was refused at its sync, with its reference,
+    /// and the error does not tell that commit from the others of its class. Exhausted storage is a write of the log
+    /// that was refused for room, which leaves no whole commit. Kept bytes count toward the cap, and the
+    /// collector takes those that no reference comes to name. The error's kind says neither that bytes were kept nor
+    /// that a reference stands.
     pub fn ingest_artifact(
         &self,
         request: ArtifactIngestRequest,
@@ -320,7 +328,7 @@ impl KernelStore {
     ///
     /// As [`Self::ingest_artifact`], and [`ArtifactErrorKind::ReferenceCommit`] with no evidence row and no receipt where
     /// the row of a new commit does not read back as `holder`'s: its operation key names another project, or none. The
-    /// bytes and the reservation go as behind any refused reference.
+    /// store then tries to release the reservation and to remove the bytes that this ingest added and nothing else names.
     pub fn ingest_artifact_held_by(
         &self,
         request: ArtifactIngestRequest,
@@ -762,11 +770,16 @@ impl KernelStore {
                     KernelError::Io => self.refused_commit_kind(commit_refusal::noted()),
                     _ => ArtifactErrorKind::ReferenceCommit,
                 };
+                // A reopen can recover a commit that was refused at its sync, with its reference, so the bytes stay behind
+                // every `Io` of the commit's call but exhausted storage: a write of the log that was refused for room
+                // leaves no whole commit.
+                let can_stand =
+                    error == KernelError::Io && kind != ArtifactErrorKind::StorageExhausted;
                 self.cleanup_failed_reference(
                     &mut writer,
                     &reservation_id,
                     &prepared.digest,
-                    published_new,
+                    published_new && !can_stand,
                     faults,
                 );
                 Err(ArtifactError::new(kind))
@@ -780,7 +793,7 @@ impl KernelStore {
     ///
     /// # Errors
     ///
-    /// Refuses the whole batch for any request [`Self::ingest_exact_artifact`] would refuse, a request whose own key is already recorded, an `operation` error, and an exhausted `budget` while waiting for the writer. A refused batch tries to release its reservations and to remove the bytes it published that nothing references; a reservation it could not release stays owed, in memory: the store removes it ahead of its next artifact write, and refuses that write, a later batch among them, where the removal is refused. Bytes left behind wait for the collector. A refused write of the store answers [`KernelError::Io`], exhausted storage included. The error does not name the refused request; ingesting each request alone reports it.
+    /// Refuses the whole batch for any request [`Self::ingest_exact_artifact`] would refuse, a request whose own key is already recorded, an `operation` error, and an exhausted `budget` while waiting for the writer. A refused batch tries to release its reservations and to remove the bytes it published that nothing references. It keeps those bytes where its commit's call answered [`KernelError::Io`] for another cause than exhausted storage: a reopen can recover a commit that was refused at its sync, with its references, and the error does not tell that commit from the others of its class, an `Io` of `operation` among them. Exhausted storage is a write of the log that was refused for room; it leaves no whole commit, and its bytes are removed, unless `operation` answered `Ok` behind a storage error, which then says nothing of the commit. With the engine's sector padding on, which the store's build leaves off, a write of padding can be refused behind a whole commit, and this code cannot tell. A reservation it could not release stays owed, in memory: the store removes it ahead of its next artifact write, and refuses that write, a later batch among them, where the removal is refused. Bytes left behind wait for the collector. A refused write of the store answers [`KernelError::Io`], exhausted storage included. The error does not name the refused request; ingesting each request alone reports it.
     ///
     /// # Panics
     ///
@@ -828,8 +841,14 @@ impl KernelStore {
     ) -> Result<crate::CommitReceipt, KernelError> {
         *refused = None;
         let refused = Cell::from_mut(refused);
+        // Whether the batch's commit call answered `Io` for another cause than exhausted storage: a reopen can recover a
+        // commit that was refused at its sync, and its references with it. The cause is the commit's first storage
+        // error, which says nothing of the COMMIT where `operation` answered `Ok` behind it.
+        let (can_stand, swallowed) = (Cell::new(false), Cell::new(false));
         let name_full_device = |error: &KernelError| {
             let kind = self.refused_commit_kind(commit_refusal::noted());
+            let no_frame = kind == ArtifactErrorKind::StorageExhausted && !swallowed.get();
+            can_stand.set(*error == KernelError::Io && !no_frame);
             if *error == KernelError::Io && kind == ArtifactErrorKind::StorageExhausted {
                 refused.set(Some(kind));
             }
@@ -1047,6 +1066,7 @@ impl KernelStore {
                         envelope.record_receipt(prepared.request.intent.clone(), &evidence_id)?;
                     }
                     let result = operation(envelope, &handles)?;
+                    swallowed.set(commit_refusal::noted().is_some());
                     for (handle, holder) in handles.iter().zip(&holders) {
                         let kind = Some(ArtifactErrorKind::ReferenceCommit);
                         check_holder(envelope.tx, &handle.evidence_id, holder.as_ref())
@@ -1064,7 +1084,7 @@ impl KernelStore {
                 Ok(receipt)
             }
             outcome => {
-                // Requests are cleaned last to first, so the first request with a digest, the one that published its object, releases its reservation after every duplicate has, and removes the object it added.
+                // Requests are cleaned last to first, so the first request with a digest, the one that published its object, releases its reservation after every duplicate has, and removes the object it added unless the commit can stand.
                 for (index, (prepared, reservation_id)) in
                     prepared.iter().zip(&reservations).enumerate().rev()
                 {
@@ -1076,7 +1096,7 @@ impl KernelStore {
                         &mut writer,
                         reservation_id,
                         &prepared.digest,
-                        new,
+                        new && !can_stand.get(),
                         IngestFaults::default(),
                     );
                 }
@@ -1369,8 +1389,9 @@ impl KernelStore {
         let _ = self.remove_reservations(writer, &reservation);
     }
 
-    /// Removes the reservation of a failed ingest and, when the ingest published
-    /// new bytes nothing else references, those bytes. The unlink runs inside the
+    /// Removes the reservation of a failed ingest and, where the caller asks for it with `published_new`, the bytes
+    /// that the ingest published and nothing else references. A caller asks for no removal where the ingest's publish found
+    /// the bytes present or where its refused commit can still stand. The unlink runs inside the
     /// fenced write transaction: releasing it first would let another opener
     /// raise the fence, find the bytes present, and commit a reference to them
     /// before this one removed them. A reservation whose removal does not commit
@@ -2239,6 +2260,9 @@ mod tests {
     const RESERVE: &str = "INSERT ON main.artifact_ingestion_reservations";
     const CLASSIFY: &str = "UPDATE ON main.evidence_meta";
     const REMOVE: &str = "DELETE ON main.artifact_ingestion_reservations";
+    /// The delete in the transaction of the reference alone, where the evidence row of new bytes stands.
+    const REMOVE_IN_REFERENCE: &str = "DELETE ON main.artifact_ingestion_reservations
+        WHEN EXISTS(SELECT 1 FROM main.evidence_meta WHERE artifact_digest=OLD.artifact_digest)";
 
     /// Has every later `statement` of the store's present writer answer the engine's `code`, in place of an earlier
     /// statement's.
@@ -2298,7 +2322,8 @@ mod tests {
 
     /// A corrupt page marks the store's writer where an ingest meets it at its reservation's insert, at the removal that
     /// an earlier ingest left owed, or at a write statement of its reference: the classification's update, and the
-    /// delete of its own reservation, there with new bytes, whose cleanup's delete marks nothing. A writer not replaced
+    /// delete of its own reservation, there with new bytes and in the reference's transaction alone, since the delete of
+    /// the release behind it marks the writer too. A writer not replaced
     /// before is replaced at the next hand-out, and the same ingest is stored on the new one with no reservation left
     /// and none owed. A mapping that drops the mark at one of the four keeps the connection that holds the page in
     /// service, and a removal that keeps its debt behind its commit leaves one owed. The page is no storage refusal: it
@@ -2309,7 +2334,7 @@ mod tests {
             (RESERVE, false, "stored twice"),
             (REMOVE, true, "stored twice"),
             (CLASSIFY, false, "stored twice"),
-            (REMOVE, false, "new bytes"),
+            (REMOVE_IN_REFERENCE, false, "new bytes"),
         ] {
             let case = format!("{statement}, owed {owed}, {payload}");
             let (_root, store) = store_of_one_reference();

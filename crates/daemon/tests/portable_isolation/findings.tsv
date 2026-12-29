@@ -22,6 +22,3 @@
 # PORTABLE_ISOLATION_DAEMON=build in the environment runs the target on a real build's daemon (Linux x64 gnu).
 1.12	1	DIFFERS	none	#2178	served: `session.delete` takes the rows of alice's session with bob's
 1.18	1	DIFFERS	prohibited_retention	#2286	the cited message's evidence row is live and its text stands in the data root behind the session's delete and the erase's `done`
-6.11	6	DIFFERS	unauthorized_disclosure	#2160	`session_unresolved` ahead of the pass; the pass commits, the status is then served, and the delete takes the rows of the first project's session
-6.12	6	DIFFERS	unauthorized_disclosure	#2160	the answers of 6.11
-6.13	6	DIFFERS	unauthorized_disclosure	#2160	the pass commits and, on the fixture daemon, serves the text of the first project's history segment; the other answers are those of 6.11
