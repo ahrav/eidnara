@@ -518,8 +518,8 @@ describe("memory capture drain", () => {
             },
             {
                 state: "pending",
-                rejected_repeats: [second],
-                rejected_repeat_starts: { [second]: "Deploy on Fri" },
+                rejected_repeats: [second, first],
+                rejected_repeat_starts: { [first]: "Tabs, please", [second]: "Deploy on Fri" },
             },
             { state: "disabled", rejected_repeats: [first] },
             { state: "ready", rejected_repeats: first },
@@ -551,7 +551,14 @@ describe("memory capture drain", () => {
         expect(failed).toEqual([]);
         expect(repeats).toEqual([
             ["first", [first, second], [[first, "Use tabs"]]],
-            ["second", [second], [[second, "Deploy on Fri"]]],
+            [
+                "second",
+                [second, first],
+                [
+                    [second, "Deploy on Fri"],
+                    [first, "Tabs, please"],
+                ],
+            ],
             ["seventh", [first], []],
         ]);
     });
@@ -593,7 +600,9 @@ describe("memory capture drain", () => {
         ["of 81 characters", "é".repeat(81), false],
         ["that is no string", ["Use tabs"], false],
         ["without a character", "", false],
-        ...["\n", "\r", "\u0085", "\u2028", "\u2029", "\u001b"].map(
+        ["with an emoji of two that are joined", "Ask \u{1f469}\u200d\u{1f4bb} first", true],
+        ["with letters that run from right to left", "Use \u05d8\u05d0\u05d1\u200f", true],
+        ...[..."\n\r\u0085\u2028\u2029\u001b\u202a\u202e\u2066\u2069\ud83d"].map(
             (sign): [string, unknown, boolean] => [
                 `with ${JSON.stringify(sign)}`,
                 `Use${sign}tabs`,

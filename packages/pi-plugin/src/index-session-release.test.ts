@@ -1323,11 +1323,12 @@ describe("Pi daemon transport across runtime teardown", () => {
             rejected_repeat_starts: { [memory]: start },
         };
         const next = Promise.withResolvers<unknown>();
-        let held = true;
+        // The daemon gives a repeat in one answer, so each entry is a rule that was stated once more.
+        const replies: unknown[] = [next.promise];
         const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
             async (input) => {
                 if (input.method !== "memory.capture.next") return { state: "accepted" };
-                return held ? next.promise : answer;
+                return replies.shift() ?? { state: "ready" };
             },
         );
         const logged = everyLogCall(spyOn);
@@ -1344,8 +1345,11 @@ describe("Pi daemon transport across runtime teardown", () => {
             await __test.settleMemoryCapture();
             expect(ctx.ui.notify).not.toHaveBeenCalled();
 
-            held = false;
             ctx.sessionManager.getSessionId = getSessionId;
+            await agentEnd({}, ctx);
+            await __test.settleMemoryCapture();
+            expect(ctx.ui.notify).not.toHaveBeenCalled();
+            replies.push(answer);
             await agentEnd({}, ctx);
             await __test.settleMemoryCapture();
             expect(ctx.ui.notify).toHaveBeenCalledTimes(1);
@@ -1357,6 +1361,7 @@ describe("Pi daemon transport across runtime teardown", () => {
             // Print mode has no UI: the log alone tells of it, by the id.
             const headless = { ...ctx, hasUI: false, mode: "print" };
             await sessionStart({ reason: "startup" }, headless);
+            replies.push(answer);
             await agentEnd({}, headless);
             await __test.settleMemoryCapture();
             expect(ctx.ui.notify).toHaveBeenCalledTimes(1);

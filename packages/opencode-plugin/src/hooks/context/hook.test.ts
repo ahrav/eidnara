@@ -3110,13 +3110,17 @@ describe("eidnara hook", () => {
                     },
                 },
             ]);
+            // A start of 80 characters holds 40 words at most, 37 more than this one, and a sign behind the last can stand alone.
+            const [{ payload }] = __waitingAnswersForTests(SESSION);
+            const words = String(payload.message).split(/\s+/).length;
+            expect(words + 37 + 1).toBeLessThanOrEqual(75);
             // No terminal is connected, so OpenCode's own toast tells of it and names no memory.
             await Bun.sleep(0);
             const { showToast } = client.tui as unknown as { showToast: ReturnType<typeof mock> };
             expect(showToast).toHaveBeenCalledTimes(1);
             expect(JSON.stringify(showToast.mock.calls)).toContain("had taken out of memory");
             expect(JSON.stringify(showToast.mock.calls)).not.toContain(memory);
-            expect(JSON.stringify(showToast.mock.calls)).not.toContain("lanterns");
+            expect(JSON.stringify(showToast.mock.calls)).not.toMatch(/zebras|lanterns/i);
             // The log has the id and none of the user's words.
             logged.restore();
             expect(logged.calls).toContainEqual([SESSION, rejectedRepeatNotice([memory])]);
@@ -3129,6 +3133,7 @@ describe("eidnara hook", () => {
                 ),
             );
             expect(answer).toContain(`that repeat was kept out:\n- ${memory}\n`);
+            expect(answer).not.toMatch(/zebras|lanterns/i);
             // A row of the session would make an undo final that the user has waiting.
             for (const send of [client.session.prompt, client.session.promptAsync])
                 expect(send).not.toHaveBeenCalled();
@@ -3401,10 +3406,10 @@ describe("eidnara hook", () => {
                     await held.move(ANSWER_WAIT_MS);
                     expect(held.said()).toEqual([]);
                     // The daemon says it in each answer, and the log has it once.
-                    const lines = logged.calls.filter(([line]) =>
-                        String(line).includes("has waited"),
-                    );
-                    expect(lines).toHaveLength(1);
+                    for (const taken of [logged.calls, logged.warned]) {
+                        const lines = taken.filter(([line]) => String(line).includes("has waited"));
+                        expect(lines).toHaveLength(1);
+                    }
                     expect(logged.calls).toContainEqual([SESSION, rejectedRepeatNotice([memory])]);
                     expect(logged.text()).not.toMatch(/zebras|lanterns/i);
                 });

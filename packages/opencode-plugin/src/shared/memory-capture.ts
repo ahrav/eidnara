@@ -1265,8 +1265,9 @@ function rejectedRepeats(response: unknown): string[] {
 /** How the sentence that was kept out starts, by the rejected memory it repeats. It is the user's own text, so no log holds it. */
 export type RepeatStarts = ReadonlyMap<string, string>;
 
-/** At most 80 characters in one line. No control character but a tab reaches a terminal. */
-const REPEAT_START = /^(?:\t|[^\p{Cc}\p{Zl}\p{Zp}]){1,80}$/u;
+/** At most 80 characters in one line. No control character but a tab reaches a terminal, and no embedding, override or
+ * isolate of the text's direction: the cut can have taken its end, and the rest of the notice would read in that order. */
+const REPEAT_START = /^(?:\t|[^\p{Cc}\p{Cs}\p{Zl}\p{Zp}\u202A-\u202E\u2066-\u2069]){1,80}$/u;
 
 /** The starts that an answer gives for `memories`, those it names. */
 function repeatStarts(response: unknown, memories: readonly string[]): RepeatStarts {
