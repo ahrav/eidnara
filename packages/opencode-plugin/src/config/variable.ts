@@ -54,7 +54,7 @@ export interface SubstituteFailure {
     message: string;
     /**
      * The JSONC path of the value or key that held the token, read from the document before the
-     * token was replaced. `undefined` when the failure is not tied to one token.
+     * token was replaced, a file token in a key masked. `undefined` when the failure is not tied to one token.
      */
     path: JSONPath | undefined;
 }
@@ -128,8 +128,8 @@ function sensitiveFilePathReason(resolvedPath: string): string | null {
 export function substituteConfigVariables(input: SubstituteInput): SubstituteResult {
     const warnings: string[] = [];
     const failures: SubstituteFailure[] = [];
-    // A token's path is read from the text being scanned; placeholders from an earlier pass are
-    // ordinary string tokens, so the structure is unchanged.
+    // A token's path is read from the text being scanned, a file token's with no file token's braces in it; placeholders from an
+    // earlier pass are ordinary string tokens, so the structure is unchanged.
     let tokenPath: JSONPath | undefined;
     const fail = (message: string): void => {
         warnings.push(message);
@@ -184,6 +184,9 @@ export function substituteConfigVariables(input: SubstituteInput): SubstituteRes
 
     const configDir = input.configPath ? dirname(input.configPath) : process.cwd();
 
+    // The reader of a token's place would take the braces of an earlier token for the object's own, so it reads none of them.
+    const places = text.replace(NESTED_FILE_PATTERN, (token) => "1".repeat(token.length));
+
     // A file token's path may embed `{env:...}` groups, and each group's value is a raw path fragment that may itself contain `}`; matching the groups as units keeps such a value from ending the token early.
     text = text.replace(
         NESTED_FILE_PATTERN,
@@ -191,7 +194,7 @@ export function substituteConfigVariables(input: SubstituteInput): SubstituteRes
             const lineStart = source.lastIndexOf("\n", index - 1) + 1;
             const prefix = source.slice(lineStart, index).trimStart();
             if (prefix.startsWith("//")) return token;
-            tokenPath = getLocation(source, index).path;
+            tokenPath = getLocation(places, index).path;
 
             // A missing fragment must not leave a shorter path that names some other existing file (`{file:{env:DIR}/secret}` with `DIR` unset would read `/secret`), so the whole token yields the empty string the env warning already announced.
             let nestedEnvMissing = false;
@@ -266,8 +269,7 @@ export function substituteConfigVariables(input: SubstituteInput): SubstituteRes
                     `Failed to read file for ${token} (${shownPath}): ${reason}; using empty string`,
                 );
                 // Outside a string nothing would stand in the token's place, and the whole tier would be refused as no JSONC. A
-                // string ends on its line, so an odd number of quotes ahead of the token there says that it stands in one. The
-                // parser cannot tell: the braces of a token before it can close the tier's object for it.
+                // string ends on its line, so an odd number of quotes ahead of the token there says that it stands in one.
                 return prefix.replace(/\\./g, "").split('"').length % 2 === 0 ? "" : '""';
             }
 

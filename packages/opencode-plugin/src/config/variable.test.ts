@@ -519,6 +519,15 @@ describe("substituteConfigVariables", () => {
             });
         });
 
+        it("records the place of a token behind one outside a string whose path holds an {env:}", () => {
+            process.env.EIDNARA_FLAG_DIR = tmpDir;
+            writeFileSync(join(tmpDir, "flag"), "false");
+            const text = '{"a":{file:{env:EIDNARA_FLAG_DIR}/flag},"b":["{file:./missing}"]}';
+            expect(substituteConfigVariables({ text }).failures).toEqual([
+                { message: expect.stringContaining("not found"), path: ["b", 0] },
+            ]);
+        });
+
         it("records the array index for a token inside an array element", () => {
             delete process.env.EIDNARA_MISSING_IN_ARRAY;
             const input = `{ "models": ["a/b", "{env:EIDNARA_MISSING_IN_ARRAY}"] }`;

@@ -53,6 +53,17 @@ it("a_plain_name_beside_a_byte_that_is_not_utf_8_is_read", () => {
     });
 }, 60_000);
 
+// Rejects a loader that keeps `team-` for both names, where an earlier token's braces hide the place of the name's own, and
+// one that refuses a good name for a token that another member lost.
+it("two_names_behind_a_token_with_braces_of_its_own_are_refused", () => {
+    const user = (more: string) =>
+        `{"temporal_awareness":{file:{env:EIDNARA_TEST_DIR}/name},"principal":${more}}`;
+    for (const name of ["Jos\u{e9}", "Zo\u{eb}"])
+        expect(latin1Reads(loader, user('"team-{file:./name}"'), name)).toBe("refused");
+    const read = latin1Reads(loader, user('"alice","language":"{file:./name}"'), "\u{e9}");
+    expect(read).toMatchObject({ principal: "alice" });
+}, 60_000);
+
 // Rejects a loader that loses the path of a connection file for a byte in it, and then starts the user's own daemon.
 it("a_connection_file_whose_path_is_not_utf_8_stays_named_and_starts_no_daemon", () => {
     const text = '{"host":{"connection_file":"{file:./name}"}}';
