@@ -68,11 +68,25 @@ describe("createToolRegistry — registered tool set", () => {
         expect(buildRegistry({ enabled: false })).toEqual({});
     });
 
-    it("registers eidnara_memory and eidnara_note regardless of memory.enabled", () => {
+    it("registers eidnara_memory regardless of memory.enabled", () => {
         const tools = buildRegistry({ memory: { enabled: false } as never });
         expect(Object.keys(tools)).toContain("eidnara_memory");
-        expect(Object.keys(tools)).toContain("eidnara_note");
         expect(Object.keys(tools)).toContain("eidnara_search");
+    });
+
+    it("hands a note's write and read to the daemon with memory off, and gives its answer", async () => {
+        const asked: string[] = [];
+        const note: RustToolBackends["note"] = async ({ action }) => {
+            asked.push(action);
+            return `The answer to ${action}`;
+        };
+        const tools = buildRegistry({ memory: { enabled: false } as never }, { note });
+        const context = { sessionID: "ses-note", directory: "/project", callID: "call-1" } as never;
+        for (const args of [{ action: "write", content: "Ask again." }, { action: "read" }])
+            expect(await tools.eidnara_note?.execute(args, context)).toBe(
+                `The answer to ${args.action}`,
+            );
+        expect(asked).toEqual(["write", "read"]);
     });
 
     it("advertises only real ctx_* fields", () => {

@@ -40116,26 +40116,22 @@ mod tests {
         );
     }
 
-    /// An assistant's call of the tool `name` with its answer, as one message.
-    fn answered_call(mid: &str, ordinal: u64, name: &str, input: Value) -> IngressMessage {
-        let mut message = assistant_tool_call(mid, ordinal);
-        *message.ck.content_mut() = vec![
-            WireBlock::bare(BlockKind::ToolCall {
-                id: format!("call-{mid}"),
-                name: name.to_string(),
-                input,
-                provider_executed: false,
-            }),
-            WireBlock::bare(BlockKind::ToolResult {
-                id: format!("call-{mid}"),
-                tool_name: name.to_string(),
-                output: ToolOutput::bare(OutputKind::Text {
-                    text: "ok".to_string(),
-                }),
-                provider_executed: false,
-            }),
-        ];
-        message
+    /// The messages of an answered call of the tool `name`, as `harness` sends them: OpenCode one, Pi the call and its
+    /// result.
+    fn answered_call(
+        harness: &str,
+        mid: &str,
+        ordinal: u64,
+        name: &str,
+        input: Value,
+    ) -> Vec<IngressMessage> {
+        let [mut call, result] = named_files_tests::answered(mid, ordinal, name, input);
+        if harness == PI_HARNESS {
+            return vec![call, result];
+        }
+        let done = result.ck.content().to_vec();
+        call.ck.content_mut().extend(done);
+        vec![call]
     }
 
     #[tokio::test(flavor = "current_thread")]
@@ -40145,10 +40141,10 @@ mod tests {
         for harness in [OPENCODE_HARNESS, PI_HARNESS] {
             let (handler, _store, _dir, project) =
                 handler_with_store(Arc::new(ProducerState::default()), default_test_config());
-            for (channel, session) in [(7, "first"), (8, "second")] {
+            let bind = |channel, session: &str| {
                 let binding = binding_with_harness(project.to_str().unwrap(), harness, session);
                 handler.bind_route(test_route(channel), binding);
-            }
+            };
             let pass = async |channel, session: &str, messages| {
                 let mut pass = request(messages);
                 pass["session_id"] = json!(session);
@@ -40163,15 +40159,19 @@ mod tests {
                 )
             };
 
+            bind(7, "first");
             let todos = json!([
                 { "content": "Paint the fence", "status": "pending", "priority": "high" }
             ]);
-            let plan = answered_call("m2", 2, "todowrite", json!({ "todos": todos }));
-            let first = pass(7, "first", vec![ck("m1", 1, "Plan the work."), plan]).await;
+            let mut messages = vec![ck("m1", 1, "Plan the work.")];
+            let todos = json!({ "todos": todos });
+            messages.extend(answered_call(harness, "m2", 2, "todowrite", todos));
+            let first = pass(7, "first", messages).await;
             assert!(first.contains("synthetic_todo_"), "{first}");
             let write = json!({ "action": "write", "content": "Ask for the colour." });
             assert_eq!(note(7, write).await, "Saved session note #1.");
 
+            bind(8, "second");
             let second = pass(8, "second", vec![ck("n1", 1, "Go on with the work.")]).await;
             assert!(second.contains("Go on with the work."), "{second}");
             for of_the_first in ["synthetic_todo_", "Paint the fence", "Ask for the colour."] {
@@ -40208,7 +40208,7 @@ mod tests {
     }
 
     #[tokio::test(flavor = "current_thread")]
-    async fn a_note_of_a_folded_turn_is_had_by_a_read_alone_with_memory_on_and_off() {
+    async fn a_note_of_a_folded_turn_is_read_back_as_written_with_memory_on_and_off() {
         for memory_enabled in [true, false] {
             // Capture is off in both.
             let config = DaemonConfig {
@@ -40216,9 +40216,10 @@ mod tests {
                 ..default_test_config()
             };
             let producer = Arc::new(ProducerState::default());
-            let (handler, _store, _dir, project) =
+            let (handler, store, _dir, project) =
                 handler_with_store(Arc::clone(&producer), config.clone());
-            let mut binding = binding_with_harness(project.to_str().unwrap(), PI_HARNESS, "ses");
+            let project = project.to_str().unwrap();
+            let mut binding = binding_with_harness(project, PI_HARNESS, "ses");
             binding.config = config;
             handler.bind_route(test_route(7), binding);
             let pass = async |messages: &[IngressMessage]| {
@@ -40229,18 +40230,27 @@ mod tests {
             let content = "The rule is: \"Paint each fence red.\"\nAsk again in May.";
             let write = json!({ "action": "write", "content": content });
             let mut messages = wrapup_messages(20, 400);
-            messages[1] = answered_call("m2", 2, "eidnara_note", write.clone());
-            messages[2] = ck("m3", 3, "From now on paint each fence blue.");
+            let noted = answered_call(PI_HARNESS, "m2", 2, "eidnara_note", write.clone());
+            messages.splice(1..3, noted);
+            messages[4] = ck("m5", 5, "From now on paint each fence blue.");
             messages.push(ck("m21", 21, "Go on."));
+            // The note is written behind the pass that sends the prompt of its turn, and names that prompt.
+            pass(&messages[..1]).await;
             let written = call_facade(&handler, "eidnara_note", write).await;
             assert_eq!(tool_text(written), "Saved session note #1.");
+            let note = store.get_note_by_id(project, "ses", 1).unwrap().unwrap();
+            assert_eq!(note.anchor_block_id.as_deref(), Some("m1#0"));
             assert!(pass(&messages).await.contains("Paint each fence red."));
 
             let wrapup = json!({ "method": "session.wrapup", "session_id": "ses", "keep": 5 });
             let folded = call_dispatch_request(&handler, wrapup).await;
             assert_eq!(folded["disposition"], "completed", "{folded}");
-            // The summarizer is shown the turn without the note's text, so no summary can hold it.
+            let segments = store.load_history_segments("ses").unwrap();
+            assert_eq!(segments[0].start_message, 1);
+            assert!(segments.last().unwrap().end_message >= 5, "{segments:?}");
+            // The summarizer is shown a plain write without the note's text.
             let shown = producer.prompts.lock().unwrap().concat();
+            assert!(shown.contains("TC: eidnara_note"), "{shown}");
             assert!(shown.contains("paint each fence blue"), "{shown}");
             messages.push(wire_with_role("m22", 22, "assistant", "Done."));
             messages.push(ck("m23", 23, "And the next fence?"));
@@ -40251,8 +40261,9 @@ mod tests {
                 assert!(!next.contains(of_the_note), "{next}");
             }
             let read = call_facade(&handler, "eidnara_note", json!({ "action": "read" })).await;
-            let read = tool_text(read);
-            assert!(read.contains(&format!("- **#1**: {content}\n")), "{read}");
+            let hint = "To dismiss a stale note: eidnara_note(action=\"dismiss\", note_id=N)";
+            let whole = format!("## Session Notes\n\n- **#1**: {content}\n\n{hint}");
+            assert_eq!(tool_text(read), whole);
         }
     }
 
