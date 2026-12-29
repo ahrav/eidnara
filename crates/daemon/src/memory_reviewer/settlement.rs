@@ -802,7 +802,7 @@ pub struct SelectedProposal {
     pub review_expires_at: i64,
 }
 
-/// Why a selected proposal was not returned. `NotSelected` covers receipts that are missing, in progress, or completed without a selection.
+/// Why a selected proposal was not returned. `NotSelected` covers receipts that are missing, in progress, or completed without a selection; what an acceptance answers with it besides, [`accept_selected_proposal`] says.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ReadRefusal {
     #[error("not_selected")]
@@ -1123,6 +1123,17 @@ pub enum AcceptRefusal {
     Kernel(kernel::AcceptanceRefusal),
 }
 
+impl From<kernel::AcceptanceError> for AcceptRefusal {
+    fn from(error: kernel::AcceptanceError) -> Self {
+        match error {
+            kernel::AcceptanceError::Refused(refusal) => Self::Kernel(refusal),
+            kernel::AcceptanceError::Store(error) => {
+                Self::Receipt(ReadRefusal::Store(error.to_string()))
+            }
+        }
+    }
+}
+
 /// The template an acceptance names: the one the proposal was written under, which the selected row records. A settled proposal replays before any revision is compared, so a row the Kernel refuses to read names the fact-set template. A read the store fails is the acceptance's store refusal, which a caller retries.
 fn accepted_template(
     selected: Result<ReviewStagedRow, ReviewReadError>,
@@ -1145,7 +1156,7 @@ fn accepted_template(
     })
 }
 
-/// Accepts the proposal the job's completed `receipt` selects, the copy the caller read from the Memory Store and released before this call. `expected` names the Kernel and Memory Store incarnations the acceptance runs under; a receipt bound to a different incarnation yields `IncarnationMismatch`, no receipt yields `NotSelected`, a receipt that selects another proposal than `read`, the reference the caller's `review.read` returned, yields `NotSelected` before the Kernel is entered, and the Kernel refuses `Unavailable` before reading anything else when its live incarnation is not the expected one. The Kernel replays an existing settlement before checking the review hold, queue deadline, or payload; otherwise, it applies the selected proposal at `target` in one envelope. Creates use the project's scope, `project:<digest>`. The caller intent's identity is the run's project digest, the job's causal identity, and the digest of `operation_key`; reusing the key for a different target causes a conflict.
+/// Accepts the proposal the job's completed `receipt` selects, the copy the caller read from the Memory Store and released before this call. `expected` names the Kernel and Memory Store incarnations the acceptance runs under; a receipt bound to a different incarnation yields `IncarnationMismatch`, no receipt yields `NotSelected`, a receipt that selects another proposal than `read`, the reference the caller's `review.read` returned, yields `NotSelected` before the Kernel's acceptance runs, and that acceptance refuses `Unavailable` before reading anything else when the Kernel's live incarnation is not the expected one. Behind an erase of the memory that the selected proposal's settlement wrote, every call yields `NotSelected`: the Kernel is asked for that before `read` is compared, so neither that answer nor the failure to read it tells whether `read`, whose digest covers the erased text, is the selected reference. The Kernel replays an existing settlement before checking the review hold, queue deadline, or payload; otherwise, it applies the selected proposal at `target` in one envelope. Creates use the project's scope, `project:<digest>`. The caller intent's identity is the run's project digest, the job's causal identity, and the digest of `operation_key`; reusing the key for a different target causes a conflict.
 pub fn accept_selected_proposal(
     store: &KernelStore,
     receipt: Option<MemoryReviewerReceipt>,
@@ -1167,7 +1178,8 @@ pub fn accept_selected_proposal(
     if run.kernel_incarnation != live_kernel {
         return Err(AcceptRefusal::Receipt(ReadRefusal::IncarnationMismatch));
     }
-    if *read != reference {
+    let erased = store.settled_memory_remediated(&run, &reference)?;
+    if erased || *read != reference {
         return Err(AcceptRefusal::Receipt(ReadRefusal::NotSelected));
     }
     let scope_id = format!("project:{}", run.project_digest);
@@ -1181,14 +1193,7 @@ pub fn accept_selected_proposal(
         question_template_revision: question.revision(),
         scope_id: Some(scope_id),
     };
-    store
-        .accept_review_proposal(&acceptance)
-        .map_err(|error| match error {
-            kernel::AcceptanceError::Refused(refusal) => AcceptRefusal::Kernel(refusal),
-            kernel::AcceptanceError::Store(error) => {
-                AcceptRefusal::Receipt(ReadRefusal::Store(error.to_string()))
-            }
-        })
+    Ok(store.accept_review_proposal(&acceptance)?)
 }
 
 /// The caller's commit intent: its identity is hex text only, the run's project digest, the job's causal identity, and the SHA-256 of the caller's key, since the Kernel refuses an identity in which its secret scanner finds a match; the request digest covers the causal identity and target.

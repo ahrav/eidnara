@@ -792,6 +792,105 @@ async fn review_accept_applies_the_selected_proposal_only_under_the_owners_accep
     }
 }
 
+/// Behind the erase of the memory that an accepted proposal wrote, every `review.accept` of its job answers `not_selected`: with the selected reference as with another `payload_digest`, for the proposal's target as for another, and under the key that accepted as under a new one. No answer confirms the digest of the erased text, and no send writes a row. Where the store cannot record the commit that such an answer rests on, the answer is the store's failure for either reference.
+#[tokio::test]
+async fn an_acceptance_sent_again_behind_the_erase_of_its_memory_answers_one_word_whatever_it_holds()
+ {
+    let daemon = KernelDaemon::start().await;
+    let project = daemon.project().to_path_buf();
+    let store = daemon.memory_store().unwrap();
+    let kernel = daemon.store();
+    let digest = daemon.project_digest();
+    let generation = activate_module_authority(&store, &project);
+    commit_memory_domain(&kernel);
+    commit_project_scope(&kernel, &digest);
+    let incarnation = kernel_incarnation(&kernel);
+    write_owner_record(
+        daemon.data_home(),
+        daemon::memory_reviewer::activation::ACCEPTANCE_RECORD,
+        &json!({
+            "schema": 1,
+            "kernel_incarnation": incarnation,
+            "memstore_incarnation": store.memory_reviewer_store_incarnation().unwrap(),
+            "evidence": "owner review of the actual-evidence record",
+        }),
+    );
+    let now = now_ms();
+    let begun = begin_job(&kernel, &store, &digest, &incarnation, generation, 1, now);
+    let memory_store::memory_reviewer_jobs::ReviewTarget::StagedSubject { candidate_id, .. } =
+        &begun.job.target
+    else {
+        panic!("{:?}", begun.job.target)
+    };
+    let created = ReviewProposal {
+        target: kernel::ProposalTarget::StagedCandidate {
+            candidate_id: candidate_id.clone(),
+        },
+        ..proposal()
+    };
+    publish_proposal(&kernel, &store, &digest, &incarnation, &begun, now, created);
+    let identity = &begun.job.causal_identity;
+    let read = json!({ "causal_identity": identity });
+    let read = daemon.call(envelope("review.read", &project, read)).await;
+    let accept = |key: &str, reference: &Value, target: &Value| {
+        let body = json!({
+            "causal_identity": identity,
+            "operation_key": key,
+            "reference": reference,
+            "target": target,
+        });
+        daemon.call(envelope("review.accept", &project, body))
+    };
+    let (reference, target) = (&read["reference"], &read["proposal"]["target"]);
+    let settled = accept("first", reference, target).await;
+    assert_eq!(settled["replayed"], json!(false), "{settled}");
+
+    let written = || {
+        let db = rusqlite::Connection::open(kernel.db_path_for_test()).unwrap();
+        let count = |table: &str| -> i64 {
+            let sql = format!("SELECT COUNT(*) FROM {table}");
+            db.query_row(&sql, [], |row| row.get(0)).unwrap()
+        };
+        let tip = kernel.tip().unwrap();
+        (tip, count("change_event"), count("operation_receipts"))
+    };
+    let stood = written();
+    let memory = &settled["settlement"]["effect"]["object_id"];
+    let erase = json!({"op": "erase_decision", "object_id": memory, "operator_id": "operator-1"});
+    let erased = daemon.commit("erase", vec![erase]).await;
+    assert_eq!(erased["receipt"]["replayed"], json!(false), "{erased}");
+    let behind = written();
+    assert_ne!(behind, stood, "the counts show what a commit writes");
+
+    let mut guess = reference.clone();
+    guess["payload_digest"] = json!("0".repeat(64));
+    let another = json!({ "kind": "staged_candidate", "candidate_id": "another" });
+    let mut answers = Vec::new();
+    for reference in [reference, &guess] {
+        for target in [target, &another] {
+            for key in ["first", "new"] {
+                answers.push(accept(key, reference, target).await);
+            }
+        }
+    }
+    let not_selected = json!({ "kind": "terminal", "terminal": "not_selected" });
+    assert_eq!(answers, vec![not_selected.clone(); 8]);
+    assert_eq!(written(), behind);
+
+    // A commit behind the erase that the store could not record leaves the tip an answer rests on unrecorded.
+    kernel.fail_commit_record_writes_for_test(true);
+    let beside = daemon.commit("beside", vec![insert_decision(1)]).await;
+    assert_eq!(state_kind(&beside), "unavailable", "{beside}");
+    for reference in [reference, &guess] {
+        assert_eq!(
+            accept("new", reference, target).await,
+            json!({ "kind": "terminal", "terminal": "store_unavailable" })
+        );
+    }
+    kernel.fail_commit_record_writes_for_test(false);
+    assert_eq!(accept("new", reference, target).await, not_selected);
+}
+
 /// An acceptance names the proposal its caller read. A job retired ninety days after its queue deadline frees its causal identity, and a later job of the same inputs selects another proposal at the same target; an acceptance built from the read of the retired job's proposal answers `not_selected` and writes nothing, and an acceptance built from the read of the later proposal settles it.
 #[tokio::test]
 async fn an_accept_built_from_a_retired_jobs_read_is_not_selected_once_a_later_job_holds_the_identity()
@@ -937,16 +1036,14 @@ async fn an_accept_built_from_a_retired_jobs_read_is_not_selected_once_a_later_j
         read_second["reference"]["candidate_id"]
     );
 
-    // The delete of the project overwrites the decision that the settlement wrote. A `kernel.commit` that wrote such a
-    // text is refused when it is sent again; the acceptance still answers its settlement.
+    // The delete of the project overwrites the decision that the settlement wrote, and the acceptance is answered as
+    // behind an erase of that memory alone.
     let delete = json!({"op": "erase_project", "operator_id": "operator-1"});
     let deleted = daemon.commit("delete", vec![delete]).await;
     assert_eq!(deleted["state"]["kind"], "available", "{deleted}");
-    let again = daemon.call(accept("current", &read_second)).await;
     assert_eq!(
-        (&again["replayed"], &again["settlement"]),
-        (&json!(true), &settled["settlement"]),
-        "{again}"
+        daemon.call(accept("current", &read_second)).await,
+        json!({ "kind": "terminal", "terminal": "not_selected" })
     );
 }
 

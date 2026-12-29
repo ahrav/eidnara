@@ -733,6 +733,13 @@ fn a_settlement_whose_commit_record_was_not_written_is_acknowledged_by_no_answer
     };
     let unsettled = || fixture.store.review_settlement(&staged.run, &reference);
     assert_eq!(unsettled(), Ok(None));
+    // So does the read whether the settled memory was remediated, where it was not: it proves no commit either.
+    for reference in [&staged.reference, &reference] {
+        let remediated = fixture
+            .store
+            .settled_memory_remediated(&staged.run, reference);
+        assert_eq!(remediated, Ok(false));
+    }
     // A refusal that rests on the settlement waits for its record too.
     let other = ProposalTarget::StagedCandidate {
         candidate_id: "another".to_string(),

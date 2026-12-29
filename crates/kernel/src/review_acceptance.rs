@@ -13,6 +13,7 @@ use super::admission::SUPPORT_EVENT_KIND;
 use super::eligibility::judge_with_states_in_tx;
 use super::envelope::{
     CommitIntent, Envelope, PreparedIntent, commit_intent_with_writer, recorded_receipt,
+    wrote_remediated_decision,
 };
 use super::memory_reviewer_hold::validate_review_evidence_in;
 use super::review_staging::bound_review_row_in;
@@ -209,6 +210,29 @@ impl KernelStore {
                 decode(&receipt.result)
             })
             .transpose()
+    }
+
+    /// Whether the memory that the settlement of the proposal `run` and `proposal` name wrote was erased since: a later commit remediated the decision its commit inserted or corrected. No settlement, or one that wrote no memory, answers `false`. [`Self::accept_review_proposal`] does not ask it and replays such a settlement, so a caller whose answer must not confirm a guess of the erased text asks here first.
+    ///
+    /// `true` rests on the settlement's commit and records the tip as acknowledged, with the failure [`Self::review_settlement`] states; `false` writes nothing.
+    pub fn settled_memory_remediated(
+        &self,
+        run: &MemoryReviewerHoldBinding,
+        proposal: &ReviewStagedReference,
+    ) -> Result<bool, AcceptanceError> {
+        let intent = PreparedIntent::new(settlement_intent(run, proposal)?)?;
+        let mut reader = self.lock_reader()?;
+        let tx = reader
+            .transaction_with_behavior(TransactionBehavior::Deferred)
+            .map_err(map_sqlite)?;
+        let erased = match recorded_receipt(&tx, &intent)? {
+            Some(receipt) => wrote_remediated_decision(&tx, receipt.commit_seq)?,
+            None => false,
+        };
+        if erased {
+            self.record_acknowledged_tip(&tx)?;
+        }
+        Ok(erased)
     }
 
     /// Applies the proposal `acceptance` names in one envelope, or replays the settlement an earlier acceptance of it recorded. A caller key that committed an acceptance is bound to it; a key that only received a replay is not recorded.
