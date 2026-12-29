@@ -448,6 +448,69 @@ describe("Pi RPC output", () => {
     });
 });
 
+describe("a Pi turn behind whose first end Pi stays active", () => {
+    const FAILED = { role: "assistant", content: [], stopReason: "error", errorMessage: "cut" };
+    const ANSWER = { role: "assistant", content: [{ type: "text", text: "44422" }] };
+
+    /**
+     * A Pi of the test, whose prompt ends an attempt at once. Where `retried`, that attempt failed, and Pi stays
+     * active until it has ended a second one by itself. Else it stays active for two reads of its state, as while
+     * it compacts, and ends nothing more.
+     */
+    function prompted(retried: boolean): Promise<PromptResult> {
+        const root = mkdtempSync(join(tmpdir(), "ab-pi-arm-"));
+        const arm = new PiArm(armSpec("pi-off"), {
+            root,
+            resultsDir: root,
+            workdir: root,
+            sandboxDir: "",
+            enforceWindow: false,
+            onCall: () => {},
+            fixtureBin: "/nonexistent/fixture",
+        });
+        const waits: Array<(event: unknown) => void> = [];
+        const emit = (event: unknown) => waits.shift()?.(event);
+        let active = true;
+        let reads = 0;
+        (arm as unknown as { rpc: unknown }).rpc = {
+            sendCommand: async (method: string) => {
+                if (method === "prompt") {
+                    const first = retried ? FAILED : ANSWER;
+                    setTimeout(() => emit({ type: "agent_end", messages: [first] }), 5);
+                    if (retried) {
+                        setTimeout(() => {
+                            emit({ type: "agent_end", messages: [ANSWER] });
+                            active = false;
+                        }, 250);
+                    }
+                    return { success: true, data: {} };
+                }
+                if (!retried && ++reads > 2) active = false;
+                return { success: true, data: { isStreaming: active } };
+            },
+            waitForEvent: () => new Promise((resolve) => waits.push(resolve)),
+            getMalformedLines: () => [],
+        };
+        return arm
+            .prompt("which port?", 5_000)
+            .finally(() => rmSync(root, { recursive: true, force: true }));
+    }
+
+    // A driver that ends the turn at the first `agent_end` answers with the failed attempt, and sends its next
+    // prompt into a Pi that takes none.
+    it("ends the turn with the attempt that Pi made again by itself", async () => {
+        const result = await prompted(true);
+        expect(result.answer).toBe("44422");
+        expect(result.error).toBeUndefined();
+    });
+
+    // A driver that waits for a second `agent_end` behind every active run stands still here, since Pi ends its
+    // compaction behind a turn in none.
+    it("ends the turn once Pi runs nothing, where no second end comes", async () => {
+        expect((await prompted(false)).answer).toBe("44422");
+    });
+});
+
 describe("host PID record", () => {
     it("drops a recorded PID that now names another executable", () => {
         const root = mkdtempSync(join(tmpdir(), "ab-host-pid-"));
