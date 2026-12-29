@@ -168,6 +168,10 @@ fn main() {
             opencode_run_that_fails_leaves_the_working_directory_empty_for_the_next,
         ),
         (
+            "opencode_run_that_is_not_proven_gone_keeps_the_working_directory",
+            opencode_run_that_is_not_proven_gone_keeps_the_working_directory,
+        ),
+        (
             "opencode_run_takes_the_working_directory_behind_a_dead_holder",
             opencode_run_takes_the_working_directory_behind_a_dead_holder,
         ),
@@ -2096,6 +2100,89 @@ fn opencode_run_that_fails_leaves_the_working_directory_empty_for_the_next() {
         assert_eq!(left, [""; 0], "{case}");
         let (cwd, _) = plain_opencode_run(&setup, &root);
         assert_eq!(cwd, shared, "{case}");
+    }
+}
+
+/// While it lives, the kernel reaps the children of this process itself, so a child that ends then is reaped by something other than its run. Tokio sets its own handler for `SIGCHLD` once a child's handle is dropped unreaped, which the run under this guard does, so the guard puts back what it found only where nothing else has taken the signal since.
+struct ChildrenReapedByTheKernel(libc::sigaction);
+
+impl ChildrenReapedByTheKernel {
+    fn begin() -> Self {
+        // SAFETY: a zeroed `sigaction` is a valid value, `SIG_IGN` is a disposition and no handler, so no code of this process runs in the signal's context, and both pointers are to values that live through the call.
+        unsafe {
+            let mut found = std::mem::zeroed::<libc::sigaction>();
+            let mut ignored = std::mem::zeroed::<libc::sigaction>();
+            ignored.sa_sigaction = libc::SIG_IGN;
+            assert_eq!(libc::sigaction(libc::SIGCHLD, &ignored, &mut found), 0);
+            Self(found)
+        }
+    }
+}
+
+impl Drop for ChildrenReapedByTheKernel {
+    fn drop(&mut self) {
+        // SAFETY: the first call reads the disposition into a valid value, and the second sets the one that `begin` read from the kernel.
+        unsafe {
+            let mut now = std::mem::zeroed::<libc::sigaction>();
+            libc::sigaction(libc::SIGCHLD, std::ptr::null(), &mut now);
+            if now.sa_sigaction == libc::SIG_IGN {
+                libc::sigaction(libc::SIGCHLD, &self.0, std::ptr::null_mut());
+            }
+        }
+    }
+}
+
+/// Behind a run whose child is not proven gone, the shared directory stays with what may still live there: nothing empties it, and the next run starts in its private directory. The first run is cancelled and cannot reap its child, which the kernel reaped, so its teardown is not confirmed. The runner then drops that child's handle unreaped, and the handle's drop signals the child's number, which is free by then: that is the runner's own path behind a reap that fails. The second run's future is dropped while its child lives. Rejects a run that gives the lock back then, and one that empties the directory under what survives.
+fn opencode_run_that_is_not_proven_gone_keeps_the_working_directory() {
+    for dropped in [false, true] {
+        let (_data_dir, root) = own_state_root();
+        let shared = root.path().join("cwd");
+        let setup = RunSetup::new();
+        let transcript = write_transcript(
+            setup.scratch.path(),
+            "success.ndjson",
+            &opencode_success_lines("hi"),
+        );
+        let backend = opencode_backend_under(
+            &setup,
+            &root,
+            &[
+                (TRANSCRIPT_FILE_ENV, &transcript.to_string_lossy()),
+                (BEHAVIOR_ENV, "overlap"),
+            ],
+        );
+        let request = request(
+            setup.project.path(),
+            Harness::OpenCode,
+            "anthropic/claude",
+            Some(SYSTEM_SENTINEL),
+        );
+        let cancel = CancellationToken::new();
+        let recorded = setup.out.path().join("first/recorded");
+        let recorded = move || wait_for_file(&recorded, Duration::from_secs(10));
+        rt().block_on(async {
+            let run = backend.execute(request, collecting_sink().0, cancel.clone());
+            let run = tokio::spawn(run);
+            let recorded = tokio::task::spawn_blocking(recorded).await;
+            recorded.expect("the child records itself");
+            if dropped {
+                run.abort();
+                let ended = run.await.expect_err("the run's future is dropped");
+                assert!(ended.is_cancelled());
+            } else {
+                let reaped = ChildrenReapedByTheKernel::begin();
+                cancel.cancel();
+                let terminal = run.await.expect("the run's task");
+                drop(reaped);
+                assert!(
+                    matches!(terminal, BackendTerminal::FailedUnresolved(_)),
+                    "{terminal:?}"
+                );
+            }
+        });
+        let (cwd, home) = plain_opencode_run(&setup, &root);
+        assert_eq!(cwd, home, "dropped: {dropped}");
+        assert_eq!(names_in(&shared), ["first"], "dropped: {dropped}");
     }
 }
 
@@ -7777,6 +7864,9 @@ fn runs_in_and_behind_a_moment_with_no_new_thread() {
             "{terminal:?}"
         );
     }
+    // The refused run had the shared working directory and started no child, so it gave the directory back.
+    let (cwd, _, _) = recorded_dirs(setup.out.path());
+    assert_eq!(cwd, state_root().path().join("cwd"));
     let dropped = private_dir();
     let removed = dropped.path().to_owned();
     drop(dropped);

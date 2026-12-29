@@ -1549,7 +1549,7 @@ async fn terminate_group(
     signalled
 }
 
-/// Ends what `enter_work_dir` began: empties the shared working directory, where the run had it, and gives its lock back. It has a grace of its own, as `bounded_cleanup` has. A failure is one of the run's cleanup. It is counted beside those of `run_dir`, the run's private directory, so a shutdown reports it, except where the job never started; the next run that enters empties the directory.
+/// Ends what `enter_work_dir` began behind a child that is proven gone: empties the shared working directory, where the run had it, and gives its lock back. It has a grace of its own, as `bounded_cleanup` has. A failure is one of the run's cleanup. It is counted beside those of `run_dir`, the run's private directory, so a shutdown reports it, except where the job never started; the next run that enters empties the directory.
 pub(crate) async fn leave_work_dir(
     held: Option<std::os::fd::OwnedFd>,
     run_dir: PathBuf,
@@ -1712,7 +1712,7 @@ impl PrivateDir {
         .await?
     }
 
-    /// A fresh private directory and a working directory that no other OpenCode run is in: the shared one where `enter_work_dir` gives it to this run, else the private one. It is for a harness that takes configuration and code from its working directory. The caller keeps the descriptor until its child has ended or could not be proven gone, and gives it to [`leave_work_dir`] then. Dropping it gives the lock back and empties nothing; the next run that enters does. A child that is forked meanwhile has a copy up to its `exec`, and a run that asks in that moment starts in its private directory.
+    /// A fresh private directory and a working directory that no other OpenCode run is in: the shared one where `enter_work_dir` gives it to this run, else the private one. It is for a harness that takes configuration and code from its working directory. The caller keeps the descriptor until its child has ended, and gives it to [`leave_work_dir`] then. Where the child is not proven gone, the caller keeps the descriptor open for the life of the process, so that no later OpenCode run is in the shared directory beside what survived. Dropping it gives the lock back and empties nothing; the next run that enters does. A child that is forked meanwhile has a copy up to its `exec`, and a run that asks in that moment starts in its private directory.
     pub(crate) async fn create_with_own_work_dir_async(
         root: group_registry::StateRoot,
         prefix: &'static str,

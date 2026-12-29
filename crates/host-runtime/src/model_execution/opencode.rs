@@ -384,6 +384,8 @@ async fn run_opencode(
             subprocess::bounded_cleanup(dir, limits.termination_grace).await,
         );
     }
+    // The lock on the shared directory stays with this process wherever the child is not proven gone: behind an end that is not confirmed, behind a spawn error of that kind, and where this future is dropped or panics from here on. Nothing empties the directory under what survives the run, and every later OpenCode run of this process starts in its private directory.
+    let mut held = std::mem::ManuallyDrop::new(held);
     // The OpenCode CLI closes its streams and exits when the run finishes, so EOF and the drain grace bound the tail without a terminal probe.
     let result = match subprocess::run_with_child_release(
         spec,
@@ -396,12 +398,17 @@ async fn run_opencode(
     {
         Ok(result) => result,
         Err(err) => {
+            if !subprocess::spawn_error_residue(&err).0 {
+                drop(held.take());
+            }
             return subprocess::merge_cleanup(
                 subprocess::spawn_failure(Harness::OpenCode, &err),
                 subprocess::bounded_cleanup(dir, limits.termination_grace).await,
             );
         }
     };
+    let gone = result.end != subprocess::SubprocessEnd::TeardownUnconfirmed;
+    let held = if gone { held.take() } else { None };
 
     // `finalize` trusts a transcript only after a clean end and maps every abnormal end to one canonical failure regardless of printed output.
     let parsed = subprocess::parse_clean_transcript(&result, &events, |stdout| {
