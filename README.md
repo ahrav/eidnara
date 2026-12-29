@@ -1539,7 +1539,8 @@ is served the same statements. What was captured before you set it, and what the
 still belongs to the project. A project's `.eidnara/eidnara.jsonc` cannot set it. An open route keeps the name it was
 opened with, so taking the name out of the file changes nothing by itself. A session goes by the name read last once its
 route is opened anew: behind `/reload` in Pi, or behind a restart of the daemon or a changed provider key in either;
-`/eidnara-status` says which name it has. With no name set then, new captures of a new session belong to the project as
+`/eidnara-status` says which name its captures go by, and the list of `/eidnara-memory-mark` says which name the memory
+commands read as. With no name set then, new captures of a new session belong to the project as
 before. In the memory block the line of a statement that is kept for you says `(for this user alone)` behind its id or
 its number. A name keeps your statements from other people only. A statement captured with no name set belongs to the
 project, and any of its sessions, named or not, can be given it: to be kept apart, each person sets a name before a
