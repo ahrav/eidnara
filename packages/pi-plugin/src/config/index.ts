@@ -23,10 +23,10 @@ import {
     constrainProjectTextCompression,
     constrainProjectThresholdOverrides,
     keepMemorySwitchOptOuts,
+    type LoadedOffSources,
     loadBeside,
-    type MemoryOffSource,
+    loadedOffSources,
     type MemoryOptOutTier,
-    memoryOffSources,
     memoryOptOutTier,
     optOutsBeside,
     PROJECT_TIER_IGNORED,
@@ -55,6 +55,7 @@ import {
     redactConfigIssuePath,
     redactConfigValue,
 } from "@eidnara/opencode/config/schema/issue-path";
+import { takeUnreadTransientTools } from "@eidnara/opencode/config/transient-tools";
 import {
     type SubstituteFailure,
     substituteConfigVariables,
@@ -72,7 +73,7 @@ export interface LoadPiConfigOptions {
 }
 
 export interface LoadPiConfigResult {
-    config: EidnaraConfig & { memoryOffSources?: readonly MemoryOffSource[] };
+    config: EidnaraConfig & LoadedOffSources;
     /** registrationPromptSurface contains USER-tier defaults and overrides before project routing merges. */
     registrationPromptSurface: PromptSurfaceConfig;
     /** Whether the user's file itself says no to the home directory as a project; `config` reads the same where the key is absent. */
@@ -107,6 +108,8 @@ interface LoadedConfigFile extends ConfigKeySource {
     substitutionFailures: SubstituteFailure[];
     loadOutcome: LoadOutcome;
     authorityRejections: string[];
+    /** The warning on the user's file where its list of transient tools cannot be read. */
+    unreadTransientTools?: string;
     /** The file whose read failed, where `path` is that of the `eidnara.json` beside it. */
     unreadPath?: string;
 }
@@ -158,6 +161,12 @@ function loadConfigFile(path: string, scope: "user" | "project"): LoadedConfigFi
                 ...screen.rejections,
                 ...rejectedAuthorityKeys(rejectedKeyPaths),
             ].map((rejection) => `${path}: ${rejection}`),
+            unreadTransientTools: takeUnreadTransientTools(
+                scope,
+                path,
+                refusals.length === 0 ? rawText : undefined,
+                config,
+            ),
             // A sensitive-path advisory in `substituted.warnings` alone sets `loadOutcome` to `substitution-failure`.
             loadOutcome:
                 rejectedKeyPaths.length > 0
@@ -185,6 +194,12 @@ function loadConfigFile(path: string, scope: "user" | "project"): LoadedConfigFi
             warnings: [warning],
             substitutionFailures: [],
             authorityRejections: [warning],
+            unreadTransientTools: takeUnreadTransientTools(
+                scope,
+                path,
+                read?.rejections.length === 0 ? read.rawText : undefined,
+                {},
+            ),
             loadOutcome:
                 typeof (error as { code?: unknown }).code === "string"
                     ? "project-file-io-error"
@@ -328,7 +343,6 @@ function parsePiConfig(
 
     for (const key of errorPaths) {
         recoveredTopLevelKeys.push(key);
-        const isAgentConfig = key === "context_researcher";
         const issuePaths = issuePathsByKey.get(key) ?? [];
         const projectIssue =
             merged !== undefined &&
@@ -349,7 +363,11 @@ function parsePiConfig(
             continue;
         }
 
-        if (isAgentConfig) {
+        // A `disable` of a wrong form may be meant as a no, so the agent goes. Any other wrong field takes its default below.
+        if (
+            key === "context_researcher" &&
+            issuePaths.some((path) => path.length < 2 || path[1] === "disable")
+        ) {
             delete patched[key];
             warnings.push(
                 `"${key}": invalid agent configuration, ignoring. Check your eidnara.jsonc.`,
@@ -589,6 +607,8 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
             (warning) => `[merged config] ${warning}`,
         ),
     );
+    const unread = userLoaded?.unreadTransientTools;
+    if (unread !== undefined) warnings.unshift(`[user config] ${unread}`);
     const substitutionFailures = loadedFiles.flatMap(bindSubstitutionFailures);
     const sources = {
         userConfig: userLoaded?.loadOutcome ?? ("ok" as LoadOutcome),
@@ -598,7 +618,7 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
     };
 
     return {
-        config: { ...parsed.config, memoryOffSources: memoryOffSources(optOutTiers) },
+        config: { ...parsed.config, ...loadedOffSources(optOutTiers) },
         registrationPromptSurface: trustedBaseConfig.prompt_surface,
         isHomeDeclined: userRaw?.allow_home_project === false,
         warnings,

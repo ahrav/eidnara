@@ -2,8 +2,11 @@
 
 Run each file alone from `packages/e2e-tests` on the check host. Record the candidate and earlier release commits, the built artifacts used, and the actual Node, Pi, and OpenCode versions. Count a run only if the named cases run; `SKIPPED` and `NOT READ` are not passes.
 
+Ahead of all of these, before the commit of a release is fixed, answer the questions of [what a user loses](what-a-user-loses.md).
+
 | Check | Inputs and command |
 | --- | --- |
+| [What a user loses](what-a-user-loses.ts) | From `packages/e2e-tests`, run `bun release-checks/what-a-user-loses.ts BEFORE CANDIDATE`, each a directory in which `npm install` of one release's tarballs ran, with `openssl` on `PATH`. It runs each user of `src/held-back.ts` with the real OpenCode and says whether the daemon makes summaries for the session and queues what is typed. It ends with 0 where each user of the candidate gets what the list says, and names each who got more before. The list is of this tree: `eidnara-2026.12.28.3` still holds back "the provider switched off, and a local model too". A session takes two to three minutes; `AT_ONCE` says how many run at a time, and `ONLY=TEXT` runs those whose name has that text. |
 | [Release return](release-return.test.ts) | Set the fixture variables below; run `bun test --timeout 300000 release-checks/release-return.test.ts` separately with `EIDNARA_E2E_FROM_RELEASE=contract-release-1` and `EIDNARA_E2E_FROM_RELEASE=eidnara-2026.12.27`. Each run opens one disposable store with the earlier release, candidate, earlier release, and candidate, in order. |
 | [Old transcript copies](r2-copy-cleanup.test.ts) | Set the fixture variables with `EIDNARA_E2E_FROM_RELEASE=eidnara-2026.12.27`; run `bun test --timeout 600000 release-checks/r2-copy-cleanup.test.ts`. The candidate removes the copies in the background and both releases read the same summaries. |
 | [Open session across an update](open-session-update.test.ts) | Set both install variables below, with `openssl` on `PATH`; run `bun test --timeout 1500000 release-checks/open-session-update.test.ts`. Use the second release or a qualified successor for the earlier install, not `contract-release-1`. Run the same test with the earlier install in both variables as the control: the assertions that the open session's new messages are not read for memory before reopening must fail. |

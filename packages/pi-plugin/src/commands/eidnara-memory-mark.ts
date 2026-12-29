@@ -5,6 +5,7 @@ import {
     dropWaitingMessages,
     parseDropWaitingArgs,
 } from "@eidnara/opencode/shared/drop-waiting";
+import { FLUSH_STATUS_TIMEOUT_MS } from "@eidnara/opencode/shared/flush-answer";
 import {
     type DispositionPreview,
     type KernelClientResolver,
@@ -162,6 +163,14 @@ export function registerEidnaraMemoryMarkCommand(
                         projectRoot,
                         request: listed,
                         memoryNotice: deps.memoryNotice?.(ctx),
+                        readStatus: () =>
+                            callDaemonSession(
+                                deps.daemon,
+                                { cwd: projectRoot, signal },
+                                "session.status",
+                                { method: "session.status", session_id: sessionId },
+                                FLUSH_STATUS_TIMEOUT_MS,
+                            ),
                         autoInject: deps.autoInject,
                         signal,
                     }),

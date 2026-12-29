@@ -246,6 +246,7 @@ impl Rig {
                 epoch: self.handler.source_capture.epoch(),
                 documents: None,
                 candidates: true,
+                transient_tools: Default::default(),
             })
             .expect("a charged window")
             .run();
@@ -649,11 +650,13 @@ fn new_worker(
             credentials: Default::default(),
             credential_identities: Default::default(),
             worker_instance: "worker-switch".to_string(),
+            names_bedrock_endpoint: false,
         }),
         home: home.to_path_buf(),
         store: Arc::clone(store),
         kernel: Arc::new(move || kernel.kernel_store().ok()),
         projects: Arc::new(move || module_projects(&project_store, &bindings, None)),
+        open_routes: Arc::new(|_| None),
         status: Arc::clone(status),
         permits: Arc::new(InvestigationPermits::default()),
         providers: Providers::production(None),
@@ -2220,6 +2223,15 @@ async fn a_claim_that_falls_while_its_review_runs_changes_nothing() {
         let rig =
             a_later_statement_of(COMMAND_BODY, Some(COMMAND_LINE), COMMAND_LINE, "first").await;
         let later = memory_id(&rig, &stated(TYPED_LINE)).await;
+        let earlier = [memory_id(&rig, &stated(THURSDAY)).await];
+        let kernel = rig.handler.kernel.kernel_store().unwrap();
+        let stored = || {
+            kernel
+                .decisions_for_objects_as_of(&earlier, kernel.tip().unwrap())
+                .unwrap()
+        };
+        let before = stored();
+        assert_eq!(before.len(), 1);
         rig.flagged(&[if revise {
             REVISE_CITING_LATER
         } else {
@@ -2250,6 +2262,11 @@ async fn a_claim_that_falls_while_its_review_runs_changes_nothing() {
         rig.state.notify.notify_one();
         assert_eq!(drain.await.unwrap(), 1, "{fall}");
         assert_eq!(rig.attempts().len(), 2, "both models answered: {fall}");
+        assert_eq!(
+            stored(),
+            before,
+            "the review changed the stored statement: {fall}, revise: {revise}"
+        );
         let block = rig.block().await;
         let line = block.lines().find(|line| line.contains(THURSDAY));
         if !line.is_some_and(|line| !line.contains("; contested ")) {
@@ -7425,6 +7442,7 @@ async fn each_session_review_of_a_pass_evaluates_the_owners_record_again() {
                 epoch: rig.handler.source_capture.epoch(),
                 documents: None,
                 candidates: true,
+                transient_tools: Default::default(),
             })
             .expect("a charged window")
             .run();

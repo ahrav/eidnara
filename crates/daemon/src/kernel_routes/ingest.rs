@@ -676,10 +676,11 @@ impl HandlerCore {
             ));
         };
         let artifact = parsed.request;
-        // The daemon's own writers alone write their ids and source kinds,
-        // and the named-file recorder and the block-order judging their
-        // domains; an artifact under one would occupy a writer's id or pass
-        // as its row.
+        // The daemon alone writes the ids of its own writers and of the
+        // scope and domain rows, and its writers' source kinds, and the
+        // named-file recorder and the block-order judging their domains; an
+        // artifact under one would occupy such an id or pass as the row of
+        // a writer.
         if super::is_writer_reserved_id(&artifact.object_id)
             || super::is_daemon_record_domain(&artifact.domain_id)
             || artifact.source_kind == crate::named_files::SOURCE_KIND

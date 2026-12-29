@@ -7,7 +7,7 @@
  * history as it was last written anew and the summaries since, and here the last one before the eviction does.
  */
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import {
@@ -25,6 +25,7 @@ import {
     writeTextSession,
 } from "../src/pi-runner/rust-fixture";
 import { detectPiPrereqs } from "../src/pi-runner/spawn";
+import { noteFixtureRoot, removeFixtureRoot } from "../src/rust-runner/fixture-root";
 import { detectRustModePrereqs, type HermeticHostStack } from "../src/rust-runner/hermetic-host";
 
 type Json = Record<string, unknown>;
@@ -95,13 +96,13 @@ describe.skipIf(!active)("the text that Pi keeps of folded turns", () => {
     }, 600_000);
 
     afterAll(() => {
-        for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+        for (const root of roots.splice(0)) removeFixtureRoot(root);
     });
 
     /** A session whose last request had summaries behind the history, and which Pi has compacted through these. */
     async function evicted(session: string) {
         const { root, stack } = await startFixture(binaries, [session]);
-        roots.push(root);
+        roots.push(noteFixtureRoot(root));
         const project = join(root, "project");
         const file = join(root, `${session}.jsonl`);
         const configHome = join(root, "config");

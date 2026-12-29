@@ -10,11 +10,11 @@ import { earlierVersionText, newestVersions } from "../../shared/earlier-version
 import { getErrorMessage } from "../../shared/error-message";
 import { Deadline } from "../../shared/host-client";
 import {
-    isAvailable,
     type KernelClient,
     leavesCanonicalRows,
     type MemoryState,
     type ReadRow,
+    readStaleMarks,
     renderToolStateText,
 } from "../../shared/kernel-client";
 import { searchProjectLead } from "../../shared/memory-project";
@@ -425,19 +425,12 @@ async function searchPass(pass: SearchPass): Promise<EidnaraSearchExecution> {
         notes.push("Memory: the memory read was truncated; older memories were not searched.");
     }
     // The scan keeps no more labeled rows than the ids that one request takes. A row that was unlabeled when it was read is not asked about, so a mark that lands on it meanwhile counts from the next search on.
-    const labeled = ids === null ? memoryRows.filter((row) => row.labeled) : [];
-    let stale: ReadonlySet<string> | undefined;
-    if (labeled.length > 0) {
-        const marks = await client.staleMarks({
-            objectIds: labeled.map((row) => row.object.object_id),
-            ...(toolContext.abort ? { signal: toolContext.abort } : {}),
-        });
-        if (isAvailable(marks)) stale = new Set(marks.stale);
-        else {
-            notes.push(
-                "Memory: the daemon did not say which memories are marked stale, so one that is can stand ahead of the others.",
-            );
-        }
+    const scanned = ids === null ? memoryRows : [];
+    const stale = await readStaleMarks(client, scanned, toolContext.abort);
+    if (stale === undefined) {
+        notes.push(
+            "Memory: the daemon did not say which memories are marked stale, so one that is can stand ahead of the others.",
+        );
     }
     const hits =
         searchKernelMemoryRows({ rows: memoryRows, query: snapshotQuery, ids, limit, stale }) ?? [];
