@@ -1200,6 +1200,10 @@ pub fn accept_selected_proposal(
         question_template_revision: question.revision(),
         scope_id: Some(scope_id),
     };
+    // The settlement's own commit asks nothing of the archive, so it is asked right ahead of it.
+    crate::kernel_routes::archive::refuse(store, &acceptance.run.project_digest)
+        .map_err(|error| ReadRefusal::Store(error.to_string()))
+        .map_err(AcceptRefusal::Receipt)?;
     let accepted = store.accept_review_proposal(&acceptance);
     let applied = matches!(&accepted, Ok(outcome) if !outcome.replayed);
     if !applied && settled_memory_erased(store, &acceptance.run, &acceptance.proposal)? {

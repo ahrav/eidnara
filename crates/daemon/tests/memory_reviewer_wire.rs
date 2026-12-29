@@ -912,6 +912,48 @@ fn terminal(word: &str) -> Value {
     json!({ "kind": "terminal", "terminal": word })
 }
 
+/// While the project is archived `review.accept` answers `disabled` and writes nothing, for a proposal that creates a memory, revises one or retires one, whatever the owner's record admits; behind the restore each settles. Rejects a build whose archive stops `kernel.commit` alone.
+#[tokio::test]
+async fn no_proposal_of_an_archived_project_is_accepted() {
+    let scene = Accepting::start().await;
+    for index in 1..=2 {
+        let mut insert = insert_decision(index);
+        insert["spec"]["source_id"] = json!(format!("lineage-{index}"));
+        let key = format!("write-{index}");
+        let written = scene.daemon.commit(&key, vec![insert]).await;
+        assert_eq!(state_kind(&written), "available", "{written}");
+    }
+    let revised = Some((ProposalAction::Revise, "decision-object-1"));
+    let retired = Some((ProposalAction::Retire, "decision-object-2"));
+    let selected = [
+        ("created", scene.publish(1, None).await),
+        ("revised", scene.publish(2, revised).await),
+        ("retired", scene.publish(3, retired).await),
+    ];
+    let route = scene.daemon.bind_another(9, "cli").await;
+    let set = async |archived: bool| {
+        let operation =
+            json!({"op": "archive_project", "operator_id": "operator-1", "archived": archived});
+        let key = format!("archived {archived}");
+        let request = commit_request(&scene.project, &key, &key, vec![operation]);
+        let answer = scene.daemon.call_on(route, request).await;
+        assert_eq!(state_kind(&answer), "available", "{answer}");
+    };
+    set(true).await;
+    let tip = scene.kernel.tip().unwrap();
+    for (effect, acceptance) in &selected {
+        let refused = scene.accept("first", acceptance).await;
+        assert_eq!(refused, terminal("disabled"), "{effect}");
+    }
+    assert_eq!(scene.kernel.tip().unwrap(), tip);
+    set(false).await;
+    for (effect, acceptance) in &selected {
+        let settled = scene.accept("first", acceptance).await;
+        assert_eq!(settled["replayed"], json!(false), "{settled}");
+        assert_eq!(settled["settlement"]["effect"]["kind"], *effect);
+    }
+}
+
 /// Behind the erase of the memory that an accepted proposal wrote, every `review.accept` of its job answers `not_selected`: with the selected reference as with another `payload_digest`, for the proposal's target as for another, and under the key that accepted as under a new one. No answer confirms the digest of the erased text, and no send commits to the Kernel store. Where the store cannot read the erase, or cannot record the commit that the answer rests on, the answer is the store's failure for either reference.
 #[tokio::test]
 async fn an_acceptance_sent_again_behind_the_erase_of_its_memory_answers_one_word_whatever_it_holds()

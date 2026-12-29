@@ -372,6 +372,10 @@ impl HandlerCore {
             Ok(bound) => bound,
             Err(outcome) => return outcome,
         };
+        // An acceptance writes a memory, and an archived project takes none, whatever the owner's record admits.
+        if scope.archived {
+            return terminal("disabled");
+        }
         let bound = match self.with_ledger(scope) {
             Ok(bound) => bound,
             Err(outcome) => return outcome,

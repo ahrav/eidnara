@@ -19,7 +19,7 @@ use tokio_util::sync::CancellationToken;
 use zeroize::Zeroizing;
 
 use crate::canonical_memory::MEMORY_DOMAIN_ID;
-use crate::kernel_routes::{KernelOpenCoordinator, KernelState, ProjectBinding};
+use crate::kernel_routes::{KernelOpenCoordinator, KernelState, ProjectBinding, archive};
 use crate::{MemoriesAuthority, RouteBindings, SessionBinding, memories_authority_for_route};
 
 use super::activation::{self, Activation, Closed, LiveIdentity};
@@ -341,6 +341,8 @@ pub(crate) fn module_projects(
         )
     };
     roots.sort_by_key(|(reviews, seq, _)| std::cmp::Reverse((*reviews, *seq)));
+    // An archived project is passed over whole, by the reviews of the switch and by the jobs of the owner's record.
+    roots.retain(|(_, _, binding)| !binding.config.is_archived());
     let mut projects: BTreeMap<String, ProjectRoute> = BTreeMap::new();
     for (reviews, _, binding) in roots {
         let root = binding.project_root.to_string_lossy().to_string();
@@ -880,8 +882,11 @@ impl Worker {
                 continue;
             }
             // Asked ahead of each review and not of each of its requests, so the one under way goes on behind a no. What is
-            // stored stays as it is, and its reviews wait.
-            let is_on = || self.switched.reviews_memories_of(&root.project_root);
+            // stored stays as it is, and its reviews wait. An archive that came behind the listing is a no too.
+            let is_on = || {
+                archive::refuse(&kernel, &root.project_digest).is_ok()
+                    && self.switched.reviews_memories_of(&root.project_root)
+            };
             if !tokio::task::block_in_place(is_on) {
                 continue;
             }

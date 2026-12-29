@@ -309,7 +309,7 @@ impl SessionBinding {
             .then_some(self.session.as_str())
     }
 
-    /// The memory switch as the configuration this route was opened with has it. The copy that a pass takes for itself holds it joined with the pass's `memory_enabled`.
+    /// The memory switch as the configuration this route was opened with has it, off as well while the route's project is archived. The copy that a pass takes for itself holds it joined with the pass's `memory_enabled`.
     pub(crate) fn memory_on(&self) -> bool {
         self.config.memory_enabled
     }
@@ -331,6 +331,8 @@ pub(crate) struct RouteBindings {
     next_bind_seq: u64,
     /// The newest participating binding of each root that set the review switch, kept after its route closes: the switch is the user's consent, and a review of a session's memories starts when a worker pass next runs, which can be after the session's route is gone. A later bind of the root with the switch off drops the entry.
     reviewed: HashMap<PathBuf, (u64, SessionBinding)>,
+    /// What the Kernel store says of each project that an operator archived or restored, held here so that no request reads it there.
+    archives: kernel_routes::archive::Archives,
 }
 
 struct BoundRoute {
@@ -395,6 +397,27 @@ impl fold_authority::SiblingFence for BindingFence<'_> {
 }
 
 impl RouteBindings {
+    /// Holds `archive` as the state of the project `digest` and sets it on each binding of the project. A state that a later commit has replaced here changes nothing.
+    pub(crate) fn set_archive(&mut self, digest: &str, archive: kernel_routes::archive::Archive) {
+        let held = self.archives.entry(digest.to_owned()).or_default();
+        if held.newest() > archive.newest() {
+            return;
+        }
+        *held = archive;
+        let archived = held.is_archived();
+        let routes = self.by_route.values_mut().map(|route| &mut route.binding);
+        let kept = self.reviewed.values_mut().map(|(_, binding)| binding);
+        for binding in routes.chain(kept) {
+            if binding.kernel_project.digest() == digest {
+                binding.config.set_archived(archived);
+            }
+        }
+    }
+
+    fn is_archived(&self, digest: &str) -> bool {
+        (self.archives.get(digest)).is_some_and(kernel_routes::archive::Archive::is_archived)
+    }
+
     /// Binds `channel`, returning the binding it replaced. A rebind counts as
     /// the newest bind on its root.
     fn insert(&mut self, channel: RouteHandle, binding: SessionBinding) -> Option<SessionBinding> {
@@ -4707,7 +4730,17 @@ impl HandlerCore {
                             let _ = memory_reviewer_home.set(home);
                         }
                         kernel
-                            .open(kernel_routes::kernel_root_for(path), policy, cancel.clone())
+                            .open_with(
+                                kernel_routes::kernel_root_for(path),
+                                policy,
+                                cancel.clone(),
+                                |archives| {
+                                    let mut bindings = bindings.lock().expect("bindings mutex");
+                                    for (digest, archive) in archives {
+                                        bindings.set_archive(&digest, archive);
+                                    }
+                                },
+                            )
                             .await;
                         // `kernel.open` returns on cancellation too; an owner bound then would read records during shutdown for a gate nothing can consult.
                         if !cancel.is_cancelled()
@@ -5269,7 +5302,7 @@ impl HandlerCore {
     fn bind_route_by(
         &self,
         channel: RouteHandle,
-        binding: SessionBinding,
+        mut binding: SessionBinding,
         place: fn(&mut RouteBindings, RouteHandle, SessionBinding) -> Option<SessionBinding>,
     ) {
         self.remove_note_evaluator_registrations_for_channel(channel);
@@ -5279,6 +5312,8 @@ impl HandlerCore {
             .remove(&channel);
         let replacement = {
             let mut bindings = self.bindings.lock().expect("bindings mutex");
+            let archived = bindings.is_archived(binding.kernel_project.digest());
+            binding.config.set_archived(archived);
             let previous = place(&mut bindings, channel, binding);
             previous.and_then(|previous| {
                 let still_bound = bindings
@@ -5979,9 +6014,13 @@ impl HandlerCore {
         })
     }
 
-    /// The configuration of a bound route behind its open. It takes the binding, so the project's tier is read through the root the bind pinned and not through the spelling, whose link may have moved. The load looks that root up once more ([`ConfigCache::effective_for_project`]), so a link in its place, or in the place of a directory above it, is followed.
+    /// The configuration of a bound route behind its open. It takes the binding, so the project's tier is read through the root the bind pinned and not through the spelling, whose link may have moved. The load looks that root up once more ([`ConfigCache::effective_for_project`]), so a link in its place, or in the place of a directory above it, is followed. An archive that stands on the binding stands on it too.
     fn effective_config(&self, binding: &SessionBinding) -> Arc<DaemonConfig> {
-        self.config_loader()(binding.kernel_project.root())
+        let mut config = self.config_loader()(binding.kernel_project.root());
+        if binding.config.is_archived() {
+            Arc::make_mut(&mut config).set_archived(true);
+        }
+        config
     }
 
     /// Loads the effective config of a project with no reference to the handler, so a load that a file system holds keeps no store open.
@@ -14178,7 +14217,7 @@ impl HandlerCore {
         };
         if !binding.memory_on() {
             return tool_error_result(
-                "Error: memory is off for this project: a configuration file turns it off, or the daemon could not read one whole (its log names the file)."
+                "Error: memory is off for this project: a configuration file turns it off, or the daemon could not read one whole (its log names the file), or the operator archived it."
                     .to_string(),
             );
         }
@@ -32598,6 +32637,7 @@ mod tests {
             memory_numbered_block: false,
             memory_auto_capture: false,
             capture_keeps_to_session: false,
+            memory_before_archive: None,
             session_keys: config::SessionKeys::default(),
             memory_pasted_text: false,
             source_capture_enabled: false,

@@ -41,7 +41,7 @@ use super::steps::unfenced;
 use crate::canonical_memory::{CanonicalMemory, delivered_rows, session_row_handle};
 use crate::config::ReviewReads;
 use crate::harness_sources::MAX_SOURCE_UNIT_BYTES;
-use crate::kernel_routes::ProjectBinding;
+use crate::kernel_routes::{ProjectBinding, archive};
 use crate::memory_capture::switch::CaptureWord;
 use crate::memory_capture::{self, Change, ReviewedSentence, ReviewedTexts, UserConsent};
 use crate::memory_render::{CURRENT_WORK_SECTION, RowHandle};
@@ -1849,6 +1849,8 @@ pub async fn pass(
     // The session's messages come from source capture, which has a switch of its own. What the user said while capture was off, or ahead of the last change of their file, is sent to no model and changes no statement, and the pass covers it. Where nobody knows what may be sent, nothing is, and the session stays to be read.
     // A project's file can turn capture off for its own root beside the user's. It leaves no mark, and that the pass covers these messages is what keeps them from a later one.
     let consents = || {
+        archive::refuse(store, project.digest())
+            .map_err(|_| "the project is archived, or the store does not say")?;
         if !settings.writes.record_sentences {
             return Ok(None);
         }
@@ -1949,7 +1951,9 @@ pub async fn pass(
             let gate = || {
                 let recheck = tokio::task::block_in_place(|| {
                     if !consent_holds() {
-                        return Recheck::Refused("the user's consent to capture or to this review");
+                        return Recheck::Refused(
+                            "the project's archive, or the user's consent to capture or to this review",
+                        );
                     }
                     still_allowed(
                         store,

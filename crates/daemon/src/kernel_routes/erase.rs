@@ -30,7 +30,7 @@ use crate::search_replacement::selection::residue::built_from;
 const PRODUCER: &str = "eidnara-daemon/kernel-erase";
 /// How long each read behind the commit waits for a reader, also where the request's deadline has passed: the commit
 /// stands, and its answer needs them.
-const READ_WAIT: Duration = Duration::from_secs(5);
+pub(super) const READ_WAIT: Duration = Duration::from_secs(5);
 /// How long the store's writer is free behind a batch: another commit that waits asks for it once a millisecond.
 const WRITER_TURN: Duration = Duration::from_millis(3);
 /// The decisions of a project whose claims one commit retires, so that it retires at most 256 objects.
