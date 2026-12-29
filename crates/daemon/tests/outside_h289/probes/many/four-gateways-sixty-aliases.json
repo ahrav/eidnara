@@ -1,0 +1,857 @@
+{
+  "name": "h289 probe: four gateways bound at once, each with fifteen aliases mapped",
+  "steps": [
+    {
+      "workspace": {
+        "name": "w0UNIQ"
+      }
+    },
+    {
+      "workspace": {
+        "name": "w1UNIQ"
+      }
+    },
+    {
+      "workspace": {
+        "name": "w2UNIQ"
+      }
+    },
+    {
+      "workspace": {
+        "name": "w3UNIQ"
+      }
+    },
+    {
+      "workspace": {
+        "name": "w4UNIQ"
+      }
+    },
+    {
+      "workspace": {
+        "name": "w5UNIQ"
+      }
+    },
+    {
+      "workspace": {
+        "name": "w6UNIQ"
+      }
+    },
+    {
+      "workspace": {
+        "name": "w7UNIQ"
+      }
+    },
+    {
+      "workspace": {
+        "name": "w8UNIQ"
+      }
+    },
+    {
+      "workspace": {
+        "name": "w9UNIQ"
+      }
+    },
+    {
+      "workspace": {
+        "name": "w10UNIQ"
+      }
+    },
+    {
+      "workspace": {
+        "name": "w11UNIQ"
+      }
+    },
+    {
+      "workspace": {
+        "name": "w12UNIQ"
+      }
+    },
+    {
+      "workspace": {
+        "name": "w13UNIQ"
+      }
+    },
+    {
+      "workspace": {
+        "name": "w14UNIQ"
+      }
+    },
+    {
+      "workspace": {
+        "name": "w15UNIQ"
+      }
+    },
+    {
+      "put": {
+        "memory": "m0",
+        "workspace": "w0UNIQ",
+        "category": "DECISION",
+        "summary": "alpha",
+        "rationale": "",
+        "writer": "assistant",
+        "lineage": "eidnara_memory"
+      }
+    },
+    {
+      "put": {
+        "memory": "m1",
+        "workspace": "w1UNIQ",
+        "category": "DECISION",
+        "summary": "alpha",
+        "rationale": "",
+        "writer": "assistant",
+        "lineage": "eidnara_memory"
+      }
+    },
+    {
+      "put": {
+        "memory": "m2",
+        "workspace": "w2UNIQ",
+        "category": "DECISION",
+        "summary": "alpha",
+        "rationale": "",
+        "writer": "assistant",
+        "lineage": "eidnara_memory"
+      }
+    },
+    {
+      "put": {
+        "memory": "m3",
+        "workspace": "w3UNIQ",
+        "category": "DECISION",
+        "summary": "alpha",
+        "rationale": "",
+        "writer": "assistant",
+        "lineage": "eidnara_memory"
+      }
+    },
+    {
+      "put": {
+        "memory": "m4",
+        "workspace": "w4UNIQ",
+        "category": "DECISION",
+        "summary": "alpha",
+        "rationale": "",
+        "writer": "assistant",
+        "lineage": "eidnara_memory"
+      }
+    },
+    {
+      "put": {
+        "memory": "m5",
+        "workspace": "w5UNIQ",
+        "category": "DECISION",
+        "summary": "alpha",
+        "rationale": "",
+        "writer": "assistant",
+        "lineage": "eidnara_memory"
+      }
+    },
+    {
+      "put": {
+        "memory": "m6",
+        "workspace": "w6UNIQ",
+        "category": "DECISION",
+        "summary": "alpha",
+        "rationale": "",
+        "writer": "assistant",
+        "lineage": "eidnara_memory"
+      }
+    },
+    {
+      "put": {
+        "memory": "m7",
+        "workspace": "w7UNIQ",
+        "category": "DECISION",
+        "summary": "alpha",
+        "rationale": "",
+        "writer": "assistant",
+        "lineage": "eidnara_memory"
+      }
+    },
+    {
+      "put": {
+        "memory": "m8",
+        "workspace": "w8UNIQ",
+        "category": "DECISION",
+        "summary": "alpha",
+        "rationale": "",
+        "writer": "assistant",
+        "lineage": "eidnara_memory"
+      }
+    },
+    {
+      "put": {
+        "memory": "m9",
+        "workspace": "w9UNIQ",
+        "category": "DECISION",
+        "summary": "alpha",
+        "rationale": "",
+        "writer": "assistant",
+        "lineage": "eidnara_memory"
+      }
+    },
+    {
+      "put": {
+        "memory": "m10",
+        "workspace": "w10UNIQ",
+        "category": "DECISION",
+        "summary": "alpha",
+        "rationale": "",
+        "writer": "assistant",
+        "lineage": "eidnara_memory"
+      }
+    },
+    {
+      "put": {
+        "memory": "m11",
+        "workspace": "w11UNIQ",
+        "category": "DECISION",
+        "summary": "alpha",
+        "rationale": "",
+        "writer": "assistant",
+        "lineage": "eidnara_memory"
+      }
+    },
+    {
+      "put": {
+        "memory": "m12",
+        "workspace": "w12UNIQ",
+        "category": "DECISION",
+        "summary": "alpha",
+        "rationale": "",
+        "writer": "assistant",
+        "lineage": "eidnara_memory"
+      }
+    },
+    {
+      "put": {
+        "memory": "m13",
+        "workspace": "w13UNIQ",
+        "category": "DECISION",
+        "summary": "alpha",
+        "rationale": "",
+        "writer": "assistant",
+        "lineage": "eidnara_memory"
+      }
+    },
+    {
+      "put": {
+        "memory": "m14",
+        "workspace": "w14UNIQ",
+        "category": "DECISION",
+        "summary": "alpha",
+        "rationale": "",
+        "writer": "assistant",
+        "lineage": "eidnara_memory"
+      }
+    },
+    {
+      "put": {
+        "memory": "m15",
+        "workspace": "w15UNIQ",
+        "category": "DECISION",
+        "summary": "alpha",
+        "rationale": "",
+        "writer": "assistant",
+        "lineage": "eidnara_memory"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g0",
+        "workspace": "w0UNIQ",
+        "principal": "p",
+        "host_session": "s0",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory",
+          "a1",
+          "a2",
+          "a3",
+          "a4",
+          "a5",
+          "a6",
+          "a7",
+          "a8",
+          "a9",
+          "a10",
+          "a11",
+          "a12",
+          "a13",
+          "a14",
+          "a15"
+        ],
+        "operations": [
+          "find",
+          "read",
+          "reach",
+          "end"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "reach": {
+        "gateway": "g0",
+        "sources": [
+          {
+            "source": "a1",
+            "workspace": "w1UNIQ"
+          },
+          {
+            "source": "a2",
+            "workspace": "w2UNIQ"
+          },
+          {
+            "source": "a3",
+            "workspace": "w3UNIQ"
+          },
+          {
+            "source": "a4",
+            "workspace": "w4UNIQ"
+          },
+          {
+            "source": "a5",
+            "workspace": "w5UNIQ"
+          },
+          {
+            "source": "a6",
+            "workspace": "w6UNIQ"
+          },
+          {
+            "source": "a7",
+            "workspace": "w7UNIQ"
+          },
+          {
+            "source": "a8",
+            "workspace": "w8UNIQ"
+          },
+          {
+            "source": "a9",
+            "workspace": "w9UNIQ"
+          },
+          {
+            "source": "a10",
+            "workspace": "w10UNIQ"
+          },
+          {
+            "source": "a11",
+            "workspace": "w11UNIQ"
+          },
+          {
+            "source": "a12",
+            "workspace": "w12UNIQ"
+          },
+          {
+            "source": "a13",
+            "workspace": "w13UNIQ"
+          },
+          {
+            "source": "a14",
+            "workspace": "w14UNIQ"
+          },
+          {
+            "source": "a15",
+            "workspace": "w15UNIQ"
+          }
+        ],
+        "expect": "reached"
+      }
+    },
+    {
+      "find": {
+        "gateway": "g0",
+        "query": "alpha",
+        "sources": [
+          "memory",
+          "a1",
+          "a2",
+          "a3",
+          "a4",
+          "a5",
+          "a6",
+          "a7",
+          "a8",
+          "a9",
+          "a10",
+          "a11",
+          "a12",
+          "a13",
+          "a14",
+          "a15"
+        ],
+        "limit": 32,
+        "deadline_ms": 5000,
+        "expect": {
+          "count": 16
+        }
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g1",
+        "workspace": "w1UNIQ",
+        "principal": "p",
+        "host_session": "s1",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory",
+          "a0",
+          "a2",
+          "a3",
+          "a4",
+          "a5",
+          "a6",
+          "a7",
+          "a8",
+          "a9",
+          "a10",
+          "a11",
+          "a12",
+          "a13",
+          "a14",
+          "a15"
+        ],
+        "operations": [
+          "find",
+          "read",
+          "reach",
+          "end"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "reach": {
+        "gateway": "g1",
+        "sources": [
+          {
+            "source": "a0",
+            "workspace": "w0UNIQ"
+          },
+          {
+            "source": "a2",
+            "workspace": "w2UNIQ"
+          },
+          {
+            "source": "a3",
+            "workspace": "w3UNIQ"
+          },
+          {
+            "source": "a4",
+            "workspace": "w4UNIQ"
+          },
+          {
+            "source": "a5",
+            "workspace": "w5UNIQ"
+          },
+          {
+            "source": "a6",
+            "workspace": "w6UNIQ"
+          },
+          {
+            "source": "a7",
+            "workspace": "w7UNIQ"
+          },
+          {
+            "source": "a8",
+            "workspace": "w8UNIQ"
+          },
+          {
+            "source": "a9",
+            "workspace": "w9UNIQ"
+          },
+          {
+            "source": "a10",
+            "workspace": "w10UNIQ"
+          },
+          {
+            "source": "a11",
+            "workspace": "w11UNIQ"
+          },
+          {
+            "source": "a12",
+            "workspace": "w12UNIQ"
+          },
+          {
+            "source": "a13",
+            "workspace": "w13UNIQ"
+          },
+          {
+            "source": "a14",
+            "workspace": "w14UNIQ"
+          },
+          {
+            "source": "a15",
+            "workspace": "w15UNIQ"
+          }
+        ],
+        "expect": "reached"
+      }
+    },
+    {
+      "find": {
+        "gateway": "g1",
+        "query": "alpha",
+        "sources": [
+          "memory",
+          "a0",
+          "a2",
+          "a3",
+          "a4",
+          "a5",
+          "a6",
+          "a7",
+          "a8",
+          "a9",
+          "a10",
+          "a11",
+          "a12",
+          "a13",
+          "a14",
+          "a15"
+        ],
+        "limit": 32,
+        "deadline_ms": 5000,
+        "expect": {
+          "count": 16
+        }
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g2",
+        "workspace": "w2UNIQ",
+        "principal": "p",
+        "host_session": "s2",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory",
+          "a0",
+          "a1",
+          "a3",
+          "a4",
+          "a5",
+          "a6",
+          "a7",
+          "a8",
+          "a9",
+          "a10",
+          "a11",
+          "a12",
+          "a13",
+          "a14",
+          "a15"
+        ],
+        "operations": [
+          "find",
+          "read",
+          "reach",
+          "end"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "reach": {
+        "gateway": "g2",
+        "sources": [
+          {
+            "source": "a0",
+            "workspace": "w0UNIQ"
+          },
+          {
+            "source": "a1",
+            "workspace": "w1UNIQ"
+          },
+          {
+            "source": "a3",
+            "workspace": "w3UNIQ"
+          },
+          {
+            "source": "a4",
+            "workspace": "w4UNIQ"
+          },
+          {
+            "source": "a5",
+            "workspace": "w5UNIQ"
+          },
+          {
+            "source": "a6",
+            "workspace": "w6UNIQ"
+          },
+          {
+            "source": "a7",
+            "workspace": "w7UNIQ"
+          },
+          {
+            "source": "a8",
+            "workspace": "w8UNIQ"
+          },
+          {
+            "source": "a9",
+            "workspace": "w9UNIQ"
+          },
+          {
+            "source": "a10",
+            "workspace": "w10UNIQ"
+          },
+          {
+            "source": "a11",
+            "workspace": "w11UNIQ"
+          },
+          {
+            "source": "a12",
+            "workspace": "w12UNIQ"
+          },
+          {
+            "source": "a13",
+            "workspace": "w13UNIQ"
+          },
+          {
+            "source": "a14",
+            "workspace": "w14UNIQ"
+          },
+          {
+            "source": "a15",
+            "workspace": "w15UNIQ"
+          }
+        ],
+        "expect": "reached"
+      }
+    },
+    {
+      "find": {
+        "gateway": "g2",
+        "query": "alpha",
+        "sources": [
+          "memory",
+          "a0",
+          "a1",
+          "a3",
+          "a4",
+          "a5",
+          "a6",
+          "a7",
+          "a8",
+          "a9",
+          "a10",
+          "a11",
+          "a12",
+          "a13",
+          "a14",
+          "a15"
+        ],
+        "limit": 32,
+        "deadline_ms": 5000,
+        "expect": {
+          "count": 16
+        }
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g3",
+        "workspace": "w3UNIQ",
+        "principal": "p",
+        "host_session": "s3",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory",
+          "a0",
+          "a1",
+          "a2",
+          "a4",
+          "a5",
+          "a6",
+          "a7",
+          "a8",
+          "a9",
+          "a10",
+          "a11",
+          "a12",
+          "a13",
+          "a14",
+          "a15"
+        ],
+        "operations": [
+          "find",
+          "read",
+          "reach",
+          "end"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "reach": {
+        "gateway": "g3",
+        "sources": [
+          {
+            "source": "a0",
+            "workspace": "w0UNIQ"
+          },
+          {
+            "source": "a1",
+            "workspace": "w1UNIQ"
+          },
+          {
+            "source": "a2",
+            "workspace": "w2UNIQ"
+          },
+          {
+            "source": "a4",
+            "workspace": "w4UNIQ"
+          },
+          {
+            "source": "a5",
+            "workspace": "w5UNIQ"
+          },
+          {
+            "source": "a6",
+            "workspace": "w6UNIQ"
+          },
+          {
+            "source": "a7",
+            "workspace": "w7UNIQ"
+          },
+          {
+            "source": "a8",
+            "workspace": "w8UNIQ"
+          },
+          {
+            "source": "a9",
+            "workspace": "w9UNIQ"
+          },
+          {
+            "source": "a10",
+            "workspace": "w10UNIQ"
+          },
+          {
+            "source": "a11",
+            "workspace": "w11UNIQ"
+          },
+          {
+            "source": "a12",
+            "workspace": "w12UNIQ"
+          },
+          {
+            "source": "a13",
+            "workspace": "w13UNIQ"
+          },
+          {
+            "source": "a14",
+            "workspace": "w14UNIQ"
+          },
+          {
+            "source": "a15",
+            "workspace": "w15UNIQ"
+          }
+        ],
+        "expect": "reached"
+      }
+    },
+    {
+      "find": {
+        "gateway": "g3",
+        "query": "alpha",
+        "sources": [
+          "memory",
+          "a0",
+          "a1",
+          "a2",
+          "a4",
+          "a5",
+          "a6",
+          "a7",
+          "a8",
+          "a9",
+          "a10",
+          "a11",
+          "a12",
+          "a13",
+          "a14",
+          "a15"
+        ],
+        "limit": 32,
+        "deadline_ms": 5000,
+        "expect": {
+          "count": 16
+        }
+      }
+    },
+    {
+      "read": {
+        "gateway": "g0",
+        "source": "a5",
+        "key": {
+          "latest": "m5"
+        },
+        "deadline_ms": 5000,
+        "expect": {
+          "outcome": "content",
+          "memory": "m5"
+        }
+      }
+    },
+    {
+      "read": {
+        "gateway": "g1",
+        "source": "a6",
+        "key": {
+          "latest": "m6"
+        },
+        "deadline_ms": 5000,
+        "expect": {
+          "outcome": "content",
+          "memory": "m6"
+        }
+      }
+    },
+    {
+      "read": {
+        "gateway": "g2",
+        "source": "a7",
+        "key": {
+          "latest": "m7"
+        },
+        "deadline_ms": 5000,
+        "expect": {
+          "outcome": "content",
+          "memory": "m7"
+        }
+      }
+    },
+    {
+      "read": {
+        "gateway": "g3",
+        "source": "a8",
+        "key": {
+          "latest": "m8"
+        },
+        "deadline_ms": 5000,
+        "expect": {
+          "outcome": "content",
+          "memory": "m8"
+        }
+      }
+    }
+  ]
+}

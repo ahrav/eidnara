@@ -1,0 +1,3773 @@
+{
+  "name": "h289 probe: sixty Binds and closes in one case, each binding with two aliases mapped and one Find",
+  "steps": [
+    {
+      "workspace": {
+        "name": "w0UNIQ"
+      }
+    },
+    {
+      "workspace": {
+        "name": "w1UNIQ"
+      }
+    },
+    {
+      "workspace": {
+        "name": "w2UNIQ"
+      }
+    },
+    {
+      "put": {
+        "memory": "m0",
+        "workspace": "w0UNIQ",
+        "category": "DECISION",
+        "summary": "alpha",
+        "rationale": "",
+        "writer": "assistant",
+        "lineage": "eidnara_memory"
+      }
+    },
+    {
+      "put": {
+        "memory": "m1",
+        "workspace": "w1UNIQ",
+        "category": "DECISION",
+        "summary": "alpha",
+        "rationale": "",
+        "writer": "assistant",
+        "lineage": "eidnara_memory"
+      }
+    },
+    {
+      "put": {
+        "memory": "m2",
+        "workspace": "w2UNIQ",
+        "category": "DECISION",
+        "summary": "alpha",
+        "rationale": "",
+        "writer": "assistant",
+        "lineage": "eidnara_memory"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g0",
+        "workspace": "w0UNIQ",
+        "principal": "p0",
+        "host_session": "s",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "operations": [
+          "find",
+          "read",
+          "reach",
+          "end"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "reach": {
+        "gateway": "g0",
+        "sources": [
+          {
+            "source": "team",
+            "workspace": "w1UNIQ"
+          },
+          {
+            "source": "shop",
+            "workspace": "w2UNIQ"
+          }
+        ],
+        "expect": "reached"
+      }
+    },
+    {
+      "find": {
+        "gateway": "g0",
+        "query": "alpha",
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "limit": 5,
+        "deadline_ms": 5000,
+        "expect": {
+          "count": 3
+        }
+      }
+    },
+    {
+      "close": {
+        "gateway": "g0"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g1",
+        "workspace": "w1UNIQ",
+        "principal": "p1",
+        "host_session": "s",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "operations": [
+          "find",
+          "read",
+          "reach",
+          "end"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "reach": {
+        "gateway": "g1",
+        "sources": [
+          {
+            "source": "team",
+            "workspace": "w2UNIQ"
+          },
+          {
+            "source": "shop",
+            "workspace": "w0UNIQ"
+          }
+        ],
+        "expect": "reached"
+      }
+    },
+    {
+      "find": {
+        "gateway": "g1",
+        "query": "alpha",
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "limit": 5,
+        "deadline_ms": 5000,
+        "expect": {
+          "count": 3
+        }
+      }
+    },
+    {
+      "close": {
+        "gateway": "g1"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g2",
+        "workspace": "w2UNIQ",
+        "principal": "p0",
+        "host_session": "s",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "operations": [
+          "find",
+          "read",
+          "reach",
+          "end"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "reach": {
+        "gateway": "g2",
+        "sources": [
+          {
+            "source": "team",
+            "workspace": "w0UNIQ"
+          },
+          {
+            "source": "shop",
+            "workspace": "w1UNIQ"
+          }
+        ],
+        "expect": "reached"
+      }
+    },
+    {
+      "find": {
+        "gateway": "g2",
+        "query": "alpha",
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "limit": 5,
+        "deadline_ms": 5000,
+        "expect": {
+          "count": 3
+        }
+      }
+    },
+    {
+      "close": {
+        "gateway": "g2"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g3",
+        "workspace": "w0UNIQ",
+        "principal": "p1",
+        "host_session": "s",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "operations": [
+          "find",
+          "read",
+          "reach",
+          "end"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "reach": {
+        "gateway": "g3",
+        "sources": [
+          {
+            "source": "team",
+            "workspace": "w1UNIQ"
+          },
+          {
+            "source": "shop",
+            "workspace": "w2UNIQ"
+          }
+        ],
+        "expect": "reached"
+      }
+    },
+    {
+      "find": {
+        "gateway": "g3",
+        "query": "alpha",
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "limit": 5,
+        "deadline_ms": 5000,
+        "expect": {
+          "count": 3
+        }
+      }
+    },
+    {
+      "close": {
+        "gateway": "g3"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g0",
+        "workspace": "w1UNIQ",
+        "principal": "p0",
+        "host_session": "s",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "operations": [
+          "find",
+          "read",
+          "reach",
+          "end"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "reach": {
+        "gateway": "g0",
+        "sources": [
+          {
+            "source": "team",
+            "workspace": "w2UNIQ"
+          },
+          {
+            "source": "shop",
+            "workspace": "w0UNIQ"
+          }
+        ],
+        "expect": "reached"
+      }
+    },
+    {
+      "find": {
+        "gateway": "g0",
+        "query": "alpha",
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "limit": 5,
+        "deadline_ms": 5000,
+        "expect": {
+          "count": 3
+        }
+      }
+    },
+    {
+      "close": {
+        "gateway": "g0"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g1",
+        "workspace": "w2UNIQ",
+        "principal": "p1",
+        "host_session": "s",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "operations": [
+          "find",
+          "read",
+          "reach",
+          "end"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "reach": {
+        "gateway": "g1",
+        "sources": [
+          {
+            "source": "team",
+            "workspace": "w0UNIQ"
+          },
+          {
+            "source": "shop",
+            "workspace": "w1UNIQ"
+          }
+        ],
+        "expect": "reached"
+      }
+    },
+    {
+      "find": {
+        "gateway": "g1",
+        "query": "alpha",
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "limit": 5,
+        "deadline_ms": 5000,
+        "expect": {
+          "count": 3
+        }
+      }
+    },
+    {
+      "close": {
+        "gateway": "g1"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g2",
+        "workspace": "w0UNIQ",
+        "principal": "p0",
+        "host_session": "s",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "operations": [
+          "find",
+          "read",
+          "reach",
+          "end"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "reach": {
+        "gateway": "g2",
+        "sources": [
+          {
+            "source": "team",
+            "workspace": "w1UNIQ"
+          },
+          {
+            "source": "shop",
+            "workspace": "w2UNIQ"
+          }
+        ],
+        "expect": "reached"
+      }
+    },
+    {
+      "find": {
+        "gateway": "g2",
+        "query": "alpha",
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "limit": 5,
+        "deadline_ms": 5000,
+        "expect": {
+          "count": 3
+        }
+      }
+    },
+    {
+      "close": {
+        "gateway": "g2"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g3",
+        "workspace": "w1UNIQ",
+        "principal": "p1",
+        "host_session": "s",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "operations": [
+          "find",
+          "read",
+          "reach",
+          "end"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "reach": {
+        "gateway": "g3",
+        "sources": [
+          {
+            "source": "team",
+            "workspace": "w2UNIQ"
+          },
+          {
+            "source": "shop",
+            "workspace": "w0UNIQ"
+          }
+        ],
+        "expect": "reached"
+      }
+    },
+    {
+      "find": {
+        "gateway": "g3",
+        "query": "alpha",
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "limit": 5,
+        "deadline_ms": 5000,
+        "expect": {
+          "count": 3
+        }
+      }
+    },
+    {
+      "close": {
+        "gateway": "g3"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g0",
+        "workspace": "w2UNIQ",
+        "principal": "p0",
+        "host_session": "s",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "operations": [
+          "find",
+          "read",
+          "reach",
+          "end"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "reach": {
+        "gateway": "g0",
+        "sources": [
+          {
+            "source": "team",
+            "workspace": "w0UNIQ"
+          },
+          {
+            "source": "shop",
+            "workspace": "w1UNIQ"
+          }
+        ],
+        "expect": "reached"
+      }
+    },
+    {
+      "find": {
+        "gateway": "g0",
+        "query": "alpha",
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "limit": 5,
+        "deadline_ms": 5000,
+        "expect": {
+          "count": 3
+        }
+      }
+    },
+    {
+      "close": {
+        "gateway": "g0"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g1",
+        "workspace": "w0UNIQ",
+        "principal": "p1",
+        "host_session": "s",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "operations": [
+          "find",
+          "read",
+          "reach",
+          "end"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "reach": {
+        "gateway": "g1",
+        "sources": [
+          {
+            "source": "team",
+            "workspace": "w1UNIQ"
+          },
+          {
+            "source": "shop",
+            "workspace": "w2UNIQ"
+          }
+        ],
+        "expect": "reached"
+      }
+    },
+    {
+      "find": {
+        "gateway": "g1",
+        "query": "alpha",
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "limit": 5,
+        "deadline_ms": 5000,
+        "expect": {
+          "count": 3
+        }
+      }
+    },
+    {
+      "close": {
+        "gateway": "g1"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g2",
+        "workspace": "w1UNIQ",
+        "principal": "p0",
+        "host_session": "s",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "operations": [
+          "find",
+          "read",
+          "reach",
+          "end"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "reach": {
+        "gateway": "g2",
+        "sources": [
+          {
+            "source": "team",
+            "workspace": "w2UNIQ"
+          },
+          {
+            "source": "shop",
+            "workspace": "w0UNIQ"
+          }
+        ],
+        "expect": "reached"
+      }
+    },
+    {
+      "find": {
+        "gateway": "g2",
+        "query": "alpha",
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "limit": 5,
+        "deadline_ms": 5000,
+        "expect": {
+          "count": 3
+        }
+      }
+    },
+    {
+      "close": {
+        "gateway": "g2"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g3",
+        "workspace": "w2UNIQ",
+        "principal": "p1",
+        "host_session": "s",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "operations": [
+          "find",
+          "read",
+          "reach",
+          "end"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "reach": {
+        "gateway": "g3",
+        "sources": [
+          {
+            "source": "team",
+            "workspace": "w0UNIQ"
+          },
+          {
+            "source": "shop",
+            "workspace": "w1UNIQ"
+          }
+        ],
+        "expect": "reached"
+      }
+    },
+    {
+      "find": {
+        "gateway": "g3",
+        "query": "alpha",
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "limit": 5,
+        "deadline_ms": 5000,
+        "expect": {
+          "count": 3
+        }
+      }
+    },
+    {
+      "close": {
+        "gateway": "g3"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g0",
+        "workspace": "w0UNIQ",
+        "principal": "p0",
+        "host_session": "s",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "operations": [
+          "find",
+          "read",
+          "reach",
+          "end"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "reach": {
+        "gateway": "g0",
+        "sources": [
+          {
+            "source": "team",
+            "workspace": "w1UNIQ"
+          },
+          {
+            "source": "shop",
+            "workspace": "w2UNIQ"
+          }
+        ],
+        "expect": "reached"
+      }
+    },
+    {
+      "find": {
+        "gateway": "g0",
+        "query": "alpha",
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "limit": 5,
+        "deadline_ms": 5000,
+        "expect": {
+          "count": 3
+        }
+      }
+    },
+    {
+      "close": {
+        "gateway": "g0"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g1",
+        "workspace": "w1UNIQ",
+        "principal": "p1",
+        "host_session": "s",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "operations": [
+          "find",
+          "read",
+          "reach",
+          "end"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "reach": {
+        "gateway": "g1",
+        "sources": [
+          {
+            "source": "team",
+            "workspace": "w2UNIQ"
+          },
+          {
+            "source": "shop",
+            "workspace": "w0UNIQ"
+          }
+        ],
+        "expect": "reached"
+      }
+    },
+    {
+      "find": {
+        "gateway": "g1",
+        "query": "alpha",
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "limit": 5,
+        "deadline_ms": 5000,
+        "expect": {
+          "count": 3
+        }
+      }
+    },
+    {
+      "close": {
+        "gateway": "g1"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g2",
+        "workspace": "w2UNIQ",
+        "principal": "p0",
+        "host_session": "s",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "operations": [
+          "find",
+          "read",
+          "reach",
+          "end"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "reach": {
+        "gateway": "g2",
+        "sources": [
+          {
+            "source": "team",
+            "workspace": "w0UNIQ"
+          },
+          {
+            "source": "shop",
+            "workspace": "w1UNIQ"
+          }
+        ],
+        "expect": "reached"
+      }
+    },
+    {
+      "find": {
+        "gateway": "g2",
+        "query": "alpha",
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "limit": 5,
+        "deadline_ms": 5000,
+        "expect": {
+          "count": 3
+        }
+      }
+    },
+    {
+      "close": {
+        "gateway": "g2"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g3",
+        "workspace": "w0UNIQ",
+        "principal": "p1",
+        "host_session": "s",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "operations": [
+          "find",
+          "read",
+          "reach",
+          "end"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "reach": {
+        "gateway": "g3",
+        "sources": [
+          {
+            "source": "team",
+            "workspace": "w1UNIQ"
+          },
+          {
+            "source": "shop",
+            "workspace": "w2UNIQ"
+          }
+        ],
+        "expect": "reached"
+      }
+    },
+    {
+      "find": {
+        "gateway": "g3",
+        "query": "alpha",
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "limit": 5,
+        "deadline_ms": 5000,
+        "expect": {
+          "count": 3
+        }
+      }
+    },
+    {
+      "close": {
+        "gateway": "g3"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g0",
+        "workspace": "w1UNIQ",
+        "principal": "p0",
+        "host_session": "s",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "operations": [
+          "find",
+          "read",
+          "reach",
+          "end"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "reach": {
+        "gateway": "g0",
+        "sources": [
+          {
+            "source": "team",
+            "workspace": "w2UNIQ"
+          },
+          {
+            "source": "shop",
+            "workspace": "w0UNIQ"
+          }
+        ],
+        "expect": "reached"
+      }
+    },
+    {
+      "find": {
+        "gateway": "g0",
+        "query": "alpha",
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "limit": 5,
+        "deadline_ms": 5000,
+        "expect": {
+          "count": 3
+        }
+      }
+    },
+    {
+      "close": {
+        "gateway": "g0"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g1",
+        "workspace": "w2UNIQ",
+        "principal": "p1",
+        "host_session": "s",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "operations": [
+          "find",
+          "read",
+          "reach",
+          "end"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "reach": {
+        "gateway": "g1",
+        "sources": [
+          {
+            "source": "team",
+            "workspace": "w0UNIQ"
+          },
+          {
+            "source": "shop",
+            "workspace": "w1UNIQ"
+          }
+        ],
+        "expect": "reached"
+      }
+    },
+    {
+      "find": {
+        "gateway": "g1",
+        "query": "alpha",
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "limit": 5,
+        "deadline_ms": 5000,
+        "expect": {
+          "count": 3
+        }
+      }
+    },
+    {
+      "close": {
+        "gateway": "g1"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g2",
+        "workspace": "w0UNIQ",
+        "principal": "p0",
+        "host_session": "s",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "operations": [
+          "find",
+          "read",
+          "reach",
+          "end"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "reach": {
+        "gateway": "g2",
+        "sources": [
+          {
+            "source": "team",
+            "workspace": "w1UNIQ"
+          },
+          {
+            "source": "shop",
+            "workspace": "w2UNIQ"
+          }
+        ],
+        "expect": "reached"
+      }
+    },
+    {
+      "find": {
+        "gateway": "g2",
+        "query": "alpha",
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "limit": 5,
+        "deadline_ms": 5000,
+        "expect": {
+          "count": 3
+        }
+      }
+    },
+    {
+      "close": {
+        "gateway": "g2"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g3",
+        "workspace": "w1UNIQ",
+        "principal": "p1",
+        "host_session": "s",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "operations": [
+          "find",
+          "read",
+          "reach",
+          "end"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "reach": {
+        "gateway": "g3",
+        "sources": [
+          {
+            "source": "team",
+            "workspace": "w2UNIQ"
+          },
+          {
+            "source": "shop",
+            "workspace": "w0UNIQ"
+          }
+        ],
+        "expect": "reached"
+      }
+    },
+    {
+      "find": {
+        "gateway": "g3",
+        "query": "alpha",
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "limit": 5,
+        "deadline_ms": 5000,
+        "expect": {
+          "count": 3
+        }
+      }
+    },
+    {
+      "close": {
+        "gateway": "g3"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g0",
+        "workspace": "w2UNIQ",
+        "principal": "p0",
+        "host_session": "s",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "operations": [
+          "find",
+          "read",
+          "reach",
+          "end"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "reach": {
+        "gateway": "g0",
+        "sources": [
+          {
+            "source": "team",
+            "workspace": "w0UNIQ"
+          },
+          {
+            "source": "shop",
+            "workspace": "w1UNIQ"
+          }
+        ],
+        "expect": "reached"
+      }
+    },
+    {
+      "find": {
+        "gateway": "g0",
+        "query": "alpha",
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "limit": 5,
+        "deadline_ms": 5000,
+        "expect": {
+          "count": 3
+        }
+      }
+    },
+    {
+      "close": {
+        "gateway": "g0"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g1",
+        "workspace": "w0UNIQ",
+        "principal": "p1",
+        "host_session": "s",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "operations": [
+          "find",
+          "read",
+          "reach",
+          "end"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "reach": {
+        "gateway": "g1",
+        "sources": [
+          {
+            "source": "team",
+            "workspace": "w1UNIQ"
+          },
+          {
+            "source": "shop",
+            "workspace": "w2UNIQ"
+          }
+        ],
+        "expect": "reached"
+      }
+    },
+    {
+      "find": {
+        "gateway": "g1",
+        "query": "alpha",
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "limit": 5,
+        "deadline_ms": 5000,
+        "expect": {
+          "count": 3
+        }
+      }
+    },
+    {
+      "close": {
+        "gateway": "g1"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g2",
+        "workspace": "w1UNIQ",
+        "principal": "p0",
+        "host_session": "s",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "operations": [
+          "find",
+          "read",
+          "reach",
+          "end"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "reach": {
+        "gateway": "g2",
+        "sources": [
+          {
+            "source": "team",
+            "workspace": "w2UNIQ"
+          },
+          {
+            "source": "shop",
+            "workspace": "w0UNIQ"
+          }
+        ],
+        "expect": "reached"
+      }
+    },
+    {
+      "find": {
+        "gateway": "g2",
+        "query": "alpha",
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "limit": 5,
+        "deadline_ms": 5000,
+        "expect": {
+          "count": 3
+        }
+      }
+    },
+    {
+      "close": {
+        "gateway": "g2"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g3",
+        "workspace": "w2UNIQ",
+        "principal": "p1",
+        "host_session": "s",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "operations": [
+          "find",
+          "read",
+          "reach",
+          "end"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "reach": {
+        "gateway": "g3",
+        "sources": [
+          {
+            "source": "team",
+            "workspace": "w0UNIQ"
+          },
+          {
+            "source": "shop",
+            "workspace": "w1UNIQ"
+          }
+        ],
+        "expect": "reached"
+      }
+    },
+    {
+      "find": {
+        "gateway": "g3",
+        "query": "alpha",
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "limit": 5,
+        "deadline_ms": 5000,
+        "expect": {
+          "count": 3
+        }
+      }
+    },
+    {
+      "close": {
+        "gateway": "g3"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g0",
+        "workspace": "w0UNIQ",
+        "principal": "p0",
+        "host_session": "s",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "operations": [
+          "find",
+          "read",
+          "reach",
+          "end"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "reach": {
+        "gateway": "g0",
+        "sources": [
+          {
+            "source": "team",
+            "workspace": "w1UNIQ"
+          },
+          {
+            "source": "shop",
+            "workspace": "w2UNIQ"
+          }
+        ],
+        "expect": "reached"
+      }
+    },
+    {
+      "find": {
+        "gateway": "g0",
+        "query": "alpha",
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "limit": 5,
+        "deadline_ms": 5000,
+        "expect": {
+          "count": 3
+        }
+      }
+    },
+    {
+      "close": {
+        "gateway": "g0"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g1",
+        "workspace": "w1UNIQ",
+        "principal": "p1",
+        "host_session": "s",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "operations": [
+          "find",
+          "read",
+          "reach",
+          "end"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "reach": {
+        "gateway": "g1",
+        "sources": [
+          {
+            "source": "team",
+            "workspace": "w2UNIQ"
+          },
+          {
+            "source": "shop",
+            "workspace": "w0UNIQ"
+          }
+        ],
+        "expect": "reached"
+      }
+    },
+    {
+      "find": {
+        "gateway": "g1",
+        "query": "alpha",
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "limit": 5,
+        "deadline_ms": 5000,
+        "expect": {
+          "count": 3
+        }
+      }
+    },
+    {
+      "close": {
+        "gateway": "g1"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g2",
+        "workspace": "w2UNIQ",
+        "principal": "p0",
+        "host_session": "s",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "operations": [
+          "find",
+          "read",
+          "reach",
+          "end"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "reach": {
+        "gateway": "g2",
+        "sources": [
+          {
+            "source": "team",
+            "workspace": "w0UNIQ"
+          },
+          {
+            "source": "shop",
+            "workspace": "w1UNIQ"
+          }
+        ],
+        "expect": "reached"
+      }
+    },
+    {
+      "find": {
+        "gateway": "g2",
+        "query": "alpha",
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "limit": 5,
+        "deadline_ms": 5000,
+        "expect": {
+          "count": 3
+        }
+      }
+    },
+    {
+      "close": {
+        "gateway": "g2"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g3",
+        "workspace": "w0UNIQ",
+        "principal": "p1",
+        "host_session": "s",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "operations": [
+          "find",
+          "read",
+          "reach",
+          "end"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "reach": {
+        "gateway": "g3",
+        "sources": [
+          {
+            "source": "team",
+            "workspace": "w1UNIQ"
+          },
+          {
+            "source": "shop",
+            "workspace": "w2UNIQ"
+          }
+        ],
+        "expect": "reached"
+      }
+    },
+    {
+      "find": {
+        "gateway": "g3",
+        "query": "alpha",
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "limit": 5,
+        "deadline_ms": 5000,
+        "expect": {
+          "count": 3
+        }
+      }
+    },
+    {
+      "close": {
+        "gateway": "g3"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g0",
+        "workspace": "w1UNIQ",
+        "principal": "p0",
+        "host_session": "s",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "operations": [
+          "find",
+          "read",
+          "reach",
+          "end"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "reach": {
+        "gateway": "g0",
+        "sources": [
+          {
+            "source": "team",
+            "workspace": "w2UNIQ"
+          },
+          {
+            "source": "shop",
+            "workspace": "w0UNIQ"
+          }
+        ],
+        "expect": "reached"
+      }
+    },
+    {
+      "find": {
+        "gateway": "g0",
+        "query": "alpha",
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "limit": 5,
+        "deadline_ms": 5000,
+        "expect": {
+          "count": 3
+        }
+      }
+    },
+    {
+      "close": {
+        "gateway": "g0"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g1",
+        "workspace": "w2UNIQ",
+        "principal": "p1",
+        "host_session": "s",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "operations": [
+          "find",
+          "read",
+          "reach",
+          "end"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "reach": {
+        "gateway": "g1",
+        "sources": [
+          {
+            "source": "team",
+            "workspace": "w0UNIQ"
+          },
+          {
+            "source": "shop",
+            "workspace": "w1UNIQ"
+          }
+        ],
+        "expect": "reached"
+      }
+    },
+    {
+      "find": {
+        "gateway": "g1",
+        "query": "alpha",
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "limit": 5,
+        "deadline_ms": 5000,
+        "expect": {
+          "count": 3
+        }
+      }
+    },
+    {
+      "close": {
+        "gateway": "g1"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g2",
+        "workspace": "w0UNIQ",
+        "principal": "p0",
+        "host_session": "s",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "operations": [
+          "find",
+          "read",
+          "reach",
+          "end"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "reach": {
+        "gateway": "g2",
+        "sources": [
+          {
+            "source": "team",
+            "workspace": "w1UNIQ"
+          },
+          {
+            "source": "shop",
+            "workspace": "w2UNIQ"
+          }
+        ],
+        "expect": "reached"
+      }
+    },
+    {
+      "find": {
+        "gateway": "g2",
+        "query": "alpha",
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "limit": 5,
+        "deadline_ms": 5000,
+        "expect": {
+          "count": 3
+        }
+      }
+    },
+    {
+      "close": {
+        "gateway": "g2"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g3",
+        "workspace": "w1UNIQ",
+        "principal": "p1",
+        "host_session": "s",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "operations": [
+          "find",
+          "read",
+          "reach",
+          "end"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "reach": {
+        "gateway": "g3",
+        "sources": [
+          {
+            "source": "team",
+            "workspace": "w2UNIQ"
+          },
+          {
+            "source": "shop",
+            "workspace": "w0UNIQ"
+          }
+        ],
+        "expect": "reached"
+      }
+    },
+    {
+      "find": {
+        "gateway": "g3",
+        "query": "alpha",
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "limit": 5,
+        "deadline_ms": 5000,
+        "expect": {
+          "count": 3
+        }
+      }
+    },
+    {
+      "close": {
+        "gateway": "g3"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g0",
+        "workspace": "w2UNIQ",
+        "principal": "p0",
+        "host_session": "s",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "operations": [
+          "find",
+          "read",
+          "reach",
+          "end"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "reach": {
+        "gateway": "g0",
+        "sources": [
+          {
+            "source": "team",
+            "workspace": "w0UNIQ"
+          },
+          {
+            "source": "shop",
+            "workspace": "w1UNIQ"
+          }
+        ],
+        "expect": "reached"
+      }
+    },
+    {
+      "find": {
+        "gateway": "g0",
+        "query": "alpha",
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "limit": 5,
+        "deadline_ms": 5000,
+        "expect": {
+          "count": 3
+        }
+      }
+    },
+    {
+      "close": {
+        "gateway": "g0"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g1",
+        "workspace": "w0UNIQ",
+        "principal": "p1",
+        "host_session": "s",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "operations": [
+          "find",
+          "read",
+          "reach",
+          "end"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "reach": {
+        "gateway": "g1",
+        "sources": [
+          {
+            "source": "team",
+            "workspace": "w1UNIQ"
+          },
+          {
+            "source": "shop",
+            "workspace": "w2UNIQ"
+          }
+        ],
+        "expect": "reached"
+      }
+    },
+    {
+      "find": {
+        "gateway": "g1",
+        "query": "alpha",
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "limit": 5,
+        "deadline_ms": 5000,
+        "expect": {
+          "count": 3
+        }
+      }
+    },
+    {
+      "close": {
+        "gateway": "g1"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g2",
+        "workspace": "w1UNIQ",
+        "principal": "p0",
+        "host_session": "s",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "operations": [
+          "find",
+          "read",
+          "reach",
+          "end"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "reach": {
+        "gateway": "g2",
+        "sources": [
+          {
+            "source": "team",
+            "workspace": "w2UNIQ"
+          },
+          {
+            "source": "shop",
+            "workspace": "w0UNIQ"
+          }
+        ],
+        "expect": "reached"
+      }
+    },
+    {
+      "find": {
+        "gateway": "g2",
+        "query": "alpha",
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "limit": 5,
+        "deadline_ms": 5000,
+        "expect": {
+          "count": 3
+        }
+      }
+    },
+    {
+      "close": {
+        "gateway": "g2"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g3",
+        "workspace": "w2UNIQ",
+        "principal": "p1",
+        "host_session": "s",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "operations": [
+          "find",
+          "read",
+          "reach",
+          "end"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "reach": {
+        "gateway": "g3",
+        "sources": [
+          {
+            "source": "team",
+            "workspace": "w0UNIQ"
+          },
+          {
+            "source": "shop",
+            "workspace": "w1UNIQ"
+          }
+        ],
+        "expect": "reached"
+      }
+    },
+    {
+      "find": {
+        "gateway": "g3",
+        "query": "alpha",
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "limit": 5,
+        "deadline_ms": 5000,
+        "expect": {
+          "count": 3
+        }
+      }
+    },
+    {
+      "close": {
+        "gateway": "g3"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g0",
+        "workspace": "w0UNIQ",
+        "principal": "p0",
+        "host_session": "s",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "operations": [
+          "find",
+          "read",
+          "reach",
+          "end"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "reach": {
+        "gateway": "g0",
+        "sources": [
+          {
+            "source": "team",
+            "workspace": "w1UNIQ"
+          },
+          {
+            "source": "shop",
+            "workspace": "w2UNIQ"
+          }
+        ],
+        "expect": "reached"
+      }
+    },
+    {
+      "find": {
+        "gateway": "g0",
+        "query": "alpha",
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "limit": 5,
+        "deadline_ms": 5000,
+        "expect": {
+          "count": 3
+        }
+      }
+    },
+    {
+      "close": {
+        "gateway": "g0"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g1",
+        "workspace": "w1UNIQ",
+        "principal": "p1",
+        "host_session": "s",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "operations": [
+          "find",
+          "read",
+          "reach",
+          "end"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "reach": {
+        "gateway": "g1",
+        "sources": [
+          {
+            "source": "team",
+            "workspace": "w2UNIQ"
+          },
+          {
+            "source": "shop",
+            "workspace": "w0UNIQ"
+          }
+        ],
+        "expect": "reached"
+      }
+    },
+    {
+      "find": {
+        "gateway": "g1",
+        "query": "alpha",
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "limit": 5,
+        "deadline_ms": 5000,
+        "expect": {
+          "count": 3
+        }
+      }
+    },
+    {
+      "close": {
+        "gateway": "g1"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g2",
+        "workspace": "w2UNIQ",
+        "principal": "p0",
+        "host_session": "s",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "operations": [
+          "find",
+          "read",
+          "reach",
+          "end"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "reach": {
+        "gateway": "g2",
+        "sources": [
+          {
+            "source": "team",
+            "workspace": "w0UNIQ"
+          },
+          {
+            "source": "shop",
+            "workspace": "w1UNIQ"
+          }
+        ],
+        "expect": "reached"
+      }
+    },
+    {
+      "find": {
+        "gateway": "g2",
+        "query": "alpha",
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "limit": 5,
+        "deadline_ms": 5000,
+        "expect": {
+          "count": 3
+        }
+      }
+    },
+    {
+      "close": {
+        "gateway": "g2"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g3",
+        "workspace": "w0UNIQ",
+        "principal": "p1",
+        "host_session": "s",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "operations": [
+          "find",
+          "read",
+          "reach",
+          "end"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "reach": {
+        "gateway": "g3",
+        "sources": [
+          {
+            "source": "team",
+            "workspace": "w1UNIQ"
+          },
+          {
+            "source": "shop",
+            "workspace": "w2UNIQ"
+          }
+        ],
+        "expect": "reached"
+      }
+    },
+    {
+      "find": {
+        "gateway": "g3",
+        "query": "alpha",
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "limit": 5,
+        "deadline_ms": 5000,
+        "expect": {
+          "count": 3
+        }
+      }
+    },
+    {
+      "close": {
+        "gateway": "g3"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g0",
+        "workspace": "w1UNIQ",
+        "principal": "p0",
+        "host_session": "s",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "operations": [
+          "find",
+          "read",
+          "reach",
+          "end"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "reach": {
+        "gateway": "g0",
+        "sources": [
+          {
+            "source": "team",
+            "workspace": "w2UNIQ"
+          },
+          {
+            "source": "shop",
+            "workspace": "w0UNIQ"
+          }
+        ],
+        "expect": "reached"
+      }
+    },
+    {
+      "find": {
+        "gateway": "g0",
+        "query": "alpha",
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "limit": 5,
+        "deadline_ms": 5000,
+        "expect": {
+          "count": 3
+        }
+      }
+    },
+    {
+      "close": {
+        "gateway": "g0"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g1",
+        "workspace": "w2UNIQ",
+        "principal": "p1",
+        "host_session": "s",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "operations": [
+          "find",
+          "read",
+          "reach",
+          "end"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "reach": {
+        "gateway": "g1",
+        "sources": [
+          {
+            "source": "team",
+            "workspace": "w0UNIQ"
+          },
+          {
+            "source": "shop",
+            "workspace": "w1UNIQ"
+          }
+        ],
+        "expect": "reached"
+      }
+    },
+    {
+      "find": {
+        "gateway": "g1",
+        "query": "alpha",
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "limit": 5,
+        "deadline_ms": 5000,
+        "expect": {
+          "count": 3
+        }
+      }
+    },
+    {
+      "close": {
+        "gateway": "g1"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g2",
+        "workspace": "w0UNIQ",
+        "principal": "p0",
+        "host_session": "s",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "operations": [
+          "find",
+          "read",
+          "reach",
+          "end"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "reach": {
+        "gateway": "g2",
+        "sources": [
+          {
+            "source": "team",
+            "workspace": "w1UNIQ"
+          },
+          {
+            "source": "shop",
+            "workspace": "w2UNIQ"
+          }
+        ],
+        "expect": "reached"
+      }
+    },
+    {
+      "find": {
+        "gateway": "g2",
+        "query": "alpha",
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "limit": 5,
+        "deadline_ms": 5000,
+        "expect": {
+          "count": 3
+        }
+      }
+    },
+    {
+      "close": {
+        "gateway": "g2"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g3",
+        "workspace": "w1UNIQ",
+        "principal": "p1",
+        "host_session": "s",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "operations": [
+          "find",
+          "read",
+          "reach",
+          "end"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "reach": {
+        "gateway": "g3",
+        "sources": [
+          {
+            "source": "team",
+            "workspace": "w2UNIQ"
+          },
+          {
+            "source": "shop",
+            "workspace": "w0UNIQ"
+          }
+        ],
+        "expect": "reached"
+      }
+    },
+    {
+      "find": {
+        "gateway": "g3",
+        "query": "alpha",
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "limit": 5,
+        "deadline_ms": 5000,
+        "expect": {
+          "count": 3
+        }
+      }
+    },
+    {
+      "close": {
+        "gateway": "g3"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g0",
+        "workspace": "w2UNIQ",
+        "principal": "p0",
+        "host_session": "s",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "operations": [
+          "find",
+          "read",
+          "reach",
+          "end"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "reach": {
+        "gateway": "g0",
+        "sources": [
+          {
+            "source": "team",
+            "workspace": "w0UNIQ"
+          },
+          {
+            "source": "shop",
+            "workspace": "w1UNIQ"
+          }
+        ],
+        "expect": "reached"
+      }
+    },
+    {
+      "find": {
+        "gateway": "g0",
+        "query": "alpha",
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "limit": 5,
+        "deadline_ms": 5000,
+        "expect": {
+          "count": 3
+        }
+      }
+    },
+    {
+      "close": {
+        "gateway": "g0"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g1",
+        "workspace": "w0UNIQ",
+        "principal": "p1",
+        "host_session": "s",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "operations": [
+          "find",
+          "read",
+          "reach",
+          "end"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "reach": {
+        "gateway": "g1",
+        "sources": [
+          {
+            "source": "team",
+            "workspace": "w1UNIQ"
+          },
+          {
+            "source": "shop",
+            "workspace": "w2UNIQ"
+          }
+        ],
+        "expect": "reached"
+      }
+    },
+    {
+      "find": {
+        "gateway": "g1",
+        "query": "alpha",
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "limit": 5,
+        "deadline_ms": 5000,
+        "expect": {
+          "count": 3
+        }
+      }
+    },
+    {
+      "close": {
+        "gateway": "g1"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g2",
+        "workspace": "w1UNIQ",
+        "principal": "p0",
+        "host_session": "s",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "operations": [
+          "find",
+          "read",
+          "reach",
+          "end"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "reach": {
+        "gateway": "g2",
+        "sources": [
+          {
+            "source": "team",
+            "workspace": "w2UNIQ"
+          },
+          {
+            "source": "shop",
+            "workspace": "w0UNIQ"
+          }
+        ],
+        "expect": "reached"
+      }
+    },
+    {
+      "find": {
+        "gateway": "g2",
+        "query": "alpha",
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "limit": 5,
+        "deadline_ms": 5000,
+        "expect": {
+          "count": 3
+        }
+      }
+    },
+    {
+      "close": {
+        "gateway": "g2"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g3",
+        "workspace": "w2UNIQ",
+        "principal": "p1",
+        "host_session": "s",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "operations": [
+          "find",
+          "read",
+          "reach",
+          "end"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "reach": {
+        "gateway": "g3",
+        "sources": [
+          {
+            "source": "team",
+            "workspace": "w0UNIQ"
+          },
+          {
+            "source": "shop",
+            "workspace": "w1UNIQ"
+          }
+        ],
+        "expect": "reached"
+      }
+    },
+    {
+      "find": {
+        "gateway": "g3",
+        "query": "alpha",
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "limit": 5,
+        "deadline_ms": 5000,
+        "expect": {
+          "count": 3
+        }
+      }
+    },
+    {
+      "close": {
+        "gateway": "g3"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g0",
+        "workspace": "w0UNIQ",
+        "principal": "p0",
+        "host_session": "s",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "operations": [
+          "find",
+          "read",
+          "reach",
+          "end"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "reach": {
+        "gateway": "g0",
+        "sources": [
+          {
+            "source": "team",
+            "workspace": "w1UNIQ"
+          },
+          {
+            "source": "shop",
+            "workspace": "w2UNIQ"
+          }
+        ],
+        "expect": "reached"
+      }
+    },
+    {
+      "find": {
+        "gateway": "g0",
+        "query": "alpha",
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "limit": 5,
+        "deadline_ms": 5000,
+        "expect": {
+          "count": 3
+        }
+      }
+    },
+    {
+      "close": {
+        "gateway": "g0"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g1",
+        "workspace": "w1UNIQ",
+        "principal": "p1",
+        "host_session": "s",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "operations": [
+          "find",
+          "read",
+          "reach",
+          "end"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "reach": {
+        "gateway": "g1",
+        "sources": [
+          {
+            "source": "team",
+            "workspace": "w2UNIQ"
+          },
+          {
+            "source": "shop",
+            "workspace": "w0UNIQ"
+          }
+        ],
+        "expect": "reached"
+      }
+    },
+    {
+      "find": {
+        "gateway": "g1",
+        "query": "alpha",
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "limit": 5,
+        "deadline_ms": 5000,
+        "expect": {
+          "count": 3
+        }
+      }
+    },
+    {
+      "close": {
+        "gateway": "g1"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g2",
+        "workspace": "w2UNIQ",
+        "principal": "p0",
+        "host_session": "s",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "operations": [
+          "find",
+          "read",
+          "reach",
+          "end"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "reach": {
+        "gateway": "g2",
+        "sources": [
+          {
+            "source": "team",
+            "workspace": "w0UNIQ"
+          },
+          {
+            "source": "shop",
+            "workspace": "w1UNIQ"
+          }
+        ],
+        "expect": "reached"
+      }
+    },
+    {
+      "find": {
+        "gateway": "g2",
+        "query": "alpha",
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "limit": 5,
+        "deadline_ms": 5000,
+        "expect": {
+          "count": 3
+        }
+      }
+    },
+    {
+      "close": {
+        "gateway": "g2"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g3",
+        "workspace": "w0UNIQ",
+        "principal": "p1",
+        "host_session": "s",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "operations": [
+          "find",
+          "read",
+          "reach",
+          "end"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "reach": {
+        "gateway": "g3",
+        "sources": [
+          {
+            "source": "team",
+            "workspace": "w1UNIQ"
+          },
+          {
+            "source": "shop",
+            "workspace": "w2UNIQ"
+          }
+        ],
+        "expect": "reached"
+      }
+    },
+    {
+      "find": {
+        "gateway": "g3",
+        "query": "alpha",
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "limit": 5,
+        "deadline_ms": 5000,
+        "expect": {
+          "count": 3
+        }
+      }
+    },
+    {
+      "close": {
+        "gateway": "g3"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g0",
+        "workspace": "w1UNIQ",
+        "principal": "p0",
+        "host_session": "s",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "operations": [
+          "find",
+          "read",
+          "reach",
+          "end"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "reach": {
+        "gateway": "g0",
+        "sources": [
+          {
+            "source": "team",
+            "workspace": "w2UNIQ"
+          },
+          {
+            "source": "shop",
+            "workspace": "w0UNIQ"
+          }
+        ],
+        "expect": "reached"
+      }
+    },
+    {
+      "find": {
+        "gateway": "g0",
+        "query": "alpha",
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "limit": 5,
+        "deadline_ms": 5000,
+        "expect": {
+          "count": 3
+        }
+      }
+    },
+    {
+      "close": {
+        "gateway": "g0"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g1",
+        "workspace": "w2UNIQ",
+        "principal": "p1",
+        "host_session": "s",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "operations": [
+          "find",
+          "read",
+          "reach",
+          "end"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "reach": {
+        "gateway": "g1",
+        "sources": [
+          {
+            "source": "team",
+            "workspace": "w0UNIQ"
+          },
+          {
+            "source": "shop",
+            "workspace": "w1UNIQ"
+          }
+        ],
+        "expect": "reached"
+      }
+    },
+    {
+      "find": {
+        "gateway": "g1",
+        "query": "alpha",
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "limit": 5,
+        "deadline_ms": 5000,
+        "expect": {
+          "count": 3
+        }
+      }
+    },
+    {
+      "close": {
+        "gateway": "g1"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g2",
+        "workspace": "w0UNIQ",
+        "principal": "p0",
+        "host_session": "s",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "operations": [
+          "find",
+          "read",
+          "reach",
+          "end"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "reach": {
+        "gateway": "g2",
+        "sources": [
+          {
+            "source": "team",
+            "workspace": "w1UNIQ"
+          },
+          {
+            "source": "shop",
+            "workspace": "w2UNIQ"
+          }
+        ],
+        "expect": "reached"
+      }
+    },
+    {
+      "find": {
+        "gateway": "g2",
+        "query": "alpha",
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "limit": 5,
+        "deadline_ms": 5000,
+        "expect": {
+          "count": 3
+        }
+      }
+    },
+    {
+      "close": {
+        "gateway": "g2"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g3",
+        "workspace": "w1UNIQ",
+        "principal": "p1",
+        "host_session": "s",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "operations": [
+          "find",
+          "read",
+          "reach",
+          "end"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "reach": {
+        "gateway": "g3",
+        "sources": [
+          {
+            "source": "team",
+            "workspace": "w2UNIQ"
+          },
+          {
+            "source": "shop",
+            "workspace": "w0UNIQ"
+          }
+        ],
+        "expect": "reached"
+      }
+    },
+    {
+      "find": {
+        "gateway": "g3",
+        "query": "alpha",
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "limit": 5,
+        "deadline_ms": 5000,
+        "expect": {
+          "count": 3
+        }
+      }
+    },
+    {
+      "close": {
+        "gateway": "g3"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g0",
+        "workspace": "w2UNIQ",
+        "principal": "p0",
+        "host_session": "s",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "operations": [
+          "find",
+          "read",
+          "reach",
+          "end"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "reach": {
+        "gateway": "g0",
+        "sources": [
+          {
+            "source": "team",
+            "workspace": "w0UNIQ"
+          },
+          {
+            "source": "shop",
+            "workspace": "w1UNIQ"
+          }
+        ],
+        "expect": "reached"
+      }
+    },
+    {
+      "find": {
+        "gateway": "g0",
+        "query": "alpha",
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "limit": 5,
+        "deadline_ms": 5000,
+        "expect": {
+          "count": 3
+        }
+      }
+    },
+    {
+      "close": {
+        "gateway": "g0"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g1",
+        "workspace": "w0UNIQ",
+        "principal": "p1",
+        "host_session": "s",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "operations": [
+          "find",
+          "read",
+          "reach",
+          "end"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "reach": {
+        "gateway": "g1",
+        "sources": [
+          {
+            "source": "team",
+            "workspace": "w1UNIQ"
+          },
+          {
+            "source": "shop",
+            "workspace": "w2UNIQ"
+          }
+        ],
+        "expect": "reached"
+      }
+    },
+    {
+      "find": {
+        "gateway": "g1",
+        "query": "alpha",
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "limit": 5,
+        "deadline_ms": 5000,
+        "expect": {
+          "count": 3
+        }
+      }
+    },
+    {
+      "close": {
+        "gateway": "g1"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g2",
+        "workspace": "w1UNIQ",
+        "principal": "p0",
+        "host_session": "s",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "operations": [
+          "find",
+          "read",
+          "reach",
+          "end"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "reach": {
+        "gateway": "g2",
+        "sources": [
+          {
+            "source": "team",
+            "workspace": "w2UNIQ"
+          },
+          {
+            "source": "shop",
+            "workspace": "w0UNIQ"
+          }
+        ],
+        "expect": "reached"
+      }
+    },
+    {
+      "find": {
+        "gateway": "g2",
+        "query": "alpha",
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "limit": 5,
+        "deadline_ms": 5000,
+        "expect": {
+          "count": 3
+        }
+      }
+    },
+    {
+      "close": {
+        "gateway": "g2"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g3",
+        "workspace": "w2UNIQ",
+        "principal": "p1",
+        "host_session": "s",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "operations": [
+          "find",
+          "read",
+          "reach",
+          "end"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "reach": {
+        "gateway": "g3",
+        "sources": [
+          {
+            "source": "team",
+            "workspace": "w0UNIQ"
+          },
+          {
+            "source": "shop",
+            "workspace": "w1UNIQ"
+          }
+        ],
+        "expect": "reached"
+      }
+    },
+    {
+      "find": {
+        "gateway": "g3",
+        "query": "alpha",
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "limit": 5,
+        "deadline_ms": 5000,
+        "expect": {
+          "count": 3
+        }
+      }
+    },
+    {
+      "close": {
+        "gateway": "g3"
+      }
+    }
+  ]
+}
