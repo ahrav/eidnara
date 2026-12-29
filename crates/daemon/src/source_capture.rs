@@ -1167,7 +1167,7 @@ impl CaptureJob {
         if composed {
             // A path that left `project_docs.files`, or every path of an emptied list, is a permission taken back.
             let listed: Vec<&str> = documents.iter().map(|(path, _)| path.as_str()).collect();
-            if let Err(error) = self.retire_unlisted(store, incarnation, &listed) {
+            if let Err(error) = self.retire_unlisted(store, &listed) {
                 self.capture.counters.add(Count::DocumentsRefused, count);
                 return kernel_end(error);
             }
@@ -1426,21 +1426,9 @@ impl CaptureJob {
             .map(|_| ())
     }
 
-    /// Retires the project's live document rows of this capture whose path `listed` does not hold, once for the list and the store's incarnation: the documents that an edited or emptied `project_docs.files` no longer names.
-    fn retire_unlisted(
-        &self,
-        store: &KernelStore,
-        incarnation: &str,
-        listed: &[&str],
-    ) -> Result<(), KernelError> {
+    /// Retires the project's live document rows of this capture whose path `listed` does not hold: the documents that an edited or emptied `project_docs.files` no longer names. Asked at every pass that composed its block, so that between two routes whose bindings froze different lists the one that composed last decides; such a pass is a session's start or a fold, and the ask is one read of the project's live document rows.
+    fn retire_unlisted(&self, store: &KernelStore, listed: &[&str]) -> Result<(), KernelError> {
         let project_id = self.slot.session.project_id.as_str();
-        let key = format!(
-            "{incarnation}\u{1f}{project_id}\u{1e}{}",
-            listed.join("\u{1f}")
-        );
-        if self.capture.swept_paths().contains(&key) {
-            return Ok(());
-        }
         let (_, unlisted) = store.preview(self.preview_deadline(), |preview| {
             document_rows_where(preview, &self.budget, project_id, |_, path| {
                 !listed.contains(&path)
@@ -1450,7 +1438,6 @@ impl CaptureJob {
             self.retire_document(store, &object_id, "repository document left the list")?;
             self.capture.counters.add(Count::DocumentsRetired, 1);
         }
-        self.capture.swept_paths().insert(key);
         Ok(())
     }
 

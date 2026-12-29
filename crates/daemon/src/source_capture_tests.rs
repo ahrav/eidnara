@@ -5808,3 +5808,36 @@ async fn a_missing_documents_evidence_retires_with_its_row() {
     assert!(live_document(&store, "STRUCTURE.md").is_empty());
     assert_eq!(live_evidence_of(&project, "# deleted later\n"), 0);
 }
+
+/// Outside seat h264: two routes of one project froze different lists, as an older session's harness and a newer one do. The list of the pass that composed last decides: where the older route composes again it publishes the document that its list still names, and the newer route's next composition retires it again. A wrong implementation that this rejects: one that sweeps once for a list and a store incarnation, as the seat's prototype of `f4ae263e6` does, so that the document then stays captured under a list that no longer names it until the daemon starts anew.
+#[tokio::test]
+async fn the_list_of_the_pass_that_composed_last_decides_between_two_routes() {
+    let both = ["ARCHITECTURE.md", "docs/GUIDE.md"];
+    let (handler, _dir, project) = capture_handler(docs_config(&both), true).await;
+    rebind(&handler, &project, docs_config(&both));
+    std::fs::create_dir_all(project.join("docs")).unwrap();
+    std::fs::write(project.join("ARCHITECTURE.md"), "# kept\n").unwrap();
+    std::fs::write(project.join("docs/GUIDE.md"), "# guide\n").unwrap();
+    document_pass(&handler, "base-1").await;
+    let store = kernel_store(&handler);
+    assert_eq!(document_identities(&store, "docs/GUIDE.md").len(), 1);
+
+    // The newer route's list no longer names the guide.
+    rebind(&handler, &project, docs_config(&both[..1]));
+    document_pass(&handler, "base-2").await;
+    assert_eq!(document_identities(&store, "docs/GUIDE.md"), []);
+
+    // The older route composes again and publishes what its list names.
+    rebind(&handler, &project, docs_config(&both));
+    document_pass(&handler, "base-3").await;
+    assert_eq!(document_identities(&store, "docs/GUIDE.md").len(), 1);
+
+    // The newer route composes once more.
+    rebind(&handler, &project, docs_config(&both[..1]));
+    document_pass(&handler, "base-4").await;
+    assert_eq!(
+        document_identities(&store, "docs/GUIDE.md"),
+        [],
+        "the document stays captured under a list that no longer names it"
+    );
+}
