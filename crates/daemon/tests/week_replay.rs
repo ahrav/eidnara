@@ -477,6 +477,11 @@ impl Change {
     }
 }
 
+/// The session whose capture a `held` play holds back: the one `WEEK_HELD` names, or the variant's own.
+fn held_session(of_variant: usize) -> usize {
+    std::env::var("WEEK_HELD").map_or(of_variant, |session| session.parse().unwrap())
+}
+
 fn now_ms() -> i64 {
     let since = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
     i64::try_from(since.as_millis()).unwrap()
@@ -616,9 +621,9 @@ impl Play {
     /// capture: its text waits in the daemon's queue for the next drain of that harness.
     fn undrained(&self) -> Option<usize> {
         match (self.change, self.run) {
-            (Change::Held, 3) => Some(10),
-            (Change::Held, 4) => Some(9),
-            (Change::Held, 5) => Some(3),
+            (Change::Held, 3) => Some(held_session(10)),
+            (Change::Held, 4) => Some(held_session(9)),
+            (Change::Held, 5) => Some(held_session(3)),
             _ => None,
         }
     }
@@ -963,7 +968,7 @@ fn schedule(week: &[Event], change: Change, run: usize) -> Vec<Step<'_>> {
             steps.extend(week.iter().map(Step::Event));
         }
         Change::Held => {
-            let held = [8, 10, 3][run];
+            let held = held_session([8, 10, 3][run]);
             let is_held = |event: &&Event| event.session == held && is_typed(event);
             steps.extend(week.iter().filter(|event| !is_held(event)).map(Step::Event));
             let typed: Vec<&Event> = week.iter().filter(is_held).collect();
@@ -1303,13 +1308,20 @@ async fn play(week: &[Event], change: Change, run: usize, project: &std::path::P
     state
 }
 
-/// The week the environment asks for: all of it, its first `WEEK_SESSIONS` sessions, or the events `WEEK_KEEP` names.
+/// The week the environment asks for: all of it, its first `WEEK_SESSIONS` sessions, or the events `WEEK_KEEP` names;
+/// or, where `WEEK_SEED` is set, the week generated from that seed, of `WEEK_SESSIONS` sessions (six where unset) and
+/// ten turns each.
 fn asked_week() -> Vec<Event> {
-    let sessions = std::env::var("WEEK_SESSIONS").map_or(SESSIONS, |count| count.parse().unwrap());
+    let sessions = std::env::var("WEEK_SESSIONS").ok();
+    let sessions = sessions.map(|count| count.parse::<usize>().unwrap());
     let keep = std::env::var("WEEK_KEEP").ok();
     let keep: Option<BTreeSet<&str>> = keep.as_deref().map(|keys| keys.split(',').collect());
-    (the_week().into_iter())
-        .filter(|event| event.session <= sessions)
+    let week = match std::env::var("WEEK_SEED") {
+        Ok(seed) => generated_week(seed.parse().unwrap(), sessions.unwrap_or(6), 10),
+        Err(_) => the_week(),
+    };
+    (week.into_iter())
+        .filter(|event| event.session <= sessions.unwrap_or(SESSIONS))
         .filter(|event| {
             keep.as_ref()
                 .is_none_or(|keep| keep.contains(event.key.as_str()))
