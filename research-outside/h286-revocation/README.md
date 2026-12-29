@@ -56,3 +56,5 @@ were equal in every run of an arm; the times show a shape and are no release bui
   `eidnara-host gateway` process, on the prototype (146 passed, 19 skipped).
 - `last/`: one whole run an arm under the rig's last form (133 rows, `h286_a` to `h286_n`; `h286_m` with ten
   repetitions a wait), and the Find pending in the contract's client (`h286_n`), three runs an arm.
+- `daemon-restart/`: the daemon's restart as a column (`h286_o`), two runs on the tip's source and three on the
+  prototype.
