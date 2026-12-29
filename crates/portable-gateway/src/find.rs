@@ -10,7 +10,6 @@
 //! [`ranking`] makes one list of the two. Read shares the decoded answers, the rule of the rows the contract serves, the
 //! texts a payload answers ([`Payload::answered`]) and the budgeted calls.
 
-use std::borrow::Cow;
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, HashSet};
 use std::sync::OnceLock;
@@ -57,18 +56,26 @@ const STOP_WORDS: [&str; 32] = [
     "this", "to", "was", "will", "with",
 ];
 
-/// `query` in Unicode's Normalization Form C, so a word typed with a combining mark has the terms of the word typed
-/// with one character for the letter and its mark. A query of ASCII is in that form already, and one whose form passes
-/// [`MAX_QUERY_BYTES`], which the daemon's read refuses, stays as it is sent.
-fn composed(query: &str) -> Cow<'_, str> {
+/// `query` with each word, a run of characters without white space, in Unicode's Normalization Form C where that form
+/// holds fewer characters than the word as it is sent: a word typed with a combining mark then has the terms of the word
+/// typed with one character for the letter and its mark. A word that the form lengthens, or whose marks it only puts in
+/// another order, stays as it is sent, since a row that holds the same characters would be missed. A query of ASCII is
+/// in the form already, and one that would pass [`MAX_QUERY_BYTES`], which the daemon's read refuses, stays as it is
+/// sent whole.
+fn composed(query: &str) -> String {
     if query.is_ascii() {
-        return Cow::Borrowed(query);
+        return query.to_owned();
     }
-    let composed: String = query.nfc().collect();
+    let words = query.split_inclusive(char::is_whitespace).map(|word| {
+        let form: String = word.nfc().collect();
+        let shorter = form.chars().count() < word.chars().count();
+        if shorter { form } else { word.to_owned() }
+    });
+    let composed: String = words.collect();
     if composed.len() > MAX_QUERY_BYTES {
-        Cow::Borrowed(query)
+        query.to_owned()
     } else {
-        Cow::Owned(composed)
+        composed
     }
 }
 
@@ -82,7 +89,7 @@ fn scan_query(query: &str) -> String {
     terms.retain(|term| !STOP_WORDS.contains(&term.as_str()));
     let kept = terms.join(" ");
     if kept.is_empty() || kept.len() > MAX_QUERY_BYTES {
-        query.into_owned()
+        query
     } else {
         kept
     }

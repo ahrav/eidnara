@@ -1027,34 +1027,44 @@ async fn a_row_and_a_candidate_that_hold_a_word_with_a_combining_mark_are_not_fo
     assert_eq!(content["content"]["summary"], text, "{content}");
 }
 
-/// The limit of a letter that Form C takes apart. The mark of U+0958 is no part of a term, so `क़लम` is cut behind its
-/// first letter and finds the row that holds `लम` alone too. The mark of U+FB2A is part of one, so `שׁלום` stays whole: it
-/// finds the row that holds the letter and its mark, and neither the row that holds U+FB2A nor the one that holds `לום`
-/// alone. The mark of U+095C cuts `सड़क` behind a letter that the row does not hold, and Form C puts the two marks of `حقًّا`
-/// in another order, so each misses the row that holds it as it is typed. The last query takes 5,460 bytes in Form C,
-/// which the daemon refuses, and is answered.
+/// A word that Form C lengthens, or whose marks it only puts in another order, is searched as it is typed: each finds the
+/// row that holds the same characters, and not one that holds a piece of it or the same word in another form. A word
+/// beside it is composed for itself, so a query of both finds both rows. A gateway that takes the whole query in Form C
+/// misses these rows, as a letter that the form takes apart is cut at its mark or stands in no row. The last query
+/// takes 5,460 bytes in Form C, which the daemon refuses, and is answered.
 #[tokio::test]
-async fn a_letter_that_form_c_takes_apart_is_answered_as_the_terms_of_its_form() {
+async fn a_word_that_form_c_does_not_shorten_finds_the_row_that_holds_the_same_characters() {
     let daemon = Daemon::start().await;
+    let (road, time) = ("\u{938}\u{95c}\u{915}", "\u{9b8}\u{9ae}\u{9df}");
+    let (truly, peace) = (
+        "\u{62d}\u{642}\u{651}\u{64b}\u{627}",
+        "\u{fb2a}\u{5dc}\u{5d5}\u{5dd}",
+    );
+    let (pen, apart) = ("\u{958}\u{932}\u{92e}", "\u{938}\u{921}\u{93c}\u{915}");
     let texts = [
-        "\u{958}\u{932}\u{92e} one",
-        "\u{932}\u{92e} two",
-        "\u{fb2a}\u{5dc}\u{5d5}\u{5dd} three",
-        "\u{5e9}\u{5c1}\u{5dc}\u{5d5}\u{5dd} four",
-        "\u{5dc}\u{5d5}\u{5dd} five",
-        "\u{938}\u{95c}\u{915} six",
-        "\u{62d}\u{642}\u{651}\u{64b}\u{627} seven",
+        COMPOSED,
+        road,
+        time,
+        truly,
+        peace,
+        pen,
+        apart,
+        "\u{932}\u{92e}",
+        "\u{5dc}\u{5d5}\u{5dd}",
     ];
     let written = rows(&daemon, &texts).await;
     let mut gateway = frozen(&daemon);
     let handle = bound(&mut gateway, "b-1", "ws-alpha").await;
+    let mixed = format!("{DECOMPOSED} {road}");
     let long = "\u{fb2a}".repeat(1_365);
-    assert_eq!(long.len(), 4_095);
     for (query, answered) in [
-        ("\u{958}\u{932}\u{92e}", &[1, 0][..]),
-        ("\u{fb2a}\u{5dc}\u{5d5}\u{5dd}", &[3]),
-        ("\u{938}\u{95c}\u{915}", &[]),
-        ("\u{62d}\u{642}\u{651}\u{64b}\u{627}", &[]),
+        (road, &[1][..]),
+        (time, &[2]),
+        (truly, &[3]),
+        (peace, &[4]),
+        (pen, &[5]),
+        (apart, &[6]),
+        (&mixed, &[1, 0]),
         (&long, &[]),
     ] {
         let results = (answered.iter()).map(|index: &usize| result(&written[*index].object_id, 1));

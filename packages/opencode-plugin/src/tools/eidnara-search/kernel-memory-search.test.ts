@@ -2040,18 +2040,29 @@ describe("searchKernelMemoryRows for a word that Unicode writes in two forms", (
         for (const query of [COMPOSED, DECOMPOSED]) expect(found(rows, query)).toEqual([]);
     });
 
-    test("a word with a letter that Form C takes apart is cut at the letter's mark", () => {
+    test("a word that Form C does not shorten finds the row that holds the same characters", () => {
+        const [road, time, peace] = [
+            "\u0938\u095c\u0915",
+            "\u09b8\u09ae\u09df",
+            "\ufb2a\u05dc\u05d5\u05dd",
+        ];
+        const apart = "\u0938\u0921\u093c\u0915";
         const rows = rowsOf(
-            "\u0958\u0932\u092e one",
-            "\u0932\u092e two",
-            "\ufb2a\u05dc\u05d5\u05dd three",
-            "\u05dc\u05d5\u05dd four",
-            "\u0938\u095c\u0915 five",
+            COMPOSED,
+            road,
+            time,
+            peace,
+            "\u0958\u0932\u092e",
+            apart,
+            "\u0932\u092e",
+            "\u05dc\u05d5\u05dd",
         );
-        expect(found(rows, "\u0958\u0932\u092e")).toEqual([0, 1]);
-        expect(found(rows, "\ufb2a\u05dc\u05d5\u05dd")).toEqual([2, 3]);
-        // The piece ahead of the mark ends in a letter that the row does not hold.
-        expect(found(rows, "\u0938\u095c\u0915")).toEqual([]);
+        expect(found(rows, road)).toEqual([1]);
+        expect(found(rows, time)).toEqual([2]);
+        expect(found(rows, peace)).toEqual([3]);
+        expect(found(rows, "\u0958\u0932\u092e")).toEqual([4]);
+        expect(found(rows, apart)).toEqual([5]);
+        expect(found(rows, `${DECOMPOSED} ${road}`)).toEqual([0, 1]);
     });
 
     test("a ligature, which Form C keeps, is searched as it is typed", () => {

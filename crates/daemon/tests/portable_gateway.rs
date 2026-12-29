@@ -1997,6 +1997,7 @@ fn the_gateway_depends_on_no_logging_crate() {
         "sha2",
         "subtle",
         "tokio",
+        "unicode-normalization",
     ]
     .map(str::to_owned)
     .into();

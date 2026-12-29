@@ -925,22 +925,24 @@ async fn a_query_of_ascii_is_asked_with_the_terms_it_had() {
     }
 }
 
-/// The page of a Find is asked for the terms of the query's Form C, also where that form takes just the query's byte
-/// bound. One byte past it, and for 1,365 letters that the form takes apart, the page is asked for the terms of the
-/// query as it is sent. Where the terms pass the bound once lowered, it is asked for the composed query as it stands.
+/// The page of a Find is asked for the terms of the composed query, also where that takes just the query's byte bound.
+/// One byte past it the page is asked for the terms of the query as it is sent, and so it is for a word whose Form C
+/// holds no fewer characters, beside a word that is composed. Where the terms pass the bound once lowered, the page is
+/// asked for the composed query as it stands.
 #[tokio::test]
 async fn a_page_is_asked_with_the_terms_of_the_composed_query() {
     let (fixture, handle) = Fixture::bound(usize::MAX).await;
     fixture.calls();
-    // U+FB2A takes three bytes, and the letter and the mark it is taken apart to take four.
-    let (one, apart) = ("\u{fb2a}", "\u{5e9}\u{5c1}");
-    let edge = format!("{}a\u{302}a\u{302}", one.repeat(1_023));
-    let edge_asked = format!("{}\u{e2}\u{e2}", apart.repeat(1_023));
-    assert_eq!(edge_asked.len(), 4_096);
+    // Five characters of ten bytes, and four of fourteen in Form C: it takes the note, which is no part of a term,
+    // apart to two of eight bytes, and composes each `a` and its dot below, of three bytes, to one of three.
+    let note = "\u{1d15e}a\u{323}a\u{323}";
+    let edge = format!("{}xxxxxxxx", note.repeat(292));
+    assert_eq!(292 * 14 + "xxxxxxxx".len(), 4_096);
+    let edge_asked = "\u{1ea1}\u{1ea1} \u{1ea1}\u{1ea1}xxxxxxxx".to_owned();
     let past = format!("{edge}x");
-    let past_asked = format!("{}a", one.repeat(1_023));
-    let long = one.repeat(1_365);
-    assert_eq!((long.len(), apart.repeat(1_365).len()), (4_095, 5_460));
+    let past_asked = "xxxxxxxxx".to_owned();
+    let long = "\u{fb2a}".repeat(1_365);
+    assert_eq!(long.len(), 4_095);
     let lowered = format!("TA\u{302}CHE {}", "Ⱥ".repeat(2_044));
     let lowered_asked = format!("T\u{c2}CHE {}", "Ⱥ".repeat(2_044));
     for (query, wanted) in [
@@ -949,6 +951,10 @@ async fn a_page_is_asked_with_the_terms_of_the_composed_query() {
         ("the a\u{302}", "the \u{e2}"),
         // Form C keeps a ligature, which Form KC takes apart.
         ("\u{fb01}le", "\u{fb01}le"),
+        (
+            "ta\u{302}che \u{938}\u{95c}\u{915}",
+            "t\u{e2}che \u{938}\u{95c}\u{915}",
+        ),
         (&edge, &edge_asked),
         (&past, &past_asked),
         (&long, &long),

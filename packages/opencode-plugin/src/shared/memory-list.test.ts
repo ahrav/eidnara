@@ -734,6 +734,14 @@ describe("renderMemoryList", () => {
         for (const word of [composed, decomposed]) {
             expect(ids(await h.list(`list ${word}`))).toEqual([id(1)]);
         }
+        // Form C lengthens the first word and puts the marks of the second in another order, so each is looked for as it is typed.
+        for (const [n, word] of [
+            [4, "\u0938\u095c\u0915"],
+            [5, "\u062d\u0642\u0651\u064b\u0627"],
+        ] as const) {
+            h.capture(n, `User stated: ${word}.`, false);
+            expect(ids(await h.list(`list ${word}`))).toEqual([id(n)]);
+        }
     });
 
     test("looks for words in what a rejected approach's line shows, and not in its stored field names", async () => {
