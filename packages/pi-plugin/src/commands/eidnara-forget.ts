@@ -10,7 +10,7 @@ import { answerCommand, resolveSessionId } from "./pi-command-utils";
 export const FORGET_COMMAND = "eidnara-forget";
 const NONE = `Eidnara knows no session of this project whose file is gone. It cannot show one that you deleted before the release that brought this command, nor one that ran with --no-session. It leaves out one whose folder is missing too, as on a disk that is not mounted.`;
 const NO_ANSWER = `Eidnara's daemon did not say that it is deleted. Nothing is sent again by itself. Run /${FORGET_COMMAND} again to see whether it can still be shown. One that is not shown can still be stored.`;
-const NOT_ASKED = `A file of it is back, or it was noted at another place since you were asked. Eidnara's daemon was not asked to delete it.`;
+const NOT_ASKED = `A file of it is back, or it was noted at another place since you were asked. Nothing of it was deleted.`;
 
 type Deps = Pick<RegisterEidnaraMemoryMarkDeps, "drawsEntries" | "lifetimes" | "projectRoot"> & {
     client: Pick<HostModuleClient, "deleteSession" | "closeSession">;
@@ -22,7 +22,7 @@ const question = (line: string): string =>
         "Pi has no file any more at:",
         line,
         "A file that you moved looks the same, and so does one on a disk that is not mounted now. If it can be either, answer no.",
-        "If this session is still open in another Pi, close that one first: it would store the session anew.",
+        "If this session is still open in another Pi, answer no and close that one first: it would store the session anew.",
         "The daemon that Pi is connected to now deletes what it stored of this session: the summaries, the messages and the text that the model was shown. A message that still waits to be read for memory goes with them. It does not come back. What stays: the memories made of what you typed there, the text of the agent's notes, a message or an output of a tool that a memory cites, and your backups.",
         "Type yes to delete:",
     ].join("\n");

@@ -223,8 +223,9 @@ sessions, and a long session keeps working inside its context window.
   block and of search and leaves its text in the store. Deleting an OpenCode
   session where Eidnara's plugin is on removes its session rows from Eidnara's Memory Store but leaves saved project
   statements. Deleting a Pi session does not notify Eidnara, so its stored messages and prompt text, including memory it
-  was shown, stay in that store until the store is removed. A note that the agent wrote with `eidnara_note` and dismissed
-  stays in the Memory Store and can still be read with the `dismissed` or `all` filter, but not by default. The text of a
+  was shown, stay in that store until you run `/eidnara-forget`, as
+  [Deleting what is stored of one Pi session](#deleting-what-is-stored-of-one-pi-session) says. A note that the agent
+  wrote with `eidnara_note` and dismissed stays in the Memory Store and can still be read with the `dismissed` or `all` filter, but not by default. The text of a
   session's notes also stays when that session is deleted. All of it at once can be deleted, as
   [Removing what Eidnara stored](#removing-what-eidnara-stored) says. A session that you delete in OpenCode while the
   daemon cannot answer is deleted in Eidnara at the end of a later turn there. The harness's own transcripts and any
@@ -1312,6 +1313,38 @@ Eidnara's files are removed. While the plugin is on, the next session begins to 
 `~/.npm/_cacache` where you set no other, keeps the five tarballs of the install too, about 550 MB, until you clear it.
 It holds nothing that Eidnara stored, and it holds what npm fetched for your other projects.
 
+### Deleting what is stored of one Pi session
+
+Pi removes its own file of a session that you delete and tells no extension of it. So what Eidnara stored of that
+session stays: its summaries, its messages and the text that the model was shown. To delete that too, close each other
+Pi that still has the session open, and open another session of the same project. Type `/resume` there, choose the
+session, press Ctrl+D and confirm, which deletes it in Pi. Then run `/eidnara-forget`. Where the command `trash` is
+installed, Pi moves its file to the trash: remove that one file there too if you want Pi's copy gone.
+
+- What it lists: each session of this project whose file is gone from every place where Eidnara has seen it. A file that
+  you moved looks the same as one that you deleted, and so does one on a disk that is not mounted. So look at the names.
+  The name of Pi's file begins with the time, in UTC, when the session began. To be sure, type `/session` in the session
+  before you delete it: it shows the file.
+- What it deletes: what the daemon that Pi is connected to now stores of the one session that you choose. Its question
+  shows the file, and it deletes when you type `yes`. There is no way back. A message of yours that still waits to be
+  read for memory goes as well, and no memory comes of it. Where source capture or memory review is turned on, the
+  session's stored messages and outputs of tools go too, but for one that a memory cites. The file of such a text can lie
+  on the disk for some 30 days more, and nothing shows it.
+- What stays: the memories made of what you typed in the session, also where other sessions were shown them, the text of
+  the agent's notes, and your backups. The session's id stays with those memories, and in a record without text of which
+  memories the session was shown.
+  [Erasing one memory](#erasing-one-memory) says how one of these memories goes. A session that you made of this one by
+  `/fork` or `/clone` has the messages up to that point as its own: delete it in the same way.
+- What it leaves out: a session that you used in two projects, and it says how many those are; one whose folder is
+  missing; one whose id begins with `ses`, as OpenCode's do; one that you deleted before Eidnara noted where its file is,
+  which it does at the end of each turn since the release that brought the command; and one that ran with
+  `--no-session`. An empty list does not say that nothing is stored of such a session.
+- What it answers: deleted, not confirmed, or left alone, as where the file is back by then. Nothing is sent again by
+  itself. Run the command again to see whether it still shows the session.
+- A Pi that still has the session open stores it anew with its next request, and Eidnara takes no memory from what you
+  type there until its daemon starts again. That Pi also writes a file at the old place, which Pi itself does not list.
+  The command shows the session again once you have closed that Pi and removed that file by hand.
+
 ### Erasing one memory
 
 `eidnara-host workspace erase-record --workspace <id> --key <key> --operator <id>` erases one memory while the
@@ -1372,7 +1405,7 @@ that an earlier build freed in the store's file; the contract's section
 [Deployment](docs/portable-contract.md#deployment) says what else the store keeps. An open OpenCode session that Eidnara
 refuses goes on sending the block that it has, with the erased words in it, until you close OpenCode or leave that
 session. A session that typed the text or was shown it keeps it in its stored history; on OpenCode deleting that session
-removes that history; on Pi what Eidnara stored of a session stays until you delete the whole store. Deleting all, as
+removes that history; on Pi [`/eidnara-forget`](#deleting-what-is-stored-of-one-pi-session) does. Deleting all, as
 [Removing what Eidnara stored](#removing-what-eidnara-stored) says, removes these too. The harness's own transcripts
 and your backups are outside the store. So is a copy that a host made through the gateway's Find and Read, and any other store it wrote that copy into. The same words stated again are stored as a new memory, also where you had
 rejected the erased one. In Pi that can happen without a word of yours: a fork of the session in which you typed them,

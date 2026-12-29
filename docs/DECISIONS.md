@@ -2748,3 +2748,33 @@ exception and no precedent.
   in `crates/daemon/src/canonical_memory.rs`; `an_emergency_pass_records_the_set_that_its_answer_has_and_no_other` and
   `an_emergency_pass_whose_rerun_has_no_block_records_none` in
   `crates/daemon/src/use_outcome_writer_tests.rs`.
+
+### D133. Pi's plugin notes where a session's file is, and what is stored goes on a typed yes once it is gone
+
+- State: in force with the pull request that adds this entry.
+- Choice: at the end of a turn the plugin notes the session's id, the project and the path of Pi's file, in one small
+  file for each such place. `/eidnara-forget` shows the sessions of the project whose file is gone from each noted place,
+  and sends `session.delete` for one of them behind a typed yes.
+- Reason: Pi removes the file of a deleted session and tells no extension. The daemon cannot make the list: it knows no
+  file of Pi's. And an id that is missing from one directory says nothing, since Pi has a directory for each folder that
+  it was started in, and `--session-dir` and `--session` name others.
+- What is deleted does not come back, so a session that can still be in use is not offered. That is one with a place that
+  cannot be looked at, with a note that cannot be read, or with a place in another project: the daemon deletes most rows by
+  the id alone. An id that begins with `ses` is neither noted nor offered, since Pi takes any id by `--session-id`, and
+  OpenCode's all begin so (`packages/schema/src/session-id.ts` of 1.19.6, line 5).
+- The call waits for its lane, for the daemon and for its route behind the yes. So the transport asks the command in the
+  moment ahead of each send whether the files are still gone and the notes are the same. A no sends nothing.
+- Never by itself: a file that was moved, and one on a disk that is not mounted, look like one that was deleted, and each
+  question says so.
+- Rejected: to note a deletion that the daemon did not take and to send it again later, as OpenCode's. Nobody looks by
+  then, and the session can be back in use. The user sits at the command, so he hears whether it is confirmed, and can run
+  it again.
+- Known limits: a session that was deleted ahead of the release with this has no note, and the command says so. One with
+  `--no-session` never had a file, and its text stays. A note does not say which daemon has the session, so whoever
+  changes `host.connection_file` in between asks the new one. The notes have no bound of their own. A Pi that has the
+  session open goes on with it, and its next request stores the session anew: README says what the user does then.
+- Evidence: `packages/pi-plugin/src/commands/eidnara-forget.test.ts`,
+  `a_session_whose_file_pi_removed_is_deleted_by_the_command_and_by_nothing_else` in
+  `packages/pi-plugin/src/turn-end.test.ts`, "a deletion asks its caller in the moment ahead of each send" in
+  `packages/opencode-plugin/src/hooks/context/module-transport.test.ts`, and the release check
+  `packages/e2e-tests/release-checks/deleted-in-pi.ts`.
