@@ -5777,3 +5777,48 @@ describe("capture verified against the retained prefix", () => {
         expect(partial + fallback).toBe(full.estimatedBytes);
     });
 });
+
+describe("the summaries' budget that OpenCode sends", () => {
+    it("is counted behind the room that is kept for the answer", async () => {
+        const sessionId = `rust-history-budget-${crypto.randomUUID()}`;
+        installAvailabilityDb(sessionId, {});
+        installRawRows(sessionId, rawRows(2));
+        const model = { providerID: "fixture-provider", modelID: "wide-window" };
+        const deps = makeDeps();
+        const limits = createModelLimits();
+        limits.table = new Map([
+            ["fixture-provider/wide-window", { contextLimit: 200_000, outputLimit: 64_000 }],
+        ]);
+        deps.modelLimits = limits;
+        deps.historyBudgetPercentage = 0.15;
+        const { client, bodies } = recordingClient((request) => recipeResponse(request, []));
+        const transform = createRustModeTransform(deps, { moduleClient: client });
+        await transform.run(sessionId, {
+            messages: [
+                {
+                    info: {
+                        id: "m-1",
+                        role: "user",
+                        sessionID: sessionId,
+                        time: { created: 1 },
+                        model,
+                    },
+                    parts: [{ type: "text", text: "Continue." }],
+                },
+                {
+                    info: { id: "m-2", role: "assistant", sessionID: sessionId, ...model },
+                    parts: [{ type: "text", text: "Here is the answer." }],
+                },
+            ],
+        });
+
+        expect(bodies).toHaveLength(1);
+        // A quarter of the window bounds the room for the answer: 150,000 x 0.65 x 0.15. Without the reserve it
+        // would be 19,500.
+        expect(bodies[0]).toMatchObject({
+            geometry: { usable_soft: 150_000 },
+            effective_execute_threshold: 65,
+            history_budget_tokens: 14_625,
+        });
+    });
+});
