@@ -1547,6 +1547,10 @@ matching session's memory block. These statements get no background memory revie
 opens no session on a daemon that speaks another form of the wire than its own, so a daemon that does not know the name
 never stores a named statement as the project's.
 
+In a session with a name, the agent can revise or retire a memory that the whole project shares only where the memory
+tool wrote it, in whatever session, and it can dispute none of them. Your own `/eidnara-memory-mark` is not held to
+this.
+
 The defaults are the measured configuration. A setting that the file does not name follows the default of each release,
 unless the project's own configuration sets it; a project may set some keys alone, and a few of them in one direction.
 So a project can turn `terse_text_compression`, which shortens older messages and loses words of them, off and not on,
@@ -1581,6 +1585,10 @@ of your harness, and listing a tool removes nothing that Eidnara stored before. 
 cannot read your file whole, it treats every tool's result as transient until you repair the file: no tool result of
 the session is kept, summarized or captured, and the session and `eidnara doctor` say so once, with the file and the
 cause.
+
+Two things stand outside that promise in this version. What the agent says about a result in its answers is kept as any
+answer is, and it can go into a summary or a memory. In OpenCode, what you type yourself in answer to the agent's
+`question` can become a memory, also with `question` in the list.
 
 The daemon also turns memory off for a switch in another spelling or place, where its value is `false` or no boolean:
 `enabled` at the top level, `memory.enabled` written as one key there, and `enabled` inside `memory`, each name in any
