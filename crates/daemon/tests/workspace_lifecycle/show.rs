@@ -280,7 +280,7 @@ fn an_unknown_word_behind_workspace_names_the_three_acts() {
     let (status, stdout, stderr) = ended(workspace_command(root.path(), "zebrine", &[]));
     assert_eq!((status, stdout.as_str()), (2, ""), "{stderr}");
     let first = stderr.lines().next().unwrap();
-    let acts = "workspace takes erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id>, delete-memory --workspace <id> [--directory <dir>] --operator <id>, or show --workspace <id> [--directory <dir>]";
+    let acts = "workspace takes erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>], delete-memory --workspace <id> [--directory <dir>] --operator <id>, or show --workspace <id> [--directory <dir>]";
     assert_eq!(first, format!("eidnara-host: {acts}"));
     assert!(!stderr.contains("zebrine"), "{stderr}");
 }

@@ -12,6 +12,7 @@ use portable_gateway::{
 };
 use serde_json::{Value, json};
 
+use super::captures::offer;
 use super::process::started;
 use super::reach::{
     AtClose, AtOpen, Bound, HOST, Workspaces, bind_of, complete, find_over, found, lines, reach_of,
@@ -387,7 +388,8 @@ async fn a_close_that_ends_the_connection_ends_the_gateway_behind_the_answer() {
     assert_eq!(without_id(answers[0].clone(), "f-1"), unavailable);
 }
 
-/// An `end` that waited past every deadline is worked, as a Bind is. The Read that waited beside it is shed.
+/// An `end` that waited past every deadline is worked, as a Bind is, and a `write` and a `capture` keep their answer. The
+/// Read that waited beside them is shed.
 #[tokio::test]
 async fn an_end_that_waited_past_every_deadline_is_worked() {
     let double = Workspaces::default();
@@ -397,6 +399,7 @@ async fn an_end_that_waited_past_every_deadline_is_worked() {
         read(&bound.handle, "memory", "k"),
         end(&bound.handle, Some("a")),
         writes(&bound.handle, "memory", "k")[0].clone(),
+        offer(&bound.handle),
     ];
     let arrivals = lines.map(|line| {
         Ok(Arrival {
@@ -410,8 +413,15 @@ async fn an_end_that_waited_past_every_deadline_is_worked() {
     let answers = json_lines(output);
     assert_eq!(answers[0]["outcome"], "unavailable");
     assert_eq!(answers[1], answered("ended"));
-    assert_eq!(answers[2]["outcome"], "denied");
-    assert_eq!(json_lines(log)[1]["wait_us"], 3_600_000_000_u64);
+    assert_eq!(
+        [&answers[2]["outcome"], &answers[3]["outcome"]],
+        ["denied"; 2]
+    );
+    let log = json_lines(log);
+    assert_eq!(
+        [&log[1]["wait_us"], &log[3]["wait_us"]],
+        [3_600_000_000_u64; 2]
+    );
     assert_eq!(open(&double), roots(&["ws-own"]));
 }
 

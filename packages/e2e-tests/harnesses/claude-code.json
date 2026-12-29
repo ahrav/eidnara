@@ -1,0 +1,60 @@
+{
+    "note": "Claude Code with the tool mode of `eidnara-host`, by the command lines of the README's section \"The gateway's tool mode\". No test starts this harness.",
+    "name": "claude-code",
+    "version": "2.1.358",
+    "driver": "command",
+    "memory": ["none", "eidnara"],
+    "eidnara": "tools",
+    "tools": {
+        "name": "mcp__{server}__{tool}",
+        "register": ["mcp", "add", "{server}", "--scope", "local", "--env", "XDG_DATA_HOME={data_root}", "--", "{launch}"],
+        "allow": ["--allowedTools", "{names}"]
+    },
+    "command": {
+        "executable": "claude",
+        "versionCheck": {
+            "argv": ["--version"],
+            "stdout": "2.1.358 (Claude Code)"
+        },
+        "env": {
+            "PATH": "{path}",
+            "HOME": "{home}",
+            "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"
+        },
+        "model": {
+            "api": "anthropic-messages",
+            "baseUrlEnv": "ANTHROPIC_BASE_URL",
+            "keyEnv": "ANTHROPIC_API_KEY",
+            "argv": ["--model", "{model}"]
+        },
+        "prompt": {
+            "first": ["-p", "{prompt}", "--output-format", "stream-json", "--verbose"],
+            "next": ["-p", "{prompt}", "--output-format", "stream-json", "--verbose", "--resume", "{session}"]
+        },
+        "answer": {
+            "lines": true,
+            "textAt": "result",
+            "sessionAt": "session_id",
+            "callsAt": "message.content.name"
+        },
+        "dataDirs": [".claude"]
+    },
+    "capabilities": {
+        "tool_access": {
+            "state": "yes",
+            "reason": "Find and Read through the tool mode; release 2.1.358 names the two tools to its model and loads their listing on the model's own search"
+        },
+        "memory_writes": {
+            "state": "no",
+            "reason": "no tool of the tool mode writes; the harness keeps a memory of its own, which Eidnara neither reads nor writes"
+        },
+        "automatic_capture": {
+            "state": "no",
+            "reason": "the tool mode serves tool access alone"
+        },
+        "history_editing": {
+            "state": "no",
+            "reason": "the tool mode serves tool access alone"
+        }
+    }
+}

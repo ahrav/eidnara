@@ -1,16 +1,19 @@
 import type {
     ExtensionAPI,
     ExtensionCommandContext,
+    ExtensionContext,
     ExtensionUIContext,
     Theme,
 } from "@earendil-works/pi-coding-agent";
 import { type Component, type TUI, truncateToWidth } from "@earendil-works/pi-tui";
+import { shownPlainText } from "@eidnara/opencode/config/schema/eidnara";
 import { normalizeText } from "@eidnara/opencode/hooks/context/read-session-formatting";
 import {
     TITLE_DONE_STATUSES,
     TODO_PRIORITIES,
     TODO_STATUSES,
 } from "@eidnara/opencode/hooks/context/todo-view";
+import { sessionLog } from "@eidnara/opencode/shared/logger";
 
 export const TODO_TOOL_NAME = "todowrite";
 const TODOS_COMMAND_NAME = "todos";
@@ -192,13 +195,22 @@ function formatCounts(counts: TodoCounts): string {
     return parts.join(" · ");
 }
 
+/**
+ * An id or a text of a task as one row of plain text. A control character in it would act on the terminal, and a line
+ * break would draw a row that the widget does not report. Only control characters take the escape, since that of a whole
+ * text would take the joiners of an emoji as well.
+ */
+function shownInRow(text: string): string {
+    return normalizeText(text).replace(/\p{Cc}/gu, (control) =>
+        shownPlainText(control, Number.POSITIVE_INFINITY),
+    );
+}
+
 function formatTodoLine(todo: TodoItem, theme: Theme, options: { showId?: boolean } = {}): string {
     const glyph = theme.fg(STATUS_COLOR[todo.status], STATUS_GLYPH[todo.status]);
-    const id = options.showId && todo.id ? `${theme.fg("accent", `#${todo.id}`)} ` : "";
+    const id = options.showId && todo.id ? `${theme.fg("accent", `#${shownInRow(todo.id)}`)} ` : "";
     const color = todo.status === "pending" || todo.status === "in_progress" ? "text" : "dim";
-    // The widget reports one terminal row per returned string, so a line
-    // break inside `content` would draw rows the widget does not report.
-    let content = theme.fg(color, normalizeText(todo.content));
+    let content = theme.fg(color, shownInRow(todo.content));
     if (todo.status === "completed" || todo.status === "cancelled") {
         content = theme.strikethrough(content);
     }
@@ -206,8 +218,8 @@ function formatTodoLine(todo: TodoItem, theme: Theme, options: { showId?: boolea
 }
 
 function formatCommandLine(todo: TodoItem): string {
-    const id = todo.id ? `#${todo.id} ` : "";
-    return `  ${STATUS_GLYPH[todo.status]} ${id}${normalizeText(todo.content)}`;
+    const id = todo.id ? `#${shownInRow(todo.id)} ` : "";
+    return `  ${STATUS_GLYPH[todo.status]} ${id}${shownInRow(todo.content)}`;
 }
 
 function lineComponent(renderLines: (width: number) => string[]): Component {
@@ -492,13 +504,17 @@ export class TodoOverlay {
 export function registerTodoOverlay(pi: Pick<ExtensionAPI, "on">): TodoOverlay {
     const overlay = new TodoOverlay();
 
-    pi.on("session_start", async (_event, ctx) => {
+    const draw = async (_event: unknown, ctx: ExtensionContext) => {
         const sessionId = getSessionId(ctx);
         if (!sessionId) return;
         if (!ctx.hasUI) return;
         overlay.setUICtx(sessionId, ctx.ui);
+        // A list of another branch can reuse the ids of the one that was left, whose hidden rows say nothing of it.
+        overlay.resetCompletedDisplayState();
         overlay.update(sessionId);
-    });
+    };
+    pi.on("session_start", draw);
+    pi.on("session_tree", draw);
 
     pi.on("agent_start", async () => {
         overlay.hideCompletedTasksFromPreviousTurn();
@@ -523,7 +539,55 @@ export function registerTodoOverlay(pi: Pick<ExtensionAPI, "on">): TodoOverlay {
     return overlay;
 }
 
-export function registerTodoStateLifecycle(pi: Pick<ExtensionAPI, "on">): void {
+/**
+ * Sets a session's list from the `todos` of one `todowrite` call, or returns false where it does not take them. The
+ * caller gives the live session's own, since `setTodoSnapshot` alone takes a list that the live session leaves out.
+ */
+type TodoCapture = (sessionId: string, todos: unknown) => boolean;
+
+/**
+ * Sets the list to that of the newest `todowrite` call on the session's branch that `capture` takes, and to none where
+ * there is no such call. A branch that cannot be read leaves the list as it was. Pi reads a session's file without a
+ * check, so an answer of an older file can lack its content or hold something else there.
+ *
+ * Of an answer's calls the last counts, also one that the tool refused: Pi starts each of them, and the live session
+ * takes each at its start. It starts none in an answer that was stopped or failed, where the live session shows the
+ * first.
+ */
+function fillFromBranch(ctx: ExtensionContext, capture: TodoCapture): void {
+    const sessionId = getSessionId(ctx);
+    if (!sessionId) return;
+    try {
+        const isFilled = ctx.sessionManager
+            .getBranch()
+            .flatMap((entry) =>
+                entry.type === "message" &&
+                entry.message.role === "assistant" &&
+                Array.isArray(entry.message.content)
+                    ? entry.message.content
+                    : [],
+            )
+            .flatMap((block) =>
+                block?.type === "toolCall" && block.name === TODO_TOOL_NAME
+                    ? [block.arguments?.todos]
+                    : [],
+            )
+            .reverse()
+            .some((todos) => capture(sessionId, todos));
+        if (!isFilled) clearTodoSnapshot(sessionId);
+    } catch (error) {
+        sessionLog.warn(sessionId, "WARN to-do list not read from the session's branch:", error);
+    }
+}
+
+/** Register ahead of the overlay, which draws at the same events what `capture` set here. */
+export function registerTodoStateLifecycle(
+    pi: Pick<ExtensionAPI, "on">,
+    capture: TodoCapture,
+): void {
+    pi.on("session_start", (_event, ctx) => fillFromBranch(ctx, capture));
+    pi.on("session_tree", (_event, ctx) => fillFromBranch(ctx, capture));
+
     pi.on("session_shutdown", async (_event, ctx) => {
         clearTodowriteToolCallTodos();
         const sessionId = getSessionId(ctx);
