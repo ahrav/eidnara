@@ -4022,7 +4022,8 @@ fn full_pipe() -> (std::io::PipeReader, std::io::PipeWriter) {
 /// waited for the reader
 /// would keep every other one out, and one that gave the line the 2 s of a gateway's exit would hold the lock as long.
 /// A `start` writes the cause of a refused payload under the same lock, and is held to the same on the target that
-/// it stages a payload for.
+/// it stages a payload for. So are a `start` and a `restart` whose envelope cannot be read, which write its cause ahead
+/// of any lock.
 #[cfg(target_os = "linux")]
 #[test]
 fn a_full_standard_error_that_nobody_reads_withholds_no_result() {
@@ -4046,10 +4047,21 @@ fn a_full_standard_error_that_nobody_reads_withholds_no_result() {
     assert_result(&wedged.json(), "stop", false, "wedged", "wedged");
 
     let (_unread, writer) = full_pipe();
+    let malformed = root.path().join("malformed");
+    std::fs::write(&malformed, "{").expect("an envelope that is cut");
+    let input_of = |args: &[&str]| {
+        let is_envelope = matches!(args, ["start" | "restart"]);
+        let path = if is_envelope {
+            malformed.as_path()
+        } else {
+            Path::new("/dev/null")
+        };
+        std::fs::File::open(path).expect("standard input")
+    };
     let ends = |data: &Path, args: &[&str], read: &CliOutput| {
         let began = Instant::now();
         let mut child = host_command(data, args)
-            .stdin(Stdio::null())
+            .stdin(input_of(args))
             .stdout(Stdio::piped())
             .stderr(writer.try_clone().expect("the full pipe"))
             .spawn()
@@ -4080,6 +4092,24 @@ fn a_full_standard_error_that_nobody_reads_withholds_no_result() {
     let looked = run(&fenced, &["status"]);
     for (command, read) in [("stop", &wedged), ("status", &looked), ("probe", &looked)] {
         within_a_second(&fenced, &[command], read);
+    }
+    let empty = root.path().join("empty");
+    for command in ["start", "restart"] {
+        let output = host_command(&empty, &[command])
+            .stdin(input_of(&[command]))
+            .output()
+            .expect("eidnara-host runs");
+        let read = CliOutput {
+            code: output.status.code().expect("an exit code"),
+            stdout: String::from_utf8(output.stdout).expect("stdout is UTF-8"),
+            stderr: String::from_utf8(output.stderr).expect("stderr is UTF-8"),
+        };
+        assert_result(&read.json(), command, false, "stopped", "internal_error");
+        assert_eq!(
+            read.stderr,
+            "eidnara-host: launcher envelope is malformed\n"
+        );
+        within_a_second(&empty, &[command], &read);
     }
     // On another target a `start` is refused for the platform, ahead of its payload and with no line.
     if cfg!(all(target_arch = "x86_64", target_env = "gnu")) {

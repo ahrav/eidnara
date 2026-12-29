@@ -3779,7 +3779,7 @@ fn real_main() -> i32 {
                 )),
                 Err(error) => {
                     // The result reason vocabulary is closed, so the cause goes to stderr.
-                    errln!("eidnara-host: {}", error.message());
+                    bounded_line(error.message());
                     emit(envelope_failure_result("start", &error))
                 }
             }
@@ -3800,7 +3800,7 @@ fn real_main() -> i32 {
                     envelope,
                 )),
                 Err(error) => {
-                    errln!("eidnara-host: {}", error.message());
+                    bounded_line(error.message());
                     emit(
                         envelope_failure_result("restart", &error).with_effects(Effects {
                             stop_committed: false,
