@@ -1,0 +1,2 @@
+capabilities: [{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}]
+write put: {"request_id":"write-2","outcome":"denied"}

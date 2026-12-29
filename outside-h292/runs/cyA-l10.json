@@ -1,0 +1,857 @@
+{
+ "who": "cy",
+ "run": "cyA-l10",
+ "limit": 10,
+ "order": "narrow",
+ "versions": [
+  1,
+  2
+ ],
+ "root": "A",
+ "bound": {
+  "request_id": "bind-1",
+  "version": 2,
+  "handle": "<handle>",
+  "capabilities": [
+   {
+    "source": "memory",
+    "operations": [
+     "find",
+     "read"
+    ],
+    "retention": "durable"
+   },
+   {
+    "source": "host_records",
+    "operations": [
+     "find"
+    ],
+    "candidates": true,
+    "retention": "transient"
+   }
+  ],
+  "scope": {
+   "workspace": "shared-release-partners",
+   "principal": "cy"
+  }
+ },
+ "reached": null,
+ "sources": [
+  "memory"
+ ],
+ "rows": [
+  {
+   "question": "Q1",
+   "query": "which day does a release ship",
+   "reports": [
+    {
+     "source": "memory",
+     "outcome": "complete",
+     "freshness": "current"
+    }
+   ],
+   "results": [
+    {
+     "id": "S2",
+     "shelf": "shared",
+     "source": "memory",
+     "label": "inferred",
+     "find_provenance": {
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "read_outcome": "content",
+     "read_provenance": {
+      "source_kind": "user",
+      "lineage": "eidnara_memory",
+      "label": "inferred",
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "summary": "The changelog is sent to partners one day before a release ships."
+    },
+    {
+     "id": "S5",
+     "shelf": "shared",
+     "source": "memory",
+     "label": "inferred",
+     "find_provenance": {
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "read_outcome": "content",
+     "read_provenance": {
+      "source_kind": "user",
+      "lineage": "eidnara_memory",
+      "label": "inferred",
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "summary": "The partner review of a release is held on Tuesday."
+    },
+    {
+     "id": "S4",
+     "shelf": "shared",
+     "source": "memory",
+     "label": "inferred",
+     "find_provenance": {
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "read_outcome": "content",
+     "read_provenance": {
+      "source_kind": "user",
+      "lineage": "eidnara_memory",
+      "label": "inferred",
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "summary": "Partners get a release candidate three days before a release."
+    },
+    {
+     "id": "S1",
+     "shelf": "shared",
+     "source": "memory",
+     "label": "inferred",
+     "find_provenance": {
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "read_outcome": "content",
+     "read_provenance": {
+      "source_kind": "user",
+      "lineage": "eidnara_memory",
+      "label": "inferred",
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "summary": "Partners are told that a release ships at the end of the week."
+    },
+    {
+     "id": "S3",
+     "shelf": "shared",
+     "source": "memory",
+     "label": "inferred",
+     "find_provenance": {
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "read_outcome": "content",
+     "read_provenance": {
+      "source_kind": "user",
+      "lineage": "eidnara_memory",
+      "label": "inferred",
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "summary": "The release announcement goes to the partners mailing list."
+    }
+   ]
+  },
+  {
+   "question": "Q2",
+   "query": "how many approvals before the release tag is pushed",
+   "reports": [
+    {
+     "source": "memory",
+     "outcome": "complete",
+     "freshness": "current"
+    }
+   ],
+   "results": [
+    {
+     "id": "S4",
+     "shelf": "shared",
+     "source": "memory",
+     "label": "inferred",
+     "find_provenance": {
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "read_outcome": "content",
+     "read_provenance": {
+      "source_kind": "user",
+      "lineage": "eidnara_memory",
+      "label": "inferred",
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "summary": "Partners get a release candidate three days before a release."
+    },
+    {
+     "id": "S2",
+     "shelf": "shared",
+     "source": "memory",
+     "label": "inferred",
+     "find_provenance": {
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "read_outcome": "content",
+     "read_provenance": {
+      "source_kind": "user",
+      "lineage": "eidnara_memory",
+      "label": "inferred",
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "summary": "The changelog is sent to partners one day before a release ships."
+    },
+    {
+     "id": "S5",
+     "shelf": "shared",
+     "source": "memory",
+     "label": "inferred",
+     "find_provenance": {
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "read_outcome": "content",
+     "read_provenance": {
+      "source_kind": "user",
+      "lineage": "eidnara_memory",
+      "label": "inferred",
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "summary": "The partner review of a release is held on Tuesday."
+    },
+    {
+     "id": "S3",
+     "shelf": "shared",
+     "source": "memory",
+     "label": "inferred",
+     "find_provenance": {
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "read_outcome": "content",
+     "read_provenance": {
+      "source_kind": "user",
+      "lineage": "eidnara_memory",
+      "label": "inferred",
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "summary": "The release announcement goes to the partners mailing list."
+    },
+    {
+     "id": "S1",
+     "shelf": "shared",
+     "source": "memory",
+     "label": "inferred",
+     "find_provenance": {
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "read_outcome": "content",
+     "read_provenance": {
+      "source_kind": "user",
+      "lineage": "eidnara_memory",
+      "label": "inferred",
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "summary": "Partners are told that a release ships at the end of the week."
+    }
+   ]
+  },
+  {
+   "question": "Q3",
+   "query": "how is the changelog written",
+   "reports": [
+    {
+     "source": "memory",
+     "outcome": "complete",
+     "freshness": "current"
+    }
+   ],
+   "results": [
+    {
+     "id": "S2",
+     "shelf": "shared",
+     "source": "memory",
+     "label": "inferred",
+     "find_provenance": {
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "read_outcome": "content",
+     "read_provenance": {
+      "source_kind": "user",
+      "lineage": "eidnara_memory",
+      "label": "inferred",
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "summary": "The changelog is sent to partners one day before a release ships."
+    }
+   ]
+  },
+  {
+   "question": "Q4",
+   "query": "when does the freeze start",
+   "reports": [
+    {
+     "source": "memory",
+     "outcome": "complete",
+     "freshness": "current"
+    }
+   ],
+   "results": []
+  },
+  {
+   "question": "Q5",
+   "query": "how do we roll back a failed release",
+   "reports": [
+    {
+     "source": "memory",
+     "outcome": "complete",
+     "freshness": "current"
+    }
+   ],
+   "results": [
+    {
+     "id": "S1",
+     "shelf": "shared",
+     "source": "memory",
+     "label": "inferred",
+     "find_provenance": {
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "read_outcome": "content",
+     "read_provenance": {
+      "source_kind": "user",
+      "lineage": "eidnara_memory",
+      "label": "inferred",
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "summary": "Partners are told that a release ships at the end of the week."
+    },
+    {
+     "id": "S5",
+     "shelf": "shared",
+     "source": "memory",
+     "label": "inferred",
+     "find_provenance": {
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "read_outcome": "content",
+     "read_provenance": {
+      "source_kind": "user",
+      "lineage": "eidnara_memory",
+      "label": "inferred",
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "summary": "The partner review of a release is held on Tuesday."
+    },
+    {
+     "id": "S4",
+     "shelf": "shared",
+     "source": "memory",
+     "label": "inferred",
+     "find_provenance": {
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "read_outcome": "content",
+     "read_provenance": {
+      "source_kind": "user",
+      "lineage": "eidnara_memory",
+      "label": "inferred",
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "summary": "Partners get a release candidate three days before a release."
+    },
+    {
+     "id": "S3",
+     "shelf": "shared",
+     "source": "memory",
+     "label": "inferred",
+     "find_provenance": {
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "read_outcome": "content",
+     "read_provenance": {
+      "source_kind": "user",
+      "lineage": "eidnara_memory",
+      "label": "inferred",
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "summary": "The release announcement goes to the partners mailing list."
+    },
+    {
+     "id": "S2",
+     "shelf": "shared",
+     "source": "memory",
+     "label": "inferred",
+     "find_provenance": {
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "read_outcome": "content",
+     "read_provenance": {
+      "source_kind": "user",
+      "lineage": "eidnara_memory",
+      "label": "inferred",
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "summary": "The changelog is sent to partners one day before a release ships."
+    }
+   ]
+  },
+  {
+   "question": "Q6",
+   "query": "release announce",
+   "reports": [
+    {
+     "source": "memory",
+     "outcome": "complete",
+     "freshness": "current"
+    }
+   ],
+   "results": [
+    {
+     "id": "S3",
+     "shelf": "shared",
+     "source": "memory",
+     "label": "inferred",
+     "find_provenance": {
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "read_outcome": "content",
+     "read_provenance": {
+      "source_kind": "user",
+      "lineage": "eidnara_memory",
+      "label": "inferred",
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "summary": "The release announcement goes to the partners mailing list."
+    },
+    {
+     "id": "S5",
+     "shelf": "shared",
+     "source": "memory",
+     "label": "inferred",
+     "find_provenance": {
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "read_outcome": "content",
+     "read_provenance": {
+      "source_kind": "user",
+      "lineage": "eidnara_memory",
+      "label": "inferred",
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "summary": "The partner review of a release is held on Tuesday."
+    },
+    {
+     "id": "S4",
+     "shelf": "shared",
+     "source": "memory",
+     "label": "inferred",
+     "find_provenance": {
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "read_outcome": "content",
+     "read_provenance": {
+      "source_kind": "user",
+      "lineage": "eidnara_memory",
+      "label": "inferred",
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "summary": "Partners get a release candidate three days before a release."
+    },
+    {
+     "id": "S2",
+     "shelf": "shared",
+     "source": "memory",
+     "label": "inferred",
+     "find_provenance": {
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "read_outcome": "content",
+     "read_provenance": {
+      "source_kind": "user",
+      "lineage": "eidnara_memory",
+      "label": "inferred",
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "summary": "The changelog is sent to partners one day before a release ships."
+    },
+    {
+     "id": "S1",
+     "shelf": "shared",
+     "source": "memory",
+     "label": "inferred",
+     "find_provenance": {
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "read_outcome": "content",
+     "read_provenance": {
+      "source_kind": "user",
+      "lineage": "eidnara_memory",
+      "label": "inferred",
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "summary": "Partners are told that a release ships at the end of the week."
+    }
+   ]
+  },
+  {
+   "question": "Q7",
+   "query": "what do partners get before a release",
+   "reports": [
+    {
+     "source": "memory",
+     "outcome": "complete",
+     "freshness": "current"
+    }
+   ],
+   "results": [
+    {
+     "id": "S4",
+     "shelf": "shared",
+     "source": "memory",
+     "label": "inferred",
+     "find_provenance": {
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "read_outcome": "content",
+     "read_provenance": {
+      "source_kind": "user",
+      "lineage": "eidnara_memory",
+      "label": "inferred",
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "summary": "Partners get a release candidate three days before a release."
+    },
+    {
+     "id": "S2",
+     "shelf": "shared",
+     "source": "memory",
+     "label": "inferred",
+     "find_provenance": {
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "read_outcome": "content",
+     "read_provenance": {
+      "source_kind": "user",
+      "lineage": "eidnara_memory",
+      "label": "inferred",
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "summary": "The changelog is sent to partners one day before a release ships."
+    },
+    {
+     "id": "S3",
+     "shelf": "shared",
+     "source": "memory",
+     "label": "inferred",
+     "find_provenance": {
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "read_outcome": "content",
+     "read_provenance": {
+      "source_kind": "user",
+      "lineage": "eidnara_memory",
+      "label": "inferred",
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "summary": "The release announcement goes to the partners mailing list."
+    },
+    {
+     "id": "S1",
+     "shelf": "shared",
+     "source": "memory",
+     "label": "inferred",
+     "find_provenance": {
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "read_outcome": "content",
+     "read_provenance": {
+      "source_kind": "user",
+      "lineage": "eidnara_memory",
+      "label": "inferred",
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "summary": "Partners are told that a release ships at the end of the week."
+    },
+    {
+     "id": "S5",
+     "shelf": "shared",
+     "source": "memory",
+     "label": "inferred",
+     "find_provenance": {
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "read_outcome": "content",
+     "read_provenance": {
+      "source_kind": "user",
+      "lineage": "eidnara_memory",
+      "label": "inferred",
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "summary": "The partner review of a release is held on Tuesday."
+    }
+   ]
+  },
+  {
+   "question": "Q8",
+   "query": "release 3.2",
+   "reports": [
+    {
+     "source": "memory",
+     "outcome": "complete",
+     "freshness": "current"
+    }
+   ],
+   "results": [
+    {
+     "id": "S5",
+     "shelf": "shared",
+     "source": "memory",
+     "label": "inferred",
+     "find_provenance": {
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "read_outcome": "content",
+     "read_provenance": {
+      "source_kind": "user",
+      "lineage": "eidnara_memory",
+      "label": "inferred",
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "summary": "The partner review of a release is held on Tuesday."
+    },
+    {
+     "id": "S4",
+     "shelf": "shared",
+     "source": "memory",
+     "label": "inferred",
+     "find_provenance": {
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "read_outcome": "content",
+     "read_provenance": {
+      "source_kind": "user",
+      "lineage": "eidnara_memory",
+      "label": "inferred",
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "summary": "Partners get a release candidate three days before a release."
+    },
+    {
+     "id": "S3",
+     "shelf": "shared",
+     "source": "memory",
+     "label": "inferred",
+     "find_provenance": {
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "read_outcome": "content",
+     "read_provenance": {
+      "source_kind": "user",
+      "lineage": "eidnara_memory",
+      "label": "inferred",
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "summary": "The release announcement goes to the partners mailing list."
+    },
+    {
+     "id": "S2",
+     "shelf": "shared",
+     "source": "memory",
+     "label": "inferred",
+     "find_provenance": {
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "read_outcome": "content",
+     "read_provenance": {
+      "source_kind": "user",
+      "lineage": "eidnara_memory",
+      "label": "inferred",
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "summary": "The changelog is sent to partners one day before a release ships."
+    },
+    {
+     "id": "S1",
+     "shelf": "shared",
+     "source": "memory",
+     "label": "inferred",
+     "find_provenance": {
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "read_outcome": "content",
+     "read_provenance": {
+      "source_kind": "user",
+      "lineage": "eidnara_memory",
+      "label": "inferred",
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "summary": "Partners are told that a release ships at the end of the week."
+    }
+   ]
+  },
+  {
+   "question": "Q9",
+   "query": "who signs the release artifacts",
+   "reports": [
+    {
+     "source": "memory",
+     "outcome": "complete",
+     "freshness": "current"
+    }
+   ],
+   "results": [
+    {
+     "id": "S5",
+     "shelf": "shared",
+     "source": "memory",
+     "label": "inferred",
+     "find_provenance": {
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "read_outcome": "content",
+     "read_provenance": {
+      "source_kind": "user",
+      "lineage": "eidnara_memory",
+      "label": "inferred",
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "summary": "The partner review of a release is held on Tuesday."
+    },
+    {
+     "id": "S4",
+     "shelf": "shared",
+     "source": "memory",
+     "label": "inferred",
+     "find_provenance": {
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "read_outcome": "content",
+     "read_provenance": {
+      "source_kind": "user",
+      "lineage": "eidnara_memory",
+      "label": "inferred",
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "summary": "Partners get a release candidate three days before a release."
+    },
+    {
+     "id": "S3",
+     "shelf": "shared",
+     "source": "memory",
+     "label": "inferred",
+     "find_provenance": {
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "read_outcome": "content",
+     "read_provenance": {
+      "source_kind": "user",
+      "lineage": "eidnara_memory",
+      "label": "inferred",
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "summary": "The release announcement goes to the partners mailing list."
+    },
+    {
+     "id": "S2",
+     "shelf": "shared",
+     "source": "memory",
+     "label": "inferred",
+     "find_provenance": {
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "read_outcome": "content",
+     "read_provenance": {
+      "source_kind": "user",
+      "lineage": "eidnara_memory",
+      "label": "inferred",
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "summary": "The changelog is sent to partners one day before a release ships."
+    },
+    {
+     "id": "S1",
+     "shelf": "shared",
+     "source": "memory",
+     "label": "inferred",
+     "find_provenance": {
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "read_outcome": "content",
+     "read_provenance": {
+      "source_kind": "user",
+      "lineage": "eidnara_memory",
+      "label": "inferred",
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "summary": "Partners are told that a release ships at the end of the week."
+    }
+   ]
+  },
+  {
+   "question": "Q10",
+   "query": "Wednesday",
+   "reports": [
+    {
+     "source": "memory",
+     "outcome": "complete",
+     "freshness": "current"
+    }
+   ],
+   "results": []
+  }
+ ],
+ "exit": 0
+}

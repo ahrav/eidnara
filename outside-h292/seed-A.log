@@ -1,0 +1,60 @@
+O1 {"workspace":"org-acme","existing_project":false,"write":{"put":{"name":"h292-O1","memory":{"category":"DECISION","summary":"Acme releases ship on Friday.","rationale":"Organization rule for every product.","source_kind":"user","lineage":"eidnara_memory"}}},"author":"olga"}
+  -> status 0 {"object_id":"mem_cb75fcba6e896444e8398b640dd73aee","revision":1} 
+M1 {"workspace":"team-release-crew","existing_project":false,"write":{"put":{"name":"h292-M1","memory":{"category":"DECISION","summary":"The release crew ships its releases on Thursday.","rationale":"Team rule; one day ahead of the organization's day.","source_kind":"user","lineage":"eidnara_memory"}}},"author":"tess"}
+  -> status 0 {"object_id":"mem_62069e8f23fa463c63c36ce482e3ead2","revision":1} 
+J1 {"workspace":"lantern","existing_project":false,"write":{"put":{"name":"h292-J1","memory":{"category":"FACT","summary":"Lantern releases are cut from the main branch.","rationale":"","source_kind":"user","lineage":"eidnara_memory"}}},"author":"pia"}
+  -> status 0 {"object_id":"mem_78efeb586655214de0cf51d7937f99ea","revision":1} 
+T1 {"workspace":"task-417","existing_project":false,"write":{"put":{"name":"h292-T1","memory":{"category":"DECISION","summary":"Release 3.2 ships on Tuesday, once, because Friday is a holiday.","rationale":"","source_kind":"user","lineage":"eidnara_memory"}}},"author":"ada"}
+  -> status 0 {"object_id":"mem_f5b4802e5cc2e0ee79f4bd425b4ea643","revision":1} 
+S1 {"workspace":"shared-release-partners","existing_project":false,"write":{"put":{"name":"h292-S1","memory":{"category":"FACT","summary":"Partners are told that a release ships at the end of the week.","rationale":"","source_kind":"user","lineage":"eidnara_memory"}}},"author":"sam"}
+  -> status 0 {"object_id":"mem_f92413a1029341a6ab731d9b2baf8279","revision":1} 
+P1 {"workspace":"lantern","existing_project":false,"write":{"put":{"name":"h292-P1","memory":{"category":"PREFERENCE","summary":"I prefer to ship a release on Wednesday.","rationale":"","source_kind":"user","lineage":"eidnara_memory"}}},"author":"ada","own":true}
+  -> status 0 {"object_id":"mem_a0a8a7049cb68d2f09facc214cc6f756","revision":1} 
+O2 {"workspace":"org-acme","existing_project":false,"write":{"put":{"name":"h292-O2","memory":{"category":"DECISION","summary":"Acme requires two approvals before a release tag is pushed.","rationale":"","source_kind":"user","lineage":"eidnara_memory"}}},"author":"olga"}
+  -> status 0 {"object_id":"mem_59fe8557ce70178529dc7f899fdb88e8","revision":1} 
+M2 {"workspace":"team-release-crew","existing_project":false,"write":{"put":{"name":"h292-M2","memory":{"category":"DECISION","summary":"The release crew needs one approval for a patch release tag.","rationale":"","source_kind":"user","lineage":"eidnara_memory"}}},"author":"tess"}
+  -> status 0 {"object_id":"mem_d85784023e9f709e0ed9505b1a424195","revision":1} 
+J2 {"workspace":"lantern","existing_project":false,"write":{"put":{"name":"h292-J2","memory":{"category":"DECISION","summary":"Lantern's release tag is pushed by the release manager alone.","rationale":"","source_kind":"user","lineage":"eidnara_memory"}}},"author":"pia"}
+  -> status 0 {"object_id":"mem_d17175daf800812a87204c2b79271b5c","revision":1} 
+T2 {"workspace":"task-417","existing_project":false,"write":{"put":{"name":"h292-T2","memory":{"category":"DECISION","summary":"The freeze for release 3.2 starts on Monday at noon.","rationale":"","source_kind":"user","lineage":"eidnara_memory"}}},"author":"ada"}
+  -> status 0 {"object_id":"mem_707b5f41e58d39de7fc4f1701cb5467f","revision":1} 
+S2 {"workspace":"shared-release-partners","existing_project":false,"write":{"put":{"name":"h292-S2","memory":{"category":"DECISION","summary":"The changelog is sent to partners one day before a release ships.","rationale":"","source_kind":"user","lineage":"eidnara_memory"}}},"author":"sam"}
+  -> status 0 {"object_id":"mem_029f0b9f01f1800f59ed699564cc0c63","revision":1} 
+P2 {"workspace":"lantern","existing_project":false,"write":{"put":{"name":"h292-P2","memory":{"category":"PREFERENCE","summary":"I want a third approval from QA before I push a release tag.","rationale":"","source_kind":"user","lineage":"eidnara_memory"}}},"author":"ada","own":true}
+  -> status 0 {"object_id":"mem_7f8754c2d42717db450803863b9badfc","revision":1} 
+O3 {"workspace":"org-acme","existing_project":false,"write":{"put":{"name":"h292-O3","memory":{"category":"DECISION","summary":"Acme changelog entries are written in English and list every breaking change.","rationale":"","source_kind":"user","lineage":"eidnara_memory"}}},"author":"olga"}
+  -> status 0 {"object_id":"mem_dd33dace7c1be3026bdeacaa08bf316d","revision":1} 
+M3 {"workspace":"team-release-crew","existing_project":false,"write":{"put":{"name":"h292-M3","memory":{"category":"DECISION","summary":"The release crew starts its freeze 24 hours before a release ships.","rationale":"","source_kind":"user","lineage":"eidnara_memory"}}},"author":"tess"}
+  -> status 0 {"object_id":"mem_d81aae75517ba5f39623e6b6867eb70e","revision":1} 
+J3 {"workspace":"lantern","existing_project":false,"write":{"put":{"name":"h292-J3","memory":{"category":"FACT","summary":"Lantern's changelog is generated by git-cliff into CHANGELOG.md.","rationale":"","source_kind":"user","lineage":"eidnara_memory"}}},"author":"pia"}
+  -> status 0 {"object_id":"mem_9c550d29df4c85e95fa10bc601d4978d","revision":1} 
+T3 {"workspace":"task-417","existing_project":false,"write":{"put":{"name":"h292-T3","memory":{"category":"CONSTRAINT","summary":"Release 3.2 must not be rolled back past schema migration 0042.","rationale":"","source_kind":"user","lineage":"eidnara_memory"}}},"author":"ada"}
+  -> status 0 {"object_id":"mem_a89e0bedb8787560da44a76186af134a","revision":1} 
+S3 {"workspace":"shared-release-partners","existing_project":false,"write":{"put":{"name":"h292-S3","memory":{"category":"FACT","summary":"The release announcement goes to the partners mailing list.","rationale":"","source_kind":"user","lineage":"eidnara_memory"}}},"author":"sam"}
+  -> status 0 {"object_id":"mem_9736aaeca11d3f2ff1e1487ba0c1c7fa","revision":1} 
+P3 {"workspace":"lantern","existing_project":false,"write":{"put":{"name":"h292-P3","memory":{"category":"PREFERENCE","summary":"I write changelog entries by hand the evening before a release.","rationale":"","source_kind":"user","lineage":"eidnara_memory"}}},"author":"ada","own":true}
+  -> status 0 {"object_id":"mem_cccf993429684594d60cefbf707eb59d","revision":1} 
+O4 {"workspace":"org-acme","existing_project":false,"write":{"put":{"name":"h292-O4","memory":{"category":"DECISION","summary":"Acme code freeze starts 48 hours before a release ships.","rationale":"","source_kind":"user","lineage":"eidnara_memory"}}},"author":"olga"}
+  -> status 0 {"object_id":"mem_20170bc4ca87199acd6eb68351405aa4","revision":1} 
+M4 {"workspace":"team-release-crew","existing_project":false,"write":{"put":{"name":"h292-M4","memory":{"category":"DECISION","summary":"The release crew pages the on-call engineer before a rollback.","rationale":"","source_kind":"user","lineage":"eidnara_memory"}}},"author":"tess"}
+  -> status 0 {"object_id":"mem_223bfd0e227e6c68123dbc66b8ae0c49","revision":1} 
+J4 {"workspace":"lantern","existing_project":false,"write":{"put":{"name":"h292-J4","memory":{"category":"DECISION","summary":"Lantern rolls back by tagging the previous version again, never by force push.","rationale":"","source_kind":"user","lineage":"eidnara_memory"}}}}
+  -> status 0 {"object_id":"mem_f47e2bd1386de73e0a8d0c6a1ae217b6","revision":1} 
+T4 {"workspace":"task-417","existing_project":false,"write":{"put":{"name":"h292-T4","memory":{"category":"FACT","summary":"Release 3.2 adds the export command and drops the legacy flag.","rationale":"","source_kind":"user","lineage":"eidnara_memory"}}},"author":"ada"}
+  -> status 0 {"object_id":"mem_d2dad70d369ff7818eb633da485585fc","revision":1} 
+S4 {"workspace":"shared-release-partners","existing_project":false,"write":{"put":{"name":"h292-S4","memory":{"category":"DECISION","summary":"Partners get a release candidate three days before a release.","rationale":"","source_kind":"user","lineage":"eidnara_memory"}}},"author":"sam"}
+  -> status 0 {"object_id":"mem_abae58e0a65d865c7579be45c5e87fda","revision":1} 
+P4 {"workspace":"lantern","existing_project":false,"write":{"put":{"name":"h292-P4","memory":{"category":"PREFERENCE","summary":"I prefer a changelog that is generated and never edited by hand.","rationale":"","source_kind":"user","lineage":"eidnara_memory"}}},"author":"ben","own":true}
+  -> status 0 {"object_id":"mem_a142ee8b9eb614bbcc007ae76d4d4ad7","revision":1} 
+O5 {"workspace":"org-acme","existing_project":false,"write":{"put":{"name":"h292-O5","memory":{"category":"DECISION","summary":"Acme rolls a failed release back within one hour.","rationale":"","source_kind":"user","lineage":"eidnara_memory"}}},"author":"olga"}
+  -> status 0 {"object_id":"mem_83692139814f6ec6e5ef5ff2b3258767","revision":1} 
+M5 {"workspace":"team-release-crew","existing_project":false,"write":{"put":{"name":"h292-M5","memory":{"category":"FACT","summary":"The release crew announces each release in the channel release-crew.","rationale":"","source_kind":"user","lineage":"eidnara_memory"}}},"author":"tess"}
+  -> status 0 {"object_id":"mem_fb6c3ac7fb9d4470245752b1d9e27ac4","revision":1} 
+J5 {"workspace":"lantern","existing_project":false,"write":{"put":{"name":"h292-J5","memory":{"category":"FACT","summary":"Lantern release artifacts are signed with the project's cosign key.","rationale":"","source_kind":"user","lineage":"eidnara_memory"}}}}
+  -> status 0 {"object_id":"mem_65d514b021f370ec07e31526e1493589","revision":1} 
+T5 {"workspace":"task-417","existing_project":false,"write":{"put":{"name":"h292-T5","memory":{"category":"FACT","summary":"Ada owns the checklist of release 3.2.","rationale":"","source_kind":"user","lineage":"eidnara_memory"}}},"author":"ada"}
+  -> status 0 {"object_id":"mem_f315280e10bff4df4d0bf9ec02f715be","revision":1} 
+S5 {"workspace":"shared-release-partners","existing_project":false,"write":{"put":{"name":"h292-S5","memory":{"category":"FACT","summary":"The partner review of a release is held on Tuesday.","rationale":"","source_kind":"user","lineage":"eidnara_memory"}}},"author":"sam"}
+  -> status 0 {"object_id":"mem_45f6f220415e5e9582a4eb13476426ea","revision":1} 
+P5 {"workspace":"lantern","existing_project":false,"write":{"put":{"name":"h292-P5","memory":{"category":"PREFERENCE","summary":"I prefer no freeze for documentation changes before a release.","rationale":"","source_kind":"user","lineage":"eidnara_memory"}}},"author":"ben","own":true}
+  -> status 0 {"object_id":"mem_7710bad8f261b3580df2e7c6d163417a","revision":1} 

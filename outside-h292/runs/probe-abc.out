@@ -1,0 +1,14 @@
+seed pa-rule -> 0 {"object_id":"mem_d13daf613bb0188b2358069e80589f68","revision":1} 
+seed pa-pref -> 0 {"object_id":"mem_a64aaf9f2e0e6c0a990fe22fde9ee24b","revision":1} 
+seed pb-pref -> 0 {"object_id":"mem_b9320fb223e41d00e2e473ae66344d37","revision":1} 
+seed pb-rule -> 0 {"object_id":"mem_3740e6c6011f547fce0f29f40e2e90bb","revision":1} 
+A sources ["memory","organization"] "probe train leaves" (rule written first): [memory:complete organization:complete] PREF(ada,Wednesday)@memory(principal,author=ada,applies_to=ada)  RULE(org,Friday)@organization(workspace,author=olga,applies_to=-)  RULE(org,Friday)@organization(workspace,author=olga,applies_to=-)  PREF(ada,Wednesday)@memory(principal,author=ada,applies_to=ada)
+A sources ["memory","organization"] "probe ferry leaves" (preference written first): [memory:complete organization:complete] RULE(org,Friday)@organization(workspace,author=olga,applies_to=-)  PREF(ada,Wednesday)@memory(principal,author=ada,applies_to=ada)  PREF(ada,Wednesday)@memory(principal,author=ada,applies_to=ada)  RULE(org,Friday)@organization(workspace,author=olga,applies_to=-)
+A sources ["organization","memory"] "probe train leaves" (rule written first): [organization:complete memory:complete] PREF(ada,Wednesday)@memory(principal,author=ada,applies_to=ada)  RULE(org,Friday)@organization(workspace,author=olga,applies_to=-)  RULE(org,Friday)@organization(workspace,author=olga,applies_to=-)  PREF(ada,Wednesday)@memory(principal,author=ada,applies_to=ada)
+A sources ["organization","memory"] "probe ferry leaves" (preference written first): [organization:complete memory:complete] RULE(org,Friday)@organization(workspace,author=olga,applies_to=-)  PREF(ada,Wednesday)@memory(principal,author=ada,applies_to=ada)  PREF(ada,Wednesday)@memory(principal,author=ada,applies_to=ada)  RULE(org,Friday)@organization(workspace,author=olga,applies_to=-)
+seed pb-own -> 0 {"object_id":"mem_0615f4283ab232419c66214e4e267f6c","revision":1} 
+seed pb-shared -> 0 {"object_id":"mem_54ec629952bf4626a348477668966d87","revision":1} 
+B as ada, alias personal -> person-ada: [memory:complete personal:complete] ADA-NOT-OWN@personal(workspace,author=ada,applies_to=-)  ADA-OWN@personal(principal,author=ada,applies_to=ada)  PREF(ada,Wednesday)@memory(principal,author=ada,applies_to=ada)  PREF(ada,Wednesday)@memory(principal,author=ada,applies_to=ada)
+B as ben, alias personal -> person-ada: [memory:complete personal:complete] ADA-NOT-OWN@personal(workspace,author=ada,applies_to=-)
+C alias team -> org-acme, "Friday": {"request_id":"find-3","results":[{"source":"team","key":"mem_cb75fcba6e896444e8398b640dd73aee","revision":1,"label":"inferred","provenance":{"scope":"workspace","author":"olga"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"},{"source":"team","outcome":"complete","freshness":"current"}]}
+C two names for one workspace: {"request_id":"reach-2","refusal":"malformed_request"}

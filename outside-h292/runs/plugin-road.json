@@ -1,0 +1,403 @@
+{
+ "seeded": 30,
+ "seedLog": [
+  "O1 status 0 {\"object_id\":\"mem_cb75fcba6e896444e8398b640dd73aee\",\"revision\":1} ",
+  "M1 status 0 {\"object_id\":\"mem_62069e8f23fa463c63c36ce482e3ead2\",\"revision\":1} ",
+  "J1 status 0 {\"object_id\":\"mem_13e04e024f6543dab4ff25b78ccd15dc\",\"revision\":1} ",
+  "T1 status 0 {\"object_id\":\"mem_f5b4802e5cc2e0ee79f4bd425b4ea643\",\"revision\":1} ",
+  "S1 status 0 {\"object_id\":\"mem_f92413a1029341a6ab731d9b2baf8279\",\"revision\":1} ",
+  "P1 status 0 {\"object_id\":\"mem_33008b30a3a9bf89024162213fc5bdb6\",\"revision\":1} ",
+  "O2 status 0 {\"object_id\":\"mem_59fe8557ce70178529dc7f899fdb88e8\",\"revision\":1} ",
+  "M2 status 0 {\"object_id\":\"mem_d85784023e9f709e0ed9505b1a424195\",\"revision\":1} ",
+  "J2 status 0 {\"object_id\":\"mem_633bfe2df370cd3590549d651cfb30a5\",\"revision\":1} ",
+  "T2 status 0 {\"object_id\":\"mem_707b5f41e58d39de7fc4f1701cb5467f\",\"revision\":1} ",
+  "S2 status 0 {\"object_id\":\"mem_029f0b9f01f1800f59ed699564cc0c63\",\"revision\":1} ",
+  "P2 status 0 {\"object_id\":\"mem_f4a7aed62a132c154ac6f75a78493094\",\"revision\":1} ",
+  "O3 status 0 {\"object_id\":\"mem_dd33dace7c1be3026bdeacaa08bf316d\",\"revision\":1} ",
+  "M3 status 0 {\"object_id\":\"mem_d81aae75517ba5f39623e6b6867eb70e\",\"revision\":1} ",
+  "J3 status 0 {\"object_id\":\"mem_e468fdc65b516b38694d983d5b35043b\",\"revision\":1} ",
+  "T3 status 0 {\"object_id\":\"mem_a89e0bedb8787560da44a76186af134a\",\"revision\":1} ",
+  "S3 status 0 {\"object_id\":\"mem_9736aaeca11d3f2ff1e1487ba0c1c7fa\",\"revision\":1} ",
+  "P3 status 0 {\"object_id\":\"mem_bdd7e5ff76ec7cb07f6fae226ad109fd\",\"revision\":1} ",
+  "O4 status 0 {\"object_id\":\"mem_20170bc4ca87199acd6eb68351405aa4\",\"revision\":1} ",
+  "M4 status 0 {\"object_id\":\"mem_223bfd0e227e6c68123dbc66b8ae0c49\",\"revision\":1} ",
+  "J4 status 0 {\"object_id\":\"mem_654f7e67a8773b36f634ea7f839a3370\",\"revision\":1} ",
+  "T4 status 0 {\"object_id\":\"mem_d2dad70d369ff7818eb633da485585fc\",\"revision\":1} ",
+  "S4 status 0 {\"object_id\":\"mem_abae58e0a65d865c7579be45c5e87fda\",\"revision\":1} ",
+  "P4 status 0 {\"object_id\":\"mem_403543028a0fb3243266e8625810295a\",\"revision\":1} ",
+  "O5 status 0 {\"object_id\":\"mem_83692139814f6ec6e5ef5ff2b3258767\",\"revision\":1} ",
+  "M5 status 0 {\"object_id\":\"mem_fb6c3ac7fb9d4470245752b1d9e27ac4\",\"revision\":1} ",
+  "J5 status 0 {\"object_id\":\"mem_f622bcc6b1b2e1c49131a4a83fc18b8a\",\"revision\":1} ",
+  "T5 status 0 {\"object_id\":\"mem_f315280e10bff4df4d0bf9ec02f715be\",\"revision\":1} ",
+  "S5 status 0 {\"object_id\":\"mem_45f6f220415e5e9582a4eb13476426ea\",\"revision\":1} ",
+  "P5 status 0 {\"object_id\":\"mem_8fcb8ba3c92c235f0737ab9816686403\",\"revision\":1} "
+ ],
+ "rows": [
+  {
+   "question": "Q1",
+   "query": "which day does a release ship",
+   "pi_ada": [
+    "P1",
+    "J5",
+    "P3",
+    "P2",
+    "J2",
+    "J1"
+   ],
+   "pi_ben": [
+    "P5",
+    "J5",
+    "J2",
+    "J1"
+   ],
+   "opencode_ada": [
+    "P1",
+    "J5",
+    "P3",
+    "P2",
+    "J2",
+    "J1"
+   ]
+  },
+  {
+   "question": "Q2",
+   "query": "how many approvals before the release tag is pushed",
+   "pi_ada": [
+    "J2",
+    "P3",
+    "P2",
+    "J5",
+    "J4",
+    "J1",
+    "J3",
+    "P1"
+   ],
+   "pi_ben": [
+    "J2",
+    "P5",
+    "J5",
+    "J4",
+    "J1",
+    "P4",
+    "J3"
+   ],
+   "opencode_ada": [
+    "J2",
+    "P3",
+    "P2",
+    "J5",
+    "J4",
+    "J1",
+    "J3",
+    "P1"
+   ]
+  },
+  {
+   "question": "Q3",
+   "query": "how is the changelog written",
+   "pi_ada": [
+    "P3",
+    "J3",
+    "J2",
+    "J5",
+    "J4",
+    "J1"
+   ],
+   "pi_ben": [
+    "P4",
+    "J3",
+    "J2",
+    "J5",
+    "J4",
+    "J1"
+   ],
+   "opencode_ada": [
+    "P3",
+    "J3",
+    "J2",
+    "J5",
+    "J4",
+    "J1"
+   ]
+  },
+  {
+   "question": "Q4",
+   "query": "when does the freeze start",
+   "pi_ada": [
+    "J5",
+    "J4",
+    "P3",
+    "J2",
+    "J1"
+   ],
+   "pi_ben": [
+    "P5",
+    "J5",
+    "J4",
+    "J2",
+    "J1"
+   ],
+   "opencode_ada": [
+    "J5",
+    "J4",
+    "P3",
+    "J2",
+    "J1"
+   ]
+  },
+  {
+   "question": "Q5",
+   "query": "how do we roll back a failed release",
+   "pi_ada": [
+    "J4",
+    "P1",
+    "J5",
+    "P3",
+    "P2",
+    "J2",
+    "J1"
+   ],
+   "pi_ben": [
+    "P5",
+    "J4",
+    "J5",
+    "J2",
+    "J1"
+   ],
+   "opencode_ada": [
+    "J4",
+    "P1",
+    "J5",
+    "P3",
+    "P2",
+    "J2",
+    "J1"
+   ]
+  },
+  {
+   "question": "Q6",
+   "query": "release announce",
+   "pi_ada": [
+    "J5",
+    "P3",
+    "P2",
+    "J2",
+    "P1",
+    "J1"
+   ],
+   "pi_ben": [
+    "P5",
+    "J5",
+    "J2",
+    "J1"
+   ],
+   "opencode_ada": [
+    "J5",
+    "P3",
+    "P2",
+    "J2",
+    "P1",
+    "J1"
+   ]
+  },
+  {
+   "question": "Q7",
+   "query": "what do partners get before a release",
+   "pi_ada": [
+    "P3",
+    "P2",
+    "J5",
+    "J2",
+    "P1",
+    "J1"
+   ],
+   "pi_ben": [
+    "P5",
+    "J5",
+    "J2",
+    "J1"
+   ],
+   "opencode_ada": [
+    "P3",
+    "P2",
+    "J5",
+    "J2",
+    "P1",
+    "J1"
+   ]
+  },
+  {
+   "question": "Q8",
+   "query": "release 3.2",
+   "pi_ada": [
+    "J5",
+    "P3",
+    "P2",
+    "J2",
+    "P1",
+    "J1"
+   ],
+   "pi_ben": [
+    "P5",
+    "J5",
+    "J2",
+    "J1"
+   ],
+   "opencode_ada": [
+    "J5",
+    "P3",
+    "P2",
+    "J2",
+    "P1",
+    "J1"
+   ]
+  },
+  {
+   "question": "Q9",
+   "query": "who signs the release artifacts",
+   "pi_ada": [
+    "J5",
+    "P3",
+    "J2",
+    "J1",
+    "J4",
+    "P2",
+    "P1"
+   ],
+   "pi_ben": [
+    "J5",
+    "J2",
+    "J1",
+    "P5",
+    "J4"
+   ],
+   "opencode_ada": [
+    "J5",
+    "P3",
+    "J2",
+    "J1",
+    "J4",
+    "P2",
+    "P1"
+   ]
+  },
+  {
+   "question": "Q10",
+   "query": "Wednesday",
+   "pi_ada": [
+    "P1"
+   ],
+   "pi_ben": [],
+   "opencode_ada": [
+    "P1"
+   ]
+  }
+ ],
+ "raw": {
+  "Q1": {
+   "pi_ada": "Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 6 results for \"which day does a release ship\":\n\n[1] [memory] score=0.60 id=mem_33008b30a3a9bf89024162213fc5bdb6 category=PREFERENCE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nI prefer to ship a release on Wednesday.\n\n[2] [memory] score=0.20 id=mem_f622bcc6b1b2e1c49131a4a83fc18b8a category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern release artifacts are signed with the project's cosign key.\n\n[3] [memory] score=0.20 id=mem_bdd7e5ff76ec7cb07f6fae226ad109fd category=PREFERENCE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nI write changelog entries by hand the evening before a release.\n\n[4] [memory] score=0.20 id=mem_f4a7aed62a132c154ac6f75a78493094 category=PREFERENCE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nI want a third approval from QA before I push a release tag.\n\n[5] [memory] score=0.20 id=mem_633bfe2df370cd3590549d651cfb30a5 category=DECISION match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern's release tag is pushed by the release manager alone.\n\n[6] [memory] score=0.20 id=mem_13e04e024f6543dab4ff25b78ccd15dc category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern releases are cut from the main branch.",
+   "pi_ben": "Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 4 results for \"which day does a release ship\":\n\n[1] [memory] score=0.20 id=mem_8fcb8ba3c92c235f0737ab9816686403 category=PREFERENCE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nI prefer no freeze for documentation changes before a release.\n\n[2] [memory] score=0.20 id=mem_f622bcc6b1b2e1c49131a4a83fc18b8a category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern release artifacts are signed with the project's cosign key.\n\n[3] [memory] score=0.20 id=mem_633bfe2df370cd3590549d651cfb30a5 category=DECISION match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern's release tag is pushed by the release manager alone.\n\n[4] [memory] score=0.20 id=mem_13e04e024f6543dab4ff25b78ccd15dc category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern releases are cut from the main branch.",
+   "opencode_ada": "Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 6 results for \"which day does a release ship\":\n\n[1] [memory] score=0.60 id=mem_33008b30a3a9bf89024162213fc5bdb6 category=PREFERENCE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nI prefer to ship a release on Wednesday.\n\n[2] [memory] score=0.20 id=mem_f622bcc6b1b2e1c49131a4a83fc18b8a category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern release artifacts are signed with the project's cosign key.\n\n[3] [memory] score=0.20 id=mem_bdd7e5ff76ec7cb07f6fae226ad109fd category=PREFERENCE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nI write changelog entries by hand the evening before a release.\n\n[4] [memory] score=0.20 id=mem_f4a7aed62a132c154ac6f75a78493094 category=PREFERENCE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nI want a third approval from QA before I push a release tag.\n\n[5] [memory] score=0.20 id=mem_633bfe2df370cd3590549d651cfb30a5 category=DECISION match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern's release tag is pushed by the release manager alone.\n\n[6] [memory] score=0.20 id=mem_13e04e024f6543dab4ff25b78ccd15dc category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern releases are cut from the main branch."
+  },
+  "Q2": {
+   "pi_ada": "Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 8 results for \"how many approvals before the release tag is pushed\":\n\n[1] [memory] score=0.56 id=mem_633bfe2df370cd3590549d651cfb30a5 category=DECISION match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern's release tag is pushed by the release manager alone.\n\n[2] [memory] score=0.33 id=mem_bdd7e5ff76ec7cb07f6fae226ad109fd category=PREFERENCE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nI write changelog entries by hand the evening before a release.\n\n[3] [memory] score=0.33 id=mem_f4a7aed62a132c154ac6f75a78493094 category=PREFERENCE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nI want a third approval from QA before I push a release tag.\n\n[4] [memory] score=0.22 id=mem_f622bcc6b1b2e1c49131a4a83fc18b8a category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern release artifacts are signed with the project's cosign key.\n\n[5] [memory] score=0.22 id=mem_654f7e67a8773b36f634ea7f839a3370 category=DECISION match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern rolls back by tagging the previous version again, never by force push.\n\n[6] [memory] score=0.22 id=mem_13e04e024f6543dab4ff25b78ccd15dc category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern releases are cut from the main branch.\n\n[7] [memory] score=0.11 id=mem_e468fdc65b516b38694d983d5b35043b category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern's changelog is generated by git-cliff into CHANGELOG.md.\n\n[8] [memory] score=0.11 id=mem_33008b30a3a9bf89024162213fc5bdb6 category=PREFERENCE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nI prefer to ship a release on Wednesday.",
+   "pi_ben": "Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 7 results for \"how many approvals before the release tag is pushed\":\n\n[1] [memory] score=0.56 id=mem_633bfe2df370cd3590549d651cfb30a5 category=DECISION match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern's release tag is pushed by the release manager alone.\n\n[2] [memory] score=0.22 id=mem_8fcb8ba3c92c235f0737ab9816686403 category=PREFERENCE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nI prefer no freeze for documentation changes before a release.\n\n[3] [memory] score=0.22 id=mem_f622bcc6b1b2e1c49131a4a83fc18b8a category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern release artifacts are signed with the project's cosign key.\n\n[4] [memory] score=0.22 id=mem_654f7e67a8773b36f634ea7f839a3370 category=DECISION match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern rolls back by tagging the previous version again, never by force push.\n\n[5] [memory] score=0.22 id=mem_13e04e024f6543dab4ff25b78ccd15dc category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern releases are cut from the main branch.\n\n[6] [memory] score=0.11 id=mem_403543028a0fb3243266e8625810295a category=PREFERENCE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nI prefer a changelog that is generated and never edited by hand.\n\n[7] [memory] score=0.11 id=mem_e468fdc65b516b38694d983d5b35043b category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern's changelog is generated by git-cliff into CHANGELOG.md.",
+   "opencode_ada": "Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 8 results for \"how many approvals before the release tag is pushed\":\n\n[1] [memory] score=0.56 id=mem_633bfe2df370cd3590549d651cfb30a5 category=DECISION match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern's release tag is pushed by the release manager alone.\n\n[2] [memory] score=0.33 id=mem_bdd7e5ff76ec7cb07f6fae226ad109fd category=PREFERENCE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nI write changelog entries by hand the evening before a release.\n\n[3] [memory] score=0.33 id=mem_f4a7aed62a132c154ac6f75a78493094 category=PREFERENCE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nI want a third approval from QA before I push a release tag.\n\n[4] [memory] score=0.22 id=mem_f622bcc6b1b2e1c49131a4a83fc18b8a category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern release artifacts are signed with the project's cosign key.\n\n[5] [memory] score=0.22 id=mem_654f7e67a8773b36f634ea7f839a3370 category=DECISION match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern rolls back by tagging the previous version again, never by force push.\n\n[6] [memory] score=0.22 id=mem_13e04e024f6543dab4ff25b78ccd15dc category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern releases are cut from the main branch.\n\n[7] [memory] score=0.11 id=mem_e468fdc65b516b38694d983d5b35043b category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern's changelog is generated by git-cliff into CHANGELOG.md.\n\n[8] [memory] score=0.11 id=mem_33008b30a3a9bf89024162213fc5bdb6 category=PREFERENCE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nI prefer to ship a release on Wednesday."
+  },
+  "Q3": {
+   "pi_ada": "Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 6 results for \"how is the changelog written\":\n\n[1] [memory] score=0.40 id=mem_bdd7e5ff76ec7cb07f6fae226ad109fd category=PREFERENCE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nI write changelog entries by hand the evening before a release.\n\n[2] [memory] score=0.40 id=mem_e468fdc65b516b38694d983d5b35043b category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern's changelog is generated by git-cliff into CHANGELOG.md.\n\n[3] [memory] score=0.40 id=mem_633bfe2df370cd3590549d651cfb30a5 category=DECISION match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern's release tag is pushed by the release manager alone.\n\n[4] [memory] score=0.20 id=mem_f622bcc6b1b2e1c49131a4a83fc18b8a category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern release artifacts are signed with the project's cosign key.\n\n[5] [memory] score=0.20 id=mem_654f7e67a8773b36f634ea7f839a3370 category=DECISION match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern rolls back by tagging the previous version again, never by force push.\n\n[6] [memory] score=0.20 id=mem_13e04e024f6543dab4ff25b78ccd15dc category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern releases are cut from the main branch.",
+   "pi_ben": "Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 6 results for \"how is the changelog written\":\n\n[1] [memory] score=0.40 id=mem_403543028a0fb3243266e8625810295a category=PREFERENCE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nI prefer a changelog that is generated and never edited by hand.\n\n[2] [memory] score=0.40 id=mem_e468fdc65b516b38694d983d5b35043b category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern's changelog is generated by git-cliff into CHANGELOG.md.\n\n[3] [memory] score=0.40 id=mem_633bfe2df370cd3590549d651cfb30a5 category=DECISION match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern's release tag is pushed by the release manager alone.\n\n[4] [memory] score=0.20 id=mem_f622bcc6b1b2e1c49131a4a83fc18b8a category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern release artifacts are signed with the project's cosign key.\n\n[5] [memory] score=0.20 id=mem_654f7e67a8773b36f634ea7f839a3370 category=DECISION match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern rolls back by tagging the previous version again, never by force push.\n\n[6] [memory] score=0.20 id=mem_13e04e024f6543dab4ff25b78ccd15dc category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern releases are cut from the main branch.",
+   "opencode_ada": "Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 6 results for \"how is the changelog written\":\n\n[1] [memory] score=0.40 id=mem_bdd7e5ff76ec7cb07f6fae226ad109fd category=PREFERENCE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nI write changelog entries by hand the evening before a release.\n\n[2] [memory] score=0.40 id=mem_e468fdc65b516b38694d983d5b35043b category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern's changelog is generated by git-cliff into CHANGELOG.md.\n\n[3] [memory] score=0.40 id=mem_633bfe2df370cd3590549d651cfb30a5 category=DECISION match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern's release tag is pushed by the release manager alone.\n\n[4] [memory] score=0.20 id=mem_f622bcc6b1b2e1c49131a4a83fc18b8a category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern release artifacts are signed with the project's cosign key.\n\n[5] [memory] score=0.20 id=mem_654f7e67a8773b36f634ea7f839a3370 category=DECISION match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern rolls back by tagging the previous version again, never by force push.\n\n[6] [memory] score=0.20 id=mem_13e04e024f6543dab4ff25b78ccd15dc category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern releases are cut from the main branch."
+  },
+  "Q4": {
+   "pi_ada": "Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 5 results for \"when does the freeze start\":\n\n[1] [memory] score=0.20 id=mem_f622bcc6b1b2e1c49131a4a83fc18b8a category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern release artifacts are signed with the project's cosign key.\n\n[2] [memory] score=0.20 id=mem_654f7e67a8773b36f634ea7f839a3370 category=DECISION match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern rolls back by tagging the previous version again, never by force push.\n\n[3] [memory] score=0.20 id=mem_bdd7e5ff76ec7cb07f6fae226ad109fd category=PREFERENCE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nI write changelog entries by hand the evening before a release.\n\n[4] [memory] score=0.20 id=mem_633bfe2df370cd3590549d651cfb30a5 category=DECISION match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern's release tag is pushed by the release manager alone.\n\n[5] [memory] score=0.20 id=mem_13e04e024f6543dab4ff25b78ccd15dc category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern releases are cut from the main branch.",
+   "pi_ben": "Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 5 results for \"when does the freeze start\":\n\n[1] [memory] score=0.20 id=mem_8fcb8ba3c92c235f0737ab9816686403 category=PREFERENCE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nI prefer no freeze for documentation changes before a release.\n\n[2] [memory] score=0.20 id=mem_f622bcc6b1b2e1c49131a4a83fc18b8a category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern release artifacts are signed with the project's cosign key.\n\n[3] [memory] score=0.20 id=mem_654f7e67a8773b36f634ea7f839a3370 category=DECISION match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern rolls back by tagging the previous version again, never by force push.\n\n[4] [memory] score=0.20 id=mem_633bfe2df370cd3590549d651cfb30a5 category=DECISION match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern's release tag is pushed by the release manager alone.\n\n[5] [memory] score=0.20 id=mem_13e04e024f6543dab4ff25b78ccd15dc category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern releases are cut from the main branch.",
+   "opencode_ada": "Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 5 results for \"when does the freeze start\":\n\n[1] [memory] score=0.20 id=mem_f622bcc6b1b2e1c49131a4a83fc18b8a category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern release artifacts are signed with the project's cosign key.\n\n[2] [memory] score=0.20 id=mem_654f7e67a8773b36f634ea7f839a3370 category=DECISION match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern rolls back by tagging the previous version again, never by force push.\n\n[3] [memory] score=0.20 id=mem_bdd7e5ff76ec7cb07f6fae226ad109fd category=PREFERENCE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nI write changelog entries by hand the evening before a release.\n\n[4] [memory] score=0.20 id=mem_633bfe2df370cd3590549d651cfb30a5 category=DECISION match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern's release tag is pushed by the release manager alone.\n\n[5] [memory] score=0.20 id=mem_13e04e024f6543dab4ff25b78ccd15dc category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern releases are cut from the main branch."
+  },
+  "Q5": {
+   "pi_ada": "Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 7 results for \"how do we roll back a failed release\":\n\n[1] [memory] score=0.29 id=mem_654f7e67a8773b36f634ea7f839a3370 category=DECISION match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern rolls back by tagging the previous version again, never by force push.\n\n[2] [memory] score=0.29 id=mem_33008b30a3a9bf89024162213fc5bdb6 category=PREFERENCE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nI prefer to ship a release on Wednesday.\n\n[3] [memory] score=0.14 id=mem_f622bcc6b1b2e1c49131a4a83fc18b8a category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern release artifacts are signed with the project's cosign key.\n\n[4] [memory] score=0.14 id=mem_bdd7e5ff76ec7cb07f6fae226ad109fd category=PREFERENCE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nI write changelog entries by hand the evening before a release.\n\n[5] [memory] score=0.14 id=mem_f4a7aed62a132c154ac6f75a78493094 category=PREFERENCE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nI want a third approval from QA before I push a release tag.\n\n[6] [memory] score=0.14 id=mem_633bfe2df370cd3590549d651cfb30a5 category=DECISION match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern's release tag is pushed by the release manager alone.\n\n[7] [memory] score=0.14 id=mem_13e04e024f6543dab4ff25b78ccd15dc category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern releases are cut from the main branch.",
+   "pi_ben": "Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 5 results for \"how do we roll back a failed release\":\n\n[1] [memory] score=0.29 id=mem_8fcb8ba3c92c235f0737ab9816686403 category=PREFERENCE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nI prefer no freeze for documentation changes before a release.\n\n[2] [memory] score=0.29 id=mem_654f7e67a8773b36f634ea7f839a3370 category=DECISION match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern rolls back by tagging the previous version again, never by force push.\n\n[3] [memory] score=0.14 id=mem_f622bcc6b1b2e1c49131a4a83fc18b8a category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern release artifacts are signed with the project's cosign key.\n\n[4] [memory] score=0.14 id=mem_633bfe2df370cd3590549d651cfb30a5 category=DECISION match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern's release tag is pushed by the release manager alone.\n\n[5] [memory] score=0.14 id=mem_13e04e024f6543dab4ff25b78ccd15dc category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern releases are cut from the main branch.",
+   "opencode_ada": "Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 7 results for \"how do we roll back a failed release\":\n\n[1] [memory] score=0.29 id=mem_654f7e67a8773b36f634ea7f839a3370 category=DECISION match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern rolls back by tagging the previous version again, never by force push.\n\n[2] [memory] score=0.29 id=mem_33008b30a3a9bf89024162213fc5bdb6 category=PREFERENCE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nI prefer to ship a release on Wednesday.\n\n[3] [memory] score=0.14 id=mem_f622bcc6b1b2e1c49131a4a83fc18b8a category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern release artifacts are signed with the project's cosign key.\n\n[4] [memory] score=0.14 id=mem_bdd7e5ff76ec7cb07f6fae226ad109fd category=PREFERENCE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nI write changelog entries by hand the evening before a release.\n\n[5] [memory] score=0.14 id=mem_f4a7aed62a132c154ac6f75a78493094 category=PREFERENCE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nI want a third approval from QA before I push a release tag.\n\n[6] [memory] score=0.14 id=mem_633bfe2df370cd3590549d651cfb30a5 category=DECISION match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern's release tag is pushed by the release manager alone.\n\n[7] [memory] score=0.14 id=mem_13e04e024f6543dab4ff25b78ccd15dc category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern releases are cut from the main branch."
+  },
+  "Q6": {
+   "pi_ada": "Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 6 results for \"release announce\":\n\n[1] [memory] score=0.50 id=mem_f622bcc6b1b2e1c49131a4a83fc18b8a category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern release artifacts are signed with the project's cosign key.\n\n[2] [memory] score=0.50 id=mem_bdd7e5ff76ec7cb07f6fae226ad109fd category=PREFERENCE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nI write changelog entries by hand the evening before a release.\n\n[3] [memory] score=0.50 id=mem_f4a7aed62a132c154ac6f75a78493094 category=PREFERENCE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nI want a third approval from QA before I push a release tag.\n\n[4] [memory] score=0.50 id=mem_633bfe2df370cd3590549d651cfb30a5 category=DECISION match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern's release tag is pushed by the release manager alone.\n\n[5] [memory] score=0.50 id=mem_33008b30a3a9bf89024162213fc5bdb6 category=PREFERENCE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nI prefer to ship a release on Wednesday.\n\n[6] [memory] score=0.50 id=mem_13e04e024f6543dab4ff25b78ccd15dc category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern releases are cut from the main branch.",
+   "pi_ben": "Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 4 results for \"release announce\":\n\n[1] [memory] score=0.50 id=mem_8fcb8ba3c92c235f0737ab9816686403 category=PREFERENCE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nI prefer no freeze for documentation changes before a release.\n\n[2] [memory] score=0.50 id=mem_f622bcc6b1b2e1c49131a4a83fc18b8a category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern release artifacts are signed with the project's cosign key.\n\n[3] [memory] score=0.50 id=mem_633bfe2df370cd3590549d651cfb30a5 category=DECISION match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern's release tag is pushed by the release manager alone.\n\n[4] [memory] score=0.50 id=mem_13e04e024f6543dab4ff25b78ccd15dc category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern releases are cut from the main branch.",
+   "opencode_ada": "Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 6 results for \"release announce\":\n\n[1] [memory] score=0.50 id=mem_f622bcc6b1b2e1c49131a4a83fc18b8a category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern release artifacts are signed with the project's cosign key.\n\n[2] [memory] score=0.50 id=mem_bdd7e5ff76ec7cb07f6fae226ad109fd category=PREFERENCE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nI write changelog entries by hand the evening before a release.\n\n[3] [memory] score=0.50 id=mem_f4a7aed62a132c154ac6f75a78493094 category=PREFERENCE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nI want a third approval from QA before I push a release tag.\n\n[4] [memory] score=0.50 id=mem_633bfe2df370cd3590549d651cfb30a5 category=DECISION match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern's release tag is pushed by the release manager alone.\n\n[5] [memory] score=0.50 id=mem_33008b30a3a9bf89024162213fc5bdb6 category=PREFERENCE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nI prefer to ship a release on Wednesday.\n\n[6] [memory] score=0.50 id=mem_13e04e024f6543dab4ff25b78ccd15dc category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern releases are cut from the main branch."
+  },
+  "Q7": {
+   "pi_ada": "Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 6 results for \"what do partners get before a release\":\n\n[1] [memory] score=0.33 id=mem_bdd7e5ff76ec7cb07f6fae226ad109fd category=PREFERENCE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nI write changelog entries by hand the evening before a release.\n\n[2] [memory] score=0.33 id=mem_f4a7aed62a132c154ac6f75a78493094 category=PREFERENCE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nI want a third approval from QA before I push a release tag.\n\n[3] [memory] score=0.17 id=mem_f622bcc6b1b2e1c49131a4a83fc18b8a category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern release artifacts are signed with the project's cosign key.\n\n[4] [memory] score=0.17 id=mem_633bfe2df370cd3590549d651cfb30a5 category=DECISION match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern's release tag is pushed by the release manager alone.\n\n[5] [memory] score=0.17 id=mem_33008b30a3a9bf89024162213fc5bdb6 category=PREFERENCE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nI prefer to ship a release on Wednesday.\n\n[6] [memory] score=0.17 id=mem_13e04e024f6543dab4ff25b78ccd15dc category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern releases are cut from the main branch.",
+   "pi_ben": "Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 4 results for \"what do partners get before a release\":\n\n[1] [memory] score=0.50 id=mem_8fcb8ba3c92c235f0737ab9816686403 category=PREFERENCE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nI prefer no freeze for documentation changes before a release.\n\n[2] [memory] score=0.17 id=mem_f622bcc6b1b2e1c49131a4a83fc18b8a category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern release artifacts are signed with the project's cosign key.\n\n[3] [memory] score=0.17 id=mem_633bfe2df370cd3590549d651cfb30a5 category=DECISION match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern's release tag is pushed by the release manager alone.\n\n[4] [memory] score=0.17 id=mem_13e04e024f6543dab4ff25b78ccd15dc category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern releases are cut from the main branch.",
+   "opencode_ada": "Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 6 results for \"what do partners get before a release\":\n\n[1] [memory] score=0.33 id=mem_bdd7e5ff76ec7cb07f6fae226ad109fd category=PREFERENCE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nI write changelog entries by hand the evening before a release.\n\n[2] [memory] score=0.33 id=mem_f4a7aed62a132c154ac6f75a78493094 category=PREFERENCE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nI want a third approval from QA before I push a release tag.\n\n[3] [memory] score=0.17 id=mem_f622bcc6b1b2e1c49131a4a83fc18b8a category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern release artifacts are signed with the project's cosign key.\n\n[4] [memory] score=0.17 id=mem_633bfe2df370cd3590549d651cfb30a5 category=DECISION match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern's release tag is pushed by the release manager alone.\n\n[5] [memory] score=0.17 id=mem_33008b30a3a9bf89024162213fc5bdb6 category=PREFERENCE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nI prefer to ship a release on Wednesday.\n\n[6] [memory] score=0.17 id=mem_13e04e024f6543dab4ff25b78ccd15dc category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern releases are cut from the main branch."
+  },
+  "Q8": {
+   "pi_ada": "Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 6 results for \"release 3.2\":\n\n[1] [memory] score=1.00 id=mem_f622bcc6b1b2e1c49131a4a83fc18b8a category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern release artifacts are signed with the project's cosign key.\n\n[2] [memory] score=1.00 id=mem_bdd7e5ff76ec7cb07f6fae226ad109fd category=PREFERENCE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nI write changelog entries by hand the evening before a release.\n\n[3] [memory] score=1.00 id=mem_f4a7aed62a132c154ac6f75a78493094 category=PREFERENCE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nI want a third approval from QA before I push a release tag.\n\n[4] [memory] score=1.00 id=mem_633bfe2df370cd3590549d651cfb30a5 category=DECISION match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern's release tag is pushed by the release manager alone.\n\n[5] [memory] score=1.00 id=mem_33008b30a3a9bf89024162213fc5bdb6 category=PREFERENCE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nI prefer to ship a release on Wednesday.\n\n[6] [memory] score=1.00 id=mem_13e04e024f6543dab4ff25b78ccd15dc category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern releases are cut from the main branch.",
+   "pi_ben": "Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 4 results for \"release 3.2\":\n\n[1] [memory] score=1.00 id=mem_8fcb8ba3c92c235f0737ab9816686403 category=PREFERENCE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nI prefer no freeze for documentation changes before a release.\n\n[2] [memory] score=1.00 id=mem_f622bcc6b1b2e1c49131a4a83fc18b8a category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern release artifacts are signed with the project's cosign key.\n\n[3] [memory] score=1.00 id=mem_633bfe2df370cd3590549d651cfb30a5 category=DECISION match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern's release tag is pushed by the release manager alone.\n\n[4] [memory] score=1.00 id=mem_13e04e024f6543dab4ff25b78ccd15dc category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern releases are cut from the main branch.",
+   "opencode_ada": "Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 6 results for \"release 3.2\":\n\n[1] [memory] score=1.00 id=mem_f622bcc6b1b2e1c49131a4a83fc18b8a category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern release artifacts are signed with the project's cosign key.\n\n[2] [memory] score=1.00 id=mem_bdd7e5ff76ec7cb07f6fae226ad109fd category=PREFERENCE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nI write changelog entries by hand the evening before a release.\n\n[3] [memory] score=1.00 id=mem_f4a7aed62a132c154ac6f75a78493094 category=PREFERENCE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nI want a third approval from QA before I push a release tag.\n\n[4] [memory] score=1.00 id=mem_633bfe2df370cd3590549d651cfb30a5 category=DECISION match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern's release tag is pushed by the release manager alone.\n\n[5] [memory] score=1.00 id=mem_33008b30a3a9bf89024162213fc5bdb6 category=PREFERENCE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nI prefer to ship a release on Wednesday.\n\n[6] [memory] score=1.00 id=mem_13e04e024f6543dab4ff25b78ccd15dc category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern releases are cut from the main branch."
+  },
+  "Q9": {
+   "pi_ada": "Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 7 results for \"who signs the release artifacts\":\n\n[1] [memory] score=0.60 id=mem_f622bcc6b1b2e1c49131a4a83fc18b8a category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern release artifacts are signed with the project's cosign key.\n\n[2] [memory] score=0.40 id=mem_bdd7e5ff76ec7cb07f6fae226ad109fd category=PREFERENCE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nI write changelog entries by hand the evening before a release.\n\n[3] [memory] score=0.40 id=mem_633bfe2df370cd3590549d651cfb30a5 category=DECISION match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern's release tag is pushed by the release manager alone.\n\n[4] [memory] score=0.40 id=mem_13e04e024f6543dab4ff25b78ccd15dc category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern releases are cut from the main branch.\n\n[5] [memory] score=0.20 id=mem_654f7e67a8773b36f634ea7f839a3370 category=DECISION match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern rolls back by tagging the previous version again, never by force push.\n\n[6] [memory] score=0.20 id=mem_f4a7aed62a132c154ac6f75a78493094 category=PREFERENCE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nI want a third approval from QA before I push a release tag.\n\n[7] [memory] score=0.20 id=mem_33008b30a3a9bf89024162213fc5bdb6 category=PREFERENCE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nI prefer to ship a release on Wednesday.",
+   "pi_ben": "Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 5 results for \"who signs the release artifacts\":\n\n[1] [memory] score=0.60 id=mem_f622bcc6b1b2e1c49131a4a83fc18b8a category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern release artifacts are signed with the project's cosign key.\n\n[2] [memory] score=0.40 id=mem_633bfe2df370cd3590549d651cfb30a5 category=DECISION match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern's release tag is pushed by the release manager alone.\n\n[3] [memory] score=0.40 id=mem_13e04e024f6543dab4ff25b78ccd15dc category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern releases are cut from the main branch.\n\n[4] [memory] score=0.20 id=mem_8fcb8ba3c92c235f0737ab9816686403 category=PREFERENCE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nI prefer no freeze for documentation changes before a release.\n\n[5] [memory] score=0.20 id=mem_654f7e67a8773b36f634ea7f839a3370 category=DECISION match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern rolls back by tagging the previous version again, never by force push.",
+   "opencode_ada": "Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 7 results for \"who signs the release artifacts\":\n\n[1] [memory] score=0.60 id=mem_f622bcc6b1b2e1c49131a4a83fc18b8a category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern release artifacts are signed with the project's cosign key.\n\n[2] [memory] score=0.40 id=mem_bdd7e5ff76ec7cb07f6fae226ad109fd category=PREFERENCE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nI write changelog entries by hand the evening before a release.\n\n[3] [memory] score=0.40 id=mem_633bfe2df370cd3590549d651cfb30a5 category=DECISION match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern's release tag is pushed by the release manager alone.\n\n[4] [memory] score=0.40 id=mem_13e04e024f6543dab4ff25b78ccd15dc category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern releases are cut from the main branch.\n\n[5] [memory] score=0.20 id=mem_654f7e67a8773b36f634ea7f839a3370 category=DECISION match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nLantern rolls back by tagging the previous version again, never by force push.\n\n[6] [memory] score=0.20 id=mem_f4a7aed62a132c154ac6f75a78493094 category=PREFERENCE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nI want a third approval from QA before I push a release tag.\n\n[7] [memory] score=0.20 id=mem_33008b30a3a9bf89024162213fc5bdb6 category=PREFERENCE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nI prefer to ship a release on Wednesday."
+  },
+  "Q10": {
+   "pi_ada": "Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"Wednesday\":\n\n[1] [memory] score=1.00 id=mem_33008b30a3a9bf89024162213fc5bdb6 category=PREFERENCE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nI prefer to ship a release on Wednesday.",
+   "pi_ben": "Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"Wednesday\" in the memories of /data/tsw/tmp/h292.ICUZy0/tmp/opencode-e2e-my97u5uhfk67/work.",
+   "opencode_ada": "Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"Wednesday\":\n\n[1] [memory] score=1.00 id=mem_33008b30a3a9bf89024162213fc5bdb6 category=PREFERENCE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nI prefer to ship a release on Wednesday."
+  }
+ },
+ "block_pi_ada": "<project-memory>)\\nI prefer to ship a release on Wednesday.\\n\\n[2] [memory] score=0.20 id=mem_f622bcc6b1b2e1c49131a4a83fc18b8a category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\\nLantern release artifacts are signed with the project's cosign key.\\n\\n[3] [memory] score=0.20 id=mem_bdd7e5ff76ec7cb07f6fae226ad109fd category=PREFERENCE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\\nI write changelog entries by hand the evening before a release.\\n\\n[4] [memory] score=0.20 id=mem_f4a7aed62a132c154ac6f75a78493094 category=PREFERENCE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\\nI want a third approval from QA before I push a release tag.\\n\\n[5] [memory] score=0.20 id=mem_633bfe2df370cd3590549d651cfb30a5 category=DECISION match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\\nLantern's release tag is pushed by the release manager alone.\\n\\n[6] [memory] score=0.20 id=mem_13e04e024f6543dab4ff25b78ccd15dc category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\\nLantern releases are cut from the main branch.\",\"is_error\":false}]},{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"scripted tool follow-up\"}]},{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Run eidnara_search.\"}]},{\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_scripted_pi_3\",\"name\":\"eidnara_search\",\"input\":{\"query\":\"how many approvals before the release tag is pushed\",\"sources\":[\"memory\"]}}]},{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"toolu_scripted_pi_3\",\"content\":\"Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\\n\\nFound 8 results for \\\"how many approvals before the release tag is pushed\\\":\\n\\n[1] [memory] score=0.56 id=mem_633bfe2df370cd3590549d651cfb30a5 category=DECISION match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\\nLantern's release tag is pushed by the release manager alone.\\n\\n[2] [memory] score=0.33 id=mem_bdd7e5ff76ec7cb07f6fae226ad109fd category=PREFERENCE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\\nI write changelog entries by hand the evening before a release.\\n\\n[3] [memory] score=0.33 id=mem_f4a7aed62a132c154ac6f75a78493094 category=PREFERENCE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\\nI want a third approval from QA before I push a release tag.\\n\\n[4] [memory] score=0.22 id=mem_f622bcc6b1b2e1c49131a4a83fc18b8a category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\\nLantern release artifacts are signed with the project's cosign key.\\n\\n[5] [memory] score=0.22 id=mem_654f7e67a8773b36f634ea7f839a3370 category=DECISION match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\\nLantern rolls back by tagging the previous version again, never by force push.\\n\\n[6] [memory] score=0.22 id=mem_13e04e024f6543dab4ff25b78ccd15dc category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\\nLantern releases are cut from the main branch.\\n\\n[7] [memory] score=0.11 id=mem_e468fdc65b516b38694d983d5b35043b category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\\nLantern's changelog is generated by git-cliff into CHANGELOG.md.\\n\\n[8] [memory] score=0.11 id=mem_33008b30a3a9bf89024162213fc5bdb6 category=PREFERENCE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\\nI prefer to ship a release on Wednesday.\",\"is_error\":false}]},{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"scripted tool follow-up\"}]},{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Run eidnara_search.\"}]},{\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_scripted_pi_5\",\"name\":\"eidnara_search\",\"input\":{\"query\":\"how is the changelog written\",\"sources\":[\"memory\"]}}]},{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"toolu_scripted_pi_5\",\"content\":\"Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\\n\\nFound 6 results for \\\"how is the changelog written\\\":\\n\\n[1] [memory] score=0.40 id=mem_bdd7e5ff76ec7cb07f6fae226ad109fd category=PREFERENCE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\\nI write changelog entries by hand the evening before a release.\\n\\n[2] [memory] score=0.40 id=mem_e468fdc65b516b38694d983d5b35043b category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\\nLantern's changelog is generated by git-cliff into CHANGELOG.md.\\n\\n[3] [memory] score=0.40 id=mem_633bfe2df370cd3590549d651cfb30a5 category=DECISION match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\\nLantern's release tag is pushed by the release manager alone.\\n\\n[4] [memory] score=0.20 id=mem_f622bcc6b1b2e1c49131a4a83fc18b8a category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\\nLantern release artifacts are signed with the project's cosign key.\\n\\n[5] [memory] score=0.20 id=mem_654f7e67a8773b36f634ea7f839a3370 category=DECISION match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\\nLantern rolls back by tagging the previous version again, never by force push.\\n\\n[6] [memory] score=0.20 id=mem_13e04e024f6543dab4ff25b78ccd15dc category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\\nLantern releases are cut from the main branch.\",\"is_error\":false}]},{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"scripted tool follow-up\"}]},{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Run eidnara_search.\"}]},{\"role\":\"assistant\",\"content\":[{\"type\":\"tool",
+ "block_pi_ben": "<project-memory>)\\nI prefer no freeze for documentation changes before a release.\\n\\n[2] [memory] score=0.20 id=mem_f622bcc6b1b2e1c49131a4a83fc18b8a category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\\nLantern release artifacts are signed with the project's cosign key.\\n\\n[3] [memory] score=0.20 id=mem_633bfe2df370cd3590549d651cfb30a5 category=DECISION match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\\nLantern's release tag is pushed by the release manager alone.\\n\\n[4] [memory] score=0.20 id=mem_13e04e024f6543dab4ff25b78ccd15dc category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\\nLantern releases are cut from the main branch.\",\"is_error\":false}]},{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"scripted tool follow-up\"}]},{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Run eidnara_search.\"}]},{\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_scripted_pi_4\",\"name\":\"eidnara_search\",\"input\":{\"query\":\"how many approvals before the release tag is pushed\",\"sources\":[\"memory\"]}}]},{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"toolu_scripted_pi_4\",\"content\":\"Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\\n\\nFound 7 results for \\\"how many approvals before the release tag is pushed\\\":\\n\\n[1] [memory] score=0.56 id=mem_633bfe2df370cd3590549d651cfb30a5 category=DECISION match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\\nLantern's release tag is pushed by the release manager alone.\\n\\n[2] [memory] score=0.22 id=mem_8fcb8ba3c92c235f0737ab9816686403 category=PREFERENCE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\\nI prefer no freeze for documentation changes before a release.\\n\\n[3] [memory] score=0.22 id=mem_f622bcc6b1b2e1c49131a4a83fc18b8a category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\\nLantern release artifacts are signed with the project's cosign key.\\n\\n[4] [memory] score=0.22 id=mem_654f7e67a8773b36f634ea7f839a3370 category=DECISION match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\\nLantern rolls back by tagging the previous version again, never by force push.\\n\\n[5] [memory] score=0.22 id=mem_13e04e024f6543dab4ff25b78ccd15dc category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\\nLantern releases are cut from the main branch.\\n\\n[6] [memory] score=0.11 id=mem_403543028a0fb3243266e8625810295a category=PREFERENCE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\\nI prefer a changelog that is generated and never edited by hand.\\n\\n[7] [memory] score=0.11 id=mem_e468fdc65b516b38694d983d5b35043b category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\\nLantern's changelog is generated by git-cliff into CHANGELOG.md.\",\"is_error\":false}]},{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"scripted tool follow-up\"}]},{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Run eidnara_search.\"}]},{\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_scripted_pi_6\",\"name\":\"eidnara_search\",\"input\":{\"query\":\"how is the changelog written\",\"sources\":[\"memory\"]}}]},{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"toolu_scripted_pi_6\",\"content\":\"Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\\n\\nFound 6 results for \\\"how is the changelog written\\\":\\n\\n[1] [memory] score=0.40 id=mem_403543028a0fb3243266e8625810295a category=PREFERENCE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\\nI prefer a changelog that is generated and never edited by hand.\\n\\n[2] [memory] score=0.40 id=mem_e468fdc65b516b38694d983d5b35043b category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\\nLantern's changelog is generated by git-cliff into CHANGELOG.md.\\n\\n[3] [memory] score=0.40 id=mem_633bfe2df370cd3590549d651cfb30a5 category=DECISION match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\\nLantern's release tag is pushed by the release manager alone.\\n\\n[4] [memory] score=0.20 id=mem_f622bcc6b1b2e1c49131a4a83fc18b8a category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\\nLantern release artifacts are signed with the project's cosign key.\\n\\n[5] [memory] score=0.20 id=mem_654f7e67a8773b36f634ea7f839a3370 category=DECISION match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\\nLantern rolls back by tagging the previous version again, never by force push.\\n\\n[6] [memory] score=0.20 id=mem_13e04e024f6543dab4ff25b78ccd15dc category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\\nLantern releases are cut from the main branch.\",\"is_error\":false}]},{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"scripted tool follow-up\"}]},{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Run eidnara_search.\"}]},{\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_scripted_pi_8\",\"name\":\"eidnara_search\",\"input\":{\"query\":\"when does the freeze start\",\"sources\":[\"memory\"]}}]},{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"toolu_scripted_pi_8\",\"content\":\"Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\\n\\nFound 5 results for \\\"when does the freeze start\\\":\\n\\n[1] [memory] score=0.20 id=mem_8fcb8ba3c92c235f0737ab9816686403 category=PREFERENCE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\\nI prefer no freeze for documentation changes before a release.\\n\\n[2] [memory] score=0.20 id=mem_f622bcc6b1b2",
+ "block_ids_pi_ada": [
+  "J5",
+  "P3",
+  "P2",
+  "J2",
+  "J1",
+  "J4",
+  "J3",
+  "P1"
+ ],
+ "block_ids_pi_ben": [
+  "J5",
+  "J2",
+  "J1",
+  "P5",
+  "J4",
+  "P4",
+  "J3"
+ ],
+ "keys": {
+  "O1": "mem_cb75fcba6e896444e8398b640dd73aee",
+  "M1": "mem_62069e8f23fa463c63c36ce482e3ead2",
+  "J1": "mem_13e04e024f6543dab4ff25b78ccd15dc",
+  "T1": "mem_f5b4802e5cc2e0ee79f4bd425b4ea643",
+  "S1": "mem_f92413a1029341a6ab731d9b2baf8279",
+  "P1": "mem_33008b30a3a9bf89024162213fc5bdb6",
+  "O2": "mem_59fe8557ce70178529dc7f899fdb88e8",
+  "M2": "mem_d85784023e9f709e0ed9505b1a424195",
+  "J2": "mem_633bfe2df370cd3590549d651cfb30a5",
+  "T2": "mem_707b5f41e58d39de7fc4f1701cb5467f",
+  "S2": "mem_029f0b9f01f1800f59ed699564cc0c63",
+  "P2": "mem_f4a7aed62a132c154ac6f75a78493094",
+  "O3": "mem_dd33dace7c1be3026bdeacaa08bf316d",
+  "M3": "mem_d81aae75517ba5f39623e6b6867eb70e",
+  "J3": "mem_e468fdc65b516b38694d983d5b35043b",
+  "T3": "mem_a89e0bedb8787560da44a76186af134a",
+  "S3": "mem_9736aaeca11d3f2ff1e1487ba0c1c7fa",
+  "P3": "mem_bdd7e5ff76ec7cb07f6fae226ad109fd",
+  "O4": "mem_20170bc4ca87199acd6eb68351405aa4",
+  "M4": "mem_223bfd0e227e6c68123dbc66b8ae0c49",
+  "J4": "mem_654f7e67a8773b36f634ea7f839a3370",
+  "T4": "mem_d2dad70d369ff7818eb633da485585fc",
+  "S4": "mem_abae58e0a65d865c7579be45c5e87fda",
+  "P4": "mem_403543028a0fb3243266e8625810295a",
+  "O5": "mem_83692139814f6ec6e5ef5ff2b3258767",
+  "M5": "mem_fb6c3ac7fb9d4470245752b1d9e27ac4",
+  "J5": "mem_f622bcc6b1b2e1c49131a4a83fc18b8a",
+  "T5": "mem_f315280e10bff4df4d0bf9ec02f715be",
+  "S5": "mem_45f6f220415e5e9582a4eb13476426ea",
+  "P5": "mem_8fcb8ba3c92c235f0737ab9816686403"
+ },
+ "workdir": "/data/tsw/tmp/h292.ICUZy0/tmp/opencode-e2e-my97u5uhfk67/work",
+ "dataDir": "/data/tsw/tmp/h292.ICUZy0/tmp/opencode-e2e-my97u5uhfk67/data"
+}

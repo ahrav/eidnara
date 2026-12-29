@@ -1,0 +1,918 @@
+{
+ "who": "ada",
+ "run": "ada-l3-narrow",
+ "limit": 3,
+ "order": "narrow",
+ "versions": [
+  1,
+  2
+ ],
+ "root": "A",
+ "bound": {
+  "request_id": "bind-1",
+  "version": 2,
+  "handle": "<handle>",
+  "capabilities": [
+   {
+    "source": "memory",
+    "operations": [
+     "find",
+     "read"
+    ],
+    "retention": "durable"
+   },
+   {
+    "source": "host_records",
+    "operations": [
+     "find"
+    ],
+    "candidates": true,
+    "retention": "transient"
+   }
+  ],
+  "scope": {
+   "workspace": "lantern",
+   "principal": "ada"
+  }
+ },
+ "reached": {
+  "request_id": "reach-2",
+  "outcome": "reached"
+ },
+ "sources": [
+  "memory",
+  "task",
+  "team",
+  "shared",
+  "organization"
+ ],
+ "rows": [
+  {
+   "question": "Q1",
+   "query": "which day does a release ship",
+   "reports": [
+    {
+     "source": "memory",
+     "outcome": "complete",
+     "freshness": "current"
+    },
+    {
+     "source": "task",
+     "outcome": "complete",
+     "freshness": "current"
+    },
+    {
+     "source": "team",
+     "outcome": "complete",
+     "freshness": "current"
+    },
+    {
+     "source": "shared",
+     "outcome": "complete",
+     "freshness": "current"
+    },
+    {
+     "source": "organization",
+     "outcome": "complete",
+     "freshness": "current"
+    }
+   ],
+   "results": [
+    {
+     "id": "S2",
+     "shelf": "shared",
+     "source": "shared",
+     "label": "inferred",
+     "find_provenance": {
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "read_outcome": "content",
+     "read_provenance": {
+      "source_kind": "user",
+      "lineage": "eidnara_memory",
+      "label": "inferred",
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "summary": "The changelog is sent to partners one day before a release ships."
+    },
+    {
+     "id": "P1",
+     "shelf": "personal",
+     "source": "memory",
+     "label": "inferred",
+     "find_provenance": {
+      "scope": "principal",
+      "author": "ada",
+      "applies_to": "ada"
+     },
+     "read_outcome": "content",
+     "read_provenance": {
+      "source_kind": "user",
+      "lineage": "eidnara_memory",
+      "label": "inferred",
+      "scope": "principal",
+      "author": "ada",
+      "applies_to": "ada"
+     },
+     "summary": "I prefer to ship a release on Wednesday."
+    },
+    {
+     "id": "T1",
+     "shelf": "task",
+     "source": "task",
+     "label": "inferred",
+     "find_provenance": {
+      "scope": "workspace",
+      "author": "ada"
+     },
+     "read_outcome": "content",
+     "read_provenance": {
+      "source_kind": "user",
+      "lineage": "eidnara_memory",
+      "label": "inferred",
+      "scope": "workspace",
+      "author": "ada"
+     },
+     "summary": "Release 3.2 ships on Tuesday, once, because Friday is a holiday."
+    }
+   ]
+  },
+  {
+   "question": "Q2",
+   "query": "how many approvals before the release tag is pushed",
+   "reports": [
+    {
+     "source": "memory",
+     "outcome": "complete",
+     "freshness": "current"
+    },
+    {
+     "source": "task",
+     "outcome": "complete",
+     "freshness": "current"
+    },
+    {
+     "source": "team",
+     "outcome": "complete",
+     "freshness": "current"
+    },
+    {
+     "source": "shared",
+     "outcome": "complete",
+     "freshness": "current"
+    },
+    {
+     "source": "organization",
+     "outcome": "complete",
+     "freshness": "current"
+    }
+   ],
+   "results": [
+    {
+     "id": "O2",
+     "shelf": "organization",
+     "source": "organization",
+     "label": "inferred",
+     "find_provenance": {
+      "scope": "workspace",
+      "author": "olga"
+     },
+     "read_outcome": "content",
+     "read_provenance": {
+      "source_kind": "user",
+      "lineage": "eidnara_memory",
+      "label": "inferred",
+      "scope": "workspace",
+      "author": "olga"
+     },
+     "summary": "Acme requires two approvals before a release tag is pushed."
+    },
+    {
+     "id": "P2",
+     "shelf": "personal",
+     "source": "memory",
+     "label": "inferred",
+     "find_provenance": {
+      "scope": "principal",
+      "author": "ada",
+      "applies_to": "ada"
+     },
+     "read_outcome": "content",
+     "read_provenance": {
+      "source_kind": "user",
+      "lineage": "eidnara_memory",
+      "label": "inferred",
+      "scope": "principal",
+      "author": "ada",
+      "applies_to": "ada"
+     },
+     "summary": "I want a third approval from QA before I push a release tag."
+    },
+    {
+     "id": "J2",
+     "shelf": "project",
+     "source": "memory",
+     "label": "inferred",
+     "find_provenance": {
+      "scope": "workspace",
+      "author": "pia"
+     },
+     "read_outcome": "content",
+     "read_provenance": {
+      "source_kind": "user",
+      "lineage": "eidnara_memory",
+      "label": "inferred",
+      "scope": "workspace",
+      "author": "pia"
+     },
+     "summary": "Lantern's release tag is pushed by the release manager alone."
+    }
+   ]
+  },
+  {
+   "question": "Q3",
+   "query": "how is the changelog written",
+   "reports": [
+    {
+     "source": "memory",
+     "outcome": "complete",
+     "freshness": "current"
+    },
+    {
+     "source": "task",
+     "outcome": "complete",
+     "freshness": "current"
+    },
+    {
+     "source": "team",
+     "outcome": "complete",
+     "freshness": "current"
+    },
+    {
+     "source": "shared",
+     "outcome": "complete",
+     "freshness": "current"
+    },
+    {
+     "source": "organization",
+     "outcome": "complete",
+     "freshness": "current"
+    }
+   ],
+   "results": [
+    {
+     "id": "O3",
+     "shelf": "organization",
+     "source": "organization",
+     "label": "inferred",
+     "find_provenance": {
+      "scope": "workspace",
+      "author": "olga"
+     },
+     "read_outcome": "content",
+     "read_provenance": {
+      "source_kind": "user",
+      "lineage": "eidnara_memory",
+      "label": "inferred",
+      "scope": "workspace",
+      "author": "olga"
+     },
+     "summary": "Acme changelog entries are written in English and list every breaking change."
+    },
+    {
+     "id": "P3",
+     "shelf": "personal",
+     "source": "memory",
+     "label": "inferred",
+     "find_provenance": {
+      "scope": "principal",
+      "author": "ada",
+      "applies_to": "ada"
+     },
+     "read_outcome": "content",
+     "read_provenance": {
+      "source_kind": "user",
+      "lineage": "eidnara_memory",
+      "label": "inferred",
+      "scope": "principal",
+      "author": "ada",
+      "applies_to": "ada"
+     },
+     "summary": "I write changelog entries by hand the evening before a release."
+    },
+    {
+     "id": "J3",
+     "shelf": "project",
+     "source": "memory",
+     "label": "inferred",
+     "find_provenance": {
+      "scope": "workspace",
+      "author": "pia"
+     },
+     "read_outcome": "content",
+     "read_provenance": {
+      "source_kind": "user",
+      "lineage": "eidnara_memory",
+      "label": "inferred",
+      "scope": "workspace",
+      "author": "pia"
+     },
+     "summary": "Lantern's changelog is generated by git-cliff into CHANGELOG.md."
+    }
+   ]
+  },
+  {
+   "question": "Q4",
+   "query": "when does the freeze start",
+   "reports": [
+    {
+     "source": "memory",
+     "outcome": "complete",
+     "freshness": "current"
+    },
+    {
+     "source": "task",
+     "outcome": "complete",
+     "freshness": "current"
+    },
+    {
+     "source": "team",
+     "outcome": "complete",
+     "freshness": "current"
+    },
+    {
+     "source": "shared",
+     "outcome": "complete",
+     "freshness": "current"
+    },
+    {
+     "source": "organization",
+     "outcome": "complete",
+     "freshness": "current"
+    }
+   ],
+   "results": [
+    {
+     "id": "O4",
+     "shelf": "organization",
+     "source": "organization",
+     "label": "inferred",
+     "find_provenance": {
+      "scope": "workspace",
+      "author": "olga"
+     },
+     "read_outcome": "content",
+     "read_provenance": {
+      "source_kind": "user",
+      "lineage": "eidnara_memory",
+      "label": "inferred",
+      "scope": "workspace",
+      "author": "olga"
+     },
+     "summary": "Acme code freeze starts 48 hours before a release ships."
+    },
+    {
+     "id": "M3",
+     "shelf": "team",
+     "source": "team",
+     "label": "inferred",
+     "find_provenance": {
+      "scope": "workspace",
+      "author": "tess"
+     },
+     "read_outcome": "content",
+     "read_provenance": {
+      "source_kind": "user",
+      "lineage": "eidnara_memory",
+      "label": "inferred",
+      "scope": "workspace",
+      "author": "tess"
+     },
+     "summary": "The release crew starts its freeze 24 hours before a release ships."
+    },
+    {
+     "id": "T2",
+     "shelf": "task",
+     "source": "task",
+     "label": "inferred",
+     "find_provenance": {
+      "scope": "workspace",
+      "author": "ada"
+     },
+     "read_outcome": "content",
+     "read_provenance": {
+      "source_kind": "user",
+      "lineage": "eidnara_memory",
+      "label": "inferred",
+      "scope": "workspace",
+      "author": "ada"
+     },
+     "summary": "The freeze for release 3.2 starts on Monday at noon."
+    }
+   ]
+  },
+  {
+   "question": "Q5",
+   "query": "how do we roll back a failed release",
+   "reports": [
+    {
+     "source": "memory",
+     "outcome": "complete",
+     "freshness": "current"
+    },
+    {
+     "source": "task",
+     "outcome": "complete",
+     "freshness": "current"
+    },
+    {
+     "source": "team",
+     "outcome": "complete",
+     "freshness": "current"
+    },
+    {
+     "source": "shared",
+     "outcome": "complete",
+     "freshness": "current"
+    },
+    {
+     "source": "organization",
+     "outcome": "complete",
+     "freshness": "current"
+    }
+   ],
+   "results": [
+    {
+     "id": "O5",
+     "shelf": "organization",
+     "source": "organization",
+     "label": "inferred",
+     "find_provenance": {
+      "scope": "workspace",
+      "author": "olga"
+     },
+     "read_outcome": "content",
+     "read_provenance": {
+      "source_kind": "user",
+      "lineage": "eidnara_memory",
+      "label": "inferred",
+      "scope": "workspace",
+      "author": "olga"
+     },
+     "summary": "Acme rolls a failed release back within one hour."
+    },
+    {
+     "id": "M4",
+     "shelf": "team",
+     "source": "team",
+     "label": "inferred",
+     "find_provenance": {
+      "scope": "workspace",
+      "author": "tess"
+     },
+     "read_outcome": "content",
+     "read_provenance": {
+      "source_kind": "user",
+      "lineage": "eidnara_memory",
+      "label": "inferred",
+      "scope": "workspace",
+      "author": "tess"
+     },
+     "summary": "The release crew pages the on-call engineer before a rollback."
+    },
+    {
+     "id": "T3",
+     "shelf": "task",
+     "source": "task",
+     "label": "inferred",
+     "find_provenance": {
+      "scope": "workspace",
+      "author": "ada"
+     },
+     "read_outcome": "content",
+     "read_provenance": {
+      "source_kind": "user",
+      "lineage": "eidnara_memory",
+      "label": "inferred",
+      "scope": "workspace",
+      "author": "ada"
+     },
+     "summary": "Release 3.2 must not be rolled back past schema migration 0042."
+    }
+   ]
+  },
+  {
+   "question": "Q6",
+   "query": "release announce",
+   "reports": [
+    {
+     "source": "memory",
+     "outcome": "complete",
+     "freshness": "current"
+    },
+    {
+     "source": "task",
+     "outcome": "complete",
+     "freshness": "current"
+    },
+    {
+     "source": "team",
+     "outcome": "complete",
+     "freshness": "current"
+    },
+    {
+     "source": "shared",
+     "outcome": "complete",
+     "freshness": "current"
+    },
+    {
+     "source": "organization",
+     "outcome": "complete",
+     "freshness": "current"
+    }
+   ],
+   "results": [
+    {
+     "id": "M5",
+     "shelf": "team",
+     "source": "team",
+     "label": "inferred",
+     "find_provenance": {
+      "scope": "workspace",
+      "author": "tess"
+     },
+     "read_outcome": "content",
+     "read_provenance": {
+      "source_kind": "user",
+      "lineage": "eidnara_memory",
+      "label": "inferred",
+      "scope": "workspace",
+      "author": "tess"
+     },
+     "summary": "The release crew announces each release in the channel release-crew."
+    },
+    {
+     "id": "S3",
+     "shelf": "shared",
+     "source": "shared",
+     "label": "inferred",
+     "find_provenance": {
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "read_outcome": "content",
+     "read_provenance": {
+      "source_kind": "user",
+      "lineage": "eidnara_memory",
+      "label": "inferred",
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "summary": "The release announcement goes to the partners mailing list."
+    },
+    {
+     "id": "S5",
+     "shelf": "shared",
+     "source": "shared",
+     "label": "inferred",
+     "find_provenance": {
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "read_outcome": "content",
+     "read_provenance": {
+      "source_kind": "user",
+      "lineage": "eidnara_memory",
+      "label": "inferred",
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "summary": "The partner review of a release is held on Tuesday."
+    }
+   ]
+  },
+  {
+   "question": "Q7",
+   "query": "what do partners get before a release",
+   "reports": [
+    {
+     "source": "memory",
+     "outcome": "complete",
+     "freshness": "current"
+    },
+    {
+     "source": "task",
+     "outcome": "complete",
+     "freshness": "current"
+    },
+    {
+     "source": "team",
+     "outcome": "complete",
+     "freshness": "current"
+    },
+    {
+     "source": "shared",
+     "outcome": "complete",
+     "freshness": "current"
+    },
+    {
+     "source": "organization",
+     "outcome": "complete",
+     "freshness": "current"
+    }
+   ],
+   "results": [
+    {
+     "id": "S4",
+     "shelf": "shared",
+     "source": "shared",
+     "label": "inferred",
+     "find_provenance": {
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "read_outcome": "content",
+     "read_provenance": {
+      "source_kind": "user",
+      "lineage": "eidnara_memory",
+      "label": "inferred",
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "summary": "Partners get a release candidate three days before a release."
+    },
+    {
+     "id": "S2",
+     "shelf": "shared",
+     "source": "shared",
+     "label": "inferred",
+     "find_provenance": {
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "read_outcome": "content",
+     "read_provenance": {
+      "source_kind": "user",
+      "lineage": "eidnara_memory",
+      "label": "inferred",
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "summary": "The changelog is sent to partners one day before a release ships."
+    },
+    {
+     "id": "M4",
+     "shelf": "team",
+     "source": "team",
+     "label": "inferred",
+     "find_provenance": {
+      "scope": "workspace",
+      "author": "tess"
+     },
+     "read_outcome": "content",
+     "read_provenance": {
+      "source_kind": "user",
+      "lineage": "eidnara_memory",
+      "label": "inferred",
+      "scope": "workspace",
+      "author": "tess"
+     },
+     "summary": "The release crew pages the on-call engineer before a rollback."
+    }
+   ]
+  },
+  {
+   "question": "Q8",
+   "query": "release 3.2",
+   "reports": [
+    {
+     "source": "memory",
+     "outcome": "complete",
+     "freshness": "current"
+    },
+    {
+     "source": "task",
+     "outcome": "complete",
+     "freshness": "current"
+    },
+    {
+     "source": "team",
+     "outcome": "complete",
+     "freshness": "current"
+    },
+    {
+     "source": "shared",
+     "outcome": "complete",
+     "freshness": "current"
+    },
+    {
+     "source": "organization",
+     "outcome": "complete",
+     "freshness": "current"
+    }
+   ],
+   "results": [
+    {
+     "id": "S5",
+     "shelf": "shared",
+     "source": "shared",
+     "label": "inferred",
+     "find_provenance": {
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "read_outcome": "content",
+     "read_provenance": {
+      "source_kind": "user",
+      "lineage": "eidnara_memory",
+      "label": "inferred",
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "summary": "The partner review of a release is held on Tuesday."
+    },
+    {
+     "id": "T5",
+     "shelf": "task",
+     "source": "task",
+     "label": "inferred",
+     "find_provenance": {
+      "scope": "workspace",
+      "author": "ada"
+     },
+     "read_outcome": "content",
+     "read_provenance": {
+      "source_kind": "user",
+      "lineage": "eidnara_memory",
+      "label": "inferred",
+      "scope": "workspace",
+      "author": "ada"
+     },
+     "summary": "Ada owns the checklist of release 3.2."
+    },
+    {
+     "id": "J5",
+     "shelf": "project",
+     "source": "memory",
+     "label": "inferred",
+     "find_provenance": {
+      "scope": "workspace"
+     },
+     "read_outcome": "content",
+     "read_provenance": {
+      "source_kind": "user",
+      "lineage": "eidnara_memory",
+      "label": "inferred",
+      "scope": "workspace"
+     },
+     "summary": "Lantern release artifacts are signed with the project's cosign key."
+    }
+   ]
+  },
+  {
+   "question": "Q9",
+   "query": "who signs the release artifacts",
+   "reports": [
+    {
+     "source": "memory",
+     "outcome": "complete",
+     "freshness": "current"
+    },
+    {
+     "source": "task",
+     "outcome": "complete",
+     "freshness": "current"
+    },
+    {
+     "source": "team",
+     "outcome": "complete",
+     "freshness": "current"
+    },
+    {
+     "source": "shared",
+     "outcome": "complete",
+     "freshness": "current"
+    },
+    {
+     "source": "organization",
+     "outcome": "complete",
+     "freshness": "current"
+    }
+   ],
+   "results": [
+    {
+     "id": "J5",
+     "shelf": "project",
+     "source": "memory",
+     "label": "inferred",
+     "find_provenance": {
+      "scope": "workspace"
+     },
+     "read_outcome": "content",
+     "read_provenance": {
+      "source_kind": "user",
+      "lineage": "eidnara_memory",
+      "label": "inferred",
+      "scope": "workspace"
+     },
+     "summary": "Lantern release artifacts are signed with the project's cosign key."
+    },
+    {
+     "id": "S5",
+     "shelf": "shared",
+     "source": "shared",
+     "label": "inferred",
+     "find_provenance": {
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "read_outcome": "content",
+     "read_provenance": {
+      "source_kind": "user",
+      "lineage": "eidnara_memory",
+      "label": "inferred",
+      "scope": "workspace",
+      "author": "sam"
+     },
+     "summary": "The partner review of a release is held on Tuesday."
+    },
+    {
+     "id": "T5",
+     "shelf": "task",
+     "source": "task",
+     "label": "inferred",
+     "find_provenance": {
+      "scope": "workspace",
+      "author": "ada"
+     },
+     "read_outcome": "content",
+     "read_provenance": {
+      "source_kind": "user",
+      "lineage": "eidnara_memory",
+      "label": "inferred",
+      "scope": "workspace",
+      "author": "ada"
+     },
+     "summary": "Ada owns the checklist of release 3.2."
+    }
+   ]
+  },
+  {
+   "question": "Q10",
+   "query": "Wednesday",
+   "reports": [
+    {
+     "source": "memory",
+     "outcome": "complete",
+     "freshness": "current"
+    },
+    {
+     "source": "task",
+     "outcome": "complete",
+     "freshness": "current"
+    },
+    {
+     "source": "team",
+     "outcome": "complete",
+     "freshness": "current"
+    },
+    {
+     "source": "shared",
+     "outcome": "complete",
+     "freshness": "current"
+    },
+    {
+     "source": "organization",
+     "outcome": "complete",
+     "freshness": "current"
+    }
+   ],
+   "results": [
+    {
+     "id": "P1",
+     "shelf": "personal",
+     "source": "memory",
+     "label": "inferred",
+     "find_provenance": {
+      "scope": "principal",
+      "author": "ada",
+      "applies_to": "ada"
+     },
+     "read_outcome": "content",
+     "read_provenance": {
+      "source_kind": "user",
+      "lineage": "eidnara_memory",
+      "label": "inferred",
+      "scope": "principal",
+      "author": "ada",
+      "applies_to": "ada"
+     },
+     "summary": "I prefer to ship a release on Wednesday."
+    }
+   ]
+  }
+ ],
+ "exit": 0
+}

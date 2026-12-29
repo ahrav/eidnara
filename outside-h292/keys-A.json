@@ -1,0 +1,152 @@
+{
+ "O1": {
+  "object_id": "mem_cb75fcba6e896444e8398b640dd73aee",
+  "revision": 1,
+  "workspace": "org-acme"
+ },
+ "M1": {
+  "object_id": "mem_62069e8f23fa463c63c36ce482e3ead2",
+  "revision": 1,
+  "workspace": "team-release-crew"
+ },
+ "J1": {
+  "object_id": "mem_78efeb586655214de0cf51d7937f99ea",
+  "revision": 1,
+  "workspace": "lantern"
+ },
+ "T1": {
+  "object_id": "mem_f5b4802e5cc2e0ee79f4bd425b4ea643",
+  "revision": 1,
+  "workspace": "task-417"
+ },
+ "S1": {
+  "object_id": "mem_f92413a1029341a6ab731d9b2baf8279",
+  "revision": 1,
+  "workspace": "shared-release-partners"
+ },
+ "P1": {
+  "object_id": "mem_a0a8a7049cb68d2f09facc214cc6f756",
+  "revision": 1,
+  "workspace": "lantern"
+ },
+ "O2": {
+  "object_id": "mem_59fe8557ce70178529dc7f899fdb88e8",
+  "revision": 1,
+  "workspace": "org-acme"
+ },
+ "M2": {
+  "object_id": "mem_d85784023e9f709e0ed9505b1a424195",
+  "revision": 1,
+  "workspace": "team-release-crew"
+ },
+ "J2": {
+  "object_id": "mem_d17175daf800812a87204c2b79271b5c",
+  "revision": 1,
+  "workspace": "lantern"
+ },
+ "T2": {
+  "object_id": "mem_707b5f41e58d39de7fc4f1701cb5467f",
+  "revision": 1,
+  "workspace": "task-417"
+ },
+ "S2": {
+  "object_id": "mem_029f0b9f01f1800f59ed699564cc0c63",
+  "revision": 1,
+  "workspace": "shared-release-partners"
+ },
+ "P2": {
+  "object_id": "mem_7f8754c2d42717db450803863b9badfc",
+  "revision": 1,
+  "workspace": "lantern"
+ },
+ "O3": {
+  "object_id": "mem_dd33dace7c1be3026bdeacaa08bf316d",
+  "revision": 1,
+  "workspace": "org-acme"
+ },
+ "M3": {
+  "object_id": "mem_d81aae75517ba5f39623e6b6867eb70e",
+  "revision": 1,
+  "workspace": "team-release-crew"
+ },
+ "J3": {
+  "object_id": "mem_9c550d29df4c85e95fa10bc601d4978d",
+  "revision": 1,
+  "workspace": "lantern"
+ },
+ "T3": {
+  "object_id": "mem_a89e0bedb8787560da44a76186af134a",
+  "revision": 1,
+  "workspace": "task-417"
+ },
+ "S3": {
+  "object_id": "mem_9736aaeca11d3f2ff1e1487ba0c1c7fa",
+  "revision": 1,
+  "workspace": "shared-release-partners"
+ },
+ "P3": {
+  "object_id": "mem_cccf993429684594d60cefbf707eb59d",
+  "revision": 1,
+  "workspace": "lantern"
+ },
+ "O4": {
+  "object_id": "mem_20170bc4ca87199acd6eb68351405aa4",
+  "revision": 1,
+  "workspace": "org-acme"
+ },
+ "M4": {
+  "object_id": "mem_223bfd0e227e6c68123dbc66b8ae0c49",
+  "revision": 1,
+  "workspace": "team-release-crew"
+ },
+ "J4": {
+  "object_id": "mem_f47e2bd1386de73e0a8d0c6a1ae217b6",
+  "revision": 1,
+  "workspace": "lantern"
+ },
+ "T4": {
+  "object_id": "mem_d2dad70d369ff7818eb633da485585fc",
+  "revision": 1,
+  "workspace": "task-417"
+ },
+ "S4": {
+  "object_id": "mem_abae58e0a65d865c7579be45c5e87fda",
+  "revision": 1,
+  "workspace": "shared-release-partners"
+ },
+ "P4": {
+  "object_id": "mem_a142ee8b9eb614bbcc007ae76d4d4ad7",
+  "revision": 1,
+  "workspace": "lantern"
+ },
+ "O5": {
+  "object_id": "mem_83692139814f6ec6e5ef5ff2b3258767",
+  "revision": 1,
+  "workspace": "org-acme"
+ },
+ "M5": {
+  "object_id": "mem_fb6c3ac7fb9d4470245752b1d9e27ac4",
+  "revision": 1,
+  "workspace": "team-release-crew"
+ },
+ "J5": {
+  "object_id": "mem_65d514b021f370ec07e31526e1493589",
+  "revision": 1,
+  "workspace": "lantern"
+ },
+ "T5": {
+  "object_id": "mem_f315280e10bff4df4d0bf9ec02f715be",
+  "revision": 1,
+  "workspace": "task-417"
+ },
+ "S5": {
+  "object_id": "mem_45f6f220415e5e9582a4eb13476426ea",
+  "revision": 1,
+  "workspace": "shared-release-partners"
+ },
+ "P5": {
+  "object_id": "mem_7710bad8f261b3580df2e7c6d163417a",
+  "revision": 1,
+  "workspace": "lantern"
+ }
+}

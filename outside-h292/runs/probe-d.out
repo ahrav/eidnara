@@ -1,0 +1,18 @@
+D0 ada, task open:            [memory:complete task:complete team:complete shared:complete organization:complete] T5@task T3@task T1@task
+D1 ada sends end(task):       {"request_id":"end-4","outcome":"ended"}
+D1 ada, behind the end:       [memory:complete task:denied team:complete shared:complete organization:complete] 
+D2 ann's gateway, same time:  [memory:complete task:complete team:complete shared:complete organization:complete] T5@task T3@task T1@task
+D3 ada, a new gateway with the same Bind and reach: [memory:complete task:complete team:complete shared:complete organization:complete] T5@task T3@task T1@task
+D4 any principal, version 1, workspace task-417: [memory:complete] T5@memory T3@memory T1@memory
+D5 seed expired: 0 {"object_id":"mem_a01cb4c95147a1ae257a562b0f2d2bbb","revision":1} ; expiring in 8 s: 0 {"object_id":"mem_1b7ea08b1f879535f28e614d6c9bb089","revision":1} 
+D5 at once:      [task:complete] T-expiring@task T1@task
+D5 9 s later:    [task:complete] T1@task
+D5 Read of the expired key: {"request_id":"read-6","outcome":"content","revision":1,"content":{"category":"REJECTED_APPROACH","summary":"Trigger: release 3.2 probe h292-T-expired\nRejected strategy: ship on the holiday\nRejection reason: the task ends\nExpires at: 1798579102848","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace","author":"ada"}}
+D6 retire T1 with author ada: 0 {"object_id":"mem_f5b4802e5cc2e0ee79f4bd425b4ea643","revision":1} 
+D6 retire T2 with author ada: 0 {"object_id":"mem_707b5f41e58d39de7fc4f1701cb5467f","revision":1} 
+D6 retire T3 with author ada: 0 {"object_id":"mem_a89e0bedb8787560da44a76186af134a","revision":1} 
+D6 retire T4 with author ada: 0 {"object_id":"mem_d2dad70d369ff7818eb633da485585fc","revision":1} 
+D6 retire T5 with author ada: 0 {"object_id":"mem_f315280e10bff4df4d0bf9ec02f715be","revision":1} 
+D6 ada, behind the retirements: [memory:complete task:complete team:complete shared:complete organization:complete] 
+D6 ann's gateway:               [memory:complete task:complete team:complete shared:complete organization:complete] 
+D6 Read T1 as ada: {"request_id":"read-8","outcome":"missing"}

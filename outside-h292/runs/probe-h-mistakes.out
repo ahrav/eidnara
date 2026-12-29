@@ -1,0 +1,13 @@
+H1 reach names an alias that Bind's sources did not list: {"request_id":"reach-2","outcome":"denied"} | log: {"event":"answered","request_id":"reach-2","outcome":"denied","duration_us":17,"wait_us":23}
+H1b the same binding, reach of the listed alias alone: {"request_id":"reach-3","outcome":"reached"}
+H3 a second reach on a reached binding: {"request_id":"reach-4","outcome":"denied"} | log: {"event":"answered","request_id":"reach-4","outcome":"denied","duration_us":6,"wait_us":5}
+H2 Bind's operations do not list reach: {"request_id":"reach-2","outcome":"denied"} | log: {"event":"answered","request_id":"reach-2","outcome":"denied","duration_us":19,"wait_us":23}
+H4 Find names an alias that no reach mapped: {"request_id":"find-3","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"},{"source":"team","outcome":"denied"}]} | log: {"event":"answered","request_id":"find-3","outcome":"complete","duration_us":548,"wait_us":5}
+H5 an alias with a hyphen: {"request_id":"bind-1","refusal":"malformed_request"} | log: {"event":"answered","request_id":"bind-1","outcome":"malformed_request","fault":{"what":"out_of_range","member":"sources"},"duration_us":48,"wait_us":262}
+H5b an alias with a capital: {"request_id":"bind-2","refusal":"malformed_request"} | log: {"event":"answered","request_id":"bind-2","outcome":"malformed_request","fault":{"what":"out_of_range","member":"sources"},"duration_us":16,"wait_us":9}
+H6 two aliases for one workspace: {"request_id":"reach-2","refusal":"malformed_request"} | log: {"event":"answered","request_id":"reach-2","outcome":"malformed_request","fault":{"what":"out_of_range","member":"sources"},"duration_us":20,"wait_us":7}
+H6b an alias for the binding's own workspace: {"request_id":"reach-3","refusal":"malformed_request"} | log: {"event":"answered","request_id":"reach-3","outcome":"malformed_request","fault":{"what":"out_of_range","member":"sources"},"duration_us":11,"wait_us":8}
+H7 version 1 offered alone, with an alias and reach: bound at version 1
+H7 reach under version 1: {"request_id":"reach-2","outcome":"denied"} | log: {"event":"answered","request_id":"reach-2","outcome":"denied","duration_us":15,"wait_us":7}
+H7 Find: {"request_id":"find-3","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"},{"source":"team","outcome":"denied"}]}
+H8 a mistyped workspace id in reach: {"request_id":"reach-2","outcome":"reached"}; Find: {"request_id":"find-3","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"},{"source":"team","outcome":"complete","freshness":"current"}]}

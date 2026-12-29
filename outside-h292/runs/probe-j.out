@@ -1,0 +1,14 @@
+deadline 1 ms, narrow, 1 of 5: memory:partial(deadline) task:unavailable team:unavailable shared:unavailable organization:unavailable => no result
+deadline 1 ms, narrow, 4 of 5: memory:partial(deadline) task:partial(deadline) team:unavailable shared:unavailable organization:unavailable => no result
+deadline 1 ms, wide, 4 of 5: organization:partial(deadline) shared:partial(deadline) team:partial(deadline) task:unavailable memory:unavailable => no result
+deadline 1 ms, wide, 1 of 5: organization:partial(deadline) shared:partial(deadline) team:unavailable task:unavailable memory:unavailable => no result
+deadline 2 ms, narrow, 5 of 5: memory:partial(deadline) task:partial(deadline) team:partial(deadline) shared:partial(deadline) organization:partial(deadline) => no result
+deadline 2 ms, wide, 5 of 5: organization:partial(deadline) shared:partial(deadline) team:partial(deadline) task:partial(deadline) memory:partial(deadline) => no result
+deadline 3 ms, narrow, 1 of 5: memory:complete task:complete team:partial(deadline) shared:partial(deadline) organization:partial(deadline) => P1 T1 T2
+deadline 3 ms, narrow, 4 of 5: memory:complete task:complete team:complete shared:partial(deadline) organization:partial(deadline) => P1 T1 M1 M3 T2
+deadline 3 ms, wide, 3 of 5: organization:complete shared:complete team:partial(deadline) task:partial(deadline) memory:partial(deadline) => S2 O1 S5 S4 O4
+deadline 3 ms, wide, 2 of 5: organization:complete shared:complete team:complete task:partial(deadline) memory:partial(deadline) => S2 M1 O1 S5 S4 O4 M3
+deadline 5 ms, narrow, 5 of 5: memory:complete task:complete team:complete shared:complete organization:complete => S2 P1 T1 M1 O1 S5 S4 O4 M3 T2
+deadline 5 ms, wide, 5 of 5: organization:complete shared:complete team:complete task:complete memory:complete => S2 P1 T1 M1 O1 S5 S4 O4 M3 T2
+deadline 20 ms, narrow, 5 of 5: memory:complete task:complete team:complete shared:complete organization:complete => S2 P1 T1 M1 O1 S5 S4 O4 M3 T2
+deadline 20 ms, wide, 5 of 5: organization:complete shared:complete team:complete task:complete memory:complete => S2 P1 T1 M1 O1 S5 S4 O4 M3 T2

@@ -1,0 +1,10 @@
+> {"bind":{"request_id":"bind-1","versions":[1,2],"workspace":"lantern","principal":"ben","host_session":"probe-c","sources":["memory","team"],"operations":["find","read","reach"]}}
+< {"request_id":"bind-1","version":2,"handle":"<handle>","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"lantern","principal":"ben"}}
+> {"reach":{"request_id":"reach-2","sources":[{"source":"team","workspace":"org-acme"}],"handle":"<handle>"}}
+< {"request_id":"reach-2","outcome":"reached"}
+> {"find":{"request_id":"find-3","query":"Friday","sources":["memory","team"],"limit":5,"deadline_ms":5000,"handle":"<handle>"}}
+< {"request_id":"find-3","results":[{"source":"team","key":"mem_cb75fcba6e896444e8398b640dd73aee","revision":1,"label":"inferred","provenance":{"scope":"workspace","author":"olga"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"},{"source":"team","outcome":"complete","freshness":"current"}]}
+> {"bind":{"request_id":"bind-1","versions":[1,2],"workspace":"lantern","principal":"ben","host_session":"probe-c2","sources":["memory","team","organization"],"operations":["find","read","reach"]}}
+< {"request_id":"bind-1","version":2,"handle":"<handle>","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"lantern","principal":"ben"}}
+> {"reach":{"request_id":"reach-2","sources":[{"source":"team","workspace":"org-acme"},{"source":"organization","workspace":"org-acme"}],"handle":"<handle>"}}
+< {"request_id":"reach-2","refusal":"malformed_request"}

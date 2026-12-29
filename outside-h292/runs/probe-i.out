@@ -1,0 +1,4 @@
+I correct S1 in Acme's root: status 0 {"object_id":"mem_a40ce109006789649503d9ea331f0d2d","revision":2} 
+I root A as ben: Read S1 at revision 1: {"request_id":"read-2","outcome":"changed","key":"mem_f92413a1029341a6ab731d9b2baf8279","revision":2}
+I root A as ben: Read S1 at the head: {"request_id":"read-3","outcome":"content","revision":2,"content":{"category":"FACT","summary":"Partners are told that a release ships at the start of the week.","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace","author":"sam"}}
+I root Z as cy: Read S1 at revision 1: {"request_id":"read-2","outcome":"content","revision":1,"content":{"category":"FACT","summary":"Partners are told that a release ships at the end of the week.","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace","author":"sam"}}

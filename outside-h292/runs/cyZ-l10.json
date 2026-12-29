@@ -1,0 +1,165 @@
+{
+ "who": "cy",
+ "run": "cyZ-l10",
+ "limit": 10,
+ "order": "narrow",
+ "versions": [
+  1,
+  2
+ ],
+ "root": "Z",
+ "bound": {
+  "request_id": "bind-1",
+  "version": 2,
+  "handle": "<handle>",
+  "capabilities": [
+   {
+    "source": "memory",
+    "operations": [
+     "find",
+     "read"
+    ],
+    "retention": "durable"
+   },
+   {
+    "source": "host_records",
+    "operations": [
+     "find"
+    ],
+    "candidates": true,
+    "retention": "transient"
+   }
+  ],
+  "scope": {
+   "workspace": "shared-release-partners",
+   "principal": "cy"
+  }
+ },
+ "reached": null,
+ "sources": [
+  "memory"
+ ],
+ "rows": [
+  {
+   "question": "Q1",
+   "query": "which day does a release ship",
+   "reports": [
+    {
+     "source": "memory",
+     "outcome": "complete",
+     "freshness": "current"
+    }
+   ],
+   "results": []
+  },
+  {
+   "question": "Q2",
+   "query": "how many approvals before the release tag is pushed",
+   "reports": [
+    {
+     "source": "memory",
+     "outcome": "complete",
+     "freshness": "current"
+    }
+   ],
+   "results": []
+  },
+  {
+   "question": "Q3",
+   "query": "how is the changelog written",
+   "reports": [
+    {
+     "source": "memory",
+     "outcome": "complete",
+     "freshness": "current"
+    }
+   ],
+   "results": []
+  },
+  {
+   "question": "Q4",
+   "query": "when does the freeze start",
+   "reports": [
+    {
+     "source": "memory",
+     "outcome": "complete",
+     "freshness": "current"
+    }
+   ],
+   "results": []
+  },
+  {
+   "question": "Q5",
+   "query": "how do we roll back a failed release",
+   "reports": [
+    {
+     "source": "memory",
+     "outcome": "complete",
+     "freshness": "current"
+    }
+   ],
+   "results": []
+  },
+  {
+   "question": "Q6",
+   "query": "release announce",
+   "reports": [
+    {
+     "source": "memory",
+     "outcome": "complete",
+     "freshness": "current"
+    }
+   ],
+   "results": []
+  },
+  {
+   "question": "Q7",
+   "query": "what do partners get before a release",
+   "reports": [
+    {
+     "source": "memory",
+     "outcome": "complete",
+     "freshness": "current"
+    }
+   ],
+   "results": []
+  },
+  {
+   "question": "Q8",
+   "query": "release 3.2",
+   "reports": [
+    {
+     "source": "memory",
+     "outcome": "complete",
+     "freshness": "current"
+    }
+   ],
+   "results": []
+  },
+  {
+   "question": "Q9",
+   "query": "who signs the release artifacts",
+   "reports": [
+    {
+     "source": "memory",
+     "outcome": "complete",
+     "freshness": "current"
+    }
+   ],
+   "results": []
+  },
+  {
+   "question": "Q10",
+   "query": "Wednesday",
+   "reports": [
+    {
+     "source": "memory",
+     "outcome": "complete",
+     "freshness": "current"
+    }
+   ],
+   "results": []
+  }
+ ],
+ "exit": 0
+}

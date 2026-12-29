@@ -1,0 +1,11 @@
+{"sources":[{"freshness":"current","outcome":"complete","source":"memory"},{"freshness":"current","outcome":"complete","source":"organization"},{"freshness":"current","outcome":"complete","source":"shared"}]}
+{"applies_to":null,"author":"olga","category":"DECISION","label":"inferred","place":2,"scope":"workspace","shelf":"organization","summary":"Acme releases ship on Friday."}
+{"applies_to":null,"author":"olga","category":"DECISION","label":"inferred","place":5,"scope":"workspace","shelf":"organization","summary":"Acme code freeze starts 48 hours before a release ships."}
+{"applies_to":null,"author":"olga","category":"DECISION","label":"inferred","place":9,"scope":"workspace","shelf":"organization","summary":"Acme rolls a failed release back within one hour."}
+{"applies_to":null,"author":"sam","category":"DECISION","label":"inferred","place":1,"scope":"workspace","shelf":"shared","summary":"The changelog is sent to partners one day before a release ships."}
+{"applies_to":null,"author":"sam","category":"FACT","label":"inferred","place":3,"scope":"workspace","shelf":"shared","summary":"The partner review of a release is held on Tuesday."}
+{"applies_to":null,"author":"sam","category":"DECISION","label":"inferred","place":4,"scope":"workspace","shelf":"shared","summary":"Partners get a release candidate three days before a release."}
+{"applies_to":null,"author":"sam","category":"FACT","label":"inferred","place":6,"scope":"workspace","shelf":"shared","summary":"Partners are told that a release ships at the end of the week."}
+{"applies_to":null,"author":"sam","category":"FACT","label":"inferred","place":10,"scope":"workspace","shelf":"shared","summary":"The release announcement goes to the partners mailing list."}
+{"applies_to":null,"author":null,"category":"FACT","label":"inferred","place":8,"scope":"workspace","shelf":"memory","summary":"Lantern release artifacts are signed with the project's cosign key."}
+{"applies_to":"ben","author":"ben","category":"PREFERENCE","label":"inferred","place":7,"scope":"principal","shelf":"own","summary":"I prefer no freeze for documentation changes before a release."}

@@ -1,0 +1,8 @@
+l10: pairs with the person's own statement ahead: first order 18, reversed order 12, in both 12
+  only in the first order: Q1:ada:P1>O1 Q1:ada:P1>M1 Q1:ada:P1>T1 Q2:ada:P2>J2 Q3:ada:P3>J3 Q7:ada:P3>S3
+  only in the reversed order: none
+  in both: Q2:ada:P2>M2 Q2:ada:P3>M2 Q3:ada:P3>S2 Q7:ada:P3>S1 Q7:ada:P2>S1 Q3:ben:P4>J3 Q3:ben:P4>S2 Q5:ben:P5>J4 Q7:ben:P5>S1 Q7:ben:P5>S2 Q7:ben:P5>S3 Q7:ben:P5>S5
+l3: pairs with the person's own statement ahead: first order 6, reversed order 3, in both 3
+  only in the first order: Q1:ada:P1>T1 Q2:ada:P2>J2 Q3:ada:P3>J3
+  only in the reversed order: none
+  in both: Q3:ben:P4>J3 Q5:ben:P5>J4 Q7:ben:P5>S2

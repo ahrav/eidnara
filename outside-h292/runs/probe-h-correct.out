@@ -1,0 +1,11 @@
+Ha Ben corrects O1: status 0 {"object_id":"mem_a2da2331c90aac2fb43390ffc470d9d3","revision":2} 
+Hb Ada corrects her own P1 with no own: status 1  eidnara-host gateway: seeding rejected (invalid: invalid_input); nothing was written
+Hc Ben corrects Ada's own P2 with own: status 1  eidnara-host gateway: seeding rejected (invalid: not_found); nothing was written
+H as ada: Read O1 at its first revision: {"request_id":"read-3","outcome":"changed","key":"mem_cb75fcba6e896444e8398b640dd73aee","revision":2}
+H as ada: Read O1 at the head: {"request_id":"read-4","outcome":"content","revision":2,"content":{"category":"DECISION","summary":"Acme releases ship on Monday.","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace","author":"ben"}}
+H as ada: Read P1 at its first revision: {"request_id":"read-5","outcome":"content","revision":1,"content":{"category":"PREFERENCE","summary":"I prefer to ship a release on Wednesday.","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"principal","author":"ada","applies_to":"ada"}}
+H as ada: Find "Wednesday Monday Friday": [{"source":"organization","key":"mem_cb75fcba6e896444e8398b640dd73aee","revision":2,"label":"inferred","provenance":{"scope":"workspace","author":"ben"}},{"source":"memory","key":"mem_a0a8a7049cb68d2f09facc214cc6f756","revision":1,"label":"inferred","provenance":{"scope":"principal","author":"ada","applies_to":"ada"}}]
+H as ben: Read O1 at its first revision: {"request_id":"read-3","outcome":"changed","key":"mem_cb75fcba6e896444e8398b640dd73aee","revision":2}
+H as ben: Read O1 at the head: {"request_id":"read-4","outcome":"content","revision":2,"content":{"category":"DECISION","summary":"Acme releases ship on Monday.","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace","author":"ben"}}
+H as ben: Read P1 at its first revision: {"request_id":"read-5","outcome":"missing"}
+H as ben: Find "Wednesday Monday Friday": [{"source":"organization","key":"mem_cb75fcba6e896444e8398b640dd73aee","revision":2,"label":"inferred","provenance":{"scope":"workspace","author":"ben"}}]
