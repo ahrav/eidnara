@@ -656,7 +656,7 @@ describe("executeEidnaraSearch", () => {
         }
         expect(new Set(texts)).toEqual(
             new Set([
-                `No query given: the newest memory of this project.\n\n[1] [memory] score=1.00 id=${OBJECT_A} category=ARCHITECTURE match=newest trust=[labeled] (kept for search; no line of its own in <project-memory>)\nThe export goes out at six.`,
+                `No query given: one memory of this project, the first in the order newest first, those marked stale last.\n\n[1] [memory] score=1.00 id=${OBJECT_A} category=ARCHITECTURE match=newest trust=[labeled] (kept for search; no line of its own in <project-memory>)\nThe export goes out at six.`,
             ]),
         );
     });
@@ -741,9 +741,11 @@ describe("eidnara_search with no query", () => {
     const idsOf = (text: string) =>
         [...text.matchAll(/^\[\d+\] .* id=mem_(\w)\w* /gm)].map((match) => match[1]).join("");
     const listed = (shown: number) =>
-        `No query given: the ${shown} newest memories of this project, newest first, those marked stale last.`;
+        shown === 1
+            ? "No query given: one memory of this project, the first in the order newest first, those marked stale last."
+            : `No query given: the ${shown} newest memories of this project, newest first, those marked stale last.`;
 
-    /** Five memories, `a` the oldest, whose texts share no word. `b` and `e` are marked stale. */
+    /** Five memories, `a` the oldest and the only unlabeled one, whose texts share no word. `b` and `e` are marked stale. */
     function fiveMemories() {
         const harness = kernelHarness();
         for (const [letter, summary, disposition] of [
@@ -758,6 +760,7 @@ describe("eidnara_search with no query", () => {
                 decision_kind: "PROJECT_RULES",
                 summary,
                 disposition,
+                labeled: letter !== "a",
             });
         }
         return harness;
@@ -786,6 +789,7 @@ describe("eidnara_search with no query", () => {
                 [undefined, "dcaeb"],
                 [4, "dcae"],
                 [2, "dc"],
+                [1, "d"],
             ] as const) {
                 const args = { ...query, ...(limit === undefined ? {} : { limit }) };
                 const { text } = await executeEidnaraSearch(deps, args, toolContext());
@@ -795,7 +799,7 @@ describe("eidnara_search with no query", () => {
             }
         }
         expect(scopes).toEqual(
-            Array(6).fill({ sessionId: "ses-search", projectRoot: "/tmp/eidnara-search" }),
+            Array(8).fill({ sessionId: "ses-search", projectRoot: "/tmp/eidnara-search" }),
         );
         expect(kernelReads(harness)[0]?.body).toMatchObject({
             surface: "explicit_search",
@@ -828,13 +832,20 @@ describe("eidnara_search with no query", () => {
     it("answers a query with no term that it holds no word to search by, and lists nothing", async () => {
         const harness = kernelHarness();
         seed(harness.kernel, OBJECT_A, "漢 - . x");
-        for (const query of ["漢", "x", "- ."]) {
+        for (const [query, shown] of [
+            ["漢", "漢"],
+            ["x", "x"],
+            ["- .", "- ."],
+            ["-".repeat(MAX_RENDER_FIELD_BYTES + 1), "-".repeat(MAX_RENDER_FIELD_BYTES)],
+        ] as const) {
             const { text } = await executeEidnaraSearch(harness.deps, { query }, toolContext());
             expect(text).toBe(
-                `${LEGACY_NOTE}\n\nNo results: ${query} holds no word that the search can match. Send a longer word, or no query for the project's newest memories.`,
+                `${LEGACY_NOTE}\n\nNo results: ${shown} holds no word that the search can match. Send a longer word, or no query for the project's newest memories.`,
             );
         }
-        // The ranked route has a word rule of its own, and what it finds stays found.
+        // The ranked route looks for a word of one character too. What it finds stays found, and where it finds
+        // nothing the word was searched for.
+        let entries: object[] = [];
         harness.kernel.routeReply = () => ({
             kind: "fused",
             degraded: false,
@@ -844,23 +855,28 @@ describe("eidnara_search with no query", () => {
                 lexical: { status: "complete" },
                 dense: { status: "complete" },
             },
-            entries: [
-                {
-                    occurrence_id: "occ-1",
-                    position: 1,
-                    score: 0.5,
-                    lanes: { lexical: { position: 1, raw: 0.9 } },
-                    canonical: {
-                        decision_object_id: OBJECT_A,
-                        source_revision: 1,
-                        visibility: "visible",
-                        causality: "unknown",
-                    },
-                },
-            ],
+            entries,
         });
-        const ranked = await executeEidnaraSearch(harness.deps, { query: "漢" }, toolContext());
-        expect(ranked.text).toStartWith('Found 1 result for "漢":\n\n[1] [memory] ');
+        const ranked = async () =>
+            (await executeEidnaraSearch(harness.deps, { query: "漢" }, toolContext())).text;
+        expect(await ranked()).toBe(
+            'No results found for "漢" in the memories of /tmp/eidnara-search.',
+        );
+        entries = [
+            {
+                occurrence_id: "occ-1",
+                position: 1,
+                score: 0.5,
+                lanes: { lexical: { position: 1, raw: 0.9 } },
+                canonical: {
+                    decision_object_id: OBJECT_A,
+                    source_revision: 1,
+                    visibility: "visible",
+                    causality: "unknown",
+                },
+            },
+        ];
+        expect(await ranked()).toStartWith('Found 1 result for "漢":\n\n[1] [memory] ');
     });
 
     it("says of a project with no memory that none was found", async () => {
@@ -1026,6 +1042,15 @@ describe("eidnara_search while a consumer it serves from lags", () => {
             "Memory: a search consumer is behind recent changes. These results are read from the canonical tip and include them.",
         );
         expect(result).not.toContain("Error:");
+        expect(kernelReads(harness).map((call) => (call.body as { gated: boolean }).gated)).toEqual(
+            [true, false],
+        );
+
+        // So does a call with no query.
+        harness.transport.calls.length = 0;
+        const newest = await tools.eidnara_search.execute({}, toolContext());
+        expect(newest).toContain(`id=${OBJECT_A}`);
+        expect(newest).toContain("These results are read from the canonical tip and include them.");
         expect(kernelReads(harness).map((call) => (call.body as { gated: boolean }).gated)).toEqual(
             [true, false],
         );

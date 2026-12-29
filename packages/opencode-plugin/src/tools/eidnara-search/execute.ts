@@ -208,17 +208,21 @@ export async function executeEidnaraSearch(
                   ...(toolContext.abort ? { signal: toolContext.abort } : {}),
               })
             : Promise.resolve([]);
+    const words = hasQuery ? prepareSnapshotWords(query) : NEWEST_ROWS;
     const completeFrom = async (
         results: KernelMemorySearchResult[],
         memoryNote?: string,
+        isScanned = false,
     ): Promise<EidnaraSearchExecution> => {
         const found = await summaries;
         let packed: PackedSearchResults;
         try {
             const kept = leastTokens(found);
             const budget = MAX_RENDERED_RESULT_TOKENS - (kept === 0 ? 0 : kept + SEPARATOR_TOKENS);
+            // The ranked route and the summaries look for a word of one character too, and the scan does not.
             const hasHits = !("hasFailed" in found) && found.length > 0;
-            packed = packSearchResults(query, results, projectRoot, memoryNote, budget, hasHits);
+            const isWordless = isScanned && !hasHits && words.terms.length === 0;
+            packed = packSearchResults(query, results, projectRoot, memoryNote, budget, isWordless);
             const text = lead + packed.text;
             if (lead !== "") packed = { ...packed, text, tokenCount: estimateTokens(text) };
         } catch (error) {
@@ -288,7 +292,6 @@ export async function executeEidnaraSearch(
         sessionId: toolContext.sessionID,
         projectRoot,
     });
-    const words = hasQuery ? prepareSnapshotWords(query) : NEWEST_ROWS;
     const pass: SearchPass = {
         client,
         query,
@@ -321,6 +324,7 @@ interface SearchPass {
     completeFrom: (
         results: KernelMemorySearchResult[],
         memoryNote?: string,
+        isScanned?: boolean,
     ) => Promise<EidnaraSearchExecution>;
     routeDeadline: Deadline;
 }
@@ -450,7 +454,7 @@ async function searchPass(pass: SearchPass): Promise<EidnaraSearchExecution> {
     });
     if (client.connectionIdentity() !== connection) return diverged;
     if (contestNote) notes.push(contestNote);
-    return completeFrom(hits, notes.length > 0 ? notes.join("\n") : undefined);
+    return completeFrom(hits, notes.length > 0 ? notes.join("\n") : undefined, true);
 }
 
 /** The note for a gated read's state that leaves the canonical rows complete, so the scan may read them ungated: a consumer a search serves from lags, or none of them is registered. `undefined` for every other state, which the search reports as an error. */

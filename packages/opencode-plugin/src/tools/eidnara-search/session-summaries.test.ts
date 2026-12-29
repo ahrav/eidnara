@@ -121,7 +121,7 @@ describe("the summaries of a session as a source of eidnara_search", () => {
                 );
                 expect(asked).toEqual([]);
                 expect(text).toStartWith(
-                    "No query given: the newest memory of this project.\n\n[1] ",
+                    "No query given: one memory of this project, the first in the order newest first, those marked stale last.\n\n[1] ",
                 );
                 expect(text).not.toContain(UNSEARCHED);
             }
@@ -132,6 +132,10 @@ describe("the summaries of a session as a source of eidnara_search", () => {
             });
             expect(alone.asked).toEqual([]);
             expect(alone.reads).toBe(0);
+            // Rejects the same error where no source is named.
+            expect((await searched({ query, sources: [] }, fails)).text).toBe(
+                "No results found: no source was named, so nothing was searched.",
+            );
         }
     });
 

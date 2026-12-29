@@ -19,7 +19,6 @@ import {
     type AntiMemorySearchResult,
     contestMemoryId,
     type KernelMemorySearchResult,
-    prepareSnapshotWords,
 } from "./kernel-memory-search";
 
 export function renderAntiMemoryWarning(result: AntiMemorySearchResult): string {
@@ -213,13 +212,13 @@ export interface PackedSearchResults {
     reason: ExplicitDeliveryReason;
 }
 
-/** The line of an answer with no memory in it. A query with no term matches no row of the scan, so it is told to send a longer word, but where `hasHitsBehind` says that another source found it. */
-function missLine(query: string, projectRoot: string, hasHitsBehind: boolean): string {
+/** The line of an answer with no memory in it. */
+function missLine(query: string, projectRoot: string, isWordless: boolean): string {
     if (query === "") {
         return "No query given: no memory of this project was found among the rows read.";
     }
     const bounded = boundDynamicField(query);
-    if (!hasHitsBehind && prepareSnapshotWords(query).terms.length === 0) {
+    if (isWordless) {
         return `No results: ${bounded} holds no word that the search can match. Send a longer word, or no query for the project's newest memories.`;
     }
     return `No results found for "${bounded}" in the memories of ${shownFilePath(projectRoot)}.`;
@@ -228,15 +227,16 @@ function missLine(query: string, projectRoot: string, hasHitsBehind: boolean): s
 /** The line over the newest memories, of which an answer shows `shown`. */
 function newestHeader(shown: number): string {
     return shown === 1
-        ? "No query given: the newest memory of this project."
+        ? "No query given: one memory of this project, the first in the order newest first, those marked stale last."
         : `No query given: the ${shown} newest memories of this project, newest first, those marked stale last.`;
 }
 
 /**
  * The packer appends an omission notice when it excludes result blocks.
  * Empty results and failure to fit any block produce an empty delivery rather than an error.
- * A miss names `projectRoot`, whose memories were searched. The empty `query` stands for a call with none, whose results
- * are the newest memories.
+ * A miss names `projectRoot`, whose memories were searched, unless the query is empty or `isWordless`: it holds no term, and
+ * nothing that was asked looks for less than one. The empty `query` stands for a call with none, whose results are the
+ * newest memories.
  *
  * `preamble` renders ahead of the results and counts against `budget`, which is less than
  * `MAX_RENDERED_RESULT_TOKENS` where the caller puts something behind them. `tokenCount` includes
@@ -248,11 +248,11 @@ export function packSearchResults(
     projectRoot: string,
     preamble?: string,
     budget = MAX_RENDERED_RESULT_TOKENS,
-    hasHitsBehind = false,
+    isWordless = false,
 ): PackedSearchResults {
     const lead = preamble ? [preamble] : [];
     if (results.length === 0) {
-        const text = assemble([...lead, missLine(query, projectRoot, hasHitsBehind)]);
+        const text = assemble([...lead, missLine(query, projectRoot, isWordless)]);
         return {
             text,
             delivered: [],
@@ -290,14 +290,14 @@ export function packSearchResults(
             reason: "delivered",
         };
     }
+    // `headerFor(1)` is the longest line over the newest memories, so the fit holds for each count of them.
     const fit =
-        fitBySections([...lead, header], results.length, blockAt, noticeFor, budget) ??
+        fitBySections([...lead, headerFor(1)], results.length, blockAt, noticeFor, budget) ??
         fitByText(results.length, (kept) => estimateTokens(assemble(sectionsFor(kept))), budget);
     const text = assemble(sectionsFor(fit.kept));
     return {
         text,
         delivered: results.slice(0, fit.kept),
-        // The fit counts the header of all results, and that of the newest memories names those shown.
         tokenCount: query === "" ? estimateTokens(text) : fit.tokenCount,
         omittedCount: results.length - fit.kept,
         reason: fit.kept === 0 ? "packer-empty" : "delivered",

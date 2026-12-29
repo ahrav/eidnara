@@ -140,7 +140,7 @@ export function prepareExplicitQuery(raw: string): ExplicitQueryPreparation {
         return { ok: false, violation: "bytes", limit: MAX_QUERY_BYTES, actual: bytes };
     }
     const trimmed = raw.trim();
-    // The caller answers no query with the newest memories; there is no text to count.
+    // A call with no query is answered with the newest memories; there is no text to count.
     if (trimmed === "") return { ok: true, query: trimmed, ids: null, snapshotOnly: true };
     const ids = parseObjectIdQuery(trimmed);
     const atoms = countQueryAtoms(trimmed);

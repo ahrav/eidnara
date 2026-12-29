@@ -115,6 +115,23 @@ describe("packSearchResults token accounting", () => {
         expect(packed.tokenCount).toBeLessThanOrEqual(MAX_RENDERED_RESULT_TOKENS);
     });
 
+    // Rejects a count of the line over all memories where one is shown, and a budget that the longer line passes.
+    it("counts the line over the one memory shown where no query is given", () => {
+        const counts: number[] = [];
+        for (let words = 3_900; words < 4_100; words += 1) {
+            const results = [0, 1].map((index) => ({
+                ...result(index, "a"),
+                contestedBy: { memory: `mem_${"c".repeat(32)}`, excerpt: "retry ".repeat(words) },
+            }));
+            const packed = packSearchResults("", results, "/repo");
+            if (packed.delivered.length === 0) break;
+            expect(packed.delivered).toHaveLength(1);
+            expect(packed.tokenCount).toBe(estimateTokens(packed.text));
+            counts.push(packed.tokenCount);
+        }
+        expect(Math.max(...counts)).toBe(MAX_RENDERED_RESULT_TOKENS);
+    });
+
     it("falls back to the largest fitting prefix when short text holds more tokens than the budget", () => {
         const query = "dense";
         const results = Array.from({ length: 12 }, (_, index) =>
