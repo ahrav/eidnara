@@ -1499,9 +1499,11 @@ session: `"principal": "alice"`, 1 to 256 bytes. Eidnara saves captured statemen
 only to sessions of the same project that name the same principal. The name is no password: whoever sets the same name is
 served the same statements. The same name means the same bytes: `José` typed with a combining mark, or `alice` with a
 space behind it, is another person. A name read with `{file:}` loses the white space at both ends of the file, and a
-file that is not UTF-8 gives no name; a name read with `{env:}` keeps the white space of the variable's value. What was
-captured before you set it, and what the agent writes with `eidnara_memory`, still belongs to the project. A project's
-`.eidnara/eidnara.jsonc` cannot set it. With no name set, new captures belong to the project as before.
+file that is not UTF-8 gives no name; a name read with `{env:}` keeps the white space of the variable's value. What
+Eidnara kept under the name that it had read from such a file stays under that misread name; it comes back only where
+the name that you set reads as the misread name itself. What was captured before you set it, and what the agent writes
+with `eidnara_memory`, still belongs to the project. A project's `.eidnara/eidnara.jsonc` cannot set it. With no name
+set, new captures belong to the project as before.
 
 OpenCode reads the name when its server starts: restart the server after you add, change or remove it. Statements
 captured before keep the name, or none, that they were captured under. A name that cannot be read turns Eidnara off in
