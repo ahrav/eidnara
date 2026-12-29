@@ -7,6 +7,7 @@ use std::path::Path;
 use daemon::claim_sources::ClaimMaterializer;
 use daemon::projection_gates::ProjectionHook;
 use daemon::projection_lifecycle::ControlState;
+use daemon::search_lifecycle_owner::SearchLifecycleOwner;
 use daemon::search_seed::SeedVerification;
 use kernel::KernelStore;
 use serde_json::json;
@@ -53,29 +54,27 @@ fn record(daemon: &KernelDaemon) -> Option<ControlState> {
 }
 
 /// The attempt that the lifecycle's record brought to the current family.
-fn current(record: ControlState) -> Option<String> {
-    match record {
+fn current(owner: &SearchLifecycleOwner) -> Option<String> {
+    match owner.lifecycle_record() {
         ControlState::Current(intent) => Some(intent.attempt_id),
         _ => None,
     }
 }
 
-/// Has the operator's request rebuild the projection, behind the first build, which the daemon registers itself. Behind
-/// it the lifecycle's loop stands still until the next rebuild or the daemon's end: the slice behind a rebuild starts
-/// the embeddings' supervisor on the new family, and the two write its files while a test reads them.
+/// Has the operator's request rebuild the projection, behind the first build, which the daemon registers itself. The
+/// lifecycle's loop stands still while the request is recorded, and again behind the rebuild, until the next call or the
+/// daemon's end: its next slice starts the embeddings' supervisor on the new family, and the two write the family's
+/// files while a test reads them.
 pub async fn rebuild(daemon: &KernelDaemon) {
-    let built = daemon.hold_slice(|owner| current(owner.lifecycle_record()));
-    let stood = match record(daemon).and_then(current) {
-        Some(attempt) => attempt,
-        None => built.await,
-    };
-    let rebuilt = daemon.hold_slice(move |owner| {
-        current(owner.lifecycle_record()).filter(|attempt| *attempt != stood)
-    });
+    daemon.hold_slice(current).await;
     let request = envelope("search.lifecycle.rebuild", daemon.project(), json!({}));
     let recorded = daemon.call(request).await;
     assert_eq!(recorded["kind"], "recorded", "{recorded}");
-    assert_eq!(recorded["attempt_id"], rebuilt.await);
+    let attempt = recorded["attempt_id"].as_str().unwrap().to_owned();
+    let rebuilt = move |owner: &SearchLifecycleOwner| current(owner).filter(|it| *it == attempt);
+    daemon.hold_slice(rebuilt).await;
+    let owner = daemon.handler().search_lifecycle().unwrap();
+    assert!(owner.maintenance().is_none(), "a supervisor runs already");
 }
 
 /// The projection's places that hold a text.
@@ -112,6 +111,8 @@ async fn an_erase_waits_for_the_projection_to_be_rebuilt() {
     let second = write(&daemon, "erase", vec![erase("note")]).await;
     assert_eq!(second["erase"], pending("search_projection"));
     assert_eq!(places(root, &texts), all);
+    // The slice that was held catches the family up with the erase and records what it asks for.
+    daemon.hold_slice(|_| Some(())).await;
     assert_eq!(attempt(), stood, "no rebuild was asked for");
 
     rebuild(&daemon).await;

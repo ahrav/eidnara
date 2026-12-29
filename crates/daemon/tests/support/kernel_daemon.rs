@@ -2,6 +2,7 @@
 //! and one route bound, and builds `kernel.*` requests.
 
 use std::fs;
+use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -122,8 +123,8 @@ impl Default for StartOptions {
 }
 
 pub struct KernelDaemon {
-    /// What [`Self::hold_slice`] holds goes on once this is dropped, ahead of the handler.
-    held_slice: Mutex<Option<std::sync::mpsc::Sender<()>>>,
+    /// Dropped to end what [`Self::hold_slice`] holds, and so ahead of the handler.
+    held_slice: Arc<Mutex<Option<std::sync::mpsc::Sender<()>>>>,
     handler: Handler,
     /// The engine behind the handler's embedding lane, so a test can script one inference outcome.
     engine: Arc<super::embedding_fixtures::TestEngine>,
@@ -203,9 +204,8 @@ impl KernelDaemon {
             );
             assert!(
                 started.elapsed() < Duration::from_secs(20),
-                "kernel state stayed {:?}, with a lifecycle owner: {}",
-                handler.kernel_state(),
-                handler.search_lifecycle().is_some()
+                "kernel state stayed {:?}",
+                handler.kernel_state()
             );
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
@@ -241,7 +241,7 @@ impl KernelDaemon {
             BindOutcome::Accept
         ));
         Self {
-            held_slice: Mutex::default(),
+            held_slice: Arc::default(),
             handler,
             engine,
             route,
@@ -417,45 +417,58 @@ impl KernelDaemon {
     }
 
     /// Holds the search lifecycle's loop at the start of the first slice at which `look` finds what it looks for, and
-    /// answers that. The loop runs the claim-source slices, the lifecycle's slices and their recordings one after the
-    /// other, so none of them commits, moves the family or writes a file from then on, until the next call or the
-    /// daemon's shutdown. The call itself lets go of what an earlier one holds.
-    pub fn hold_slice<T: Send + 'static>(
+    /// answers that. The hold ends with the next call, which takes its place, or with the end of the daemon.
+    ///
+    /// The loop runs the claim-source slices, the lifecycle's slices and their recordings one after the other, so none
+    /// of them commits, moves the family or writes a file meanwhile. Other tasks of the daemon go on, among them a
+    /// supervisor of the embeddings that an earlier slice started, which can write to the family. A slice that a test
+    /// runs itself meets the hold as the loop's do, so a test that holds the loop runs none.
+    pub async fn hold_slice<T: Send + 'static>(
         &self,
         look: impl Fn(&SearchLifecycleOwner) -> Option<T> + Send + Sync + 'static,
-    ) -> impl Future<Output = T> {
+    ) -> T {
         let owner = self.handler.search_lifecycle().expect("a bound owner");
-        let looked_at = Arc::downgrade(&owner);
+        let (looked_at, holder) = (Arc::downgrade(&owner), Arc::downgrade(&self.held_slice));
         let (found, mut finds) = tokio::sync::mpsc::unbounded_channel();
         let (release, held) = std::sync::mpsc::channel();
         let held = Mutex::new(held);
-        owner.tap_slice_events_for_test(move |event| {
-            if matches!(event, SliceEvent::Waiting { .. })
-                && let Some(find) = looked_at.upgrade().and_then(|owner| look(&owner))
-            {
-                let _ = found.send(find);
-                // Nothing is sent: the wait ends when `release` is dropped.
-                let _ = held.lock().unwrap().recv();
+        let tap = move |event: &SliceEvent| match event {
+            SliceEvent::Waiting { .. } => {
+                let look = || looked_at.upgrade().and_then(|owner| look(&owner));
+                if let Some(find) = catch_unwind(AssertUnwindSafe(look)).transpose() {
+                    let holds = find.is_ok();
+                    let _ = found.send(find);
+                    if holds {
+                        // Nothing is sent: the wait ends when `release` is dropped.
+                        let _ = held.lock().unwrap().recv();
+                    }
+                }
             }
-        });
-        *self.held_slice.lock().unwrap() = Some(release);
-        async move {
-            let find = tokio::time::timeout(Duration::from_secs(120), finds.recv()).await;
-            let find = find.unwrap_or_else(|_| {
-                panic!("no slice found it: {:?}", owner.lifecycle_record());
-            });
-            find.expect("no later call took its place")
+            SliceEvent::Cancelled => {
+                holder.upgrade().map(|held| held.lock().unwrap().take());
+            }
+            _ => {}
+        };
+        {
+            // Of two calls at once, one leaves both the tap and what ends its wait.
+            let mut held_slice = self.held_slice.lock().unwrap();
+            owner.tap_slice_events_for_test(tap);
+            *held_slice = Some(release);
         }
+        owner.wake_slices_for_test();
+        let find = tokio::time::timeout(Duration::from_secs(120), finds.recv()).await;
+        let find =
+            find.unwrap_or_else(|_| panic!("no slice found it: {:?}", owner.lifecycle_record()));
+        find.expect("no later call took its place")
+            .unwrap_or_else(|panic| resume_unwind(panic))
     }
 
     pub async fn shutdown(self) {
-        drop(self.held_slice);
         self.handler.shutdown().await.unwrap();
     }
 
     /// Shuts the daemon down and returns its data directory, so a test can start a successor over it.
     pub async fn shutdown_keeping_data(self) -> tempfile::TempDir {
-        drop(self.held_slice);
         self.handler.shutdown().await.unwrap();
         self._data
     }

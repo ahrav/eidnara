@@ -2445,25 +2445,21 @@ fn memory_project() -> ProjectScope {
     ProjectScope::new(&"e".repeat(64)).unwrap()
 }
 
-/// Waits for a slice of the running daemon's owner at whose start its selected family pins, covers the canonical object `object`, and certifies its inventory, and holds the slice there: no claim source commits and no catch-up moves the family behind the certificate until the daemon ends.
-async fn daemon_certified(
-    daemon: &KernelDaemon,
-    object: &str,
-) -> (SearchReader, CompletenessCertificate) {
+/// Waits for a slice of the running daemon's owner at whose start its selected family pins, certifies its inventory, and proves the canonical object `object` under that certificate, and holds the slice there: no claim source commits and no catch-up moves the family behind the proof until the daemon ends.
+async fn daemon_certified(daemon: &KernelDaemon, object: &str) -> (SearchReader, ExactProof) {
     let (kernel, object) = (daemon.store(), object.to_owned());
-    let certified = daemon.hold_slice(move |owner| {
+    let certified = move |owner: &SearchLifecycleOwner| {
         let reader = owner.pin(&slice_budget()).ok()?;
         let certificate = reader
             .completeness_certificate(&kernel, &slice_budget())
             .ok()?;
         let epoch = reader.inventory_epoch(&kernel);
-        let covered = resolve_object(&reader, &kernel, &object, &certificate, &epoch)
+        let proof = resolve_object(&reader, &kernel, &object, &certificate, &epoch)
             .ok()?
-            .proof
-            .is_some();
-        covered.then_some((reader, certificate))
-    });
-    certified.await
+            .proof?;
+        Some((reader, proof))
+    };
+    daemon.hold_slice(certified).await
 }
 
 /// The source objects whose occurrences a direct FTS5 probe for `term` hits on `reader`, within `bounds`.
@@ -2659,13 +2655,10 @@ async fn a_daemon_restart_invalidates_exact_proofs_until_the_inventory_is_certif
         ..support::kernel_daemon::StartOptions::default()
     })
     .await;
-    let (reader, certificate) = daemon_certified(&daemon, "registered-1").await;
+    let (reader, proof) = daemon_certified(&daemon, "registered-1").await;
+    let certificate = proof.certificate().clone();
     let kernel = daemon.store();
     let epoch = reader.inventory_epoch(&kernel);
-    let proof = resolve_object(&reader, &kernel, "registered-1", &certificate, &epoch)
-        .unwrap()
-        .proof
-        .unwrap();
     assert_eq!(proof.target_id(), "registered-1");
     assert_eq!(use_proof(&reader, &kernel, &proof, &epoch), Ok(()));
     drop((reader, kernel));
@@ -2678,6 +2671,7 @@ async fn a_daemon_restart_invalidates_exact_proofs_until_the_inventory_is_certif
     })
     .await;
     let (reader, fresh) = daemon_certified(&restarted, "registered-1").await;
+    let fresh = fresh.certificate().clone();
     let kernel = restarted.store();
     let current = reader.inventory_epoch(&kernel);
     assert_ne!(current, epoch, "the restart moves the inventory epoch");
