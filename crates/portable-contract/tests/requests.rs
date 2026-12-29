@@ -733,13 +733,14 @@ fn a_capture_of_two_forms_of_none_or_of_a_form_out_of_its_shape_is_refused() {
 }
 
 /// Every part states one author, a word of the contract as a string. Rejects a decoder that supplies an author where a
-/// part states none, that takes one of two, and one that reads a word in other letters.
+/// part states none, that takes one of two or the one of a list, and one that reads a word in other letters.
 #[test]
 fn a_part_of_no_author_of_two_or_of_an_undefined_word_is_refused() {
     let of_offer = Some("offer");
     for (by, what, member) in [
         ("", "missing_member", None),
         (r#""by":["user","tool"],"#, "wrong_type", of_offer),
+        (r#""by":["user"],"#, "wrong_type", of_offer),
         (r#""by":"user","by":"tool","#, "repeated_member", None),
         (r#""by":"system","#, "out_of_range", of_offer),
         (r#""by":"User","#, "out_of_range", of_offer),

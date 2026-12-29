@@ -1472,7 +1472,8 @@ fn a_data_root_the_product_refuses_or_one_in_use_is_refused_before_any_start() {
 /// past 5 s with its input open; `shut`, status 1 past 6.5 s with its input closed at once), or stays, with a second
 /// answer behind it (`hold`) or answering the next line
 /// 1.5 s after it reads it (`slow`), answers one Read `unavailable` for another request id and ends with status 1
-/// (`stray`), answers one Read or `capture` `unavailable` and ends with status 1 at once (`away`), answers one `end` `ended` and ends
+/// (`stray`), answers one Read or `capture` `unavailable` and ends with status 1 at once (`away`), answers one `capture`
+/// `denied` and ends with status 1 at once (`denies`), answers one `end` `ended` and ends
 /// with status 1 at once (`ends`), binds at version 2, answers a `reach` ahead of its Find `reached` and the Find
 /// `unavailable` and ends with status 1 at once (`reach1`), writes a second line with its
 /// Bind answer (`surplus`), or writes one at the end of its input (`late`).
@@ -1544,6 +1545,7 @@ case "$1" in
           case "$line" in '{"reach":'*) echo '{"request_id":"m","outcome":"reached"}'; read -r line ;; esac
           found '"outcome":"unavailable"'; exit 1 ;;
         away) echo "$bound"; read -r line; echo '{"request_id":"r","outcome":"unavailable"}'; exit 1 ;;
+        denies) echo "$bound"; read -r line; echo '{"request_id":"r","outcome":"denied"}'; exit 1 ;;
         again)
           printf '%s\n' "$line" >> "$XDG_DATA_HOME/binds"
           if [ -e "$XDG_DATA_HOME/refused" ]; then echo "$bound"
@@ -2088,6 +2090,20 @@ fn an_answer_with_a_dropped_member_or_no_answer_in_time_fails_the_call() {
         "{:?}",
         began.elapsed()
     );
+    // A `capture` is given up at its own deadline and the grace as well, on the gateway that this call starts.
+    let form = CaptureCallForm::Offer { parts: Vec::new() };
+    let capture = SentCapture {
+        request_id: "c".to_owned(),
+        handle: "h".to_owned(),
+        deadline_ms: 100,
+        form,
+    };
+    let late = provider.capture("g", &capture).err();
+    assert!(
+        late.as_ref()
+            .is_some_and(|error| error.0.contains("within 350 ms")),
+        "{late:?}"
+    );
     // The failure is the Find's, and no later call's.
     provider.open(None).expect("the next case opens");
     provider.stop().expect("the provider stops");
@@ -2475,9 +2491,16 @@ fn a_gateway_that_ends_unasked_or_writes_out_of_turn_fails_the_call() {
             "{source:?}: {next:?}"
         );
     }
-    // A `capture` answered `unavailable` with the store down gives leave to end, and one with the store up gives none.
-    for is_down in [true, false] {
-        let (_recorded, mut provider) = bound("away");
+    // A `capture` gives leave to end where it is answered `unavailable` under its own request id with the store down. One
+    // with the store up gives none, nor does one answered under another id (`stray`) or `denied` (`denies`).
+    let unavailable = CaptureOutcome::Unavailable;
+    for (gateway, is_down, outcome, leave) in [
+        ("away", true, unavailable, true),
+        ("away", false, unavailable, false),
+        ("stray", true, unavailable, false),
+        ("denies", true, CaptureOutcome::Denied, false),
+    ] {
+        let (_recorded, mut provider) = bound(gateway);
         if is_down {
             provider
                 .set_store(&StoreState::Unavailable)
@@ -2493,12 +2516,15 @@ fn a_gateway_that_ends_unasked_or_writes_out_of_turn_fails_the_call() {
         let answer = provider
             .capture("g", &capture)
             .expect("the gateway answers");
-        let outcome = CaptureOutcome::Unavailable;
         assert_eq!(answer.body, CaptureBody::Answered { outcome });
         let next = provider.find("g", &find());
         let refused =
             (next.as_ref()).is_err_and(|error| error.0.contains("ended before it answered"));
-        assert_eq!((next.is_ok(), refused), (is_down, !is_down), "{next:?}");
+        assert_eq!(
+            (next.is_ok(), refused),
+            (leave, !leave),
+            "{gateway}: {next:?}"
+        );
     }
     // A line written behind a loss answer with no request pending fails the next call at once, ahead of the probe.
     let (_recorded, mut provider) = bound("hold");

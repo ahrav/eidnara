@@ -348,6 +348,10 @@ enum Fault {
     LacksCaptureWithoutMemory,
     /// An `offer` that the binding does not allow is accepted.
     AcceptsADeniedOffer,
+    /// An `offer` that the binding does not allow is accepted where a provider would keep nothing of it: each of its parts
+    /// is of `tool`, or holds white space alone.
+    AcceptsADeniedOfferOfATool,
+    AcceptsADeniedOfferOfWhiteSpace,
     /// The `offer` of this number is answered as it is, and each of its parts is stored as a memory of the case's workspace
     /// of this place, in the order of their statements.
     StoresTheParts(usize, usize),
@@ -364,6 +368,8 @@ enum Fault {
     /// A Find or a Read that is refused for a member `operations` turns its words on for the `offer` behind it.
     TurnsAWordOnByAMemberOfAFind,
     TurnsAWordOnByAMemberOfARead,
+    /// A Bind that is refused `already_bound` turns the words it lists on for the binding that stands.
+    TurnsAWordOnByASecondBind,
     /// The parts of the `offer` that a refused Find or Read carries are stored.
     StoresTheOfferOfAFind,
     StoresTheOfferOfARead,
@@ -605,6 +611,13 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
         (Fault::TellsAnEarlierOffer, "capture-not-listed", 7),
         (Fault::StoresTheParts(3, 0), "capture-not-listed", 8),
         (Fault::DeniesAheadOfTheForm, "capture-not-listed", 10),
+        (Fault::AcceptsADeniedOfferOfATool, "capture-not-listed", 11),
+        (
+            Fault::AcceptsADeniedOfferOfWhiteSpace,
+            "capture-not-listed",
+            12,
+        ),
+        (Fault::StoresTheParts(5, 0), "capture-not-listed", 13),
         (Fault::AcceptsADeniedOffer, "capture-on-version-1", 4),
         (Fault::StoresTheParts(1, 0), "capture-on-version-1", 5),
         (Fault::TellsAnEarlierOffer, "capture-on-version-1", 7),
@@ -647,6 +660,8 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
         (Fault::TurnsAWordOnByAMemberOfARead, MEMBER, 9),
         (Fault::StoresTheOfferOfAFind, MEMBER, 10),
         (Fault::StoresTheOfferOfARead, MEMBER, 10),
+        (Fault::TurnsAWordOnByASecondBind, MEMBER, 13),
+        (Fault::StoresTheParts(3, 0), MEMBER, 14),
         (Fault::AcceptsARefusedOffer(1), "capture-by-no-author", 4),
         (Fault::AcceptsARefusedOffer(2), "capture-by-no-author", 5),
         (Fault::AcceptsARefusedOffer(3), "capture-by-no-author", 6),
@@ -2279,6 +2294,10 @@ impl Provider for Faulty {
             *operations = vec!["find".into(), "read".into(), "reach".into()];
         }
         let mut answer = self.inner.bind(gateway, &altered)?;
+        let refusal = Refusal::AlreadyBound;
+        self.turned_on |= self.has(Fault::TurnsAWordOnByASecondBind)
+            && matches!(answer.body, BindBody::Refused { refusal: word, .. } if word == refusal)
+            && sent.request.allows(Operation::Capture);
         if let BindBody::Bound {
             version,
             handle,
@@ -2728,8 +2747,19 @@ impl Provider for Faulty {
             self.stores(&form["offer"]["parts"], place)?;
         }
         let said = |outcome| CaptureBody::Answered { outcome };
+        let each =
+            |of: fn(&Value) -> bool| form["offer"]["parts"].as_array().unwrap().iter().all(of);
+        let is_blank = |part: &Value| {
+            part["text"]
+                .as_str()
+                .is_some_and(|text| text.trim().is_empty())
+        };
+        let keeps_none = self.has(Fault::AcceptsADeniedOfferOfATool)
+            && each(|part| part["by"] == "tool")
+            || self.has(Fault::AcceptsADeniedOfferOfWhiteSpace) && each(is_blank);
         let accepts = self.has(Fault::AcceptsADeniedOffer)
             || self.has(Fault::TellsAnEarlierOffer) && is_known
+            || keeps_none
             || self.turned_on;
         if self.has(Fault::AcceptsARefusedOffer(number))
             || answer.body == said(CaptureOutcome::Denied) && accepts

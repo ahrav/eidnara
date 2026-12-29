@@ -1178,9 +1178,11 @@ mod tests {
     };
 
     /// Rejects a store that tells a part by less than its id, its author and its text or by the request that held it, that
-    /// weighs an `offer` as a whole, that loses the order of the parts, that keeps the parts of two sessions under one,
-    /// that tells a workspace by the project its Bind maps it to, or that forgets a session's parts with its gateway or at
-    /// a restart.
+    /// takes two parts for one where their letters differ in case, where white space ends one or where their members run
+    /// together to one text, that weighs an `offer` as a whole, that loses the order of the parts, that keeps the parts of two
+    /// sessions under one, also where their names run together to one text, that tells a workspace by the project its Bind
+    /// maps it to, that drops a part of a full `offer` or cuts a text, or that forgets a session's parts with its gateway, at
+    /// a restart or at an `end` of its binding.
     #[test]
     fn a_part_is_held_once_for_its_three_names_and_its_three_members() {
         let mut provider = ScriptedProvider::optional_operations();
@@ -1215,7 +1217,15 @@ mod tests {
             .map(str::to_owned),
         );
         assert_eq!(held(&provider), expected);
-        for part in [["k", "assistant", "kite"], ["k", "user", "kites"]] {
+        for part in [
+            ["k", "assistant", "kite"],
+            ["k", "user", "kites"],
+            ["K", "user", "kite"],
+            ["k", "user", "Kite"],
+            ["k", "user", "kite "],
+            ["kuser", "user", "kite"],
+            ["k", "user", "userkite"],
+        ] {
             assert_eq!(offered(&mut provider, "h", &handle, &[part]), ACCEPTED);
             expected.insert(format!("w p s {}", part.join(" ")));
             assert_eq!(held(&provider), expected);
@@ -1226,6 +1236,8 @@ mod tests {
             ["u", "p", "s"],
             ["w", "q", "s"],
             ["w", "p", "t"],
+            ["wp", "s", "x"],
+            ["w", "ps", "x"],
         ] {
             let gateway = of.join(" ");
             let handle = bound(&mut provider, &gateway, of, words);
@@ -1233,6 +1245,27 @@ mod tests {
             expected.insert(format!("{} k user kite", of.join(" ")));
             assert_eq!(held(&provider), expected);
         }
+        // The most parts of one `offer`, whose texts fill its bound of 65,536 bytes.
+        let handle = bound(&mut provider, "full", own, "end capture infer");
+        let ids: Vec<String> = (0..32).map(|n| format!("f{n}")).collect();
+        let text = "x".repeat(2048);
+        let full: Vec<[&str; 3]> = ids
+            .iter()
+            .map(|id| [id.as_str(), "tool", text.as_str()])
+            .collect();
+        assert_eq!(offered(&mut provider, "full", &handle, &full), ACCEPTED);
+        expected.extend(full.iter().map(|part| format!("w p s {}", part.join(" "))));
+        assert_eq!(held(&provider), expected);
+        let (request_id, source, extra) = ("e".into(), None, Map::new());
+        let request = EndRequest {
+            request_id,
+            handle,
+            source,
+        };
+        let ended = provider.end("full", &Sent { request, extra });
+        let outcome = EndOutcome::Ended;
+        assert_eq!(ended.unwrap().body, EndBody::Answered { outcome });
+        assert_eq!(held(&provider), expected);
     }
 
     /// Rejects a store that tells a part by the gateway or the handle it came on while both stand.

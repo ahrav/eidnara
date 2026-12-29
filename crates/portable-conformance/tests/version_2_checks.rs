@@ -1519,6 +1519,12 @@ fn a_capture_expects_only_a_word_that_some_build_answers_it_with() {
         (alias, true, "denied"),
         (lacking, true, "denied"),
         (behind(&[end("", "ended")]), true, "denied"),
+        // A close gives the name to another gateway, which is unbound: the closed handle hands nothing in there.
+        (
+            behind(&[json!({"close": {"gateway": "g"}})]),
+            true,
+            "denied",
+        ),
         (behind(std::slice::from_ref(&lost)), true, "unavailable"),
         (
             [on(&[2], "find"), vec![lost.clone()]].concat(),
