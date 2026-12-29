@@ -604,8 +604,9 @@ pub struct FindExpect {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub count: Option<usize>,
     /// How many of the results a Read answers with a summary that opens with `User stated:`, for which the run reads each
-    /// result. The results may then hold what a provider stored of a `result` that was `taken` in the binding's workspace,
-    /// which no other expectation admits. The Find asks `memory` alone, on a binding of version 2 that allows Read.
+    /// result. The results may then hold what a provider stored of a `result` that was `taken` in the memory of the binding,
+    /// which no other expectation admits, under any key: the run ties none of them to the words that were quoted. The Find asks
+    /// `memory` alone, on a binding of version 2 that allows Read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub user_stated: Option<usize>,
     /// Memories each found under its current key and revision among the results of the source by which the binding
@@ -1004,7 +1005,8 @@ struct Declared {
     pieces: HashMap<String, Option<[String; 3]>>,
     /// The capabilities the case needs, which serve it once a Bind classes the case: the one it names, then, in the
     /// order of its steps, those that a Bind expects under `unsupported`, Find on `CAUTIONED_SOURCE` for a caution or a
-    /// hide and `write` or `capture` on `memory` for one that its binding allows, then those of its Finds and Reads.
+    /// hide, `write` or `capture` on `memory` for one that its binding allows and Read on `memory` for `user_stated`, then
+    /// those of its Finds and Reads.
     needed: Vec<Needed>,
 }
 

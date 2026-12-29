@@ -13,10 +13,11 @@ use portable_contract::{
     Attribution, BindBody, BindRequest, BindingScope, CONTRACT_VERSION, CONTRACT_VERSION_2,
     Capability, CaptureBody, CaptureOutcome, Coverage, EndBody, EndOutcome, EndRequest, FindBody,
     FindRequest, FindResult, Freshness, HANDLE_BYTES, KEY_BYTES, LeasedWork, MAX_LINEAGE_BYTES,
-    MAX_LIST_ENTRIES, MAX_REVISION, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, Malformed,
-    MemoryContent, NAME_BYTES, Operation, PutForm, ReachBody, ReachOutcome, ReachRequest,
-    ReachSource, ReadBody, ReadOutcome, ReadRequest, Refusal, ResultForm, Retention, Scope,
-    WriteBody, WriteForm, WriteOutcome, choose_version, decode_answer, decode_request,
+    MAX_LIST_ENTRIES, MAX_REVISION, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES,
+    MAX_WORK_OUTPUT_BYTES, Malformed, MemoryContent, NAME_BYTES, Operation, PutForm, ReachBody,
+    ReachOutcome, ReachRequest, ReachSource, ReadBody, ReadOutcome, ReadRequest, Refusal,
+    ResultForm, Retention, Scope, WriteBody, WriteForm, WriteOutcome, choose_version,
+    decode_answer, decode_request,
 };
 use serde::Serialize;
 use serde_json::Map;
@@ -66,8 +67,9 @@ pub struct Report {
     pub cases: Vec<CaseReport>,
     /// Every case that was not served, with the first capability it lacks: the one it names, then, by its first step that
     /// needs one of these, an operation on `memory` that a Bind expects under `unsupported`, Find on `CAUTIONED_SOURCE`
-    /// where it states a caution or hides a memory and `write` or `capture` on `memory` where a binding allows one, else the
-    /// first that its Finds and then its Reads need. The case may lack others, and `listed_but_not_served` weighs each.
+    /// where it states a caution or hides a memory, `write` or `capture` on `memory` where a binding allows one and Read on
+    /// `memory` where a Find states `user_stated`, else the first that its Finds and then its Reads need. The case may
+    /// lack others, and `listed_but_not_served` weighs each.
     pub not_served: Vec<NotServed>,
     /// The cases that were not served although a Bind answer of the run, of the version that the case's own Bind answer
     /// is of, lists a capability which that answer lacked. Any of them fails the run.
@@ -973,6 +975,9 @@ impl Run<'_> {
                     return Err(format!("the piece {piece:?} holds none of the quotations"));
                 }
                 let output = self.provider.infer(work, answer).map_err(failed)?;
+                if output.len() > MAX_WORK_OUTPUT_BYTES {
+                    return Err("the stand-in's output is past the contract's bound".into());
+                }
                 let work_id = work.work_id.clone();
                 ResultForm { work_id, output }
             }
@@ -1024,9 +1029,14 @@ impl Run<'_> {
             return Ok(());
         };
         match (&capture.form, outcome) {
-            (CaptureCallForm::Offer { parts }, _) => {
+            (CaptureCallForm::Offer { parts }, outcome) => {
+                // No piece may hold the parts of a denied `offer`, so they stand under no binding's names.
+                let of = match outcome {
+                    CaptureOutcome::Denied => <[String; 3]>::default(),
+                    _ => names,
+                };
                 let texts = parts.iter().filter_map(|part| part.get("text")?.as_str());
-                let texts = texts.map(|text| (names.clone(), text.to_owned()));
+                let texts = texts.map(|text| (of.clone(), text.to_owned()));
                 state.offered.extend(texts);
             }
             (CaptureCallForm::Work { piece }, CaptureOutcome::Work(work)) => {
@@ -1034,7 +1044,7 @@ impl Run<'_> {
                     let reason = "the `work_id` names an earlier lease of the run, or none of it";
                     return Err(reason.into());
                 }
-                state.holds_its_own_parts(&names, &work)?;
+                state.holds_its_own_parts(gateway, &work)?;
                 state.pieces.extend(piece.clone().map(|of| (of, work)));
             }
             (CaptureCallForm::Result { answer, .. }, CaptureOutcome::Taken) => {
@@ -1050,7 +1060,7 @@ impl Run<'_> {
 
 /// Whether the text stands in the leased work as it is.
 fn holds(work: &LeasedWork, text: &str) -> bool {
-    work.system.contains(text) || work.prompt.contains(text)
+    !text.is_empty() && (work.system.contains(text) || work.prompt.contains(text))
 }
 
 fn names_its_pair(form: &WriteForm, outcome: &WriteOutcome) -> Result<(), String> {
@@ -1111,25 +1121,33 @@ fn served_versions(
 }
 
 impl CaseState {
-    /// Refuses leased work that holds the text of a part which another workspace, principal or host session handed in,
-    /// unless a part of its own holds that text too, or a quotation that its workspace's memory may hold since. A provider
-    /// that writes a text into its `prompt` in another form, an escaped one, passes unseen. The workspace is the one that
-    /// the case names, and a memory that the case put is no excuse, so a case keeps the text of its parts out of both.
-    fn holds_its_own_parts(&self, names: &[String; 3], work: &LeasedWork) -> Result<(), String> {
+    /// Refuses leased work that holds the text of a part which another workspace, principal or host session handed in, or
+    /// whose `offer` was denied, unless a part of its own holds that text too, or a quotation that its binding's memory may
+    /// hold since. The text is sought in `system` and in `prompt` as it stands: a provider that writes it in another form,
+    /// an escaped one, passes unseen, and one whose own words hold it fails. A memory that the case put is no excuse. So a
+    /// case that asks for work gives each part a sentence that no memory and no provider's instructions hold.
+    fn holds_its_own_parts(&self, gateway: &str, work: &LeasedWork) -> Result<(), String> {
+        let names = self.grants.get(gateway).map(Grant::names);
         let own = |text: &str| {
-            (self.offered.iter()).any(|(of, own)| of == names && own.contains(text))
-                || (self.quoted.iter()).any(|(of, own)| *of == names[0] && own.contains(text))
+            (self.offered.iter()).any(|(of, it)| Some(of) == names.as_ref() && it.contains(text))
+                || (self.quoted.iter()).any(|(of, it)| self.keeps(gateway, of) && it.contains(text))
         };
         if (self.offered.iter()).any(|(_, text)| holds(work, text) && !own(text)) {
-            return Err("the leased work holds a part that another workspace, principal or host session handed in".into());
+            return Err("the leased work holds a part that another workspace, principal or host session handed in, or whose `offer` was denied".into());
         }
         Ok(())
     }
 
-    /// Whether the memory of the gateway's workspace may hold a statement that no step of the case names.
+    /// Whether the memory of the gateway's binding may hold a statement that no step of the case names.
     fn may_hold_a_quotation(&self, gateway: &str) -> bool {
-        let of_it = |grant: &Grant| self.quoted.iter().any(|(of, _)| *of == grant.workspace);
-        self.grants.get(gateway).is_some_and(of_it)
+        (self.quoted.iter()).any(|(of, _)| self.keeps(gateway, of))
+    }
+
+    /// Whether the workspace's memory is that of the gateway's binding: two workspaces of one project have one.
+    fn keeps(&self, gateway: &str, workspace: &str) -> bool {
+        let stated = |name: &str| &self.workspaces[name].statement;
+        let grant = self.grants.get(gateway);
+        grant.is_some_and(|grant| grant.source(workspace, stated) == Some(MEMORY_SOURCE))
     }
 
     /// Keeps a memory that a statement or a `write` put, under the pair the provider gave it.
@@ -1541,8 +1559,8 @@ impl Run<'_> {
         Ok(())
     }
 
-    /// Reads each result of the Find, holds it to the content of its pair under the result's label and names, and counts
-    /// those whose summary opens with [`USER_STATED`].
+    /// Reads each result of the Find, holds it to a content of its pair in the contract's bounds under the result's label
+    /// and names, and counts those whose summary opens with [`USER_STATED`].
     fn user_stated(
         &mut self,
         gateway: &str,
@@ -1569,6 +1587,7 @@ impl Run<'_> {
                     content,
                     provenance,
                 }) if revision == result.revision
+                    && within_bounds(&content, &provenance.source_kind, &provenance.lineage)
                     && provenance.label == result.label
                     && Some(provenance.attribution()) == result.provenance =>
                 {

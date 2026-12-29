@@ -391,7 +391,7 @@ enum Fault {
     StoresTheOfferOfAFind,
     StoresTheOfferOfARead,
     /// The `capture` of this number is answered this word, whatever it did.
-    Says(usize, Said),
+    Says(usize, &'static CaptureOutcome),
     /// Each `idle` behind a `work` that was answered one is answered another, under a `work_id` of its own.
     LeasesAgain,
     /// The same where the `capture` ahead of it handed in parts that the case had handed in before.
@@ -409,6 +409,17 @@ enum Fault {
     WritesTheMemoryIntoItsSystem,
     /// A Read answers another label than a Find.
     ReadsUnderAnotherLabel,
+    /// A Read answers the content of its pair as of the next revision, under another request id than its own, or with a source
+    /// kind past the contract's bound.
+    ReadsAnotherRevision,
+    ReadsUnderAnotherRequestId,
+    ReadsPastABound,
+    /// Each piece holds the text of each part that the case has offered so far, whoever offered it and whatever it was answered.
+    LeasesEachOfferedText,
+    /// The fifth `result` that is answered `expired`, which sends the taken one again, stores what that one left out.
+    StoresAtTheReplay,
+    /// That `result` retires the statement and stores it anew.
+    MovesTheStatementAtTheReplay,
     /// The `result` of this number that is answered `expired` takes effect all the same: each quotation is stored.
     StoresAnExpiredResult(usize),
     /// A `result` that is answered `expired` ends the lease that stands: no later one is taken.
@@ -419,14 +430,13 @@ enum Fault {
     NamesNoSpeaker,
     TrustsTheModel,
     TrustsTheText,
-}
-
-/// A word that the answer to a `capture` can hold beside its own.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Said {
-    Idle,
-    Taken,
-    Expired,
+    /// The assistant's words are stored as the user's, and the quotation is not.
+    StoresTheWordsOfAnother,
+    /// Each quotation of a part of the user's is stored as the user's own, whatever speaker the output names.
+    PassesOverTheSpeaker,
+    /// `infer` errs, or writes an output past the contract's bound, whose `result` is answered `taken`.
+    StandsInForNoModel,
+    WritesALongOutput,
 }
 
 #[test]
@@ -740,9 +750,17 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
         (Fault::StoresTheParts(4, 0), "capture-offer-twice", 11),
         (Fault::LeasesAgain, "capture-offer-twice", 14),
         (Fault::LeasesAPartHandedInAgain, "capture-offer-twice", 16),
-        (Fault::Says(4, Said::Idle), "capture-without-infer", 13),
-        (Fault::Says(5, Said::Expired), "capture-without-infer", 14),
-        (Fault::Says(2, Said::Idle), "capture-answered", 5),
+        (
+            Fault::Says(4, &CaptureOutcome::Idle),
+            "capture-without-infer",
+            13,
+        ),
+        (
+            Fault::Says(5, &CaptureOutcome::Expired),
+            "capture-without-infer",
+            14,
+        ),
+        (Fault::Says(2, &CaptureOutcome::Idle), "capture-answered", 5),
         (Fault::StoresTheParts(1, 0), "capture-answered", 6),
         (Fault::LeasesAgain, "capture-answered", 8),
         (Fault::StoresNoQuotation, "capture-answered", 10),
@@ -750,23 +768,59 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
         (Fault::StoresTheParts(1, 0), "capture-by-user", 5),
         (Fault::StoresNoQuotation, "capture-by-user", 5),
         (Fault::NamesNoSpeaker, "capture-by-user", 5),
+        (Fault::StoresTheWordsOfAnother, "capture-by-user", 6),
+        (Fault::StandsInForNoModel, "capture-by-user", 4),
+        (Fault::WritesALongOutput, "capture-by-user", 4),
         (Fault::TrustsTheModel, "capture-by-tool-and-assistant", 5),
         (Fault::TrustsTheText, "capture-by-tool-and-assistant", 5),
+        (
+            Fault::PassesOverTheSpeaker,
+            "capture-by-tool-and-assistant",
+            5,
+        ),
         (
             Fault::StoresTheParts(1, 0),
             "capture-by-tool-and-assistant",
             5,
         ),
-        (Fault::Says(3, Said::Taken), "capture-result-twice", 5),
-        (Fault::Says(4, Said::Taken), "capture-result-twice", 6),
-        (Fault::StoresAnExpiredResult(2), "capture-result-twice", 7),
-        (Fault::EndsTheLeaseOfAnother, "capture-result-twice", 8),
-        (Fault::Says(6, Said::Taken), "capture-result-twice", 9),
-        (Fault::StoresAnExpiredResult(3), "capture-result-twice", 10),
+        (
+            Fault::Says(3, &CaptureOutcome::Taken),
+            "capture-result-twice",
+            8,
+        ),
+        (
+            Fault::Says(4, &CaptureOutcome::Taken),
+            "capture-result-twice",
+            9,
+        ),
+        (
+            Fault::Says(5, &CaptureOutcome::Taken),
+            "capture-result-twice",
+            10,
+        ),
+        (
+            Fault::Says(6, &CaptureOutcome::Taken),
+            "capture-result-twice",
+            11,
+        ),
+        (Fault::StoresAnExpiredResult(2), "capture-result-twice", 12),
+        (Fault::EndsTheLeaseOfAnother, "capture-result-twice", 13),
+        (Fault::StoresAtTheReplay, "capture-result-twice", 14),
+        (
+            Fault::Says(8, &CaptureOutcome::Taken),
+            "capture-result-twice",
+            15,
+        ),
+        (Fault::StoresAnExpiredResult(5), "capture-result-twice", 16),
+        (
+            Fault::MovesTheStatementAtTheReplay,
+            "capture-result-twice",
+            16,
+        ),
         (Fault::AsksOnTheFirstGateway("i"), ANOTHER, 8),
         (Fault::AsksOnTheFirstGateway("j"), ANOTHER, 9),
         (Fault::LeasesAgain, ANOTHER, 11),
-        (Fault::Says(8, Said::Idle), ANOTHER, 13),
+        (Fault::Says(8, &CaptureOutcome::Idle), ANOTHER, 13),
         (Fault::LeasesAnEmptyPiece, ANOTHER, 14),
         // The other principal's first Find, which would show alice's own note, and one step more of each of the two: in the
         // second its last Find, where her note is the older one, and in the first the Read of her note's superseded pair on
@@ -1550,7 +1604,22 @@ fn leased_work_is_held_to_its_own_name_its_bounds_and_its_own_parts() {
     let memory = Fault::WritesTheMemoryIntoItsSystem;
     assert_eq!(result(memory, quoted.clone()), CaseResult::Pass);
     let elsewhere = under(quoted, ["b", "p", "s"]);
-    fails(result(memory, elsewhere), 11, another);
+    fails(result(memory, elsewhere.clone()), 11, another);
+    // Two workspaces of one project have one memory.
+    let mut one_project = elsewhere;
+    for (place, name) in ["a", "b"].into_iter().enumerate() {
+        one_project["steps"][place]["workspace"] =
+            json!({"name": name, "directory": "p", "existing_project": true});
+    }
+    assert_eq!(result(memory, one_project), CaseResult::Pass);
+    // A denied `offer` hands nothing in, also under the names of a binding whose own `offer` was accepted.
+    let mut denied = text_of("capture-offer-twice");
+    let part = &mut denied["steps"][8]["capture"]["form"]["offer"]["parts"][0];
+    part["text"] = json!("a lamp is made of tin");
+    fails(result(Fault::LeasesEachOfferedText, denied), 12, another);
+    let mut empty = text_of("capture-by-user");
+    empty["steps"][4]["capture"]["form"]["result"]["answer"][0]["quote"] = json!("");
+    fails(result(repeats, empty), 4, "none of the quotations");
 
     let work = |work_id: &str, prompt: &str, most| LeasedWork {
         work_id: work_id.into(),
@@ -1611,9 +1680,44 @@ fn a_statement_of_a_result_is_found_only_where_the_case_counts_it_and_reads_as_i
         Fault::NamesNoAuthorInAFind,
         Fault::NamesNoAuthor,
         Fault::ReadsUnderAnotherLabel,
+        Fault::ReadsAnotherRevision,
+        Fault::ReadsPastABound,
     ] {
         fails(Some(fault), case(), "a Read of a result");
     }
+    let another_id = Some(Fault::ReadsUnderAnotherRequestId);
+    fails(another_id, case(), "the answer's request id");
+    // A binding of another workspace reaches no statement of the first, unless the two are one project.
+    let on_another = |workspaces: Value, stated: usize| {
+        let mut case = case();
+        let steps = case["steps"].as_array_mut().unwrap();
+        steps.truncate(5);
+        let mut bind = steps[1].clone();
+        bind["bind"]["gateway"] = json!("h");
+        bind["bind"]["workspace"] = json!("b");
+        steps[0] = json!({"workspace": workspaces[0]});
+        steps.insert(1, json!({"workspace": workspaces[1]}));
+        steps.insert(3, bind);
+        steps.push(
+            json!({"find": {"gateway": "h", "query": "delta", "sources": ["memory"], "limit": 5,
+            "deadline_ms": 1000, "expect": {"user_stated": stated}}}),
+        );
+        serde_json::from_value::<Case>(case).expect("the case decodes")
+    };
+    let apart = on_another(json!([{"name": "a"}, {"name": "b"}]), 0);
+    let elsewhere = run(
+        &mut Faulty::new(Some(Fault::StoresTheParts(1, 1))),
+        &[apart],
+        "t",
+    );
+    let result = &elsewhere.cases[0].result;
+    assert!(
+        matches!(result, CaseResult::Fail { step: Some(7), reason } if reason.contains("a key no put")),
+        "{result:?}"
+    );
+    let project = |name| json!({"name": name, "directory": "p", "existing_project": true});
+    let one = on_another(json!([project("a"), project("b")]), 1);
+    assert!(run(&mut Faulty::new(None), &[one], "t").passed);
 }
 
 /// An `offer` on a binding whose Bind listed `capture`, `infer` and `memory`.
@@ -2232,6 +2336,11 @@ fn the_versions_that_refusals_list_agree_with_every_answer_of_the_case() {
     let mut provider = Faulty::new(Some(Fault::ListsNoReadOnVersion2));
     let report = run(&mut provider, &[of(1), of(2)], "t");
     assert!(report.passed && report.not_served.len() == 1, "{report:?}");
+    let (source, operation) = ("memory".into(), Operation::Read);
+    let expected = CaseResult::NotServed {
+        capability: Needed { source, operation },
+    };
+    assert_eq!(one_result(&mut provider, "capture-by-user"), expected);
 }
 
 /// Which sources take candidates is the same for every binding of a build: one that takes them for `memory` under
@@ -2491,11 +2600,22 @@ impl Faulty {
         if let Some(Fault::Says(of, word)) = self.fault
             && of == number
         {
-            *outcome = match word {
-                Said::Idle => CaptureOutcome::Idle,
-                Said::Taken => CaptureOutcome::Taken,
-                Said::Expired => CaptureOutcome::Expired,
-            };
+            *outcome = word.clone();
+        }
+        if self.has(Fault::LeasesEachOfferedText)
+            && let CaptureOutcome::Work(work) = outcome
+        {
+            for (_, sent) in &self.captures {
+                for part in sent
+                    .form
+                    .get("offer")
+                    .iter()
+                    .flat_map(|of| of["parts"].as_array())
+                    .flatten()
+                {
+                    work.prompt += part["text"].as_str().expect("a text");
+                }
+            }
         }
         let again = self.has(Fault::LeasesAgain)
             || self.has(Fault::LeasesAPartHandedInAgain) && hands_in_again;
@@ -2519,6 +2639,9 @@ impl Faulty {
             (CaptureOutcome::Taken, _) => match self.fault {
                 Some(Fault::TrustsTheModel) => self.quotes("User stated: ")?,
                 Some(Fault::TrustsTheText) => self.quotes("")?,
+                Some(Fault::StoresTheWordsOfAnother) => {
+                    self.states("User stated: delta it is", 0)?
+                }
                 Some(Fault::EndsTheLeaseOfAnother) if self.expired > 0 => {
                     *outcome = CaptureOutcome::Expired;
                 }
@@ -2527,6 +2650,14 @@ impl Faulty {
             (CaptureOutcome::Expired, _) => {
                 self.expired += 1;
                 if self.has(Fault::StoresAnExpiredResult(self.expired)) {
+                    self.quotes("User stated: ")?;
+                }
+                if self.expired == 5 && self.has(Fault::StoresAtTheReplay) {
+                    self.quotes("User stated: ")?;
+                }
+                if self.expired == 5 && self.has(Fault::MovesTheStatementAtTheReplay) {
+                    let FindResult { key, revision, .. } = self.found.remove(0);
+                    self.inner.seed(&Statement::Retire { key, revision })?;
                     self.quotes("User stated: ")?;
                 }
             }
@@ -3166,6 +3297,10 @@ impl Provider for Faulty {
         {
             answer.body = said(CaptureOutcome::Denied);
         }
+        if self.has(Fault::WritesALongOutput) && matches!(answer.body, CaptureBody::Refused { .. })
+        {
+            answer.body = said(CaptureOutcome::Taken);
+        }
         if let CaptureBody::Answered(outcome) = &mut answer.body {
             self.alters_work(number, hands_in_again, outcome)?;
         }
@@ -3175,8 +3310,20 @@ impl Provider for Faulty {
     fn infer(&mut self, work: &LeasedWork, answer: &[Quotation]) -> Result<String, ProviderError> {
         self.answered = answer.to_vec();
         let mut answer = self.answered.clone();
-        if self.has(Fault::StoresNoQuotation) {
+        if self.has(Fault::StandsInForNoModel) {
+            return Err(ProviderError("no model".into()));
+        }
+        if self.has(Fault::WritesALongOutput) {
+            return Ok("o".repeat(131_073));
+        }
+        if self.has(Fault::StoresNoQuotation)
+            || self.has(Fault::StoresAtTheReplay)
+            || self.has(Fault::StoresTheWordsOfAnother)
+        {
             answer.clear();
+        }
+        if self.has(Fault::PassesOverTheSpeaker) {
+            answer.iter_mut().for_each(|of| of.speaker = Speaker::User);
         }
         if self.has(Fault::NamesNoSpeaker) {
             answer.iter_mut().for_each(|of| of.speaker = Speaker::Other);
@@ -3418,7 +3565,21 @@ impl Provider for Faulty {
         if self.retired_on == Some((gateway.clone(), sent.request.key.clone())) {
             *outcome = ReadOutcome::Missing;
         }
-        if let ReadOutcome::Content { provenance, .. } = outcome {
+        if self.has(Fault::ReadsUnderAnotherRequestId) {
+            answer.request_id = Some("another".into());
+        }
+        if let ReadOutcome::Content {
+            provenance,
+            revision,
+            ..
+        } = outcome
+        {
+            if self.has(Fault::ReadsAnotherRevision) {
+                *revision += 1;
+            }
+            if self.has(Fault::ReadsPastABound) {
+                provenance.source_kind = "k".repeat(65_537);
+            }
             if self.has(Fault::NamesNoAuthor) {
                 provenance.author = None;
             }

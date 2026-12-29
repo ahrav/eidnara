@@ -1,17 +1,23 @@
 {
-  "name": "a result under a lease that no work gave out, under one of another host session and under one that a result ended is expired and stores nothing, and the holder's is taken between them",
+  "name": "a result under a lease that no work gave out, under one of another host session, principal or workspace and under one that a result ended is expired and stores nothing, and the holder's is taken between them",
   "capability": {"source": "memory", "operation": "capture"},
   "steps": [
     {"workspace": {"name": "a"}},
+    {"workspace": {"name": "b"}},
     {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read", "capture", "infer"], "expect": {"bound": {}}}},
     {"bind": {"gateway": "h", "workspace": "a", "principal": "p", "host_session": "t", "versions": [2], "sources": ["memory"], "operations": ["find", "read", "capture", "infer"], "expect": {"bound": {}}}},
+    {"bind": {"gateway": "i", "workspace": "a", "principal": "q", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read", "capture", "infer"], "expect": {"bound": {}}}},
+    {"bind": {"gateway": "j", "workspace": "b", "principal": "p", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read", "capture", "infer"], "expect": {"bound": {}}}},
     {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"offer": {"parts": [{"id": "a-kite", "by": "user", "text": "delta is the word for a paper kite"}]}}, "expect": "accepted"}},
     {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"work": {"piece": "kite"}}, "expect": "work"}},
     {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"result": {}}, "expect": "expired"}},
     {"capture": {"gateway": "h", "deadline_ms": 1000, "form": {"result": {"piece": "kite", "answer": [{"id": "a-kite", "quote": "delta is the word for a paper kite", "speaker": "user"}]}}, "expect": "expired"}},
+    {"capture": {"gateway": "i", "deadline_ms": 1000, "form": {"result": {"piece": "kite", "answer": [{"id": "a-kite", "quote": "delta is the word for a paper kite", "speaker": "user"}]}}, "expect": "expired"}},
+    {"capture": {"gateway": "j", "deadline_ms": 1000, "form": {"result": {"piece": "kite", "answer": [{"id": "a-kite", "quote": "delta is the word for a paper kite", "speaker": "user"}]}}, "expect": "expired"}},
     {"find": {"gateway": "g", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 0, "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
     {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"result": {"piece": "kite", "answer": [{"id": "a-kite", "quote": "delta is the word for a paper kite", "speaker": "user"}]}}, "expect": "taken"}},
+    {"find": {"gateway": "g", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "name": "taken", "expect": {"count": 1, "user_stated": 1, "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
     {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"result": {"piece": "kite", "answer": [{"id": "a-kite", "quote": "delta is the word for a paper kite", "speaker": "user"}]}}, "expect": "expired"}},
-    {"find": {"gateway": "g", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 1, "user_stated": 1, "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}}
+    {"find": {"gateway": "g", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"equal_to": "taken", "count": 1, "user_stated": 1, "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}}
   ]
 }

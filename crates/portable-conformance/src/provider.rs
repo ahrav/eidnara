@@ -130,7 +130,8 @@ pub trait Provider {
 
     /// Sends a `capture`, version 2's request, on the gateway. The default and the refusal of version 1 alone are those of
     /// `reach`. Each `work_id` that a `work` is answered is one that no earlier `work` of the run was answered, over every
-    /// case, and never the suite's own.
+    /// case, and never the suite's own, `conformance-no-lease`. A piece holds the text of no part that another binding
+    /// handed in or whose `offer` was denied. The run does not weigh what else a piece holds.
     fn capture(
         &mut self,
         _gateway: &str,
@@ -141,10 +142,11 @@ pub trait Provider {
     }
 
     /// Stands in for the host's model: writes the output that a model would answer to the leased piece where it says what
-    /// `answer` states, in the form that this provider's `system` asks for. An empty `answer` is an output that the provider
-    /// can read and that leaves no statement. Of any other, the run holds that one quotation at least stands in the piece's
-    /// `system` or `prompt` as the case writes it, unescaped. The suite hands the output back in a `result`. The call reaches
-    /// no gateway and no model. The default is the error of a provider that leases no work.
+    /// `answer` states, in the form that this provider's `system` asks for: at most 131,072 bytes, and the same bytes for the
+    /// same piece and answer, since a case may send a `result` twice. An empty `answer` is an output that the provider can read
+    /// and that leaves no statement. Of any other, the run holds that one quotation at least stands in the piece's `system` or
+    /// `prompt` as the case writes it, unescaped. The suite hands the output back in a `result`. The call reaches no gateway
+    /// and no model. The default is the error of a provider that leases no work.
     fn infer(&mut self, _: &LeasedWork, _: &[Quotation]) -> Result<String, ProviderError> {
         let provider = std::any::type_name::<Self>();
         Err(ProviderError(format!("{provider} stands in for no model")))

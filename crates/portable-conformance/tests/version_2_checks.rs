@@ -1398,7 +1398,7 @@ fn a_capture_step_is_closed_but_for_its_parts() {
     };
     let entry = json!({"id": "a-kite", "quote": "delta", "speaker": "user"});
     let result = of(json!({"result": {"piece": "kite", "answer": [entry]}}));
-    for (step, place, stands) in [
+    for (mut step, place, stands) in [
         (offer(json!("denied")), "/capture", false),
         (offer(json!("denied")), "/capture/form", false),
         (offer(json!("denied")), "/capture/form/offer", false),
@@ -1407,7 +1407,6 @@ fn a_capture_step_is_closed_but_for_its_parts() {
         (result.clone(), "/capture/form/result", false),
         (result, "/capture/form/result/answer/0", false),
     ] {
-        let mut step = step;
         assert!(is_step(&step), "{step}");
         step.pointer_mut(place).expect("an object")["free"] = json!({});
         assert_eq!(is_step(&step), stands, "{step}");
@@ -1670,8 +1669,22 @@ fn user_stated_stands_where_each_result_can_be_read() {
         let mut second = equal[1].clone();
         second["find"]["name"] = json!("second");
         second["find"]["expect"] = json!({"equal_to": "first", "user_stated": stated});
+        let mut through = equal.clone();
+        for (name, expect) in [
+            ("silent", json!({"equal_to": "first"})),
+            (
+                "third",
+                json!({"equal_to": "silent", "user_stated": stated}),
+            ),
+        ] {
+            second["find"]["name"] = json!(name);
+            through.push(second.clone());
+            through.last_mut().unwrap()["find"]["expect"] = expect;
+        }
+        second["find"]["name"] = json!("second");
         equal.push(second);
         assert_eq!(loads(equal), stands, "{stated}");
+        assert_eq!(loads(through), stands, "{stated}");
     }
     // An equal Find that states nothing of its own is not read, so its binding may lack Read.
     let mut equal = steps(2, reads, "memory", &json!({"user_stated": 0}));
