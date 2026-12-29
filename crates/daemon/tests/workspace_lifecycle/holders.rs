@@ -2180,3 +2180,23 @@ async fn acceptance_a_correction_leaves_no_evidence_without_an_owner() {
         world.census()
     );
 }
+
+/// The acceptance test of the second case of the finding `OUTSIDE-explore-days-on-disk`. Under a current search
+/// projection a session is deleted, the projection is rebuilt, and one pass of the daemon's own maintenance runs: the
+/// deleted session's uncited message has no file. It rejects a delete whose artifact stands to the ended capture's
+/// deadline because a hold pinned it at the delete and nothing asked again, which the default branch does; with the
+/// process started under `EIDNARA_H273_RELEASE` it passes.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+#[ignore = "fails on the default branch"]
+async fn acceptance_a_deleted_sessions_file_goes_once_the_projection_is_rebuilt() {
+    let _clock = CLOCK.lock().await;
+    let mut world = World::start(true).await;
+    let holders = world.plant(Plant::OneCapture, 0).await;
+    materialize(&world.store());
+    rebuild(world.daemon()).await;
+    let deleted = world.end(&holders[0].1, Way::SessionDelete, 0).await;
+    assert_eq!(deleted.as_deref(), Some("ok"));
+    rebuild(world.daemon()).await;
+    let pass = world.own_pass();
+    assert!(!world.file(), "the file stands behind {pass}");
+}

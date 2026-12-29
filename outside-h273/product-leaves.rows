@@ -48,7 +48,7 @@
 | N14 | stands 100 d behind the last end; LEFT: file stands, no holder; live rows that nothing owns or cites keep it, deadline no deadline | gone at the maintenance 0 d behind the last end |
 | O01 | gone at the maintenance 14 d behind the last end | gone at the maintenance 14 d behind the last end |
 | O02 | gone with the end itself | gone with the end itself |
-| O03 | gone at the maintenance 30 d behind the last end | gone at the maintenance 30 d behind the last end |
+| O03 | gone at the maintenance 30 d behind the last end | gone at the maintenance 0 d behind the last end |
 | O04 | gone at the maintenance 14 d behind the last end | gone at the maintenance 14 d behind the last end |
 | O05 | gone with the end itself | gone with the end itself |
 | O06 | stands 100 d behind the last end; LEFT: file stands, no holder; live rows that nothing owns or cites keep it, deadline no deadline | gone at the maintenance 0 d behind the last end |
@@ -59,7 +59,7 @@
 | S03 | gone with the end itself | gone with the end itself |
 | S04 | gone at the maintenance 14 d behind the last end | gone at the maintenance 14 d behind the last end |
 | S05 | gone with the end itself | gone with the end itself |
-| S06 | gone at the maintenance 30 d behind the last end | gone at the maintenance 30 d behind the last end |
+| S06 | gone at the maintenance 30 d behind the last end | gone at the maintenance 0 d behind the last end |
 | T01 | gone at the maintenance 14 d behind the last end | gone at the maintenance 14 d behind the last end |
 | T02 | gone at the maintenance 14 d behind the last end | gone at the maintenance 14 d behind the last end |
 | T03 | gone with the end itself | gone with the end itself |
@@ -71,7 +71,7 @@
 | W06 | gone with the end itself | gone with the end itself |
 | W07 | gone at the maintenance 34 d behind the last end | gone at the maintenance 34 d behind the last end |
 | W08 | gone with the end itself | gone with the end itself |
-| W09 | gone at the maintenance 30 d behind the last end | gone at the maintenance 30 d behind the last end |
+| W09 | gone at the maintenance 30 d behind the last end | gone at the maintenance 0 d behind the last end |
 | W10 | gone at the maintenance 14 d behind the last end | gone at the maintenance 14 d behind the last end |
 | W11 | gone at the maintenance 14 d behind the last end | gone at the maintenance 14 d behind the last end |
 | X01 | gone with the end itself | gone with the end itself |

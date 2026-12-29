@@ -109,3 +109,41 @@ impl KernelStore {
         Ok(released)
     }
 }
+
+impl KernelStore {
+    /// The digests of at most [`MAX_RELEASED_EVIDENCE_PER_CALL`] artifacts that an end could not take because a hold
+    /// pinned them: every evidence row of the digest is retired, none is pinned now, and a pin over one of them was
+    /// released at or behind that row's retirement. A session's delete asks the collector for its artifacts and is
+    /// refused under such a pin (a search family's source hold), and the rebuild that lets go of the hold asks for
+    /// none; the collector then keeps the artifact to the ended row's deadline. The caller asks again by
+    /// [`Self::reclaim_artifact`], whose success deletes the released pin references, so that a digest is answered
+    /// until it is gone and no longer.
+    ///
+    /// # Errors
+    ///
+    /// The store's read errors.
+    pub fn artifacts_ended_under_a_released_pin(&self) -> Result<Vec<String>, KernelError> {
+        let reader = self.lock_reader()?;
+        let sql = format!(
+            "SELECT DISTINCT e.artifact_digest FROM evidence_meta e
+             JOIN commit_log c ON c.commit_seq=e.invalidated_commit_seq
+             JOIN capture_pin_refs r ON r.evidence_id=e.evidence_id
+             JOIN capture_pins p ON p.capture_pin_id=r.capture_pin_id
+             WHERE COALESCE(r.released_at,p.released_at)>=c.recorded_at
+               AND NOT EXISTS(SELECT 1 FROM evidence_meta live
+                              WHERE live.artifact_digest=e.artifact_digest
+                                AND live.invalidated_commit_seq IS NULL)
+               AND NOT EXISTS(SELECT 1 FROM evidence_meta held
+                              JOIN capture_pin_refs hr ON hr.evidence_id=held.evidence_id
+                              JOIN capture_pins hp ON hp.capture_pin_id=hr.capture_pin_id
+                              WHERE held.artifact_digest=e.artifact_digest
+                                AND COALESCE(hr.released_at,hp.released_at) IS NULL)
+             ORDER BY e.artifact_digest LIMIT {MAX_RELEASED_EVIDENCE_PER_CALL}"
+        );
+        let mut statement = reader.prepare(&sql).map_err(map_sqlite)?;
+        let rows = statement
+            .query_map([], |row| row.get(0))
+            .map_err(map_sqlite)?;
+        rows.collect::<rusqlite::Result<_>>().map_err(map_sqlite)
+    }
+}

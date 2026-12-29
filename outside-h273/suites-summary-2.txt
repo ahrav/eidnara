@@ -1,0 +1,33 @@
+# The daemon's unit tests and six integration suites at the head that holds this file, as the default branch behaves (tip) and with EIDNARA_H273_RELEASE set (release).
+# Host x86_64, 96 threads, debug build; each binary run whole, one behind the other (outside-h273/run-suites.sh).
+daemon.tip.log: test result: FAILED. 4470 passed; 13 failed; 20 ignored; 0 measured; 0 filtered out; finished in 113.30s
+daemon.release.log: test result: FAILED. 4472 passed; 11 failed; 20 ignored; 0 measured; 0 filtered out; finished in 115.64s
+capture_clock.tip.log: test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.30s
+capture_clock.release.log: test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.31s
+claim_sources.tip.log: test result: ok. 47 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 5.55s
+claim_sources.release.log: test result: ok. 47 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 5.54s
+harness_sources.tip.log: test result: ok. 67 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.81s
+harness_sources.release.log: test result: ok. 67 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.71s
+memory_reviewer_settlement.tip.log: test result: ok. 34 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.99s
+memory_reviewer_settlement.release.log: test result: ok. 34 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.00s
+search_lifecycle_owner.tip.log: test result: ok. 141 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 14.23s
+search_lifecycle_owner.release.log: test result: ok. 141 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 14.21s
+workspace_lifecycle.tip.log: test result: ok. 89 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 74.87s
+workspace_lifecycle.release.log: test result: ok. 89 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 46.30s
+
+# The unit tests that failed in the tip run alone:
+    tests::pi_native_serving_tests::a_rule_that_was_corrected_in_its_session_comes_back_in_its_new_words_alone
+    tests::pi_native_serving_tests::a_statement_is_left_out_until_a_fold_finds_its_message_gone
+# in the release run alone:
+# in both:
+    kernel_routes::chain::tests::under_the_row_total_alone_a_ring_of_links_written_by_hand_ends_the_walk
+    tests::blocking_unit_tests::host_tests::a_run_that_waited_over_a_restart_asks_for_no_connection_ahead_of_a_pass
+    tests::blocking_unit_tests::host_tests::a_settled_direct_response_holds_its_decode_charges_until_it_publishes
+    tests::blocking_unit_tests::host_tests::request_cancel_waits_for_committed_transform_and_releases_scratch
+    tests::blocking_unit_tests::host_tests::route_close_keeps_binding_and_scratch_until_transform_finishes
+    tests::blocking_unit_tests::host_tests::the_host_starts_source_capture_after_the_response_settles
+    tests::blocking_unit_tests::host_tests::write_cancel_tests::a_capture_that_is_cancelled_while_it_waits_is_stored_behind_the_wait
+    tests::blocking_unit_tests::host_tests::write_cancel_tests::cancelled_kernel_commit_leaves_the_writer_wait_without_a_receipt
+    tests::blocking_unit_tests::host_tests::write_cancel_tests::cancelled_session_delete_still_finishes_after_its_gate_is_released
+    tests::blocking_unit_tests::host_tests::write_cancel_tests::cancelled_upload_page_joins_the_stopped_worker_and_releases_both_permits
+    tests::blocking_unit_tests::host_tests::write_cancel_tests::kernel_commit_deadline_expires_while_sqlite_still_holds_the_writer_lock

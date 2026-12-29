@@ -97,7 +97,7 @@
 | 2 | capture of workspace 2 by SessionDelete at +0.0 d: ok | capture of workspace 1: evidence read: no (ReferenceUnavailable); descriptor retired<br>capture of workspace 2: evidence read: no (ReferenceUnavailable); descriptor retired | stands | LEFT: file stands, no holder and no live row; last row ended at +0.0 d (0 held, 0 live but unowned, 2 ended); families: lexical: 1, lexical_content: 1, payloads: 1 |
 | r | projection rebuilt | capture of workspace 1: evidence read: no (ReferenceUnavailable); descriptor retired<br>capture of workspace 2: evidence read: no (ReferenceUnavailable); descriptor retired | stands | LEFT: file stands, no holder and no live row; last row ended at +0.0 d (0 held, 0 live but unowned, 2 ended); families: no cell holds the text |
 | rr | each erase repeated under its key: none was made | capture of workspace 1: evidence read: no (ReferenceUnavailable); descriptor retired<br>capture of workspace 2: evidence read: no (ReferenceUnavailable); descriptor retired | stands | LEFT: file stands, no holder and no live row; last row ended at +0.0 d (0 held, 0 live but unowned, 2 ended); families: no cell holds the text |
-| last | when the file leaves | gone at the maintenance 30 d behind the last end (the daemon's own pass: sweep retired 0 kept 0, healthy true) | | behind the last end: 0 live evidence rows that nothing owns or cites, 0 bytes; a hundred days on: 0 live evidence rows that nothing owns or cites, 0 bytes |
+| last | when the file leaves | gone at the maintenance 0 d behind the last end (the daemon's own pass: sweep retired 0 kept 0, healthy true) | | behind the last end: 0 live evidence rows that nothing owns or cites, 0 bytes; a hundred days on: 0 live evidence rows that nothing owns or cites, 0 bytes |
 
 (ran in 0.9 s)
 
@@ -193,9 +193,9 @@
 | 2 | capture of session 2 by SessionDelete at +0.0 d: ok | capture of session 1: evidence read: no (ReferenceUnavailable); descriptor retired<br>capture of session 2: evidence read: no (ReferenceUnavailable); descriptor retired | stands | LEFT: file stands, no holder and no live row; last row ended at +0.0 d (0 held, 0 live but unowned, 2 ended); families: lexical: 1, lexical_content: 1, payloads: 1 |
 | r | projection rebuilt | capture of session 1: evidence read: no (ReferenceUnavailable); descriptor retired<br>capture of session 2: evidence read: no (ReferenceUnavailable); descriptor retired | stands | LEFT: file stands, no holder and no live row; last row ended at +0.0 d (0 held, 0 live but unowned, 2 ended); families: no cell holds the text |
 | rr | each erase repeated under its key: none was made | capture of session 1: evidence read: no (ReferenceUnavailable); descriptor retired<br>capture of session 2: evidence read: no (ReferenceUnavailable); descriptor retired | stands | LEFT: file stands, no holder and no live row; last row ended at +0.0 d (0 held, 0 live but unowned, 2 ended); families: no cell holds the text |
-| last | when the file leaves | gone at the maintenance 30 d behind the last end (the daemon's own pass: sweep retired 0 kept 0, healthy true) | | behind the last end: 0 live evidence rows that nothing owns or cites, 0 bytes; a hundred days on: 0 live evidence rows that nothing owns or cites, 0 bytes |
+| last | when the file leaves | gone at the maintenance 0 d behind the last end (the daemon's own pass: sweep retired 0 kept 0, healthy true) | | behind the last end: 0 live evidence rows that nothing owns or cites, 0 bytes; a hundred days on: 0 live evidence rows that nothing owns or cites, 0 bytes |
 
-(ran in 0.9 s)
+(ran in 0.8 s)
 
 ### T01 (TypedAndPasted, Nothing behind the first end): typed message by Expiry, then stored body by Expiry
 
@@ -264,7 +264,7 @@
 | 3 | citing memory 2 by EraseRecord at +0.0 d: available, erase pending (claim_artifacts); repeated: available, erase done | cited capture: evidence read: yes; descriptor retired<br>citing memory 1: memory by id: no row; live citations: 0; cited evidence read: yes<br>citing memory 2: memory by id: no row; live citations: 0; cited evidence read: yes | stands | LEFT: file stands, no holder; live rows that nothing owns or cites keep it, deadline +30.0 d (0 held, 1 live but unowned, 0 ended) |
 | last | when the file leaves | gone at the maintenance 0 d behind the last end (the daemon's own pass: sweep retired 0 kept 0, healthy true) | | behind the last end: 1 live evidence rows that nothing owns or cites, 107 bytes; a hundred days on: 0 live evidence rows that nothing owns or cites, 0 bytes |
 
-(ran in 0.3 s)
+(ran in 0.4 s)
 
 ### C04 (TwoCiters, Nothing behind the first end): cited capture by Expiry, then citing memory 1 by EraseRecord, then citing memory 2 by EraseRecord
 
@@ -300,7 +300,7 @@
 | 3 | citing memory 2 by EraseRecord at +0.0 d: available, erase pending (claim_artifacts); repeated: available, erase done | cited capture: evidence read: yes; descriptor retired<br>citing memory 1: memory by id: no row; live citations: 0; cited evidence read: yes<br>citing memory 2: memory by id: no row; live citations: 0; cited evidence read: yes | stands | LEFT: file stands, no holder; live rows that nothing owns or cites keep it, deadline +30.0 d (0 held, 1 live but unowned, 0 ended) |
 | last | when the file leaves | gone at the maintenance 0 d behind the last end (the daemon's own pass: sweep retired 0 kept 0, healthy true) | | behind the last end: 3 live evidence rows that nothing owns or cites, 381 bytes; a hundred days on: 0 live evidence rows that nothing owns or cites, 0 bytes |
 
-(ran in 0.4 s)
+(ran in 0.3 s)
 
 ### C07 (TwoCiters, Nothing behind the first end): cited capture by SessionDelete, then citing memory 1 by Mark, then citing memory 2 by EraseRecord
 
@@ -373,7 +373,7 @@
 | 2 | cited capture by SessionDelete at +0.0 d: ok | cited capture: evidence read: no (ReferenceUnavailable); descriptor retired<br>citing memory 1: memory by id: no row; live citations: 0; cited evidence read: no (ReferenceUnavailable) | gone | consistent: file gone, no holder (0 held, 0 live but unowned, 1 ended) |
 | last | when the file leaves | gone with the end itself | | behind the last end: 0 live evidence rows that nothing owns or cites, 0 bytes; a hundred days on: 0 live evidence rows that nothing owns or cites, 0 bytes |
 
-(ran in 0.3 s)
+(ran in 0.2 s)
 
 ### K03 (CaptureAndCiter, Nothing behind the first end): cited capture by Expiry, then citing memory 1 by EraseRecord
 
@@ -417,7 +417,7 @@
 | 2 | citing memory 1 by Mark at +0.0 d: available, denied false | cited capture: evidence read: yes; descriptor retired<br>citing memory 1: memory by id: its own words (source eidnara_memory, revision 1); live citations: 1; cited evidence read: yes | stands | consistent: file stands under a holder (1 held, 0 live but unowned, 0 ended) |
 | last | when the file leaves | stands 100 d behind the last end; consistent: file stands under a holder (1 held, 0 live but unowned, 0 ended) | | behind the last end: 0 live evidence rows that nothing owns or cites, 0 bytes; a hundred days on: 0 live evidence rows that nothing owns or cites, 0 bytes |
 
-(ran in 0.4 s)
+(ran in 0.3 s)
 
 ### K07 (CaptureAndCiter, Nothing behind the first end): cited capture by SessionDelete, then citing memory 1 by EraseProject
 
@@ -450,7 +450,7 @@
 | 2 | note by EraseRecord at +0.0 d: available, erase pending (claim_artifacts); repeated: available, erase done | note: by id: no row; list: no row; block read: no row; claims: 0 of 1 live, 0 read by evidence<br>rule: by id: no row; list: no row; block read: no row; claims: 0 of 2 live, 0 read by evidence | gone | consistent: file gone, no holder (0 held, 0 live but unowned, 3 ended) |
 | last | when the file leaves | gone with the end itself | | behind the last end: 0 live evidence rows that nothing owns or cites, 0 bytes; a hundred days on: 0 live evidence rows that nothing owns or cites, 0 bytes |
 
-(ran in 0.2 s)
+(ran in 0.3 s)
 
 ### N03 (NoteAndRule, Nothing behind the first end): note by Correct, then rule by EraseRecord
 
@@ -472,7 +472,7 @@
 | 2 | rule by EraseRecord at +0.0 d: available, erase pending (claim_artifacts); repeated: available, erase done | note: by id: text (source eidnara_memory, revision 1); list: text (source eidnara_memory, revision 1); block read: no row; claims: 1 of 1 live, 1 read by evidence<br>rule: by id: no row; list: no row; block read: no row; claims: 0 of 2 live, 0 read by evidence | stands | consistent: file stands under a holder (1 held, 0 live but unowned, 2 ended) |
 | last | when the file leaves | stands 100 d behind the last end; consistent: file stands under a holder (1 held, 0 live but unowned, 2 ended) | | behind the last end: 0 live evidence rows that nothing owns or cites, 0 bytes; a hundred days on: 0 live evidence rows that nothing owns or cites, 0 bytes |
 
-(ran in 0.3 s)
+(ran in 0.4 s)
 
 ### N05 (NoteAndRule, Nothing behind the first end): note by EraseRecord, then rule by Correct
 
@@ -541,7 +541,7 @@
 | 2 | memory of workspace 1 by EraseRecord at +0.0 d: available, erase pending (claim_artifacts); repeated: available, erase done | memory of workspace 1: by id: no row; list: no row; block read: no row; claims: 0 of 1 live, 0 read by evidence<br>memory of workspace 2: by id: no row; list: no row; block read: no row; claims: 0 of 1 live, 0 read by evidence | gone | consistent: file gone, no holder (0 held, 0 live but unowned, 2 ended) |
 | last | when the file leaves | gone with the end itself | | behind the last end: 0 live evidence rows that nothing owns or cites, 0 bytes; a hundred days on: 0 live evidence rows that nothing owns or cites, 0 bytes |
 
-(ran in 0.3 s)
+(ran in 0.2 s)
 
 ### M03 (TwoMemories, Nothing behind the first end): memory of workspace 1 by EraseProject, then memory of workspace 2 by EraseProject
 
@@ -754,7 +754,7 @@
 | 1r | projection rebuilt | capture: evidence read: no (ReferenceUnavailable); descriptor retired | stands | LEFT: file stands, no holder and no live row; last row ended at +0.0 d (0 held, 0 live but unowned, 1 ended); families: no cell holds the text |
 | r | projection rebuilt | capture: evidence read: no (ReferenceUnavailable); descriptor retired | stands | LEFT: file stands, no holder and no live row; last row ended at +0.0 d (0 held, 0 live but unowned, 1 ended); families: no cell holds the text |
 | rr | each erase repeated under its key: none was made | capture: evidence read: no (ReferenceUnavailable); descriptor retired | stands | LEFT: file stands, no holder and no live row; last row ended at +0.0 d (0 held, 0 live but unowned, 1 ended); families: no cell holds the text |
-| last | when the file leaves | gone at the maintenance 30 d behind the last end (the daemon's own pass: sweep retired 0 kept 0, healthy true) | | behind the last end: 0 live evidence rows that nothing owns or cites, 0 bytes; a hundred days on: 0 live evidence rows that nothing owns or cites, 0 bytes |
+| last | when the file leaves | gone at the maintenance 0 d behind the last end (the daemon's own pass: sweep retired 0 kept 0, healthy true) | | behind the last end: 0 live evidence rows that nothing owns or cites, 0 bytes; a hundred days on: 0 live evidence rows that nothing owns or cites, 0 bytes |
 
 (ran in 0.8 s)
 
@@ -820,7 +820,7 @@
 | 2 | stated memory of workspace 2 by EraseRecord at +0.0 d: available, erase pending (claim_artifacts); repeated: available, erase done | stated memory of workspace 1: by id: no row; list: no row; block read: no row; search by words: no row<br>stated memory of workspace 2: by id: no row; list: no row; block read: no row; search by words: no row | gone | consistent: file gone, no holder (0 held, 0 live but unowned, 2 ended) |
 | last | when the file leaves | gone with the end itself | | behind the last end: 0 live evidence rows that nothing owns or cites, 0 bytes; a hundred days on: 0 live evidence rows that nothing owns or cites, 0 bytes |
 
-(ran in 0.2 s)
+(ran in 0.3 s)
 
 ### B02 (TwoStated, Nothing behind the first end): stated memory of workspace 2 by EraseProject, then stated memory of workspace 1 by EraseProject
 
@@ -876,7 +876,7 @@
 | 2 | second stated memory by EraseRecord at +0.0 d: available, erase pending (claim_artifacts); repeated: available, erase done | first stated memory: by id: no row; list: no row; block read: no row; search by words: no row<br>second stated memory: by id: no row; list: no row; block read: no row; search by words: no row | gone | consistent: file gone, no holder (0 held, 0 live but unowned, 2 ended) |
 | last | when the file leaves | gone with the end itself | | behind the last end: 0 live evidence rows that nothing owns or cites, 0 bytes; a hundred days on: 0 live evidence rows that nothing owns or cites, 0 bytes |
 
-(ran in 0.3 s)
+(ran in 0.2 s)
 
 ### B07 (TwoStatedTogether, Rebuild behind the first end): second stated memory by EraseRecord, then first stated memory by EraseRecord
 
@@ -901,7 +901,7 @@
 | 2 | citing memory 1 by Retire at +0.0 d: available | cited capture: evidence read: yes; descriptor retired<br>citing memory 1: memory by id: no row; live citations: 0; cited evidence read: yes | stands | LEFT: file stands, no holder; live rows that nothing owns or cites keep it, deadline +30.0 d (0 held, 1 live but unowned, 0 ended) |
 | last | when the file leaves | gone at the maintenance 0 d behind the last end (the daemon's own pass: sweep retired 0 kept 0, healthy true) | | behind the last end: 3 live evidence rows that nothing owns or cites, 381 bytes; a hundred days on: 0 live evidence rows that nothing owns or cites, 0 bytes |
 
-(ran in 0.3 s)
+(ran in 0.2 s)
 
 ### K09 (CaptureAndCiter, Nothing behind the first end): citing memory 1 by Retire, then cited capture by SessionDelete
 

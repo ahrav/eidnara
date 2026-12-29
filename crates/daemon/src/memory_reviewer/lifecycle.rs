@@ -364,10 +364,11 @@ fn kernel_slice(
     if cancelled() {
         return Ok(None);
     }
-    // Outside seat h273, a prototype behind `EIDNARA_H273_RELEASE`: evidence that lost its last reason is retired here, and its artifacts are handed to the collector as a session's delete hands its own.
+    // Outside seat h273, a prototype behind `EIDNARA_H273_RELEASE`: evidence that lost its last reason is retired here, and its artifacts are handed to the collector as a session's delete hands its own; an artifact that an end could not take under a hold's pin is asked for again once the hold has let go.
     if kernel::unowned_evidence::release_enabled() {
-        let released = kernel.release_unowned_evidence()?;
+        let mut released = kernel.release_unowned_evidence()?;
         advanced |= !released.is_empty();
+        released.extend(kernel.artifacts_ended_under_a_released_pin()?);
         for digest in &released {
             let until = std::time::Instant::now() + std::time::Duration::from_secs(1);
             let _ = kernel.reclaim_artifact(digest, now_ms, until);
