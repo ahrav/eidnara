@@ -7119,10 +7119,11 @@ pub(super) fn statement_text(text: &str) -> std::borrow::Cow<'_, str> {
 
 /// `text` in Unicode's Normalization Form C, so a text typed with combining
 /// marks equals its twin typed without them. It is for comparison alone and is
-/// stored nowhere.
+/// stored nowhere. A text in that form already is not built again: the scan of
+/// a project's statement records ends at [`STATEMENT_SCAN`].
 fn composed(text: &str) -> std::borrow::Cow<'_, str> {
-    use unicode_normalization::UnicodeNormalization as _;
-    if text.is_ascii() {
+    use unicode_normalization::{UnicodeNormalization as _, is_nfc};
+    if text.is_ascii() || is_nfc(text) {
         text.into()
     } else {
         text.nfc().collect()
@@ -7154,17 +7155,13 @@ pub(crate) fn is_approved(row: &kernel::ServedRow) -> bool {
 /// masks, and a request with another value there is another one. The text is
 /// served masked once more than it was stored, and the scanner can mask a
 /// masked text to another one, so the quotation is held against it masked once
-/// and twice.
+/// and twice, and both [`composed`].
 fn holds_user_quotation(held: &kernel::DecisionRow, quote: &str) -> bool {
-    let (text, said) = (
-        served(unattributed(&held.payload.summary)),
-        served(quote.trim()),
-    );
+    let text = served(unattributed(&held.payload.summary));
+    let (text, said) = (composed(text.trim_start()), served(quote.trim()));
     quotes_a_user_message(&held.payload.summary)
         && (capture_source(held).quote).is_some_and(|stored| is_same_member(&stored, quote))
-        && [composed(&said), composed(&served(&said))]
-            .iter()
-            .any(|said| composed(text.trim_start()).starts_with(&**said))
+        && (text.starts_with(&*composed(&said)) || text.starts_with(&*composed(&served(&said))))
 }
 
 fn is_checked_statement(memory: &CapturedMemory) -> bool {
@@ -7424,7 +7421,8 @@ fn restated(
     (content, lead): (&str, Option<&str>),
     work: Option<bool>,
 ) -> Result<Option<Restated>, kernel::KernelError> {
-    let recorded = records.by_key.get(&*statement_text(content));
+    let key = statement_text(content);
+    let recorded = records.by_key.get(&*key);
     let mut incomplete = recorded.is_some_and(|recorded| recorded.unreadable);
     let mut cut = records.cut;
     let mut rejected = None;
@@ -7450,7 +7448,7 @@ fn restated(
             incomplete = true;
             continue;
         };
-        if statement_text(&decision.payload.summary) != statement_text(content) {
+        if statement_text(&decision.payload.summary) != key {
             continue;
         }
         let (stored_lead, current_work) = if is_capture_memory(&row.object) {
@@ -17092,8 +17090,9 @@ mod tests {
     }
 
     /// A word can hold one character for a letter and its mark, or the letter and a combining mark. A rule said again in
-    /// the other form writes no row, whichever form is stored, and the stored text keeps its bytes. A comparison of the
-    /// bytes writes a second one.
+    /// the other form writes no row, whichever form is stored, and the stored summary and quotation keep their bytes. A
+    /// session review knows the rule in the other form too, once the user rejected it. A comparison of the bytes writes
+    /// a second row, and a review that compares them writes the rejected rule again.
     #[test]
     fn a_rule_said_again_in_the_other_unicode_form_is_stored_once() {
         let forms =
@@ -17115,6 +17114,25 @@ mod tests {
                     kernel::SurfaceVisibility::Visible
                 )],
             );
+            let id = published_id(&first, 0);
+            let tip = kernel.tip().unwrap();
+            let rows = kernel.decisions_for_objects_as_of(std::slice::from_ref(&id), tip);
+            let quote = capture_source(&rows.unwrap()[0]).quote;
+            assert_eq!(quote.as_ref(), Some(stored));
+
+            let reject = kernel::EventKind::ExplicitReject;
+            dispose(&kernel, &project, &id, "reject", reject);
+            let sentences = std::iter::once(twin.as_str());
+            let texts =
+                ReviewedTexts::read_within(&kernel, &project, sentences, STATEMENT_SCAN).unwrap();
+            let (_, rejected) = kernel
+                .preview(Instant::now() + COMMIT_WAIT, |preview| {
+                    let said = (twin.as_str(), None);
+                    let found = restated(preview, &project, &texts.records, said, Some(false))?;
+                    Ok(is_rejection(found.as_ref()))
+                })
+                .unwrap();
+            assert!(rejected, "{twin:?} behind {stored:?}");
         }
     }
 
@@ -22990,9 +23008,10 @@ mod tests {
     }
 
     /// The words of a rule can be ASCII while its lead is not, and a request is known by the row it names. Each is said
-    /// again in the other Unicode form and writes no row, whichever form is stored; another lead and another request
-    /// each write one. A comparison of the bytes of the lead, of the recorded quotation or of the row's text writes a
-    /// second row.
+    /// again in the other Unicode form and writes no row, whichever form is stored, also where a lead holds a value that
+    /// the record masks; another lead and another request each write one, and so does a lead that differs in a ligature,
+    /// which Form C keeps. The recorded lead keeps its bytes. A comparison of the bytes of the lead, of the recorded
+    /// quotation or of the row's text writes a second row.
     #[test]
     fn a_lead_and_a_request_said_again_in_the_other_unicode_form_write_no_row() {
         let forms = ["t\u{e2}che", "ta\u{302}che"];
@@ -23004,11 +23023,18 @@ mod tests {
                     stands_alone: true,
                     ..memory("Rotate it every Friday.")
                 };
-                writes_a_row(&records, said).is_some()
+                writes_a_row(&records, said)
             };
-            assert!(under(format!("Pour chaque {stored}:")));
-            assert!(!under(format!("Pour chaque {twin}:")), "{twin:?}");
-            assert!(under("Pour chaque tache:".to_owned()));
+            let lead = format!("Pour chaque {stored}:");
+            let row = records.stored(under(lead.clone()).expect("the item is stored"));
+            assert_eq!(capture_rationale(&row).lead, Some(lead));
+            assert_eq!(under(format!("Pour chaque {twin}:")), None, "{twin:?}");
+            for another in ["tache", "\u{fb01}le", "file"] {
+                assert!(under(format!("Pour chaque {another}:")).is_some());
+            }
+            let valued = |word: &str| format!("La {word} a pour api_key: {}", made_value());
+            assert!(under(valued(stored)).is_some());
+            assert_eq!(under(valued(twin)), None, "{twin:?} with a value");
 
             let request = |quote: String, names: Option<&String>| CapturedMemory {
                 lifetime: Some(Lifetime::Request),

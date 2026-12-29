@@ -15,6 +15,7 @@ import {
     contestExcerpt,
     contestMemoryId,
     memoryResultFromRow,
+    prepareSnapshotWords,
     readObjectRowsChunked,
     resolveContests,
     scanSnapshotForLexicalSearch,
@@ -2012,7 +2013,7 @@ describe("searchKernelMemoryRows for a word that Unicode writes in two forms", (
         );
     /** The places in `rows` of the rows that a search for `query` finds. */
     const found = (rows: ReadRow[], query: string) =>
-        (searchKernelMemoryRows({ rows, query, limit: 32 }) ?? [])
+        (searchKernelMemoryRows({ rows, query: prepareSnapshotWords(query), limit: 32 }) ?? [])
             .map((hit) => rows.findIndex((row) => row.object.object_id === hit.objectId))
             .sort((left, right) => left - right);
 
@@ -2045,8 +2046,15 @@ describe("searchKernelMemoryRows for a word that Unicode writes in two forms", (
             "\u0932\u092e two",
             "\ufb2a\u05dc\u05d5\u05dd three",
             "\u05dc\u05d5\u05dd four",
+            "\u0938\u095c\u0915 five",
         );
         expect(found(rows, "\u0958\u0932\u092e")).toEqual([0, 1]);
         expect(found(rows, "\ufb2a\u05dc\u05d5\u05dd")).toEqual([2, 3]);
+        // The piece ahead of the mark ends in a letter that the row does not hold.
+        expect(found(rows, "\u0938\u095c\u0915")).toEqual([]);
+    });
+
+    test("a ligature, which Form C keeps, is searched as it is typed", () => {
+        expect(found(rowsOf("\ufb01le one", "file two"), "\ufb01le")).toEqual([0]);
     });
 });

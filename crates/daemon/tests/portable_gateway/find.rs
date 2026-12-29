@@ -1001,8 +1001,8 @@ async fn a_word_typed_with_a_combining_mark_finds_the_row_that_holds_it_composed
 }
 
 /// No row and no candidate is composed: one that holds the word with a combining mark is no result of it, however the
-/// query is typed, and Read answers the row as it was written. A build that composes a row where it is written or
-/// matched, or a field of a candidate, answers one more result.
+/// query is typed, and Read answers the row as it was written. A build that composes a row where it is written, or both
+/// in the daemon's page and in the gateway's count, or a field of a candidate, answers one more result.
 #[tokio::test]
 async fn a_row_and_a_candidate_that_hold_a_word_with_a_combining_mark_are_not_found_by_it() {
     let daemon = Daemon::start().await;
@@ -1030,7 +1030,9 @@ async fn a_row_and_a_candidate_that_hold_a_word_with_a_combining_mark_are_not_fo
 /// The limit of a letter that Form C takes apart. The mark of U+0958 is no part of a term, so `क़लम` is cut behind its
 /// first letter and finds the row that holds `लम` alone too. The mark of U+FB2A is part of one, so `שׁלום` stays whole: it
 /// finds the row that holds the letter and its mark, and neither the row that holds U+FB2A nor the one that holds `לום`
-/// alone. The last query takes 5,460 bytes in Form C, which the daemon refuses, and is answered.
+/// alone. The mark of U+095C cuts `सड़क` behind a letter that the row does not hold, and Form C puts the two marks of `حقًّا`
+/// in another order, so each misses the row that holds it as it is typed. The last query takes 5,460 bytes in Form C,
+/// which the daemon refuses, and is answered.
 #[tokio::test]
 async fn a_letter_that_form_c_takes_apart_is_answered_as_the_terms_of_its_form() {
     let daemon = Daemon::start().await;
@@ -1040,6 +1042,8 @@ async fn a_letter_that_form_c_takes_apart_is_answered_as_the_terms_of_its_form()
         "\u{fb2a}\u{5dc}\u{5d5}\u{5dd} three",
         "\u{5e9}\u{5c1}\u{5dc}\u{5d5}\u{5dd} four",
         "\u{5dc}\u{5d5}\u{5dd} five",
+        "\u{938}\u{95c}\u{915} six",
+        "\u{62d}\u{642}\u{651}\u{64b}\u{627} seven",
     ];
     let written = rows(&daemon, &texts).await;
     let mut gateway = frozen(&daemon);
@@ -1049,6 +1053,8 @@ async fn a_letter_that_form_c_takes_apart_is_answered_as_the_terms_of_its_form()
     for (query, answered) in [
         ("\u{958}\u{932}\u{92e}", &[1, 0][..]),
         ("\u{fb2a}\u{5dc}\u{5d5}\u{5dd}", &[3]),
+        ("\u{938}\u{95c}\u{915}", &[]),
+        ("\u{62d}\u{642}\u{651}\u{64b}\u{627}", &[]),
         (&long, &[]),
     ] {
         let results = (answered.iter()).map(|index: &usize| result(&written[*index].object_id, 1));

@@ -945,6 +945,10 @@ async fn a_page_is_asked_with_the_terms_of_the_composed_query() {
     let lowered_asked = format!("T\u{c2}CHE {}", "Ⱥ".repeat(2_044));
     for (query, wanted) in [
         ("la TA\u{302}CHE", "la t\u{e2}che"),
+        // No term but a stop word is left, so the composed query is asked as it stands.
+        ("the a\u{302}", "the \u{e2}"),
+        // Form C keeps a ligature, which Form KC takes apart.
+        ("\u{fb01}le", "\u{fb01}le"),
         (&edge, &edge_asked),
         (&past, &past_asked),
         (&long, &long),
