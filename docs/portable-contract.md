@@ -1820,21 +1820,22 @@ says so.
 
   Neither answer certifies that the text is absent from every file. The erase does not reach copies in store pages
   freed by earlier builds or in gaps left by moved rows, the Memory Store's capture queue and write-ahead log, stored
-  histories or prompts of sessions that were shown the record, a cited source message that a live source descriptor of its
-  session or another live row still cites, staged review facts, review
-  proposals that wrote no revision of the record, a statement record (the store's own record of words that it approved
-  as the user's own statement) that stands under another scope than the record and on whose approval a revision of the
-  record was admitted, or host copies such as backups.
-  A cited source message that no live row still cites is retired with the erase, and a read by its evidence id is refused
-  from that commit on.
+  histories or prompts of sessions that were shown the record, a cited source message while a live source descriptor or
+  another live row still cites it, staged review facts, review proposals that wrote no revision of the record, a
+  statement record (the store's own record of words that it approved as the user's own statement) that stands under
+  another scope than the record and on whose approval a revision of the record was admitted, or host copies such as
+  backups. A source message here is a message, or the result of a tool call, that source capture stored. One that the
+  record cited and that no live row cites when the call looks is retired by that call, in a commit behind the erase's
+  own; where that commit fails the answer is `pending`, and from the retirement on the store answers no read of it.
   The erase does not reach a copy made by the host through Find and Read or a separate record the host wrote from that copy; Find and Read do not report whether a key that disappears was erased or only retired. The store keeps object ids, source
   kind, source id, decision kind and links, the record's scope, which for a record kept for one principal holds a digest
   of that principal's name, and each commit's operation key, `request_digest`, `actor` and `cause`. The operation key of
   a commit that names a principal holds a digest of that name too, so a party that holds the store's file can confirm a
-  guess of a principal's name by either digest, also behind an erase. A party that holds the store's file can confirm a
-  guess of an erased text by that `request_digest`, where the writer made it over the text; the id of a captured memory
-  is a digest too, over the text it was taken from among other members, and the store keeps the SHA-256 of an erased
-  text's bytes in its evidence rows, in its source descriptors and in the search files' list of retired sources. A party
+  guess of a principal's name by either digest, also behind an erase. A party that holds the store's file can confirm
+  a guess of an erased text by that `request_digest`, where the writer made it over the text; the id of a captured
+  memory is a digest too, over the text it was taken from among other members. Where the daemon published the erased
+  text, its evidence rows and their source descriptors keep the SHA-256 of the published bytes, and a search
+  projection's receipt for the removal of an earlier family can keep it too. A party
   that holds the daemon's key and not the file is never answered that `request_digest`. A build whose host wire refuses
   a `kernel.commit` sent again behind the erase of the text it wrote, as Section 7.16 of `docs/host-wire-protocol.md`
   states, answers it no receipt of that commit. Each build from `eidnara-2026.12.27.2` on whose Section 7.16 does not
@@ -1865,12 +1866,11 @@ says so.
   an erase leaves, but for the statement records, which it takes under every scope of the workspace, the text of each
   captured message that it cleared, and the Memory Store's write-ahead log where it truncated it.
   Of a captured message whose text it cleared, it can leave a copy of that text in a gap left by a
-  moved row in the Memory Store's file. It does not take observations or the records of which memories a session was
-  served, and of captured source messages it takes those alone that a deleted record cited and that no live row still
-  cites; and for a workspace mapped to a project it does not take what the harness's sessions
-  stored outside the Kernel: their histories and summaries and the project's notes. The delete retires the source
-  descriptors published from the deleted records' text, and each such captured source message, but leaves other
-  observations, every other source retained by source capture, and the record of which memories a session was served.
+  moved row in the Memory Store's file. For a workspace mapped to a project, the delete does not take what the
+  harness's sessions stored outside the Kernel: their histories and summaries and the project's notes. The delete
+  retires the source descriptors published from the deleted records' text and follows the rule above for source messages
+  that those records cited; it leaves other observations, every other source retained by source capture, and the records
+  of which memories a session was served.
   It stops no writer: a write that lands behind it is
   stored as any first write, a message that is captured behind it becomes a record as any other, and a `kernel.commit`
   repeated under an operation key that was used before the delete stores no record: where the delete or another erase
