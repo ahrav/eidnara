@@ -1,10 +1,13 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, setDefaultTimeout } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { EidnaraConfigSchema } from "@eidnara/opencode/config/schema/eidnara";
 import { readHarness } from "../src/ab-eval/harness-file";
 import { capabilityCells, HARNESS_DIR } from "./support-matrix";
+
+// The spawn below took 3.7 s under host load (0.07 s idle), near bun's 5 s; its own limit is 60 s.
+setDefaultTimeout(90_000);
 
 /** The first word of each harness's row in the README's table, by the name of its file. */
 const ROWS: Record<string, string> = {
