@@ -1554,6 +1554,13 @@ repository.
   since the daemon cannot tell a rejected text from a fault of the account. A wrapup in OpenCode or Pi writes no such
   note: it asks the model again once the minute behind the last failure is over. Without the note a part that no model
   can summarize would end all folding of the session.
+  A model's try whose end has no cause that the daemon knows by name is not counted on the part, and it can have been
+  paid in full, as where the answer came and the cleanup behind it failed. So the wait behind a run with such a try
+  grows instead, whichever model of the chain it was: a minute behind each of the first three failures in a row, then
+  two, four and eight, and fifteen at the most. A run counts once, however many models it asked. A summary ends it,
+  another chain of models does, and a request at 95 percent of the hard limit waits the minute alone. What the provider
+  or the host has said by name, as an outage, a key or a model that it does not know, keeps the minute. A provider that
+  breaks off without a word for half an hour can cost up to a quarter of an hour of waiting behind its end.
 - What an edit does to the summaries: a summary stands for its messages by their numbers, and an undo, a deleted
   message or a compaction by the harness moves the messages under them. So a request that shows the messages which a
   summary stands for is asked whether they are still those. Where the last of them is not under its number, or where
@@ -2436,10 +2443,8 @@ exception and no precedent.
   opening of a session asks first, so the hour can begin ahead of that message.
 - The 30 days are those for which the store keeps the identity of a message that was read or dropped. A text that nobody
   asks for lies in the user's own store for longer by it. README says both numbers and names the command that drops it.
-- Known limits: the asks are kept in the memory of the daemon, so behind each start the hour begins anew. The daemon
-  gives the number of losses out to a terminal and, by a count of its own, to the output or the log of a run that nobody
-  watches, each once in 24 hours at most. Both counts are in its memory as well: where it is started anew before a
-  terminal asks, that output or log alone has the number. No notice comes ahead of the 30 days.
+- Known limits: the asks are kept in the memory of the daemon, so behind each start the hour begins anew. No notice comes
+  ahead of the 30 days. The number of losses goes by D134.
 - Evidence: `work_in_one_project_leaves_what_waits_in_another_for_thirty_days` and the two tests behind it in
   `crates/memory-store/src/memory_capture.rs`.
 
@@ -2462,10 +2467,9 @@ exception and no precedent.
 - What does not wait: the answer to a command, the word on a request that waits for a summary, the word on a request
   that the provider refused as too long, and a daemon that did not start, also at the hello of the first terminal. Each
   is about what the user does at that moment, or replaces an earlier word of its kind. Nor does the count of messages
-  that capture gave up on: the daemon gives it to a terminal once, one in 24 hours at most, and an instance that ends
-  would take it along. It takes the place of the notice that stands, as before this entry. The next notice in the queue
-  leaves each of them its time, and so does the short word on a rule stated again, which goes to all terminals where
-  that of the session does not answer.
+  that capture gave up on (D134): an instance that ends would take it along. It takes the place of the notice that
+  stands, as before this entry. The next notice in the queue leaves each of them its time, and so does the short word on
+  a rule stated again, which goes to all terminals where that of the session does not answer.
 - Reason: OpenCode's terminal shows one notice at a time, and a newer one takes the place of the one before it with no
   word to the sender. Several of Eidnara's can come within the first seconds of a session, and it noted each as told. In
   a model with two notices within ten seconds and OpenCode open for ten minutes on the mean, 49 percent of them stood
@@ -2787,3 +2791,65 @@ exception and no precedent.
   `packages/pi-plugin/src/turn-end.test.ts`, "a deletion asks its caller in the moment ahead of each send" in
   `packages/opencode-plugin/src/hooks/context/module-transport.test.ts`, and the release check
   `packages/e2e-tests/release-checks/deleted-in-pi.ts`.
+
+### D134. What capture gave up on stands in the status for a week, and two answers carry it
+
+- State: in force with the pull request that adds this entry. It adds to D108 and D114.
+- Choice: the daemon keeps one count of the messages that it gave up on, with the times of the first and the last. The
+  status of every client names it for seven days behind the last loss and the last answer that carried it to a user. Two
+  answers that a user sees carry it, a day apart at least, and one answer that only a log sees.
+- Reason: the daemon forgot the count with the first answer that carried it. Where the terminal closed just then, or
+  OpenCode refused the toast, the user heard nothing. In a web page, the desktop or an editor no toast comes, so the log
+  of the plugin alone had it.
+- The second answer is for the terminal that closed at the first. A process that has shown the count passes the second
+  one over, by the count and the time of the last loss. So a user with one open terminal reads the notice once, and one
+  who opens a new terminal each day twice at most.
+- Rejected: to keep the count until a client says that a user saw it. That was built. No client knows it: a socket that
+  took a frame, a toast call that ran out of time and a status that a dialog reads anew all counted as seen. Two
+  terminals, a late word and one that comes twice each needed a rule of their own.
+- Rejected: an interval in each plugin process in place of the daemon's. A script that runs `pi -p` each hour would print
+  one loss at each run.
+- Cost: the status names for some days what the user has read. The text has the days of the first and the last loss, so a
+  new loss shows.
+- Known limits: the count is one for all projects, harnesses and principals of the account. The daemon that starts next
+  reads the count and its times from the rows of the queue that were given up in the last seven days. It does not know
+  which answers carried it, so its status alone names that count, and it cannot say how many waited for their own session
+  or elsewhere. An older loss falls away at that start, also one that no user was told of. The rows of a session that
+  the user deletes leave that count.
+- Evidence: `what_was_given_up_is_kept_for_a_week_once_a_user_was_told_of_it` in
+  `crates/memory-store/src/memory_capture.rs`, and the tests of "gave up on" and of "a loss" in
+  `packages/opencode-plugin/src/shared/memory-capture-native.test.ts`,
+  `packages/opencode-plugin/src/hooks/context/hook.test.ts` and
+  `packages/pi-plugin/src/index-session-release.test.ts`.
+
+### D125. Eight failed tries in a row at a session's summary are told once, whatever the cause was
+
+- State: in force with the pull request that adds this entry.
+- Choice: where eight runs of the summarizer for a session in a row gave no summary, the terminal says so once in that
+  session, with `/eidnara-status` for the cause and what helps. One rule stands for all causes, also for one that
+  nobody has a name for yet.
+- How long *once* holds: for as long as the plugin's process holds that it told. OpenCode's holds it for the last 1,000
+  such sessions. Pi begins a new runtime at a reload, a resume and a switch, so a session that is opened again is told
+  again while the row lasts. The daemon has the count, and no plugin tells it what a user has read.
+- Where: in OpenCode the terminals that show the session, or else the others by words that name no session as theirs. A
+  server without a terminal of Eidnara's plugin leaves it untold, since OpenCode takes a toast there also where nobody
+  is. A notice that waits for its turn is dropped once the daemon says that the row has ended.
+- Why eight: where a failure counts for the part, a run differs from the one before it, by other examples from the
+  third on and by a shorter part from the fifth on, so a user has nothing to do yet. Behind the eighth nothing new is
+  tried. With a minute between two tries the eighth comes some eight minutes behind the first, and where the cause has
+  no name some half an hour, by the waits of D78. A shorter failure of a provider stays untold.
+- What counts: a run, however many models of the chain it asked. The store's list of the last eight firings has an entry
+  for each model, so with two models it can show no more than four runs. The count is therefore a number of its own in
+  the record that such a run leaves. An earlier release reads past it, and a row that such a release wrote counts from
+  nothing.
+- What does not end the row: the note that takes the place of a part. It is no summary, and with a content filter it
+  comes behind five runs, so the user would hear nothing while one part after another leaves the request.
+- What it leaves out: a daemon without the key or without a copy of the harness, which the terminal has told of by
+  then, and a run that gave way to an edit of the session or to a restart of the daemon.
+- Known limits: a provider that is down can bring this notice and the one on memory that is not read, since each is
+  another loss. A request that is full before the eighth try and waits says so by a notice of its own.
+- Evidence: `a_session_keeps_failing_behind_eight_runs_that_failed_in_a_row` in
+  `crates/daemon/src/history_summarizer.rs`, `a_pass_says_whether_the_session_keeps_failing_as_it_answers` in
+  `crates/daemon/src/lib.rs`, and the tests of "keep failing" in
+  `packages/opencode-plugin/src/hooks/context/hook.test.ts` and
+  `packages/pi-plugin/src/transform/pi-delivery.test.ts`.

@@ -50,7 +50,7 @@ use host_runtime::RouteHandle;
 use host_runtime::wire::ByteCharge;
 use memory_store::MemoryStore;
 use memory_store::memory_capture::{
-    BesideFragment, CaptureEnqueue, CaptureJob, CaptureSource, GIVEN_UP_ERRORS,
+    BesideFragment, CaptureEnqueue, CaptureJob, CaptureSource, GIVEN_UP_ERRORS, ToldGivenUp,
 };
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
@@ -2910,6 +2910,22 @@ impl HandlerCore {
         }
         Ok(bound)
     }
+}
+
+/// The members beside `given_up`, the count of `given_up`: how many of them waited for their own session or elsewhere, each
+/// where it is not zero, and when the first and the last of all were given up. None beside a count of zero.
+pub(crate) fn beside_given_up(
+    given_up: ToldGivenUp,
+) -> impl Iterator<Item = (&'static str, Value)> {
+    [
+        ("given_up_unopened", given_up.unopened as i64),
+        ("given_up_elsewhere", given_up.elsewhere as i64),
+        ("given_up_first_at_ms", given_up.first_at_ms),
+        ("given_up_last_at_ms", given_up.last_at_ms),
+    ]
+    .into_iter()
+    .filter(|(_, value)| *value != 0)
+    .map(|(name, value)| (name, value.into()))
 }
 
 struct CaptureWork {

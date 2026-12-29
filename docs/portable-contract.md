@@ -9,12 +9,14 @@ one principal it applies to, and keeps a record that is one principal's own from
 and from every version 1 binding.
 Version 2 also defines `write`, by which a caller adds a record to the memory of its binding's own
 workspace, corrects a record there or retires one. Version 2 also names four operations that a host turns on for a
-binding, each by a word of its own in Bind's `operations`: `capture`, `select`, `summarize` and `edit`. Version 2 names
-`infer` as well, by which a host allows the provider to hand the binding model work that the host runs.
-What this document says with no version,
-or of version 1, holds for version 2 too, unless a sentence on version 2 says otherwise. It is normative. A client and
-a provider that keep every rule here work together, and the crate `portable-contract` holds the same messages as Rust
-types.
+binding, each by a word of its own in Bind's `operations`: `capture`, `select`, `summarize` and `edit`. This document
+defines the request of `capture` and no request of the three others. Version 2 names `infer` as well, by which a host
+allows the provider to hand the binding model work that the host runs.
+What this document says with no version, or of version 1, holds for
+version 2 too, unless a sentence on
+version 2 says otherwise. It is normative. A client and a provider that keep every rule here work together, and the
+crate `portable-contract` holds the same messages as Rust types. Of a `capture` it does not hold the
+forms `work` and `result`, nor the outcomes that only those forms can answer.
 
 The contract carries a version because it is a boundary of its own, between this product and a system that
 builds on it. The internal host wire is a different boundary: it keeps its one contract with no version field,
@@ -34,7 +36,8 @@ Three parties take part.
   the handle either: what it may do is the binding's, and no member of it names a workspace, a principal, a project, a
   harness, a writer, a source kind or a class.
 - The **host** is the trusted parent process that starts the gateway and holds its standard input and output.
-  The host alone sends Bind. In version 2 the host alone sends `reach` and `end` as well.
+  The host alone sends Bind. In version 2 the host alone sends `reach` and `end` as well. The host alone sends a
+  `capture` too.
 - A **tool caller** is code the host serves, such as an agent's tool. Its Find and Read carry a handle and no
   field that names a project, a user, a harness or any other authority. The host forwards them; it never hands
   the gateway's channel to a tool caller. In version 2 its `write` carries no such field either, and the host forwards
@@ -44,7 +47,8 @@ The gateway cannot tell who wrote a line. In version 1 the roles stay apart by t
 the host's own forwarding code: a tool caller's request names no authority, so it can do no more than its
 handle allows. In version 2 the shape does not suffice: a tool caller holds the handle, and a `reach` or an `end` that
 names it takes effect whoever wrote it. So a host that binds version 2 forwards no line that it has not read as a Find
-or a Read or, under a binding whose Bind listed `write`, as a `write`.
+or a Read or, under a binding whose Bind listed `write`, as a `write`. A `capture` is the host's own line, as a `reach`
+and an `end` are: a host forwards none that a tool caller wrote.
 
 Framing:
 
@@ -73,7 +77,7 @@ Framing:
 ## JSON form
 
 - A request line is an object with exactly one member. The member's name is the operation, `bind`, `find` or
-  `read`, or `reach`, `end` or `write`, which version 2 defines, and its value is the request object:
+  `read`, or `reach`, `end`, `write` or `capture`, which version 2 defines, and its value is the request object:
 
   ```json
   {"read":{"request_id":"r-7","handle":"9c1f…","source":"memory","key":"k-1","revision":4,"deadline_ms":500}}
@@ -105,7 +109,7 @@ A provider checks every request in one order and answers the first failure:
    the check: where a build serves both versions, its capabilities are the same for every binding of one version and
    can differ between the versions, as `retention` does; which sources take candidates is the same for every binding
    of the build, whatever its version, so this check needs no handle there either.
-3. **Handle.** Find, Read, `reach`, `end` and `write` name the handle of the binding this gateway holds.
+3. **Handle.** Find, Read, `reach`, `end`, `write` and `capture` name the handle of the binding this gateway holds.
 4. **Binding.** The binding allows the operation. A Read's source fails this step where Bind's `sources` does
    not list it, the build does not serve it, or the build serves it for another operation than Read. A Find weighs
    each requested source alone: a source that Bind's `sources` does not list, that the build does not serve, or
@@ -118,7 +122,9 @@ A provider checks every request in one order and answers the first failure:
    step on a binding of version 2 whose Bind listed `end` among its `operations`, whatever its `source`. A `write`
    passes this step only on a binding of version 2 whose Bind listed `write` among its `operations`, where the build's
    capability for `memory` lists `write`, and where the request names `memory` and Bind's `sources` lists it; no alias,
-   mapped or not, and no other source passes this step for a `write`.
+   mapped or not, and no other source passes this step for a `write`. A `capture` passes this step only on a binding of
+   version 2 whose Bind listed `capture` among its `operations` and `memory` among its `sources`, where the build's
+   capability for `memory` lists `capture` and Bind's answer does not name `capture` under `unsupported`.
 
 A failure of the shape or the ranges is refused with `malformed_request`. A failure of the handle or the binding
 answers `denied`, decided before any record is read. A Find answers `denied` as a whole only for an unknown
@@ -141,6 +147,11 @@ looks whether the `write_id` was sent before, and the line takes no effect. So i
 request id, for a key that was written, one that was retired and one that never was, and for a `write_id` that was sent
 before and one that never was. The section on Write gives one further `denied`, for a binding made while memory is
 turned off.
+
+A `capture` answers `denied` for an unknown handle, for a `capture` before Bind and where step 4 fails. That answer is
+decided from the binding and the operation alone, before any part, queue or lease is read, and the capture takes no
+effect: it is the same answer, but for the request id, whatever else the request holds and whatever was handed in
+before. The section on Capture gives one further `denied`, for capture that is turned off.
 
 The refusal echoes the request id when the line yielded one: the line parses as one object with one member,
 whatever its name, that member's value is an object, the member names of both objects are text, and the value
@@ -1002,6 +1013,45 @@ begun. So an `unavailable`, the provider's or the client's own, leaves open whet
 The same write, sent again in the same store and under the same workspace identity, principal and `write_id`, settles it
 with any answer but `unavailable` and `denied`.
 
+## Capture
+
+### Capture's request
+
+| Field | Type | Bounds | Required |
+| --- | --- | --- | --- |
+| `request_id` | string | 1 to 128 bytes | yes |
+| `handle` | string | 1 to 128 bytes | yes |
+| `deadline_ms` | integer | 1 to 5,000 | yes |
+| `offer` | object | `parts` | exactly one of the three |
+| `work` | object | no member | exactly one of the three |
+| `result` | object | `work_id`, and `output` or `outcome` | exactly one of the three |
+
+A `capture` is defined by version 2 and sent by the host alone. Its fields are `request_id`, `handle` and `deadline_ms`,
+each required and bounded as Read's, and exactly one of the objects `offer`, `work` and `result`. A body that holds two
+forms, no form, or a field these sentences do not list is refused with `malformed_request`: no `capture` names a
+workspace, a principal, a project, a harness, a model or a credential. Every answer holds `request_id`, when the line
+yielded one, and either `outcome`, which is `accepted` for an `offer`, `idle` or `work` for a `work`, `taken` or
+`expired` for a `result`, and `denied` or `unavailable` for each, or `refusal`, which is `malformed_request`.
+
+`offer` holds `parts`, a list of 1 to 32 objects. A part holds `id`, a string of 1 to 128 bytes that no other part of
+the request holds, `by`, and `text`, a string of at least 1 byte; the texts of one `offer` hold at most 65,536 bytes
+together. It can answer `accepted`: the offer was acknowledged, and the answer does not say which parts were queued or
+what, if anything, will be kept. An `offer` that answers `unavailable` may have handed in all of its parts, some or
+none.
+
+`by` is the host's statement of who made the part: `user`, `assistant` or `tool`. `user` says that the user typed the
+text; a host that cannot say so does not send `user`. A provider stores a captured statement as the user's own only from
+a part of `user`, and a part of `assistant` or of `tool` gains no such standing whatever its text or the work's output
+says. A provider may keep nothing of a part of `tool`.
+
+A part handed in again in the same store and under the same workspace, principal and host session with equal `id`, `by`
+and `text` takes no further effect, from any binding of those three in that store and after a restart of the host, the
+gateway or the provider, for as long as the provider knows the part again, which the section on what a build serves
+states. Behind that time, and where any of the three members differs, also under an equal `id`, it is a part of its own.
+
+Where capture is turned off, a form that is refused on that account answers `denied`. That answer tells nothing of what
+a store or a queue holds.
+
 ## Keys and revisions
 
 A key names one record of one source. Within one store, no two records share a key. It is an opaque string of 1 to
@@ -1074,15 +1124,15 @@ and writes a new one in its place starts a new key, since no link joins the two.
 | `reached` | `reach` | Each alias that the `reach` named is a source of memory, and one that it left out stays `denied` for the binding's life. Send no second `reach` on this binding. |
 | `written` | `write` | The write took effect, now or when it was first sent. For a `put` and a `correct`, keep the key and the revision, and confirm with Read before relying on the pair as current; for a `retire`, drop the key. |
 | `ended` | `end` | The source, or without `source` the binding, is ended for the gateway's life. Keep the rule on what the host holds under an ended source. Send no `reach` that names the source; to grant again, start a new gateway. |
-| `denied` | Find, Read, `reach`, `end`, `write` | Do not resend; the binding does not allow the request. Bind this gateway first if no Bind has bound it, or bind a new gateway if the binding should allow the request. On a binding of version 2 one case differs: where the source is an alias that Bind's `sources` lists, Bind's `operations` lists `reach`, the binding has answered no `reached` and the host has sent no `end` for that alias or for the whole binding, the host sends a `reach` that names the alias and, once it answers `reached`, the request is sent again. For a `reach`: the same line is denied again. Where this binding has answered `reached`, go on with the map it has. Where an entry named a source that Bind's `sources` does not list, or that an `end` has ended, and other entries are left, send a `reach` without it. Otherwise bind a new gateway with version 2 and with `reach` among `operations`. For an `end`: it ended nothing. Where the binding it was to end still stands, end that binding's gateway. For a `write`: the binding does not allow this write of this source, or was made while memory was off; no `reach` makes the write allowed. |
-| `unavailable` | Find, Read, `write` | Resend a bounded number of times, each once the earlier line has its answer or on a new gateway, since a line the client gave up still occupies the gateway; an outcome that stays at a deadline long enough for the store may be a provider that is down or no longer serves the binding's project, or the bound on corrections under keys and revisions, among other causes; an `unavailable` the client made at its own cutoff says nothing of the provider. After the gateway's output ends, start a new gateway and bind again, and, where the binding had a map and the new one is of version 2, send its `reach` again without each source that the host has ended, by an `end` or by ending the gateway in order to take it, where an entry is left, unless the client rule on `version` says to stop or the host has sent an `end` for the whole binding or has begun to end the gateway in order to end the binding. For a `write`: its outcome is unknown; send it again a bounded number of times, each under a new request id but with the same `write_id`, form, pair and content, as applicable, and only on a binding of the same store, workspace identity and principal: on any other it is a first write and can take effect a second time. A caller that has no such binding, or that stops at `unavailable`, may leave a write that stands. |
-| an unknown outcome | Find, Read, `reach`, `end`, `write` | For a Find and a Read, read it as `unavailable`. For a `reach`: take no alias as mapped, end the gateway and bind a new one. For an `end`: keep the rule on what the host holds under an ended source, and end the gateway. For a `write`, read it as `unavailable`. |
+| `denied` | Find, Read, `reach`, `end`, `write`, `capture` | Do not resend; the binding does not allow the request. Bind this gateway first if no Bind has bound it, or bind a new gateway if the binding should allow the request. On a binding of version 2 one case differs: where the source is an alias that Bind's `sources` lists, Bind's `operations` lists `reach`, the binding has answered no `reached` and the host has sent no `end` for that alias or for the whole binding, the host sends a `reach` that names the alias and, once it answers `reached`, the request is sent again. For a `reach`: the same line is denied again. Where this binding has answered `reached`, go on with the map it has. Where an entry named a source that Bind's `sources` does not list, or that an `end` has ended, and other entries are left, send a `reach` without it. Otherwise bind a new gateway with version 2 and with `reach` among `operations`. For an `end`: it ended nothing. Where the binding it was to end still stands, end that binding's gateway. For a `write`: the binding does not allow this write of this source, or was made while memory was off; no `reach` makes the write allowed. For a `capture`: the binding has no capture, or capture is turned off; a `reach` changes neither. |
+| `unavailable` | Find, Read, `write`, `capture` | Resend a bounded number of times, each once the earlier line has its answer or on a new gateway, since a line the client gave up still occupies the gateway; an outcome that stays at a deadline long enough for the store may be a provider that is down or no longer serves the binding's project, or the bound on corrections under keys and revisions, among other causes; an `unavailable` the client made at its own cutoff says nothing of the provider. After the gateway's output ends, start a new gateway and bind again, and, where the binding had a map and the new one is of version 2, send its `reach` again without each source that the host has ended, by an `end` or by ending the gateway in order to take it, where an entry is left, unless the client rule on `version` says to stop or the host has sent an `end` for the whole binding or has begun to end the gateway in order to end the binding. For a `write`: its outcome is unknown; send it again a bounded number of times, each under a new request id but with the same `write_id`, form, pair and content, as applicable, and only on a binding of the same store, workspace identity and principal: on any other it is a first write and can take effect a second time. A caller that has no such binding, or that stops at `unavailable`, may leave a write that stands. For a `capture`: send the same `offer` or `result` again a bounded number of times, each under a new request id, and only on a binding of the same store, workspace, principal and host session. A `result` takes effect at most once, and so does each part of an `offer` for as long as the provider knows it again; on any other binding that allows it, an `offer` hands its parts in anew. For a `work`, ask again; a lease whose answer was lost stands until it ends. |
+| an unknown outcome | Find, Read, `reach`, `end`, `write`, `capture` | For a Find and a Read, read it as `unavailable`. For a `reach`: take no alias as mapped, end the gateway and bind a new one. For an `end`: keep the rule on what the host holds under an ended source, and end the gateway. For a `write`, read it as `unavailable`. For a `capture`, read it as `unavailable`. |
 | `inferred` | label | No verification or approval stands behind the record in the store now. Use it as a claim: show the caution with it, and check what it says before an act rests on it. |
 | `outdated` | label | The store holds the record as stale: what it says may have held once and may hold no longer. Use it as history, and look for the current fact before relying on it. |
 | `disputed` | label | The store holds the record as disputed, or the build could not tell its caution. Treat it with the most caution: rely on it only where another source confirms it, and do not take the word as proof of a dispute. |
 | an unknown label | label | Read it as `disputed`. |
 | `unsupported_version` | Bind | Bind again with a version from the answer's `versions` that the host supports, or stop. |
-| `malformed_request` | Bind, Find, Read, `reach`, `end`, `write` | Fix the request; the same line is refused again. For a `reach` that is well formed, look for two source names that reach one memory. For an `end` that is well formed, the build does not serve `end`: end the gateway instead. |
+| `malformed_request` | Bind, Find, Read, `reach`, `end`, `write`, `capture` | Fix the request; the same line is refused again. For a `reach` that is well formed, look for two source names that reach one memory. For an `end` that is well formed, the build does not serve `end`: end the gateway instead. |
 | `directory_unresolved` | Bind, `reach` | Fix the directory: bind one that resolves to a directory whose real path is UTF-8 and is not the home directory's real path, and whose project root is not the home directory; where the directory did not stand still while Bind resolved it, bind again once it stands still; or bind without the statement, unmapped, under the workspace's own identity. For a `reach`, do the same for the workspace of the entry at fault, then send a `reach` on the same binding. |
 | `reserved_path_present` | Bind, `reach` | The machine has no process file system at `/proc`: mount it, or map an existing project. For a `reach`, do the same for the workspace of the entry at fault, then send a `reach` on the same binding. |
 | `daemon_unreachable` | Bind, `reach` | Where no daemon runs, start the daemon, then bind again; where one runs, start no daemon and bind again; retryable. Where one runs and the host command's `status`, run from the gateway's build, answers the reason `incompatible_daemon`, the daemon is of another build than the gateway: bind again only once that daemon is stopped and a daemon of the gateway's build is started, or bind through a gateway of the daemon's build. Where the host command answers the state `unavailable` with the reason `no_data_dir`, `data_dir_too_long` or `data_dir_insecure`, starting or binding again does not help until the data root is named as an absolute path or changed, as Deployment says, and the gateway is started anew with it, or until the root is made safe. The same gateway then serves it, except where the repair changes which links on the way to the root are followed: then the gateway is started anew too. For a `reach`, send it again on the same binding; where the daemon has ended since Bind, start a new gateway and bind again. |
@@ -1090,7 +1140,8 @@ and writes a new one in its place starts a new key, since no link joins the two.
 | `daemon_busy` | Bind, `reach` | Start no daemon: end a gateway that is no longer needed, or bind again later; retryable. For a `reach`, send it again on the same binding; where the daemon has ended since Bind, start a new gateway and bind again. |
 | `write_id_reused` | `write` | Not retryable: do not send it again under this `write_id`, and do not use a new `write_id` to settle the earlier write. |
 | `record_protected` | `write` | Not retryable: this change is not allowed for the requested pair. |
-| an unknown refusal | Bind, Find, Read, `reach`, `end`, `write` | Read it as not retryable. |
+| `accepted` | `capture` | The offer was acknowledged; ask for `work`. |
+| an unknown refusal | Bind, Find, Read, `reach`, `end`, `write`, `capture` | Read it as not retryable. |
 
 A word of `scope` that the client does not know reads as a scope no wider than the binding: the client shares
 the record no further than the binding it came through. Where a row says to resend a bounded number of times, or
@@ -1136,7 +1187,8 @@ A client keeps these rules whatever the provider does:
   `end` are the two exceptions, since no capability lists them: a host sends either only where Bind's answer holds
   version 2 and its own `operations` listed it. A `write` needs more than the capability: a client sends it only where
   Bind's answer holds version 2, its capabilities list `write` for `memory`, and its own Bind listed `write` among
-  `operations` and `memory` among `sources`.
+  `operations` and `memory` among `sources`. A `capture` needs the same of its own word, and that Bind's answer does not
+  name `capture` under `unsupported`.
 - It takes a bound answer only where `version` is one of the versions its Bind offered. Otherwise the Bind returns
   the client's own outcome that the build chose a version it did not offer, and the client ends that gateway, which
   holds the binding; a second Bind to it would answer `already_bound`. A new gateway of the same build answers the
@@ -1167,6 +1219,15 @@ A client keeps these rules whatever the provider does:
   output has ended, it answers `unavailable` for every pending `write` that no line delivered under the output-end rule
   answers, and for every later `write` to that gateway. The client's own `unavailable` leaves open whether a write it
   sent took effect.
+- An outcome of a `capture` fits where its word is one that the section on Capture gives for the form the request holds,
+  or reads as `unavailable`, and every refusal that decodes fits. A `capture` is held as a `write` is: at the deadline
+  plus the grace, and when the gateway's output has ended, the client answers a pending `capture` `unavailable` itself.
+  That answer leaves open whether an `offer` or a `result` took effect. Either is sent again as the caller's action for
+  `unavailable` gives, with its form unchanged, under a new request id and the handle of the binding it is sent on, which
+  is this one or another of the same store, workspace, principal and host session. A `denied` to an `offer` or a `result`
+  sent again says that this send took no effect and leaves open whether an earlier one did. For a `work` it leaves open
+  whether a lease was given out: the client cannot learn its `work_id`, and `work` may answer `idle` until that lease
+  ends.
 - It may end its gateway by closing the gateway's input, behind which the gateway finishes a line it had taken
   and exits; a gateway whose later answer's write fails ends there.
 - Under version 2 it keeps the rule on what the host holds under an ended source, as the section on End gives, and that
@@ -1207,8 +1268,8 @@ Requests are closed and answers are open.
   provenance is present and is no string of 1 to 256 bytes: read as absent, a broken `applies_to` would say that the
   record applies to the whole workspace. A result with no `provenance` decodes, and tells the client none of the
   three.
-  A refusal word of Bind's other than `malformed_request` on a Find, Read or `end` answer is an
-  unknown refusal there, and so is `already_bound` or `unsupported_version` on a `reach` answer. On a `write` answer
+  A refusal word of Bind's other than `malformed_request` on a Find, Read, `end` or `capture` answer is
+  an unknown refusal there, and so is `already_bound` or `unsupported_version` on a `reach` answer. On a `write` answer
   every refusal word but `malformed_request`, `write_id_reused` and `record_protected` is an unknown refusal, and those
   last two are unknown refusals on every other answer.
 - **The JSON form of an answer.** A client ignores an unknown member at any depth whatever its value holds, so an
@@ -1248,7 +1309,8 @@ Version 2 stands beside version 1, and a build that serves both binds the highes
 Bind's answer gives. A version 1 binding on such a build answers release 1's fixtures as release 1 does, reports each
 alias `denied`, and answers a `reach` or an `end` `denied`, where a build that serves version 1 alone refuses the line
 with `malformed_request` and the request id the line yields. It answers a `write` `denied` too, where a build that does
-not define `write` refuses the line in that way. Within version 2 no build adds a further source by name,
+not define `write` refuses the line in that way. It answers a `capture` `denied` too, where a build that does not define
+`capture` refuses the line in that way. Within version 2 no build adds a further source by name,
 since every source name but `memory` and `host_records` is the host's. In neither version does a member of a Find or a
 Read change what a binding reaches: a source name selects within it.
 
@@ -1410,10 +1472,14 @@ host's own key, and not a name to trust.
 Version 1 defines no write. Bind, `reach`, `end`, Find and Read change no record, so the contract retains nothing a
 caller sends beyond the binding's life, and no request has an effect that a retry, a replay or a recovery could repeat.
 A request id is correlation alone. Version 2 defines `write`, and what the sentence ahead of the last says holds of
-version 2 for every request but a `write`. What a `write` that took effect sends is kept in the store, behind a
-correction and a retirement of its record too. Only an operator's erase replaces its summary and its rationale, and
+version 2 for every request but a `write` and a `capture`. What a `write` that took effect sends is kept in the store,
+behind a correction and a retirement of its record too. Only an operator's erase replaces its summary and its rationale, and
 Deployment says what an erase does not reach. What tells a `write` sent again is kept for as long as the store stands. A
-host sends no `write` of content that the store may not keep.
+host sends no `write` of content that the store may not keep. But for a part of `tool` of which the provider keeps
+nothing, the parts that an `offer` handed in are kept beyond the binding's life, in the store, at least until their work
+is done or given up; what the work's output yields is kept as a `write`'s content is; and what tells a part handed in
+again is kept for the time that the section on what a build serves states. A host hands in no part that the store may not
+keep.
 
 If a host uses a separate writer to make a new record from text it read here, the new record has the standing given by that write; Find and Read do not transfer the original record's approval, caution or history to it.
 
@@ -1709,7 +1775,8 @@ says so.
 - No `write` yet: the capability of `memory` lists no `write`, and a `write` that passes shape and ranges answers
   `denied`.
 - No capture yet: the capability of `memory` lists none of `capture`, `select`, `summarize` and `edit`, and no bound
-  answer holds `unsupported`.
+  answer holds `unsupported`. A `capture` that passes shape and ranges answers `denied`. This
+  build refuses one that holds `work` or `result` with `malformed_request`. It knows no part again, since it takes none.
 - The host command's `start` and `restart` name on standard error the cause of each refusal with the reason
   `native_payload_invalid`. Where they name no payload and, for `start`, no daemon runs, under a data root whose
   current payload is whole and was staged by a build whose `release/host-release.json` or locked inputs are not the

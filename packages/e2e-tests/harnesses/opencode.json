@@ -1,0 +1,30 @@
+{
+    "note": "OpenCode with the plugin of this repository, `@eidnara/opencode`, at the release that CI installs.",
+    "name": "opencode",
+    "version": "1.19.6",
+    "driver": "opencode-serve",
+    "memory": ["none", "keyed", "eidnara", "eidnara_off"],
+    "eidnara": "plugin",
+    "tools": {
+        "name": "{server}_{tool}"
+    },
+    "capabilities": {
+        "tool_access": {
+            "state": "yes"
+        },
+        "memory_writes": {
+            "state": "yes",
+            "reason": "through the plugin's own tool; this build serves no write through the contract, and a later session is given such a memory by a search alone, never in the block"
+        },
+        "automatic_capture": {
+            "state": "yes",
+            "reason": "once a summarizer model is named at `eidnara setup`",
+            "default": "memory.auto_capture"
+        },
+        "history_editing": {
+            "state": "yes",
+            "reason": "once a summarizer model is named at `eidnara setup`",
+            "default": "compaction.enabled"
+        }
+    }
+}

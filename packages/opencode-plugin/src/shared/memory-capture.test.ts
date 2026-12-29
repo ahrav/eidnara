@@ -1,9 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
 import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { emptyChainCause } from "../config/fold-authority";
 import { loadedOffSources, type MemoryOptOutTier } from "../config/project-security";
 import { shownFilePath } from "../config/schema/eidnara";
 import {
@@ -13,6 +12,7 @@ import {
     captureFragments,
     captureStatusText,
     createMemoryCaptureCheckpoint,
+    givenUpIn,
     givenUpNotice,
     givenUpToast,
     MEMORY_EXTRACTION_WAITS_NOTICE,
@@ -524,14 +524,17 @@ describe("the notice of text that no model reads", () => {
         ]);
     });
 
-    it("names the key where the user has turned the summarizer off", () => {
+    it.each([
+        [{ model: "provider/summarizer", disable: true }, "out of it."],
+        [{ disable: true }, "out of it and name a summarizer model."],
+    ])("names the key where the user has turned the summarizer off by %j", (history_summarizer, step) => {
         const notices: string[] = [];
         noticeUnreadText(
-            { oldestAtMs: Date.now() - 5 * DAY_MS, isTurnedOff: true },
+            { oldestAtMs: Date.now() - 5 * DAY_MS, config: { history_summarizer } },
             (notice) => notices.push(notice) > 0,
         );
         expect(notices).toEqual([
-            `Eidnara cannot make memories of what you say yet, because history_summarizer.disable is true. The oldest message has waited 5 days. ${canDrop} If you want no memories, set memory.auto_capture to false in eidnara.jsonc. To have them, take history_summarizer.disable out of it.`,
+            `Eidnara cannot make memories of what you say yet, because history_summarizer.disable is true. The oldest message has waited 5 days. ${canDrop} If you want no memories, set memory.auto_capture to false in eidnara.jsonc. To have them, take history_summarizer.disable ${step}`,
         ]);
     });
 
@@ -622,13 +625,15 @@ describe("what is told of messages that were given up", () => {
     const unsaved = "Capture saved no memory from them.";
 
     it("names those that waited for their own session, and no others", () => {
-        const [plain, named] = [givenUpNotice(2), givenUpNotice(2, 1)];
+        const [plain, named] = [{}, { unopened: 1 }].map((apart) =>
+            givenUpNotice({ count: 2, ...apart }),
+        );
         const why =
             " own session, since another one that asked shows a key that Eidnara's daemon was started without. ";
         expect(plain).not.toContain("own session");
         expect(named).toContain(`1 of 2 waited for its${why}`);
         expect(named.replace(`1 of 2 waited for its${why}`, "")).toBe(plain);
-        expect(givenUpNotice(3, 2)).toContain(`2 of 3 waited for their${why}`);
+        expect(givenUpNotice({ count: 3, unopened: 2 })).toContain(`2 of 3 waited for their${why}`);
     });
 
     it("names those that waited elsewhere with what has the rest read, and the model's key ahead of setup only where the file names one and some waited for neither", () => {
@@ -636,22 +641,51 @@ describe("what is told of messages that were given up", () => {
             " Check the key or sign-in of the summarizer model, and that its account has credit; for another model, run `eidnara setup`.";
         const isRead =
             "What is due is read once you open its project in its harness, under the same `principal` or none, or behind a message. ";
-        expect(givenUpNotice(2)).toBe(`${lost}${unsaved}${setup}`);
-        expect(givenUpNotice(2, 0, 1)).toBe(`${lost}${elsewhereOf2(1)}${isRead}${unsaved}${setup}`);
-        expect(givenUpNotice(2, 0, 2)).toBe(`${lost}${elsewhereOf2(2)}${isRead}${unsaved}`);
+        expect(givenUpNotice({ count: 2 })).toBe(`${lost}${unsaved}${setup}`);
+        expect(givenUpNotice({ count: 2, elsewhere: 1 })).toBe(
+            `${lost}${elsewhereOf2(1)}${isRead}${unsaved}${setup}`,
+        );
+        expect(givenUpNotice({ count: 2, elsewhere: 2 })).toBe(
+            `${lost}${elsewhereOf2(2)}${isRead}${unsaved}`,
+        );
         // Within its 75 words a notice that comes by itself keeps the step, and leaves to the log how the rest is read.
-        expect(givenUpToast(2, 0, 1)).toBe(
+        expect(givenUpToast({ count: 2, elsewhere: 1 })).toBe(
             `${lost}${elsewhereOf2(1)}${unsaved}${setup} Eidnara's log has the rest.`,
         );
-        expect(givenUpToast(2, 1)).toBe(givenUpNotice(2, 1));
-        expect(givenUpToast(2, 0, 2)).toBe(givenUpNotice(2, 0, 2));
+        for (const apart of [{ unopened: 1 }, { elsewhere: 2 }])
+            expect(givenUpToast({ count: 2, ...apart })).toBe(
+                givenUpNotice({ count: 2, ...apart }),
+            );
         for (const [unopened, others] of [
             [2, 0],
             [1, 1],
         ] as const) {
-            const notice = givenUpNotice(2, unopened, others);
+            const notice = givenUpNotice({ count: 2, unopened, elsewhere: others });
             expect(notice).not.toContain("eidnara setup");
             expect(notice).toEndWith(unsaved);
+        }
+    });
+
+    it("keeps the count of a loss, its days and the step where a notice that comes by itself is cut", () => {
+        const loss = { count: 4, unopened: 1, elsewhere: 2, firstAtMs: 1, lastAtMs: 2 };
+        const day = spyOn(Date.prototype, "toLocaleDateString");
+        const toast = (days: [string, string], config?: { history_summarizer: unknown }) => {
+            for (const text of days) day.mockReturnValueOnce(text);
+            return givenUpToast(loss, config);
+        };
+        const lost = (between: string) =>
+            `Eidnara gave up on 4 messages or parts of long ones ${between}: saving memories from them failed nine times, or they waited for more than seven days. `;
+        try {
+            expect(toast(["Dec 24, 2026", "Dec 28, 2026"])).toBe(
+                `${lost("between Dec 24, 2026 and Dec 28, 2026")}${unsaved} Check the key or sign-in of the summarizer model, and that its account has credit; for another model, run \`eidnara setup\`. Eidnara's log has the rest.`,
+            );
+            // Pi writes a day in the language of its user, and Portuguese takes five words for one.
+            const off = { history_summarizer: { disable: true } };
+            expect(toast(["24 de dez. de 2026", "28 de dez. de 2026"], off)).toBe(
+                `${lost("between 24 de dez. de 2026 and 28 de dez. de 2026")}No model reads them, because history_summarizer.disable is true in your eidnara.jsonc. Take that key out and name a summarizer model, and what you say next is read. Eidnara's log has the rest.`,
+            );
+        } finally {
+            day.mockRestore();
         }
     });
 
@@ -661,13 +695,18 @@ describe("what is told of messages that were given up", () => {
                 { model: "provider/summarizer", disable: true },
                 " No model reads them, because history_summarizer.disable is true in your eidnara.jsonc. Take that key out, and what you say next is read.",
             ],
+            [
+                { disable: true },
+                " No model reads them, because history_summarizer.disable is true in your eidnara.jsonc. Take that key out and name a summarizer model, and what you say next is read.",
+            ],
             [undefined, " Run `eidnara setup` to choose the model that reads them."],
         ] as const) {
-            const cause = emptyChainCause(history_summarizer);
-            expect(givenUpNotice(2, 0, 0, cause)).toBe(`${lost}${unsaved}${step}`);
-            expect(givenUpNotice(2, 2, 0, cause)).toEndWith(`${unsaved}${step}`);
+            const givenUp = (apart: { unopened?: number; elsewhere?: number }) =>
+                givenUpNotice({ count: 2, ...apart }, { history_summarizer });
+            expect(givenUp({})).toBe(`${lost}${unsaved}${step}`);
+            expect(givenUp({ unopened: 2 })).toEndWith(`${unsaved}${step}`);
             for (const elsewhere of [1, 2])
-                expect(givenUpNotice(2, 0, elsewhere, cause)).toBe(
+                expect(givenUp({ elsewhere })).toBe(
                     `${lost}${elsewhereOf2(elsewhere)}${unsaved}${step}`,
                 );
         }
@@ -675,6 +714,35 @@ describe("what is told of messages that were given up", () => {
 });
 
 describe("what a status says of memory", () => {
+    it("names what capture gave up on and its days, behind what else it says", () => {
+        const at = (day: number) => new Date(2026, 11, day, 12).getTime();
+        const status = (first: number, last: number, more = {}) => ({
+            given_up: 3,
+            given_up_first_at_ms: at(first),
+            given_up_last_at_ms: at(last),
+            ...more,
+        });
+        const why =
+            "saving memories from them failed nine times, or they waited for more than seven days.";
+        const lost = (days: string, apart = "") =>
+            `Eidnara gave up on 3 messages or parts of long ones ${days}: ${why}${apart} Capture saved no memory from them.`;
+        const [first, last] = [24, 28].map((day) =>
+            new Date(at(day)).toLocaleDateString(undefined, { dateStyle: "medium" }),
+        );
+        const between = `between ${first} and ${last}`;
+        expect(memoryStatusText(status(24, 28), undefined)).toBe(lost(between));
+        expect(memoryStatusText(status(28, 28), "A notice.")).toBe(
+            `A notice. ${lost(`on ${last}`)}`,
+        );
+        const off = { capture: "off", given_up_elsewhere: 1 };
+        expect(memoryStatusText(status(24, 28, off), undefined, "Off.")).toBe(
+            `Off. ${lost(between, " 1 of 3 still waited after more than thirty days.")}`,
+        );
+        expect(givenUpNotice(givenUpIn(status(24, 28)) ?? { count: 0 })).toStartWith(
+            `Eidnara gave up on 3 messages or parts of long ones ${between}: `,
+        );
+    });
+
     it("counts what waits and since when, ahead of a notice, and says nothing of an empty queue", () => {
         const oldest = Date.UTC(2026, 11, 23, 12, 5);
         const status = (count: unknown, oldest_at_ms: unknown = oldest) => ({
