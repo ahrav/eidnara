@@ -1,0 +1,11 @@
+the session's delete, then the erase of the citing memory:
+  planted, the memory cites the message: evidence row live: true; read by its handle: the message's text; file stands: true
+  session.delete answered ok: true: evidence row live: true; read by its handle: the message's text; file stands: true
+  erase_decision answered "pending" ("search_projection"), repeated: "pending" ("search_projection"): evidence row live: true; read by its handle: the message's text; file stands: true
+  day 30: the sweep retired 1 and kept 0
+  the file was gone at the maintenance of day 44 (the collector took 1 that day)
+the erase of the citing memory, then the session's delete:
+  planted, the memory cites the message: evidence row live: true; read by its handle: the message's text; file stands: true
+  erase_decision answered "pending" ("search_projection"), repeated: "pending" ("search_projection"): evidence row live: true; read by its handle: the message's text; file stands: true
+  session.delete answered ok: true: evidence row live: false; read by its handle: ReferenceUnavailable; file stands: false
+  the file was gone at the maintenance of day 0 (the collector took 0 that day)

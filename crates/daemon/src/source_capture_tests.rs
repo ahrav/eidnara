@@ -5725,3 +5725,169 @@ async fn a_capture_that_expired_ahead_of_the_publish_is_not_cited() {
     assert_eq!(counter(&handler, "decisions_descriptor_not_found"), 1);
     assert_eq!(counter(&handler, "decisions_cited"), 0);
 }
+
+async fn h273_erase(handler: &Handler, project: &Path, object_id: &str) -> Value {
+    // An erase of the record on the route, as the operator's command sends one.
+    let operation =
+        json!({"op": "erase_decision", "object_id": object_id, "operator_id": "operator"});
+    let request = kernel_route_fixtures::commit_request(
+        project,
+        SESSION,
+        "h273-erase",
+        vec![operation],
+        Vec::new(),
+    );
+    tool_body(
+        handler
+            .dispatch_value_for_test(test_route(7), request)
+            .await,
+    )
+}
+
+/// Outside seat h273, a prototype for a finding and no change of a ticket. It steps the process's clock, so it runs
+/// alone: `cargo test -p daemon --all-features --locked --lib h273 -- --ignored --nocapture`.
+///
+/// The two orders of a session's delete and the erase of the memory that cites one of its messages, on the daemon's
+/// own roads: a pass publishes the window of two typed messages, the capture of a scripted model's answer writes
+/// the memory with its citation, and `session.delete` and `erase_decision` go through the handler. Behind both ends
+/// the Kernel's maintenance runs once a day by the stepped clock until the cited message's file is gone. The lines
+/// say what stood behind each step; `H273_ROADS` names a file that receives them.
+#[tokio::test(start_paused = true)]
+#[ignore = "steps the process's clock; run alone"]
+async fn h273_a_delete_and_an_erase_in_both_orders_on_the_daemons_own_roads() {
+    use std::fmt::Write as _;
+    const DAY_MS: i64 = 24 * 60 * 60 * 1_000;
+    let mut out = String::new();
+    for delete_first in [true, false] {
+        let (handler, dir, project) = settling_handler().await;
+        tokio::time::advance(Duration::from_secs(120)).await;
+        let rows = [
+            user_row(QUOTED.0, QUOTED.1, 0),
+            user_row(BESIDE.0, BESIDE.1, 1),
+        ];
+        pass(&handler, pi_request(&rows, "base-1")).await;
+        settle(&handler).await;
+        let store = kernel_store(&handler);
+        let quoted = ArtifactHandle {
+            digest: kernel::source_identity::payload_id(QUOTED.1.as_bytes()),
+            evidence_id: message_evidence(&store)[&(QUOTED.0.to_owned(), 0)].clone(),
+        };
+        crate::claim_sources::ClaimMaterializer::register(&store, now_ms()).unwrap();
+        let state = capture_quotes(&handler, &[QUOTED], &[QUOTED.1]).await;
+        assert_eq!(state, "processed");
+        let memory = &captured_decisions(dir.path())[QUOTED.0];
+        assert_eq!(memory.events[0].1.as_ref(), Some(&quoted.evidence_id));
+        let object_id = memory.object_id.clone();
+        let materialize = || loop {
+            let bounds = crate::search_lifecycle_owner::CLAIM_SLICE_BOUNDS.commits;
+            let egress = kernel::ProviderEgress::LocalOnly;
+            let report = crate::claim_sources::ClaimMaterializer::new(&store, egress)
+                .run_episode(bounds, now_ms())
+                .unwrap();
+            if report.acknowledged_through == store.tip().unwrap() {
+                break;
+            }
+        };
+        let file = dir
+            .path()
+            .join("kernel/artifacts/objects")
+            .join(&quoted.digest[..2])
+            .join(&quoted.digest[2..]);
+        let stands = |out: &mut String, step: &str| {
+            let row =
+                "SELECT invalidated_commit_seq IS NULL FROM evidence_meta WHERE evidence_id=?1";
+            let live: bool = kernel_db(dir.path())
+                .query_row(row, [&quoted.evidence_id], |row| row.get(0))
+                .unwrap();
+            let read = match store.read_artifact(&quoted) {
+                Ok(bytes) if bytes == QUOTED.1.as_bytes() => "the message's text".to_owned(),
+                Ok(_) => "other bytes".to_owned(),
+                Err(error) => format!("{:?}", error.kind()),
+            };
+            let _ = writeln!(
+                out,
+                "  {step}: evidence row live: {live}; read by its handle: {read}; file stands: {}",
+                file.is_file()
+            );
+        };
+        let _ = writeln!(
+            out,
+            "{}:",
+            if delete_first {
+                "the session's delete, then the erase of the citing memory"
+            } else {
+                "the erase of the citing memory, then the session's delete"
+            }
+        );
+        stands(&mut out, "planted, the memory cites the message");
+        for end in if delete_first {
+            ["delete", "erase"]
+        } else {
+            ["erase", "delete"]
+        } {
+            if end == "delete" {
+                let request = json!({"method": "session.delete", "session_id": SESSION});
+                let deleted = handler
+                    .core
+                    .handle_session_delete_value(test_route(7), &request)
+                    .await;
+                let answer = tool_body(deleted);
+                materialize();
+                stands(
+                    &mut out,
+                    &format!("session.delete answered ok: {}", answer["ok"]),
+                );
+            } else {
+                let first = h273_erase(&handler, &project, &object_id).await;
+                materialize();
+                let second = h273_erase(&handler, &project, &object_id).await;
+                let said = format!(
+                    "erase_decision answered {} ({}), repeated: {} ({})",
+                    first["erase"]["state"],
+                    first["erase"]["cause"],
+                    second["erase"]["state"],
+                    second["erase"]["cause"]
+                );
+                stands(&mut out, &said);
+            }
+        }
+        let mut stepped = 0;
+        let mut gone = None;
+        for day in 0..=60 {
+            if day > 0 {
+                kernel::test_clock::step(DAY_MS);
+                stepped += DAY_MS;
+            }
+            let swept = store.expire_harness_captures(now_ms()).unwrap();
+            materialize();
+            let collected = store.run_staging_maintenance(now_ms()).unwrap();
+            if swept.retired + swept.retained > 0 {
+                let _ = writeln!(
+                    out,
+                    "  day {day}: the sweep retired {} and kept {}",
+                    swept.retired, swept.retained
+                );
+            }
+            if !file.is_file() {
+                gone = Some((day, collected.artifact_gc.reclaimed_objects));
+                break;
+            }
+        }
+        kernel::test_clock::step(-stepped);
+        match gone {
+            Some((day, taken)) => {
+                let _ = writeln!(
+                    out,
+                    "  the file was gone at the maintenance of day {day} (the collector took {taken} that day)"
+                );
+            }
+            None => {
+                let _ = writeln!(out, "  the file stood at day 60");
+            }
+        }
+    }
+    println!("{out}");
+    if let Ok(path) = std::env::var("H273_ROADS") {
+        std::fs::write(path, &out).unwrap();
+    }
+}
