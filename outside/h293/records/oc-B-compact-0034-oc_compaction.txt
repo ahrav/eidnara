@@ -1,0 +1,25 @@
+# cell oc-B-compact (build B), the harness's own compaction asked by the person behind turn 10: 0034-oc_compaction.json, 51377 bytes
+## system, first 400 characters
+You are a context summarization agent. You are given a conversation between a user and an agent. Your goal is to produce a structured summary matching the format specified so another coding agent can continue the work.
+
+Always follow the exact output structure requested by the user prompt. Keep every section, preserve exact file paths and identifiers when known, and prefer terse bullets over parag
+## first message, first 600 characters
+Here is the conversation so far:
+
+<conversation>
+[User]: Hello.
+
+[Assistant]: Noted.
+
+[User]: STEP 1
+
+[Assistant tool call]: bash({"command":"./gen.sh 1 a"})
+[Tool result]: row 00000 of step 1 part a: ledger value 1 checksum 17 status settled
+row 00001 of step 1 part a: ledger value 8 checksum 30 status settled
+row 00002 of step 1 part a: ledger value 15 checksum 43 status settled
+row 00003 of step 1 part a: ledger value 22 checksum 56 status settled
+row 00004 of step 1 part a: ledger value 29 checksum 69 status settled
+row 00005 of step 1 part a: ledger value 36 checksum 82 status settled
+row
+## the outputs whose second row stands in the request (grep -o over the body)
+step 1 part a;step 1 part b;step 2 part a;step 2 part b;step 3 part a;step 3 part b;step 4 part a;step 4 part b;step 5 part a;step 5 part b;step 6 part a;step 6 part b;step 7 part a;step 7 part b;step 8 part a;step 8 part b;step 9 part a;step 9 part b;

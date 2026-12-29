@@ -1,0 +1,20 @@
+# cell pi-B-compact (build B), the harness's own compaction asked by the person behind turn 10: 0034-pi_compaction.json, 5694 bytes
+## system, first 400 characters
+You are a context summarization assistant. Your task is to read a conversation between a user and an AI assistant, then produce a structured summary following the exact format specified.
+
+Do NOT continue the conversation. Do NOT respond to any questions in the conversation. ONLY output the structured summary.
+## first message, first 600 characters
+# Conversation
+[User]: STEP 9
+
+[Assistant tool calls]: bash(command="./gen.sh 9 a"); bash(command="./gen.sh 9 b"); eidnara_reduce(drop="38,39")
+
+[Tool result]: row 00000 of step 9 part a: ledger value 9 checksum 153 status settled
+row 00001 of step 9 part a: ledger value 16 checksum 166 status settled
+row 00002 of step 9 part a: ledger value 23 checksum 179 status settled
+row 00003 of step 9 part a: ledger value 30 checksum 192 status settled
+row 00004 of step 9 part a: ledger value 37 checksum 205 status settled
+row 00005 of step 9 part a: ledger value 44 checksum 218 status settled
+row 00006
+## the outputs whose second row stands in the request (grep -o over the body)
+step 9 part a;step 9 part b;

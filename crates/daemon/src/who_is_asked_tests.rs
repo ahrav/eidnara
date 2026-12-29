@@ -287,6 +287,7 @@ fn keeps_text_back(key: ConfigKey) -> bool {
         | TerseTextCompressionEnabled
         | TerseTextCompressionMinChars
         | SmartDrops
+        | CompactionEdits
         | ProjectDocsFiles
         | TemporalAwareness
         | PromptSurfaceGuidanceOverridePath
