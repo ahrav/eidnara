@@ -3,13 +3,14 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use daemon::context_capabilities::CapabilitySource;
 use daemon::dispatch::PreparedOutcome;
 use daemon::kernel_route_fixtures::route_identity;
 use daemon::kernel_routes::KernelState;
+use daemon::search_lifecycle_owner::{SearchLifecycleOwner, SliceEvent};
 use daemon::{Handler, dev_descriptor_at};
 use host_runtime::{
     BindOutcome, CompositeComponent, HostInit, PrimaryComponent, RouteHandle, RouteIdentity,
@@ -121,6 +122,8 @@ impl Default for StartOptions {
 }
 
 pub struct KernelDaemon {
+    /// What [`Self::hold_slice`] holds goes on once this is dropped, ahead of the handler.
+    held_slice: Mutex<Option<std::sync::mpsc::Sender<()>>>,
     handler: Handler,
     /// The engine behind the handler's embedding lane, so a test can script one inference outcome.
     engine: Arc<super::embedding_fixtures::TestEngine>,
@@ -190,7 +193,8 @@ impl KernelDaemon {
         PrimaryComponent::initialize(&handler, init).await.unwrap();
         PrimaryComponent::activate(&handler).await.unwrap();
         let started = Instant::now();
-        while handler.kernel_state() != KernelState::Ready {
+        // The lifecycle's owner is bound right behind the kernel.
+        while handler.kernel_state() != KernelState::Ready || handler.search_lifecycle().is_none() {
             assert_ne!(
                 handler.kernel_state(),
                 KernelState::Unavailable,
@@ -199,8 +203,9 @@ impl KernelDaemon {
             );
             assert!(
                 started.elapsed() < Duration::from_secs(20),
-                "kernel state stayed {:?}",
-                handler.kernel_state()
+                "kernel state stayed {:?}, with a lifecycle owner: {}",
+                handler.kernel_state(),
+                handler.search_lifecycle().is_some()
             );
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
@@ -236,6 +241,7 @@ impl KernelDaemon {
             BindOutcome::Accept
         ));
         Self {
+            held_slice: Mutex::default(),
             handler,
             engine,
             route,
@@ -410,12 +416,46 @@ impl KernelDaemon {
         self._data.path()
     }
 
+    /// Holds the search lifecycle's loop at the start of the first slice at which `look` finds what it looks for, and
+    /// answers that. The loop runs the claim-source slices, the lifecycle's slices and their recordings one after the
+    /// other, so none of them commits, moves the family or writes a file from then on, until the next call or the
+    /// daemon's shutdown. The call itself lets go of what an earlier one holds.
+    pub fn hold_slice<T: Send + 'static>(
+        &self,
+        look: impl Fn(&SearchLifecycleOwner) -> Option<T> + Send + Sync + 'static,
+    ) -> impl Future<Output = T> {
+        let owner = self.handler.search_lifecycle().expect("a bound owner");
+        let looked_at = Arc::downgrade(&owner);
+        let (found, mut finds) = tokio::sync::mpsc::unbounded_channel();
+        let (release, held) = std::sync::mpsc::channel();
+        let held = Mutex::new(held);
+        owner.tap_slice_events_for_test(move |event| {
+            if matches!(event, SliceEvent::Waiting { .. })
+                && let Some(find) = looked_at.upgrade().and_then(|owner| look(&owner))
+            {
+                let _ = found.send(find);
+                // Nothing is sent: the wait ends when `release` is dropped.
+                let _ = held.lock().unwrap().recv();
+            }
+        });
+        *self.held_slice.lock().unwrap() = Some(release);
+        async move {
+            let find = tokio::time::timeout(Duration::from_secs(120), finds.recv()).await;
+            let find = find.unwrap_or_else(|_| {
+                panic!("no slice found it: {:?}", owner.lifecycle_record());
+            });
+            find.expect("no later call took its place")
+        }
+    }
+
     pub async fn shutdown(self) {
+        drop(self.held_slice);
         self.handler.shutdown().await.unwrap();
     }
 
     /// Shuts the daemon down and returns its data directory, so a test can start a successor over it.
     pub async fn shutdown_keeping_data(self) -> tempfile::TempDir {
+        drop(self.held_slice);
         self.handler.shutdown().await.unwrap();
         self._data
     }

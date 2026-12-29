@@ -3,7 +3,6 @@
 use std::collections::BTreeSet;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
-use std::time::{Duration, Instant};
 
 use daemon::claim_sources::ClaimMaterializer;
 use daemon::projection_gates::ProjectionHook;
@@ -53,31 +52,30 @@ fn record(daemon: &KernelDaemon) -> Option<ControlState> {
     owner.map(|owner| owner.lifecycle_record())
 }
 
-/// Waits until the daemon's own slices have brought the attempt, or any where none is named, to the current family.
-async fn current(daemon: &KernelDaemon, attempt: Option<&str>) {
-    let deadline = Instant::now() + Duration::from_secs(60);
-    loop {
-        let state = record(daemon);
-        if matches!(&state, Some(ControlState::Current(intent))
-            if attempt.is_none_or(|attempt| attempt == intent.attempt_id))
-        {
-            return;
-        }
-        assert!(
-            Instant::now() < deadline,
-            "{attempt:?} is not current: {state:?}"
-        );
-        tokio::time::sleep(Duration::from_millis(50)).await;
+/// The attempt that the lifecycle's record brought to the current family.
+fn current(record: ControlState) -> Option<String> {
+    match record {
+        ControlState::Current(intent) => Some(intent.attempt_id),
+        _ => None,
     }
 }
 
-/// Has the operator's request rebuild the projection, behind the first build, which the daemon registers itself.
+/// Has the operator's request rebuild the projection, behind the first build, which the daemon registers itself. Behind
+/// it the lifecycle's loop stands still until the next rebuild or the daemon's end: the slice behind a rebuild starts
+/// the embeddings' supervisor on the new family, and the two write its files while a test reads them.
 pub async fn rebuild(daemon: &KernelDaemon) {
-    current(daemon, None).await;
+    let built = daemon.hold_slice(|owner| current(owner.lifecycle_record()));
+    let stood = match record(daemon).and_then(current) {
+        Some(attempt) => attempt,
+        None => built.await,
+    };
+    let rebuilt = daemon.hold_slice(move |owner| {
+        current(owner.lifecycle_record()).filter(|attempt| *attempt != stood)
+    });
     let request = envelope("search.lifecycle.rebuild", daemon.project(), json!({}));
     let recorded = daemon.call(request).await;
     assert_eq!(recorded["kind"], "recorded", "{recorded}");
-    current(daemon, recorded["attempt_id"].as_str()).await;
+    assert_eq!(recorded["attempt_id"], rebuilt.await);
 }
 
 /// The projection's places that hold a text.

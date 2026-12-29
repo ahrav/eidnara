@@ -2445,45 +2445,25 @@ fn memory_project() -> ProjectScope {
     ProjectScope::new(&"e".repeat(64)).unwrap()
 }
 
-/// Polls the running daemon's owner until its selected family pins, covers the canonical object `object`, and certifies its inventory.
+/// Waits for a slice of the running daemon's owner at whose start its selected family pins, covers the canonical object `object`, and certifies its inventory, and holds the slice there: no claim source commits and no catch-up moves the family behind the certificate until the daemon ends.
 async fn daemon_certified(
     daemon: &KernelDaemon,
     object: &str,
 ) -> (SearchReader, CompletenessCertificate) {
-    let started = Instant::now();
-    loop {
-        if let Some(owner) = daemon.handler().search_lifecycle() {
-            let kernel = daemon.store();
-            let object = object.to_owned();
-            let certified = tokio::task::spawn_blocking(move || {
-                let reader = owner.pin(&slice_budget()).ok()?;
-                let certificate = reader
-                    .completeness_certificate(&kernel, &slice_budget())
-                    .ok()?;
-                let covered = resolve_object(
-                    &reader,
-                    &kernel,
-                    &object,
-                    &certificate,
-                    &reader.inventory_epoch(&kernel),
-                )
-                .ok()?
-                .proof
-                .is_some();
-                covered.then_some((reader, certificate))
-            })
-            .await
-            .unwrap();
-            if let Some(certified) = certified {
-                return certified;
-            }
-        }
-        assert!(
-            started.elapsed() < Duration::from_secs(120),
-            "the daemon never certified an inventory covering {object}"
-        );
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
+    let (kernel, object) = (daemon.store(), object.to_owned());
+    let certified = daemon.hold_slice(move |owner| {
+        let reader = owner.pin(&slice_budget()).ok()?;
+        let certificate = reader
+            .completeness_certificate(&kernel, &slice_budget())
+            .ok()?;
+        let epoch = reader.inventory_epoch(&kernel);
+        let covered = resolve_object(&reader, &kernel, &object, &certificate, &epoch)
+            .ok()?
+            .proof
+            .is_some();
+        covered.then_some((reader, certificate))
+    });
+    certified.await
 }
 
 /// The source objects whose occurrences a direct FTS5 probe for `term` hits on `reader`, within `bounds`.
