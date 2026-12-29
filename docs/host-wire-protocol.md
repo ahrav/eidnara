@@ -2364,11 +2364,15 @@ own file once more for them and for `enabled`, the switch of the plugins, which 
 a request's messages that it queues, of the text, the failed commands and the named files of a transform, of a batch
 that `next` makes ready, of that batch's answer, behind the record of its dispatch, of the judging that a drained `next`
 starts and of each request and each reply of it, and of an answer that `submit` keeps. That file alone is asked, and no
-version that the daemon admitted earlier. No file is a yes; one that gives no JSON object is a no, and so is one that
-holds one of the four as anything but a literal `true`, also where the daemon rejects it for another key, and one that
-holds a key at its top, in its `memory` or in its `history_summarizer` that the plugins' schema does not name, which can
-be a misspelled no, and one that does not answer within two seconds. The operation then answers `disabled`, and a
-transform stores nothing for capture. Where the no comes from a file that gives no JSON object, or from such a key
+version that the daemon admitted earlier. No file is a yes, except where the path of the directory under which the
+daemon looks for that file, its `XDG_CONFIG_HOME`, else the `.config` of its `HOME`, holds U+FFFD or goes up with `..`
+from a directory that is not there: the daemon reads no file under it, also where one stands, which counts, here and
+where a route binds, as a file that is there and gives no JSON object. A file that gives no JSON object is a no, and so
+is one that holds one of the four as anything but a literal `true`, also where the daemon rejects it for another key,
+and one that holds a key at its top, in its `memory` or in its `history_summarizer` that the plugins' schema does not
+name, which can be a misspelled no, and one that does not answer within two seconds. The operation then answers
+`disabled`, and a transform stores nothing for capture. Where the no comes from a file that gives no JSON object, or
+from such a key
 alone, that answer of `memory.capture`, `next` or `submit` has `"unread": true` beside it, since such a file says
 nothing of what the user wants. A client tells the user of it once, and once more where an answer in between shows that
 the file was read, which a `disabled` without the member does not. One that does not know the member takes the answer
@@ -2396,19 +2400,20 @@ those above, one that the daemon takes as it has opened its store, one of a `ses
 ahead of a new summary, one of a session review, and one of a transform whose primary session was bound with capture
 off, but for the minute behind a look that found a no and while another such look runs. A no is noted with the time at
 which its look began. The first yes behind it settles a time for every session: 20 ms behind the last change of the file
-or of a link on the way to it, by its stamp, a second more where the file system keeps whole seconds alone, or the time
-of the look where that stamp is no later than the last no, and where `eidnara.jsonc` held that no and an `eidnara.json`,
-which nobody reads beside it, says yes now. A file that does not answer in time settles nothing, also where its answer
-comes later: the operation takes nothing, and the next look that has its answer decides over what the harness offers
-again. Beside the settled time, each yes passes over what bears a time at or before the last change of the file or of a
-link on the way to it, also where no look has met a no. That change counts as 20 ms behind its stamp, and as a second
-more where the file system keeps whole seconds alone, also where that is ahead of the clock. What gives no time is taken
-as long as no time is settled. Where neither the file nor a link on the way to it is there, no change is known, and a
-yes passes over what the settled time does alone. The settled time never goes back. What was said at or before it is
-passed over too, and once a time is settled, so is what gives no time. For what either of the two passes over,
-`memory.capture` answers `accepted` with no id for it in `jobs`, so its place counts as taken, a failed command that was
-called or that ended by the later of the two and a named file write nothing, and a session review neither sends nor uses
-it. That review asks the file itself:
+or of a link on the way to it, by its stamp, a second more where the file system keeps whole seconds alone; the time of
+the look counts instead where that stamp is no later than the last no, where `eidnara.jsonc` held that no and an
+`eidnara.json`, which nobody reads beside it, says yes now, or where the path of the directory under which the daemon
+looks for that file goes up with `..`, also from a directory that is there. A file that does not answer in time settles
+nothing, also where its answer comes later: the operation takes nothing, and the next look that has its answer decides
+over what the harness offers again. Beside the settled time, each yes passes over what bears a time at or before the
+last change of the file or of a link on the way to it, also where no look has met a no. That change counts as 20 ms
+behind its stamp, and as a second more where the file system keeps whole seconds alone, also where that is ahead of the
+clock. What gives no time is taken as long as no time is settled. Where neither the file nor a link on the way to it is
+there, no change is known, and a yes passes over what the settled time does alone. The settled time never goes back.
+What was said at or before it is passed over too, and once a time is settled, so is what gives no time. For what either
+of the two passes over, `memory.capture` answers `accepted` with no id for it in `jobs`, so its place counts as taken, a
+failed command that was called or that ended by the later of the two and a named file write nothing, and a session
+review neither sends nor uses it. That review asks the file itself:
 when it reads the session, ahead of each request, and ahead of what it writes. Where the store does not give or take
 that time, a yes takes nothing: `memory.capture` answers `store_failed` with an empty `accepted`, and `next` and
 `submit` answer `store_failed`. The daemon keeps the time through a restart, the deletion of a session and a recomp. A

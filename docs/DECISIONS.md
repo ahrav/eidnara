@@ -703,7 +703,10 @@ repository.
   text that does not parse, bytes that are no UTF-8, a file over the limit, one that cannot be opened, a project's link,
   which the daemon does not follow, and a link without a target, at the file or at a directory above it. The daemon asks
   nothing of what a project's link leads to, which can be a disk that does not answer, and an `eidnara.json` beside it
-  that turns memory off counts. The daemon warns of it. A path at which nothing stands is no file, and memory stays on.
+  that turns memory off counts. The daemon warns of it. A path at which nothing stands is no file, and memory stays on,
+  but for the user's file under a configuration home whose path holds U+FFFD or whose path goes up with `..` from a
+  directory that is not there: the daemon and the plugins read none there, which counts as a file that gives no object
+  (#2077).
   Capture goes further, also in a session that is open. Ahead of each batch of messages that it stores or hands to a
   harness and each answer that it keeps, the daemon asks the user's own file anew whether `enabled`, `memory.enabled`,
   `memory.auto_promote` and `memory.auto_capture` hold. It reads that file alone, and no earlier version stands in: a
@@ -741,7 +744,9 @@ repository.
   the clock. The first yes behind it settles from when on capture reads: from the last change of the file or of a link
   on the way to it, 20 ms later than its stamp, since a file system stamps by a clock that stands behind, and a second
   more where it keeps whole seconds alone. Where that stamp is no later than the last no, another file came into the
-  place at a time that nobody knows, and the look's own time counts. So it does where `eidnara.jsonc` held the no and an
+  place at a time that nobody knows, and the look's own time counts. So it does where the path of the configuration home
+  goes up with `..`: the return of the directory from which it goes up leaves no
+  stamp. So it does where `eidnara.jsonc` held the no and an
   `eidnara.json` says yes by now: nobody reads the second beside the first, so it can bear any time, and nothing tells
   when the first was taken away. The mark keeps which of the two it was. No writer of memory takes a message that was
   said earlier or that names no time: capture, the failed commands, the named files, and the session review, which sends
