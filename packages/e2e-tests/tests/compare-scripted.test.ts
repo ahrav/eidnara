@@ -4,7 +4,8 @@
  * the workflow and the model are invented. No model call leaves the loopback and no credential is set. A host that has no
  * copy of the pinned Pi yet installs one through npm at the first daemon's start, as each file with a daemon does.
  *
- * What the scores read is worked out here, ahead of the run. Each project asks four tasks in its last session:
+ * What the scores read is worked out here, ahead of the run. Each project asks four tasks in its last session, and
+ * states one more thing ahead of the last of them, which no task asks for:
  *
  *   task-001  the billing port    settled in an earlier session, on the aged project in place of a replaced value
  *   task-002  the ledger limit    stated and corrected in an earlier session of both projects
@@ -81,6 +82,7 @@ const SAID = {
     limit: `Change of plan: set the ${LIMIT.subject} to ${LIMIT.now}; ${LIMIT.before} turned out to be wrong.`,
     topic: `Let's lock it in: ${TOPIC.subject} = ${TOPIC.now}.`,
     other: "Decision for the record: the scheduler lease duration is 63127.",
+    aside: "Decision for the record: the audit retention period is 41 days.",
 };
 
 const work = (path: string): Omit<Turn, "index"> => ({
@@ -159,6 +161,8 @@ const ASKS = [
     asked("port", PORT.subject, "cross_session"),
     asked("limit", LIMIT.subject, "cross_session"),
     asked("topic", TOPIC.subject, "control"),
+    // Stated between two tasks, so that the store holds more behind the last task than behind the first.
+    said("other:audit retention period", SAID.aside),
     asked("batch", BATCH, "cross_session"),
 ];
 
@@ -602,8 +606,9 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
                 expect(lived?.fused_searches).toEqual([false]);
                 // The daemon's fixture is started without the fused route, so its status has nothing to say of one.
                 members.push("fused_searches", "search_route", "stored_memories");
-                // Each statement of an earlier session was stored, the replaced one of the aged project too.
-                const said = [SAID.port, SAID.limitBefore, SAID.limit, SAID.topic];
+                // Each statement of an earlier session was stored, the replaced one of the aged project too, and the
+                // one between two tasks: the count is the one behind the last task.
+                const said = [SAID.port, SAID.limitBefore, SAID.limit, SAID.topic, SAID.aside];
                 const inAged = [SAID.portBefore, SAID.other];
                 expect(lived?.stored_memories).toEqual({
                     count: said.length + (age === "aged" ? inAged.length : 0),
@@ -624,11 +629,12 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
             }
         }
         for (const age of AGES) {
-            // Memory was off, or nothing was quoted: the store was read and held nothing.
+            // Memory was off, or nothing was quoted: the store was read and held nothing. No task searched.
             for (const lived of [runOf(off, "eidnara_off", age), runOf(short, "eidnara", age)])
                 expect(lived).toMatchObject({
                     sandbox: "off",
                     search_route: "fixture_scan",
+                    fused_searches: [],
                     stored_memories: { count: 0 },
                 });
         }

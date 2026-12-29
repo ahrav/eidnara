@@ -73,7 +73,8 @@ describe("recordText", () => {
         const search = (matched: string) => ({
             name: "eidnara_search",
             input: {},
-            output: `[1] [memory] score=0.90 id=invented match=${matched}\nAn invented row.`,
+            // A row's own text can hold the word.
+            output: `[1] [memory] score=0.90 id=invented match=${matched}\nAn invented row on what is fused.`,
         });
         const other = { ...search("fused"), name: "bash" };
         expect(fusedOf([search("fused"), other, search("lexical")])).toEqual([true, false]);
