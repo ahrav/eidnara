@@ -4069,6 +4069,66 @@ describe("eidnara hook", () => {
             });
         });
 
+        it("tells of the third failed extraction once a drain behind a failed store has ended with no work left", async () => {
+            useTempDataHome("capture-extraction-behind-store-");
+            const incomplete = expect.stringContaining("Capture incomplete.");
+            const turns: [unknown, unknown[]][] = [
+                [failedStore, [incomplete]],
+                [{ state: "ready" }, [incomplete]],
+                [extractionWork, [incomplete]],
+                [extractionWork, [incomplete]],
+                [extractionWork, [incomplete, EXTRACTION_FAILED]],
+            ];
+            let next: unknown;
+            const fake = createFakeModuleClient(({ method }) => {
+                if (method === "memory.capture.next") return next;
+                return { state: method === "memory.capture.submit" ? "pending" : "accepted" };
+            });
+            const { hook, client } = createCaptureHook(fake, [
+                assistantMessage("native-answer", [{ type: "text", text: "A decision." }]),
+            ]);
+            const showToast = client.tui.showToast as unknown as ReturnType<typeof mock>;
+            for (const [answer, told] of turns) {
+                next = answer;
+                await hook.event({
+                    event: { type: "session.idle", properties: { sessionID: SESSION } },
+                });
+                await hook.memoryCaptureDrain.settle();
+                expect(showToast.mock.calls.map(([toast]) => toast.body.message)).toEqual(told);
+            }
+        });
+
+        it("tells of no failed extraction while the warning of a failed store waits, and of the next one where that was refused", async () => {
+            useTempDataHome("capture-extraction-beside-waiting-store-");
+            let next: unknown = failedStore;
+            const fake = createFakeModuleClient(({ method }) => {
+                if (method === "memory.capture.next") return next;
+                return { state: method === "memory.capture.submit" ? "pending" : "accepted" };
+            });
+            const { hook, client } = createCaptureHook(fake, [
+                assistantMessage("native-answer", [{ type: "text", text: "A decision." }]),
+            ]);
+            const drain = async () => {
+                await hook.event({
+                    event: { type: "session.idle", properties: { sessionID: SESSION } },
+                });
+                await hook.memoryCaptureDrain.settle();
+            };
+            const { move, leave, said } = screenHeld(client);
+            const showToast = client.tui.showToast as unknown as ReturnType<typeof mock>;
+            showToast.mockImplementationOnce(async () => ({ error: new Error("no terminal") }));
+            await drain();
+            next = extractionWork;
+            for (let failure = 0; failure < 3; failure++) await drain();
+            expect(said()).toEqual([]);
+            const incomplete = expect.stringContaining("Capture incomplete.");
+            await leave();
+            expect(said()).toEqual([incomplete]);
+            await drain();
+            await move(0);
+            expect(said()).toEqual([incomplete, EXTRACTION_FAILED]);
+        });
+
         it("tells of the messages that the daemon gave up, beside what else the drain meets", async () => {
             useTempDataHome("capture-given-up-");
             const answers: unknown[] = [
@@ -4928,20 +4988,27 @@ describe("eidnara hook", () => {
 
             it("reads nothing of the home directory unless the user allows it as a project", async () => {
                 const home = mkdtempSync(join(tmpdir(), "eidnara-opening-home-"));
+                const below = join(home, "notes");
+                mkdirSync(join(home, ".git"));
+                mkdirSync(below);
                 __setProjectIdentityTestHooks({ homeDirectory: () => home });
+                const cases = [home, below].flatMap((directory) =>
+                    [undefined, false, true].map((allowed) => [directory, allowed] as const),
+                );
                 try {
-                    for (const allow_home_project of [undefined, false, true]) {
+                    for (const [directory, allow_home_project] of cases) {
                         const { hook, client, claims, answer } = openingHook({
                             config: { allow_home_project },
                         });
                         client.session.get = mock(async () => ({
-                            data: hostSession(SESSION, home),
+                            data: hostSession(SESSION, directory),
                         })) as never;
                         hook.drainForOpening(SESSION);
                         const asked = (await claims()).map(({ projectRoot }) => projectRoot);
-                        expect([allow_home_project, asked]).toEqual([
+                        expect([directory, allow_home_project, asked]).toEqual([
+                            directory,
                             allow_home_project,
-                            allow_home_project ? [home] : [],
+                            allow_home_project ? [directory] : [],
                         ]);
                         answer();
                         await hook.memoryCaptureDrain.settle();
@@ -5100,6 +5167,13 @@ describe("eidnara hook", () => {
                 const terminal = openingHook();
                 await terminal.prompt();
                 expect(await terminal.claims()).toEqual([]);
+
+                // A run that is a client of another server has its prompt in that server's process.
+                const server = openingHook({
+                    processArgv: ["bun", "/$bunfs/root/opencode", "serve"],
+                });
+                await server.prompt();
+                expect(await server.claims()).toEqual([]);
             });
 
             it.each([

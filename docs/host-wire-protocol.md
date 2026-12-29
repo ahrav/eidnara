@@ -2299,13 +2299,14 @@ normal drains at each prompt and after each run still apply. Where capture is
 on and a summarizer model is configured, OpenCode tries the queue as well, once
 while its plugin runs for each session that it does not know as a subagent's:
 as it creates the session, as a terminal of Eidnara's plugin names one that is
-opened again, or at the first prompt of an `opencode run` that is no client of
-another server and goes on with one. It leaves a project's queue to the end of a
-turn where the session's directory is the home directory or lies in a Git
-repository that starts there and the user has not allowed that, and while its
-plugin has a deletion of one of the project's sessions noted that is not
-confirmed, or a note that it cannot read. Once no such note is left, a terminal
-that names the session again has it tried too. Neither the opening nor a prompt
+opened again, or at the first prompt of an `opencode run` that hosts its own
+server, including one that resumes a session. OpenCode skips the opening drain
+if the session's directory or its Git root is the home directory and the user
+has not set `allow_home_project` to true. It does the same while a deletion of
+one of the project's sessions is still noted, neither confirmed nor given up; a
+deletion note the plugin cannot read holds back opening drains for every
+project. An opening that a note holds back does not count, so the next time that
+a terminal names the session is its opening. Neither the opening nor a prompt
 waits for that drain, and its calls of `memory.capture.next` name no `model`. A
 judging run that a drained `next` started (above) is the daemon's own and can
 outlive the harness that called.
@@ -3540,8 +3541,9 @@ already being submitted completes that submission, and no later batch is
 claimed. Pi's status line shows pending or unconfirmed capture, or names the
 model that Pi does not have or reports no credential for. OpenCode warns when a
 checkpoint fails, and when a drain fails otherwise than by a failed extraction.
-It holds that warning back where the opening of a session began the drain, and
-where a terminal has the notice of a refused start. Of a failed extraction,
+It gives no such warning where the opening of a session began the drain, where
+the failure is due to a start refused for good whose notice a terminal has, or
+where the same pass has told of sources given up. Of a failed extraction,
 whose sources the daemon gives out again, each tells its user once in a
 process, whatever the project and also where the opening of a session began the
 drain, with the kind of cause: Pi, where it has a UI, at the first, and
@@ -3550,11 +3552,12 @@ left. One that was not shown, as where a call would be `unattended` (above),
 leaves the notice to a later failure. Neither harness gives that notice for a
 project of which a drain has shown its user the age of what still waits
 (`oldest_unread_at_ms`, above), until a drain of that project has ended with no
-work left or the plugin has started anew. Nor does OpenCode while its warning of
-that project's incomplete capture stands. A failed extraction whose model
-OpenCode does not list is no part of that count: OpenCode names the model to
-its user at the first, once in a process for each such model, or at a later one
-where that was not shown. An extraction that ended as `cancelled` is neither
+work left or the plugin has started anew. Nor does OpenCode, until
+then, for a project of which its warning of a failed checkpoint or drain (above)
+was given or waits for its turn. A failed extraction whose model OpenCode does
+not list is no part of that count: OpenCode names the model to its user at the
+first, once in a process for each such model, or at a later one where that was
+not shown. An extraction that ended as `cancelled` is neither
 counted nor told. Both tell of sources given up (`given_up`, above), and leave
 a failed extraction and the age of what still waits to a later pass where one
 pass has told of a loss. Notification failure never discards the answer.
