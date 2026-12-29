@@ -2577,15 +2577,7 @@ const FRIDAYS: &str = "Always deploy on Fridays.";
 /// Captures [`FRIDAYS`] as the one statement of a new session's message and
 /// returns the id of the memory it is stored as.
 async fn state_fridays(handler: &Handler, project: &Path, channel: u16, session: &str) -> String {
-    bind(handler, channel, project, session, capture_config());
-    let message = [(session, "user", FRIDAYS)];
-    let job = enqueue(handler, channel, session, &message).await.remove(0);
-    drain(handler, channel, session, &message, |_, _| {
-        vec![fact(FRIDAYS)]
-    })
-    .await;
-    let digest = kernel_route_fixtures::sha256_hex(format!("{job}:0").as_bytes());
-    format!("mem_{}", &digest[..32])
+    said_by(handler, project, (channel, "pi", session), TYPED, FRIDAYS).await
 }
 
 /// `/eidnara-memory-mark <event> <id>` as both plugins send it for a user:
@@ -3534,7 +3526,10 @@ async fn a_report_that_was_taken_out_stays_out_when_it_is_said_again() {
                     [marked, "rejected"],
                     "{case}"
                 );
-                assert!(live_statement_records(&handler, &project).is_empty());
+                // No statement record of it stands or stood.
+                let record = repeat.replacen("mem_", "stm_", 1);
+                let kernel = handler.kernel.kernel_store().unwrap();
+                assert_eq!(kernel.object_states(&[record]).unwrap().1, [None], "{case}");
                 for (channel, _, session) in [earlier, later] {
                     assert_eq!(
                         drained(&handler, channel, session).await,
@@ -3677,6 +3672,93 @@ async fn the_users_own_sentence_in_the_words_of_a_rejected_report_is_stored_as_a
             drained(&handler, 32, "states").await,
             ("ready".to_owned(), Value::Null)
         );
+    }
+}
+
+/// A report whose words were taken out contests nothing, by itself or through a standing copy of its words that it
+/// names as the memory it repeats. The copy stays, and the rule that the report names keeps its row and its line. With
+/// no reject the same report contests the rule by each road.
+#[tokio::test]
+async fn a_report_that_was_taken_out_contests_no_rule_through_a_standing_copy_either() {
+    let report = "The release checklist says branches are cut on Tuesdays.";
+    for (rejects, duplicates) in [(false, false), (false, true), (true, false), (true, true)] {
+        let case = format!("rejects {rejects}, duplicates {duplicates}");
+        let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+        said_by(&handler, &project, (31, "pi", "states"), TYPED, THURSDAY).await;
+        let first = said_by(&handler, &project, (32, "pi", "reads-1"), AGENT, report).await;
+        let copy = said_by(&handler, &project, (33, "pi", "reads-2"), AGENT, report).await;
+        if rejects {
+            mark(&handler, &project, &first, "explicit_reject").await;
+        }
+        bind(&handler, 34, &project, "reads-3", capture_config());
+        let message = [("again", "assistant", report)];
+        let job = enqueue(&handler, 34, "reads-3", &message).await.remove(0);
+        drain(&handler, 34, "reads-3", &message, |text, existing| {
+            let copies = ids_containing(existing, text);
+            assert_eq!(copies.len(), 2 - usize::from(rejects), "{existing:?}");
+            vec![Extracted {
+                contests: ids_containing(existing, THURSDAY),
+                duplicate_of: copies.into_iter().next().filter(|_| duplicates),
+                ..fact(text)
+            }]
+        })
+        .await;
+        let rows = memory_rows(&handler, &project);
+        let rule = rows.iter().find(|row| row.1 == stated(THURSDAY)).unwrap();
+        assert_eq!(
+            rule.3.get("contested_by").is_none(),
+            rejects,
+            "{case}: {rule:?}"
+        );
+        let block = fresh_block(&handler, &project, 41, "looks").await;
+        assert_eq!(block.contains("; contested "), !rejects, "{case}: {block}");
+        assert_eq!(own_dispositions(&handler, &[&copy]), ["active"], "{case}");
+        // A report that names the memory it repeats writes no row.
+        let digest = kernel_route_fixtures::sha256_hex(format!("{job}:0").as_bytes());
+        let repeat = format!("mem_{}", &digest[..32]);
+        let kernel = handler.kernel.kernel_store().unwrap();
+        let (_, stored) = kernel.object_states(std::slice::from_ref(&repeat)).unwrap();
+        assert_eq!(stored[0].is_none(), duplicates, "{case}");
+        if !duplicates {
+            let expected = if rejects { "rejected" } else { "active" };
+            assert_eq!(own_dispositions(&handler, &[&repeat]), [expected], "{case}");
+        }
+    }
+}
+
+/// The block of a new session.
+async fn fresh_block(handler: &Handler, project: &Path, channel: u16, session: &str) -> String {
+    bind(handler, channel, project, session, capture_config());
+    project_memory_block(&serve(handler, channel, session).await).unwrap()
+}
+
+/// The agent's memory tool revises a report and gives a reason in prose, or none, where a capture row has its record.
+/// Rejected, the revised row keeps its words out as the report's own does. While it stands, it holds nothing back.
+#[tokio::test]
+async fn a_report_that_the_memory_tool_revised_and_a_person_took_out_stays_out() {
+    for reason in ["The archive was checked by hand.", ""] {
+        for rejects in [false, true] {
+            let case = format!("{reason:?}, rejects {rejects}");
+            let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+            let reader = (31, "pi", "reads-1");
+            let report = said_by(&handler, &project, reader, AGENT, REPORTED_LINE).await;
+            let revise = json!({"op": "supersede_decision", "replaced_object_id": report, "spec": {
+                "decision_id": "dec-revised", "object_id": "mem-revised", "domain_id": "memory",
+                "decision_kind": "PROJECT_RULES",
+                "payload": {"summary": row_of(AGENT, REPORTED_LINE, "").0, "rationale": reason},
+                "source_id": "memory_capture", "source_revision": 2,
+            }});
+            let answer = commit_operation(&handler, &project, "revise", revise).await;
+            assert_eq!(answer["state"]["kind"], "available", "{case}: {answer}");
+            if rejects {
+                let revised = "mem-revised".to_owned();
+                mark(&handler, &project, &revised, "explicit_reject").await;
+            }
+            let reader = (32, "pi", "reads-2");
+            let repeat = said_by(&handler, &project, reader, AGENT, REPORTED_LINE).await;
+            let expected = if rejects { "rejected" } else { "active" };
+            assert_eq!(own_dispositions(&handler, &[&repeat]), [expected], "{case}");
+        }
     }
 }
 

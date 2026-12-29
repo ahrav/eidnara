@@ -3507,7 +3507,9 @@ pub(super) const STATEMENT_SCAN: Duration = Duration::from_secs(1);
 /// 16 reads of [`kernel_routes::read::MAX_READ_OBJECT_IDS`]: a commit reads them
 /// again under the writer when the store moved since. A new statement whose text
 /// has more is stored for explicit search alone. The memories that the lookup of
-/// a report ([`is_report`]) finds take what the records leave of the bound.
+/// a report ([`is_report`]) finds take what the records leave of the bound. A
+/// commit keeps the memories of the first read, so it can hold more by the
+/// records that were written since.
 const MATCHED_RECORDS: usize = 1_024;
 /// How long one drain call spends committing frozen plans before it prepares
 /// the extraction window, and how long one submission spends committing the
@@ -6842,16 +6844,16 @@ impl ReviewedTexts {
         Ok(Self { texts, records })
     }
 
-    /// Whether the user rejected a memory of the words of `text`, one of the texts read, as the predecessor of
+    /// Whether the user rejected a memory of the words of `sentence`, one of the texts read, as the predecessor of
     /// `envelope`'s commit holds it. The user's own words match in the delivery class that `current_work` names, and
-    /// words of others in either class among the memories. A lookup that did not reach its end proves no absence, so
+    /// words of others in either class. A lookup that did not reach its end proves no absence, so
     /// it counts as a rejection.
     pub(crate) fn may_be_rejected(
         &self,
         envelope: &kernel::Envelope<'_>,
         kernel: &kernel::KernelStore,
         project: &ProjectBinding,
-        text: &str,
+        sentence: &str,
         current_work: bool,
     ) -> Result<bool, kernel::KernelError> {
         let time = PublicationTime {
@@ -6863,8 +6865,8 @@ impl ReviewedTexts {
             .records
             .behind(envelope, kernel, project, &keys, time)?;
         let records = reread.as_ref().unwrap_or(&self.records);
-        let said = (text, None);
-        let found = repeated(envelope, project, records, said, Some(current_work))?;
+        let work = (!is_report(sentence)).then_some(current_work);
+        let found = repeated(envelope, project, records, (sentence, None), work)?;
         Ok(is_rejection(found.as_ref()))
     }
 }
@@ -7218,6 +7220,9 @@ struct StatementRecords {
     /// it, so its `cut` holds back no statement of the user's own. It is read at
     /// this value's `snapshot` and has none of its own.
     reported: Option<Box<StatementRecords>>,
+    /// The scan of the memories met a payload that does not decode, of a live row
+    /// or not. It can hold the words of any report.
+    damaged: bool,
 }
 
 #[cfg(test)]
@@ -7249,13 +7254,18 @@ impl PublicationTime {
 
 /// The [`statement_text`] of each statement that a commit looks up, and whether
 /// a report ([`is_report`]) is among the statements of that text.
-type CheckedTexts<'a> = HashMap<&'a str, bool>;
+type CheckedTexts<'a> = HashMap<std::borrow::Cow<'a, str>, bool>;
 
-/// The lookup's keys of `contents`, the texts of new rows.
+/// The lookup's keys of `contents`, the texts of new rows. A report has a second
+/// one, of its text as the Kernel's redaction stores it.
 fn looked_up<'a>(contents: impl Iterator<Item = &'a str>) -> CheckedTexts<'a> {
     let mut texts = CheckedTexts::new();
     for content in contents {
-        *texts.entry(statement_text(content)).or_default() |= is_report(content);
+        *texts.entry(statement_text(content).into()).or_default() |= is_report(content);
+        if is_report(content) {
+            let stored = redact_durable_text(content).text;
+            texts.insert(statement_text(&stored).to_owned().into(), true);
+        }
     }
     texts
 }
@@ -7293,7 +7303,9 @@ fn recorded_statements(
 impl StatementRecords {
     /// `self` as commit `as_of` serves it. The scan reads the commits after
     /// the one `self` saw alone, so a commit can do this while it holds the
-    /// writer. A store of another incarnation holds another history: the
+    /// writer. The memories that `self` found stay, also where records that came
+    /// since fill the bound: a report that was taken out is not forgotten between
+    /// the two reads. A store of another incarnation holds another history: the
     /// publication fails, and the plan is kept and published again.
     fn at(
         &self,
@@ -7315,6 +7327,7 @@ impl StatementRecords {
             snapshot: Some((as_of, incarnation)),
             cut: self.cut,
             reported: self.reported.clone(),
+            damaged: self.damaged,
         };
         records.read_after(seen, kernel, project, keys, time)
     }
@@ -7356,6 +7369,11 @@ impl StatementRecords {
         keys: &CheckedTexts<'_>,
         time: PublicationTime,
     ) -> Result<Self, kernel::KernelError> {
+        #[derive(Deserialize)]
+        struct Stored<'a> {
+            #[serde(borrow)]
+            summary: std::borrow::Cow<'a, str>,
+        }
         let Some((as_of, _)) = self.snapshot else {
             return Ok(self);
         };
@@ -7459,9 +7477,10 @@ impl StatementRecords {
             span,
             budget,
             time,
-            // A payload that does not decode holds no words to match.
             |payload| {
-                let matched = serde_json::from_slice::<Stored<'_>>(payload)
+                let stored = kernel::StoredDecision::decode(payload);
+                reported.damaged |= stored.is_err();
+                let matched = stored
                     .is_ok_and(|stored| keys.get(statement_text(&stored.summary)) == Some(&true));
                 matches += usize::from(matched);
                 matched && matches <= MATCHED_RECORDS
@@ -7480,13 +7499,8 @@ impl StatementRecords {
     }
 }
 
-/// The words of a stored decision's payload.
-#[derive(Deserialize)]
-struct Stored<'a> {
-    #[serde(borrow)]
-    summary: std::borrow::Cow<'a, str>,
-}
-
+/// What a lookup found, the answer that goes ahead of the others first.
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
 enum Restated {
     /// The head identifying an approved row that matches the statement and
     /// delivery class.
@@ -7513,7 +7527,7 @@ fn restated(
     work: Option<bool>,
 ) -> Result<Option<Restated>, kernel::KernelError> {
     let recorded = records.by_key.get(statement_text(content));
-    let mut incomplete = recorded.is_some_and(|recorded| recorded.unreadable);
+    let mut incomplete = records.damaged || recorded.is_some_and(|recorded| recorded.unreadable);
     let mut cut = records.cut;
     let mut rejected = None;
     for stored in recorded.iter().flat_map(|recorded| &recorded.memories) {
@@ -7542,10 +7556,13 @@ fn restated(
             continue;
         }
         let (stored_lead, current_work) = if is_capture_memory(&row.object) {
-            let Ok(rationale) =
-                serde_json::from_str::<CaptureRationale>(&decision.payload.rationale)
-            else {
-                incomplete = true;
+            let record = &decision.payload.rationale;
+            let decoded = serde_json::from_str::<CaptureRationale>(record);
+            // Where a report asks for neither a lead nor a class, the row's mark answers, and the reason of a revision is
+            // no damaged record.
+            let is_asked = lead.is_some() || work.is_some() || !is_report(content);
+            incomplete |= decoded.is_err() && (is_asked || record.trim_start().starts_with('{'));
+            let Some(rationale) = decoded.ok().or((!is_asked).then(Default::default)) else {
                 continue;
             };
             (
@@ -7594,9 +7611,10 @@ fn restated(
     })
 }
 
-/// [`restated`] for a new row of the text `said`. A report ([`is_report`]) that
-/// repeats no statement on record repeats a memory of its words that was taken
-/// out, of either delivery class, unless one of its words is approved.
+/// [`restated`] for a new row of the text `said`. A report ([`is_report`]) is
+/// looked up among the memories of its words too, as the Kernel stores them. The
+/// two answers count as one lookup's: an approved memory goes ahead of one that
+/// was taken out, whichever lookup found it.
 fn repeated(
     envelope: &kernel::Envelope<'_>,
     project: &ProjectBinding,
@@ -7604,19 +7622,15 @@ fn repeated(
     said: (&str, Option<&str>),
     work: Option<bool>,
 ) -> Result<Option<Restated>, kernel::KernelError> {
-    let found = restated(envelope, project, records, said, work)?;
-    let reported = records.reported.as_ref().filter(|_| is_report(said.0));
-    let (Some(reported), None | Some(Restated::Unread | Restated::Unknown)) = (reported, &found)
-    else {
-        return Ok(found);
-    };
-    let held = restated(envelope, project, reported, said, None)?;
-    // `Unread` goes ahead of `Unknown`: a report whose lookup was cut contests nothing, and one beside an unreadable row does.
-    Ok(match (found, held) {
-        (_, held @ Some(Restated::Rejected(_) | Restated::Unread)) => held,
-        (None, held @ Some(Restated::Unknown)) => held,
-        (found, _) => found,
-    })
+    let mut answers = vec![restated(envelope, project, records, said, work)?];
+    if let Some(reported) = records.reported.as_ref().filter(|_| is_report(said.0)) {
+        let stored = redact_durable_text(said.0).text;
+        // An earlier build can have stored a value as typed that this one masks.
+        for text in BTreeSet::from([said.0, &stored]) {
+            answers.push(restated(envelope, project, reported, (text, said.1), work)?);
+        }
+    }
+    Ok(answers.into_iter().flatten().min())
 }
 
 const MAX_STATEMENT_REWRITES: usize = 16;
@@ -8042,7 +8056,13 @@ fn write_captured_memories(
             if (!stated && !keeps_user_words)
                 || (answers && (repeats_stored_words || approved(envelope, target)?))
             {
-                if earlier.contains_key(target) {
+                // A report whose words were taken out, or whose lookup was cut, contests nothing, through a duplicate too.
+                let held_back = is_report(&memory.content)
+                    && !matches!(
+                        restatements[index],
+                        Ok(None | Some(Restated::Approved(_) | Restated::Unknown))
+                    );
+                if earlier.contains_key(target) && !held_back {
                     pending.push(PendingContest {
                         targets: &memory.contests,
                         observation: target.clone(),
@@ -18004,9 +18024,19 @@ mod tests {
         key: &str,
         statement_scan: Duration,
     ) -> (String, kernel::CommitReceipt) {
-        let (mut source, mut plan) = stated_job(key, &[REPORTED.to_string()]);
+        publish_line(kernel, project, (key, REPORTED), statement_scan)
+    }
+
+    /// [`publish_report`] of `line`.
+    fn publish_line(
+        kernel: &kernel::KernelStore,
+        project: &ProjectBinding,
+        (key, line): (&str, &str),
+        statement_scan: Duration,
+    ) -> (String, kernel::CommitReceipt) {
+        let (mut source, mut plan) = stated_job(key, &[line.to_string()]);
         (source.role, source.session_id) = ("assistant".into(), key.into());
-        plan.memories[0].content = format!("{ASSISTANT_REPORTED}: {REPORTED}");
+        plan.memories[0].content = format!("{ASSISTANT_REPORTED}: {line}");
         let frozen = serde_json::to_string(&plan).unwrap();
         let time = PublicationTime {
             deadline: Instant::now() + COMMIT_WAIT,
@@ -18030,7 +18060,7 @@ mod tests {
 
     fn reject_report(kernel: &kernel::KernelStore, project: &ProjectBinding, id: &str) {
         let kind = kernel::EventKind::ExplicitReject;
-        dispose(kernel, project, id, "reject", kind);
+        dispose(kernel, project, id, &format!("reject {id}"), kind);
     }
 
     fn repeat_note(repeat: &str, taken: &str) -> String {
@@ -18119,7 +18149,7 @@ mod tests {
         for (left, is_cut) in [(STATEMENT_SCAN, false), (Duration::ZERO, true)] {
             let mut records = StatementRecords::default();
             let span = (0, kernel.tip().unwrap());
-            let keys = CheckedTexts::from([(statement_text(REPORTED), true)]);
+            let keys = CheckedTexts::from([(statement_text(REPORTED).into(), true)]);
             records
                 .read_reported(span, &kernel, &project, &keys, (&time.budget(), left))
                 .unwrap();
@@ -18170,7 +18200,8 @@ mod tests {
     #[test]
     fn the_records_and_the_memories_that_a_report_is_looked_up_in_share_one_bound() {
         let rule = "Logs rotate every night.";
-        for (records, kept_out) in [(MATCHED_RECORDS - 1, true), (MATCHED_RECORDS, false)] {
+        // The published bound is 1,024.
+        for (records, kept_out) in [(1_023, true), (1_024, false)] {
             let dir = tempfile::tempdir().unwrap();
             let project = ProjectBinding::new(dir.path());
             let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
@@ -18206,24 +18237,279 @@ mod tests {
         }
     }
 
-    /// A memory of a report's words that is approved, though no record of those
-    /// words names it, leaves the report as it is without the lookup among the
-    /// memories: stored for search, beside a rejected report of the same words.
+    /// Beside an approved memory of its words a report writes nothing, whichever
+    /// lookup finds that memory and whichever finds the one that was taken out: a
+    /// report's row, or a statement of the user's that a record names.
     #[test]
-    fn a_report_beside_an_approved_memory_that_no_record_names_is_no_repeat() {
+    fn a_report_beside_an_approved_memory_and_a_rejected_one_writes_nothing() {
+        for is_statement in [false, true] {
+            let dir = tempfile::tempdir().unwrap();
+            let project = ProjectBinding::new(dir.path());
+            let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
+            let own = state_with_record(&dir, &kernel, &project, ("nightly", "weekly"));
+            let taken = if is_statement {
+                let (mut source, plan) = stated_job("job-rule", &[REPORTED.to_string()]);
+                source.session_id = "another-session".into();
+                publish_plan(&kernel, &project, &source, &plan);
+                published_id(&source, 0)
+            } else {
+                publish_report(&kernel, &project, "job-first", Duration::ZERO).0
+            };
+            reject_report(&kernel, &project, &taken);
+            assert_eq!(
+                dispositions(&kernel, &[&own, &taken]),
+                [
+                    Some(kernel::Disposition::Active),
+                    Some(kernel::Disposition::Rejected)
+                ]
+            );
+            let (report, receipt) = publish_report(&kernel, &project, "job-again", STATEMENT_SCAN);
+            assert_eq!(receipt.result, "0", "statement: {is_statement}");
+            assert!(object_state(&kernel, &report).is_none());
+        }
+    }
+
+    /// The Kernel masks a value in a summary as it stores it, and the agent reads
+    /// the line again as it stands in the file. The two are one report.
+    #[test]
+    fn a_rejected_report_that_the_kernel_masked_is_found_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = ProjectBinding::new(dir.path());
+        let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
+        let value = ["lantern", "4482"].concat();
+        let line = format!("The staging api_key: {value}.");
+        let (taken, _) = publish_line(&kernel, &project, ("job-first", &line), STATEMENT_SCAN);
+        let served = searched_rows(&kernel, &project);
+        assert!(
+            served.len() == 1 && !served[0].0.contains(&value),
+            "{served:?}"
+        );
+        reject_report(&kernel, &project, &taken);
+        let (repeat, _) = publish_line(&kernel, &project, ("job-again", &line), STATEMENT_SCAN);
+        assert_eq!(
+            dispositions(&kernel, &[&repeat]),
+            [Some(kernel::Disposition::Rejected)]
+        );
+        let other = "The staging api_key is Dana's.";
+        let (other, _) = publish_line(&kernel, &project, ("job-other", other), STATEMENT_SCAN);
+        assert_eq!(
+            dispositions(&kernel, &[&other]),
+            [Some(kernel::Disposition::Active)]
+        );
+    }
+
+    /// An earlier build stored a value as typed that this one masks. Its rejected
+    /// report is found by its words as they stand in the store.
+    #[test]
+    fn a_rejected_report_that_an_earlier_build_stored_as_typed_is_found_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = ProjectBinding::new(dir.path());
+        let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
+        let value = ["lantern", "4482"].concat();
+        let line = format!("The staging api_key: {value}.");
+        let (taken, _) = publish_line(&kernel, &project, ("job-first", &line), STATEMENT_SCAN);
+        let tip = kernel.tip().unwrap();
+        let ids = std::slice::from_ref(&taken);
+        let rows = kernel.decisions_for_objects_as_of(ids, tip).unwrap();
+        let masked = serde_json::to_string(&rows[0].payload.summary).unwrap();
+        let typed = serde_json::to_string(&format!("{ASSISTANT_REPORTED}: {line}")).unwrap();
+        assert_ne!(masked, typed);
+        rewrite_stored(&dir, &taken, (&masked, &typed));
+        reject_report(&kernel, &project, &taken);
+        let (repeat, _) = publish_line(&kernel, &project, ("job-again", &line), STATEMENT_SCAN);
+        assert_eq!(
+            dispositions(&kernel, &[&repeat]),
+            [Some(kernel::Disposition::Rejected)]
+        );
+    }
+
+    /// A report that is revised holds a reason in prose where capture has its
+    /// record. While the revised row stands it leaves nothing open: the next report
+    /// is no unchecked one, and a session review can write words of it.
+    #[test]
+    fn a_standing_report_with_a_reason_for_a_record_leaves_nothing_open() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = ProjectBinding::new(dir.path());
+        let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
+        let (revised, _) = publish_report(&kernel, &project, "job-first", STATEMENT_SCAN);
+        let prose = (r#""rationale":"{"#, r#""rationale":"Checked by hand: {"#);
+        rewrite_stored(&dir, &revised, prose);
+        LOGGED_NOTES.with(|logged| logged.borrow_mut().clear());
+        publish_report(&kernel, &project, "job-again", STATEMENT_SCAN);
+        assert!(LOGGED_NOTES.with(|logged| logged.take()).is_empty());
+        assert!(!review_rejects(&kernel, &project, Speaker::Other, false));
+    }
+
+    /// A report whose lookup is cut contests nothing through a standing copy that
+    /// it names either. One that is read in full contests the rule through it.
+    #[test]
+    fn a_report_whose_lookup_is_cut_contests_nothing_through_a_copy() {
+        for (statement_scan, contests) in [(STATEMENT_SCAN, true), (Duration::ZERO, false)] {
+            let dir = tempfile::tempdir().unwrap();
+            let project = ProjectBinding::new(dir.path());
+            let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
+            let rule = "The nightly export writes to the bucket.";
+            let (mut source, plan) = stated_job("job-rule", &[rule.to_string()]);
+            source.session_id = "job-rule".into();
+            publish_plan(&kernel, &project, &source, &plan);
+            let rule_id = published_id(&source, 0);
+            let (copy, _) = publish_report(&kernel, &project, "job-first", STATEMENT_SCAN);
+            let listed = |id: &str, content: String, automatic: bool| ExistingCaptureMemory {
+                id: id.to_owned(),
+                category: "CONFIG_VALUES".into(),
+                content,
+                can_replace: true,
+                source_revision: 1,
+                created_commit_seq: object_state(&kernel, id).unwrap().object.created_commit_seq,
+                automatic,
+                contested: false,
+                current_work: false,
+                lead: None,
+            };
+            let (mut source, mut plan) = stated_job("job-again", &[REPORTED.to_string()]);
+            (source.role, source.session_id) = ("assistant".into(), "job-again".into());
+            let said = &mut plan.memories[0];
+            said.content = format!("{ASSISTANT_REPORTED}: {REPORTED}");
+            said.duplicate_of = Some(copy.clone());
+            said.contests = vec![rule_id.clone()];
+            plan.existing = vec![
+                listed(&rule_id, format!("{USER_STATED}: {rule}"), true),
+                listed(&copy, said.content.clone(), false),
+            ];
+            let frozen = serde_json::to_string(&plan).unwrap();
+            let time = PublicationTime {
+                deadline: Instant::now() + COMMIT_WAIT,
+                statement_scan,
+            };
+            let settled = SettlementOutcome::Settled;
+            let reasons = &mut Vec::new();
+            publish_captured_memories(
+                &kernel, &project, &source, plan, &frozen, settled, false, time, reasons,
+            )
+            .unwrap();
+            let rule = object_state(&kernel, &rule_id).unwrap().object;
+            assert_eq!(rule.superseded_by.is_some(), contests);
+        }
+    }
+
+    /// The bound's last record lands between the first read and the commit. The
+    /// rejected report that the first read found is not forgotten for it.
+    #[test]
+    fn a_record_that_fills_the_bound_behind_the_lookup_takes_no_report_out_of_it() {
         let dir = tempfile::tempdir().unwrap();
         let project = ProjectBinding::new(dir.path());
         let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
         let (taken, _) = publish_report(&kernel, &project, "job-first", STATEMENT_SCAN);
         reject_report(&kernel, &project, &taken);
-        state_with_record(&dir, &kernel, &project, ("nightly", "weekly"));
-
-        let (report, _) = publish_report(&kernel, &project, "job-again", STATEMENT_SCAN);
+        let rule = "Logs rotate every night.";
+        fill_statement_records(&kernel, &project, 1_023, |_| rule.to_string());
+        let racing = project.clone();
+        AFTER_STATEMENT_READ.with(|hook| {
+            hook.set(Some(Box::new(move |kernel: &kernel::KernelStore| {
+                let (mut source, plan) = stated_job("job-rule", &[rule.to_string()]);
+                source.session_id = "job-rule".into();
+                publish_plan(kernel, &racing, &source, &plan);
+            })));
+        });
+        let (source, mut plan) = stated_job("job-both", &[rule.to_string(), REPORTED.to_string()]);
+        plan.memories[1].content = format!("{RELAYED_TEXT}: {REPORTED}");
+        plan.memories[1].speaker = Some(Speaker::Other);
+        publish_plan(&kernel, &project, &source, &plan);
+        assert!(AFTER_STATEMENT_READ.with(|hook| hook.take().is_none()));
         assert_eq!(
-            dispositions(&kernel, &[&report]),
-            [Some(kernel::Disposition::Active)]
+            dispositions(&kernel, &[&published_id(&source, 1)]),
+            [Some(kernel::Disposition::Rejected)]
         );
-        assert_eq!(delivered_rows(&kernel, &project).len(), 1);
+    }
+
+    /// The rejected report is found among more memories of its words than one read
+    /// by ids takes, whichever of them it is, and a commit that reads the store
+    /// again counts each memory once.
+    #[test]
+    fn a_rejected_report_among_many_memories_of_its_words_is_found() {
+        let copies = kernel_routes::read::MAX_READ_OBJECT_IDS + 1;
+        for rejected in [0, copies - 1] {
+            let dir = tempfile::tempdir().unwrap();
+            let project = ProjectBinding::new(dir.path());
+            let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
+            let report = |key: &str| publish_report(&kernel, &project, key, STATEMENT_SCAN).0;
+            let mut held: Vec<String> = (0..copies)
+                .map(|index| report(&format!("job-{index}")))
+                .collect();
+            let time = PublicationTime {
+                deadline: Instant::now() + 12 * COMMIT_WAIT,
+                statement_scan: 12 * COMMIT_WAIT,
+            };
+            let content = format!("{ASSISTANT_REPORTED}: {REPORTED}");
+            let keys = looked_up(std::iter::once(content.as_str()));
+            let first = recorded_statements(&kernel, &project, &keys, time).unwrap();
+            held.push(report("job-late"));
+            let tip = kernel.tip().unwrap();
+            let then = first.at(tip, &kernel, &project, &keys, time).unwrap();
+            let mut found = then.reported.unwrap().by_key[statement_text(REPORTED)]
+                .memories
+                .clone();
+            found.sort();
+            let taken = held[rejected].clone();
+            held.sort();
+            assert_eq!(found, held);
+
+            reject_report(&kernel, &project, &taken);
+            assert_eq!(
+                dispositions(&kernel, &[&report("job-again")]),
+                [Some(kernel::Disposition::Rejected)]
+            );
+        }
+    }
+
+    /// A lookup that is cut short keeps the rejection that it read. One match is
+    /// left for two rejected reports of the same words, so the scan reads one of
+    /// them, whichever comes first, and ends there.
+    #[test]
+    fn a_rejected_report_that_a_cut_lookup_read_keeps_its_words_out() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = ProjectBinding::new(dir.path());
+        let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
+        for key in ["job-first", "job-second"] {
+            let (id, _) = publish_report(&kernel, &project, key, Duration::ZERO);
+            reject_report(&kernel, &project, &id);
+        }
+        fill_statement_records(&kernel, &project, 1_023, |_| REPORTED.into());
+        let (repeat, _) = publish_report(&kernel, &project, "job-again", STATEMENT_SCAN);
+        assert_eq!(
+            dispositions(&kernel, &[&repeat]),
+            [Some(kernel::Disposition::Rejected)]
+        );
+    }
+
+    /// A stored memory that no reader decodes can hold the words of any report, so
+    /// the next report is stored and the log says that it is unchecked. The user's
+    /// own statement does not read it.
+    #[test]
+    fn a_payload_that_does_not_decode_leaves_a_report_unchecked_and_no_statement() {
+        // No payload at all, and one that the Kernel's reader refuses for a member that is missing.
+        for change in [("{", "["), (r#""rationale""#, r#""reason""#)] {
+            let dir = tempfile::tempdir().unwrap();
+            let project = ProjectBinding::new(dir.path());
+            let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
+            let (damaged, _) = publish_report(&kernel, &project, "job-first", STATEMENT_SCAN);
+            reject_report(&kernel, &project, &damaged);
+            rewrite_stored(&dir, &damaged, change);
+            LOGGED_NOTES.with(|logged| logged.borrow_mut().clear());
+            assert!(review_rejects(&kernel, &project, Speaker::Other, false));
+            assert!(!review_rejects(&kernel, &project, Speaker::User, false));
+            let (report, _) = publish_report(&kernel, &project, "job-again", STATEMENT_SCAN);
+            let (own, plan) = stated_job("job-own", &[REPORTED.to_string()]);
+            publish_plan(&kernel, &project, &own, &plan);
+            assert_eq!(
+                LOGGED_NOTES.with(|logged| logged.take()),
+                [unchecked_note(&report)]
+            );
+            assert_eq!(
+                delivered_rows(&kernel, &project),
+                [format!("{USER_STATED}: {REPORTED}")]
+            );
+        }
     }
 
     /// The user states [`REPORTED`], and `change` is made in the stored statement
@@ -18301,6 +18587,39 @@ mod tests {
             dispositions(&kernel, &[&report]),
             [Some(kernel::Disposition::Active)]
         );
+
+        // Its mark answers all the same: the disposition is no part of the record.
+        reject_report(&kernel, &project, &damaged);
+        let (repeat, _) = publish_report(&kernel, &project, "job-repeat", STATEMENT_SCAN);
+        assert_eq!(
+            dispositions(&kernel, &[&repeat]),
+            [Some(kernel::Disposition::Rejected)]
+        );
+    }
+
+    /// What the user types for one occasion asks for no lead and no class either. It
+    /// is looked up as before: a rejected statement whose record does not decode
+    /// leaves it unchecked.
+    #[test]
+    fn a_request_beside_a_rejected_statement_that_does_not_decode_is_unchecked() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = ProjectBinding::new(dir.path());
+        let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
+        let (own, plan) = stated_job("job-own", &[REPORTED.to_string()]);
+        publish_plan(&kernel, &project, &own, &plan);
+        let own = published_id(&own, 0);
+        reject_report(&kernel, &project, &own);
+        let mistyped = (r#"\"model\":"#, r#"\"lead\":5,\"model\":"#);
+        rewrite_stored(&dir, &own, mistyped);
+        LOGGED_NOTES.with(|logged| logged.borrow_mut().clear());
+        let (mut source, mut plan) = stated_job("job-request", &[REPORTED.to_string()]);
+        source.session_id = "another-session".into();
+        plan.memories[0].lifetime = Some(Lifetime::Request);
+        publish_plan(&kernel, &project, &source, &plan);
+        assert_eq!(
+            LOGGED_NOTES.with(|logged| logged.take()),
+            [unchecked_note(&published_id(&source, 0))]
+        );
     }
 
     /// A session review leaves words that the user passes on unwritten where a
@@ -18326,6 +18645,63 @@ mod tests {
         assert!(is_rejected(Duration::ZERO));
         reject_report(&kernel, &project, &taken);
         assert!(is_rejected(STATEMENT_SCAN));
+    }
+
+    /// The memories' own scan is the one that is cut: the records of the words are
+    /// at the bound, and none names a memory that the store holds. Nobody rejected
+    /// the words.
+    #[test]
+    fn a_review_takes_words_passed_on_for_rejected_ones_where_the_memories_are_past_the_bound() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = ProjectBinding::new(dir.path());
+        let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
+        publish_report(&kernel, &project, "job-first", STATEMENT_SCAN);
+        let is_rejected = |speaker| review_rejects(&kernel, &project, speaker, false);
+        assert!(!is_rejected(Speaker::Other));
+        fill_statement_records(&kernel, &project, 1_024, |_| REPORTED.into());
+        assert!(is_rejected(Speaker::Other));
+        assert!(!is_rejected(Speaker::User));
+    }
+
+    /// Whether a session review takes [`REPORTED`] for rejected words of the class
+    /// that `current_work` names.
+    fn review_rejects(
+        kernel: &kernel::KernelStore,
+        project: &ProjectBinding,
+        speaker: Speaker,
+        current_work: bool,
+    ) -> bool {
+        let text = reviewed_text(Some(speaker), REPORTED);
+        let texts = ReviewedTexts::read(kernel, project, std::iter::once(text.as_str())).unwrap();
+        let deadline = Instant::now() + COMMIT_WAIT;
+        let answer = kernel.preview(deadline, |preview| {
+            texts.may_be_rejected(preview, kernel, project, &text, current_work)
+        });
+        answer.unwrap().1
+    }
+
+    /// Words that the user passes on are looked up in both delivery classes, as
+    /// capture looks them up, so an approved statement of the other class lifts
+    /// what a rejected one of this class holds back. The user's own words are not.
+    #[test]
+    fn a_review_looks_words_passed_on_up_in_both_delivery_classes() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = ProjectBinding::new(dir.path());
+        let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
+        let state = |key: &str, lifetime| {
+            let (mut source, mut plan) = stated_job(key, &[REPORTED.to_string()]);
+            source.session_id = key.into();
+            plan.memories[0].lifetime = Some(lifetime);
+            publish_plan(&kernel, &project, &source, &plan);
+            published_id(&source, 0)
+        };
+        let rejected = state("job-lasting", Lifetime::Lasting);
+        reject_report(&kernel, &project, &rejected);
+        let is_rejected = |speaker| review_rejects(&kernel, &project, speaker, false);
+        assert!(is_rejected(Speaker::Other) && is_rejected(Speaker::User));
+        state("job-work", Lifetime::CurrentWork);
+        assert!(!is_rejected(Speaker::Other));
+        assert!(is_rejected(Speaker::User));
     }
 
     /// A session review asks whether the user rejected a sentence. A scan its

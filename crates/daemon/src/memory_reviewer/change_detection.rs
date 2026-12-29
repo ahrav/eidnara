@@ -2086,7 +2086,7 @@ pub async fn pass(
         let texts = tokio::task::block_in_place(|| ReviewedTexts::read(store, project, sentences))
             .unwrap_or_else(|error| {
                 reportln!(
-                    "daemon: memory_reviewer change detection could not look up its sentences among the statement records: {error}"
+                    "daemon: memory_reviewer change detection could not look up its sentences: {error}"
                 );
                 complete = false;
                 ReviewedTexts::default()
