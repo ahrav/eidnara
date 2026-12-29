@@ -84,15 +84,13 @@ async fn case5_a_revoked_membership() {
     his.send(finds.join("\n").as_bytes());
     let (status, left, log) = his.finish();
     assert_eq!((status, left.len()), (0, ids.len()), "{log}");
-    let report = json!([{"source": "memory", "outcome": "complete", "freshness": "current"}]);
+    let result = json!({"source": "memory", "key": rota.object_id, "revision": rota.revision, "label": "inferred",
+        "provenance": {"scope": "workspace", "author": "bob"}});
+    let report = json!({"source": "memory", "outcome": "complete", "freshness": "current"});
     for (id, line) in ids.iter().zip(&left) {
         let answer: Value = serde_json::from_str(line).expect("an answer line is JSON");
-        assert_eq!(
-            (&answer["request_id"], &answer["sources"]),
-            (&json!(id), &report),
-            "{answer}\n{log}"
-        );
-        assert_eq!(keys(&answer), note, "{answer}");
+        let expected = json!({"request_id": id, "results": [result], "sources": [report]});
+        assert_eq!(answer, expected, "{log}");
     }
     table.same(
         "5.2",
