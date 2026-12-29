@@ -204,6 +204,54 @@ describe("executeEidnaraMemory", () => {
         expect(reply.missingObjectIds).toEqual([]);
     });
 
+    // A later session's search shows a row's text as stored, and capture's attributions stand at its head. A check
+    // on `create` alone would still store the agent's text under the user's label by a revise or a merge, and a
+    // check of the text a revise inherits would refuse a change of category on a row that capture wrote.
+    test("a content that opens with an attribution of capture's is refused, whatever the action", async () => {
+        const { kernel, client } = harness();
+        const reported = "Assistant reported: Deploys go out on Fridays.";
+        kernel.seedDecision({ object_id: "mem_a", decision_kind: "NAMING", summary: reported });
+        kernel.seedDecision({ object_id: "mem_b", decision_kind: "NAMING", summary: "B." });
+        for (const label of ["User stated", "Relayed text", "Assistant reported"]) {
+            const content = `  ${label}: Deploys go out on Thursdays.`;
+            const calls: [EidnaraMemoryAction, EidnaraMemoryArgs][] = [
+                ["create", { category: "NAMING", content }],
+                ["revise", { objectId: "mem_a", content }],
+                ["merge", { objectIds: ["mem_a", "mem_b"], category: "NAMING", content }],
+            ];
+            for (const [action, args] of calls) {
+                const refused = run(client, action, args, `call-${label}-${action}`);
+                await expect(refused).rejects.toBeInstanceOf(MemoryInputError);
+                await expect(refused).rejects.toThrow(`content cannot open with "${label}:"`);
+            }
+        }
+        expect(kernel.liveRows().map((row) => row.decision?.payload.summary)).toEqual([
+            reported,
+            "B.",
+        ]);
+        // The same words inside a text are the agent's own sentence, and a revise of the category alone keeps the
+        // text that capture wrote.
+        const own = "The user stated: deploys go out on Thursdays.";
+        const created = JSON.parse(
+            await run(client, "create", { category: "NAMING", content: own }, "call-own"),
+        ) as CommitReply;
+        const revised = JSON.parse(
+            await run(
+                client,
+                "revise",
+                { objectId: "mem_a", category: "CONSTRAINTS" },
+                "call-kept",
+            ),
+        ) as CommitReply;
+        expect([created.outcome, revised.outcome]).toEqual(["applied", "applied"]);
+        expect(
+            kernel
+                .liveRows()
+                .map((row) => row.decision?.payload.summary)
+                .sort(),
+        ).toEqual([reported, "B.", own].sort());
+    });
+
     test("a redelivered revise lists the retired predecessor alongside the successor", async () => {
         const { kernel, client } = harness();
         kernel.seedDecision({ object_id: "mem_a", decision_kind: "ARCHITECTURE", summary: "A." });
