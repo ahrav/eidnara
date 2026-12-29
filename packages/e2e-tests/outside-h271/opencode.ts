@@ -310,7 +310,8 @@ async function fold(): Promise<void> {
 }
 
 const A0 = await person("A0", undefined);
-const A = await person("A", "ana");
+// With `H271_NONAME=1` the first person types her ten sentences under no name, as the default configuration has it.
+const A = await person("A", process.env.H271_NONAME === "1" ? undefined : "ana");
 const B = await person("B", "ben");
 const people = [A0, A, B];
 

@@ -233,7 +233,8 @@ function providerLedger(p: Person, label: string): void {
 const HOST_BIN = join(import.meta.dir, "../../../target/debug/eidnara-host");
 
 const A0 = await person("A0", undefined);
-const A = await person("A", "ana");
+// With `H271_NONAME=1` the first person types her ten sentences under no name, as the default configuration has it.
+const A = await person("A", process.env.H271_NONAME === "1" ? undefined : "ana");
 const B = await person("B", "ben");
 const twin = await person("T", "ana");
 const people = [A0, A, B, twin];

@@ -57,3 +57,9 @@ run (`early,typed,tool,derive,gateway`). Four roads run only where the argument 
 (behind `early,typed,tool,derive`), `review` in Pi with `H271_REVIEW=1` (behind `early,typed`), `fold` in
 OpenCode by itself, `notes` in either by itself, `samename` in Pi behind `typed`, and `ownrevise` in Pi behind
 `early,typed,tool`.
+
+Two settings of the environment change who types and how the typed sentences are read. `H271_NONAME=1`: the first
+person types her ten sentences under no name, as the default configuration has it. `H271_EXTRACT=<file>`: the scripted
+extractor answers each typed sentence as a model judged it; `runs/extractor-wf-scout.txt` and
+`runs/extractor-wf-delegate.txt` hold what two models answered the product's own capture prompt for the thirteen
+sentences.

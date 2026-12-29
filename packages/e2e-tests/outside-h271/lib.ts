@@ -8,6 +8,7 @@
  */
 
 import { Database } from "bun:sqlite";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { CapturedRequest, MockProvider, MockResponse } from "../src/mock-provider/server";
 
@@ -87,6 +88,43 @@ export function capturePrompt(body: Record<string, unknown>): string | undefined
         : undefined;
 }
 
+interface Verdict {
+    category?: string;
+    lifetime?: string;
+    speaker?: string;
+    content?: string;
+    quote?: string;
+}
+
+/**
+ * A model's own reading of the thirteen sentences, where `H271_EXTRACT` names a file of it: line `N: <json>` holds
+ * the answer that the model gave the capture prompt for sentence N alone, without the seat's token. The scripted
+ * extractor then answers each typed sentence as that model judged it (whether it is a memory at all, its category,
+ * lifetime and speaker), in the place of its own rule.
+ */
+function judgedSentences(): Map<number, Verdict[]> | undefined {
+    const file = process.env.H271_EXTRACT;
+    if (!file) return undefined;
+    const judged = new Map<number, Verdict[]>();
+    for (const line of readFileSync(file, "utf8").split("\n")) {
+        const match = /^\s*(\d+):\s*(\{.*\})\s*$/.exec(line);
+        if (!match) continue;
+        const answer = JSON.parse(match[2] as string) as { decisions?: { message_id?: string; memories?: Verdict[] }[] };
+        const typed = (answer.decisions ?? []).find((decision) => decision.message_id === "source_1");
+        judged.set(Number(match[1]), typed?.memories ?? []);
+    }
+    return judged;
+}
+const JUDGED = judgedSentences();
+
+/** The model's quotation as it stands in the typed message, which ends in the seat's token: the words, or the whole sentence. */
+function quotedIn(text: string, sentence: string, quote: string | undefined): string {
+    for (const candidate of [quote, quote?.replace(/[.!]$/, "")]) {
+        if (candidate && candidate.length >= 12 && text.includes(candidate)) return candidate;
+    }
+    return sentence;
+}
+
 interface Existing {
     id: string;
     category?: string;
@@ -131,6 +169,18 @@ export function extraction(prompt: string, script: Script): string {
                 continue;
             }
             if (!source.text.includes(pref.text)) continue;
+            if (JUDGED && source.text.trim() === pref.text) {
+                for (const verdict of JUDGED.get(ALL.indexOf(pref) + 1) ?? []) {
+                    memories.push({
+                        category: verdict.category ?? base.category,
+                        ...(verdict.lifetime === undefined ? {} : { lifetime: verdict.lifetime }),
+                        content: verdict.content ?? pref.text,
+                        quote: quotedIn(source.text, pref.text, verdict.quote),
+                        speaker: verdict.speaker ?? "user",
+                    });
+                }
+                continue;
+            }
             if (source.text.includes(REPORT(pref))) {
                 memories.push({ ...base, content: pref.text, quote: pref.text, speaker: "other" });
                 continue;
