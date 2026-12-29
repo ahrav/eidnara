@@ -3981,26 +3981,6 @@ mod tests {
         }
     }
 
-    /// Every blocking slot is taken, so the emptying cannot begin within its grace. Rejects an emptying that is taken as done where its grace ran out.
-    #[tokio::test]
-    async fn an_emptying_that_outlasts_its_grace_is_unproven() {
-        let data = tempfile::tempdir().expect("a data root");
-        let root = super::group_registry::StateRoot::resolve(Some(data.path()));
-        let root = root.expect("a root");
-        let run_dir = root.run_root().expect("a run root").join("a-run");
-        let held = root.enter_work_dir().expect("the way in");
-        assert!(held.is_some());
-        let every = super::blocking_slots().acquire_many(super::BLOCKING_SLOTS as u32);
-        let every = every.await.expect("the slots");
-        let limits = super::SubprocessLimits {
-            termination_grace: std::time::Duration::ZERO,
-            ..Default::default()
-        };
-        let ended = super::leave_work_dir(held, run_dir, &limits).await;
-        drop(every);
-        assert_eq!(ended, Err(super::cleanup_unproven()));
-    }
-
     #[test]
     fn cleanup_removes_the_directory_it_made() {
         a_guard_removes_only_what_it_made(Under::ItsDirectory, false);
@@ -6459,6 +6439,28 @@ mod tests {
                             late.await
                         }));
                     });
+                },
+            );
+        }
+
+        /// Every blocking slot is taken, so the emptying cannot begin within its grace. Rejects an emptying that is taken as done where its grace ran out. The case stands here for its child process: a wait for every slot beside a case of the shared process that takes them one at a time ends for neither.
+        #[test]
+        fn an_emptying_that_outlasts_its_grace_is_unproven() {
+            in_a_child_of(
+                "an_emptying_that_outlasts_its_grace_is_unproven",
+                |runtime, data| {
+                    let root = group_registry::StateRoot::resolve(Some(data)).expect("a root");
+                    let run_dir = root.run_root().expect("a run root").join("a-run");
+                    let held = root.enter_work_dir().expect("the way in");
+                    assert!(held.is_some());
+                    let every = take_every_slot();
+                    let limits = SubprocessLimits {
+                        termination_grace: Duration::ZERO,
+                        ..Default::default()
+                    };
+                    let ended = runtime.block_on(leave_work_dir(held, run_dir, &limits));
+                    drop(every);
+                    assert_eq!(ended, Err(cleanup_unproven()));
                 },
             );
         }
