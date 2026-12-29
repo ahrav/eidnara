@@ -215,14 +215,15 @@ fn the_shared_cases_of_version_1_give_the_same_results_through_the_contract_s_cl
 /// The shared cases that a tool call can carry, through the tool mode on a real build, as a harness with tool access
 /// alone reaches a record: the example `tool_caller` stands in each gateway's place, starts `gateway --tools` with the
 /// case's Bind and sends each Find and Read as one tool call. Each case has the result of the run at the interface, and
-/// the program's log holds one word for each Find and Read of the cases that are served. The replay's file stays out
-/// for its Bind that is expected refused, and the files of version 2 for their Binds.
+/// the program's log holds one word for each Find and Read of the cases that are served, the case in a repository
+/// under version 2 among them. The replay's file stays out for its Bind that is expected refused, the transient input
+/// for its candidates, and each file with a `reach`, an `end` or a `write`, which no tool call sends.
 #[test]
 fn the_shared_cases_a_tool_call_carries_give_the_same_results_through_the_tool_mode() {
     let carried = |case: &Case| {
         beyond_a_tool_call(case).is_none()
             && (case.steps.iter())
-                .all(|step| !matches!(step, Step::Bind(bind) if bind.versions != [1]))
+                .all(|step| !matches!(step, Step::Reach(_) | Step::End(_) | Step::Write(_)))
     };
     let cases: Vec<Case> = (load_cases(&shared_cases_dir()).expect("the case files load"))
         .into_iter()
@@ -234,6 +235,7 @@ fn the_shared_cases_a_tool_call_carries_give_the_same_results_through_the_tool_m
         [
             "shared case 2, a delayed search",
             "shared case 2, in a repository, the principal's limit",
+            "shared case 2, in a repository",
             "shared case 2, outside a repository",
             "shared case 3, a fresh run behind a restriction of the record's class",
             "shared case 3, a fresh run behind a restriction of the record",
@@ -252,7 +254,7 @@ fn the_shared_cases_a_tool_call_carries_give_the_same_results_through_the_tool_m
             .map(|case| case.result == CaseResult::Pass)
             .collect()
     };
-    assert_eq!(served(&through), [false, true, true, false, true]);
+    assert_eq!(served(&through), [false, true, true, true, false, true]);
     let asked = (cases.iter().zip(served(&through)))
         .filter(|(_, passed)| *passed)
         .flat_map(|(case, _)| &case.steps)
@@ -260,7 +262,7 @@ fn the_shared_cases_a_tool_call_carries_give_the_same_results_through_the_tool_m
         .count();
     assert_eq!(calls, "call\n".repeat(asked), "one call for each step");
     println!(
-        "{asked} Finds and Reads of three shared cases went through the tool mode as tool calls"
+        "{asked} Finds and Reads of four shared cases went through the tool mode as tool calls"
     );
 }
 
