@@ -1,4 +1,4 @@
-//! The MemoryReviewer's operator surface and expiry maintenance: one task per data home samples content-free ledger facts from the Memory Store into the `metrics.memory_reviewer` block and runs the kind-specific cleanup between samples. The Memory Store closes jobs and frozen selections past their queue deadlines with recorded terminal outcomes. The Kernel retires expired MemoryReviewer-only captures, then abandons expired staging runs and review inputs, releases capture pins, and reclaims unreferenced artifacts through its own staging maintenance. Neither sweep touches a live reservation, an accepted dependency, or an independent original: the Memory Store spares receipts in progress, and the Kernel's staging maintenance abandons only runs past their deadline and deletes only terminal rows past retention. The same pass prunes the capture queue under the hour's claim that an enqueue takes too, and last the Kernel's outbox: each row up to the lowest checkpoint of the registered consumers, whatever its age, and none where no consumer is registered.
+//! The MemoryReviewer's operator surface and expiry maintenance: one task per data home samples content-free ledger facts from the Memory Store into the `metrics.memory_reviewer` block and runs the kind-specific cleanup between samples. The Memory Store closes jobs and frozen selections past their queue deadlines with recorded terminal outcomes. The Kernel retires expired MemoryReviewer-only captures, then abandons expired staging runs and review inputs, releases capture pins, and reclaims unreferenced artifacts through its own staging maintenance. Behind that it asks its collector again for the artifacts that a deleted session or an erased record left. Neither sweep touches a live reservation, an accepted dependency, or an independent original: the Memory Store spares receipts in progress, and the Kernel's staging maintenance abandons only runs past their deadline and deletes only terminal rows past retention. The same pass prunes the capture queue under the hour's claim that an enqueue takes too, and last the Kernel's outbox: each row up to the lowest checkpoint of the registered consumers, whatever its age, and none where no consumer is registered.
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -11,7 +11,9 @@ use serde::Serialize;
 use serde_json::Value;
 use tokio_util::sync::CancellationToken;
 
-use crate::kernel_routes::{KernelOpenCoordinator, KernelState};
+use crate::harness_sources::HARNESS_CAPTURE_RETENTION_MS;
+use crate::kernel_routes::{KernelOpenCoordinator, KernelState, erase};
+use crate::source_capture;
 
 /// Idle interval between passes when the last slice advanced nothing and the sample landed.
 pub const SAMPLE_INTERVAL: Duration = Duration::from_secs(30);
@@ -21,6 +23,11 @@ pub const SAMPLE_RETRY_INTERVAL: Duration = Duration::from_secs(5);
 pub const SAMPLE_STALE_AFTER: Duration = Duration::from_secs(300);
 /// Cap on staging maintenance calls per slice. Only the staging-run deleter inside a call is batched; artifact GC walks every object each call, so a repeat is earned only by a full deleter batch.
 pub const MAINTENANCE_PASSES_PER_SLICE: usize = 4;
+/// The commits whose ended artifacts each pass asks the collector for again: the pages of a session's retirement, and the retirement of an erased record's claims. Each is a producer and the start of its operation key.
+pub(crate) const ENDED_BY: [(&str, &str); 2] = [
+    (source_capture::PRODUCER, source_capture::RETIREMENT_KEY),
+    (erase::PRODUCER, erase::CLAIMS_KEY),
+];
 
 /// Whether the deployment owner's activation record admits MemoryReviewer disclosure, from a closed set: `open`, or the closed reason's kind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -343,7 +350,7 @@ pub fn reconcile_review_holds(
     Ok(Some(released))
 }
 
-/// Returns whether capture expiry, use-outcome expiry, or staging maintenance advanced, or `None` when `cancelled` fired before a step. The MemoryReviewer and harness capture sweeps run first, so the artifact walk in staging maintenance sees the references they retired; the harness sweep's progress is stored in `harness_expiry` as soon as it returns. The use-outcome sweep runs after the capture sweeps.
+/// Returns whether capture expiry, use-outcome expiry, staging maintenance, or an asked reclaim advanced, or `None` when `cancelled` fired before a step. The MemoryReviewer and harness capture sweeps run first, so the artifact walk in staging maintenance sees the references they retired; the harness sweep's progress is stored in `harness_expiry` as soon as it returns. The use-outcome sweep runs after the capture sweeps. Last, behind the collection, the collector is asked again for what a deleted session or an erased record left ([`kernel::KernelStore::reclaim_ended`]), within the retention of a capture. Behind that the collector's own clocks have run out, but for the 14 days behind the end of a later pin. That step reads `cancelled` ahead of each artifact.
 fn kernel_slice(
     kernel: &kernel::KernelStore,
     now_ms: i64,
@@ -366,10 +373,14 @@ fn kernel_slice(
     }
     // A cited use outcome is kept and counted again on every pass while its citation holds, so only retirements earn the next pass without the idle interval.
     advanced |= kernel.expire_use_outcomes(now_ms)?.retired > 0;
-    Ok(
-        maintenance_slice(cancelled, || kernel.run_staging_maintenance(now_ms))?
-            .map(|maintained| advanced || maintained),
-    )
+    let Some(maintained) = maintenance_slice(cancelled, || kernel.run_staging_maintenance(now_ms))?
+    else {
+        return Ok(None);
+    };
+    let since = now_ms.saturating_sub(HARNESS_CAPTURE_RETENTION_MS);
+    let (_, reclaimed) = kernel.reclaim_ended(&ENDED_BY, since, now_ms, cancelled)?;
+    advanced |= maintained || reclaimed > 0;
+    Ok(Some(advanced))
 }
 
 /// Abandonment and artifact GC finish in one maintenance call; only the staging-run deleter is batched. A repeat call therefore costs a full artifact-object walk and buys nothing unless the deleter came up full, so that is the only result that earns one. `None` means `cancelled` fired before a call.
@@ -393,7 +404,7 @@ fn maintenance_slice(
     Ok(Some(advanced))
 }
 
-/// One cleanup-and-sample pass: the Memory Store closes expired jobs and selections and retires the jobs and pages settled a retention window ago, some of the texts that an earlier release stored beside its summaries go, the capture queue is pruned where neither an enqueue nor a pass has done it within the hour, the Kernel runs one maintenance slice and prunes its outbox when it is ready, and the facts are sampled. `last_sampled_at_ms` is kept on the unavailable block when a step that the pass answers for fails ([`Pass::healthy`]). `cancelled` is read before every blocking step; `None` means it fired, and the steps already taken keep their effects.
+/// One cleanup-and-sample pass: the Memory Store closes expired jobs and selections and retires the jobs and pages settled a retention window ago, some of the texts that an earlier release stored beside its summaries go, the capture queue is pruned where neither an enqueue nor a pass has done it within the hour, the Kernel runs one maintenance slice and prunes its outbox when it is ready, and the facts are sampled. `last_sampled_at_ms` is kept on the unavailable block when a step that the pass answers for fails ([`Pass::healthy`]). `cancelled` is read before every blocking step, but for the one page of the commit log that the asked reclaim reads; `None` means it fired, and the steps already taken keep their effects.
 pub fn sweep_and_sample(
     store: &MemoryStore,
     kernel: Option<&kernel::KernelStore>,

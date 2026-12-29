@@ -27,7 +27,9 @@ use crate::memory_capture::{CommitGate, STATEMENT_DOMAIN_ID, approving_statement
 use crate::request_budget::SharedBudget;
 use crate::search_replacement::selection::residue::built_from;
 
-const PRODUCER: &str = "eidnara-daemon/kernel-erase";
+pub(crate) const PRODUCER: &str = "eidnara-daemon/kernel-erase";
+/// Leads the operation key of the retirement of a record's claims, which [`retire_claims`] commits.
+pub(crate) const CLAIMS_KEY: &str = "claims:";
 /// How long each read behind the commit waits for a reader, also where the request's deadline has passed: the commit
 /// stands, and its answer needs them.
 const READ_WAIT: Duration = Duration::from_secs(5);
@@ -514,7 +516,7 @@ fn retire_claims(
     if owed {
         let intent = CommitIntent {
             producer: PRODUCER.to_owned(),
-            operation_key: format!("claims:{commit_seq}@{tip}"),
+            operation_key: format!("{CLAIMS_KEY}{commit_seq}@{tip}"),
             request_digest: identity_digest(evidence.join("\u{1f}").as_bytes()),
             actor: "daemon".to_owned(),
             cause: "erased record retirement".to_owned(),

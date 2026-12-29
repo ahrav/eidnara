@@ -5725,3 +5725,366 @@ async fn a_capture_that_expired_ahead_of_the_publish_is_not_cited() {
     assert_eq!(counter(&handler, "decisions_descriptor_not_found"), 1);
     assert_eq!(counter(&handler, "decisions_cited"), 0);
 }
+
+/// Captures each of `texts` as a user message of [`SESSION`] and returns the session's live captures.
+async fn capture_texts(handler: &Handler, project: &Path, texts: &[String]) -> Vec<LiveDescriptor> {
+    let message = |text: &String| {
+        let id = format!(
+            "msg_{}",
+            &kernel::source_identity::payload_id(text.as_bytes())[..16]
+        );
+        opencode_user(&id, 1_700_000_000_000, text)
+    };
+    let window: Vec<Value> = texts.iter().map(message).collect();
+    for batch in window.chunks(MAX_SOURCE_BATCH_UNITS) {
+        let end = capture_job(handler, project, SESSION, batch).await;
+        assert_eq!(end, Count::Completed);
+    }
+    let captured = live_for_session(&kernel_store(handler), SESSION);
+    assert_eq!(captured.len(), texts.len());
+    captured
+}
+
+/// What a stop of the daemon behind the Kernel's step of a `session.delete` leaves of [`SESSION`]: its pages are committed, and the artifacts that they named are gone with the process.
+fn end_session_with_no_hand_over(store: &KernelStore, project: &Path) {
+    end_session_in_pages(store, project, source_capture::SESSION_RETIREMENT_PAGE);
+}
+
+fn end_session_in_pages(store: &KernelStore, project: &Path, page: usize) {
+    let project = kernel_routes::ProjectBinding::new(project);
+    let session = source_capture::CapturedSession {
+        project_id: project.digest(),
+        harness: "opencode",
+        session_id: SESSION,
+    };
+    let page = NonZeroUsize::new(page).unwrap();
+    let mut named = HashSet::new();
+    let retired =
+        source_capture::retire_session_pages(store, session, page, usize::MAX, &mut named);
+    assert_eq!(retired, Ok(true));
+}
+
+/// Ends the capture `row`, its descriptor and its evidence, in a commit under `intent`.
+fn end_capture(store: &KernelStore, intent: kernel::CommitIntent, row: &LiveDescriptor) {
+    let evidence = store.preview(Instant::now() + Duration::from_secs(5), |preview| {
+        preview.source_descriptor_evidence(&row.object_id)
+    });
+    let (_, evidence) = evidence.unwrap().1.unwrap();
+    let ended = store.commit(intent, |envelope| {
+        crate::harness_sources::retire_descriptors(envelope, std::slice::from_ref(&row.object_id))?;
+        envelope.retire_evidence(&evidence)?;
+        Ok(String::new())
+    });
+    ended.unwrap();
+}
+
+/// Holds the artifact `digest` by a live reservation, as an ingest of the same bytes that is under way does.
+fn reserve(raw: &rusqlite::Connection, store: &KernelStore, digest: &str) {
+    let tomorrow = now_ms() + 24 * 60 * 60 * 1_000;
+    raw.execute(
+        "INSERT INTO artifact_ingestion_reservations(
+             reservation_id,artifact_digest,artifact_reference,state,writer_epoch,created_at,heartbeat_at,lease_expires_at)
+         VALUES (?1,?1,?1,'Live',?2,0,0,?3)",
+        rusqlite::params![digest, store.lease_epoch() as i64, tomorrow],
+    )
+    .unwrap();
+}
+
+/// One pass of the maintenance loop, which these handlers do not run, and whether it asks for the next one early.
+fn maintain(handler: &Handler) -> bool {
+    sweep(&handler.store().unwrap(), &kernel_store(handler))
+}
+
+fn sweep(memory: &MemoryStore, kernel: &KernelStore) -> bool {
+    let pass = crate::memory_reviewer::lifecycle::sweep_and_sample(
+        memory,
+        Some(kernel),
+        now_ms(),
+        None,
+        &|| false,
+    )
+    .unwrap();
+    assert!(pass.healthy);
+    pass.advanced
+}
+
+/// The pass's last step alone: how many artifacts it asked the collector for, and how many went.
+fn ask_again(store: &KernelStore) -> (usize, usize) {
+    ask_until(store, &|| false)
+}
+
+fn ask_until(store: &KernelStore, cancelled: &dyn Fn() -> bool) -> (usize, usize) {
+    let ended_by = &crate::memory_reviewer::lifecycle::ENDED_BY;
+    let since = now_ms() - crate::harness_sources::HARNESS_CAPTURE_RETENTION_MS;
+    store
+        .reclaim_ended(ended_by, since, now_ms(), cancelled)
+        .unwrap()
+}
+
+/// Which of the files of `rows` stand.
+fn stand(dir: &Path, rows: &[LiveDescriptor]) -> Vec<bool> {
+    let stands = |row| object_of(dir, row).exists();
+    rows.iter().map(stands).collect()
+}
+
+/// `count` made-up texts, each of its own bytes.
+fn made_up(count: usize) -> Vec<String> {
+    let text = |index| format!("made-up line {index} of a session");
+    (0..count).map(text).collect()
+}
+
+/// A delete whose process ended behind the Kernel's step: the delete sent again answers `ok` and leaves the files, since it names no artifact of evidence that has ended, and one pass takes them. Behind it the same bytes are captured again and read. It rejects a pass that asks for nothing, a delete that owns the owed hand-overs too, and a pass that leaves a tombstone or a digest that no ingest takes.
+#[tokio::test]
+async fn a_pass_takes_the_files_that_a_stopped_delete_left() {
+    let (handler, dir, project) = capture_handler(capture_config(true), true).await;
+    let store = kernel_store(&handler);
+    let texts = made_up(2);
+    let captured = capture_texts(&handler, &project, &texts).await;
+    consumers_have_passed(&store);
+    end_session_with_no_hand_over(&store, &project);
+    assert_eq!(evidence_is_live(&store, &captured), [false, false]);
+
+    let retried = delete_session(&handler, SESSION).await;
+    assert_eq!(retried["ok"], true, "{retried}");
+    assert_eq!(stand(dir.path(), &captured), [true, true]);
+    maintain(&handler);
+    assert_eq!(stand(dir.path(), &captured), [false, false]);
+    assert_eq!(evidence_is_live(&store, &captured), [false, false]);
+
+    let again = [
+        opencode_user("msg_again_0", 1_700_000_001_000, &texts[0]),
+        opencode_user("msg_again_1", 1_700_000_001_000, &texts[1]),
+    ];
+    let end = capture_job(&handler, &project, SESSION, &again).await;
+    assert_eq!(end, Count::Completed);
+    let again = live_for_session(&store, SESSION);
+    let bytes: HashSet<String> = again.iter().map(|row| bytes_of(&store, row)).collect();
+    assert_eq!(bytes, HashSet::from_iter(texts));
+    maintain(&handler);
+    assert_eq!(evidence_is_live(&store, &again), [true, true]);
+}
+
+/// Each thing for which the collector keeps an artifact keeps the file of an ended capture through a pass, and the pass behind its end takes the file: that no consumer is registered, a live capture of the same bytes in another session and workspace, a pin, and a reservation. The live capture is read whole meanwhile. It rejects a pass that decides by itself, and one that forgets what the collector kept.
+#[tokio::test]
+async fn a_pass_leaves_what_the_collector_keeps_until_it_lets_go() {
+    let (handler, dir, project) = capture_handler(capture_config(true), true).await;
+    let store = kernel_store(&handler);
+    let texts = made_up(4);
+    let mut captured = capture_texts(&handler, &project, &texts).await;
+    captured.sort_by_key(|row| bytes_of(&store, row));
+    let elsewhere = tempfile::tempdir().unwrap();
+    let mut twin = opencode_user("msg_twin", 1_700_000_000_000, &texts[1]);
+    twin["info"]["sessionID"] = json!("ses_other");
+    let end = capture_job(&handler, elsewhere.path(), "ses_other", &[twin]).await;
+    assert_eq!(end, Count::Completed);
+    let twin = live_for_session(&store, "ses_other");
+    let raw = rusqlite::Connection::open(dir.path().join("kernel/kernel.sqlite")).unwrap();
+    let (epoch, tomorrow) = (store.lease_epoch() as i64, now_ms() + 24 * 60 * 60 * 1_000);
+    raw.execute(
+        "INSERT INTO capture_pins(capture_pin_id,pin_kind,owner_id,commit_seq,lease_epoch,writer_epoch,created_at,expires_at)
+         VALUES ('pin','backup','test',1,?1,?1,0,?2)",
+        [epoch, tomorrow],
+    )
+    .unwrap();
+    raw.execute(
+        "INSERT INTO capture_pin_refs(capture_pin_id,evidence_id,expires_at) VALUES ('pin',?1,?2)",
+        rusqlite::params![captured[2].detail.evidence_id, tomorrow],
+    )
+    .unwrap();
+    reserve(&raw, &store, &captured[3].detail.artifact_digest);
+    end_session_with_no_hand_over(&store, &project);
+
+    // A pass that asked and took nothing earns no early next one.
+    assert!(!maintain(&handler));
+    assert_eq!(stand(dir.path(), &captured), [true; 4], "no consumer");
+    consumers_have_passed(&store);
+    assert!(maintain(&handler));
+    assert_eq!(stand(dir.path(), &captured), [false, true, true, true]);
+    assert_eq!(evidence_is_live(&store, &captured), [false; 4]);
+    assert_eq!(evidence_is_live(&store, &twin), [true]);
+
+    store.release_capture_pin("pin", now_ms()).unwrap();
+    raw.execute("DELETE FROM artifact_ingestion_reservations", [])
+        .unwrap();
+    maintain(&handler);
+    assert_eq!(stand(dir.path(), &captured), [false, true, false, false]);
+    // What live evidence keeps is not asked for, so it costs no write transaction.
+    assert_eq!(ask_again(&store), (0, 0));
+    end_capture(&store, kernel_route_fixtures::intent("twin-ends"), &twin[0]);
+    maintain(&handler);
+    assert_eq!(stand(dir.path(), &captured), [false; 4]);
+}
+
+/// With more owed files than one page, a pass asks for one page and the next one goes on, also behind a pass that was cancelled. Behind an artifact that waited out a lock of another connection it ends, and the artifact is asked for again. With nothing owed the step takes no write transaction: it ends under that same lock with nothing asked for. It reads on from where it stood: a file put back under an ended capture is asked for by a restarted daemon alone, which walks the log anew. It rejects a pass that takes everything, one that waits anew for each artifact, a walk that sees no commit behind its start, and one that reads the whole history each time.
+#[tokio::test]
+async fn a_pass_asks_for_one_page_and_reads_on_from_where_it_stood() {
+    let (handler, dir, project) = capture_handler(capture_config(true), true).await;
+    let store = kernel_store(&handler);
+    let page = 128;
+    let captured = capture_texts(&handler, &project, &made_up(page + 5)).await;
+    consumers_have_passed(&store);
+    // The daemon ran ahead of the delete, so its walk reads the delete's commits from there upward.
+    assert_eq!(ask_again(&store), (0, 0));
+    end_session_with_no_hand_over(&store, &project);
+    let left = || {
+        let stands = stand(dir.path(), &captured);
+        stands.into_iter().filter(|stands| *stands).count()
+    };
+
+    assert_eq!((ask_until(&store, &|| true), left()), ((0, 0), page + 5));
+    assert_eq!((ask_again(&store), left()), ((page, page), 5));
+    let raw = rusqlite::Connection::open(dir.path().join("kernel/kernel.sqlite")).unwrap();
+    raw.execute_batch("BEGIN IMMEDIATE").unwrap();
+    assert_eq!((ask_again(&store), left()), ((1, 0), 5));
+    raw.execute_batch("ROLLBACK").unwrap();
+    assert_eq!((ask_again(&store), left()), ((5, 5), 0));
+
+    let tip = store.tip().unwrap();
+    raw.execute_batch("BEGIN IMMEDIATE").unwrap();
+    assert_eq!(ask_again(&store), (0, 0));
+    raw.execute_batch("ROLLBACK").unwrap();
+    assert_eq!(store.tip().unwrap(), tip);
+
+    std::fs::write(object_of(dir.path(), &captured[0]), "put back").unwrap();
+    assert_eq!((ask_again(&store), left()), ((0, 0), 1));
+    drop((raw, store, handler));
+    let store = reopen_kernel_after_restart(&dir.path().join("kernel")).await;
+    assert_eq!((ask_again(&store), left()), ((1, 1), 0));
+}
+
+/// A restarted daemon walks the commit log down from its tip, one page a pass, to the first commit recorded ahead of the retention of a capture. Behind 5,000 later commits, each a day inside the retention, the first pass does not reach the delete and the second does. Behind 100 that are past it, no pass does. It rejects a walk with no page, one that stops behind its first page, a shorter window, and a walk that goes on past the window.
+#[tokio::test]
+async fn a_restarted_walk_goes_down_a_page_a_pass_to_the_edge_of_the_retention() {
+    let retention = crate::harness_sources::HARNESS_CAPTURE_RETENTION_MS;
+    for (age, later, reached) in [
+        (retention - 24 * 60 * 60 * 1_000, 5_000, true),
+        (retention + 1, 100, false),
+    ] {
+        let (handler, dir, project) = capture_handler(capture_config(true), true).await;
+        let (memory, store) = (handler.store().unwrap(), kernel_store(&handler));
+        let captured = capture_texts(&handler, &project, &made_up(2)).await;
+        consumers_have_passed(&store);
+        end_session_with_no_hand_over(&store, &project);
+        drop((store, handler));
+        let raw = rusqlite::Connection::open(dir.path().join("kernel/kernel.sqlite")).unwrap();
+        raw.execute(
+            "INSERT INTO commit_log(
+                 transaction_id,writer_epoch,producer,operation_key,request_digest,recorded_at,actor,cause)
+             WITH RECURSIVE later(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM later WHERE n<?2)
+             SELECT 'later-'||n,1,'later','later-'||n,'later',?1,'test','later' FROM later",
+            [now_ms() - age, later],
+        )
+        .unwrap();
+        drop(raw);
+        let store = reopen_kernel_after_restart(&dir.path().join("kernel")).await;
+        sweep(&memory, &store);
+        assert_eq!(stand(dir.path(), &captured), [true, true]);
+        sweep(&memory, &store);
+        assert_eq!(stand(dir.path(), &captured), [!reached, !reached]);
+    }
+}
+
+/// Where the collector keeps more files than the 1,024 that the store remembers between passes, each file among them that nothing keeps goes all the same, and the kept ones go once they are let go. The delete's commits end 110 captures each, so that no two of them make a pass's 128. It rejects a full set that drops what it does not hold, and a walk that starts anew ahead of a file that it found and did not ask for.
+#[tokio::test]
+async fn no_file_is_lost_among_more_kept_ones_than_the_store_remembers() {
+    let (handler, dir, project) = capture_handler(capture_config(true), true).await;
+    let store = kernel_store(&handler);
+    let captured = capture_texts(&handler, &project, &made_up(1_320)).await;
+    consumers_have_passed(&store);
+    let mut raw = rusqlite::Connection::open(dir.path().join("kernel/kernel.sqlite")).unwrap();
+    let held = |index: usize| !index.is_multiple_of(11);
+    let holds = raw.transaction().unwrap();
+    for (_, row) in captured
+        .iter()
+        .enumerate()
+        .filter(|(index, _)| held(*index))
+    {
+        reserve(&holds, &store, &row.detail.artifact_digest);
+    }
+    holds.commit().unwrap();
+    end_session_in_pages(&store, &project, 110);
+
+    // A walk takes 12 passes, and it starts anew behind each.
+    for _ in 0..40 {
+        ask_again(&store);
+    }
+    let expected: Vec<bool> = (0..captured.len()).map(held).collect();
+    assert!(stand(dir.path(), &captured) == expected);
+    raw.execute("DELETE FROM artifact_ingestion_reservations", [])
+        .unwrap();
+    for _ in 0..40 {
+        ask_again(&store);
+    }
+    assert!(!stand(dir.path(), &captured).contains(&true));
+}
+
+/// Three sessions captured one text and were deleted, one ahead of a pass and two behind it, and no consumer is registered: the pass asks for the one file once. It rejects a kept file that takes a place for each delete that named it.
+#[tokio::test]
+async fn one_text_of_several_deleted_sessions_is_asked_for_once() {
+    let (handler, _dir, project) = capture_handler(capture_config(true), true).await;
+    let store = kernel_store(&handler);
+    let sessions = ["ses_one", "ses_two", "ses_three"];
+    for session in sessions {
+        let mut message = opencode_user("msg_same", 1_700_000_000_000, "one made-up text");
+        message["info"]["sessionID"] = json!(session);
+        let end = capture_job(&handler, &project, session, &[message]).await;
+        assert_eq!(end, Count::Completed);
+    }
+    let end = |session: &str| {
+        let mut page = kernel_route_fixtures::intent(&format!("source-session-retire:{session}"));
+        page.producer = "eidnara-daemon/source-capture".to_owned();
+        end_capture(&store, page, &live_for_session(&store, session)[0]);
+    };
+    end(sessions[0]);
+    assert_eq!(ask_again(&store), (0, 0), "a live capture keeps it");
+    end(sessions[1]);
+    end(sessions[2]);
+    assert_eq!(ask_again(&store), (1, 0));
+}
+
+/// A pass takes the file of a capture that the retirement of an erased record ended, and leaves those that a commit under another key of the same producer, or under such a key of another producer, ended to the collector's own clocks. It rejects a pass that asks for the ends of session deletes alone, and one that asks for every end.
+#[tokio::test]
+async fn a_pass_takes_the_file_of_a_capture_that_an_erase_ended() {
+    let (handler, dir, project) = capture_handler(capture_config(true), true).await;
+    let store = kernel_store(&handler);
+    let captured = capture_texts(&handler, &project, &made_up(3)).await;
+    consumers_have_passed(&store);
+    let mut erase = kernel_route_fixtures::intent("claims:7@9");
+    erase.producer = "eidnara-daemon/kernel-erase".to_owned();
+    let mut other = kernel_route_fixtures::intent("another:7@9");
+    other.producer.clone_from(&erase.producer);
+    let another = kernel_route_fixtures::intent("claims:8@9");
+    end_capture(&store, erase, &captured[0]);
+    end_capture(&store, other, &captured[1]);
+    end_capture(&store, another, &captured[2]);
+    maintain(&handler);
+    assert_eq!(stand(dir.path(), &captured), [false, true, true]);
+}
+
+/// Behind a restore of the store the walk starts anew, since the restored history gives out the same commit numbers again. It rejects a place in the log that outlives the history it was read in.
+#[tokio::test]
+async fn a_walk_starts_anew_behind_a_restore() {
+    let (handler, dir, project) = capture_handler(capture_config(true), true).await;
+    let store = kernel_store(&handler);
+    let captured = capture_texts(&handler, &project, &made_up(1)).await;
+    consumers_have_passed(&store);
+    let backups = tempfile::tempdir().unwrap();
+    let owner_only = std::os::unix::fs::PermissionsExt::from_mode(0o700);
+    std::fs::set_permissions(backups.path(), owner_only).unwrap();
+    let request = kernel::BackupRequest {
+        destination_directory: backups.path().to_path_buf(),
+        deadline: Instant::now() + Duration::from_secs(30),
+        capture_pin_expires_at: None,
+    };
+    let backup = store.backup(request).unwrap();
+    for step in ["one", "two", "three"] {
+        let later = kernel_route_fixtures::intent(step);
+        store.commit(later, |_| Ok(String::new())).unwrap();
+    }
+    assert_eq!(ask_again(&store), (0, 0));
+    store.restore(&backup.destination_path).unwrap();
+    end_session_with_no_hand_over(&store, &project);
+    // The restored history holds the backup's own pin on the capture, so the file is asked for and stays.
+    assert_eq!(ask_again(&store), (1, 0));
+    assert_eq!(stand(dir.path(), &captured), [true]);
+}

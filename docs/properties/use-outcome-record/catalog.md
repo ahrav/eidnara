@@ -582,10 +582,13 @@ Exercised: partial - six source-capture tests cover the order, a Kernel that
 is starting, a stop between the stores and between two pages, a failed and a
 slow hand-over, a hand-in of another session during a hand-over, and the size
 of a page, three of them with the evidence of the session's captures; the
-use-outcome step runs in the same Kernel step. Unexercised: a stop between a
-page's commit and the hand-over, a hand-over behind a lock of another process,
-and a panic: under the gate it makes no hand-over, and behind the gated block
-the hand-over is made already
+use-outcome step runs in the same Kernel step. Four more reach what the
+maintenance pass asks for again: the state that a stop between a page's commit
+and the hand-over leaves, laid with no stop of a process; a capture under a live
+twin, a pin and a reservation; a consumer that lags; and a hold that a rebuild
+ends. Unexercised: a hand-over behind a lock of another process, and a panic:
+under the gate it makes no hand-over, and behind the gated block the hand-over
+is made already
 Guarantee: `session.delete` holds the capture commit gate, retires the session's
 Kernel sources in pages, each source with its evidence where no other live row
 cites it, then the uncited evidence of sources that ended earlier, then deletes
@@ -593,23 +596,28 @@ the Memory Store rows; a failed inventory read, page commit or use-outcome mark
 returns before the Memory Store is touched. Each artifact's hand-over to the
 collector comes behind the release of the gate and ahead of the answer, on the
 way that completes and on each early return, and not in a panic; it is best
-effort and changes no answer.
+effort and changes no answer. What a hand-over left, and what never had one,
+the maintenance pass asks the collector for again.
 Check: `always` - after `ok` the Kernel step and the memory delete both ran in
 that order, and evidence that a live or a retired descriptor of the session
 names was retired unless, as its page's commit or the last inventory read it, a
 live row outside the session's sources cited it; after `kernel_unavailable` the
 memory rows are intact. Evidence whose descriptor's commit failed has none and
-stays until its retention ends.
+stays until its retention ends. Once a pass has read the commit that ended an
+artifact, which it reads back to 30 days, the next passes behind the end of what
+kept the artifact take its file, up to 128 files a pass.
 Fault/timing angle: A stop between the stores or between two pages, then a
 retry; a Kernel that is starting. A stop between a page's commit and the
-hand-over leaves the artifacts to the collector's own run,
+hand-over leaves the artifacts to the maintenance pass,
 since a retry lists no retired evidence. A capture of another session that
 waits for the gate while the deletion hands over.
 Required faults and enabling state: A session with captured sources, a tool call
 of it that ran again, and one capture that a live memory cites; the
 `stop_after_retirement` hook. For the hand-over: a registered consumer that has
 passed the descriptors, an unlink that is refused, slowed or held
-(`ArtifactStorageStep::Unlink`), and a bound route of another session.
+(`ArtifactStorageStep::Unlink`), and a bound route of another session. For the
+pass: a page committed with no hand-over, a consumer that lags, and a search
+projection's hold that a rebuild ends.
 Confidence: high -
 [evidence](evidence/uo-session-delete-retires-kernel-sources-before-memory-rows-under-the-capture-gate.md).
 handler `handle_session_delete_value` (`crates/daemon/src/lib.rs#handle_session_delete_value`); gate
@@ -619,6 +627,7 @@ handler `handle_session_delete_value` (`crates/daemon/src/lib.rs#handle_session_
 delete follows it in the same handler. The hand-over is
 `crates/daemon/src/source_capture.rs#hand_over`, which the drop of
 `crates/daemon/src/lib.rs#ArtifactHandOver` makes where the gated block ends.
+The pass asks again by `crates/kernel/src/cas/gc.rs#reclaim_ended`.
 Existing check:
 `session_delete_retires_captured_sources_and_a_retry_recovers_a_stop_between_stores`
 (`crates/daemon/src/source_capture_tests.rs#session_delete_retires_captured_sources_and_a_retry_recovers_a_stop_between_stores`);
@@ -640,8 +649,25 @@ Existing check:
 (`crates/daemon/src/lib.rs#session_delete_waits_for_the_capture_gate_off_the_runtime_worker`);
 `a_delete_marks_the_records_before_the_memory_rows_go_and_a_retry_keeps_the_first_time`
 (`crates/daemon/src/use_outcome_lifecycle_tests.rs:41`);
-`a_rebuild_behind_a_session_delete_holds_nothing_of_its_text` and
-`a_deleted_sessions_object_stands_under_the_hold_of_a_current_projection`
+`a_pass_takes_the_files_that_a_stopped_delete_left`
+(`crates/daemon/src/source_capture_tests.rs#a_pass_takes_the_files_that_a_stopped_delete_left`);
+`a_pass_leaves_what_the_collector_keeps_until_it_lets_go`
+(`crates/daemon/src/source_capture_tests.rs#a_pass_leaves_what_the_collector_keeps_until_it_lets_go`);
+`a_pass_asks_for_one_page_and_reads_on_from_where_it_stood`
+(`crates/daemon/src/source_capture_tests.rs#a_pass_asks_for_one_page_and_reads_on_from_where_it_stood`);
+`a_restarted_walk_goes_down_a_page_a_pass_to_the_edge_of_the_retention`
+(`crates/daemon/src/source_capture_tests.rs#a_restarted_walk_goes_down_a_page_a_pass_to_the_edge_of_the_retention`);
+`no_file_is_lost_among_more_kept_ones_than_the_store_remembers`
+(`crates/daemon/src/source_capture_tests.rs#no_file_is_lost_among_more_kept_ones_than_the_store_remembers`);
+`one_text_of_several_deleted_sessions_is_asked_for_once`
+(`crates/daemon/src/source_capture_tests.rs#one_text_of_several_deleted_sessions_is_asked_for_once`);
+`a_walk_starts_anew_behind_a_restore`
+(`crates/daemon/src/source_capture_tests.rs#a_walk_starts_anew_behind_a_restore`);
+`a_pass_behind_the_claim_consumers_step_takes_a_deleted_sessions_file`
+(`crates/daemon/tests/workspace_lifecycle/evidence.rs#a_pass_behind_the_claim_consumers_step_takes_a_deleted_sessions_file`);
+`a_rebuild_behind_a_session_delete_holds_nothing_of_its_text`,
+`a_deleted_sessions_object_stands_under_the_hold_of_a_current_projection` and
+`a_pass_behind_a_rebuild_takes_a_deleted_sessions_file`
 (`crates/daemon/tests/workspace_lifecycle/evidence.rs`), beside a search
 projection. Status: unaudited.
 Impact: #1156 places the `deleted_at` write in this Kernel step; a reordering

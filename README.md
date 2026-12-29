@@ -1337,8 +1337,9 @@ installed, Pi moves its file to the trash: remove that one file there too if you
 - What it deletes: what Eidnara's daemon stores of the one session that you choose. Its question shows the file and the
   session's id, and it deletes when you type `yes`. There is no way back. A message of yours that still waits to be read
   for memory goes as well, and no memory comes of it. Where source capture or memory review is turned on, the session's
-  stored messages and outputs of tools go too, but for one that a memory cites. The file of such a text can lie on the
-  disk for some 30 days more, and for longer where another record has or cites the same text.
+  stored messages and outputs of tools go too, but for one that a memory cites. The file of such a text leaves the
+  disk at one of the daemon's next maintenance passes, which run every 30 seconds, and with ranked search at the first
+  passes behind the next rebuild of the search index. It stays for longer where another record has or cites the same text.
 - What stays: the memories made of what you typed in the session, also where other sessions were shown them, the text
   of the agent's notes, and your backups. With source capture turned on, the records of commands that failed stay too,
   as memories of the project, and can quote what a command printed. The session's id stays with these memories, with

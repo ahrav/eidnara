@@ -5,11 +5,12 @@
 //! Times passed to this module are Unix epoch milliseconds. Referenced artifacts
 //! receive a 14-day grace period; unreferenced filesystem orphans receive one hour.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::fs::File;
+use std::sync::{PoisonError, atomic::Ordering};
 use std::time::{Duration, Instant};
 
-use rusqlite::{TransactionBehavior, params};
+use rusqlite::{Connection, TransactionBehavior, params};
 use rustix::fs::{self as rfs, AtFlags};
 
 use super::ingest::{artifact_is_reclaiming, is_dot_entry};
@@ -17,7 +18,7 @@ use super::is_artifact_digest;
 use crate::durable_fs::{StorageError, sync_directory};
 use crate::envelope::check_fence;
 use crate::open::AcquireLimit;
-use crate::{KernelError, KernelStore};
+use crate::{KernelError, KernelStore, map_sqlite};
 
 const HOUR_MS: i64 = 60 * 60 * 1_000;
 /// The result of probing one object file on disk.
@@ -32,8 +33,31 @@ pub(crate) enum ObjectPresence {
 
 pub(crate) const REFERENCED_GRACE_MS: i64 = 14 * 24 * HOUR_MS;
 const ORPHAN_GRACE_MS: i64 = HOUR_MS;
-/// The least time that the look of a named reclaim waits for a reader: a passed deadline hides no absence.
+/// The least time that the look of a named reclaim waits for a reader: a passed deadline hides no absence. It is also how
+/// long [`KernelStore::reclaim_ended`] waits for the store's own writer: a lock that another connection holds is waited
+/// for as long as every write waits for one.
 const LOOK_WAIT: Duration = Duration::from_secs(1);
+/// The rows of the commit log and of the evidence that one call reads, a working value. A commit is read whole.
+const ROWS_PER_CALL: usize = 4_096;
+/// The artifacts that one call looks at and asks for, a working value.
+const ENDED_ARTIFACTS_PER_CALL: usize = 128;
+/// The kept artifacts that the store remembers between calls. Where one more is kept, the walk starts anew behind its
+/// end.
+const KEPT_ARTIFACTS: usize = 8 * ENDED_ARTIFACTS_PER_CALL;
+
+/// Where [`KernelStore::reclaim_ended`] stands. It lives as long as the open store.
+#[derive(Debug, Default)]
+pub(crate) struct EndedArtifacts {
+    /// The restore that the rest belongs to: another database has other commits under the same numbers.
+    restore_generation: u64,
+    /// The commits yet to be read: those above the first number, and those up to the second, which is 0 behind the
+    /// walk's end. `None` ahead of the walk.
+    unread: Option<(i64, i64)>,
+    /// The artifacts to ask for: those found last in front, those that the collector kept behind them.
+    owed: VecDeque<String>,
+    /// Whether an artifact that the collector kept found no room in `owed`.
+    forgot: bool,
+}
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ArtifactGcResult {
@@ -548,6 +572,135 @@ impl KernelStore {
         self.latch_cas_failure();
         KernelError::Io
     }
+
+    /// Asks the collector ([`Self::reclaim_artifact`]) for artifacts of evidence that a commit of `ended_by` ended, each
+    /// a producer and the start of an operation key, where no live evidence names the artifact and its file stands.
+    ///
+    /// A call reads one page of the commit log: the commits since the last call, then older ones down from the tip at the
+    /// first call, until one recorded before `since`. It looks at up to 128 artifacts, those of that page ahead of those
+    /// that an earlier call left. What the collector or live evidence keeps is looked at again by a later call. With
+    /// nothing to ask for, a call only reads. It ends early where `cancelled` answers `true` between two artifacts, or
+    /// behind one that took a second or longer, as behind a busy writer. It returns how many artifacts it asked for, and
+    /// how many of them went.
+    ///
+    /// `since` and `now` are Unix epoch milliseconds. Each call on one store names the same `ended_by`, since the walk is
+    /// one for the store.
+    ///
+    /// # Errors
+    ///
+    /// Returns the error of a failed read of the commit log or of what its commits ended. An artifact whose look or reclaim
+    /// failed counts as kept.
+    pub fn reclaim_ended(
+        &self,
+        ended_by: &[(&str, &str)],
+        since: i64,
+        now: i64,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<(usize, usize), KernelError> {
+        let mut ended = (self.ended_artifacts.lock()).unwrap_or_else(PoisonError::into_inner);
+        self.read_ended(&mut ended, ended_by, since)?;
+        let (mut asked, mut reclaimed) = (0, 0);
+        for _ in 0..ended.owed.len().min(ENDED_ARTIFACTS_PER_CALL) {
+            if cancelled() {
+                break;
+            }
+            let Some(digest) = ended.owed.pop_front() else {
+                break;
+            };
+            if !self.artifact_object_is_present(&digest) {
+                continue;
+            }
+            let until = Instant::now() + LOOK_WAIT;
+            let live = self.preview(until, |store| store.live_evidence_of(&digest));
+            let is_ended = live.is_ok_and(|(_, live)| live.is_empty());
+            asked += usize::from(is_ended);
+            if is_ended && self.reclaim_artifact(&digest, now, until) == Ok(true) {
+                reclaimed += 1;
+            } else {
+                ended.forgot |= ended.owed.len() >= KEPT_ARTIFACTS;
+                ended.owed.push_back(digest);
+                ended.owed.truncate(KEPT_ARTIFACTS);
+            }
+            if Instant::now() >= until {
+                break;
+            }
+        }
+        Ok((asked, reclaimed))
+    }
+
+    /// Moves `ended` over one page of the commit log and puts the standing artifacts it names in front.
+    fn read_ended(
+        &self,
+        ended: &mut EndedArtifacts,
+        ended_by: &[(&str, &str)],
+        since: i64,
+    ) -> Result<(), KernelError> {
+        let restore_generation = self.restore_generation.load(Ordering::SeqCst);
+        let walked_down = ended.unread.is_some_and(|(_, below)| below == 0);
+        if ended.restore_generation != restore_generation || ended.forgot && walked_down {
+            *ended = EndedArtifacts::default();
+            ended.restore_generation = restore_generation;
+        }
+        let tip = self.tip()?;
+        let (mut above, mut below) = ended.unread.unwrap_or((tip, tip));
+        let reader = self.lock_reader()?;
+        let mut left = ROWS_PER_CALL;
+        let mut found = VecDeque::new();
+        for (upward, from, range) in [
+            (true, above, "commit_seq>?1 ORDER BY commit_seq"),
+            (false, below, "commit_seq<=?1 ORDER BY commit_seq DESC"),
+        ] {
+            let sql = format!(
+                "SELECT commit_seq,recorded_at,producer,operation_key FROM commit_log WHERE {range}"
+            );
+            let mut statement = reader.prepare_cached(&sql).map_err(map_sqlite)?;
+            let mut commits = statement.query([from]).map_err(map_sqlite)?;
+            while left > 0
+                && let Some(commit) = commits.next().map_err(map_sqlite)?
+            {
+                let (commit_seq, recorded_at, producer, key): (i64, i64, String, String) =
+                    commit.try_into().map_err(map_sqlite)?;
+                left -= 1;
+                if (ended_by.iter()).any(|(by, start)| producer == *by && key.starts_with(start)) {
+                    let mut digests = digests_ended_at(&reader, commit_seq).map_err(map_sqlite)?;
+                    left = left.saturating_sub(digests.len());
+                    digests.retain(|it| {
+                        is_artifact_digest(it)
+                            && self.artifact_object_is_present(it)
+                            && !found.contains(it)
+                    });
+                    // What this call does not look at would be lost where the walk starts anew.
+                    if !found.is_empty() && found.len() + digests.len() > ENDED_ARTIFACTS_PER_CALL {
+                        break;
+                    }
+                    found.extend(digests);
+                }
+                match upward {
+                    true => above = commit_seq,
+                    false if recorded_at < since => (below, left) = (0, 0),
+                    false => below = commit_seq - 1,
+                }
+            }
+        }
+        ended.unread = Some((above, below));
+        ended.owed.retain(|digest| !found.contains(digest));
+        found.append(&mut ended.owed);
+        ended.owed = found;
+        Ok(())
+    }
+}
+
+/// The digests of the evidence that the commit `commit_seq` ended. The commit's change events name it, since no index
+/// of the evidence leads with the commit of its end.
+fn digests_ended_at(reader: &Connection, commit_seq: i64) -> rusqlite::Result<Vec<String>> {
+    reader
+        .prepare_cached(
+            "SELECT DISTINCT e.artifact_digest FROM change_event c
+             JOIN evidence_meta e ON e.object_id=c.object_id
+             WHERE c.commit_seq=?1 AND e.invalidated_commit_seq=?1",
+        )?
+        .query_map([commit_seq], |row| row.get(0))?
+        .collect()
 }
 
 fn delete_reclaiming_reservations(
