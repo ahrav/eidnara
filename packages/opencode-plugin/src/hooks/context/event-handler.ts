@@ -121,12 +121,12 @@ export const REFUSED_UNFOLDED_ELSEWHERE_NOTICE =
 /** Both again where the session's last summary run got no answer from its provider. A short message helps only once the provider answers again. */
 export const REFUSED_NO_ANSWER_NOTICE =
     "The model refused this request as too long, and the last try to summarize gave no answer from its provider. " +
-    'Send a short message, such as "go on", once the provider answers again. Or type /compact to make room now: ' +
-    "OpenCode's own summary then takes the place of those that Eidnara made of this session.";
+    'Send a short message, such as "go on", once the provider answers again. Or try /compact: where it ' +
+    "succeeds, OpenCode's own summary takes the place of those that Eidnara made of this session.";
 export const REFUSED_NO_ANSWER_ELSEWHERE_NOTICE =
     "The model refused a request as too long, and the last try to summarize gave no answer from its provider. " +
-    'Send a short message there, such as "go on", once the provider answers again. Or type /compact there to make ' +
-    "room now: OpenCode's own summary then takes the place of those that Eidnara made of that session.";
+    'Send a short message there, such as "go on", once the provider answers again. Or try /compact there: where it ' +
+    "succeeds, OpenCode's own summary takes the place of those that Eidnara made of that session.";
 
 /**
  * An error of OpenCode's own is `{ name, data }`, and one with another name can quote the words of a

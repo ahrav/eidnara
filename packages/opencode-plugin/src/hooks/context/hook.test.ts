@@ -8775,12 +8775,12 @@ describe("eidnara hook", () => {
         });
         const NO_ANSWER =
             "The model refused this request as too long, and the last try to summarize gave no answer from its provider. " +
-            'Send a short message, such as "go on", once the provider answers again. Or type /compact to make room now: ' +
-            "OpenCode's own summary then takes the place of those that Eidnara made of this session.";
+            'Send a short message, such as "go on", once the provider answers again. Or try /compact: where it ' +
+            "succeeds, OpenCode's own summary takes the place of those that Eidnara made of this session.";
         const NO_ANSWER_ELSEWHERE =
             "The model refused a request as too long, and the last try to summarize gave no answer from its provider. " +
-            'Send a short message there, such as "go on", once the provider answers again. Or type /compact there to make ' +
-            "room now: OpenCode's own summary then takes the place of those that Eidnara made of that session.";
+            'Send a short message there, such as "go on", once the provider answers again. Or try /compact there: where it ' +
+            "succeeds, OpenCode's own summary takes the place of those that Eidnara made of that session.";
         const TODAY = [
             "The model refused this request as too long. Your message is still in the session, so send a short one, " +
                 'such as "go on": Eidnara tries to make room ahead of it, and a long session can need a second try. If ' +
