@@ -1232,6 +1232,7 @@ describe("eidnara_search through the fused route", () => {
                 expect(header).toContain(" category=FINDING ");
                 expect(header).toContain(` match=${fallback ? "lexical" : "fused"}`);
                 expect(header).not.toContain("lifetime=");
+                expect(header).not.toContain(" source=");
                 expect(body).toEqual([
                     "User stated: The nightly import stops.",
                     `Evidence: ${evidence}`,
@@ -1295,6 +1296,7 @@ describe("eidnara_search through the fused route", () => {
             const execution = await run({ query: "release branches importer" });
             if (execution.status !== "complete") throw new Error(execution.text);
             const lines = execution.text.split("\n");
+            expect(execution.text).not.toContain(" source=");
             const changeOf = (object: number) => {
                 const rest = lines.slice(
                     lines.findIndex((line) => line.includes(` id=${id(object)} `)) + 1,
@@ -1440,6 +1442,9 @@ describe("eidnara_search through the fused route", () => {
                 execution.text.split("\n").find((line) => line.includes(` id=${id(object)} `));
             const tag = fallback ? ` trust=[labeled] ${LABELED_ROW_NOTE}` : " trust=[labeled]";
             for (const object of objects) expect(header(object)).toContain(` match=${route}`);
+            // The fourth is a note of the memory tool's, and every other one is a captured memory.
+            for (const object of objects)
+                expect(header(object)?.includes(" source=eidnara_memory ")).toBe(object === 4);
             expect(header(1)).toMatch(/ lifetime=current_work state=live$/);
             expect(header(1)).not.toContain("labeled");
             expect(header(2)).toEndWith(`${tag} lifetime=current_work state=ended`);
