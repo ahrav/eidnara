@@ -221,6 +221,8 @@ describe("deletions the daemon has not confirmed", () => {
         const [a, b] = [undefined, "/another/connection.json"].map(
             (connectionFile) => createHostModuleClient(connectionFile).store,
         );
+        // Notes on disk hold these.
+        expect([a, b]).toEqual(["managed-default", "explicit:/another/connection.json"]);
         for (const [store, sessionId] of [
             [a, "of a"],
             [undefined, "of none"],
@@ -229,26 +231,31 @@ describe("deletions the daemon has not confirmed", () => {
             const deletion = deleteDaemonSession(off(store), sessionId, project);
             await expect(deletion).rejects.toThrow("off");
         }
-        const clients = [a, b, undefined].map((store) => daemon(undefined, store));
+        const clients = [a, b, undefined, "of no note"].map((store) => daemon(undefined, store));
         const [first, second, nameless] = clients;
         const openTo = () => clients.map((client) => isDeletionOpen(client, project));
-        expect(openTo()).toEqual([true, true, true]);
+        expect(openTo()).toEqual([true, true, true, true]);
         for (let turn = 0; turn < 2; turn++) await resendDeletions(second);
         expect(second.deleted().sort()).toEqual(["of b", "of none"]);
         expect(noteFiles()).toHaveLength(1);
-        expect(openTo()).toEqual([true, false, false]);
+        expect(openTo()).toEqual([true, false, false, false]);
         await resendDeletions(nameless);
         expect(nameless.deleted()).toEqual([]);
         await resendDeletions(first);
         expect(first.deleted()).toEqual(["of a"]);
         expect(noteFiles()).toEqual([]);
+        await deleteDaemonSession(first, "taken at once", project);
+        expect(noteFiles()).toEqual([]);
     });
 
-    it("is dropped as damaged, with nothing sent, where its file is named by another session", async () => {
+    it.each([
+        ["its file is named by another session", { sessionId: "another" }],
+        ["its store is no name", { store: 5 }],
+    ])("is dropped as damaged, with nothing sent, where %s", async (_fault, altered) => {
         await deleteWhileOff("named");
         for (const file of noteFiles()) {
             const note = JSON.parse(readFileSync(file, "utf8"));
-            writeFileSync(file, JSON.stringify({ ...note, sessionId: "another" }));
+            writeFileSync(file, JSON.stringify({ ...note, ...altered }));
         }
         const client = daemon();
         const warned = spyOn(log, "warn");

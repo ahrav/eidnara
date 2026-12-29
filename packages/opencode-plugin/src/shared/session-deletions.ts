@@ -152,8 +152,7 @@ export async function deleteDaemonSession(
 ): Promise<void> {
     if (!client.deleteSession) return;
     const file = noteFile(sessionId);
-    const { store } = client;
-    const deletion: Deletion = { sessionId, projectRoot, notedAt: Date.now(), store };
+    const deletion: Deletion = { sessionId, projectRoot, notedAt: Date.now(), store: client.store };
     try {
         mkdirSync(notesDirectory(), { recursive: true, mode: 0o700 });
         writeFileAtomicSync(file, JSON.stringify(deletion));
@@ -197,7 +196,8 @@ async function sendNoted(client: DeletingClient): Promise<void> {
 }
 
 /**
- * Sends the deletions that were noted and not confirmed. It waits for `roundMs` at most. What is still
+ * Sends the deletions that were noted for the client's store, or for none, and not confirmed. One round runs at a time,
+ * whichever store it is for. It waits for `roundMs` at most. What is still
  * out then goes on by itself, and nothing is sent beside it.
  */
 export async function resendDeletions(client: DeletingClient, roundMs = ROUND_MS): Promise<void> {
