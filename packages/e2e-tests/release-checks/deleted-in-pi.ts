@@ -240,25 +240,16 @@ try {
     peer.captures = [];
     const pi = user.atTerminal();
     ends.add(() => pi.close());
-    const until = (what: string, text: string, from = 0): Promise<unknown> =>
-        waitFor(
-            what,
-            () => pi.text().slice(from).includes(text) || undefined,
-            TURN_MS,
-            () => pi.text().slice(-3_000),
-        );
-    await until("Pi's prompt", MODEL);
+    await pi.until(MODEL);
     const [gone] = sessions;
-    let from = pi.text().length;
     await pi.say("/resume");
-    await until("Pi's list of sessions", "Resume Session", from);
+    await pi.until("Resume Session");
     // The list is read from the files, and its search looks through what was said in each.
     await Bun.sleep(SETTLE_MS);
     pi.press(`"${gone.mark}-rule"`);
     await Bun.sleep(SETTLE_MS);
-    from = pi.text().length;
     pi.press(CTRL_D);
-    await until("Pi's question", "Delete session?", from);
+    await pi.until("Delete session?");
     pi.press(ENTER);
     await waitFor(
         "the end of the file",
@@ -289,29 +280,20 @@ try {
         ["no", "Nothing was deleted."],
         ["yes", "Deleted: "],
     ] as const) {
-        from = pi.text().length;
         await pi.say(`/${COMMAND}`);
-        await until("the question of the command", "Type yes to delete:", from);
-        const asked = pi.text().slice(from).replace(/─+/g, "─").replace(/\s+/g, " ").trim();
-        from = pi.text().length;
+        await pi.until("Type yes to delete:");
+        const asked = pi.text().replace(/─+/g, "─").replace(/\s+/g, " ").trim();
         await pi.say(word);
-        await until("the answer of the command", told, from);
+        await pi.until(told);
         await Bun.sleep(SETTLE_MS);
         count(`behind /${COMMAND} and "${word}"`, word === "yes");
         if (word === "yes") console.log(`  it had asked: ${asked.slice(-1_500)}`);
     }
-    from = pi.text().length;
     await pi.say(`/${COMMAND}`);
-    await until(
-        "the answer where none is gone",
-        "no session of this project whose file is gone",
-        from,
-    );
+    await pi.until("no session of this project whose file is gone");
 
-    // Pi says so once the new session stands.
-    from = pi.text().length;
     await pi.say("/new");
-    await until("a new session", "New session started", from);
+    await pi.until("New session started");
     await turn("Good night.");
     const last = peer.requests.filter(({ caller }) => caller === "conversation").at(-1)?.request;
     const sent = `${last?.system}\n${last?.messages}`;
