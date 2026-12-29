@@ -268,7 +268,9 @@ which the host then runs on a model of its own; `infer` is no request, and no ca
   `enabled` inside `memory` in exactly these letters. The configuration is read when the binding is made and at
   no later time, and holds for the binding's life: a binding made while memory was on reaches the project's memory
   until it ends, also after memory is turned off, and a binding made while memory was off reaches none until it
-  ends, also after memory is turned on. Where the daemon cannot read one of these files whole when the binding
+  ends, also after memory is turned on. An operator's archive of the workspace, which the section on deployment
+  gives, is no part of this configuration: it reaches every binding of the workspace at once and ends with the
+  restore. Where the daemon cannot read one of these files whole when the binding
   is made, because the file is empty, cut short or malformed, holds a JSON value that is no object, is no UTF-8
   text, is over 1 MiB or is no regular file, because its reading is refused, or because the project's own file
   is itself a symbolic link to an existing file, which the daemon follows for the user's file and does not
@@ -1942,11 +1944,15 @@ says so.
   text, key or name, and reads zeros for an id under which nothing is stored.
 
   The memory of an unmapped workspace is created by the first write under its id, and no request creates it; a
-  workspace mapped to an existing project has that project's memory. An archived workspace is one that no binding
-  reaches: its records stay stored, and a later binding that reaches it is served them under the usual Find and Read
-  rules. A transfer is the host's change of who reaches the id, or a whole data root moved to another place while its
-  daemon is stopped. In both, keys and revisions are unchanged, and a mapped workspace is reached only while its
-  project keeps its path.
+  workspace mapped to an existing project has that project's memory. An archived workspace is one that the operator
+  archived with `eidnara-host workspace archive`: its records stay stored, every binding that reaches it, one made
+  before the archive too, is served as a binding whose memory is off, and nothing sent to it while it is archived
+  becomes a record. `eidnara-host workspace restore` ends that state, and a binding is then served what stood at the
+  archive, less what was erased since. Neither is an operation of this contract. A transfer is the host's change of who
+  reaches the id, or a whole data root moved to another place while its daemon is stopped. In both, keys and revisions
+  are unchanged, and a mapped workspace is reached only while its project keeps its path. A record that one principal
+  alone reads stays with that principal's name: the new readers are served it only where the host binds them under that
+  name.
 - A data root, with the daemon that serves it and that daemon's key, belongs to one organization: within one data root
   the contract keeps workspaces apart and knows no organization, so a host that serves two organizations gives each a
   data root of its own, served by a daemon that runs as a user of that organization alone.
