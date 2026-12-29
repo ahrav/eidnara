@@ -5,7 +5,8 @@ import { KernelClient, readSearchMemorySnapshot } from "../shared/kernel-client"
 import { FakeKernel, FakeKernelTransport } from "../shared/kernel-client-testing/fake-kernel";
 import { NO_KEY } from "../shared/moved-address";
 import { formatMemoryStatus, type SidebarSnapshot } from "../shared/rpc-types";
-import { memoryRootRows, sidebarValues, summarizerState } from "./sidebar-values";
+import { UPDATED_SENTENCE } from "../testing/updated-package";
+import { memoryRootRows, offRow, sidebarValues, summarizerState } from "./sidebar-values";
 
 const snapshot = (moduleStatus: Record<string, unknown>) =>
     buildSidebarSnapshot(
@@ -26,6 +27,12 @@ describe("the sidebar's values", () => {
             memories: "0",
             status: "C:0 Q:0",
         });
+    });
+
+    test("give way to one row where the session has to be opened again, and there alone", () => {
+        expect(offRow(UPDATED_SENTENCE)).toBe("Eidnara is off: close and open this harness again");
+        for (const answer of [null, snapshot({}), "another text"])
+            expect(offRow(answer)).toBeUndefined();
     });
 
     test("count the memories only where a read did", () => {

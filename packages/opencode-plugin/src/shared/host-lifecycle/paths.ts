@@ -9,7 +9,7 @@ import { execFileSync } from "node:child_process";
 import { lstatSync, readdirSync, readFileSync, readlinkSync, type Stats } from "node:fs";
 import * as path from "node:path";
 import hostRelease from "../../../../../release/host-release.json";
-import { getTestBackstopDataRoot } from "../data-path";
+import { getTestBackstopDataRoot, needsTestBackstop } from "../data-path";
 import { hasParentPathComponent } from "../path-spelling";
 import { isHeldStrictly, othersCanRename } from "../safe-ancestor";
 import { shellQuote } from "../shell-quote";
@@ -65,7 +65,7 @@ function settleSpelledRoot(spelled: ReturnType<typeof spelledDataRoot>): DataRoo
 function spelledDataRoot(env: Record<string, string | undefined>): string | RefusedRoot | null {
     const named = absoluteOrNull(env.XDG_DATA_HOME) ?? absoluteOrNull(env.EIDNARA_TEST_DATA_DIR);
     if (named !== null) return named;
-    if (env.NODE_ENV === "test") return getTestBackstopDataRoot();
+    if (needsTestBackstop(env)) return getTestBackstopDataRoot();
     const home = absoluteOrNull(env.HOME);
     if (home === null) return null;
     // Check HOME before join changes its spelling.

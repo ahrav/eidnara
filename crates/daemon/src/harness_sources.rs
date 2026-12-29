@@ -2365,6 +2365,20 @@ pub(crate) fn retire_descriptors(
     Ok(String::new())
 }
 
+/// Retires each evidence object of `ids` that is live and that no live row cites. Evidence that another live row cites stays, and its artifact with it.
+pub(crate) fn retire_uncited_evidence<'i>(
+    envelope: &mut kernel::Envelope<'_>,
+    ids: impl IntoIterator<Item = &'i String>,
+) -> Result<(), KernelError> {
+    for id in ids {
+        let standing = envelope.evidence_standing(id)?;
+        if standing.is_some_and(|standing| standing.retirable) {
+            envelope.retire_evidence(id)?;
+        }
+    }
+    Ok(())
+}
+
 struct Prepared<'u> {
     unit: &'u SourceUnit,
     identity: Vec<(&'u str, &'u str)>,
