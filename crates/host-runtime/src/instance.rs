@@ -43,8 +43,9 @@ impl ConnectionKey {
 pub enum InstanceError {
     UnsupportedPlatform,
     NoDataDir,
-    /// `XDG_DATA_HOME` is set to this value, which is not an absolute path.
-    DataHomeNotAbsolute(std::ffi::OsString),
+    /// `XDG_DATA_HOME` is set to this value, which names no data root: it is not an absolute path, or it holds a `..`
+    /// component, which no check of the root follows.
+    DataHomeRefused(std::ffi::OsString),
     /// The setup socket's path under this data root does not fit a Unix socket address.
     DataDirTooLong(PathBuf),
     Io {
@@ -79,7 +80,11 @@ impl fmt::Display for InstanceError {
                 f,
                 "no data directory: set XDG_DATA_HOME or HOME to an absolute path"
             ),
-            Self::DataHomeNotAbsolute(value) => {
+            Self::DataHomeRefused(value) if Path::new(value).is_absolute() => write!(
+                f,
+                "XDG_DATA_HOME={value:?} holds a \"..\" component, which no check of the data root follows; name the directory without it"
+            ),
+            Self::DataHomeRefused(value) => {
                 write!(f, "XDG_DATA_HOME={value:?} is not an absolute path")
             }
             Self::DataDirTooLong(path) => write!(
@@ -175,11 +180,19 @@ struct DataRootEnv {
 
 /// The data root implied by the environment: `XDG_DATA_HOME` where it is set, else
 /// `$HOME/.local/share` for an absolute `HOME`. A set value that is not an absolute path is
-/// refused, the empty one included: a fallback would act on the installed product's root.
+/// refused, the empty one included: a fallback would act on the installed product's root. So is one with a `..`
+/// component: the checks of the root walk its names and follow no `..`, and would report the root as insecure.
 fn default_data_root(env: DataRootEnv) -> Result<PathBuf, InstanceError> {
     match (env.xdg_data_home, env.home.map(PathBuf::from)) {
-        (Some(value), _) if Path::new(&value).is_absolute() => Ok(value.into()),
-        (Some(value), _) => Err(InstanceError::DataHomeNotAbsolute(value)),
+        (Some(value), _)
+            if Path::new(&value).is_absolute()
+                && !Path::new(&value)
+                    .components()
+                    .any(|part| part == Component::ParentDir) =>
+        {
+            Ok(value.into())
+        }
+        (Some(value), _) => Err(InstanceError::DataHomeRefused(value)),
         (None, Some(home)) if home.is_absolute() => Ok(home.join(".local").join("share")),
         (None, _) => Err(InstanceError::NoDataDir),
     }
@@ -1224,12 +1237,22 @@ mod tests {
         }
 
         // A set value that is no absolute path is neither joined to cwd, expanded, trimmed, nor replaced by the home root.
-        for refused in ["relative/xdg", "./xdg", "", "~/xdg", " /xdg"] {
+        // Nor is one with a parent component folded: `/xdg/../xdg` names `/xdg` only where `/xdg` is no link.
+        for refused in [
+            "relative/xdg",
+            "./xdg",
+            "",
+            "~/xdg",
+            " /xdg",
+            "/xdg/../xdg",
+            "/xdg/sub/..",
+            "/..",
+        ] {
             for home in [os("/home-root"), os("relative-home"), os(""), None] {
                 assert!(
                     matches!(
                         resolve(os(refused), home),
-                        Err(InstanceError::DataHomeNotAbsolute(value)) if value == refused
+                        Err(InstanceError::DataHomeRefused(value)) if value == refused
                     ),
                     "XDG_DATA_HOME={refused:?}"
                 );

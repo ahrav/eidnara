@@ -22,15 +22,18 @@ plugins' own reading of a name, `workspace erase-record` and `workspace delete-m
 - `../crates/daemon/tests/outside_h228_names.rs`: the probe of a plugin's route (harness `opencode` and `pi`)
   against a daemon that already runs under `H228_DATA_ROOT`; `runs/pairs-*.tsv` are its inputs, the names in
   hexadecimal.
-- `root.ts`, `rootpairs.ts`, `principal.ts`: the plugins' own `resolveProjectRootDirectory` and `loadPluginConfig`
-  under Bun, for a working directory, for pairs of directories and for user files.
+- `root.ts`, `rootpairs.ts`, `principal.ts`, `lifecycle-root.ts`: the plugins' own `resolveProjectRootDirectory`,
+  `loadPluginConfig` and `resolveLifecycleDataRoot` under Bun, for a working directory, for pairs of directories, for
+  user files and for spellings of the data root.
 - `h228-undecodable-directory-pi.test.ts` with `in-directory.mjs`, and
   `h228-undecodable-directory-opencode.test.ts`: the end-to-end drivers on the tree's own stack
   (`packages/e2e-tests`), with Pi's CLI started inside a directory whose name only `printf` can write.
 - `runs/`: the rows. `rows-workspace.tsv` (120), `rows-principal.tsv` (80), `rows-directory.tsv` (126),
   `rows-route-root.tsv` (101), `rows-route-ps.tsv`, `rows-session-alias.tsv`, `rows-plugin-root.tsv` (15) of the
   tip; `rows-principal-proto.tsv` (63), `rows-principal-loader-proto.txt` and `rows-route-after.tsv` (12) of the
-  prototypes; `e2e-lines.txt`, the end-to-end drivers' lines with the plugins of the tip and of the branch head.
+  prototypes; `e2e-lines.txt`, the end-to-end drivers' lines with the plugins of the tip and of the branch head;
+  `data-root-spellings.txt`, one data root under eight spellings at `eidnara-host status` (the tip's build and the
+  third prototype's) and at the plugins' lifecycle.
 
 The scripts name the seat's scratch directory (`/data/tsw/tmp/h228.Oz1fgm`) where they ran; to repeat a run, put
 another directory in its place, 84 bytes or fewer with `/a/data` behind it.
@@ -43,6 +46,10 @@ another directory in its place, 84 bytes or fewer with `/a/data` behind it.
 2. `host_runtime::check_principal`, the gateway's `Identity::named`, the plugins' `PrincipalSchema`, the wire
    document's row and two sentences of the contract and the README: a principal has one form (NFC, no control
    character, no U+FFFD, no white space at either end).
+3. `default_data_root` in `crates/host-runtime/src/instance.rs` and `instance_failure` in `eidnara-host`: an
+   `XDG_DATA_HOME` with a `..` component is refused where the environment is read, as `unavailable` with
+   `data_dir_insecure` and a line that names the cause, in place of `wedged`; one pinned row of
+   `crates/daemon/tests/lifecycle_cli.rs` changes with it.
 
 ## To repeat a run
 

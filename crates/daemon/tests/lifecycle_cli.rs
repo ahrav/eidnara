@@ -4406,9 +4406,9 @@ fn a_daemon_under_the_longest_root_outlives_a_second_serve_and_a_refusal_of_its_
     );
 }
 
-/// A data root that everybody may write is refused with words of its own, and nothing is written there. Insecure evidence
-/// beneath the root, a root spelled with `..` and a root that is not UTF-8 keep their words; standard error names the
-/// path that each was refused for.
+/// A data root that everybody may write is refused with words of its own, and nothing is written there, and so is a root
+/// spelled with `..`. Insecure evidence beneath the root and a root that is not UTF-8 keep their words; standard error
+/// names the path that each was refused for.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[test]
 fn a_data_root_the_rule_refuses_is_told_from_what_lies_beneath_it() {
@@ -4462,11 +4462,16 @@ fn a_data_root_the_rule_refuses_is_told_from_what_lies_beneath_it() {
             "wedged",
             format!(" at {}: ", lifecycle.display()),
         ),
+        // The seat h228's prototype: the spelling is refused where the environment is read, ahead of every walk, with
+        // the word that the plugins' lifecycle gives the same spelling. It was `wedged` with the walk's own line.
         (
             &dotted,
-            "wedged",
-            "wedged",
-            format!(" at {}", dotted.display()),
+            "unavailable",
+            "data_dir_insecure",
+            format!(
+                "XDG_DATA_HOME={:?} holds a \"..\" component",
+                dotted.as_os_str()
+            ),
         ),
         (
             &not_utf8,

@@ -868,7 +868,7 @@ fn gateway_serve(scan_bound: usize, tools: Option<&portable_gateway::ToolLaunch>
     if let Some(error) = error {
         let why = match error {
             InstanceError::NoDataDir => "no data directory".to_owned(),
-            InstanceError::DataHomeNotAbsolute(_) => format!("no data directory ({error})"),
+            InstanceError::DataHomeRefused(_) => format!("no data directory ({error})"),
             _ => format!("refused data directory ({error})"),
         };
         let notice = format!("eidnara-host gateway: {why}, so Bind answers daemon_unreachable\n");
@@ -1495,7 +1495,11 @@ fn instance_failure(error: &InstanceError) -> (&'static str, &'static str) {
     bounded_line(error);
     match error {
         InstanceError::NoDataDir => ("unavailable", "no_data_dir"),
-        InstanceError::DataHomeNotAbsolute(_) => ("unavailable", "no_data_dir"),
+        // The plugins' lifecycle gives a root whose name goes up with `..` the same word.
+        InstanceError::DataHomeRefused(value) if Path::new(value).is_absolute() => {
+            ("unavailable", "data_dir_insecure")
+        }
+        InstanceError::DataHomeRefused(_) => ("unavailable", "no_data_dir"),
         InstanceError::DataDirTooLong(_) => ("unavailable", "data_dir_too_long"),
         InstanceError::UnsupportedPlatform => ("stopped", "unsupported_platform"),
         InstanceError::AlreadyRunning => ("stopped", "lifecycle_busy"),
