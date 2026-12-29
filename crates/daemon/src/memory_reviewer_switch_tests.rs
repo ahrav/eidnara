@@ -704,6 +704,36 @@ fn new_worker(
     })
 }
 
+/// A worker that goes by files on disk, as the daemon's does: it lists the projects by the user's own file, under a home of the rig's, and asks each root's own configuration. That file turns the review on, with `switch` as the further keys of its block.
+fn by_the_files(rig: &Rig, switch: &str) -> Arc<Worker> {
+    use crate::config::ConfigCache;
+    let home = rig._dir.path().join("home");
+    std::fs::create_dir_all(home.join("eidnara")).unwrap();
+    let own = format!(
+        r#"{{
+            "memory": {{ "auto_capture": true }},
+            "memory_reviewer": {{ "enabled": true, "model": "{MODEL}", "stage1_model": "{SMALL}", {switch} }}
+        }}"#
+    );
+    std::fs::write(home.join("eidnara/eidnara.jsonc"), own).unwrap();
+    let mut worker = rig.restarted();
+    let by_files = Arc::get_mut(&mut worker).unwrap();
+    let (cache, listed_by) = (
+        Default::default(),
+        std::sync::Mutex::<ConfigCache>::default(),
+    );
+    let read = crate::config::tiers_with_the_users_in(&home);
+    let (store, bindings) = (Arc::clone(&rig.store), Arc::clone(&rig.handler.bindings));
+    by_files.projects = Arc::new(move || {
+        let user_tier = (listed_by.lock().unwrap()).user_tier(Some(home.as_os_str()), None);
+        module_projects(&store, &bindings, Some(&user_tier))
+    });
+    by_files.switched.memory_by_root = Some(memory_by_root(move |root: &Path| {
+        ConfigCache::effective_for_project(&cache, &*read, root)
+    }));
+    worker
+}
+
 const RETIRE_CITING_LATER: &str = r#"{"v":1,"step":{"kind":"propose","action":"retire","support":[],"contradictions":[{"alias":"ref-3"}],"limitations":[],"uncertainty":"low"}}"#;
 const RETAIN: &str = r#"{"v":1,"step":{"kind":"propose","action":"retain","support":[{"alias":"ref-1"}],"contradictions":[],"limitations":[],"uncertainty":"low"}}"#;
 
@@ -6217,15 +6247,7 @@ async fn no_memory_is_reviewed_while_a_file_that_decides_for_its_project_has_mem
         let write = |text: &str| {
             std::fs::write(above.join(".eidnara/eidnara.jsonc"), text).unwrap();
         };
-        let cache = std::sync::Mutex::new(crate::config::ConfigCache::default());
-        let load = move |root: &Path| {
-            let of_the_root = |root: Option<&Path>, held: &_| {
-                root.and_then(|root| crate::config::read_tier(Some(root), held))
-            };
-            crate::config::ConfigCache::effective_for_project(&cache, &of_the_root, root)
-        };
-        let mut worker = rig.restarted();
-        Arc::get_mut(&mut worker).unwrap().switched.memory_by_root = Some(memory_by_root(load));
+        let worker = by_the_files(&rig, r#""review": "memory", "apply": "propose""#);
 
         rig.flagged(&[RETIRE_CITING_LATER]);
         let case = format!("at the checkout's root: {at_the_checkout}");
@@ -6260,6 +6282,23 @@ async fn no_memory_is_reviewed_while_the_directory_of_its_project_is_away() {
     assert!(rig.attempts().is_empty());
     std::fs::rename(&away, &rig.project).unwrap();
     assert_eq!(rig.drain().await, 1, "the review that waited");
+}
+
+/// The same holds for its sessions: a no to the review can stand in the directory that is away, as in a worktree that was removed with its file. The session waits as well.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn no_session_is_reviewed_while_the_directory_of_its_project_is_away() {
+    let rig = thursday_stated().await;
+    let later = "Branches are cut on Tuesdays from now on.";
+    rig.publish_later("later-1", 1_700_000_000_000, later).await;
+    rig.settle_capture().await;
+    rig.answers(&[NO_CHANGES]);
+    let away = rig.project.with_extension("away");
+    std::fs::rename(&rig.project, &away).unwrap();
+    rig.drain().await;
+    assert_eq!(detection_attempts(&rig).len(), 1);
+    std::fs::rename(&away, &rig.project).unwrap();
+    rig.drain().await;
+    assert_eq!(detection_attempts(&rig).len(), 2, "the session that waited");
 }
 
 /// Where the store does not say since when capture is on, the review sends nothing and does not take the session for read, so its correction counts once the store answers.
@@ -7748,9 +7787,8 @@ async fn each_request_of_one_pass_is_counted() {
     assert_eq!(rig.session_counts(), [1, 2, 0]);
 }
 
-/// A pass reviews one project's session after another's, and each review can wait on its requests for minutes. The worker evaluates the owner's record again before each session review, so an evaluation that went stale during one project's review is fresh for the next.
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn each_session_review_of_a_pass_evaluates_the_owners_record_again() {
+/// Two projects of one user: the rig's, and one in the directory that is returned. Each holds one statement, [`THURSDAY`] and [`LINTER`], from a session that went quiet eleven minutes ago.
+async fn two_quiet_projects() -> (Rig, PathBuf) {
     const FOURTH: u16 = 34;
     let rig = Rig::open_with(detection_config()).await;
     let second = rig._dir.path().join("second-project");
@@ -7762,7 +7800,6 @@ async fn each_session_review_of_a_pass_evaluates_the_owners_record_again() {
             ..binding_with_harness(second.to_str().unwrap(), "pi", "t1")
         },
     );
-    // Each project holds one statement, from a session that went quiet eleven minutes ago.
     let quiet = u64::try_from(crate::now_ms()).unwrap() - 11 * 60 * 1000;
     for (project, channel, session, text) in [
         (rig.project.clone(), FIRST, "s1", THURSDAY),
@@ -7795,6 +7832,48 @@ async fn each_session_review_of_a_pass_evaluates_the_owners_record_again() {
         )
         .await;
     }
+    (rig, second)
+}
+
+/// The file of one project says no to the review, and the user's own has it on. A pass sends the session of the other project alone, whichever of the two says no, and a further pass behind the no commits nothing. Once the no is out, the session that waited is sent. The files stand on disk, and the projects are listed by the user's tier, as the daemon lists them.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_projects_no_keeps_that_project_alone_out_of_a_pass() {
+    for no_in_the_second in [false, true] {
+        let (rig, second) = two_quiet_projects().await;
+        let worker = by_the_files(&rig, r#""review": "session""#);
+        let (out, says_no, reviewed) = if no_in_the_second {
+            (LINTER, &second, THURSDAY)
+        } else {
+            (THURSDAY, &rig.project, LINTER)
+        };
+        std::fs::create_dir_all(says_no.join(".eidnara")).unwrap();
+        let file = says_no.join(".eidnara/eidnara.jsonc");
+        std::fs::write(&file, r#"{ "memory_reviewer": { "enabled": false } }"#).unwrap();
+        rig.answers(&[NO_CHANGES, NO_CHANGES]);
+        worker.pass(&CancellationToken::new()).await;
+        let sent = detection_attempts(&rig);
+        assert_eq!(sent.len(), 1, "{out}");
+        assert!(sent[0].prompt.contains(reviewed), "{}", sent[0].prompt);
+        assert!(!sent[0].prompt.contains(out), "{}", sent[0].prompt);
+
+        let kernel = rig.handler.kernel.kernel_store().unwrap();
+        let tip = kernel.tip().unwrap();
+        worker.pass(&CancellationToken::new()).await;
+        assert_eq!(detection_attempts(&rig).len(), 1, "{out}");
+        assert_eq!(kernel.tip().unwrap(), tip, "{out}");
+
+        std::fs::write(&file, "{}").unwrap();
+        worker.pass(&CancellationToken::new()).await;
+        let sent = detection_attempts(&rig);
+        assert_eq!(sent.len(), 2, "{out}");
+        assert!(sent[1].prompt.contains(out), "{}", sent[1].prompt);
+    }
+}
+
+/// A pass reviews one project's session after another's, and each review can wait on its requests for minutes. The worker evaluates the owner's record again before each session review, so an evaluation that went stale during one project's review is fresh for the next.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn each_session_review_of_a_pass_evaluates_the_owners_record_again() {
+    let (rig, _) = two_quiet_projects().await;
     rig.answers(&[NO_CHANGES, NO_CHANGES]);
     // The evaluation goes stale while the first project's request is with the model.
     let status = Arc::clone(&rig.status);

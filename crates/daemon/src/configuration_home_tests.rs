@@ -26,7 +26,7 @@ const READ: [&str; 10] = [
     "verifier.enabled=true",
     "sweep.candidates=true",
     "listing.review=Some(\"one/a\")",
-    "listing.memory_by_root=false",
+    "listing.memory_by_root=(false, true)",
 ];
 
 /// A daemon as its own start builds it, and one bound project. Prints what each reader read.
@@ -75,7 +75,7 @@ async fn print_what_each_reader_reads() {
         review.map(|review| &review.model_ref)
     );
     let memory_by_root = worker.switched.memory_by_root.as_ref().unwrap();
-    println!("listing.memory_by_root={}", memory_by_root(&project));
+    println!("listing.memory_by_root={:?}", memory_by_root(&project));
 }
 
 /// The environment is one for all threads of a process, so the test starts itself as a child under each home. Rejects a

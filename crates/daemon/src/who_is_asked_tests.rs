@@ -223,9 +223,11 @@ const TABLE: &[Row] = &[
     row(File::Project("{"), &[Before], [N, N,  N, N, N, N,  N, N, N,  N]),
     row(File::Project(r#"{"memory": {"enabled": false}}"#), &[Meanwhile], [Y, Y,  Y, Y, Y, Y,  N, N, N,  Y]),
     row(File::Project(r#"{"memory": {"auto_capture": false}}"#), &[Meanwhile], [Y, Y,  Y, Y, Y, Y,  Y, Y, Y,  Y]),
+    // The review asks it again each time, so it holds for open sessions too, and so does a file that can hold it.
+    row(File::Project(r#"{"memory_reviewer": {"enabled": false}}"#), BOTH, [Y, Y,  Y, Y, Y, Y,  N, N, N,  N]),
+    row(File::Project("{"), &[Meanwhile], [Y, Y,  Y, Y, Y, Y,  N, N, N,  N]),
     // Keys that are read from the user's file alone, and models that a repository names for whoever opens it.
     row(File::Project(r#"{"history_summarizer": {"disable": true}}"#), BOTH, [Y, Y,  Y, Y, Y, Y,  Y, Y, Y,  Y]),
-    row(File::Project(r#"{"memory_reviewer": {"enabled": false}}"#), BOTH, [Y, Y,  Y, Y, Y, Y,  Y, Y, Y,  Y]),
     row(File::Project(ELSEWHERE), BOTH, [Y, Y,  Y, Y, Y, Y,  Y, Y, Y,  Y]),
 
     // The file at the root of the checkout.

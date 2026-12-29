@@ -2530,7 +2530,6 @@ impl ConfigKey {
             | Self::SourceCaptureEnabled
             | Self::ContradictionCandidatesEnabled
             | Self::VerifierEnabled
-            | Self::MemoryReviewerEnabled
             | Self::MemoryReviewerModel
             | Self::MemoryReviewerStage1Model
             | Self::MemoryReviewerApply
@@ -2562,6 +2561,12 @@ impl ConfigKey {
             },
             Self::MemoryAutoCapture => TierClass::ProjectRaiseOnly {
                 tighter: |before, after| before.memory_auto_capture && !after.memory_auto_capture,
+                refusal: TURN_OFF_ONLY_REFUSAL,
+            },
+            Self::MemoryReviewerEnabled => TierClass::ProjectRaiseOnly {
+                tighter: |before, after| {
+                    before.memory_reviewer.enabled && !after.memory_reviewer.enabled
+                },
                 refusal: TURN_OFF_ONLY_REFUSAL,
             },
             // The compression rewrites what the user said earlier and loses words of it, so a cloned repository may not
@@ -4599,12 +4604,13 @@ mod tests {
         );
     }
 
-    /// The review switch is one user-tier key. Off, a configuration names no review model and
-    /// leaves source capture and candidates as their own keys set them. On, it names the model
-    /// reviews run under and the model that decides stage 1, carries the two consents a review
-    /// reads from, and contests a changed memory until the user picks another mode.
+    /// The user's file alone turns the review switch on, and a project's file can turn it off for
+    /// its project. Off, a configuration names no review model and leaves source capture and
+    /// candidates as their own keys set them. On, it names the model reviews run under and the model
+    /// that decides stage 1, carries the two consents a review reads from, and contests a changed
+    /// memory until the user picks another mode.
     #[test]
-    fn the_review_switch_is_user_tier_only_and_carries_its_model_and_evidence_consents() {
+    fn the_users_file_alone_turns_the_review_on_with_its_model_and_evidence_consents() {
         let off = DaemonConfig::default();
         assert!(!off.memory_reviewer.enabled);
         assert_eq!(off.memory_reviewer.apply, ReviewApply::Contest);
@@ -4779,7 +4785,7 @@ mod tests {
             "{warnings:?}"
         );
 
-        // A project tier sets none of the five keys.
+        // A project tier alone sets none of the keys.
         let (cfg, warnings) = merge_tiers_with_warnings(None, Some(&own));
         assert!(!cfg.memory_reviewer.enabled);
         assert_eq!(cfg.memory_reviewer, MemoryReviewerConfig::default());
@@ -4792,6 +4798,39 @@ mod tests {
             assert!(
                 warnings.iter().any(|warning| warning.contains(pointer)),
                 "{warnings:?}"
+            );
+        }
+
+        // Beside the user's yes a project's no counts, and the consents that the review alone turned on go with it.
+        let no = serde_json::json!({ "memory_reviewer": { "enabled": false } });
+        let yes = serde_json::json!({ "memory_reviewer": { "enabled": true } });
+        let mut named = summarizer.clone();
+        named["source_capture"] = serde_json::json!({ "enabled": true });
+        named["contradiction_candidates"] = serde_json::json!({ "enabled": true });
+        let malformed = serde_json::json!({ "memory_reviewer": { "enabled": "false" } });
+        for (user, project, is_on, consents) in [
+            (&summarizer, &no, false, false),
+            (&named, &no, false, true),
+            (&summarizer, &yes, true, true),
+            (&summarizer, &malformed, true, true),
+            (&no, &no, false, false),
+        ] {
+            let (cfg, warnings) = merge_tiers_with_warnings(Some(user), Some(project));
+            let case = format!("{user} beside {project}");
+            assert_eq!(cfg.memory_reviewer.enabled, is_on, "{case}");
+            assert_eq!(cfg.source_capture_enabled, consents, "{case}");
+            assert_eq!(cfg.contradiction_candidates_enabled, consents, "{case}");
+            assert!(warnings.is_empty(), "{case}: {warnings:?}");
+        }
+        for user in [None, Some(&no)] {
+            let (cfg, warnings) = merge_tiers_with_warnings(user, Some(&yes));
+            assert_eq!(cfg.memory_reviewer, MemoryReviewerConfig::default());
+            assert!(!cfg.source_capture_enabled && !cfg.contradiction_candidates_enabled);
+            assert_eq!(
+                warnings,
+                [
+                    "ignoring /memory_reviewer/enabled from project tier; project tier may only turn it off"
+                ]
             );
         }
     }

@@ -50,15 +50,14 @@ The credential is read from the startup envelope's credentials, never from the p
 
 ### The review switch
 
-`memory_reviewer.enabled` is a user-tier key, off by default; a project-tier value is ignored with a warning, in the
-daemon's tier merge and in each plugin's project strip. `history_summarizer.disable: true` in the user tier turns the
+`memory_reviewer.enabled` is off by default and is turned on in the user tier alone. A project-tier `false` keeps that project out of both kinds of review while the person's other projects are reviewed; a project-tier `true` turns nothing on, and every other key of the block in a project's file is ignored with a warning, in the daemon's tier merge and in each plugin's project strip. `history_summarizer.disable: true` in the user tier turns the
 switch off, also where `memory_reviewer.model` names a model of its own; a review that is under way ends as it would
 have. The worker reads it from the user tier at every pass (`ConfigCache::user_tier`, `crates/daemon/src/config.rs`),
 with five settings (the four below and `memory_reviewer.review`), so a change to any of them takes effect at the next
 pass (for a model that the configuration of the session's bind did not name beside another one of its provider, at the next
 pass behind a call of that session, and for a root that closed, behind a new session of it; a newly named classifier decides once a session that bound after the change asks for work, as "Stage 1 by a typed
 classifier" says), also for a root that closed with the switch on (a root that closed with the switch off is listed
-again at its next bind). Where the user's file does not load within two seconds, the pass lists no root, reviews
+again at its next bind). Ahead of each review it also asks the root's own configuration as it stands, so a project's `false` holds for open sessions as for new ones. Where the user's file does not load within two seconds, the pass lists no root, reviews
 nothing and logs `daemon: memory_reviewer skipped a pass: the user's configuration did not load within 2s`; the next
 pass asks again, and a change takes effect at the first one that has an answer. A switch that is turned off counts in
 the pass under way as well: a session review asks the
