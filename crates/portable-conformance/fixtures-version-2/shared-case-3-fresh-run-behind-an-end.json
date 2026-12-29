@@ -12,6 +12,8 @@
       "sources": [{"source": "shared", "outcome": "complete", "freshness": "current"}]
     }}},
     {"read": {"gateway": "run", "source": "shared", "key": {"first": "pump"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "pump"}}},
+    {"bind": {"gateway": "granted", "workspace": "own", "principal": "alice", "host_session": "granted-run", "versions": [2], "sources": ["memory", "shared"], "operations": ["find", "read", "reach", "end"], "expect": {"bound": {}}}},
+    {"reach": {"gateway": "granted", "sources": [{"source": "shared", "workspace": "team"}], "expect": "reached"}},
     {"correct": {"memory": "pump", "summary": "The orchard pump runs at dusk", "rationale": "less water dries off the soil in the evening"}},
     {"end": {"gateway": "run", "source": "shared", "expect": "ended"}},
     {"find": {"gateway": "run", "name": "restricted", "query": "pump", "sources": ["shared"], "limit": 5, "deadline_ms": 1000, "expect": {
@@ -25,14 +27,10 @@
     {"read": {"gateway": "run", "source": "memory", "key": {"latest": "pump"}, "deadline_ms": 1000, "expect": {"outcome": "missing", "equal_to": "missing"}}},
     {"reach": {"gateway": "run", "sources": [{"source": "shared", "workspace": "team"}], "expect": "denied"}},
     {"bind": {"gateway": "fresh", "workspace": "own", "principal": "bob", "host_session": "fresh-run", "versions": [2], "sources": ["memory", "shared"], "operations": ["find", "read"], "expect": {"bound": {}}}},
-    {"find": {"gateway": "fresh", "query": "pump", "sources": ["shared"], "limit": 5, "deadline_ms": 1000, "expect": {
-      "count": 0,
-      "sources": [{"source": "shared", "outcome": "denied"}]
-    }}},
+    {"find": {"gateway": "fresh", "query": "pump", "sources": ["shared"], "limit": 5, "deadline_ms": 1000, "expect": {"equal_to": "restricted"}}},
     {"read": {"gateway": "fresh", "source": "shared", "key": {"latest": "pump"}, "deadline_ms": 1000, "expect": {"outcome": "denied"}}},
     {"read": {"gateway": "fresh", "source": "memory", "key": {"latest": "pump"}, "deadline_ms": 1000, "expect": {"outcome": "missing"}}},
-    {"bind": {"gateway": "granted", "workspace": "team", "principal": "alice", "host_session": "fresh-run", "versions": [2], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
-    {"read": {"gateway": "granted", "source": "memory", "key": {"first": "pump"}, "deadline_ms": 1000, "expect": {"outcome": "changed", "memory": "pump"}}},
-    {"read": {"gateway": "granted", "source": "memory", "key": {"latest": "pump"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "pump"}}}
+    {"read": {"gateway": "granted", "source": "shared", "key": {"first": "pump"}, "deadline_ms": 1000, "expect": {"outcome": "changed", "memory": "pump"}}},
+    {"read": {"gateway": "granted", "source": "shared", "key": {"latest": "pump"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "pump"}}}
   ]
 }

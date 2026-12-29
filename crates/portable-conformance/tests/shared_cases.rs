@@ -1,6 +1,7 @@
 //! Two shared acceptance cases, 2 (a correction across two harnesses) and 3 (a replay beside fresh work), as far as a
 //! case file states the provider's half of each. The test here holds that the file of case 2's delayed search fails a
-//! provider that answers a Read of a delayed result from the copy that the lagging source searches.
+//! provider that answers a Read of the pair held from ahead of the correction out of the copy that a lagging source
+//! searches. It does not hold which revision a `stale` result names.
 
 use std::collections::HashMap;
 

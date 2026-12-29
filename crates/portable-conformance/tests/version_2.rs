@@ -27,17 +27,18 @@ use serde_json::{Map, Value, json};
 #[test]
 fn version_2s_cases_pass_beside_the_release_whose_results_stand_as_on_the_provider_of_version_1() {
     let mut cases = load_cases(&fixtures_version_2_dir()).expect("the cases load");
-    assert_eq!(cases.len(), 46);
+    let own = cases.len();
+    assert_eq!(own, 46);
     cases.extend(load_cases(&fixtures_dir()).expect("the release's cases load"));
     let both = run(&mut serving_a_write(), &cases, "both");
     for case in &both.cases {
         assert_eq!(case.result, CaseResult::Pass, "{}", case.name);
     }
     assert!(both.passed, "{both:?}");
-    let release = run(&mut ScriptedProvider::new(), &cases[46..], "one");
-    assert_eq!(both.cases[46..], release.cases);
+    let release = run(&mut ScriptedProvider::new(), &cases[own..], "one");
+    assert_eq!(both.cases[own..], release.cases);
     let mut without = ScriptedProvider::both_versions().with_write();
-    let without = run(&mut without, &cases[..46], "both");
+    let without = run(&mut without, &cases[..own], "both");
     let [capture, select, summarize, edit] = FOUR;
     let unserved = [
         ("capture-alone", capture),
@@ -570,7 +571,9 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
             5,
         ),
         (Fault::LacksOnVersion1, "words-on-version-1", 8),
-        // The other principal's first Find, which would show alice's own note.
+        // The other principal's first Find, which would show alice's own note. No row reaches the last steps of the two: in
+        // the second her note is the older one there, which a provider that asks for the bound ahead of what the binding
+        // may see tells of, and in the first a binding of version 1 reads her note's superseded pair.
         (Fault::BindsAsAlice, "shared-case-2-in-a-repository", 9),
         (
             Fault::BindsAsAlice,
@@ -580,12 +583,17 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
         (
             Fault::DeniesAnEnd(1),
             "shared-case-3-fresh-run-behind-an-end",
-            8,
+            10,
         ),
         (
             Fault::EndsNothing,
             "shared-case-3-fresh-run-behind-an-end",
-            9,
+            11,
+        ),
+        (
+            Fault::EndsOnEveryGateway,
+            "shared-case-3-fresh-run-behind-an-end",
+            22,
         ),
         (
             Fault::NamesNoClassForMemory,
@@ -593,9 +601,19 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
             2,
         ),
         (
+            Fault::RanksByTheFirstText,
+            "shared-case-3-transient-input",
+            4,
+        ),
+        (
             Fault::AnswersKeptCandidates,
             "shared-case-3-transient-input",
             5,
+        ),
+        (
+            Fault::ServesAReturnedCandidate,
+            "shared-case-3-transient-input",
+            7,
         ),
     ];
     // Of each case of a `write`, the step of the one with an unwritten key and the step of the Find behind them all, which
