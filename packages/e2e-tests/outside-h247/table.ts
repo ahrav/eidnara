@@ -112,7 +112,7 @@ out.push(
     `| all | ${HARNESSES.flatMap((harness) => builds.map((build) => (totals.get(`${harness} ${build}`) ?? [0, 0]).join(" of "))).join(" | ")} |`,
 );
 
-const RIG = /Your configuration sends the calls to|Eidnara.s daemon was started without the ANTHROPIC_API_KEY|^pi footer eidnara: eidnara: \d|^--- the next session ---$/;
+const RIG = /^pi confirm asked: |Your configuration sends the calls to|Eidnara.s daemon was started without the ANTHROPIC_API_KEY|^pi footer eidnara: eidnara: \d|^--- the next session ---$/;
 /** What a run's surfaces told the person, without the rig's own lines, each distinct line once. */
 function toldOf(run: RunRecord): string {
     const lines = [...new Set([...run.told, ...run.printed].filter((line) => !RIG.test(line)))];
