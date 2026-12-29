@@ -1623,3 +1623,127 @@ fn what_the_tool_mode_tells_a_caller_of_a_reference() {
     assert_eq!(tools.finish().0, 0);
     build.provider.stop().expect("the daemon stops");
 }
+
+/// The home "a memory row" with the host's key and revision in the rationale in place of the lineage: the one text
+/// beside the summary that an erase replaces. The test prints what a Read answers of such a row, where a scan finds the
+/// host's key and revision ahead of an erase, behind the record's erase and behind the workspace's delete, and what a
+/// key that reads as a secret becomes there.
+#[test]
+fn a_reference_row_whose_rationale_names_the_hosts_record() {
+    let mut build = Build::started();
+    let root = build.root();
+    let row = |at: usize, pair: &str| {
+        let rationale = format!("host_reference:{pair}");
+        let memory = ["REFERENCE", &title(at), &rationale, "host_reference"];
+        statement(
+            "ws-r",
+            &format!("reference-{at}"),
+            memory,
+            Some("p-1"),
+            false,
+        )
+    };
+    let (first, _) = seed(&root, &row(100, "doc/0100@141"));
+    seed(&root, &row(200, "doc/0200@241"));
+    let cloud = format!("AKIA{}@7", "Q3EGUKX7ZP4WN2LV");
+    let secret = ended(seeding_command(&root, &row(300, &cloud).to_string()));
+    println!("h224 rationale: a key that reads as a secret, seeding {secret:?}");
+    all_published(&root, 2);
+    let (mut gateway, handle, _) = bound(&root, "ws-r", "p-1", &[2], &["memory"]);
+    println!(
+        "h224 rationale: read {}",
+        gateway.exchange(&read(&handle, "memory", &first, 1))
+    );
+    if let Ok(written) = serde_json::from_str::<Value>(secret.1.trim()) {
+        let key = written["object_id"].as_str().expect("an object id");
+        println!(
+            "h224 rationale: read of the secret-like one {}",
+            gateway.exchange(&read(&handle, "memory", key, 1))
+        );
+    }
+    assert_eq!(gateway.finish().0, 0);
+    {
+        use sha2::Digest as _;
+        let summary = title(100);
+        println!(
+            "h224 rationale: the summary of row 100 is {} bytes and its SHA-256 is {:x}",
+            summary.len(),
+            sha2::Sha256::digest(&summary)
+        );
+    }
+    artifacts(&root, "ahead of the erase");
+    places(
+        &root,
+        "rationale: the host's pair ahead of an erase",
+        "doc/0100@141",
+        &["host_reference:doc/0100@141"],
+    );
+    let erase = [
+        "--workspace",
+        "ws-r",
+        "--key",
+        first.as_str(),
+        "--operator",
+        "op-1",
+    ];
+    println!(
+        "h224 rationale: erase-record {:?}",
+        ended(erase_command(&root, &erase)).1
+    );
+    artifacts(&root, "behind the erase");
+    places(
+        &root,
+        "rationale: the host's pair behind the erase",
+        "doc/0100@141",
+        &["host_reference:doc/0100@141"],
+    );
+    places(
+        &root,
+        "rationale: the metadata behind the erase",
+        "zq0100x",
+        &[&title(100)],
+    );
+    let delete = ["--workspace", "ws-r", "--operator", "op-1"];
+    println!(
+        "h224 rationale: delete-memory {:?}",
+        ended(delete_command(&root, &delete)).1
+    );
+    build.restart();
+    artifacts(&root, "behind the delete and a restart");
+    places(
+        &root,
+        "rationale: the second pair behind the delete and a restart",
+        "doc/0200@241",
+        &["host_reference:doc/0200@241"],
+    );
+    places(
+        &root,
+        "rationale: the second row's metadata behind the delete and a restart",
+        "zq0200x",
+        &[&title(200)],
+    );
+    build.provider.stop().expect("the daemon stops");
+}
+
+/// Prints the kernel store's artifact rows at a moment: each one's digest, the length of its bytes and whether a
+/// later commit ended it.
+fn artifacts(root: &Path, when: &str) {
+    let store = root.join("eidnara/context/kernel/kernel.sqlite");
+    let store = Connection::open_with_flags(store, OpenFlags::SQLITE_OPEN_READ_ONLY);
+    let store = store.expect("the kernel's store opens");
+    let rows =
+        "SELECT artifact_digest, byte_length, invalidated_commit_seq IS NOT NULL FROM evidence_meta
+        ORDER BY created_commit_seq, evidence_id";
+    let mut rows = store.prepare(rows).expect("the artifact rows");
+    let rows = rows.query_map([], |row| {
+        Ok((
+            row.get::<_, String>(0)?,
+            row.get::<_, i64>(1)?,
+            row.get::<_, bool>(2)?,
+        ))
+    });
+    for row in rows.expect("the rows") {
+        let (digest, length, ended) = row.expect("a row");
+        println!("h224 artifact row {when}: digest {digest} of {length} bytes, ended: {ended}");
+    }
+}
