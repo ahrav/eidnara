@@ -367,8 +367,8 @@ fourth exception is `unsupported`. A bound answer of version 2 may hold it: a li
 word that Bind's `operations` listed, and `reason`, a word. The binding does not serve an operation that the list
 names, though the request and the capabilities both list it, and the list names an operation once. `needs_inference`
 says that the operation needs model work and that Bind's `operations` did not list `infer`; it is decided from Bind's
-`operations` and the build's capabilities alone, and the provider does that work on no model of its own. A client reads
-an unknown reason as not served.
+`operations` and the build's capabilities alone, and the provider does that work on no model of its own. `capture` and
+`summarize` need model work, and `select` and `edit` do not. A client reads an unknown reason as not served.
 
 A retention class is the build's statement of what it keeps of a source. A host reads it in Bind's answer before it
 sends anything under the source; no request carries a class, and a request with a member that states one is refused
