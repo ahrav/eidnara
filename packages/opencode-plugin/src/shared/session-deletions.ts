@@ -2,15 +2,16 @@
  * Deletions of sessions that the daemon has not confirmed. OpenCode reports a deletion once, and a
  * daemon that is off, or whose store is refused, does not take it. So a deletion is noted in a small
  * file under Eidnara's data directory ahead of its request, and sent again at the end of later turns,
- * and ahead of a checkpoint that memory capture makes again, of any project, until the daemon has
- * answered that the session is gone. One that the daemon itself refuses is given up: at once where the
+ * as a session opens, and ahead of a checkpoint that memory capture makes again, of any project, until
+ * the daemon has answered that the session is gone. One that the daemon itself refuses is given up: at once where the
  * session is another project's, and else behind thirty days. A note holds the session's id and its
  * project's directory, and none of its text.
  */
 
 import { createHash } from "node:crypto";
-import { mkdirSync, readdirSync, rmSync, statSync, utimesSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, rmSync, statSync, utimesSync } from "node:fs";
 import { join } from "node:path";
+import { physicalIdentityPath } from "../features/context/project-identity";
 import type { RustModeModuleClient } from "../hooks/context/transform-session-client";
 import { writeFileAtomicSync } from "./atomic-file";
 import { getEidnaraStorageDir } from "./data-path";
@@ -49,13 +50,14 @@ function notesDirectory(): string {
     return join(getEidnaraStorageDir(), "deletions");
 }
 
-/** The files of the notes, the one untouched for longest first. */
+/** The files of the notes, the one untouched for longest first. A directory that cannot be read stands for itself, as a
+ * note that cannot be read. */
 function noteFiles(): string[] {
     let names: string[];
     try {
         names = readdirSync(notesDirectory());
     } catch {
-        return [];
+        return existsSync(notesDirectory()) ? [notesDirectory()] : [];
     }
     return names
         .filter((name) => name.endsWith(".json"))
@@ -90,6 +92,17 @@ function readNote(file: string): Deletion | undefined {
     log.warn("a noted deletion of a session is damaged and dropped");
     rmSync(file, { force: true });
     return undefined;
+}
+
+/** Whether a deletion of a session of the project is noted and not confirmed. A note that cannot be read now can be of
+ * any project. */
+export function isDeletionOpen(projectRoot: string): boolean {
+    const physical = (root: string) => physicalIdentityPath(root) ?? root;
+    const own = physical(projectRoot);
+    return noteFiles().some((file) => {
+        const note = readNote(file);
+        return note ? physical(note.projectRoot) === own : existsSync(file);
+    });
 }
 
 /** Sends a deletion and drops its note once the daemon has answered that the session is gone. */

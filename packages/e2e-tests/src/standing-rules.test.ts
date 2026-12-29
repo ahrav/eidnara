@@ -149,4 +149,24 @@ describe("storedStatements", () => {
         ]);
         expect((await read({ rows: [] })).size).toBe(0);
     });
+
+    it("counts two statements of one text once, and asks for what memory serves to a search alone", async () => {
+        const summaries = ["An invented fact.", "Another one.", "An invented fact."];
+        // What no surface serves, a rejected or a quarantined statement, the daemon leaves out of this surface's page:
+        // `a_rejected_rule_marked_stale_is_delivered_when_the_user_states_it_again` and
+        // `a_quarantined_rule_stays_out_when_it_is_stated_again_until_it_is_marked_stale` hold that half there.
+        const contextRequest = async (_: unknown, { surface }: Record<string, unknown>) => ({
+            rows: [
+                ...summaries.map((summary) => ({ ...row, decision: { payload: { summary } } })),
+                ...(surface === "explicit_search"
+                    ? []
+                    : [{ ...row, decision: { payload: { summary: "A rejected fact." } } }]),
+            ],
+        });
+        const host = { contextRequest } as unknown as Talk["host"];
+        const identity = { project_root: "/invented", harness: "opencode", session: "s" };
+        const stored = await storedStatements(host, identity);
+        expect(stored.size).toBe(2);
+        expect([...stored.keys()]).toEqual(["An invented fact.", "Another one."]);
+    });
 });

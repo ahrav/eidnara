@@ -71,7 +71,8 @@ pub enum ArtifactStorageStep {
     Unlink,
     /// The store syncs the shard after unlinking an object.
     UnlinkSync,
-    /// The commit that removes a failed reference's reservation.
+    /// The commit behind the unlink that the cleanup of a failed reference tries for bytes that the ingest added. A
+    /// cleanup that releases the reservation alone does not take this step.
     CleanupCommit,
 }
 
