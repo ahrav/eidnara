@@ -133,7 +133,7 @@ fn home(daemon: &KernelDaemon) -> PathBuf {
 }
 
 /// Thirteen roots with one session each, none of them open at the read: two whose directories are gone, a project that
-/// was moved and left a link at its old path, a folder below a root, and two roots of one repository, as from a host and
+/// was moved with the directory above it, which left a link, a folder below a root, and two roots of one repository, as from a host and
 /// a container. A plain file stands where one of the directories stood.
 ///
 /// Rejects a list of the roots with an open session, a count on one principal's route, one without the rejected rows
@@ -149,8 +149,8 @@ async fn each_project_of_the_data_root_is_one_object_whoever_has_a_session_open(
         "plain",
         "busy",
         "busy/folder",
-        "moved-from",
-        "moved-to",
+        "old/app",
+        "new/app",
         "gone",
         "repo",
         "workspace",
@@ -168,18 +168,19 @@ async fn each_project_of_the_data_root_is_one_object_whoever_has_a_session_open(
         let session = format!("made-up-session-{at}");
         open(&daemon, &root, &session, "pi", None).await;
         pass(&daemon, &session).await;
-        let count = if *name == "moved-to" { 0 } else { at + 1 };
+        let count = if *name == "new/app" { 0 } else { at + 1 };
         if count > 0 {
             commit(&daemon, &root, &session, name, memories(name, count)).await;
         }
-        let is_gone = ["moved-from", "gone"].contains(name);
+        let is_gone = ["old/app", "gone"].contains(name);
         if is_gone {
             std::fs::remove_dir(&root).unwrap();
         }
         let (stands, waiting) = (if is_gone { "absent" } else { "present" }, json!({}));
         expected.push(at_path(&root, stands, count, waiting));
     }
-    std::os::unix::fs::symlink(base.join("moved-to"), base.join("moved-from")).unwrap();
+    std::fs::remove_dir(base.join("old")).unwrap();
+    std::os::unix::fs::symlink(base.join("new"), base.join("old")).unwrap();
     std::fs::write(base.join("gone"), "made up").unwrap();
     // Of the two memories of `busy` one is rejected and one quarantined. A retired one goes, alice keeps two of her own
     // and boris one.
@@ -394,24 +395,38 @@ async fn there_is_no_list_where_a_store_cannot_be_read_in_time() {
     commit(&daemon, &root, SESSION, "one", memories("one", 1)).await;
     assert!(listed(&daemon).await.is_some());
     assert!(daemon.handler().projects(Instant::now()).await.is_none());
-    // The Memory Store answers at once here, and the read of the Kernel's store ends by the same deadline.
-    let kernel = daemon.store();
-    let (held, release) = (std::sync::Barrier::new(2), std::sync::Barrier::new(2));
-    std::thread::scope(|scope| {
-        scope.spawn(|| {
-            kernel.with_readers_held_for_test(|| {
-                held.wait();
-                release.wait();
-            });
+    // Each store's own read ends by the deadline, while the other store answers at once.
+    let (kernel, memory) = (daemon.store(), daemon.memory_store().unwrap());
+    let hold_kernel = |until_read: &dyn Fn()| kernel.with_readers_held_for_test(until_read);
+    let hold_memory = |until_read: &dyn Fn()| {
+        let held = memory.with_conn_for_test(|_| {
+            until_read();
+            Ok(())
         });
-        held.wait();
-        let short = Instant::now() + Duration::from_millis(100);
-        // A read without that end waits for the readers, and the test for it no longer than this.
-        let read = tokio::time::timeout(Duration::from_secs(20), daemon.handler().projects(short));
-        let list = tokio::task::block_in_place(|| tokio::runtime::Handle::current().block_on(read));
-        release.wait();
-        assert!(matches!(list, Ok(None)));
-    });
+        held.unwrap();
+    };
+    let holds: [&(dyn Fn(&dyn Fn()) + Sync); 2] = [&hold_kernel, &hold_memory];
+    for hold in holds {
+        let (held, release) = (std::sync::Barrier::new(2), std::sync::Barrier::new(2));
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                hold(&|| {
+                    held.wait();
+                    release.wait();
+                });
+            });
+            held.wait();
+            let short = Instant::now() + Duration::from_millis(100);
+            // A read without that end waits for the store, and the test for it no longer than this.
+            let read = daemon.handler().projects(short);
+            let read = tokio::time::timeout(Duration::from_secs(20), read);
+            let runtime = tokio::runtime::Handle::current();
+            let list = tokio::task::block_in_place(|| runtime.block_on(read));
+            release.wait();
+            assert!(matches!(list, Ok(None)));
+        });
+    }
+    drop(memory);
 
     let raw = Connection::open(daemon.store().db_path_for_test()).unwrap();
     let damage = "INSERT INTO scope_term(scope_id,ordinal,dimension,operator,exact_value)

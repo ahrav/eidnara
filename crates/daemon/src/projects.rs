@@ -41,7 +41,7 @@ impl HandlerCore {
                 }
                 let Some(path) = &project.path else { continue };
                 // A session at a path that leads through a link by now is of the project that the link names.
-                let stands = |found: PathBuf| found == Path::new(path) && found.is_dir();
+                let stands = |found: PathBuf| found.as_os_str() == path.as_str() && found.is_dir();
                 let stands = std::fs::canonicalize(path).is_ok_and(stands);
                 project.directory = Some(if stands { "present" } else { "absent" });
             }

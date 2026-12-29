@@ -98,7 +98,7 @@ pub trait PrimaryComponent: CompositeComponent {
         async { Ok(()) }
     }
 
-    /// [`crate::handler::HostHandler::projects`] by this component, which the composite alone asks.
+    /// [`crate::handler::HostHandler::projects`] by the one component that the composite asks.
     fn projects(
         &self,
         _deadline: std::time::Instant,
