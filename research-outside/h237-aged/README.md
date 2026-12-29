@@ -3,8 +3,11 @@
 Outside seat `outside-explore-system` h237 of campaign eid-1, 29 December 2026, cut from the default branch at
 `c8fe817ae`. These files made the two projects and the tables behind the seat's requests `OUTSIDE-explore-*`. They are a
 measurement's tools on the seat's own branch: no ticket lands them, and nothing under a package's `src/`, `tests/` or
-`scripts/` reads them. The two commits of product code on the branch are the prototype (`crates/daemon/src/memory_capture.rs`
-and `packages/opencode-plugin/src/tools/eidnara-search/`).
+`scripts/` reads them. The commits of product code on the branch are the prototype: a changed plan supersedes the open
+work it names (`crates/daemon/src/memory_capture.rs`, with the test and the wire document's sentence of the earlier
+rule), and the plugins' search ranks the user's served statement first among results that match alike and marks a
+stale rule (`packages/opencode-plugin/src/tools/eidnara-search/`). The daemon's part reverses a rule that was set on
+purpose (`5bbfe4515`); the seat's requests say what each way costs.
 
 They ran against installs made by the README's Install steps (`build-rest.sh` for the tip, `build-proto.sh` for the
 prototype), with Pi 1.10.0 (the pinned closure, RPC mode), OpenCode 1.19.6 (`opencode serve`), Node.js 24.24.0 and Bun
@@ -40,8 +43,9 @@ behind its TLS front; the wiring of the peer and the two session functions follo
   tokens (`out/ask-<label>.json`). `H237_ADMIT=<dir>` installs the two admission records of the search index first and
   waits for the index and its dense lane; `H237_QUIET=1` makes each search on a store that capture has finished with.
 - `table.ts`: the two tables from a fresh and an aged root. `retired.ts`: the 200 retired facts asked by their
-  subjects. `later.ts`: a note written after a rule's last correction. `probe.ts`: one subject through the gateway
-  with a wide limit. `smoke.ts`, `smoke3.ts`: one of each step, with what it answers.
+  subjects. `later.ts`: a note written after a rule's last correction. `stale.ts`: one rule, marked stale, asked through the
+  search, the list and a Find. `probe.ts`: one subject through the gateway with a wide limit. `smoke.ts`,
+  `smoke3.ts`: one of each step, with what it answers.
 - `env.sh`, `run.sh`, `build-rest.sh`, `build-proto.sh`: the driver's environment (a `HOME`, cache and temporary
   directory of its own), a script's start in the background on a root of its own, and the two builds.
 
