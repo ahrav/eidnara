@@ -1798,7 +1798,8 @@ says so.
   Neither answer certifies that the text is absent from every file. The erase does not reach copies in store pages
   freed by earlier builds or in gaps left by moved rows, the Memory Store's capture queue and write-ahead log, stored
   histories or prompts of sessions that were shown the record, cited source messages, staged review facts, review
-  proposals that wrote no revision of the record, or host copies such as backups. The erase does not reach a copy made by the host through Find and Read or a separate record the host wrote from that copy; Find and Read do not report whether a key that disappears was erased or only retired. The store keeps object ids, source
+  proposals that wrote no revision of the record, a statement under another scope that the command's route
+  reads, on whose approval a revision of the record was admitted, or host copies such as backups. The erase does not reach a copy made by the host through Find and Read or a separate record the host wrote from that copy; Find and Read do not report whether a key that disappears was erased or only retired. The store keeps object ids, source
   kind, source id, decision kind and links, the record's scope, which for a record kept for one principal holds a digest
   of that principal's name, and each commit's operation key, `request_digest`, `actor` and `cause`. The operation key of
   a commit that names a principal holds a digest of that name too, so a party that holds the store's file can confirm a
@@ -1832,7 +1833,7 @@ says so.
   mistyped id answers in the same way. Behind a restore of the store, a delete of a workspace that the restored store
   holds nothing of can answer `done` while a search projection built from the discarded history still holds that
   workspace's text, once the store has reached that history's commit number again. A delete leaves for every record what
-  an erase leaves. Of a captured message whose text it cleared, it can leave a copy of that text in a gap left by a
+  an erase leaves, but for the statements of the workspace, which it takes under every scope. Of a captured message whose text it cleared, it can leave a copy of that text in a gap left by a
   moved row in the Memory Store's file. It does not take observations, captured source messages, or the records of which
   memories a session was served; and for a workspace mapped to a project it does not take what the harness's sessions
   stored outside the Kernel: their histories and summaries and the project's notes. The delete retires the source

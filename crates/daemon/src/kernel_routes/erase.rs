@@ -41,15 +41,16 @@ const CLAIMED_DECISIONS: usize = 256 / PUBLISHED_OBJECTS;
 struct Record {
     /// Oldest first; each passed the bound project's scope test.
     revisions: Vec<ObjectRow>,
-    /// The other decisions that hold a revision's text: the statement records on whose approval one was admitted, and
-    /// the verifier's attestations of one.
+    /// The other decisions under the record's own scope that hold a revision's text: the statement records on whose
+    /// approval one was admitted, and the verifier's attestations of one. A statement record under another scope that the
+    /// route reads, as the workspace's behind a principal's memory, is none: another record may rest on it.
     copies: Vec<ObjectRow>,
     /// The first ids of the records merged or folded into this one, and of the one it was merged or folded into.
     joined: BTreeSet<String>,
 }
 
 /// The decision a caller may name in an erase. A statement record is refused as a row of the daemon's own domains is:
-/// it goes with the memory it approves.
+/// it goes with the memory of its own scope that it approves.
 fn target(
     envelope: &Envelope<'_>,
     filter: &mut ScopeFilter,
@@ -130,7 +131,8 @@ impl Record {
         }
         let mut record = Self::default();
         while let Some(id) = next.take() {
-            let revision = target(envelope, filter, &id)?.object;
+            let state = target(envelope, filter, &id)?;
+            let revision = state.object;
             // Every decision linked with this one but the revision before it.
             let mut linked = superseded_into(envelope, &id, None)?;
             let before = record.revisions.last().map(|row| &row.object_id);
@@ -165,8 +167,12 @@ impl Record {
                 copies.extend(attestation.map(|state| state.object));
             }
             for copy in copies {
-                if !record.copies.contains(&copy) {
-                    scoped_object_state(envelope, filter, &copy.object_id)?;
+                if record.copies.contains(&copy) {
+                    continue;
+                }
+                // A copy that the route does not read ends the erase; one that stands under another scope stays.
+                let held = scoped_object_state(envelope, filter, &copy.object_id)?;
+                if held.scope_id == state.scope_id {
                     record.copies.push(copy);
                 }
             }
