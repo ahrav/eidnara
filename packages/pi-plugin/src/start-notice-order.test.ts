@@ -225,6 +225,11 @@ describe("Pi start notice delivery order", () => {
             answered?.(differs, Uint8Array.of(1), { anthropic: gateway });
             expect(await statusText()).toContain("sends the calls to anthropic to gateway.example");
             expect(await statusText()).toContain(still);
+            // Without the addresses the daemon calls no model for the session.
+            answered?.({ credentialDifferences: {} }, Uint8Array.of(1), undefined);
+            const unaddressed = await statusText();
+            expect(unaddressed).toContain("it gets no summaries");
+            expect(unaddressed).not.toContain(still);
             // Also what no try has shown yet.
             history_summarizer = {};
             const keyless = "Eidnara's daemon has no OPENAI_API_KEY, this session shows none";
@@ -232,7 +237,7 @@ describe("Pi start notice delivery order", () => {
             const answer = { credentialDifferences: {}, keyless: ["openai"] } as const;
             answered?.(answer, Uint8Array.of(1), {});
             expect(await statusText()).toContain(keyless);
-            // The daemon asks the first model of the chain and no other, so no summary can come.
+            // A missing key for the first model ends the chain, so no summary can come.
             expect(await statusText()).not.toContain(still);
             // Another list, by which the daemon goes at once, and no route opens for it.
             writeFileSync(file, '{ "history_summarizer": { "model": "anthropic/m" } }');

@@ -521,6 +521,21 @@ describe("registerRpcHandlers", () => {
                 said,
             ]);
         }
+        // A session of another instance goes by that one's.
+        const [mine, theirs] = [createLiveSessionState(), createLiveSessionState()];
+        mine.foldsNothing = () => true;
+        const authority = {
+            ...foldAuthority([]),
+            startup: { kind: "eidnara" as const, reason: "a cause" },
+        };
+        const status = { ...DAEMON_STATUS, capture: "off" as const, summary };
+        const ends = new AbortController();
+        const there = tmpdir();
+        register({}, status, theirs, authority, ends.signal, there, () => there);
+        const { handlers } = register({}, status, mine, authority, undefined, here, () => there);
+        const detail = await handlers.get("status-detail")?.({ sessionId: "ses-theirs" });
+        expect((detail as never as StatusDetail).memoryNotice).toBe(both);
+        ends.abort();
     });
 
     test("a pending authority reaches both RPCs, and the poll alone raises a warn conflict", async () => {

@@ -985,7 +985,8 @@ export function registerRpcHandlers(
     /**
      * Who runs the session, and the root under which its hooks write to the daemon, which keys its state by session
      * and root. Only a directory that OpenCode named picks an owner. Without one the poll shows what the daemon and
-     * OpenCode's database know, and none of this terminal's own settings but the no of `memoryOffWithoutOwner`.
+     * OpenCode's database know, and none of this terminal's own settings but the no of `memoryOffWithoutOwner`. Whether a
+     * summary can come goes by the daemon that this instance speaks with, which answers for the session.
      */
     const locate = async (
         sessionId: string,
