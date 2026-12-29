@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { CAPTURE_QUEUE, PAUSE_END } from "../testing/capture-queue-block";
-import { captureQueueLines, parseCaptureQueue, triedMessages } from "./capture-queue";
+import { captureQueueLines, parseCaptureQueue, triedMessagesText } from "./capture-queue";
 
 const QUEUE = {
     waiting: 3,
@@ -42,47 +42,48 @@ describe("parseCaptureQueue", () => {
     });
 });
 
-describe("triedMessages", () => {
-    const behind = (count: string, them: string, their: string, pause: string) =>
-        `${count} to be read for memory: calls for ${them} failed or got no answer, and a session of ${their} project tries ${them} again.${pause} The oldest message that waits has waited for 2 h. /eidnara-status in the harness says how many wait.`;
-    const resting = (rest: string, its: string, it: string) =>
-        `Of the messages of all your projects, ${rest} after failed tries, and a session of ${its} project tries ${it} again from ${PAUSE_END} on.`;
+describe("triedMessagesText", () => {
+    const again = "Only a session of a message's own project and harness tries it again.";
+    const doctor = (messages: string, pause: string) =>
+        `Calls for ${messages} to be read for memory failed or got no answer.${pause} ${again} The oldest message that waits has waited for 2 h. /eidnara-status in the harness says how many wait.`;
+    const status = (rest: string) =>
+        `Of the messages of all your projects, ${rest} until ${PAUSE_END}. ${again}`;
+    const untried = { waiting: 4, leased: 3, prepared: 2 };
 
-    // The hour is that of the sample and not of the reader's clock, which is long past it or ahead of it here.
-    it("names what was tried and the hour of the next try, and says nothing where nothing was", () => {
-        for (const [retrying, paused, doctor, status] of [
+    it("names what was tried and the end of the first pause, and says nothing where nothing was", () => {
+        for (const [retrying, paused, messages, pause, rest] of [
             [
                 2,
                 1,
-                behind("3 messages wait", "them", "their", ` 1 rests until ${PAUSE_END}.`),
-                resting("1 rests", "its", "it"),
+                "3 messages that wait",
+                ` 1 rests until ${PAUSE_END}.`,
+                "1 rests after failed tries",
             ],
             [
                 0,
                 3,
-                behind(
-                    "3 messages wait",
-                    "them",
-                    "their",
-                    ` 3 rest, the first until ${PAUSE_END}.`,
-                ),
-                resting("3 rest", "their", "them"),
+                "3 messages that wait",
+                ` 3 rest, the first until ${PAUSE_END}.`,
+                "3 rest after failed tries, the first",
             ],
             [
                 0,
                 1,
-                behind("1 message waits", "it", "its", ` 1 rests until ${PAUSE_END}.`),
-                resting("1 rests", "its", "it"),
+                "1 message that waits",
+                ` 1 rests until ${PAUSE_END}.`,
+                "1 rests after failed tries",
             ],
-            [1, 0, behind("1 message waits", "it", "its", ""), undefined],
-            [2, 0, behind("2 messages wait", "them", "their", ""), undefined],
+            [1, 0, "1 message that waits", "", undefined],
         ] as const)
-            expect(triedMessages({ ...CAPTURE_QUEUE, retrying, paused })).toEqual({
-                doctor,
-                status,
-            });
-        const untried = { waiting: 4, leased: 3, prepared: 2 };
-        expect(triedMessages({ ...CAPTURE_QUEUE, ...untried })).toBeUndefined();
+            for (const others of [{}, untried])
+                expect(
+                    triedMessagesText({ ...CAPTURE_QUEUE, ...others, retrying, paused }),
+                ).toEqual({
+                    doctor: doctor(messages, pause),
+                    status: rest && status(rest),
+                });
+        expect(triedMessagesText({ ...CAPTURE_QUEUE, ...untried })).toBeUndefined();
+        expect(triedMessagesText(undefined)).toBeUndefined();
     });
 });
 

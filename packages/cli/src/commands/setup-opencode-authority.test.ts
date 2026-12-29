@@ -298,6 +298,7 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         const run = async () => {
             const prompts = new EnterPrompts();
             expect(await runSetup(true, { io: prompts })).toBe(0);
+            expect(prompts.messages.join("\n")).not.toContain("Nothing you type");
             return prompts.messages.flatMap(
                 (line) => line.split(/^info:(?=A store from)/)[1] ?? [],
             );

@@ -364,9 +364,37 @@ describe("registerRpcHandlers", () => {
         });
         expect([resting.polled, asked]).toEqual([0, 1]);
         expect(resting.notice).toBe(
-            `${today.notice} Of the messages of all your projects, 1 rests after failed tries, and a session of its project tries it again from ${PAUSE_END} on.`,
+            `${today.notice} Of the messages of all your projects, 1 rests after failed tries until ${PAUSE_END}. Only a session of a message's own project and harness tries it again.`,
         );
         expect((await noticeWith(async () => undefined)).notice).toBe(today.notice);
+    });
+
+    test("status-detail asks for the queue once the status has come, for the time that the terminal still waits", async () => {
+        let now = 0;
+        const clock = spyOn(performance, "now").mockImplementation(() => now);
+        try {
+            for (const [statusMs, left] of [
+                [1_000, [3_000]],
+                [4_000, []],
+            ] as const) {
+                const { handlers, client } = register({}, DAEMON_STATUS);
+                const { call } = client;
+                const bounds: unknown[] = [];
+                Object.assign(client, {
+                    call: async (...args: Parameters<typeof call>) => {
+                        await Bun.sleep(1);
+                        now += statusMs;
+                        return call(...args);
+                    },
+                    captureQueue: async (timeoutMs?: number) => void bounds.push(timeoutMs),
+                });
+                const detail = await handlers.get("status-detail")?.({ sessionId: "ses-late" });
+                expect(detail?.error).toBeUndefined();
+                expect(bounds).toEqual([...left]);
+            }
+        } finally {
+            clock.mockRestore();
+        }
     });
 
     test("status-detail says that capture is on, and not where this instance was started with it off", async () => {

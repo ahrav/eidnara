@@ -1,6 +1,6 @@
 import { lstatSync } from "node:fs";
 import { join } from "node:path";
-import { getDataDir } from "@eidnara/opencode/shared/data-path";
+import { getDataDir, getEidnaraStorageDir } from "@eidnara/opencode/shared/data-path";
 import { managedSubtreePath } from "@eidnara/opencode/shared/host-lifecycle/paths";
 import { pinnedReleases } from "@eidnara/opencode/shared/runner-notice";
 import productionInputs from "../../../../release/production-inputs.lock.json";
@@ -49,10 +49,10 @@ export function copiedRelease(
  * `connectionFile` as {@link copiedRelease} says. This look goes by names and stamps alone. What was written last can still
  * be in the store's log, so the later stamp of the two files counts.
  */
-export function storeFromBefore(connectionFile: unknown): string | undefined {
+export function storeFromBeforeText(connectionFile: unknown): string | undefined {
     if (connectionFile !== undefined) return undefined;
     try {
-        const store = join(managedSubtreePath(getDataDir()), "context", "store.db");
+        const store = join(getEidnaraStorageDir(), "store.db");
         const file = lstatSync(store, { throwIfNoEntry: false });
         if (file?.isFile() !== true) return undefined;
         const log = lstatSync(`${store}-wal`, { throwIfNoEntry: false });

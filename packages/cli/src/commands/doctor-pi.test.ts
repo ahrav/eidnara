@@ -399,7 +399,7 @@ describe("Pi doctor", () => {
         const failing = { memory_capture: { ...CAPTURE_QUEUE, retrying: 2, paused: 1 } };
         expect(await run(failing)).toEqual([
             expect.stringMatching(
-                /WARN 3 messages wait to be read for memory: calls for them failed/,
+                /WARN Calls for 3 messages that wait to be read for memory failed/,
             ),
             "outro:Nothing failed, but 1 warning stands above. Look for WARN.",
         ]);

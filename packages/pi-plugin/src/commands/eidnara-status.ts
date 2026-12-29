@@ -135,6 +135,7 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                         initial: daemonStatus,
                         read: async () => {
                             const answer = await readDaemonStatus(false);
+                            opened.queue = await deps.moduleClient.captureQueue?.();
                             const isAnother = deps.moduleClient.generation?.() !== connection;
                             if (isAnother || answer.capture !== undefined) found = {};
                             return { ...found, ...answer };

@@ -14,7 +14,7 @@ import { shownFilePath } from "../config/schema/eidnara";
 import type { KernelClientConfig } from "../hooks/context/kernel-transport";
 import type { RustModeModuleClient } from "../hooks/context/transform-session-client";
 import { type AskedModelsConfig, activeReviewer } from "./asked-models";
-import { type CaptureQueue, shownMoment, triedMessages } from "./capture-queue";
+import { type CaptureQueue, shownMoment, triedMessagesText } from "./capture-queue";
 import { caughtField } from "./guarded-read";
 import { isHostCallError } from "./host-client/errors";
 import { memoryOffCause } from "./kernel-client/state";
@@ -279,11 +279,11 @@ export function memoryStatusText(
     } = record(record(status)?.waiting_messages) ?? {};
     const isOff = record(status)?.capture === "off";
     const off = "Automatic capture is off: it takes nothing from what you say in this session now.";
-    const rests = queue && triedMessages(queue)?.status;
-    const behind = (...waiting: string[]) =>
-        [...waiting, rests, notice].filter((text) => text !== undefined).join(" ") || undefined;
+    const tail =
+        [triedMessagesText(queue)?.status, notice].filter((text) => text !== undefined).join(" ") ||
+        undefined;
     if (typeof count !== "number" || count < 1 || typeof oldest !== "number") {
-        return isOff ? off : behind();
+        return isOff ? off : tail;
     }
     const since = shownMoment(oldest);
     const elsewhere =
@@ -295,7 +295,7 @@ export function memoryStatusText(
         return `${off} ${count} earlier ${messages} still stored for it, the oldest since ${since}.${countsParts(count)}${elsewhere} This session gives ${them} to no model for it while it is off. To drop ${them}, run: /${MEMORY_MARK_COMMAND} drop-waiting`;
     }
     const waiting = `${count} ${count === 1 ? "message waits" : "messages wait"} to be read for memory, the oldest since ${since}.${countsParts(count)}${elsewhere}`;
-    return behind(waiting);
+    return tail === undefined ? waiting : `${waiting} ${tail}`;
 }
 
 /**

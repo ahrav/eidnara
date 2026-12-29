@@ -24,7 +24,7 @@ import {
 import { keysWithoutEffectText } from "@eidnara/opencode/config/keys-without-effect";
 import { shownFilePath } from "@eidnara/opencode/config/schema/eidnara";
 import { substituteConfigVariables } from "@eidnara/opencode/config/variable";
-import { triedMessages } from "@eidnara/opencode/shared/capture-queue";
+import { triedMessagesText } from "@eidnara/opencode/shared/capture-queue";
 import {
     type ConflictResult,
     detectConflicts,
@@ -75,7 +75,7 @@ import {
     spinner,
     text,
 } from "../lib/prompts";
-import { copiedRelease, storeFromBefore } from "../lib/runner-copy";
+import { copiedRelease, storeFromBeforeText } from "../lib/runner-copy";
 import { printableLine } from "../lib/terminal-text";
 import { compareVersionStrings } from "../lib/version";
 import {
@@ -853,9 +853,9 @@ export async function runDoctor(
     const noSummaries = summarizerFailureText(storage, loaded);
     if (noSummaries !== undefined) warn(noSummaries);
     if (storage?.openFiles !== undefined) warn(openFilesText(storage.openFiles));
-    const tried = storage?.captureQueue && triedMessages(storage.captureQueue);
+    const tried = triedMessagesText(storage?.captureQueue);
     if (tried !== undefined) warn(tried.doctor);
-    const store = storeFromBefore(configuredConnectionFile(cwd));
+    const store = storeFromBeforeText(configuredConnectionFile(cwd));
     if (store !== undefined) log.info(store);
 
     console.log("");

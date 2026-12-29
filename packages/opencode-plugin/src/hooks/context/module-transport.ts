@@ -2081,10 +2081,11 @@ export class HostModuleTransport {
     }
 
     /** The daemon's last sample of its capture queue, asked for over the connection that stands. `undefined` where none does. */
-    async captureQueue(): Promise<CaptureQueue | undefined> {
+    async captureQueue(timeoutMs = HOST_QUESTION_MS): Promise<CaptureQueue | undefined> {
         if (!this.client) return undefined;
         const daemonId = this.connectionCertification?.expectedDaemonId;
-        const metrics = await hostMetrics(this.client, HOST_QUESTION_MS, daemonId);
+        const boundMs = Math.min(timeoutMs, HOST_QUESTION_MS);
+        const metrics = await hostMetrics(this.client, boundMs, daemonId);
         return metrics && memoryCaptureObservation(metrics);
     }
 
@@ -2549,7 +2550,7 @@ export function createHostModuleClient(
         hasSessionRoute: (sessionId) => transport.hasSessionRoute(sessionId),
         endStarts: () => transport.endStarts(),
         generation: () => transport.generation,
-        captureQueue: () => transport.captureQueue(),
+        captureQueue: (timeoutMs) => transport.captureQueue(timeoutMs),
         endBackoff: () => transport.endBackoff(),
         disconnect: () => transport.disconnect(),
         end: () => transport.end(),

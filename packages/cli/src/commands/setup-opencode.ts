@@ -63,7 +63,7 @@ import { getAvailableModels, getOpenCodeVersion } from "../lib/opencode-helpers"
 import { askPastedText, setPastedText } from "../lib/pasted-text";
 import { type ConfigPaths, detectConfigPaths, getSharedUserConfigPath } from "../lib/paths";
 import { log, type PromptIO, type PromptLog, promptIO } from "../lib/prompts";
-import { copiedRelease, storeFromBefore } from "../lib/runner-copy";
+import { copiedRelease, storeFromBeforeText } from "../lib/runner-copy";
 import { keepResearcher, pickResearcher, standingResearcher } from "../lib/standing-researcher";
 import {
     assertUserConfigUnchanged,
@@ -590,7 +590,7 @@ export async function runSetup(
 
     const { host } = user.document;
     const connectionFile = isRecord(host) ? host.connection_file : undefined;
-    const store = storeFromBefore(connectionFile);
+    const store = storeFromBeforeText(connectionFile);
     if (store !== undefined) log.info(store);
 
     const s = io.spinner();

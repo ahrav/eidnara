@@ -343,7 +343,7 @@ describe("Pi /eidnara-status", () => {
 
     it("says how many messages of all projects rest behind failed tries, in the text and in the dialog", async () => {
         const waiting_messages = { count: 1, oldest_at_ms: Date.now() - 60_000 };
-        const rests = `Of the messages of all your projects, 1 rests after failed tries, and a session of its project tries it again from ${PAUSE_END} on.`;
+        const rests = `Of the messages of all your projects, 1 rests after failed tries until ${PAUSE_END}. Only a session of a message's own project and harness tries it again.`;
         const told = async (captureQueue: RustModeModuleClient["captureQueue"]) => {
             const { pi, run } = harness();
             const { client } = fakeModuleClient(() => ({
@@ -361,20 +361,24 @@ describe("Pi /eidnara-status", () => {
                             .replace(/[│\s]+/g, " "),
                     );
                 draw();
-                await dialog.refresh();
-                draw();
+                for (let refreshes = 0; refreshes < 2; refreshes++) {
+                    await dialog.refresh();
+                    draw();
+                }
             });
             await run("eidnara-status", "", { hasUI: true, ui });
             return { text: entry?.text, drawn };
         };
         const today = await told(undefined);
-        const resting = await told(async () => ({ ...CAPTURE_QUEUE, paused: 1 }));
+        let reads = 0;
+        const resting = await told(async () => {
+            reads += 1;
+            return { ...CAPTURE_QUEUE, paused: reads < 3 ? 1 : 0 };
+        });
         expect(resting.text).toBe(`${today.text} ${rests}`);
-        expect(resting.drawn).toHaveLength(2);
-        for (const [n, drawn] of resting.drawn.entries())
-            expect(drawn.replace(` ${rests.replace(/\s+/g, " ")}`, "")).toBe(
-                today.drawn[n] as string,
-            );
+        const said = ` ${rests.replace(/\s+/g, " ")}`;
+        expect(resting.drawn.map((drawn) => drawn.includes(said))).toEqual([true, true, false]);
+        expect(resting.drawn.map((drawn) => drawn.replace(said, ""))).toEqual(today.drawn);
         // The transport answers so behind a read that failed or was late.
         expect(await told(async () => undefined)).toEqual(today);
     });

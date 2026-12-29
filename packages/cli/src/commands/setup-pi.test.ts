@@ -694,6 +694,7 @@ describe("runSetup", () => {
         const run = async () => {
             const prompts = new MockPrompts({ confirms: [true, false] });
             expect(await runSetup({ prompts, env, dryRun: true })).toBe(0);
+            expect(prompts.messages.join("\n")).not.toContain("Nothing you type");
             return prompts.messages.flatMap(
                 (line) => line.split(/^info:(?=A store from)/)[1] ?? [],
             );

@@ -29,7 +29,7 @@ import {
     PI_PACKAGE_NAME,
 } from "../lib/pi-helpers";
 import type { PromptIO } from "../lib/prompts";
-import { storeFromBefore } from "../lib/runner-copy";
+import { storeFromBeforeText } from "../lib/runner-copy";
 import { standaloneVersion } from "../lib/semver";
 import {
     keepResearcher,
@@ -291,7 +291,7 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
     }
 
     const { host } = user.document;
-    const store = storeFromBefore(isRecord(host) ? host.connection_file : undefined);
+    const store = storeFromBeforeText(isRecord(host) ? host.connection_file : undefined);
     if (store !== undefined) prompts.log.info(store);
 
     const versionTooOld =

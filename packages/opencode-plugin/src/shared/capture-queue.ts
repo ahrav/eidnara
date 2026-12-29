@@ -59,30 +59,29 @@ export function shownMoment(ms: number): string {
 }
 
 /**
- * What a person is told of the messages of every project that were tried and wait again, or `undefined` where none does:
- * the doctor's text, and a session's status, which tells of those alone that rest. A dispatch that was cut off counts as
- * tried too, and only a session of a message's project tries it again. The hour is the first end of a pause.
+ * What a person is told of the messages of every project that were tried and wait again, or `undefined` where none does and
+ * without a block: the doctor's text, and a session's status, which tells of those alone that rest. A dispatch that was cut
+ * off counts as tried too. The hour is the end of the first pause, and nothing is tried by itself then: a project can be
+ * gone, or capture off. The age is that of every message that waits, also of one that was never tried.
  */
-export function triedMessages(
-    queue: CaptureQueue,
+export function triedMessagesText(
+    queue: CaptureQueue | undefined,
 ): { doctor: string; status: string | undefined } | undefined {
+    if (queue === undefined) return undefined;
     const { paused } = queue;
     const tried = queue.retrying + paused;
     if (tried === 0) return undefined;
     const hour = shownMoment(queue.sampled_at_ms + queue.next_pause_end_in_ms);
-    const again = (count: number) =>
-        count === 1
-            ? "a session of its project tries it again"
-            : "a session of their project tries them again";
-    const rest = paused === 1 ? "1 rests" : `${paused} rest`;
-    const pause = paused === 0 ? "" : ` ${rest}${paused === 1 ? "" : ", the first"} until ${hour}.`;
-    const [wait, them] = tried === 1 ? ["message waits", "it"] : ["messages wait", "them"];
+    const messages = tried === 1 ? "1 message that waits" : `${tried} messages that wait`;
+    const [rest, first] = paused === 1 ? ["1 rests", ""] : [`${paused} rest`, ", the first"];
+    const again = "Only a session of a message's own project and harness tries it again.";
+    const pause = paused === 0 ? "" : ` ${rest}${first} until ${hour}.`;
     return {
-        doctor: `${tried} ${wait} to be read for memory: calls for ${them} failed or got no answer, and ${again(tried)}.${pause} The oldest message that waits has waited for ${shownSpan(queue.oldest_pending_age_ms)}. /eidnara-status in the harness says how many wait.`,
+        doctor: `Calls for ${messages} to be read for memory failed or got no answer.${pause} ${again} The oldest message that waits has waited for ${shownSpan(queue.oldest_pending_age_ms)}. /eidnara-status in the harness says how many wait.`,
         status:
             paused === 0
                 ? undefined
-                : `Of the messages of all your projects, ${rest} after failed tries, and ${again(paused)} from ${hour} on.`,
+                : `Of the messages of all your projects, ${rest} after failed tries${first} until ${hour}. ${again}`,
     };
 }
 

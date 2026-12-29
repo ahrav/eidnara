@@ -642,7 +642,7 @@ describe("what a status says of memory", () => {
 
     it("says what rests behind failed tries ahead of a notice, also where nothing of this session waits, and not while capture is off", () => {
         const resting = { ...CAPTURE_QUEUE, paused: 2 };
-        const rests = `Of the messages of all your projects, 2 rest after failed tries, and a session of their project tries them again from ${PAUSE_END} on.`;
+        const rests = `Of the messages of all your projects, 2 rest after failed tries, the first until ${PAUSE_END}. Only a session of a message's own project and harness tries it again.`;
         const waits = { waiting_messages: { count: 1, oldest_at_ms: Date.UTC(2026, 11, 23) } };
         const today = memoryStatusText(waits, undefined);
         expect(memoryStatusText(waits, "A notice.", resting)).toBe(`${today} ${rests} A notice.`);

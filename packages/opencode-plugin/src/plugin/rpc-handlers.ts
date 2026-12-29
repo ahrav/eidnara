@@ -94,6 +94,8 @@ const workMetricsCarryBySession = new BoundedSessionMap<WorkMetricsCarry>(
     WORK_METRICS_CARRY_MAX_SESSIONS,
 );
 const RUST_STATUS_CACHE_TTL_MS = 2_000;
+/** Behind this time no detail asks for the capture queue: the terminal waits five seconds for all of it. */
+const QUEUE_DEADLINE_MS = 4_000;
 /** Live entries per poll cache. Each open sidebar pane polls one `(session, directory)` pair, so the cap covers concurrent panes while bounding growth across sessions and projects. */
 const POLL_CACHE_MAX_ENTRIES = 32;
 
@@ -915,10 +917,22 @@ export function registerRpcHandlers(
                         ),
                 );
             };
+            const latest = performance.now() + QUEUE_DEADLINE_MS;
+            const status = loadRustSessionStatus(
+                rustModeModuleClient,
+                sessionId,
+                dir,
+                registration,
+                looks,
+            );
+            const readQueue = () => {
+                const left = latest - performance.now();
+                return left > 0 ? rustModeModuleClient?.captureQueue?.(left) : undefined;
+            };
             const [moduleStatus, memory, queue] = await Promise.all([
-                loadRustSessionStatus(rustModeModuleClient, sessionId, dir, registration, looks),
+                status,
                 readMemory(),
-                looks ? rustModeModuleClient?.captureQueue?.() : undefined,
+                looks ? status.then(readQueue) : undefined,
             ]);
             return { moduleStatus, memory: { ...memory, projectRoot }, queue };
         };

@@ -58,6 +58,7 @@ import {
     answersLater,
     buildManagedStartupEnvelope,
     configurePrincipal,
+    createHostModuleClient,
     createLazyManagedDemandStart,
     HostModuleTransport,
     harnessForParentPackage,
@@ -2127,14 +2128,29 @@ describe("the connection of one process", () => {
             const { client } = servingClient();
             bring(asClient(client));
             await status(shared);
+            let boundMs = 2_000;
             const answers = (memory_capture: unknown) => async (options?: unknown) => {
                 // Two seconds, and the daemon that the session's status came from.
-                expect(options).toEqual({ timeoutMs: 2_000, expectedDaemonId: daemonId });
+                expect(options).toEqual({ timeoutMs: boundMs, expectedDaemonId: daemonId });
                 const context = { status: "ok", metrics: { memory_capture } };
                 return { ...(await ownBuildStatus()), metrics: { components: { context } } };
             };
             client.hostStatus = answers(CAPTURE_QUEUE);
             expect(await shared.captureQueue()).toEqual(CAPTURE_QUEUE);
+            expect(await shared.captureQueue(3_000)).toEqual(CAPTURE_QUEUE);
+            boundMs = 500;
+            expect(await shared.captureQueue(500)).toEqual(CAPTURE_QUEUE);
+            const made = createHostModuleClient(shared.connectionFile);
+            const read = spyOn(HostModuleTransport.prototype, "captureQueue");
+            try {
+                read.mockResolvedValue(CAPTURE_QUEUE);
+                expect(await made.captureQueue?.(500)).toEqual(CAPTURE_QUEUE);
+                expect(read.mock.calls).toEqual([[500]]);
+            } finally {
+                read.mockRestore();
+                made.end();
+            }
+            boundMs = 2_000;
             for (const block of [undefined, { ...CAPTURE_QUEUE, paused: -1 }]) {
                 client.hostStatus = answers(block);
                 expect(await shared.captureQueue()).toBeUndefined();
