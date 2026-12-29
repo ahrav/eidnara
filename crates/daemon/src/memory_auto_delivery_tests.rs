@@ -2983,6 +2983,14 @@ fn stop_at<const N: usize>(
     (stops, senders)
 }
 
+/// Bounds the steps of a test that parks a thread at a named step, so that a step which is never reached fails the
+/// test and holds no run.
+async fn within<T>(steps: impl Future<Output = T>) -> T {
+    tokio::time::timeout(Duration::from_secs(60), steps)
+        .await
+        .expect("a step of the test was not reached within 60 s")
+}
+
 /// The repeat is committed, and its start is not held yet when an erase overwrites the sentence, or the rejected memory,
 /// and answers. The session is told the id alone.
 #[tokio::test]
@@ -3011,7 +3019,7 @@ async fn an_erase_ahead_of_the_hold_of_a_committed_repeat_leaves_the_id_alone() 
             }
             drop(hold);
         };
-        let (repeat, ()) = tokio::join!(says, erases);
+        let (repeat, ()) = within(async { tokio::join!(says, erases) }).await;
         assert_eq!(repeat, row);
         let start = (erased == "nothing").then_some(FRIDAYS);
         assert_eq!(
@@ -3070,7 +3078,7 @@ async fn a_projects_erase_takes_the_start_of_a_repeat_that_is_committed_ahead_of
             }
             drop(batch);
         };
-        let ((), repeat, ()) = tokio::join!(erases, says, steps);
+        let ((), repeat, ()) = within(async { tokio::join!(erases, says, steps) }).await;
         assert!(is_overwritten(&handler, &project, &repeat));
         assert_eq!(
             drained(&handler, 32, "says").await,
@@ -3080,7 +3088,7 @@ async fn a_projects_erase_takes_the_start_of_a_repeat_that_is_committed_ahead_of
     }
 }
 
-/// A project's erase whose deadline passes behind its first batch has overwritten the sentence, so its start is gone
+/// A project's erase that a cancel ends behind its first batch has overwritten the sentence, so its start is gone
 /// ahead of the repeat that ends the erase.
 #[tokio::test]
 async fn an_erase_that_ends_behind_a_batch_has_taken_the_start() {
@@ -3093,19 +3101,19 @@ async fn an_erase_that_ends_behind_a_batch_has_taken_the_start() {
 
     let (mut stops, [one, two]) = stop_at(&handler, ["batch", "batch"]);
     let operation = json!({"op": "erase_project", "operator_id": "operator"});
-    let mut request =
+    let request =
         kernel_route_fixtures::commit_request(&project, "s2", "erase", vec![operation], vec![]);
-    request["deadline_ms"] = json!(3_000);
-    let erases = handler.dispatch_value_for_test(test_route(SECOND), request);
+    let cancel = CancellationToken::new();
+    let erases =
+        handler.dispatch_value_for_test_cancellable(test_route(SECOND), request, cancel.clone());
     let steps = async {
         stops.recv().await.unwrap();
         drop(one);
         stops.recv().await.unwrap();
-        // Well behind the deadline, also where the call's budget began late.
-        tokio::time::sleep(Duration::from_millis(3_100)).await;
+        cancel.cancel();
         drop(two);
     };
-    let (answer, ()) = tokio::join!(erases, steps);
+    let ((answer, _), ()) = within(async { tokio::join!(erases, steps) }).await;
     let answer = body(answer);
     assert_eq!(answer["erase"]["cause"], "records", "{answer}");
     assert!(is_overwritten(&handler, &project, &repeat));
@@ -3220,6 +3228,17 @@ async fn the_daemons_log_of_a_kept_out_sentence_holds_its_ids_and_no_word_of_it(
                 ("ready".to_owned(), json!({first.as_str(): sentence}))
             );
         }
+        // An erase of a further repeat's row takes its start along, and its lines hold no word of it either.
+        bind(&handler, SECOND, &project, "s2", capture_config());
+        let erased = say_whole(&handler, (32, "says"), "once more", sentence).await;
+        let operation =
+            json!({"op": "erase_decision", "object_id": erased, "operator_id": "operator"});
+        let answer = commit_operation(&handler, &project, "erase", operation).await;
+        assert_eq!(answer["state"]["kind"], "available", "{answer}");
+        assert_eq!(
+            drained(&handler, 32, "says").await,
+            ("ready".to_owned(), json!({first.as_str(): null}))
+        );
         // The writer's queue keeps order, so the lines of the repeat stand ahead of this one. The process stays until
         // the parent has read it: an exit drops what is still queued.
         host_runtime::reportln!("{END} {repeat} {first}");
@@ -3261,12 +3280,13 @@ async fn the_daemons_log_of_a_kept_out_sentence_holds_its_ids_and_no_word_of_it(
     let line = format!(
         "daemon: memory capture stored {repeat} rejected: it repeats {first}, a memory that was taken out"
     );
+    let again = format!("rejected: it repeats {first}, a memory that was taken out");
     let of_the_repeat: Vec<&str> = logged
         .lines()
         .filter(|line| line.contains("rejected: it repeats"))
         .collect();
     assert!(
-        matches!(of_the_repeat[..], [one] if one.ends_with(&line)),
+        matches!(of_the_repeat[..], [one, two] if one.ends_with(&line) && two.ends_with(&again)),
         "{logged}"
     );
     let lower = logged.to_lowercase();
