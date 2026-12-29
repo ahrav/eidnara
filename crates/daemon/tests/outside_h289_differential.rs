@@ -10,9 +10,12 @@
 //! provider's root are replaced by the case's own names. A difference is named by a signature, and `shrink` removes
 //! steps while the signature stands.
 //!
-//! The lane is driven by the environment: `H289_OUT` (a directory for the records), `H289_MODE` (`run`, `replay` or
-//! `shrink`), `H289_SEEDS` (`a..b`) for `run`, `H289_CASE` (a case file) for `replay` and `shrink`, and `H289_SIG`
-//! (a signature) for `shrink`. With no `H289_OUT` the test does nothing and passes.
+//! The lane is driven by the environment: `H289_OUT` (a directory for the records), `H289_MODE` (`run`, `replay`,
+//! `dir`, `shrink` or `joint`), `H289_SEEDS` (`a..b`) for `run`, `H289_CASE` (a case file, or a directory of them for
+//! `dir`) for `replay`, `dir` and `shrink`, `H289_SIG` (a signature) and `H289_NAME` for `shrink`, and `H289_PAIR` for the
+//! two providers held against each other (`scripted-real` where it is not set; `real-real` and `scripted-scripted`
+//! for the control; `pinned-real` and `scripted-pinned` for the pinned build of release 1). With no `H289_OUT` the test
+//! does nothing and passes. `outside_h289/README.md` lists the commands and the seeds' profiles.
 
 #![cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #![forbid(unsafe_code)]
@@ -55,6 +58,20 @@ struct Build {
 }
 
 impl Build {
+    /// The pinned build of release 1, as the README's block starts it, under a data root of this lane's own.
+    fn pinned() -> (Self, BuildProvider) {
+        let scratch = private_dir();
+        let data = scratch.path().join("data");
+        (std::fs::DirBuilder::new().mode(0o700))
+            .create(&data)
+            .expect("the data root");
+        let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let repository = std::fs::canonicalize(repository).expect("the checkout");
+        let provider = BuildProvider::from_release(&repository, &data).expect("the pinned build");
+        let launcher = PathBuf::new();
+        (Self { scratch, launcher }, provider)
+    }
+
     fn new() -> Self {
         let scratch = private_dir();
         let payload = scratch.path().join("payload");
@@ -365,15 +382,18 @@ impl Names {
     }
 }
 
-fn normalised(events: &[Value]) -> Vec<Value> {
+fn normalised(events: &[Value], memory_alone: bool) -> Vec<Value> {
     let names = Names::of(events);
     (events.iter())
         .map(|event| {
             let read_key = event["request"]["read"]["key"].as_str();
             let mut answer = names.named(&event["answer"], read_key);
-            // A build lists its own sources: the scripted provider lists two more under version 1, which no case here names.
+            // A build lists its own sources: the scripted provider lists two more under version 1, which no case here names,
+            // and the pinned build of release 1 lists `memory` alone.
             if let Some(listed) = answer.get_mut("capabilities").and_then(Value::as_array_mut) {
-                listed.retain(|of| of["source"] == "memory" || of["source"] == "host_records");
+                listed.retain(|of| {
+                    of["source"] == "memory" || (of["source"] == "host_records" && !memory_alone)
+                });
             }
             json!({"op": event["op"], "gateway": event["gateway"],
                 "request": names.named(&event["request"], None), "answer": answer})
@@ -602,6 +622,8 @@ struct Generator {
     name_shift: usize,
     /// The seed is of the profile that puts many memories of few words into one workspace.
     crowded: bool,
+    /// The seed is of the profile that keeps to what the pinned build of release 1 serves.
+    release_1: bool,
 }
 
 impl Generator {
@@ -793,7 +815,11 @@ impl Generator {
     fn put(&mut self) -> bool {
         let name = format!("m{}", self.memories.len());
         let workspace = self.rng.below(self.projects.len());
-        let author = (self.rng.chance(45)).then(|| self.rng.below(self.principals));
+        let author = if self.release_1 {
+            None
+        } else {
+            (self.rng.chance(45)).then(|| self.rng.below(self.principals))
+        };
         let author = author.map(|number| self.principal(number));
         let own = author.is_some() && self.rng.chance(40);
         let lineage = if self.rng.chance(60) {
@@ -1161,6 +1187,7 @@ impl Generator {
         let workspace = self.rng.below(self.projects.len());
         let roll = self.rng.below(100);
         let (versions, version) = match roll {
+            _ if self.release_1 => (json!([1]), 1),
             0..=29 => (json!([1]), 1),
             30..=79 => (json!([2]), 2),
             _ => (json!([1, 2]), 2),
@@ -1169,7 +1196,7 @@ impl Generator {
         if version == 1 || self.rng.chance(90) {
             sources.push("memory".into());
         }
-        if self.rng.chance(30) {
+        if !self.release_1 && self.rng.chance(30) {
             sources.push("host_records".into());
         }
         if version == 2 {
@@ -1575,7 +1602,15 @@ fn generate(seed: u64) -> Value {
     let names = (3_000_000..4_000_000).contains(&seed);
     let crowded = (4_000_000..5_000_000).contains(&seed);
     // From 5,000,000: the plain profile cut short by the loss of the store, with every kind of call behind it.
-    let lost = seed >= 5_000_000;
+    let lost = (5_000_000..6_000_000).contains(&seed);
+    // From 6,000,000: what the pinned build of release 1 serves, version 1 and `memory` alone, in four cases of ten with
+    // one kind of text, and in one of ten with the loss of the store at its end.
+    let release_1 = seed >= 6_000_000;
+    let kind = if release_1 {
+        (rng.chance(40)).then(|| rng.below(13) as u64)
+    } else {
+        kind
+    };
     let budget = if crowded { 30 } else { 5 + rng.below(26) };
     let budget = if lost { budget.min(18) } else { budget };
     let mut pool = WORDS.to_vec();
@@ -1632,6 +1667,7 @@ fn generate(seed: u64) -> Value {
         names,
         name_shift,
         crowded,
+        release_1,
     };
     let puts = if crowded {
         12 + generator.rng.below(7)
@@ -1646,6 +1682,19 @@ fn generate(seed: u64) -> Value {
     while generator.steps.len() < budget && draws < 400 {
         draws += 1;
         let roll = generator.rng.below(100);
+        if release_1 {
+            match roll {
+                0..=11 => generator.put(),
+                12..=19 => generator.correct(),
+                20..=23 => generator.retire(),
+                24..=37 => generator.bind(),
+                38..=67 => generator.find(),
+                68..=89 => generator.read(),
+                90..=94 => generator.close_one(),
+                _ => generator.restart(),
+            };
+            continue;
+        }
         if crowded {
             match roll {
                 0..=7 => generator.put(),
@@ -1673,6 +1722,9 @@ fn generate(seed: u64) -> Value {
             91..=95 => generator.close_one(),
             _ => generator.restart(),
         };
+    }
+    if release_1 && generator.rng.chance(10) {
+        generator.lost();
     }
     if lost {
         generator.lost_deep();
@@ -1781,16 +1833,21 @@ impl Lane {
         }
     }
 
-    /// The case on a scripted provider of its own: the verdict and the stream.
-    fn on_scripted(cases: &[portable_conformance::Case]) -> (Value, Vec<Value>) {
-        let mut scripted = ScriptedProvider::both_versions();
+    /// The case on a scripted provider of its own: the verdict and the stream. Beside the pinned build of release 1 it is
+    /// the provider that lists `memory` alone and serves version 1 alone.
+    fn on_scripted(cases: &[portable_conformance::Case], release_1: bool) -> (Value, Vec<Value>) {
+        let mut scripted = if release_1 {
+            ScriptedProvider::memory_only()
+        } else {
+            ScriptedProvider::both_versions()
+        };
         let mut recorder = Recorder {
             inner: &mut scripted,
             events: Vec::new(),
         };
         let report = run(&mut recorder, cases, HOST_REVISION);
         let verdict = serde_json::to_value(&report.cases[0].result).expect("a verdict encodes");
-        (verdict, normalised(&recorder.events))
+        (verdict, normalised(&recorder.events, release_1))
     }
 
     /// The case on the real build of a slot: the verdict and the stream. A provider that failed is stopped.
@@ -1799,7 +1856,12 @@ impl Lane {
         slot: usize,
         cases: &[portable_conformance::Case],
     ) -> (Value, Vec<Value>) {
+        let release_1 = self.pair.contains("pinned");
+        let pinned = release_1 && slot == 1;
         let (_, provider) = self.real[slot].get_or_insert_with(|| {
+            if pinned {
+                return Build::pinned();
+            }
             let build = Build::new();
             let provider = build.provider();
             (build, provider)
@@ -1810,7 +1872,7 @@ impl Lane {
         };
         let report = run(&mut recorder, cases, HOST_REVISION);
         let verdict = serde_json::to_value(&report.cases[0].result).expect("a verdict encodes");
-        let stream = normalised(&recorder.events);
+        let stream = normalised(&recorder.events, release_1);
         let failed = verdict["reason"]
             .as_str()
             .is_some_and(|reason| reason.contains("provider failed"));
@@ -1840,12 +1902,14 @@ impl Lane {
             self.stop();
         }
         self.served += 1;
+        let release_1 = self.pair.contains("pinned");
         let (first, one) = match self.pair.as_str() {
-            "real-real" => self.on_real(1, &cases),
-            _ => Self::on_scripted(&cases),
+            "real-real" | "pinned-real" => self.on_real(1, &cases),
+            _ => Self::on_scripted(&cases, release_1),
         };
         let (second, other) = match self.pair.as_str() {
-            "scripted-scripted" => Self::on_scripted(&cases),
+            "scripted-scripted" => Self::on_scripted(&cases, release_1),
+            "scripted-pinned" => self.on_real(1, &cases),
             _ => self.on_real(0, &cases),
         };
         let verdicts = [first, second];

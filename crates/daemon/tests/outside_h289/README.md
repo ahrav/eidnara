@@ -30,6 +30,9 @@ H289_OUT=<out> H289_MODE=shrink H289_NAME=<a name> H289_CASE=<out>/cases/seed-50
 H289_OUT=<out> H289_MODE=joint $lane --exact differential --nocapture
 # The control: one provider held against itself, H289_PAIR=real-real or H289_PAIR=scripted-scripted beside any of the above.
 H289_PAIR=real-real H289_OUT=<out> H289_MODE=run H289_SEEDS=5000000..5000300 $lane --exact differential
+# The pinned build of release 1 against this checkout's build, or the scripted provider against the pinned build.
+H289_PAIR=pinned-real H289_OUT=<out> H289_MODE=run H289_SEEDS=6000000..6000100 $lane --exact differential
+H289_PAIR=scripted-pinned H289_OUT=<out> H289_MODE=run H289_SEEDS=6000000..6000100 $lane --exact differential
 ```
 
 A workspace name in a file here holds the word `UNIQ`, which each run replaces, since one real build refuses a
@@ -45,6 +48,7 @@ workspace id that is stated twice over its life.
 | from 3,000,000 | the same with workspaces and principals whose names look equal |
 | from 4,000,000 | one workspace with twelve to eighteen memories of three words, corrected, retired, found and read |
 | from 5,000,000 | the plain profile cut short by the loss of the store, with every kind of call behind it |
+| from 6,000,000 | what the pinned build of release 1 serves: version 1 and `memory` alone, no author, at times one kind of text and the loss of the store |
 
 ## The files
 
