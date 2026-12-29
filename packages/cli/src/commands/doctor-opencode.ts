@@ -856,7 +856,7 @@ export async function runDoctor(
     const tried = triedMessagesText(storage?.captureQueue);
     if (tried !== undefined) warn(tried.doctor);
     const store = storeFromBeforeText(configuredConnectionFile(cwd));
-    if (store !== undefined) log.info(store);
+    if (store !== undefined && storage?.status !== "fail") log.info(store);
 
     console.log("");
     log.message(`Summary: PASS ${passCount} / WARN ${warnCount} / FAIL ${failCount}`);

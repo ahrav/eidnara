@@ -74,7 +74,8 @@ export function triedMessagesText(
     const hour = shownMoment(queue.sampled_at_ms + queue.next_pause_end_in_ms);
     const messages = tried === 1 ? "1 message that waits" : `${tried} messages that wait`;
     const [rest, first] = paused === 1 ? ["1 rests", ""] : [`${paused} rest`, ", the first"];
-    const again = "Only a session of a message's own project and harness tries it again.";
+    const again =
+        "Only a session of a message's own project and harness tries it again, while capture is on.";
     const pause = paused === 0 ? "" : ` ${rest}${first} until ${hour}.`;
     return {
         doctor: `Calls for ${messages} to be read for memory failed or got no answer.${pause} ${again} The oldest message that waits has waited for ${shownSpan(queue.oldest_pending_age_ms)}. /eidnara-status in the harness says how many wait.`,

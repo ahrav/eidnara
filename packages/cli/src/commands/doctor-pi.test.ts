@@ -415,14 +415,21 @@ describe("Pi doctor", () => {
         const root = makeTempRoot();
         const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
         writeHealthyFiles(setEnv(root, cwd), cwd);
-        const run = async () => {
+        let output = "";
+        const run = async (more: Partial<RunDoctorOptions> = {}) => {
             const prompts = new MockPrompts();
-            const { output } = await runCapturing({ ...baseOptions(root, cwd, prompts), prompts });
+            const options = { ...baseOptions(root, cwd, prompts), prompts, ...more };
+            ({ output } = await runCapturing(options));
             return output
                 .split("\n")
                 .flatMap((line) => line.split(/INFO (?=A store from)/)[1] ?? []);
         };
         await expectStoreFromBefore(process.env.XDG_DATA_HOME ?? "", run);
+        const refusing = storageResult("fail", "storage_unavailable", "inspect_storage");
+        expect(await run({ daemonStorage: observeDaemonStorage(async () => refusing) })).toEqual(
+            [],
+        );
+        expect(output).toContain(FAILING_STORAGE_LINE);
         const user = join(process.env.XDG_CONFIG_HOME ?? "", "eidnara", "eidnara.jsonc");
         writeFileSync(
             user,

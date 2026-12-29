@@ -43,7 +43,8 @@ describe("parseCaptureQueue", () => {
 });
 
 describe("triedMessagesText", () => {
-    const again = "Only a session of a message's own project and harness tries it again.";
+    const again =
+        "Only a session of a message's own project and harness tries it again, while capture is on.";
     const doctor = (messages: string, pause: string) =>
         `Calls for ${messages} to be read for memory failed or got no answer.${pause} ${again} The oldest message that waits has waited for 2 h. /eidnara-status in the harness says how many wait.`;
     const status = (rest: string) =>

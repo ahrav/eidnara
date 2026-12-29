@@ -35,7 +35,11 @@ import productionInputs from "../../../../release/production-inputs.lock.json";
 import { expectStoreFromBefore } from "../lib/__tests__/store-from-before";
 import * as prompts from "../lib/prompts";
 import { log } from "../lib/prompts";
-import { EXPLICIT_CONNECTION_STORAGE, observeDaemonStorage } from "./daemon";
+import {
+    type DaemonStorageObservation,
+    EXPLICIT_CONNECTION_STORAGE,
+    observeDaemonStorage,
+} from "./daemon";
 import { runDoctor as runDoctorHere } from "./doctor-opencode";
 
 /** Reads no daemon, so no test depends on the install of this machine. A test of the daemon's line passes its own `daemonStorage`. */
@@ -1120,12 +1124,14 @@ describe("doctor OpenCode read-only checks", () => {
         const { configDir, opencodeConfigPath } = installIsolatedHome();
         writeJsonc(opencodeConfigPath, REGISTERED_PLUGIN);
         writeJsonc(join(configDir, "tui.jsonc"), REGISTERED_TUI);
-        const run = async () => {
+        let refused: string[] = [];
+        const run = async (daemonStorage?: DaemonStorageObservation) => {
             const infos: string[] = [];
             const infoSpy = spyOn(log, "info").mockImplementation((line) => void infos.push(line));
-            const { restore } = captureDoctorLog();
+            const { errors, restore } = captureDoctorLog();
             try {
-                await runDoctor({});
+                await runDoctor(daemonStorage ? { daemonStorage } : {});
+                refused = errors;
                 return infos.filter((line) => line.startsWith("A store from before"));
             } finally {
                 infoSpy.mockRestore();
@@ -1133,6 +1139,14 @@ describe("doctor OpenCode read-only checks", () => {
             }
         };
         await expectStoreFromBefore(process.env.XDG_DATA_HOME ?? "", run);
+        const id = "readiness.storage";
+        const reason = "storage_unavailable";
+        const checks = [{ id, status: "fail", reason, remediation: "inspect_storage" }];
+        const daemon = { state: "running", checks } as never;
+        expect(await run(observeDaemonStorage(async () => daemon))).toEqual([]);
+        expect(refused).toEqual([
+            "Daemon check readiness.storage: fail (storage_unavailable) remediation=inspect_storage",
+        ]);
         const userConfig = join(process.env.XDG_CONFIG_HOME ?? "", "eidnara", "eidnara.jsonc");
         writeJsonc(userConfig, { host: { connection_file: "/srv/x/connection.json" } });
         expect(await run()).toEqual([]);

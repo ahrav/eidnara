@@ -1,6 +1,6 @@
 import { lstatSync } from "node:fs";
 import { join } from "node:path";
-import { getDataDir, getEidnaraStorageDir } from "@eidnara/opencode/shared/data-path";
+import { getDataDir, storageSubtreePath } from "@eidnara/opencode/shared/data-path";
 import { managedSubtreePath } from "@eidnara/opencode/shared/host-lifecycle/paths";
 import { pinnedReleases } from "@eidnara/opencode/shared/runner-notice";
 import productionInputs from "../../../../release/production-inputs.lock.json";
@@ -52,7 +52,7 @@ export function copiedRelease(
 export function storeFromBeforeText(connectionFile: unknown): string | undefined {
     if (connectionFile !== undefined) return undefined;
     try {
-        const store = join(getEidnaraStorageDir(), "store.db");
+        const store = join(storageSubtreePath(getDataDir()), "store.db");
         const file = lstatSync(store, { throwIfNoEntry: false });
         if (file?.isFile() !== true) return undefined;
         const log = lstatSync(`${store}-wal`, { throwIfNoEntry: false });

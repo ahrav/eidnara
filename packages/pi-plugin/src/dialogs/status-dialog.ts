@@ -95,7 +95,7 @@ export interface StatusDialogDeps {
     projectSettings?: () => Partial<StatusDialogDeps>;
     memoryNotice?: string;
     /** The daemon's capture queue behind the last answer of `daemon`. */
-    queue?: CaptureQueue | undefined;
+    queue?: () => CaptureQueue | undefined;
     /** Why the session's requests are refused for as long as it stands so. */
     standingNotice?: string | undefined;
     /** Names a project settings file in the session's directory that Pi does not read. */
@@ -620,7 +620,7 @@ export function buildPiStatusDetail(
             ? Math.floor(contextLimit * (threshold.percentage / 100) * historyBudgetPercentage)
             : null;
     const memoryText =
-        [deps.standingNotice, memoryStatusText(daemonStatus, deps.memoryNotice, deps.queue)]
+        [deps.standingNotice, memoryStatusText(daemonStatus, deps.memoryNotice, deps.queue?.())]
             .filter((text) => text !== undefined)
             .join(" ") || undefined;
     const captureText = captureStatusText(daemonStatus, deps.offersCapture === true);

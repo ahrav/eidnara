@@ -118,7 +118,7 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                 }
             }
 
-            const queue = daemonStatus ? await deps.moduleClient.captureQueue?.() : undefined;
+            let queue = daemonStatus ? await deps.moduleClient.captureQueue?.() : undefined;
             try {
                 // The dialog renders a missing daemon answer as zero counts and cannot render
                 // compaction-off status, so both cases use the text path. Pi draws no dialog over RPC.
@@ -130,14 +130,14 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                     const { capture } = daemonStatus;
                     const connection = deps.moduleClient.generation?.();
                     let found = capture === "off" ? {} : { capture };
-                    const opened = { ...dialogDeps, queue };
+                    const opened = { ...dialogDeps, queue: () => queue };
                     await showStatusDialog(pi, ctx, opened, {
                         initial: daemonStatus,
                         read: async () => {
                             const answer = await readDaemonStatus(false);
-                            opened.queue = await deps.moduleClient.captureQueue?.();
                             const isAnother = deps.moduleClient.generation?.() !== connection;
                             if (isAnother || answer.capture !== undefined) found = {};
+                            queue = await deps.moduleClient.captureQueue?.(500);
                             return { ...found, ...answer };
                         },
                     });

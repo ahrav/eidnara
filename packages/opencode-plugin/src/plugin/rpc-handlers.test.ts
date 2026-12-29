@@ -364,7 +364,7 @@ describe("registerRpcHandlers", () => {
         });
         expect([resting.polled, asked]).toEqual([0, 1]);
         expect(resting.notice).toBe(
-            `${today.notice} Of the messages of all your projects, 1 rests after failed tries until ${PAUSE_END}. Only a session of a message's own project and harness tries it again.`,
+            `${today.notice} Of the messages of all your projects, 1 rests after failed tries until ${PAUSE_END}. Only a session of a message's own project and harness tries it again, while capture is on.`,
         );
         expect((await noticeWith(async () => undefined)).notice).toBe(today.notice);
     });
@@ -374,8 +374,8 @@ describe("registerRpcHandlers", () => {
         const clock = spyOn(performance, "now").mockImplementation(() => now);
         try {
             for (const [statusMs, left] of [
-                [1_000, [3_000]],
-                [4_000, []],
+                [1_000, [1_500]],
+                [2_500, []],
             ] as const) {
                 const { handlers, client } = register({}, DAEMON_STATUS);
                 const { call } = client;
