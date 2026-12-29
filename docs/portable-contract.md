@@ -15,8 +15,8 @@ allows the provider to hand the binding model work that the host runs.
 What this document says with no version, or of version 1, holds for
 version 2 too, unless a sentence on
 version 2 says otherwise. It is normative. A client and a provider that keep every rule here work together, and the
-crate `portable-contract` holds the same messages as Rust types. Of a `result` it does not hold the member
-`outcome`.
+crate `portable-contract` holds the same messages as Rust types. Of the `result` of a `capture` request, that
+crate does not hold the member `outcome`.
 
 The contract carries a version because it is a boundary of its own, between this product and a system that
 builds on it. The internal host wire is a different boundary: it keeps its one contract with no version field,
@@ -1815,8 +1815,9 @@ says so.
 - No `write` yet: the capability of `memory` lists no `write`, and a `write` that passes shape and ranges answers
   `denied`.
 - No capture yet: the capability of `memory` lists none of `capture`, `select`, `summarize` and `edit`, and no bound
-  answer holds `unsupported`. A `capture` that passes shape and ranges answers `denied`. This
-  build refuses one whose `result` holds `outcome` with `malformed_request`. It knows no part again, since it takes none.
+  answer holds `unsupported`. A `capture` that passes shape and ranges answers `denied`. This build does not define the
+  member `outcome` of a `result`, and refuses with `malformed_request` a `capture` that holds it. It knows no part again,
+  since it takes none.
 - The host command's `start` and `restart` name on standard error the cause of each refusal with the reason
   `native_payload_invalid`. Where they name no payload and, for `start`, no daemon runs, under a data root whose
   current payload is whole and was staged by a build whose `release/host-release.json` or locked inputs are not the

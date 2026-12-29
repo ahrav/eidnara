@@ -70,9 +70,9 @@ async fn a_line_named_for_a_word_is_refused_under_its_id_with_no_call() {
 }
 
 /// This build defines `work` and `result` and serves neither: a line that holds one is `denied` under its own id with no
-/// call, on a binding of either version that lists the words and on none, and its log line holds the outcome and nothing of
-/// the form. One whose `result` holds an `outcome` is refused. The Find behind the lines of each binding is the control of
-/// the calls.
+/// call, on a binding of either version that lists the words, under a handle that is not its own and on none, and its log
+/// line holds the outcome and nothing of the form. One whose `result` holds an `outcome` is refused. The Find behind the
+/// lines of each binding is the control of the calls.
 #[tokio::test]
 async fn a_work_and_a_result_are_denied_on_every_binding_and_on_none_with_no_call() {
     let double = Workspaces::default();
@@ -116,12 +116,10 @@ async fn a_work_and_a_result_are_denied_on_every_binding_and_on_none_with_no_cal
         bind.operations
             .extend(["capture", "infer"].map(str::to_owned));
         let mut bound = Bound::new(&double, &bind).await;
-        let input = lines(&bound.handle);
-        assert_eq!(
-            answered(&mut bound.gateway, input).await,
-            expected,
-            "{version}"
-        );
+        for handle in [bound.handle.clone(), "another-handle".to_owned()] {
+            let answers = answered(&mut bound.gateway, lines(&handle)).await;
+            assert_eq!(answers, expected, "{version} {handle}");
+        }
         let before = double.store().seam_calls;
         bound.find(&["memory"], "alpha", 5).await;
         assert!(double.store().seam_calls > before);

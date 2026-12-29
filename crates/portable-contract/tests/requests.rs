@@ -786,6 +786,21 @@ fn a_capture_of_two_forms_of_none_or_of_a_form_out_of_its_shape_is_refused() {
             None,
         ),
         (
+            r#""result":{"work_id":"w","outcome":null}"#.to_owned(),
+            unknown,
+            None,
+        ),
+        (
+            r#""result":{"work_id":"w","outcome":7}"#.to_owned(),
+            unknown,
+            None,
+        ),
+        (
+            r#""result":{"outcome":"refused"}"#.to_owned(),
+            unknown,
+            None,
+        ),
+        (
             format!(r#""offer":[[{PART}]]"#),
             "wrong_type",
             Some("offer"),
