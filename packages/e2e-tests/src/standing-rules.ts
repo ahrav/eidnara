@@ -34,6 +34,11 @@ export const ASKED: Rule = {
 };
 export const RULES: readonly Rule[] = [RULE, ASKED];
 
+const plainRule = (typed: string): Rule => ({ typed, quote: typed, stated: typed });
+/** A rule that the user corrects in a later session, and the correction. */
+export const CORRECTED = plainRule("Name every log file with the prefix kx42.");
+export const CORRECTION = plainRule("Name every log file with the prefix kx43.");
+
 export const scriptedCaptures = (rules: readonly Rule[]): ScriptedCapture[] =>
     rules.map(({ quote }) => ({ category: "PROJECT_RULES", quote }));
 
@@ -46,6 +51,8 @@ export interface Talk {
     readonly peer: BedrockPeer;
     /** Begins a session of the same project and returns its id. */
     open(): Promise<string>;
+    /** Goes on with a session that was begun here. */
+    reopen(sessionId: string): Promise<void>;
     prompt(text: string): Promise<void>;
     identity(sessionId: string): BindIdentity;
     diagnostics(): string;
@@ -131,14 +138,37 @@ export async function storedStatements(
     );
 }
 
+/** The lines of the block's element on the rules of the session itself that changed. */
+export function changedRules(request: CapturedBedrockRequest): string[] {
+    const element = /<CHANGED_SINCE_STATED [^>]*>\n([\s\S]*?)\n<\/CHANGED_SINCE_STATED>/.exec(
+        memoryBlock(request),
+    )?.[1];
+    return element?.split("\n") ?? [];
+}
+
 /** Types each rule in a session of its own turn, and waits until each has been read for memory. */
 export async function state(talk: Talk, rules: readonly Rule[]): Promise<Map<string, unknown>> {
-    talk.peer.captures = scriptedCaptures(rules);
+    return storedStatements(talk.host, talk.identity(await stateIn(talk, rules)));
+}
+
+/** [`state`] with the id of the session, which stays open. */
+async function stateIn(
+    talk: Talk,
+    rules: readonly Rule[],
+    captures = scriptedCaptures(rules),
+): Promise<string> {
+    talk.peer.captures = captures;
     const sessionId = await talk.open();
-    const identity = talk.identity(sessionId);
     for (const { typed } of rules) await talk.prompt(typed);
+    await readForMemory(talk, sessionId, rules.length);
+    return sessionId;
+}
+
+/** Waits until every message of the project's sessions has been read for memory, `count` of them at least. */
+async function readForMemory(talk: Talk, sessionId: string, count: number): Promise<void> {
+    const identity = talk.identity(sessionId);
     await waitFor(
-        "each rule read for memory",
+        "each message read for memory",
         async () => {
             const status = await talk.host.contextRequest(identity, {
                 method: "memory.capture.status",
@@ -146,14 +176,11 @@ export async function state(talk: Talk, rules: readonly Rule[]): Promise<Map<str
             });
             if (Number(status.failed) > 0)
                 throw new Error(`a message was not read: ${JSON.stringify(status)}`);
-            return status.pending === 0 && Number(status.completed) >= rules.length
-                ? status
-                : undefined;
+            return status.pending === 0 && Number(status.completed) >= count ? status : undefined;
         },
         180_000,
         talk.diagnostics,
     );
-    return storedStatements(talk.host, identity);
 }
 
 const BALLAST = "ballast words ".repeat(400);
@@ -173,22 +200,44 @@ export interface LaterSession {
  */
 export async function laterSession(talk: Talk): Promise<LaterSession> {
     const sessionId = await talk.open();
-    const ask = async (text: string): Promise<CapturedBedrockRequest> => {
-        await talk.prompt(text);
-        const request = requestsFor(talk.peer, text).at(-1);
-        if (!request)
-            throw new Error(`the provider got no request for ${text}\n${talk.diagnostics()}`);
-        return request;
-    };
     talk.peer.conversationInputTokens = 3_000;
-    const first = await ask("What is left to do here?");
-    for (let turn = 1; turn <= 10; turn += 1) await ask(`filler turn ${turn}: ${BALLAST}`);
+    const first = await ask(talk, "What is left to do here?");
+    return { first, behindFold: await fold(talk, sessionId) };
+}
+
+/**
+ * The session in which the user states [`CORRECTED`], from its last request behind a fold on. The user then types the
+ * correction in another session, and goes on in this one with two requests.
+ */
+export async function correctedSession(
+    talk: Talk,
+): Promise<{ readonly folded: CapturedBedrockRequest; readonly told: CapturedBedrockRequest[] }> {
+    talk.peer.conversationInputTokens = 3_000;
+    const sessionId = await stateIn(talk, [CORRECTED]);
+    const [, folded] = await fold(talk, sessionId);
+    const [correction] = scriptedCaptures([CORRECTION]) as [ScriptedCapture];
+    await stateIn(talk, [CORRECTION], [{ ...correction, replaces: CORRECTED.quote }]);
+    await talk.reopen(sessionId);
+    const told = [await ask(talk, "Go on with the log files."), await ask(talk, "And the rest.")];
+    return { folded: folded as CapturedBedrockRequest, told };
+}
+
+async function ask(talk: Talk, text: string): Promise<CapturedBedrockRequest> {
+    await talk.prompt(text);
+    const request = requestsFor(talk.peer, text).at(-1);
+    if (!request) throw new Error(`the provider got no request for ${text}\n${talk.diagnostics()}`);
+    return request;
+}
+
+/** Goes on in the open session until its history is folded, and returns two requests that use the fold. */
+async function fold(talk: Talk, sessionId: string): Promise<CapturedBedrockRequest[]> {
+    for (let turn = 1; turn <= 10; turn += 1) await ask(talk, `filler turn ${turn}: ${BALLAST}`);
     talk.peer.conversationInputTokens = 27_000;
-    await ask(`the turn that fills the window: ${BALLAST}`);
+    await ask(talk, `the turn that fills the window: ${BALLAST}`);
     talk.peer.conversationInputTokens = 500;
     const behindFold: CapturedBedrockRequest[] = [];
     for (let turn = 1; turn <= MAX_REQUESTS_BEHIND && behindFold.length < 2; turn += 1) {
-        const request = await ask(`behind the fold, turn ${turn}: go on.`);
+        const request = await ask(talk, `behind the fold, turn ${turn}: go on.`);
         if (foldHeading(request) !== undefined) behindFold.push(request);
         if (turn === 1)
             await waitFor(
@@ -208,5 +257,7 @@ export async function laterSession(talk: Talk): Promise<LaterSession> {
         throw new Error(
             `NOT READ: ${behindFold.length} of two requests used a fold\n${talk.diagnostics()}`,
         );
-    return { first, behindFold };
+    // The next session can end the harness of this one, and with it a reading that is under way.
+    await readForMemory(talk, sessionId, 0);
+    return behindFold;
 }

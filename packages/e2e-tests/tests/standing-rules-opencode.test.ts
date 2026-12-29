@@ -19,6 +19,11 @@ import { buildDirectHostFixture, type HermeticHostStack } from "../src/rust-runn
 import { rustPrereqs } from "../src/rust-scenario-support";
 import {
     ASKED,
+    CORRECTED,
+    CORRECTION,
+    changedRules,
+    correctedSession,
+    foldHeading,
     type LaterSession,
     laterSession,
     memoryBlock,
@@ -39,6 +44,7 @@ describe.skipIf(!active)("a rule that the user stated once, in a later OpenCode 
     let opencode: SpawnedOpencode | undefined;
     let stored: Map<string, unknown>;
     let later: LaterSession;
+    let corrected: Awaited<ReturnType<typeof correctedSession>>;
 
     // What fails here was not read, and says nothing of the rule.
     beforeAll(async () => {
@@ -68,6 +74,7 @@ describe.skipIf(!active)("a rule that the user stated once, in a later OpenCode 
         const talk = await opencodeTalk(product.peers, env, host, opencode);
         stored = await state(talk, RULES);
         later = await laterSession(talk);
+        corrected = await correctedSession(talk);
     }, 1_500_000);
 
     afterAll(async () => {
@@ -89,6 +96,22 @@ describe.skipIf(!active)("a rule that the user stated once, in a later OpenCode 
     it("stands in each request behind a fold", () => {
         for (const request of later.behindFold)
             expect(standingRules(request)).toContain(shownAs(RULE));
+    });
+
+    it("is told of a correction that was made in another session, behind the fold that took the rule's message", () => {
+        const { folded, told } = corrected;
+        expect(standingRules(folded)).toContain(shownAs(CORRECTED));
+        expect(changedRules(folded)).toEqual([]);
+        for (const request of told) {
+            expect(foldHeading(request)).toBeDefined();
+            expect(standingRules(request)).not.toContain(shownAs(CORRECTED));
+            expect(standingRules(request)).toContain(shownAs(CORRECTION));
+            expect(changedRules(request)).toEqual([
+                expect.stringMatching(
+                    /^mem_\w+: replaced by mem_\w+; the new rule: "User stated: Name every log file with the prefix kx43\."$/,
+                ),
+            ]);
+        }
     });
 });
 

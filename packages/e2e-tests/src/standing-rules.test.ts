@@ -51,6 +51,7 @@ function fakeTalk(foldAt: number): Talk & { readonly typed: string[] } {
         host: host as unknown as Talk["host"],
         peer: peer as unknown as Talk["peer"],
         open: async () => "s",
+        reopen: async () => undefined,
         async prompt(text) {
             typed.push(text);
             const fold = typed.length >= foldAt ? history("## 1-5 · messages 1 to 5") : "";
