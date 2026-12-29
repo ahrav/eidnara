@@ -280,6 +280,78 @@ async fn refusals_reach_no_daemon_and_a_lost_daemon_is_answered_unavailable_once
     assert!(stderr.contains("daemon_lost"), "{stderr}");
 }
 
+/// A gateway does not connect again: two processes that bound ahead of the daemon's stop are asked only once another
+/// daemon runs over the same store and data root and serves a new gateway. The Find on one and the Read on the other
+/// answer `unavailable`, the line behind each, whose `denied` takes no daemon, gets no answer, and both processes exit
+/// 1 with their input still open.
+#[tokio::test]
+async fn a_bound_gateway_ends_at_its_next_call_though_another_daemon_runs() {
+    let mut daemon = Daemon::start().await;
+    place_marker(&daemon);
+    let kept = seeded(&daemon, &put("ws-kept", "term", "term notes")).await;
+    let key = kept["object_id"].as_str().expect("an id");
+    let serving = |root: &Path| {
+        let mut process = Process::start(root, &[]);
+        let handle = handle_of(&process.exchange(&bind("b-1", "ws-kept")), "b-1");
+        let found = process.exchange(&find("f-1", &handle, "term"));
+        assert_eq!(found["results"][0]["key"], key, "{found}");
+        assert_eq!(found["sources"][0]["outcome"], "complete", "{found}");
+        (process, handle)
+    };
+    let root = daemon.fixture.root().to_owned();
+    let ((finds, of_finds), (reads, of_reads)) = (serving(&root), serving(&root));
+    daemon.fixture.kill();
+    let _daemon = Daemon::start_over(daemon._state).await;
+    let (new, _) = serving(&root);
+
+    let unavailable = json!({"source": "memory", "outcome": "unavailable"});
+    let asked = [
+        (
+            finds,
+            find("q-1", &of_finds, "term"),
+            nothing_found("q-1", unavailable),
+        ),
+        (
+            reads,
+            read("q-1", &of_reads, key, 1),
+            json!({"request_id": "q-1", "outcome": "unavailable"}),
+        ),
+    ];
+    let behind = read("q-2", "no-gateway-issued-this", key, 1);
+    for (mut process, request, answer) in asked {
+        process.send(format!("{request}\n{behind}").as_bytes());
+        assert_eq!(process.answer(), answer);
+        process.wait_for_exit("the process waited for input behind the loss");
+        let (status, left, stderr) = process.finish();
+        assert_eq!((status, left), (1, Vec::<String>::new()), "{stderr}");
+    }
+    let (status, left, _) = new.finish();
+    assert_eq!((status, left), (0, Vec::<String>::new()));
+}
+
+/// A close of the input ends an unfinished line as a line feed does: behind one whole request, the first part of another
+/// with no line feed is refused as malformed with no request id, and the process exits 0.
+#[test]
+fn the_first_part_of_a_line_ahead_of_the_close_is_answered_as_a_line() {
+    let root = private_dir();
+    let whole = find("f-1", "no-binding-yet", "term").to_string();
+    let part = &whole[..whole.len() / 2];
+    let ended = run(root.path(), &[], format!("{whole}\n{part}").as_bytes());
+    let answers = String::from_utf8(ended.stdout).expect("UTF-8 output");
+    let answers: Vec<Value> = (answers.lines())
+        .map(|line| serde_json::from_str(line).expect("an answer line is JSON"))
+        .collect();
+    let denied = json!({"source": "memory", "outcome": "denied"});
+    assert_eq!(
+        answers,
+        [
+            nothing_found("f-1", denied),
+            json!({"refusal": "malformed_request"})
+        ]
+    );
+    assert_eq!(ended.status.code(), Some(0));
+}
+
 /// The process reads its input on a thread of its own: of two Finds written in one write, the second waits while the
 /// first is worked, and its `answered` line holds that wait in `wait_us`, while each line's answer is the one it gets
 /// alone. A process that served its input through `serve`, which reads a line only as it takes it up, logs a wait
