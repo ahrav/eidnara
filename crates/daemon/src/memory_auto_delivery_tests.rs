@@ -5212,6 +5212,17 @@ const IDS: [&str; 9] = [
 const OLD_PORT: &str = "Use port 4321 for the staging server.";
 const NEW_PORT: &str = "Use port 5000 for the staging server, not 4321.";
 
+/// Writes a stored memory of `source` in a commit of its own.
+async fn write_row(handler: &Handler, project: &Path, id: &'static str, source: &str, text: &str) {
+    let row = json!({"op": "insert_decision", "spec": {
+        "decision_id": format!("dec-{id}"), "object_id": id, "domain_id": "memory",
+        "decision_kind": "PROJECT_RULES", "payload": {"summary": text, "rationale": ""},
+        "source_id": source, "source_revision": 1,
+    }});
+    let written = commit_operation(handler, project, id, row).await;
+    assert_eq!(written["state"]["kind"], "available", "{written}");
+}
+
 /// Writes `rows` as `(id, source, text)`, the oldest first, and queues `text`.
 /// Returns the stored rows of the source's request behind one failure and of its
 /// request behind two.
@@ -5221,13 +5232,7 @@ async fn rows_behind_one_and_two_failures(
 ) -> [Vec<String>; 2] {
     let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
     for (id, source, summary) in rows {
-        let row = json!({"op": "insert_decision", "spec": {
-            "decision_id": format!("dec-{id}"), "object_id": id, "domain_id": "memory",
-            "decision_kind": "PROJECT_RULES", "payload": {"summary": summary, "rationale": ""},
-            "source_id": source, "source_revision": 1,
-        }});
-        let written = commit_operation(&handler, &project, id, row).await;
-        assert_eq!(written["state"]["kind"], "available", "{written}");
+        write_row(&handler, &project, id, source, summary).await;
     }
     let (route, message) = ((SECOND, "s2"), ("m1", "user", text));
     let job = enqueue_after_failures(&handler, &store, &project, route, message, 1).await;
@@ -5306,6 +5311,40 @@ async fn the_request_behind_two_failures_keeps_each_row_that_fits_what_is_left_o
     second.remove(2);
     second.pop();
     assert_eq!(third, second);
+}
+
+/// Two ends with no answer, no recorded failure among them, bring a source to the
+/// same stage. Its request keeps the approved statement and not the row that no
+/// correction replaces, and a repeat that names nothing is marked its duplicate.
+#[tokio::test]
+async fn two_ends_without_an_answer_keep_the_rows_and_the_mark_of_two_failures() {
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    capture(
+        &handler,
+        FIRST,
+        "s1",
+        &[("m1", "user", THURSDAY)],
+        |_, _| vec![fact(THURSDAY)],
+    )
+    .await;
+    write_row(&handler, &project, "mem-1", "operator", REPORTED_THURSDAY).await;
+    let jobs = enqueue(&handler, SECOND, "s2", &[("m2", "user", THURSDAY)]).await;
+    for _ in 0..2 {
+        let (work, prompt) = issue(&handler, SECOND, "s2").await;
+        assert_eq!(
+            prompt_memories(&prompt),
+            [stated(THURSDAY).as_str(), REPORTED_THURSDAY]
+        );
+        end_without_answer(&handler, SECOND, "s2", &work, "provider_unavailable").await;
+        end_backoffs(&store);
+    }
+    let (work, prompt) = issue(&handler, SECOND, "s2").await;
+    assert_eq!(prompt_memories(&prompt), [stated(THURSDAY)]);
+    waits(&handler, Duration::ZERO, Duration::ZERO);
+    answer_alone(&handler, SECOND, "s2", &work, THURSDAY).await;
+    let frozen: Value = serde_json::from_str(&queue_row(&store, &jobs[0]).5.unwrap()).unwrap();
+    let copy = memory_id(&handler, &project, &stated(THURSDAY));
+    assert_eq!(frozen["memories"][0]["duplicate_of"], copy.as_str());
 }
 
 /// The user repeats one of two approved statements, and the answer names the other
