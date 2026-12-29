@@ -11,9 +11,9 @@ use super::support::applied::applied_messages;
 
 const LEDGER: &str = "alice keeps the harbor ledger in the blue drawer";
 
-const NAMES: [&str; 18] = [
+const NAMES: [&str; 19] = [
     "1.1", "1.2", "1.3", "1.4", "1.5", "1.6", "1.7", "1.8", "1.9", "1.10", "1.11", "1.12", "1.13",
-    "1.14", "1.15", "1.16", "1.17", "1.18",
+    "1.14", "1.15", "1.16", "1.17", "1.18", "1.19",
 ];
 
 /// Case 1. Through Bind a host can say "two users" in two ways: two principals of one workspace, or a workspace for
@@ -347,6 +347,20 @@ async fn capture_work(site: &Site, own: &Site, table: &mut Table) {
             "no work for bob, and nothing that tells of hers",
         );
     }
+
+    // A message that its plugin offers a second time, as behind a lost answer, is one message of the work.
+    let project = site.project("pier-1.19");
+    let alice = Session::open(site, &project, PI, "alice-4", Some("alice")).await;
+    alice.type_rule().await;
+    alice.type_rule().await;
+    alice.take_rule().await;
+    table.same(
+        "1.19",
+        "alice's route offers the rule she typed a second time, under the same message id, and then asks for \
+         capture work",
+        "accepted both times with one job, and the work offers the message once",
+        "one message",
+    );
 }
 
 /// Rows 1.12 and 1.14. Two people's routes stand on one project root under one session id, apart by the principal that
