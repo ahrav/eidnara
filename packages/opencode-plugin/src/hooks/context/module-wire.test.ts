@@ -8,10 +8,43 @@ import {
     __moduleWireTest,
     buildPagedModuleTransformPayloads,
     encodeOpenCodeMessagesToCk,
+    holdsHalfOfAPair,
     MODULE_ITEM_CONTINUATION_KEY,
     MODULE_PAGE_MAX_BYTES,
     MODULE_UNPAGED_TRANSFORM_MAX_BYTES,
 } from "./module-wire";
+
+describe("half of a surrogate pair", () => {
+    it.each([
+        ["alone", "\ud83d", true],
+        ["the second half", "a \ude00 b", true],
+        ["behind a backslash", "\\\ud83d", true],
+        ["behind a spelled one", "\\ud83d \ud83d", true],
+        ["a whole pair", "\ud83d\ude00", false],
+        ["the escape spelled out", "\\ud83d", false],
+        ["behind two backslashes", "\\\\ud83d", false],
+        ["a path", "C:\\udo\\src", false],
+        ["a character beside the range", "\ud7ff\ue000", false],
+    ])("%s", (_, text, expected) => {
+        const inBoth = [
+            holdsHalfOfAPair(JSON.stringify({ text })),
+            holdsHalfOfAPair(JSON.stringify({ [text]: 1 })),
+        ];
+        expect(inBoth).toEqual([expected, expected]);
+    });
+
+    // Rejects a pattern that is tried at each character: 35 ms and more for each megabyte, in each refused request.
+    it("is looked for without reading each character of a picture", () => {
+        const texts = [
+            "QUJD".repeat(2 ** 22),
+            "\\".repeat(2 ** 21),
+            `${"\\".repeat(99)}udo `.repeat(2 ** 14),
+        ].map((text) => JSON.stringify(text));
+        const startedAt = performance.now();
+        expect(texts.map(holdsHalfOfAPair)).toEqual([false, false, false]);
+        expect(performance.now() - startedAt).toBeLessThan(250);
+    });
+});
 
 describe("encodeOpenCodeMessagesToCk", () => {
     it("marks a collapsed synthetic todo pair as synthetic CK ingress", () => {

@@ -56,7 +56,7 @@ import {
     runnerLeftOut,
     withheldRunner,
 } from "@eidnara/opencode/hooks/context/module-transport";
-import { isCaptureNotUp } from "@eidnara/opencode/hooks/context/not-up";
+import { isBehindUpdate, isCaptureNotUp } from "@eidnara/opencode/hooks/context/not-up";
 import { isInVain, SUMMARY_WAIT_NOTICES } from "@eidnara/opencode/hooks/context/request-ahead";
 import { normalizeTodoStateJson } from "@eidnara/opencode/hooks/context/todo-view";
 import { readOwnDataProperty } from "@eidnara/opencode/hooks/context/transform-capture";
@@ -185,17 +185,17 @@ const PREFIX = "[eidnara][pi]";
  * `§N§` tags, so the compaction setting decides whether Eidnara owns compaction on Pi.
  */
 export const PI_TRANSFORM_AVAILABLE: boolean = true;
-const startRefusals = createStartRefusalAnnouncer(() => process.env);
+const startRefusals = createStartRefusalAnnouncer(() => process.env, "pi");
 const routeNotices = createRouteNotices(withheldRunner, runnerLeftOut);
-const pendingStartNotices: string[] = [];
+let pendingStartNotices: { notice: string; saysNoDaemon: boolean }[] = [];
 let startNoticeContext: ExtensionContext | undefined;
 function showCurrentStartNotices(): void {
     if (startNoticeContext) showPendingStartNotices(startNoticeContext);
 }
 
-startRefusals.listen((notice, logged) => {
+startRefusals.listen((notice, logged, saysNoDaemon) => {
     log.warn(`[eidnara] ${logged}`);
-    pendingStartNotices.push(notice);
+    pendingStartNotices.push({ notice, saysNoDaemon });
 });
 const managedDemandStart = createLazyManagedDemandStart({
     declaringModuleUrl: import.meta.url,
@@ -227,8 +227,8 @@ const managedDemandStart = createLazyManagedDemandStart({
 export function showPendingStartNotices(ctx: Pick<ExtensionContext, "ui" | "hasUI">): void {
     try {
         if (!ctx.hasUI) return;
-        while (pendingStartNotices.length > 0) {
-            ctx.ui.notify(pendingStartNotices[0] as string, "warning");
+        for (let next = pendingStartNotices[0]; next; next = pendingStartNotices[0]) {
+            ctx.ui.notify(next.notice, "warning");
             pendingStartNotices.shift();
         }
         const show = (notice: string): boolean => {
@@ -712,6 +712,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             unserved = unservedByAnswer(config, answer, moved, named);
             const notice = routeNotices.answered(config, answer, daemonId, moved);
             if (notice !== undefined) log.warn(`[eidnara] ${notice}`);
+            // A daemon serves this process, so what waits and says that it gets none is over.
+            pendingStartNotices = pendingStartNotices.filter(({ saysNoDaemon }) => !saysNoDaemon);
             showCurrentStartNotices();
         },
         addresses,
@@ -1893,6 +1895,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     /** What the status line says of a checkpoint or a drain that failed with `error`. The word on the start stands until a
      * drain has its answer: the daemon is up then, and a checkpoint that failed leaves "unconfirmed". */
     function captureFailure(sessionId: string | undefined, error: unknown): string {
+        if (isBehindUpdate(error)) return "off, close and open Pi again";
         return sessionId && isCaptureNotUp(moduleClient, sessionId, error)
             ? "daemon still starting"
             : "unconfirmed";

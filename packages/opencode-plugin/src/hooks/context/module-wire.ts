@@ -246,6 +246,21 @@ function redactedReasoningData(part: Record<string, unknown>): string | undefine
     return undefined;
 }
 
+/**
+ * Whether `json`, an output of `JSON.stringify`, holds half of a surrogate pair. That is written as an escape, `\ud…`, and
+ * a whole pair as it is. A text that spells such an escape has an odd count of backslashes ahead of it. A session can hold
+ * megabytes of pictures, so this searches for the escape and reads nothing else. A pattern that looks behind each character
+ * took some 35 ms for each megabyte under Bun, which runs OpenCode.
+ */
+export function holdsHalfOfAPair(json: string): boolean {
+    for (let at = json.indexOf("\\ud"); at >= 0; at = json.indexOf("\\ud", at + 1)) {
+        let from = at;
+        while (json[from - 1] === "\\") from -= 1;
+        if ((at - from) % 2 === 0) return true;
+    }
+    return false;
+}
+
 /** `serde_json::to_string` of the value `JSON.stringify` would put on the wire. */
 export function serdeJsonCompact(value: unknown): string {
     if (Array.isArray(value)) {

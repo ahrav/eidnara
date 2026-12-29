@@ -22,7 +22,7 @@ use super::project::{ProjectBinding, ScopeFilter};
 use super::wait_write_gate;
 use crate::attestation_verifier::attest::Identity;
 use crate::claim_sources::{CLAIM_CONSUMER, PUBLISHED_OBJECTS, published_ids};
-use crate::harness_sources::retire_descriptors;
+use crate::harness_sources::{retire_descriptors, retire_uncited_evidence};
 use crate::memory_capture::{CommitGate, STATEMENT_DOMAIN_ID, approving_statement};
 use crate::request_budget::SharedBudget;
 use crate::search_replacement::selection::residue::built_from;
@@ -346,14 +346,15 @@ fn take_batch(
     };
     let mut none_left = false;
     let stopped = || budget.is_exhausted();
-    let taken = store.commit_with_cancellable_wait(budget.eval(), stopped, intent, |envelope| {
-        let at = crate::now_ms();
-        none_left = envelope.remediate_project(project.scope(), operator_id, at)? == 0;
-        if none_left {
-            return Err(KernelError::NotFound);
-        }
-        Ok(String::new())
-    });
+    let taken =
+        store.commit_with_cancellable_wait(budget.eval(), stopped, intent, false, |envelope| {
+            let at = crate::now_ms();
+            none_left = envelope.remediate_project(project.scope(), operator_id, at)? == 0;
+            if none_left {
+                return Err(KernelError::NotFound);
+            }
+            Ok(String::new())
+        });
     if none_left {
         return Ok(false);
     }
@@ -465,12 +466,15 @@ fn clear_claims(
         let (descriptors, evidence) = published_ids(decisions.iter())?;
         store.preview(Instant::now() + READ_WAIT, |preview| {
             for id in &evidence {
-                stands |= preview.evidence_standing(id)?.is_some_and(|standing| {
-                    let live = &standing.live_evidence;
-                    project && live.contains(id)
-                        || held.contains(&standing.artifact_digest)
-                            && live.iter().all(|id| own.contains(id))
-                });
+                let Some(standing) = preview.evidence_standing(id)? else {
+                    continue;
+                };
+                let is_held = held.contains(&standing.artifact_digest);
+                if project || is_held {
+                    let live = preview.live_evidence_of(&standing.artifact_digest)?;
+                    stands |= project && live.contains(id)
+                        || is_held && live.iter().all(|id| own.contains(id));
+                }
             }
             for id in &descriptors {
                 if let Some(state) = preview.object_state(id)? {
@@ -516,15 +520,9 @@ fn retire_claims(
             cause: "erased record retirement".to_owned(),
         };
         let budget = EvalBudget::new(Some(deadline), Arc::default());
-        store.commit_with_cancellable_wait(&budget, stopped, intent, |envelope| {
+        store.commit_with_cancellable_wait(&budget, stopped, intent, false, |envelope| {
             retire_descriptors(envelope, &descriptors)?;
-            for id in &evidence {
-                // Evidence that another live row cites stays, and its artifact with it.
-                let standing = envelope.evidence_standing(id)?;
-                if standing.is_some_and(|standing| standing.retirable) {
-                    envelope.retire_evidence(id)?;
-                }
-            }
+            retire_uncited_evidence(envelope, &evidence)?;
             Ok(String::new())
         })?;
     }

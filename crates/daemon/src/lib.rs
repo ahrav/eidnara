@@ -8255,11 +8255,12 @@ impl HandlerCore {
         }
     }
 
-    /// Step 1 of `session.delete`, under the capture commit gate the caller holds: retires the bound session's captured sources, then marks its live use-outcome records deleted. A deployment without a kernel holds neither. A Kernel that is starting or unavailable, or a transient inventory or commit failure, is the retryable `kernel_unavailable`, counted `delete_kernel_unavailable`; a conflict, a corrupt row, invalid input, or a page that replays is `source_retirement_failed`, which a retry meets again.
+    /// Step 1 of `session.delete`, under the capture commit gate the caller holds: retires the bound session's captured sources and the evidence that they alone name, then marks its live use-outcome records deleted. The artifacts of each evidence that a page names join `artifacts`. A deployment without a kernel holds neither. A Kernel that is starting or unavailable, or a transient inventory or commit failure, is the retryable `kernel_unavailable`, counted `delete_kernel_unavailable`; a conflict, a corrupt row, invalid input, or a page that replays is `source_retirement_failed`, which a retry meets again.
     fn delete_kernel_step(
         &self,
         binding: &SessionBinding,
         session_id: &str,
+        artifacts: &mut HashSet<String>,
     ) -> Result<(), PreparedOutcome> {
         if !self.kernel.expected() {
             return Ok(());
@@ -8269,7 +8270,7 @@ impl HandlerCore {
             .kernel_store()
             .map_err(|state| DeleteStepError::Unavailable(state.state_key()))
             .and_then(|kernel| {
-                Self::retire_captured_sources(&kernel, binding, session_id)?;
+                Self::retire_captured_sources(&kernel, binding, session_id, artifacts)?;
                 self.mark_use_outcomes_deleted(&kernel, binding, session_id)
             });
         outcome.map_err(|error| {
@@ -8310,11 +8311,12 @@ impl HandlerCore {
             .take()
     }
 
-    /// Retires the bound session's captured sources in receipt-keyed pages.
+    /// Retires the bound session's captured sources, with their uncited evidence, in receipt-keyed pages. The artifacts that the pages name join `artifacts`.
     fn retire_captured_sources(
         kernel: &kernel::KernelStore,
         binding: &SessionBinding,
         session_id: &str,
+        artifacts: &mut HashSet<String>,
     ) -> Result<(), DeleteStepError> {
         let session = source_capture::CapturedSession {
             project_id: binding.kernel_project.digest(),
@@ -8323,8 +8325,9 @@ impl HandlerCore {
         };
         let page_rows = std::num::NonZeroUsize::new(source_capture::SESSION_RETIREMENT_PAGE)
             .expect("a nonzero page");
-        let retired = source_capture::retire_session_pages(kernel, session, page_rows, usize::MAX)
-            .map_err(|error| delete_step_error("captured sources not retired", error))?;
+        let retired =
+            source_capture::retire_session_pages(kernel, session, page_rows, usize::MAX, artifacts)
+                .map_err(|error| delete_step_error("captured sources not retired", error))?;
         // Every page ran, so the session holds no live captured source; the memory delete may follow.
         if retired {
             Ok(())
@@ -8337,7 +8340,7 @@ impl HandlerCore {
 
     /// `session.delete` removes the bound session in two stores, in order, under the capture commit gate:
     ///
-    /// 1. The Kernel retires every live `messages` and `raw_tool_spans` descriptor the bound project, harness, and session own, in receipt-keyed pages. The retired rows stay readable as history. Then it sets `deleted_at` on the session's live use-outcome records; the served set stays readable. For a route bound through a link above the project's directory, behind that directory's removal, it does both again under the directory's own name.
+    /// 1. The Kernel retires every live `messages` and `raw_tool_spans` descriptor the bound project, harness, and session own, in receipt-keyed pages, and with them each capture that a descriptor of the session names, one retired earlier included, and that no live row cites. A read of a retired capture by its evidence id is refused, and its object goes at once where no other live row, pin or reservation holds the same bytes, a consumer is registered, each registered one has passed its descriptors, and its hand-over to the collector succeeds. The hand-overs run behind the release of the gate, ahead of the answer. A hand-over that fails may have removed it all the same, or leaves it to the collector's next run. Any other object stays until the collector's own run takes it, behind the latest, over each capture and each pin of the same bytes, of a capture's retention deadline, 30 days after it, of 14 days after its end, as by this delete, and of 14 days after the end of a pin, as a current search projection's hold is; a later delete or erase that hands the same bytes over can take it earlier. Of the text the Kernel keeps the SHA-256 in the retired row. A capture that a live memory cites stays readable. Then it sets `deleted_at` on the session's live use-outcome records; the served set stays readable. For a route bound through a link above the project's directory, behind that directory's removal, it does both again under the directory's own name.
     /// 2. The memory store deletes the session's rows, and the capture memo and generation ticket drop the session's pending work. The gate keeps the session's id, and a `memory.capture` request of it stores nothing until the daemon restarts or 4,096 later deletions have pushed the id out.
     ///
     /// Outcomes, each safe to retry with the same session. A retry passes the lineage check first: behind a committed delete, live transform routes of the session on two roots refuse it on both until one closes or a transform is accepted.
@@ -8391,6 +8394,8 @@ impl HandlerCore {
         // blocking work: a request future dropped mid-delete must not leave
         // caches serving the deleted conversation.
         let deleted = kernel_routes::blocking(move || {
+            // Declared ahead of the gate, so an early return drops it behind the gate's release, a failed step among them.
+            let mut ended = ArtifactHandOver(&core, HashSet::new());
             // Session notes live under the notes authority project, where `eidnara_note` wrote them.
             let note_project_path = Self::authority_project_path(&store, &project_root, "notes")?;
             let deleted = {
@@ -8411,11 +8416,11 @@ impl HandlerCore {
                 // Named-file records check the deletion count under the gate. Advancing it before either store changes fences earlier observations even if deletion fails.
                 core.named_files.delete_session(&session_id);
                 // Captured sources retire and the session's use-outcome records are marked deleted before the memory rows go, so no deleted session keeps a live descriptor or reads as live.
-                core.delete_kernel_step(&binding, &session_id)?;
+                core.delete_kernel_step(&binding, &session_id, &mut ended.1)?;
                 // For a root that was gone at its bind the session's lineage row holds the directory's own name, and what the session captured while the directory stood is under that.
                 if let Some(named) = binding.kernel_project.named.take() {
                     binding.kernel_project = *named;
-                    core.delete_kernel_step(&binding, &session_id)?;
+                    core.delete_kernel_step(&binding, &session_id, &mut ended.1)?;
                 }
                 #[cfg(test)]
                 if core
@@ -8457,6 +8462,8 @@ impl HandlerCore {
                 core.source_capture.count_deletion();
                 deleted
             };
+            // Here, ahead of the purges below, as the hand-overs stood while the gate held them: a panic in that work loses no hand-over, where a retry would name no artifact of evidence that has ended.
+            drop(ended);
             core.cancel_history_summarizer_work(&session_id);
             core.summarizer_failures.forget_gave_way(&session_id);
             core.wrapup_sessions
@@ -18548,6 +18555,19 @@ fn invalid_params_error(message: impl Into<String>) -> PreparedOutcome {
     }
 }
 
+/// The artifacts that the pages of a `session.delete` named. Its drop hands each to the collector ([`source_capture::hand_over`]), but not in a panic.
+struct ArtifactHandOver<'c>(&'c HandlerCore, HashSet<String>);
+
+impl Drop for ArtifactHandOver<'_> {
+    fn drop(&mut self) {
+        if !std::thread::panicking()
+            && let Ok(kernel) = self.0.kernel.kernel_store()
+        {
+            source_capture::hand_over(&kernel, &self.1);
+        }
+    }
+}
+
 /// A failure of `session.delete`'s Kernel step: `Unavailable` is the retryable `kernel_unavailable`; `Failed` is `source_retirement_failed`, which a retry meets again for a conflict or a corrupt row in the source retirement, while the use-outcome mark commits under a fresh attempt key and a retry runs it anew.
 enum DeleteStepError {
     Unavailable(String),
@@ -19878,7 +19898,7 @@ fn render_notes(
 
 fn parse_tag_range_string(input: &str) -> Result<Vec<u64>, String> {
     const MAX_RANGE_ELEMENTS: u64 = 1000;
-    let trimmed = input.replace('§', "").trim().to_string();
+    let trimmed = input.trim();
     if trimmed.is_empty() {
         return Err("Range string must not be empty".to_string());
     }
@@ -19921,11 +19941,15 @@ fn parse_tag_range_string(input: &str) -> Result<Vec<u64>, String> {
     Ok(numbers.into_iter().collect())
 }
 
+/// One tag number, bare or with the signs that a tag is shown with. One sign goes at each end and no more: two numbers
+/// side by side, `§1§2`, would else be read as a third one, and that would drop another block than the two named.
 fn parse_tag_integer(raw: &str) -> Result<u64, String> {
-    if raw.is_empty() || !raw.chars().all(|ch| ch.is_ascii_digit()) {
+    let digits = raw.strip_prefix('§').unwrap_or(raw);
+    let digits = digits.strip_suffix('§').unwrap_or(digits).trim();
+    if digits.is_empty() || !digits.chars().all(|ch| ch.is_ascii_digit()) {
         return Err(format!("Invalid integer: \"{raw}\""));
     }
-    let value = raw
+    let value = digits
         .parse::<u64>()
         .map_err(|_| format!("Invalid integer: \"{raw}\""))?;
     if value == 0 || value > i64::MAX as u64 {
@@ -42167,6 +42191,70 @@ mod tests {
         assert!(parse_tag_range_string("1-1001").is_err());
     }
 
+    /// The agent copies a number as it is shown, with a sign on both sides or on one. What stands between two numbers is
+    /// never left out to make one of them.
+    #[test]
+    fn a_tag_number_is_read_with_its_signs_and_two_of_them_are_never_read_as_one() {
+        for (drop, numbers) in [
+            ("§12§", vec![12]),
+            ("§12", vec![12]),
+            (" § 12 § ", vec![12]),
+            ("§3§-§5§, §8§", vec![3, 4, 5, 8]),
+            ("§3-5§", vec![3, 4, 5]),
+        ] {
+            assert_eq!(parse_tag_range_string(drop).unwrap(), numbers, "{drop:?}");
+        }
+        for drop in [
+            "§1§2",
+            "§1§2§",
+            "1§2",
+            "§1§§2§",
+            "§1§ §2§",
+            "1-§2§3",
+            "§§12§§",
+            "§",
+            "§§",
+        ] {
+            assert!(parse_tag_range_string(drop).is_err(), "{drop:?}");
+        }
+    }
+
+    /// Tag 12 stands there to be dropped, and an answer cited `§1§2`. By neither way does the agent's request take it.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_drop_of_two_numbers_side_by_side_queues_nothing() {
+        let producer = Arc::new(ProducerState::default());
+        let (handler, store, _dir, _project) = handler_with_store(producer, default_test_config());
+        for block in 1..=12 {
+            mint_drop_tag(&store, &format!("block-{block}#0"));
+        }
+        let append = |drop: &str| {
+            handler.handle_agent_drops_value(
+                test_route(7),
+                json!({
+                    "method": "agent_drops.append",
+                    "session_id": "ses",
+                    "drop": drop,
+                    "command_id": format!("append {drop}"),
+                }),
+            )
+        };
+        assert_eq!(error_code(append("§1§2").await), "bad_request");
+        let refused =
+            tool_body(call_facade(&handler, "eidnara_reduce", json!({ "drop": "§1§2" })).await);
+        assert_eq!(refused["isError"], json!(true));
+        let text = refused["content"][0]["text"].as_str().unwrap();
+        assert!(text.contains("Invalid integer: \"§1§2\""), "{text}");
+        assert!(store.load_pending_agent_drops("ses").unwrap().is_empty());
+
+        assert_eq!(
+            tool_body(append("§1§, §2§").await)["accepted"],
+            json!([1, 2])
+        );
+        let queued = store.load_pending_agent_drops("ses").unwrap();
+        let targets: Vec<_> = queued.iter().map(|drop| drop.target_id.as_str()).collect();
+        assert_eq!(targets, ["block-1#0", "block-2#0"]);
+    }
+
     #[test]
     fn facade_arguments_preserve_decorated_reduced_fields() {
         let request = json!({
@@ -49539,6 +49627,16 @@ mod tests {
     const EMERGENCY_REPLY_MARGIN_MS: f64 =
         history_summarizer::EMERGENCY_REPLY_MARGIN.as_millis() as f64;
 
+    /// A transform claims its firing before returning. Its guard signals after the firing stops
+    /// writing the row. An idle row alone can mean the task has not started or is between models.
+    async fn join_transform_firing(handler: &Handler) {
+        if let Some(completion) = handler.live_history_summarizer_completion_wait("ses") {
+            tokio::time::timeout(TEST_WAIT_BUDGET, completion)
+                .await
+                .expect("the transform's summary firing ends");
+        }
+    }
+
     async fn wait_for_idle(store: &MemoryStore) {
         let deadline = std::time::Instant::now() + TEST_WAIT_BUDGET;
         while std::time::Instant::now() < deadline {
@@ -56396,39 +56494,26 @@ mod tests {
     }
 
     async fn fire_request_and_settle(handler: &Handler, store: &MemoryStore, request: &Value) {
-        let deadline = std::time::Instant::now() + TEST_WAIT_BUDGET;
-        loop {
-            let firing_seq = match store.load("ses") {
-                Ok(loaded) => {
-                    expire_history_summarizer_backoff(store);
-                    loaded.meta.history_summarizer.firing_seq
-                }
-                Err(_) => 0,
-            };
-            let remaining = deadline.saturating_duration_since(std::time::Instant::now());
-            let response =
-                tokio::time::timeout(remaining, call_transform_request(handler, request.clone()))
-                    .await
-                    .expect("the transform answered within the wait budget");
-            if response["history_summarizer"]["fired"] == true {
-                // The spawned firing persists its fired state after the response, so the
-                // settled row is the one whose sequence advanced and returned to idle.
-                wait_for_history_summarizer_state(store, |state| {
-                    state.firing_seq > firing_seq && state.state == HistorySummarizerPhase::Idle
-                })
-                .await;
-                return;
+        // Do not reset the backoff while an earlier firing can still change it.
+        join_transform_firing(handler).await;
+        let firing_seq = match store.load("ses") {
+            Ok(loaded) => {
+                expire_history_summarizer_backoff(store);
+                loaded.meta.history_summarizer.firing_seq
             }
-            assert_eq!(
-                response["history_summarizer"]["no_fire"], "busy",
-                "{response}"
-            );
-            assert!(
-                std::time::Instant::now() < deadline,
-                "history_summarizer stayed busy for the whole wait budget"
-            );
-            tokio::time::sleep(TEST_WAIT_POLL).await;
-        }
+            Err(_) => 0,
+        };
+        let response = tokio::time::timeout(
+            TEST_WAIT_BUDGET,
+            call_transform_request(handler, request.clone()),
+        )
+        .await
+        .expect("the transform answered within the wait budget");
+        assert_eq!(response["history_summarizer"]["fired"], true, "{response}");
+        join_transform_firing(handler).await;
+        let state = store.load("ses").unwrap().meta.history_summarizer;
+        assert!(state.firing_seq > firing_seq, "{state:?}");
+        assert_eq!(state.state, HistorySummarizerPhase::Idle, "{state:?}");
     }
 
     /// A chunk every model refuses varies its prompt, shrinks, and finally publishes a placeholder, so folding continues past it within a bounded number of firings.

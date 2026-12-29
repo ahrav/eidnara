@@ -23,7 +23,7 @@ that adds this part.
 | F12 | Source-capture slot busy, budget spent, cancelled, Kernel starting | constructible: source-capture test module |
 | F13 | Secret-bearing text | constructible: known secret fixtures |
 | F14 | Unsupported object format, oversized delta base, replacement refs; unborn and non-repository roots | constructible: git-source tests and the U2 head-observation fixtures (`crates/daemon/src/memory_capture/head.rs:416`, `:690`) |
-| F15 | Harness capture past `retain_until` while a decision cites it | constructible: capture citation events since U3 (`crates/daemon/src/source_capture_tests.rs:3911`) |
+| F15 | Harness capture past `retain_until` while a decision cites it | constructible: capture citation events since U3 (`crates/daemon/src/source_capture_tests.rs#cited_capture_evidence_survives_expiry_and_refuses_retirement`) |
 | F16 | Fragment id differs from descriptor message id (hashed, chunked, multi-block) | production: messages over 16 KiB or out-of-grammar ids |
 
 ## Per-property required faults
@@ -36,7 +36,7 @@ that adds this part.
 | `p2-anchor-verdict-cache-key-covers-row-head-and-boundary` | F5, F3 |
 | `p2-decision-parents-must-be-live-at-insert` | F6 |
 | `p2-citing-decision-carries-at-least-its-evidence-class` | a restrictive evidence class only |
-| `p2-cited-evidence-is-never-retired-or-swept` | F15 |
+| `p2-cited-evidence-is-never-retired-or-swept` | F15; a session delete while a decision cites one of the session's captures |
 | `p2-capture-commit-replays-by-job-key-and-frozen-digest` | F7, F11 |
 | `p2-capture-quote-is-an-exact-substring-of-its-own-batch-source` | F9 |
 | `p2-capture-job-and-decision-identity-derive-from-the-source-tuple` | F13, F16 |
