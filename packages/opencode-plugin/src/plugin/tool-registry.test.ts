@@ -1,11 +1,13 @@
 /// <reference types="bun-types" />
 
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, spyOn } from "bun:test";
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type ToolDefinition, tool } from "@opencode-ai/plugin";
-import type { EidnaraPluginConfig } from "../config";
+import { type EidnaraPluginConfig, loadPluginConfig } from "../config";
+import * as loggerModule from "../shared/logger";
 import {
     A1_HASH_BASELINE_HEADING,
     A1_TOOL_SECTION_HEADING,
@@ -75,7 +77,7 @@ describe("createToolRegistry — registered tool set", () => {
         expect(buildRegistry({ enabled: false })).toEqual({});
     });
 
-    it("registers eidnara_memory regardless of memory.enabled", () => {
+    it("registers eidnara_memory where no file of the user's own turned memory off", () => {
         const tools = buildRegistry({ memory: { enabled: false } as never });
         expect(Object.keys(tools)).toContain("eidnara_memory");
         expect(Object.keys(tools)).toContain("eidnara_search");
@@ -121,6 +123,83 @@ describe("createToolRegistry — registered tool set", () => {
 });
 
 describe("createToolRegistry — memory off", () => {
+    // Rejects a tool taken away by any no, both memory tools taken, and a switch on capture.
+    it("leaves eidnara_memory out where the user's own file says false, and nowhere else", async () => {
+        const root = mkdtempSync(join(tmpdir(), "eidnara-registry-"));
+        const saved = process.env.XDG_CONFIG_HOME;
+        process.env.XDG_CONFIG_HOME = join(root, "config");
+        const logged: string[] = [];
+        const { log } = loggerModule;
+        const logs = spyOn(loggerModule, "log").mockImplementation((line) => {
+            if (line.includes("is not offered")) logged.push(line);
+        });
+        Object.assign(logs, log);
+        const off = '"memory": { "enabled": false }';
+        const context = { sessionID: "ses-off", directory: root, callID: "call-off" } as never;
+        try {
+            for (const [user, project, absent, refuses] of [
+                ["{}", "{}", undefined, false],
+                ['{ "memory": { "auto_capture": false } }', "{}", undefined, false],
+                [`{ ${off} }`, "{}", "eidnara_memory", false],
+                [`{ ${off} }`, '{ "memory": { "enabled": true } }', "eidnara_memory", false],
+                [`{ ${off} }`, `{ ${off} }`, "eidnara_memory", false],
+                ["{}", `{ ${off} }`, undefined, true],
+                // Cut short, so that nobody can tell what it says. Nothing folds beside such a file.
+                [`{ ${off}`, "{}", "eidnara_reduce", true],
+            ] as const) {
+                logged.length = 0;
+                for (const [directory, text] of [
+                    ["config/eidnara", user],
+                    [".eidnara", project],
+                ] as const) {
+                    mkdirSync(join(root, directory), { recursive: true });
+                    writeFileSync(join(root, directory, "eidnara.jsonc"), text);
+                }
+                const loaded = loadPluginConfig(root);
+                const tools = buildRegistry({ ...loaded, history_summarizer: FOLDING_SUMMARIZER });
+                const label = `${user} ${project}`;
+                expect(Object.keys(tools).sort(), label).toEqual(
+                    REGISTERED_TOOL_IDS.filter((id) => id !== absent).toSorted(),
+                );
+                expect(logged, label).toEqual(
+                    absent === "eidnara_memory"
+                        ? [
+                              "[eidnara] memory is off in your own file eidnara.jsonc: eidnara_memory is not offered",
+                          ]
+                        : [],
+                );
+                if (!refuses) continue;
+                const asked = { action: "get", objectIds: ["mem_a"] };
+                expect(await tools.eidnara_memory?.execute(asked, context), label).toStartWith(
+                    "Error: Memory is disabled by configuration (",
+                );
+            }
+        } finally {
+            logs.mockRestore();
+            if (saved === undefined) delete process.env.XDG_CONFIG_HOME;
+            else process.env.XDG_CONFIG_HOME = saved;
+            rmSync(root, { recursive: true, force: true });
+        }
+    });
+
+    // Rejects a note tool that sends the agent to a tool which is not offered, and a cut in the user's own words.
+    it("says in eidnara_note to use eidnara_memory where that one is registered alone", () => {
+        const described = (config: Partial<EidnaraPluginConfig>) =>
+            buildRegistry(config).eidnara_note?.description ?? "";
+        const WORDS = "that should outlive this session (use eidnara_memory). Read your notes";
+        const [ahead, behind, ...more] = described({}).split(WORDS);
+        expect(more).toEqual([]);
+        const memoryOffSources = [{ tier: "user", shownPath: "/home/u/eidnara.jsonc" }] as const;
+        const memory = { enabled: false } as EidnaraPluginConfig["memory"];
+        expect(described({ memory, memoryOffSources })).toBe(
+            `${ahead}that should outlive this session. Read your notes${behind}`,
+        );
+        const own = "Ours (use eidnara_memory).";
+        const tool_descriptions = { eidnara_note: own };
+        const prompt_surface = { default: "full", tool_descriptions } as const;
+        expect(described({ memory, memoryOffSources, prompt_surface } as never)).toBe(own);
+    });
+
     it("both tools name each file that the loaded configuration names, and none where it names none", async () => {
         const user = { tier: "user", shownPath: "/home/u/eidnara.jsonc" } as const;
         const project = { tier: "project", shownPath: "/repo/.eidnara/eidnara.jsonc" } as const;
@@ -135,12 +214,12 @@ describe("createToolRegistry — memory off", () => {
             [undefined, ""],
         ] as const) {
             const registry = buildRegistry({ memory, memoryOffSources });
+            const isOffByUser = memoryOffSources?.some(({ tier }) => tier === "user") === true;
+            expect("eidnara_memory" in registry).toBe(!isOffByUser);
+            const asked = { action: "get", objectIds: ["mem_a"] };
             for (const answer of [
                 await registry.eidnara_search?.execute({ query: "clippy" }, context),
-                await registry.eidnara_memory?.execute(
-                    { action: "get", objectIds: ["mem_a"] },
-                    context,
-                ),
+                ...(isOffByUser ? [] : [await registry.eidnara_memory?.execute(asked, context)]),
             ]) {
                 expect(answer).toStartWith(
                     `Error: Memory is disabled by configuration (memory.enabled = false${cause}). The plugin read this when it was loaded.`,

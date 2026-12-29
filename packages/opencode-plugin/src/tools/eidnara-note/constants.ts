@@ -10,3 +10,6 @@ Actions:
 No evaluator ships with this plugin. Rust refuses writes and updates that set or change surface_condition unless an external host has registered a live evaluator. When a scheduled-wake integration is active, conditioned writes become plain notes with scheduling guidance; conditioned updates remain refused.
 
 Example: eidnara_note(action="write", content="Revisit the retry logic after the release")`;
+
+/** A tool's description where `eidnara_memory` is not offered: it sends the agent to no such tool. */
+export const withoutMemoryTool = (text: string) => text.replace(" (use eidnara_memory)", "");

@@ -1565,7 +1565,7 @@ delete the keys you did not choose. Some keys are accepted and have no effect: t
 
 | Key | Default | Effect |
 |---|---|---|
-| `memory.enabled` | `true` | cross-session memory as a whole; with `false` no stored memory goes to the memory reviewer either |
+| `memory.enabled` | `true` | cross-session memory as a whole; with `false` no stored memory goes to the memory reviewer either, and in your own file it takes `eidnara_memory` from the agent's tools; a long session is still summarized by the summarizer model and kept with its history, as under `memory.auto_capture` |
 | `memory.auto_capture` | `true` | extraction and sorting of the user's statements, with the summarizer chain |
 | `memory.auto_inject.enabled` | `true` | the `<project-memory>` block at the start of a session; with `false` the stored memories still go to the models that summarize and that read your messages, to compare, and `memory.enabled` ends that too |
 | `memory.injection_budget_tokens` | `4000` | the block's token budget, from 500 to 20,000 inclusive; a number outside that range uses the default |
@@ -1633,10 +1633,15 @@ To turn `memory.auto_capture` off for one project, write `"memory": { "auto_capt
 `.eidnara/eidnara.jsonc`. It holds for the sessions that start from then on, and an open one goes on as before. What is
 said under it can be read later once the line is out and a session of that time goes on: the last 48 hours of it.
 A project's file can stop capture for that project and, with `memory.enabled` at `false`, its memory block too. With
-memory off `eidnara_memory` refuses, and `eidnara_search` has the summaries alone; in OpenCode these two go, of a
-project's files, by the one at the checkout's root alone, wherever the session starts. Eidnara's other tools, its
-context management and what the session stored stay as they are. One command deletes the memories of one project and
-leaves its sessions' history and its notes, as [Deleting one project's memory](#deleting-one-projects-memory) says.
+memory off in your own file the agent is offered no `eidnara_memory`, and in OpenCode its guidance has no line on saving
+to memory. The tool goes by your file as the harness read it when its process loaded the plugin; the guidance goes by
+the daemon's read of its own user file each time a session's route opens. Where the two read different files, or until
+both have read an edit, the tool and the guidance can differ. With memory off in a project's file alone
+`eidnara_memory` is offered and refuses. In both, `eidnara_search` has the summaries alone; in OpenCode the tool and the
+guidance go, of a project's files, by the one at the checkout's root alone, wherever the session starts. Eidnara's
+other tools, its context management and what the session stored stay as they are. One command deletes the memories of one
+project and leaves its sessions' history and its notes, as
+[Deleting one project's memory](#deleting-one-projects-memory) says.
 Given a directory below a checkout's root it refuses, with nothing deleted; given the root, it does not delete what
 OpenCode captured in a session that started in a directory below it.
 

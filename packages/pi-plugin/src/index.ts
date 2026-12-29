@@ -101,6 +101,7 @@ import {
     memoryExtractionNotice,
     memoryExtractionStatus,
     memoryOffNotice,
+    memoryToolLeftOut,
     NativeCaptureError,
     noteLossTold,
     noticeFailedExtraction,
@@ -173,6 +174,7 @@ import {
     hostKeepsTool,
     isTodowriteTaken,
     keepsOwnTodowrite,
+    markMemoryToolLeftOut,
     registerEidnaraTools,
 } from "./tools";
 import {
@@ -692,6 +694,8 @@ export default async function (pi: ExtensionAPI): Promise<void> {
 
 /** As `PI_HOME_NOTICE_SHOWN`, for the notice that a session has its tools again. */
 const PI_TOOLS_BACK_NOTICE_SHOWN = Symbol.for("eidnara.pi.tools-back-notice-shown");
+/** The same for `eidnara_memory` behind an opening with memory off. */
+const PI_MEMORY_TOOL_BACK_NOTICE_SHOWN = Symbol.for("eidnara.pi.memory-tool-back-notice-shown");
 
 /** Returns `true` once every hook, tool, and command is registered; `false` when configuration disables the runtime. */
 async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean): Promise<boolean> {
@@ -861,12 +865,14 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     const todowriteOverlayEnabled =
         todowriteEnabled && bootProjectDeps.config.todowrite.overlay !== false;
 
+    const memoryLeftOut = memoryToolLeftOut(config);
+    if (memoryLeftOut) info(memoryLeftOut);
     // Pi registers tools and slash commands once per process.
     registerEidnaraTools(pi, {
         kernelClient,
         rustToolBackends,
-        // Pi registers tools once per process even though /cd can change projects.
-        memoryToolEnabled: true,
+        // By the user's own file, which holds for each project that /cd can go to.
+        memoryToolEnabled: !memoryLeftOut,
         resolveProjectIdentity: (ctx) => resolveCurrentProjectDeps(ctx).projectIdentity,
         sessionScopedToolsDisabled: false,
         isLoading: true,
@@ -880,38 +886,48 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         promptSurfaceRuntime,
         memoryActions: eidnaraMemoryActions(bootProjectDeps.config),
     });
+    const always = `eidnara_search,${memoryLeftOut ? "" : " eidnara_memory,"} eidnara_note`;
     info(
         compactionOff
             ? todowriteEnabled
-                ? "registered tools: eidnara_search, eidnara_memory, eidnara_note, todowrite; registered /todos (eidnara_reduce unavailable in compaction-off mode)"
-                : "registered tools: eidnara_search, eidnara_memory, eidnara_note (eidnara_reduce unavailable in compaction-off mode; todowrite disabled)"
+                ? `registered tools: ${always}, todowrite; registered /todos (eidnara_reduce unavailable in compaction-off mode)`
+                : `registered tools: ${always} (eidnara_reduce unavailable in compaction-off mode; todowrite disabled)`
             : todowriteEnabled
-              ? "registered tools: eidnara_search, eidnara_memory, eidnara_note, todowrite, eidnara_reduce; registered /todos"
-              : "registered tools: eidnara_search, eidnara_memory, eidnara_note, eidnara_reduce (todowrite disabled)",
+              ? `registered tools: ${always}, todowrite, eidnara_reduce; registered /todos`
+              : `registered tools: ${always}, eidnara_reduce (todowrite disabled)`,
     );
 
     // Behind the handler that registers todowrite, by which the name is Eidnara's or taken. A step in the tree restores the
     // tools of its point, which can lie where the session had lost them. Pi's terminal draws the chat anew behind such a
     // step, and a notice of it would be gone.
-    const giveBack = (event: { type: string }, ctx: ExtensionContext): void => {
+    const giveBack = (event: { type: string }, ctx: ExtensionContext, isLeftOut = false): void => {
         try {
-            const names = giveBackTools(pi, ctx).join(", ");
+            const names = giveBackTools(pi, ctx, isLeftOut ? "leftOut" : "lost").join(", ");
             if (names === "") return;
-            info(`gave back tools: ${names} (removed at an opening without Eidnara)`);
+            const [cause, notice, mark] = isLeftOut
+                ? [
+                      "left out at an opening with memory off",
+                      "This session was opened once with memory off in your own settings file and was not offered eidnara_memory. It is on again.",
+                      PI_MEMORY_TOOL_BACK_NOTICE_SHOWN,
+                  ]
+                : [
+                      "removed at an opening without Eidnara",
+                      `This session was opened once without Eidnara and lost Eidnara's tools. They are on again: ${names}.`,
+                      PI_TOOLS_BACK_NOTICE_SHOWN,
+                  ];
+            info(`gave back tools: ${names} (${cause})`);
             const shown = globalThis as Record<symbol, unknown>;
-            if (event.type !== "session_start" || !ctx.hasUI || shown[PI_TOOLS_BACK_NOTICE_SHOWN])
-                return;
-            ctx.ui.notify(
-                `This session was opened once without Eidnara and lost Eidnara's tools. They are on again: ${names}.`,
-                "warning",
-            );
-            shown[PI_TOOLS_BACK_NOTICE_SHOWN] = true;
+            if (event.type !== "session_start" || !ctx.hasUI || shown[mark]) return;
+            ctx.ui.notify(notice, "warning");
+            shown[mark] = true;
         } catch (error) {
             warnFailed(readableSessionId(ctx), "tools not given back, or not said:", error);
         }
     };
     pi.on("session_start", giveBack);
     pi.on("session_tree", giveBack);
+    pi.on("session_start", (event, ctx) => giveBack(event, ctx, true));
+    pi.on("session_tree", (event, ctx) => giveBack(event, ctx, true));
 
     pi.on("session_start", async (event, ctx) => {
         await handlePiCloneSessionStart(event, ctx, {});
@@ -1451,6 +1467,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         contextInUse = ctx;
         scheduleMemoryDrainFor(ctx);
         runPromptModes.set(ctx.sessionManager, new WeakRef(event.systemPromptOptions));
+        if (memoryLeftOut) markMemoryToolLeftOut(pi, ctx);
         // Last, so that an interface that fails costs the prompt nothing.
         paintMemoryNotice(ctx);
     });

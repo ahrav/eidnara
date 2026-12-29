@@ -4,11 +4,14 @@ import { isCompactionEnabled } from "../config/agent-disable";
 import { resolveProjectIdentityForSession } from "../features/context/project-identity";
 import { kernelClientResolver } from "../hooks/context/kernel-transport";
 import type { SessionDirectoryResolver } from "../hooks/context/session-directory";
+import { log } from "../shared/logger";
+import { memoryToolLeftOut } from "../shared/memory-capture";
 import type { PromptSurfaceConfig } from "../shared/prompt-surface";
 import type { PromptSurfaceRuntime } from "../shared/prompt-surface-runtime";
 import { createPromptSurfaceRuntime } from "../shared/prompt-surface-runtime";
 import { createEidnaraMemoryTools, eidnaraMemoryActions } from "../tools/eidnara-memory";
 import { createEidnaraNoteTools } from "../tools/eidnara-note";
+import { withoutMemoryTool } from "../tools/eidnara-note/constants";
 import { createEidnaraReduceTools } from "../tools/eidnara-reduce";
 import { createEidnaraSearchTools } from "../tools/eidnara-search";
 import { normalizeToolArgSchemas } from "./normalize-tool-arg-schemas";
@@ -59,6 +62,13 @@ export function createToolRegistry(args: {
             allowedActions: eidnaraMemoryActions(pluginConfig),
         }),
     };
+    const memoryLeftOut = memoryToolLeftOut(pluginConfig);
+    if (memoryLeftOut) {
+        log(`[eidnara] ${memoryLeftOut}`);
+        delete allTools.eidnara_memory;
+        const { eidnara_note: note } = allTools;
+        note.description = withoutMemoryTool(note.description);
+    }
 
     const promptSurfaceRuntime =
         args.promptSurfaceRuntime ??

@@ -90,6 +90,30 @@ describe("registerEidnaraTools", () => {
         }
     });
 
+    // Rejects a note tool that sends the agent to a tool which is not offered, and a cut in the user's own words.
+    it("says in eidnara_note to use eidnara_memory where that one is registered alone", () => {
+        const described = (options: Partial<Parameters<typeof registerEidnaraTools>[1]>) => {
+            const texts = new Map<string, string>();
+            const pi = {
+                registerTool: (tool: { name: string; description: string }) =>
+                    texts.set(tool.name, tool.description),
+                registerCommand: () => undefined,
+            } as never;
+            registerEidnaraTools(pi, { ...baseOptions, ...options });
+            return texts.get("eidnara_note") ?? "";
+        };
+        const WORDS = "that should outlive this session (use eidnara_memory). Read your notes";
+        const [ahead, behind, ...more] = described({}).split(WORDS);
+        expect(more).toEqual([]);
+        expect(described({ memoryToolEnabled: false })).toBe(
+            `${ahead}that should outlive this session. Read your notes${behind}`,
+        );
+        const own = "Ours (use eidnara_memory).";
+        const tool_descriptions = { eidnara_note: own };
+        const promptSurface = { default: "full", tool_descriptions } as const;
+        expect(described({ memoryToolEnabled: false, promptSurface })).toBe(own);
+    });
+
     it("searches the summaries of a session where Eidnara folds its project, and none elsewhere", async () => {
         // One registration, whatever the project of the start says, and a session that goes from one project to another.
         for (const compactionOff of [false, true]) {
@@ -444,7 +468,10 @@ describe("a session that was opened without Eidnara", () => {
     const shown = globalThis as Record<symbol, unknown>;
     const NOTICE_SHOWN = Symbol.for("eidnara.pi.tools-back-notice-shown");
     let root: string;
+    const LEFT_OUT_NOTICE_SHOWN = Symbol.for("eidnara.pi.memory-tool-back-notice-shown");
     let logged: string[];
+    /** What each load says of the tools that it registers, in its own words. */
+    let registered: string[];
     let mocks: { mockRestore: () => void }[];
 
     beforeEach(() => {
@@ -453,10 +480,13 @@ describe("a session that was opened without Eidnara", () => {
         process.env.XDG_DATA_HOME = join(root, "data");
         __test.clearPiEidnaraActive();
         delete shown[NOTICE_SHOWN];
+        delete shown[LEFT_OUT_NOTICE_SHOWN];
         logged = [];
+        registered = [];
         const { log } = loggerModule;
         const logs = spyOn(loggerModule, "log").mockImplementation((line) => {
             if (line.includes("gave back")) logged.push(line);
+            if (/registered tools: |is not offered/.test(line)) registered.push(line);
         });
         mocks = [
             Object.assign(logs, log),
@@ -483,6 +513,7 @@ describe("a session that was opened without Eidnara", () => {
         for (const mock of mocks) mock.mockRestore();
         __test.clearPiEidnaraActive();
         delete shown[NOTICE_SHOWN];
+        delete shown[LEFT_OUT_NOTICE_SHOWN];
         if (saved.config === undefined) delete process.env.XDG_CONFIG_HOME;
         else process.env.XDG_CONFIG_HOME = saved.config;
         process.env.XDG_DATA_HOME = saved.data;
@@ -492,7 +523,8 @@ describe("a session that was opened without Eidnara", () => {
     type Session = Awaited<ReturnType<typeof createTestAgentSession>>["session"];
     type Pi = Parameters<ExtensionFactory>[0];
     interface Opening {
-        config?: Record<string, unknown>;
+        /** What the user's file holds beside a summarizer, or its whole text. */
+        config?: Record<string, unknown> | string;
         tools?: string[];
         file?: string;
         notify?: (text: string) => void;
@@ -501,6 +533,8 @@ describe("a session that was opened without Eidnara", () => {
         from?: string;
         /** What another extension does behind a first request, ahead of the one that is read. */
         behindFirst?: (pi: Pi, session: Session) => unknown;
+        /** Whether the opening ends with no prompt. */
+        isSilent?: boolean;
     }
 
     const sessionAt = (file = "session.jsonl") => openSessionFile(join(root, file), root);
@@ -511,7 +545,12 @@ describe("a session that was opened without Eidnara", () => {
         mkdirSync(join(root, "config", "eidnara"), { recursive: true });
         writeFileSync(
             join(root, "config", "eidnara", "eidnara.jsonc"),
-            JSON.stringify({ history_summarizer: { model: "fixture/deterministic" }, ...config }),
+            typeof config === "string"
+                ? config
+                : JSON.stringify({
+                      history_summarizer: { model: "fixture/deterministic" },
+                      ...config,
+                  }),
         );
         const sessionManager = sessionAt(opening.file);
         if (opening.from) sessionManager.branch(opening.from);
@@ -530,6 +569,7 @@ describe("a session that was opened without Eidnara", () => {
                 await behindFirst(other, harness.session);
             }
             let listed: string[] = [];
+            if (opening.isSilent) return listed;
             harness.respond([
                 (context) => {
                     listed = getCurrentTools(context.messages).map(({ name }) => name);
@@ -791,5 +831,163 @@ describe("a session that was opened without Eidnara", () => {
                     `[eidnara][pi] gave back tools: ${names} (removed at an opening without Eidnara)`,
             ),
         );
+    });
+
+    describe("or with memory off in the user's file", () => {
+        const OFF = { config: { memory: { enabled: false } } };
+        const LESS = without("eidnara_memory").sort();
+        const ALL = NINE.toSorted();
+        const BACK =
+            "[eidnara][pi] gave back tools: eidnara_memory (left out at an opening with memory off)";
+        const LEFT_OUT =
+            "[eidnara][pi] memory is off in your own file eidnara.jsonc: eidnara_memory is not offered";
+        const marks = () =>
+            sessionAt()
+                .getEntries()
+                .filter(
+                    (entry) => entry.type === "custom" && entry.customType.includes("memory-tool"),
+                );
+        const projectSays = (memory: object) => {
+            mkdirSync(join(root, ".eidnara"), { recursive: true });
+            writeFileSync(join(root, ".eidnara", "eidnara.jsonc"), JSON.stringify({ memory }));
+        };
+
+        // Rejects a tool taken away by any no, both memory tools taken, and a switch on capture.
+        it.each([
+            ["as shipped", {}, undefined, ALL, false],
+            ["capture alone off", { memory: { auto_capture: false } }, undefined, ALL, false],
+            ["memory off in the user's file", OFF.config, undefined, LESS, true],
+            ["and on in the project's", OFF.config, { enabled: true }, LESS, true],
+            ["memory off in the project's file alone", {}, { enabled: false }, ALL, false],
+            ["a user's file that does not read", '{ "memory": {', undefined, ALL, false],
+        ] as const)("lists the tools by the user's own switch: %s", async (_, config, project, all, isLeftOut) => {
+            // The plugin loads the project's file of the directory that Pi was started in.
+            mocks.push(spyOn(process, "cwd").mockReturnValue(root));
+            if (project) projectSays(project);
+            // Nothing folds without a summarizer, which a file that does not read cannot name.
+            const isUnread = typeof config === "string";
+            const kept = all.filter((name) => !isUnread || name !== "eidnara_reduce");
+            let answer: unknown;
+            const listed = await open([eidnara], {
+                config,
+                behindFirst: async (_pi, { agent }) => {
+                    const tool = agent.state.tools.find(({ name }) => name === "eidnara_memory");
+                    answer = await tool?.execute("call-1", { action: "get", objectIds: ["mem_a"] });
+                },
+            });
+            expect(listed).toEqual(kept);
+            expect(registered.filter((line) => line.includes("not offered"))).toEqual(
+                isLeftOut ? [LEFT_OUT] : [],
+            );
+            const [said] = registered.filter((line) => line.includes("registered tools: "));
+            const four = kept.filter((name) => FOUR.includes(name));
+            for (const name of FOUR)
+                expect(said?.split(" (")[0]?.includes(name)).toBe(four.includes(name));
+            const refuses = isUnread || project?.enabled === false;
+            if (isLeftOut) expect(answer).toBeUndefined();
+            else if (refuses)
+                expect(answer).toMatchObject({
+                    isError: true,
+                    content: [{ text: expect.stringContaining("Memory is disabled by") }],
+                });
+            else expect(JSON.stringify(answer)).not.toContain("Memory is disabled by");
+        });
+
+        // Rejects a tool that never comes back, and an entry that another extension's parts from the removal.
+        it("has eidnara_memory again at each opening with memory on", async () => {
+            const theirs: ExtensionFactory = (pi) =>
+                pi.on("before_agent_start", () => pi.appendEntry("theirs", {}));
+            expect(await open([eidnara])).toEqual(ALL);
+            expect(await open([eidnara], OFF)).toEqual(LESS);
+            expect(await open([eidnara])).toEqual(ALL);
+            expect(await open([eidnara, theirs], OFF)).toEqual(LESS);
+            const kinds = sessionAt()
+                .getBranch()
+                .map((entry) => (entry.type === "custom" ? entry.customType : entry.type));
+            expect(kinds.slice(kinds.lastIndexOf("theirs") - 1).slice(0, 3)).toEqual([
+                "eidnara-memory-tool-left-out",
+                "theirs",
+                "message",
+            ]);
+            expect(await open([eidnara], OFF)).toEqual(LESS);
+            expect(await open([eidnara])).toEqual(ALL);
+            expect(await open([eidnara])).toEqual(ALL);
+            expect(logged).toEqual([BACK, BACK]);
+            // A fixed word, and no text beside it.
+            const fields = ["customType", "id", "parentId", "timestamp", "type"];
+            expect(marks().map((entry) => Object.keys(entry).sort())).toEqual([fields, fields]);
+        });
+
+        // Rejects a give-back of every lone removal, and an entry written at the start.
+        it("keeps off what Pi's own switch removed, also behind an opening with memory off", async () => {
+            await open([eidnara]);
+            expect(await open([eidnara], { ...OFF, isSilent: true })).toEqual([]);
+            expect(marks()).toEqual([]);
+            expect(await open([eidnara], { tools: ["-eidnara_memory"] })).toEqual(LESS);
+            expect(await open([eidnara])).toEqual(LESS);
+            await open([eidnara], { ...OFF, isSilent: true });
+            expect(await open([eidnara])).toEqual(LESS);
+            // The branch no longer holds it.
+            await open([eidnara], OFF);
+            expect(await open([eidnara])).toEqual(LESS);
+            expect([marks(), logged]).toEqual([[], []]);
+        });
+
+        it("writes no entry where the session never had the tool, which Pi then adds itself", async () => {
+            expect(await open([eidnara], OFF)).toEqual(LESS);
+            expect(await open([eidnara])).toEqual(ALL);
+            expect([marks(), logged]).toEqual([[], []]);
+        });
+
+        // Rejects one entry for an opening: the step goes back to where the branch still holds the tool.
+        it("writes the entry again behind a step to a point ahead of the first prompt", async () => {
+            await open([eidnara]);
+            const ahead = sessionAt().getLeafId() ?? "";
+            const behindFirst = (_: Pi, session: Session) => session.navigateTree(ahead);
+            expect(await open([eidnara], { ...OFF, behindFirst })).toEqual(LESS);
+            expect(marks()).toHaveLength(2);
+            expect(await open([eidnara])).toEqual(ALL);
+        });
+
+        // Rejects an entry that waits for a request: Pi writes the removal of a prompt that was stopped as well.
+        it("writes the entry at a prompt that is stopped while it starts", async () => {
+            await open([eidnara]);
+            let requests = 0;
+            const stops: ExtensionFactory = (pi) => {
+                pi.on("before_agent_start", (_, ctx) => ctx.abort());
+                pi.on("before_provider_request", () => void requests++);
+            };
+            expect(await open([eidnara, stops], OFF)).toEqual([]);
+            expect(requests).toBe(0);
+            expect(marks()).toHaveLength(1);
+            expect(await open([eidnara])).toEqual(ALL);
+        });
+
+        // Rejects the words of an opening without Eidnara for a tool that memory took, and one notice for both.
+        it("says once in a process that the tool is on again, in words of its own", async () => {
+            const told: string[] = [];
+            const notify = (text: string) => {
+                if (text.includes("opened once")) told.push(text);
+            };
+            for (const file of ["a.jsonl", "b.jsonl"]) {
+                await open([eidnara], { file });
+                await open([eidnara], { file, ...OFF });
+            }
+            await open([], { file: "b.jsonl" });
+            await open([eidnara], { file: "a.jsonl", notify });
+            const own =
+                "This session was opened once with memory off in your own settings file and was not offered eidnara_memory. It is on again.";
+            expect(told).toEqual([own]);
+            expect(await open([eidnara], { file: "b.jsonl", notify })).toEqual(ALL);
+            expect(told).toEqual([
+                own,
+                "This session was opened once without Eidnara and lost Eidnara's tools. They are on again: eidnara_search, eidnara_note, eidnara_reduce.",
+            ]);
+            expect(logged).toEqual([
+                BACK,
+                "[eidnara][pi] gave back tools: eidnara_search, eidnara_note, eidnara_reduce (removed at an opening without Eidnara)",
+                BACK,
+            ]);
+        });
     });
 });
