@@ -754,7 +754,7 @@ fn memory_render_identity(base: String, ctx: &ProducerContext<'_>) -> String {
 fn freeze_project_memory(
     meta: &mut ModuleMeta,
     ctx: &ProducerContext<'_>,
-) -> Option<(ServedSet, String)> {
+) -> Option<(ServedSet, crate::canonical_memory::BlockReport)> {
     meta.project_memory = ctx.project_memory_composition();
     meta.project_memory_reader.clone_from(&ctx.memory_reader);
     match ctx.injected_memory()? {
@@ -2053,8 +2053,9 @@ pub struct TransformWithProjection {
     pub(crate) derived: Option<ProposedDerivedState>,
     pub(crate) boundary_read_error: Option<TransformError>,
     /// Whether this attempt assigned the pinned read's composition at a HARD or while writing or rebuilding a folding child's block. It is durable only with `response.committed`.
-    /// Within it stands what the block then holds and what the log tells of it, or `None` where the read was withheld.
-    pub(crate) froze_composition: Option<Option<(ServedSet, String)>>,
+    /// Within it stands what the block then holds and what the log can tell of it, or `None` where the block has no read behind
+    /// it: none was taken, it was withheld, or delivery is off.
+    pub(crate) froze_composition: Option<Option<(ServedSet, crate::canonical_memory::BlockReport)>>,
     /// The messages that this run saw edited.
     pub(crate) edited_mids: BTreeSet<String>,
 }
@@ -2310,7 +2311,15 @@ fn compose_fold<'a>(
     {
         return Ok(comp);
     }
-    *folded = common.clone();
+    let long = std::mem::replace(folded, common.clone());
+    // The statements were taken up all the same, and it was room that they did not find.
+    if let (
+        Some(CanonicalMemoryRead::Available(block)),
+        Some(CanonicalMemoryRead::Available(long)),
+    ) = (&mut folded.project_memory, &long.project_memory)
+    {
+        block.stand_in_for(long);
+    }
     compose_m0_for_context(store, inputs, estimate_tokens, folded)
 }
 

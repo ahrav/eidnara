@@ -11428,16 +11428,14 @@ impl HandlerCore {
             && let Some(composed) = pass.froze_composition.take()
         {
             // The log tells of each run that commits: its block is stored, also where the pass is given up behind it.
-            let served = composed.map(|(served, report)| {
-                let reports = &self.block_reports;
-                if let Some(line) = reports.line(&reader, &parsed.session_id, &served, &report) {
-                    reportln!("{line}");
-                    #[cfg(test)]
-                    self.block_lines.lock().unwrap().push(line);
-                }
-                served
-            });
-            *env.composed.lock().expect("composed set mutex") = served;
+            if let Some((_, report)) = &composed
+                && let Some(line) = (self.block_reports).line(&reader, &parsed.session_id, report)
+            {
+                reportln!("{line}");
+                #[cfg(test)]
+                self.block_lines.lock().unwrap().push(line);
+            }
+            *env.composed.lock().expect("composed set mutex") = composed.map(|(served, _)| served);
         }
         // A boundary read failure fails the pass after its commit froze the composition, so the serve is recorded here; a successful pass records it as it ends.
         if pass.boundary_read_error.is_some() {
