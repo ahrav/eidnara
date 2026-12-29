@@ -1,0 +1,96 @@
+{
+ "id": "mem_f083b69516ae688e50d494568a5fec7a",
+ "steps": [
+  {
+   "step": "oc: first request",
+   "request": 3,
+   "bytes": 19024,
+   "ruleInBlock": true,
+   "ruleAnywhere": true,
+   "block": 346
+  },
+  {
+   "step": "pi: first request",
+   "request": 4,
+   "bytes": 4033,
+   "ruleInBlock": true,
+   "ruleAnywhere": true,
+   "block": 346
+  },
+  {
+   "step": "oc: request 1 behind the mark and the stop",
+   "request": 5,
+   "bytes": 18926,
+   "ruleInBlock": false,
+   "ruleAnywhere": false,
+   "block": 0,
+   "daemonBefore": "Daemon status: stopped (not_running)",
+   "daemonBehind": "Daemon status: running (healthy)",
+   "told": []
+  },
+  {
+   "step": "pi: request 1 behind the mark and the stop",
+   "request": 6,
+   "bytes": 3935,
+   "ruleInBlock": false,
+   "ruleAnywhere": false,
+   "block": 0,
+   "daemonBehind": "Daemon status: running (healthy)",
+   "told": [
+    "[footer eidnara-capture] (cleared)",
+    "[footer eidnara] eidnara: 994 (1%) · on",
+    "[footer eidnara-memory] (cleared)"
+   ]
+  },
+  {
+   "step": "oc: request 2 behind the mark and the stop",
+   "request": 7,
+   "bytes": 19177,
+   "ruleInBlock": false,
+   "ruleAnywhere": false,
+   "block": 0,
+   "daemonBefore": "Daemon status: running (healthy)",
+   "daemonBehind": "Daemon status: running (healthy)",
+   "told": []
+  },
+  {
+   "step": "pi: request 2 behind the mark and the stop",
+   "request": 8,
+   "bytes": 4186,
+   "ruleInBlock": false,
+   "ruleAnywhere": false,
+   "block": 0,
+   "daemonBehind": "Daemon status: running (healthy)",
+   "told": [
+    "[footer eidnara-capture] (cleared)",
+    "[footer eidnara] eidnara: 1.1K (1%) · on",
+    "[footer eidnara-memory] (cleared)"
+   ]
+  },
+  {
+   "step": "oc: request 3 behind the mark and the stop",
+   "request": 9,
+   "bytes": 19428,
+   "ruleInBlock": false,
+   "ruleAnywhere": false,
+   "block": 0,
+   "daemonBefore": "Daemon status: running (healthy)",
+   "daemonBehind": "Daemon status: running (healthy)",
+   "told": []
+  },
+  {
+   "step": "pi: request 3 behind the mark and the stop",
+   "request": 10,
+   "bytes": 4437,
+   "ruleInBlock": false,
+   "ruleAnywhere": false,
+   "block": 0,
+   "daemonBehind": "Daemon status: running (healthy)",
+   "told": [
+    "[footer eidnara-memory] (cleared)",
+    "[footer eidnara-capture] (cleared)",
+    "[footer eidnara-memory] (cleared)"
+   ]
+  }
+ ]
+}

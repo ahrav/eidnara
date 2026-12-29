@@ -1,0 +1,15 @@
+2026-12-29T08:29:19.219Z first start: the daemon serves 13 ms behind the first message, 9564 ms in all
+2026-12-29T08:29:24.773Z    {"step":"oc: first request","request":3,"bytes":19024,"ruleInBlock":true,"ruleAnywhere":true,"block":346}
+2026-12-29T08:29:24.910Z    {"step":"pi: first request","request":4,"bytes":4033,"ruleInBlock":true,"ruleAnywhere":true,"block":346}
+2026-12-29T08:29:25.549Z the mark: undefined
+2026-12-29T08:29:26.004Z daemon stop: exit 0: Daemon stop: stopped (stopped)
+2026-12-29T08:29:27.105Z    {"step":"oc: request 1 behind the mark and the stop","request":5,"bytes":18926,"ruleInBlock":false,"ruleAnywhere":false,"block":0}
+2026-12-29T08:29:27.609Z    {"step":"pi: request 1 behind the mark and the stop","request":6,"bytes":3935,"ruleInBlock":false,"ruleAnywhere":false,"block":0}
+2026-12-29T08:29:28.154Z    {"step":"oc: request 2 behind the mark and the stop","request":7,"bytes":19177,"ruleInBlock":false,"ruleAnywhere":false,"block":0}
+2026-12-29T08:29:28.438Z    {"step":"pi: request 2 behind the mark and the stop","request":8,"bytes":4186,"ruleInBlock":false,"ruleAnywhere":false,"block":0}
+2026-12-29T08:29:28.961Z    {"step":"oc: request 3 behind the mark and the stop","request":9,"bytes":19428,"ruleInBlock":false,"ruleAnywhere":false,"block":0}
+2026-12-29T08:29:29.233Z    {"step":"pi: request 3 behind the mark and the stop","request":10,"bytes":4437,"ruleInBlock":false,"ruleAnywhere":false,"block":0}
+2026-12-29T08:29:30.079Z cache end: daemon stop exit 0 in 435 ms: Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0

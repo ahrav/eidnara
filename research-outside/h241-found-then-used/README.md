@@ -27,13 +27,15 @@ only model. The rig (`rig.ts`, `grammar.ts`) is seat h237's, with this seat's ad
 - `lag.ts`: the ranked search behind a correction while the search projection is behind the store, with the tests'
   fixture admission installed; `H241_NO_ADMISSION=1` is its control. Evidence: `OUT/lag.json`.
 - `note-oc.ts`: the note's road in OpenCode, which the table runs in Pi alone.
+- `cache.ts`: two open sessions behind a `mark_stale` and an `eidnara daemon stop`: whether a plugin's own copy of
+  the block outlives the change (it did not: the first request starts the daemon again and is served the store).
 - `smoke.ts`, `probe-fold.ts`: the first runs of the rig on this host.
 - `env.sh`, `run.sh`: the environment of a run, with a home, a cache and a data root of its own under the scratch.
 - `evidence/`: `r4` and `r5` are the first runs the findings quote (the tip, and the tip with the first prototype's
   plugins); `r8` and `r9` are the same pair with the crate's client among the roads; `r16` is the table behind both
   prototypes, and `r17.cells.json` its second run; `r10`, `r11` are `ask.ts`; `r12` the table's rows `b`, `c`, `d1`,
   `f`, `i` with a search admission; `r13`, `r15` `lag.ts` and `r14` its control; `r18`, `r19` `note-oc.ts` behind the
-  prototypes and on the tip. `*.cells.json` are the cells of a run of the table.
+  prototypes and on the tip; `r20` `cache.ts`. `*.cells.json` are the cells of a run of the table.
 
 **To run it again** (the install directories are the seat's; `build-rest.sh` of seat h237 makes one):
 
