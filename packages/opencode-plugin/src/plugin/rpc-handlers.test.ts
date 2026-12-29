@@ -771,17 +771,22 @@ describe("registerRpcHandlers", () => {
             const beside = join(terminalAt, "beside");
             for (const made of [join(terminalAt, ".git"), beside]) mkdirSync(made);
             for (const [at, said, unread] of [
-                [otherAt, and(otherAt)],
-                [beside, and(terminalAt)],
-                [join(work, "elsewhere"), user],
-                [null, user],
+                [otherAt, `memory.enabled = false ${and(otherAt)}`],
+                [beside, `memory.enabled = false ${and(terminalAt)}`],
+                [join(work, "elsewhere"), `memory.enabled = false ${user}`],
+                [null, `memory.enabled = false ${user}`],
                 // Another project's file that cannot be read takes nothing from the user's own no.
-                [join(work, "elsewhere"), user, true],
+                [join(work, "elsewhere"), `memory.enabled = false ${user}`, true],
+                [
+                    beside,
+                    `Eidnara cannot read the project's file ${join(terminalAt, "eidnara.jsonc")}; \`eidnara doctor\` says why, and memory.enabled = false ${user}`,
+                    true,
+                ],
             ] as const) {
                 const memoryOff = { user: "/u/eidnara.jsonc", ...(unread && { unread }) };
                 const { poll, end } = two(() => at, { capture: "off" }, memoryOff);
                 const { notice } = await poll(`ses-memory-off-${at?.length}`);
-                expect(notice).toStartWith(`Memory is off (memory.enabled = false ${said}), and`);
+                expect(notice).toStartWith(`Memory is off (${said}), and`);
                 end();
             }
         });

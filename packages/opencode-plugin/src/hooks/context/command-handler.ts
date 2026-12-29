@@ -645,7 +645,7 @@ interface CommandHandlerDeps extends ReplyDeps {
     memoryNotice?: string;
     /** What the status of the session says while capture is off, where the file of its project alone turned it off. */
     projectCaptureOff?: (sessionId: string) => string | undefined;
-    /** That memory is off since a settings file could not be read. Where somebody wrote a `false`, this is absent. */
+    /** That memory is off since a settings file could not be read. Absent where each that turns it off holds a `false`. */
     memoryOffUnread?: string;
     /** That memory is off by a `false` that a file of the session holds. A toast of a daemon that is not up leaves it out. */
     memoryOffWritten?: (sessionId: string) => string | undefined;

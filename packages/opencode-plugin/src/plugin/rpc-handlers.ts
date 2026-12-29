@@ -141,7 +141,7 @@ interface SessionOwner {
     memoryNotice: string | undefined;
     /** What the status says while capture is off, where the project's file alone turned it off. */
     projectCaptureOff: string | undefined;
-    /** That memory is off since a settings file could not be read. Where somebody wrote a `false`, this is absent. */
+    /** That memory is off since a settings file could not be read. Absent where each that turns it off holds a `false`. */
     memoryOffUnread: string | undefined;
     /** That memory is off by a `false` that the user's own file or the project's holds. */
     memoryOffWritten: string | undefined;
@@ -958,10 +958,12 @@ export function registerRpcHandlers(
         false,
     );
     // A session of no instance here has none of this one's settings but its no to memory: the user's own file counts for each
-    // session, and the project's for one of the project.
+    // session, and the project's for one of the project, which so has all that this instance says of its own.
     const memoryOffWithoutOwner = (sessionId: string) => {
         const named = liveSessionState.namedDirectoryBySession.get(sessionId);
-        return memoryOffWrittenNotice(config, isOfLoadedProject(named, directory));
+        return isOfLoadedProject(named, directory)
+            ? (own.memoryOffUnread ?? own.memoryOffWritten)
+            : memoryOffWrittenNotice(config, false);
     };
     const home = realDirectory(directory);
     ownersByDirectory.set(home, own);
