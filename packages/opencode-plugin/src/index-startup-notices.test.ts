@@ -305,6 +305,9 @@ describe("automatic startup notices", () => {
         const unseen = await start();
         await chatMessage(unseen, SESSION_ID);
         expect(logLines(logWarnSpy, "take `history_summarizer.disable` out of")).toHaveLength(1);
+        const rule =
+            "; a message can be dropped once it has waited more than seven days and you have worked in its project with its harness for an hour, and once it has waited more than 30 days in any case.";
+        expect(logLines(logWarnSpy, rule)).toHaveLength(1);
         await disposeInstance(unseen, directory);
 
         registerNotificationSink({
@@ -318,6 +321,9 @@ describe("automatic startup notices", () => {
         await chatMessage(seen, SESSION_ID);
         expect(told()).toHaveLength(1);
         expect(told()[0]?.message).toContain("Eidnara summarizes no session and takes no memory");
+        expect(told()[0]?.message).toContain(
+            "; it can be dropped after seven days, or 30 where nobody works.",
+        );
         await disposeInstance(seen, directory);
 
         const later = await start();
@@ -1302,6 +1308,44 @@ describe("automatic startup notices", () => {
             expect(toasts(second.notifications)).toEqual([]);
         } finally {
             policySpy.mockRestore();
+            await disposeInstance(hooks, directory);
+        }
+    });
+
+    test("a terminal that names a session has what waits read, once, and one that names none does not", async () => {
+        realRpcServer = true;
+        writeFileSync(
+            join(configHome, "eidnara", "eidnara.jsonc"),
+            JSON.stringify({
+                history_summarizer: { model: "anthropic/claude-test" },
+                compaction: { enabled: false },
+            }),
+        );
+        const claims: string[] = [];
+        const callSpy = spyOn(
+            moduleTransport.HostModuleTransport.prototype,
+            "call",
+        ).mockImplementation(async ({ method, sessionId }) => {
+            if (method === "memory.capture.next") claims.push(sessionId);
+            return { state: "ready" };
+        });
+        const server = await freshPluginServer();
+        const hooks = await server({ directory, client: titledSessionClient().client });
+        try {
+            const { port, token } = rpcEndpoint(directory);
+            const home = await openRpcSocket(port, token);
+            sockets.push(home);
+            const ack = waitForJsonMessage(home, (message) => message.type === "hello-ack");
+            home.send(JSON.stringify({ type: "hello", token, protocol: 2 }));
+            await ack;
+            const shown = await tui(directory, SESSION_ID);
+            await waitFor(() => claims.length > 0, "the claim of the opening");
+            await hello(shown);
+            await tui(directory, SESSION_ID);
+            await Bun.sleep(0);
+            expect(claims).toEqual([SESSION_ID]);
+        } finally {
+            callSpy.mockRestore();
             await disposeInstance(hooks, directory);
         }
     });

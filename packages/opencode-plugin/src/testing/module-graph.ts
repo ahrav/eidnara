@@ -20,6 +20,16 @@ export const DATABASE_BINDING =
 /** The suffix is unconstrained so a spelling with a hyphen or an interpolation still matches; case is ignored so a handler cannot compare a normalized operation against an upper-cased name. */
 export const OPERATION_LITERAL = /["'`](?:claim|memory_classifier)\.[^"'`]*["'`]/i;
 
+/** The wire document, whose text each plugin's bundle holds to make its digest. It names methods that no plugin may call. */
+export const WIRE_DOCUMENT = "docs/host-wire-protocol.md";
+
+/** The text of a bundle that holds the wire document, without the document: what is left is the plugin's own. */
+export function withoutWireDocument(text: string): string {
+    const document = /^var host_wire_protocol_default = "(?:[^"\\\n]|\\.)*";$/m;
+    if (!document.test(text)) throw new Error(`the bundle holds no ${WIRE_DOCUMENT}`);
+    return text.replace(document, "");
+}
+
 export interface ModuleGraph {
     /** Every source module in the bundle, as the bundler names it relative to the working directory. */
     inputs: string[];
