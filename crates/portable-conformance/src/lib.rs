@@ -51,7 +51,8 @@
 //! `capture-by-user`, `capture-result-twice`, `capture-offer-twice` and `capture-work-of-another-binding`. The second to the
 //! fourth expect one statement, which opens with `User stated:`, of an output that quotes one part, where a `taken` says
 //! nothing of what was stored. Those that expect `idle` behind a `taken` expect one piece of one `offer`, and the last one
-//! lease of a workspace at a time; the contract leaves both to the provider.
+//! lease of a workspace at a time; the contract leaves both to the provider. Each case that quotes a part expects its words
+//! in the piece as they stand, where the contract gives a `prompt` no form.
 //!
 //! [`ThroughClient`] runs the cases through a client in front of any provider: a client that implements
 //! [`CaseClient`], such as the contract crate's own, speaks to each gateway over pipes whose far end the wrapped

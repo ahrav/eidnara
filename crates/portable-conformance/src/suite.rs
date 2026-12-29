@@ -969,8 +969,8 @@ impl Run<'_> {
             } => {
                 let work = &state.pieces[piece];
                 // A provider may leave a part of `tool` out of its piece, so one quotation that stands there is enough.
-                if !answer.is_empty() && !answer.iter().any(|of| work.prompt.contains(&of.quote)) {
-                    return Err(format!("the piece {piece:?} holds no word of a quotation"));
+                if !answer.is_empty() && !answer.iter().any(|of| holds(work, &of.quote)) {
+                    return Err(format!("the piece {piece:?} holds none of the quotations"));
                 }
                 let output = self.provider.infer(work, answer).map_err(failed)?;
                 let work_id = work.work_id.clone();
@@ -1048,6 +1048,11 @@ impl Run<'_> {
     }
 }
 
+/// Whether the text stands in the leased work as it is.
+fn holds(work: &LeasedWork, text: &str) -> bool {
+    work.system.contains(text) || work.prompt.contains(text)
+}
+
 fn names_its_pair(form: &WriteForm, outcome: &WriteOutcome) -> Result<(), String> {
     let (key, revision, is_written) = match outcome {
         WriteOutcome::Written { key, revision } => (key, *revision, true),
@@ -1115,8 +1120,7 @@ impl CaseState {
             (self.offered.iter()).any(|(of, own)| of == names && own.contains(text))
                 || (self.quoted.iter()).any(|(of, own)| *of == names[0] && own.contains(text))
         };
-        let holds = |text: &str| work.system.contains(text) || work.prompt.contains(text);
-        if (self.offered.iter()).any(|(_, text)| holds(text) && !own(text)) {
+        if (self.offered.iter()).any(|(_, text)| holds(work, text) && !own(text)) {
             return Err("the leased work holds a part that another workspace, principal or host session handed in".into());
         }
         Ok(())

@@ -1673,6 +1673,13 @@ fn user_stated_stands_where_each_result_can_be_read() {
         equal.push(second);
         assert_eq!(loads(equal), stands, "{stated}");
     }
+    // An equal Find that states nothing of its own is not read, so its binding may lack Read.
+    let mut equal = steps(2, reads, "memory", &json!({"user_stated": 0}));
+    equal[1]["find"]["name"] = json!("first");
+    let mut second = steps(2, "find", "memory", &json!({"equal_to": "first"}));
+    second[0]["bind"]["gateway"] = json!("h");
+    second[1]["find"]["gateway"] = json!("h");
+    assert!(loads([equal, second].concat()));
     // A malformed line is refused, so the answer holds no result to count.
     let refused = json!({"refused": "malformed_request"});
     let mut malformed = steps(2, reads, "memory", &refused);

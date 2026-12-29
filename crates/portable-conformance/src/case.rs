@@ -3164,7 +3164,8 @@ impl FindExpect {
         let bound = declared.bound.get(&find.gateway);
         let version_2 = bound.is_some_and(|grant| grant.version == Some(CONTRACT_VERSION_2));
         let reads = |grant: &Grant| version_2 && grant.allows(MEMORY_SOURCE, Operation::Read);
-        if self.user_stated.is_some()
+        // The call's own statement, since the run reads the results of no other Find that this one equals.
+        if find.expect.user_stated.is_some()
             && (find.sources != [MEMORY_SOURCE] || !grant.is_some_and(reads))
         {
             return Err("user_stated counts results of a Find of `memory` alone, on a binding of version 2 that allows Read".into());
