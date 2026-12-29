@@ -110,11 +110,13 @@ unexercised and report its last reached stage. Do not skip it as successful CI.
   requested budget. It returns the last render even if still above the trigger.
   Each retry tightens the effective body budget; the empty wrapper remains for
   cache stability. This is no global 105% allowance.
-- Preserve OpenCode's existing final-array policy: its heuristic adds 25%
-  headroom and declines a known-limit candidate only when over limit and growing
-  in bytes, by more than `small_growth` allows. `limit_unknown` and `shrinks`
+- Preserve OpenCode's existing final-array policy: it reads a candidate by the
+  provider's count of the latest answered request and the text added since, and
+  by a heuristic with 25% headroom where there is no such count, and declines a
+  known-limit candidate only when over limit and growing in bytes, by more than
+  `small_growth` allows. `limit_unknown` and `shrinks`
   can accept. The verified
-  [charge/validation rules](../../../../packages/opencode-plugin/src/hooks/context/invocation-budget.ts#L53-L130)
+  [charge/validation rules](../../../../packages/opencode-plugin/src/hooks/context/invocation-budget.ts#validateInvocation)
   are not an absolute whole-context cap. Measure body, wrapped slice, and full
   provider invocation separately. Do not assume additive token estimates or
   combine Rust and TypeScript token counts. Full-invocation measurement and

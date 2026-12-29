@@ -72,8 +72,9 @@ results. No smaller request or safe answer substitutes for those observations.
   2. The wrapped history slice retries above 105% at most three additional
      times, then returns the last render. This is best effort, not a cap or a
      body-budget allowance. The empty wrapper remains for cache behavior.
-  3. Final invocation admission uses a separate heuristic with 25% headroom.
-     It declines known-limit, over-limit growth, except a small one
+  3. Final invocation admission goes by the provider's count of the latest
+     answered request and the text added since, and by a separate heuristic with
+     25% headroom where there is no such count. It declines known-limit, over-limit growth, except a small one
      (`small_growth`, whose terms the catalog gives); `limit_unknown` and
      `shrinks` can accept. It does not guarantee an absolute whole-invocation cap.
 

@@ -1669,7 +1669,9 @@ the steps for it. A new session then lists, finds and is given none of the state
 the Kernel root that you moved aside, and the Memory Store can hold it too, in the messages and the prompt text of
 earlier sessions.
 
-In a long session a whole request can be estimated over the model's usable input. What Eidnara adds on balance, the
+A whole request can be counted over the model's usable input, in a long session or at a first message beside a large
+document; Eidnara counts by the provider's own count of the latest answered request and the text added since, and by 3.5
+bytes a token and a quarter more where it has no such count, as before a first answer. What Eidnara adds on balance, the
 memory block with the project documents, may then take up to a quarter of that input. A larger addition is left out, the
 memory block with it, and a notice says so once while the session is open: document files near the 128 KiB cap can be
 too large. OpenCode takes a notice off the screen; `/eidnara-status` says it there for as long as it holds. The addition

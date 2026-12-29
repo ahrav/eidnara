@@ -416,22 +416,28 @@ Reachability: default-production - the OpenCode and Pi transforms share the
 session client. Its `judge` calls `validateInvocation`
 (`packages/opencode-plugin/src/hooks/context/transform-session-client.ts#judge`),
 and a pass calls `judge` ahead of `source.publish` and declines on a refusal.
-On Pi the check covers the message array alone, not the system prompt or the
-tool schemas.
+On Pi the charge covers the message array alone, not the system prompt or the
+tool schemas; the provider's count, where it decides, holds both.
 Status: active
 Exercised: partial - `packages/opencode-plugin/src/hooks/context/invocation-budget.test.ts:25-49`
 checks the byte-budget boundary and shrink rule. The publication path is checked
 in `packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts` on
 OpenCode, by "publishes when the whole invocation fits the context limit with
-headroom" and the four tests after it, and in
+headroom" and the tests after it, among them "reads OpenCode's own row of the
+latest answer for the gate" for the provider's count, and in
 `packages/pi-plugin/src/transform/pi-delivery.test.ts` on Pi, by "leaves Pi's
-array unchanged when an invocation budget refusal declines the pass". The daemon
+array unchanged when an invocation budget refusal declines the pass". The group
+"under a gate that has the provider's count" in
+`packages/opencode-plugin/src/hooks/context/transform-session-client.test.ts`
+checks the count against the charge on both sides of the limit. The daemon
 capacity boundary remains checked by `crates/daemon/tests/edit_receipts.rs:842-858`.
 No test charges Pi's system-prompt slot.
 Guarantee: The daemon binds append allowance and replacement capacity before
 preparation; every reachable host adapter charges the whole assembled surface
 under its harness-owned heuristic profile and declines a growing publication
-whose charge exceeds the trusted limit, except the OpenCode and Pi transforms'
+that exceeds the trusted limit by the provider's count of the latest answered
+request and the text added since, or by that charge where there is no such count
+or a hold on additions stands, except the OpenCode and Pi transforms'
 `small_growth` (its terms are in the compression-fidelity delivery catalog); any other payload that fits alone but not in
 the invocation is never applied; a candidate no larger than the incoming
 surface is not refused for the window's own size, and an unreported host limit
@@ -445,17 +451,20 @@ token counting.
 Check: `always` - OpenCode sums every candidate entry's UTF-8 byte length,
 divides by 3.5 with upward rounding, adds permille headroom with upward
 rounding, and uses fixed revision `utf8-bytes-div-3.5-v1`; the transform reads
-`resolveTrustedContextLimit`, admits at the limit, refuses one below it with
+`resolveTrustedContextLimit`, compares the provider's count with it where there
+is one and the charge elsewhere and during a hold on additions, admits at the
+limit, refuses one below it with
 the host array unchanged where the limit is under 48,000 tokens or the addition over
 a quarter of it, publishes a shrinking candidate under a one-token
 limit, and gates nothing for an unknown limit even when its usage percentage
 inverts to the 128k default. The Pi transform runs the same check over its
 message array under the usable input of its model; the system prompt and the
-tool schemas stay outside it. `always` because every
+tool schemas stay outside the charge. `always` because every
 application must cross the harness-owned bound.
 Fault/timing angle: None.
 Required faults and enabling state: An OpenCode trusted limit one below the
-charged total; a shrinking candidate; an unknown trusted limit. Pi additionally
+charged total with no count; a count on the other side of the limit from the
+charge; a shrinking candidate; an unknown trusted limit. Pi additionally
 needs a check that sees its assembled invocation.
 Confidence: medium - [evidence](evidence/apply-adapter-validates-entire-assembled-invocation.md).
 OpenCode source and tests establish its clause, and Pi's establish it for the
@@ -464,7 +473,7 @@ Existing check: None found.
 Impact: An edit that fits its own bound could overflow the invocation.
 Open questions:
 
-- Pi's transform has no witness for the assembled invocation: its gate does not
+- Pi's transform has no witness for the assembled invocation: its charge does not
   see the system prompt or the tool schemas. (needs human input)
 
 ### apply-enabled-outcomes-are-proven-on-real-harness-paths

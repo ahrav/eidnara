@@ -284,7 +284,7 @@ Confidence: high - [evidence](evidence/cf-delivery-credit-requires-published-fol
 The fixture output, recipe failure behavior, and capture helper defaults are
 verified; fixture qualification and the per-invocation join remain unexercised.
 Existing check: `history_summarizer.rs:4526-4578`,
-`rust-mode-transform.test.ts:2221-2317`, and
+`rust-mode-transform.test.ts:2966-3062`, and
 `rust-fold-under-pressure.test.ts:20-94`; status unaudited. The fold scenario is
 gated and does not supply a run witness here.
 Impact: Raw pass-through or a nonexistent request can be reported as
@@ -349,15 +349,22 @@ Check: `always` - for each matched baseline/candidate serving scenario, require
 zero feature-added per-transform semantic-judge calls, native-source rereads,
 and storage queries; each positive-budget unwrapped history body must be empty
 or satisfy `estimate_tokens(body) <= effective_history_budget`. Separately check
-the wrapped-history retry policy and OpenCode's 25%-headroom heuristic gate:
+the wrapped-history retry policy and OpenCode's gate, which reads a candidate by
+the provider's count of the latest answered request and the text added since, and
+by the 25%-headroom heuristic where there is no such count. There is none before
+a first answer, where the harness states none, for the harness's own summary
+call, and where the two requests cannot be compared, as behind a compaction or a
+restart with summaries. While a hold stands, a candidate is under the limit only
+where the heuristic has it there and no count has it over:
 with a known limit, an over-limit candidate that grows declines unless it is
 `small_growth`: the bytes it adds on balance to what a decline would serve,
 charged with the same headroom, are at most a quarter of the limit, the limit is
 48,000 tokens or more, the messages the user sent together last are found in the
 harness's array and hold at most 20,000 tokens of text, the request is not the
 harness's own summary call and carries no note to deliver, and no hold stands. A
-request admitted as `small_growth` whose assistant message did not end by itself
-sets the hold, whatever its error says, unless the user stopped it; a stop for
+request admitted as `small_growth`, or as `fits` by its count where the
+heuristic alone would have declined it or taken it for a `small_growth`, whose assistant
+message did not end by itself sets the hold, whatever its error says, unless the user stopped it; a stop for
 length and an attempt that the harness repeats are no such end. The hold ends with
 a request admitted as `fits` that stands behind another fold, or another
 compaction of the harness, than that request did. `fits`, `shrinks`, and

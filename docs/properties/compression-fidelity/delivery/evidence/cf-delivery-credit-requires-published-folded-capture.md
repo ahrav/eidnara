@@ -19,10 +19,10 @@ independent false-success routes. Inspected 2026-09-19 at
 - [history_summarizer.rs:4234-4286](../../../../../crates/daemon/src/history_summarizer.rs#L4234-L4286)
   tests valid scripted publication in-process; status unaudited. Its presence
   does not prove the direct-host/OpenCode seam is qualified.
-- [transform-session-client.ts:1856-1989](../../../../../packages/opencode-plugin/src/hooks/context/transform-session-client.ts#L1856-L1989)
+- [transform-session-client.ts](../../../../../packages/opencode-plugin/src/hooks/context/transform-session-client.ts#execute)
   validates recipe, source, boundary, and invocation before replacing the host
   array. Failure reports raw serving. The input can still answer the follow-up.
-- [rust-mode-transform.test.ts:1896-1992](../../../../../packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts#L1896-L1992)
+- [rust-mode-transform.test.ts:2966-3062](../../../../../packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts#L2966-L3062)
   checks raw input retention on a missing recipe and a bad boundary; status
   unaudited.
 - [rust-harness.ts:577-601](../../../../../packages/e2e-tests/src/rust-harness.ts#L577-L601)
@@ -33,7 +33,7 @@ independent false-success routes. Inspected 2026-09-19 at
   [reset](../../../../../packages/e2e-tests/src/mock-provider/server.ts#L214-L216)
   deletes them, and its [handler](../../../../../packages/e2e-tests/src/mock-provider/server.ts#L267-L308)
   records the received body. Retain observations before scripted helper reuse.
-- [invocation-budget.ts:106-130](../../../../../packages/opencode-plugin/src/hooks/context/invocation-budget.ts#L106-L130)
+- [invocation-budget.ts](../../../../../packages/opencode-plugin/src/hooks/context/invocation-budget.ts#validateInvocation)
   admits fitting, shrinking, small-growth, and unknown-limit arrays. Preserve these
   rules; record their reason rather than inventing an exact provider token cap.
 
