@@ -3366,6 +3366,24 @@ describe("a request that the daemon does not answer", () => {
             expect(await goesOut()).toEqual(bare);
         });
 
+        // Rejects a client that goes by the words of the message, and one that names each terminal refusal so.
+        it("says with the daemon's own message, and nothing more, that the session is not open on this route", async () => {
+            const { goesOut, host, passes, send } = await known();
+            const told = "not open on this route";
+            for (const [code, outcome] of [
+                ["session_unresolved", { ...bare, sessionUnresolved: told }],
+                ["session_unresolved", { ...bare, sessionUnresolved: told }],
+                ["store_load_failed", bare],
+            ] as const) {
+                host.values.push({ id: `u${host.values.length}`, text: "go on" });
+                passes.push(() => {
+                    throw new HostCallError("terminal", told, code);
+                });
+                expect(await send()).toEqual(outcome);
+            }
+            expect(await goesOut()).toEqual(again);
+        });
+
         it("says nothing where no summary is missing", async () => {
             // The daemon has named no summary of this session yet.
             const host = longHost(9);

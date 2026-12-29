@@ -13,6 +13,10 @@
  * own and under those of the first root's messages with other text. A daemon that takes such a pass, or takes the ids for
  * the proof, fails these tests.
  *
+ * The person of the Pi session that is refused there is told so once, in the plugin's words and the daemon's, and that of
+ * the first root's session and of a session that joins there with the first one's messages is told nothing of it. A plugin
+ * that says nothing, or says it at each refused pass, fails this test.
+ *
  * In the last test a route bound at the second root, under a session id of its own, sends `mirror.pull`. An answer
  * that holds the note's text fails the test, as that of a daemon which answers the name with a page of the notes
  * changefeed does; a call that is refused or that fails passes it. That the daemon answers the name as an unknown
@@ -52,6 +56,9 @@ const PAGE = {
     include_history_segments_after_seq: -1,
 };
 const REFUSAL = { kind: "terminal", code: "session_unresolved", message: CROSS_ROOT };
+/** What the plugin says of a refused session, ahead of the daemon's message. */
+const LEFT_ALONE =
+    "Eidnara leaves this session's requests as they are, so the session goes on here without Eidnara's summaries and memory (session_unresolved):";
 
 let binaries: Binaries;
 const roots: string[] = [];
@@ -130,24 +137,30 @@ async function openCodeWindowAtSecondRoot({ client, rootB }: FirstRoot, told: To
     return stringsIn(output.messages).join("\n");
 }
 
-/** What `turn` gives, where the plugin has logged the daemon's refusal of its one pass. A plugin that sends none shows nothing. */
-async function refusedTurn(turn: () => Promise<string>): Promise<string> {
+/** What `turn` gives, with the daemon's refusals of its passes as the plugin has logged them. */
+async function withRefusals<T>(turn: () => Promise<T>) {
     const { sessionLog } = (await pluginModules()).logger;
     const warned = spyOn(sessionLog, "warn");
     try {
-        const sent = await turn();
-        const refusals = warned.mock.calls.filter(
-            ([, , error]) => (error as { code?: string } | undefined)?.code === REFUSAL.code,
-        );
-        expect(refusals).toHaveLength(1);
-        return sent;
+        const given = await turn();
+        const refusals = warned.mock.calls
+            .map(([, , error]) => error as { code?: string; message: string } | undefined)
+            .filter((error) => error?.code === REFUSAL.code);
+        return { given, refusals };
     } finally {
         warned.mockRestore();
     }
 }
 
+/** What `turn` gives, where the plugin has logged the daemon's refusal of its one pass. A plugin that sends none shows nothing. */
+async function refusedTurn(turn: () => Promise<string>): Promise<string> {
+    const { given, refusals } = await withRefusals(turn);
+    expect(refusals).toHaveLength(1);
+    return given;
+}
+
 /** A daemon whose store holds a folded session, that session opened in Pi at the first root, and a note of it. */
-async function firstRootWithNote() {
+async function firstRootWithNote(notify?: (notice: string) => void) {
     let dataDir = "";
     const fixture = await startFixture(binaries, [SESSION], undefined, undefined, (dir) => {
         dataDir = dir;
@@ -167,7 +180,18 @@ async function firstRootWithNote() {
         const { transport } = await pluginModules();
         const client = transport.createHostModuleClient(fixture.stack.connectionFile);
         disconnect = () => client.disconnect();
-        first = await openPiSession(fixture.root, fixture.stack, SESSION, rootA);
+        first = await openPiSession(
+            fixture.root,
+            fixture.stack,
+            SESSION,
+            rootA,
+            undefined,
+            undefined,
+            MESSAGES,
+            undefined,
+            undefined,
+            notify,
+        );
         // The first pass forms the session's lineage on the first root.
         await first.harness.session.prompt("in the first project");
         const served = stringsIn(first.harness.requests[0]).join("\n");
@@ -209,6 +233,7 @@ async function firstRootWithNote() {
             root: fixture.root,
             stack: fixture.stack,
             client,
+            harness: first.harness,
             rootA,
             rootB,
             served,
@@ -338,6 +363,68 @@ describe.skipIf(!active)("a route of one project root and what another root hold
             }
         }, 300_000);
     }
+
+    it("tells the person of a refused Pi session once, and nobody of a session that has its pass", async () => {
+        const atFirst: string[] = [];
+        const first = await firstRootWithNote((notice) => atFirst.push(notice));
+        const ofRefusal = (notices: string[]) =>
+            notices.filter((notice) => notice.includes(REFUSAL.code));
+        /** Two turns of a session at the second root: what each sent, and the notices of a refusal up to its end. */
+        const turnsAtSecondRoot = async (home: string, told?: Told) => {
+            mkdirSync(home);
+            const notices: string[] = [];
+            const { harness, close } = await openPiSession(
+                home,
+                first.stack,
+                SESSION,
+                first.rootB,
+                undefined,
+                undefined,
+                MESSAGES,
+                undefined,
+                told,
+                (notice) => notices.push(notice),
+            );
+            try {
+                const turns: { sent: string; said: string[] }[] = [];
+                for (const prompt of ["in the second project", "and once more"]) {
+                    await harness.session.prompt(prompt);
+                    const sent = stringsIn(harness.requests.at(-1)).join("\n");
+                    turns.push({ sent, said: ofRefusal(notices) });
+                }
+                return turns;
+            } finally {
+                await close();
+            }
+        };
+        try {
+            const { segments } = await first.held();
+            const refused = await withRefusals(() =>
+                turnsAtSecondRoot(join(first.root, "second-home"), OWN_IDS),
+            );
+            expect(refused.refusals).toMatchObject([REFUSAL, REFUSAL]);
+            const notice = `${LEFT_ALONE} ${refused.refusals[0]?.message}`;
+            expect(refused.given.map(({ said }) => said)).toEqual([[notice], [notice]]);
+            expect(notice).not.toMatch(/[/\\]|another project/i);
+
+            // A session that shows the first one's messages joins it there, so its turns have the history segments.
+            const joined = await withRefusals(() =>
+                turnsAtSecondRoot(join(first.root, "third-home")),
+            );
+            expect(joined.refusals).toEqual([]);
+            for (const { sent, said } of joined.given) {
+                expect(shownIn(sent, segments).length).toBeGreaterThan(COVERED / 4);
+                expect(said).toEqual([]);
+            }
+
+            await first.harness.session.prompt("in the first project again");
+            const last = stringsIn(first.harness.requests.at(-1)).join("\n");
+            expect(shownIn(last, segments).length).toBeGreaterThan(COVERED / 4);
+            expect(ofRefusal(atFirst)).toEqual([]);
+        } finally {
+            await first.close();
+        }
+    }, 300_000);
 
     it("is given no note of the other root through mirror.pull", async () => {
         const { stack, rootB, close } = await firstRootWithNote();

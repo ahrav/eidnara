@@ -195,6 +195,11 @@ export const SESSION_STATE_UNSUPPORTED_NOTICE =
     "stored state, as a newer build writes it (session_state_unsupported), so the session goes on without Eidnara's " +
     "passes. Run that build's daemon with its plugin, or begin a new session.";
 
+/** Shown once, with the daemon's message behind it, in a session whose pass the daemon refused with `session_unresolved`. */
+export const SESSION_UNRESOLVED_NOTICE =
+    "Eidnara leaves this session's requests as they are, so the session goes on here without Eidnara's summaries and " +
+    "memory (session_unresolved):";
+
 /** Why the daemon composed no project memory where the user can do something about its Kernel store. */
 export type KernelStoreRefusal = "store_unsupported" | "store_unavailable";
 

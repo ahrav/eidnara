@@ -27,6 +27,7 @@ import {
     KERNEL_UNAVAILABLE_NOTICE,
     KERNEL_UNSUPPORTED_NOTICE,
     SESSION_STATE_UNSUPPORTED_NOTICE,
+    SESSION_UNRESOLVED_NOTICE,
 } from "../../shared/host-lifecycle/start-notice";
 import { setSessionOutdated } from "../../shared/host-lifecycle/unconfirmed-daemon";
 import { FakeKernel } from "../../shared/kernel-client-testing/fake-kernel";
@@ -10764,6 +10765,43 @@ describe("eidnara hook", () => {
         });
         const said = liveSessionState.standingNotices.get("ses-a");
         expect(said).toBe(SESSION_STATE_UNSUPPORTED_NOTICE);
+    });
+
+    it("shows one toast in each session that the daemon refuses on this root, and none for another failure", async () => {
+        useTempDataHome("hook-session-unresolved-");
+        let code = "transform_failed";
+        const fake = createFakeModuleClient(() => {
+            throw new HostCallError("terminal", "start anew.", code);
+        });
+        const client = createClientMock();
+        const answers = [() => ({ error: "no TUI" })];
+        client.tui.showToast = mock(async () => answers.shift()?.() ?? { data: true }) as never;
+        const liveSessionState = createLiveSessionState();
+        liveSessionState.subagentSessions.add("ses-child");
+        const hook = requireHook(
+            createEidnaraHook(
+                createDeps({ client, rustModeModuleClient: fake.client, liveSessionState }),
+            ),
+        );
+        const pass = async (sessionId: string): Promise<number> => {
+            const messages = installOneRawMessage(sessionId);
+            await hook["experimental.chat.messages.transform"]({}, { messages });
+            await Bun.sleep(0);
+            return client.tui.showToast.mock.calls.length;
+        };
+        expect(await pass("ses-a")).toBe(0);
+        code = "session_unresolved";
+        // The host refuses the first toast, so the session's next pass sends it again.
+        expect([await pass("ses-a"), await pass("ses-a"), await pass("ses-a")]).toEqual([1, 2, 2]);
+        const message = `${SESSION_UNRESOLVED_NOTICE} start anew.`;
+        expect(client.tui.showToast).toHaveBeenLastCalledWith({
+            body: { title: "Eidnara memory", message, variant: "warning", duration: 20_000 },
+        });
+        expect(liveSessionState.standingNotices.get("ses-a")).toBe(message);
+        expect([await pass("ses-b"), await pass("ses-b")]).toEqual([3, 3]);
+        expect([await pass("ses-child"), await pass("ses-child")]).toEqual([3, 3]);
+        for (let other = 0; other < MAX_LIVE_USAGE_SESSIONS; other += 1) await pass(`ses-${other}`);
+        expect(await pass("ses-a")).toBe(3 + MAX_LIVE_USAGE_SESSIONS);
     });
 
     it("says in a session whose requests are refused for what stands in it, and in its status until one is answered", async () => {
