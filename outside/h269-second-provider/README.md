@@ -16,7 +16,8 @@ against a build of the default branch (read at bdfe76a8f0), and write the joint 
   set with `cautioned` and `derived` listed.
 - `probes.txt`, `probes2.txt`: request lines sent by hand. `parity.ts`: the root vectors of
   `crates/portable-gateway/tests/fixtures/root-parity.json` against the provider.
-- `probe-cases*/`: three case files of the seat's own.
+- `probe-cases*/`: three case files of the seat's own. `session.txt`, `session.ts`: one session of 30 lines sent to the
+  provider and to a build of bdfe76a8f0 (`runs/session-second.txt`, `runs/session-tip.txt`).
 - `runs/`: every report, as `serde_json` writes a `Report`. `table-v1.tsv`, `table-v2.tsv`: one line a case file
   (first run, last run, pinned build, build of bdfe76a8f0).
 
