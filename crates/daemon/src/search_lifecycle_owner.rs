@@ -1420,7 +1420,9 @@ impl SearchLifecycleOwner {
         identity: &ProjectionIdentity,
         budget: &EvalBudget,
     ) -> SliceOutcome {
-        let (checkpoint, report) = match self.catch_up(
+        // A catch-up that is refused ahead of the hold's extension does not say that the hold is of an earlier lease, and at the tip none asks.
+        let of_earlier_lease = !selection.hold_is_of_lease(self.kernel.lease_epoch());
+        let (acknowledged_tip, report) = match self.catch_up(
             selection,
             spec,
             &intent.consumer.consumer_id,
@@ -1428,14 +1430,13 @@ impl SearchLifecycleOwner {
             budget,
         ) {
             Ok(caught_up) => caught_up,
+            Err(_) if of_earlier_lease => (None, None),
             Err(error) => return SliceOutcome::Blocked(error.to_string()),
         };
-        let at_tip = report.is_none();
-        if !at_tip {
+        if report.is_some() {
             let _ = self.refresh(inputs, Some(selection), identity, budget);
         }
-        // An episode that is refused ahead of the hold's extension does not say that the hold is of an earlier lease, and at the tip none runs.
-        let hold_lost = !selection.hold_is_of_lease(self.kernel.lease_epoch())
+        let hold_lost = of_earlier_lease
             || report
                 .as_ref()
                 .is_some_and(|report| catch_up_hold_lost(&report.end));
@@ -1450,7 +1451,7 @@ impl SearchLifecycleOwner {
                 SliceOutcome::CaughtUp,
             ),
         };
-        if at_tip {
+        if let Some(checkpoint) = acknowledged_tip {
             self.clean_messages(selection, checkpoint, budget);
         }
         outcome
@@ -1489,7 +1490,7 @@ impl SearchLifecycleOwner {
         }
     }
 
-    /// Applies the commits since the selected family's checkpoint under the hold that checkpoint names, one episode toward the tip, and acknowledges them. Returns the checkpoint it read and the episode's report, `None` only when that checkpoint is at the kernel tip and the consumer has acknowledged it; an unacknowledged prefix runs the episode, whose reconciliation acknowledges it. The hold binding is the running lease, so a family built in an earlier incarnation reports its dead hold as a blocked episode. At the tip no episode asks for the hold, and one that is refused earlier does not reach it, so `settle_current` also judges the hold by the lease it was captured under.
+    /// Applies the commits since the selected family's checkpoint under the hold that checkpoint names, one episode toward the tip, and acknowledges them. Returns the selected checkpoint alone when it is at the kernel tip and the consumer has acknowledged it, and otherwise the episode's report alone; an unacknowledged prefix runs the episode, whose reconciliation acknowledges it. The hold binding is the running lease, so a family built in an earlier incarnation reports its dead hold as a blocked episode. At the tip no episode asks for the hold, and one that is refused earlier does not reach it, so `settle_current` also judges the hold by the lease it was captured under.
     fn catch_up(
         &self,
         selection: &SearchSelection,
@@ -1497,7 +1498,7 @@ impl SearchLifecycleOwner {
         consumer_id: &str,
         identity: &ProjectionIdentity,
         budget: &EvalBudget,
-    ) -> Result<(i64, Option<EpisodeReport>), BuildError> {
+    ) -> Result<(Option<i64>, Option<EpisodeReport>), BuildError> {
         let checkpoint = selection.observe_selected(budget)?.checkpoint;
         let local = checkpoint.checkpoint_commit_seq;
         if local >= self.kernel.tip_within_budget(budget)?
@@ -1506,7 +1507,7 @@ impl SearchLifecycleOwner {
                 .outbox_consumer_checkpoint_within_budget(budget, consumer_id)?
                 .is_some_and(|acknowledged| acknowledged >= local)
         {
-            return Ok((local, None));
+            return Ok((Some(local), None));
         }
         let reader = selection.pin(&self.kernel, self.admission.gate(), budget)?;
         let grants = self.admission.gate().admit_all(
@@ -1545,7 +1546,7 @@ impl SearchLifecycleOwner {
                     episode.cancel();
                 }
             })?;
-        Ok((local, Some(report)))
+        Ok((None, Some(report)))
     }
 
     /// Keeps one supervisor maintaining the selected family for the current tenant. A running tenant within its tenure and still on the roster is left alone; one past its tenure or off the roster, whose episode grant has expired, or whose bounds the manifest no longer yields is handed back for joining; with none running, the next roster project in sorted order after the last tenant starts through [`SearchSelection::start_maintenance`], which admits and charges it. No roster means no maintenance.

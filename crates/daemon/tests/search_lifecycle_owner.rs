@@ -8806,7 +8806,8 @@ fn a_message_cleanup_over_a_damaged_family_earns_its_corruption_rebuild() {
 /// The first commit behind the family deletes an artifact, which no catch-up episode propagates, so each episode is
 /// refused ahead of the hold. Under the lease of its hold the family stays blocked there. Behind a restart the first
 /// slice asks for the rebuild all the same, and the consumer's acknowledgement stands ahead of the deletion. It rejects
-/// a slice that tells the hold's lease from the episode's end alone, which keeps the old family and its seed.
+/// a slice that tells the hold's lease from the episode's end alone, which keeps the old family and its seed. The same
+/// holds where a hook that the catch-up asks is left out of the manifest, so that no episode runs.
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
 async fn a_restart_asks_for_the_rebuild_where_the_next_commit_is_refused() {
     let root = tempfile::tempdir().unwrap();
@@ -8831,18 +8832,30 @@ async fn a_restart_asks_for_the_rebuild_where_the_next_commit_is_refused() {
     };
     let outcome = first.run_slice(&slice_budget());
     assert!(refused(&outcome), "{outcome:?}");
+    let identity = identity(&kernel_incarnation_id(home));
+    let others: Vec<_> = (ProjectionHook::ALL.into_iter())
+        .filter(|hook| *hook != ProjectionHook::GitDurableRows)
+        .collect();
+    let without = manifest_json(&identity, &others);
+    write_records(home, &without, &campaign_json(&identity));
+    let outcome = first.run_slice(&slice_budget());
+    assert!(matches!(outcome, SliceOutcome::Blocked(_)), "{outcome:?}");
     first.shutdown().await.unwrap();
     drop(first);
     drop(corpus);
 
-    let corpus = Corpus::open(home);
-    let owner = owner(home, &corpus.kernel);
-    let outcome = owner.run_slice(&slice_budget());
-    assert!(
-        matches!(outcome, SliceOutcome::Rebuild(Cause::CatchUpHoldLost)),
-        "{outcome:?}"
-    );
-    let stands = corpus.kernel.outbox_consumer_checkpoint(CONSUMER).unwrap();
-    assert_eq!(stands, acknowledged);
-    owner.shutdown().await.unwrap();
+    for hooks in [&ProjectionHook::ALL[..], &others] {
+        let manifest = manifest_json(&identity, hooks);
+        write_records(home, &manifest, &campaign_json(&identity));
+        let corpus = Corpus::open(home);
+        let owner = owner(home, &corpus.kernel);
+        let outcome = owner.run_slice(&slice_budget());
+        assert!(
+            matches!(outcome, SliceOutcome::Rebuild(Cause::CatchUpHoldLost)),
+            "{outcome:?}"
+        );
+        let stands = corpus.kernel.outbox_consumer_checkpoint(CONSUMER).unwrap();
+        assert_eq!(stands, acknowledged);
+        owner.shutdown().await.unwrap();
+    }
 }
