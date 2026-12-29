@@ -1857,6 +1857,14 @@ fn publish_prepared(
                     admission,
                 });
             }
+            // A document's replaced text ends with the revision that replaces it. Judged behind the batch's last row, for units of one text share their evidence.
+            let documents = (pending.iter().zip(&published)).filter(|(index, _)| {
+                units[**index].1.class == OccurrenceClass::RepositoryDocuments
+            });
+            for replaced in documents.filter_map(|(_, unit)| unit.replaced_object_id.as_deref()) {
+                let cited = envelope.source_descriptor_evidence(replaced)?;
+                retire_uncited_evidence(envelope, cited.iter().map(|(_, evidence)| evidence))?;
+            }
             Ok(main_result.expect("the batch commits a write or a unit"))
         })
         .map_err(|error| BatchRefusal {

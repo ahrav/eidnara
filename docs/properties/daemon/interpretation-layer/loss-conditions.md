@@ -85,7 +85,7 @@ read to one capture step.
 
 | Read | Arm | Capture step |
 | --- | --- | --- |
-| `Text` within the unit cap | `project_docs.rs:258-262` | publish head plus one, or `documents_unchanged` when the live digest matches |
+| `Text` within the unit cap | `project_docs.rs:258-262` | publish head plus one, `documents_unchanged` when the live digest matches, or `documents_refused` when exact retention refuses the changed text |
 | `Text` past the unit cap | `plan_document` | skip, `documents_oversize` |
 | `Missing` | `project_docs.rs:240`: `ENOENT` on the final component in a parent that resolved beneath the root | retire the live capture-domain row, else `documents_missing` |
 | `Unreadable` | `project_docs.rs:226` (the parent is absent, a symlink, across a mount, or unopenable, a nested path on a host that refuses `openat2` included), `:242` (any other final-component failure) | skip, `documents_unreadable` |
@@ -96,9 +96,13 @@ read to one capture step.
 A path that leaves the list is not read. The next capture job of a pass that
 composed the project's block from a list without that path, an empty list
 included, retires the live capture-domain row there
-(`crates/daemon/src/source_capture.rs#retire_unlisted`). Each retirement takes
-along the evidence that no other live row cites, and a publication ends that of
-the revision it replaced in a commit behind it.
+(`crates/daemon/src/source_capture.rs#retire_unlisted`), but not where the default
+list stands in for one the loader refused. Each such job reads every live
+`RepositoryDocuments` descriptor of the store once for it. Each retirement
+takes along the evidence that no other live row cites, and a publication ends
+that of the revision it replaces in its own commit. A job whose pass composed
+ahead of the last one applied to the project applies nothing and counts its
+reads as `documents_refused`.
 
 Every arm except `Text` and `Missing` skips and retires nothing. The identity
 is `[("project_id", P), ("repository_id", R), ("relative_path", name)]`
@@ -114,9 +118,9 @@ retires every live capture-domain row under another `repository_id`
 (`crates/daemon/src/source_capture.rs#stale_documents`, retired by
 `crates/daemon/src/source_capture.rs#capture_documents`). The path's database
 incarnation, project, and name are then recorded in `swept_paths`
-there, and later passes of the daemon incarnation skip the path's inventory,
-which scans every live
-`RepositoryDocuments` descriptor of the store
+there, and later passes of the daemon incarnation skip the path's inventory of
+stale identities, which scans every live `RepositoryDocuments` descriptor of
+the store
 (`crates/daemon/src/source_capture_tests.rs#the_stale_identity_inventory_runs_once_per_path_and_incarnation`).
 
 A build that keys documents as `(P, P, path)` publishes beside a `(P, git:R,

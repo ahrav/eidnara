@@ -1651,10 +1651,12 @@ async fn a_job_whose_document_capture_ends_in_deadline_still_offers_its_publishe
     let path = admit_document_paths(&["ARCHITECTURE.md"])
         .unwrap()
         .remove(0);
-    let reads = Arc::new(std::sync::Mutex::new(Some(vec![(
-        path,
-        DocumentRead::Text("# Architecture\n".to_owned()),
-    )])));
+    let reads = Arc::new(crate::project_docs::DocumentReads::default());
+    let mut docs = crate::project_docs::ProjectDocs {
+        reads: vec![(path, DocumentRead::Text("# Architecture\n".to_owned()))],
+        ..Default::default()
+    };
+    crate::project_docs::leave_reads(Some(&reads), &mut docs);
     let offer = source_capture::Offer {
         profile: SerializerProfile::OpencodeAiSdk,
         session_id: SESSION.to_owned(),

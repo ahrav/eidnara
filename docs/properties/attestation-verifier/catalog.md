@@ -407,8 +407,8 @@ Guarantee: A `repository_documents` descriptor is identified by `(project_id, re
 Check: `always` - every live document descriptor's digest equals the sha256 of its retained bytes, its revision exceeds every earlier revision of its lineage, and its text is at most `MAX_SOURCE_UNIT_BYTES`; both caps stated by refinement R1
 Fault/timing angle: none
 Required faults and enabling state: a document edited between passes; a document between 64 KiB and 256 KiB
-Confidence: high - [evidence](evidence/p6-document-descriptor-identity-digest-and-revision.md). Read the document step in `crates/daemon/src/source_capture.rs` (unit cap at `:1297`, digest comparison at `:1325`), `MAX_PROJECT_DOC_BYTES` (`crates/daemon/src/project_docs.rs:24`), and `MAX_SOURCE_UNIT_BYTES` (`crates/daemon/src/harness_sources.rs:691`, equal to `MAX_CAPTURE_SOURCE_BYTES` at `crates/memory-store/src/memory_capture.rs:19`)
-Existing check: `crates/daemon/src/project_docs.rs:466`; `crates/kernel/tests/kernel_source_descriptors.rs:1180`, `:2007`, and `:3339` for the evidence-keyed read, which applies the page read's row checks to the descriptor it returns; `crates/daemon/src/source_capture_tests.rs:2096` (unaudited)
+Confidence: high - [evidence](evidence/p6-document-descriptor-identity-digest-and-revision.md). Read the document step in `crates/daemon/src/source_capture.rs#plan_document` (the unit cap and the digest comparison), `MAX_PROJECT_DOC_BYTES` (`crates/daemon/src/project_docs.rs:24`), and `MAX_SOURCE_UNIT_BYTES` (`crates/daemon/src/harness_sources.rs:691`, equal to `MAX_CAPTURE_SOURCE_BYTES` at `crates/memory-store/src/memory_capture.rs:19`)
+Existing check: `crates/daemon/src/project_docs.rs:466`; `crates/kernel/tests/kernel_source_descriptors.rs:1180`, `:2007`, and `:3339` for the evidence-keyed read, which applies the page read's row checks to the descriptor it returns; `crates/daemon/src/source_capture_tests.rs#a_configured_document_is_one_lineage_whose_edits_supersede_and_removal_retires` (unaudited)
 Impact: the verifier's claim is this descriptor's path, digest, and byte length (D2); a wrong digest would make every verdict meaningless
 Open questions: None.
 
@@ -417,13 +417,13 @@ Open questions: None.
 Type: safety
 Reachability: explicit-config-only - source capture publishes documents only when `source_capture_enabled` is on, and it defaults to off (`crates/daemon/src/config.rs:366`)
 Status: active
-Exercised: yes - source-capture tests edit, remove, rename, and fail to read documents
-Guarantee: Source capture republishes a document only when its digest changes, retires the capture's own lineage when the file is missing or a composing pass's list does not hold its path, retires stale lineages of a path first, and retires nothing when a read fails.
+Exercised: yes - source-capture tests edit, remove, rename, and fail to read documents, and take their paths off the list
+Guarantee: Source capture publishes a document only where its lineage has no live capture-owned revision or its digest differs from that revision's, retires the capture's own lineage when the file is missing or a composing pass's list does not hold its path, retires stale lineages of a path first, and retires nothing when a read fails.
 Check: `always` - a publication either has no live capture-owned predecessor or changes that predecessor's digest; retirement of the current repository lineage follows a read that found the file missing or a composing pass whose list does not hold the path, retirement of another repository identity's lineage follows a read that settles the path or such a pass, and an unreadable read retires nothing
-Fault/timing angle: a document edited or removed between passes
-Required faults and enabling state: an unchanged document; a removed document; a renamed document; an unreadable document
+Fault/timing angle: a document edited or removed between passes, or its path taken off the list
+Required faults and enabling state: an unchanged document; a removed document; a renamed document; an unreadable document; a captured document whose file stays and whose path the list of a newly composed prompt block leaves out, by a shorter list and by an empty one; such a row of an earlier repository identity in a pass whose derivation fails
 Confidence: high - [evidence](evidence/p6-document-republishes-only-on-digest-change-and-retires-on-missing.md). Read the cited tests at the branch tip
-Existing check: in `crates/daemon/src/source_capture_tests.rs`, `a_configured_document_is_one_lineage_whose_edits_supersede_and_removal_retires`, `a_missing_document_retires_only_the_captures_own_lineage`, `a_renamed_document_retires_the_old_path_and_publishes_the_new`, `unreadable_documents_are_counted_and_retire_nothing` and `every_stale_lineage_of_a_path_retires_before_the_current_one_publishes`; `crates/daemon/src/source_capture_tests.rs#a_document_taken_off_the_list_retires_with_its_evidence` and `crates/daemon/src/source_capture_tests.rs#a_failed_derivation_still_ends_a_document_off_the_list` for a path off the list (unaudited)
+Existing check: in `crates/daemon/src/source_capture_tests.rs`, `a_configured_document_is_one_lineage_whose_edits_supersede_and_removal_retires`, `a_missing_document_retires_only_the_captures_own_lineage`, `a_renamed_document_retires_the_old_path_and_publishes_the_new`, `unreadable_documents_are_counted_and_retire_nothing`, `every_stale_lineage_of_a_path_retires_before_the_current_one_publishes` for the end of each stale row, and `a_crash_between_retire_and_publish_leaves_no_live_row_and_the_next_pass_publishes` for one stale row that ends first; `crates/daemon/src/source_capture_tests.rs#a_document_taken_off_the_list_retires_with_its_evidence`, `crates/daemon/src/source_capture_tests.rs#an_emptied_list_retires_every_captured_document` and `crates/daemon/src/source_capture_tests.rs#a_failed_derivation_still_ends_a_document_off_the_list` for a path off the list (unaudited)
 Impact: a retired descriptor makes a decision unverifiable (`descriptor_retired`)
 Open questions: None.
 
@@ -498,7 +498,7 @@ Check: `always` - every row citing document evidence through `evidence_id`, and 
 Fault/timing angle: none
 Required faults and enabling state: F14: document evidence cited through the row FK, the observation FK, or the admission event
 Confidence: high - [evidence](evidence/p6-document-evidence-cited-by-fk-serves-no-wider-than-explicit-search.md). Read the publisher's class in `crates/daemon/src/source_capture.rs#publish`, the trigger fold in `validate_trigger` (`crates/kernel/src/admission.rs#validate_trigger`), and `surface_visibility` (`crates/kernel/src/admission.rs#surface_visibility`)
-Existing check: `crates/daemon/src/source_capture_tests.rs:2096`; `crates/kernel/tests/kernel_slice.rs:1630`, `:1703`; `crates/daemon/tests/attestation_verifier_attest.rs:572`; none for the trigger fold (unaudited)
+Existing check: `crates/daemon/src/source_capture_tests.rs#a_configured_document_is_one_lineage_whose_edits_supersede_and_removal_retires`; `crates/kernel/tests/kernel_slice.rs:1630`, `:1703`; `crates/daemon/tests/attestation_verifier_attest.rs:572`; none for the trigger fold (unaudited)
 Impact: an attestation citing the evidence by FK would be `Verified` and never auto-injected (K7); D5 places the citation on a decision event
 Open questions: None.
 

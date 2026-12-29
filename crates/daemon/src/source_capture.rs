@@ -33,7 +33,7 @@ use crate::harness_sources::{
 };
 use crate::healing::SerializerProfile;
 use crate::kernel_routes::{KernelOpenCoordinator, ProjectBinding};
-use crate::project_docs::{DocumentPath, DocumentRead};
+use crate::project_docs::{ComposedReads, DocumentPath, DocumentRead};
 use crate::repository_identity::{
     DerivationFailure, MAX_ROOT_WALK_COMMITS, RepositoryIdentity, derive,
 };
@@ -276,6 +276,8 @@ pub(crate) struct SourceCapture {
     /// Each project's repository identity, fixed for the incarnation once a derivation settles it, so a repository that changes mid-incarnation moves its documents at the next restart rather than between passes.
     repository_ids: Mutex<HashMap<String, RepositoryIdentity>>,
     swept_paths: Mutex<HashSet<String>>,
+    /// The latest composition of each project whose list and reads a documents batch applied ([`ComposedReads::order`]). A job runs behind its pass's response, so it can run behind the job of a pass that composed later, and then applies nothing.
+    applied_compositions: Mutex<HashMap<String, u64>>,
     /// The number of the last `session.delete`, which advances it under the capture commit gate. A job whose session was deleted since it was taken publishes nothing ([`crate::memory_capture::DeletedSessions::deleted_since`]).
     delete_epoch: AtomicU64,
     counters: Counters,
@@ -315,6 +317,7 @@ impl Default for SourceCapture {
             ensured_scopes: Mutex::default(),
             repository_ids: Mutex::default(),
             swept_paths: Mutex::default(),
+            applied_compositions: Mutex::default(),
             delete_epoch: AtomicU64::new(0),
             counters: Counters::default(),
             settlements: Mutex::default(),
@@ -402,7 +405,7 @@ pub(crate) struct CaptureHandoff {
 struct PendingDocuments {
     capture: Arc<SourceCapture>,
     /// `None` where the pass composed no prompt block. A pass that composed one holds a read for each path of its list, none for an empty list, and retires the project's captured documents beyond the list ([`CaptureJob::retire_unlisted`]).
-    reads: Option<Vec<(DocumentPath, DocumentRead)>>,
+    composed: Option<ComposedReads>,
     /// The project's repository identity, derived before the commit gate so a slow walk holds no other capture or session deletion.
     identity: Option<Derivation>,
 }
@@ -413,16 +416,16 @@ type Derivation = Result<RepositoryIdentity, DerivationFailure>;
 impl PendingDocuments {
     /// Whether the pass read a document.
     fn has_reads(&self) -> bool {
-        self.reads.as_ref().is_some_and(|reads| !reads.is_empty())
+        (self.composed.as_ref()).is_some_and(|composed| !composed.reads.is_empty())
     }
 }
 
 impl Drop for PendingDocuments {
     fn drop(&mut self) {
-        if let Some(reads) = &self.reads {
+        if let Some(composed) = &self.composed {
             self.capture
                 .counters
-                .add(Count::DocumentsRefused, reads.len());
+                .add(Count::DocumentsRefused, composed.reads.len());
         }
     }
 }
@@ -509,10 +512,10 @@ impl SourceCapture {
         // The documents the pass read when it composed its prompt block are the ones captured; a refusal below drops them counted.
         let documents = PendingDocuments {
             capture: Arc::clone(self),
-            reads: crate::project_docs::take_reads(offer.documents.as_deref()),
+            composed: crate::project_docs::take_reads(offer.documents.as_deref()),
             identity: None,
         };
-        if offer.window.is_empty() && documents.reads.is_none() {
+        if offer.window.is_empty() && documents.composed.is_none() {
             return None;
         }
         // What a transient result holds is neither kept nor counted, so no gauge shows its size.
@@ -528,9 +531,9 @@ impl SourceCapture {
             .map(|value| crate::retained_size::value_retained_bytes(value))
             .sum();
         let document_bytes: usize = documents
-            .reads
+            .composed
             .iter()
-            .flatten()
+            .flat_map(|composed| &composed.reads)
             .map(|(_, read)| match read {
                 DocumentRead::Text(text) => text.len(),
                 _ => 0,
@@ -592,6 +595,12 @@ impl SourceCapture {
         self.repository_ids
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    fn applied_compositions(&self) -> MutexGuard<'_, HashMap<String, u64>> {
+        self.applied_compositions
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
     }
 
     fn swept_paths(&self) -> MutexGuard<'_, HashSet<String>> {
@@ -939,13 +948,13 @@ impl CaptureJob {
         }
         let mut documents = PendingDocuments {
             capture: Arc::clone(&self.capture),
-            reads: self.documents.reads.take(),
+            composed: self.documents.composed.take(),
             identity: None,
         };
         let Some((units, mut copies)) = self.units() else {
             return self.end(Count::RefusedResidentShort);
         };
-        if units.is_empty() && documents.reads.is_none() {
+        if units.is_empty() && documents.composed.is_none() {
             return self.end(Count::Completed);
         }
         let incarnation = match store.database_incarnation_id_within_budget(&self.budget) {
@@ -1019,7 +1028,7 @@ impl CaptureJob {
         }
         let (candidates, keys): (Vec<SourceUnit>, Vec<Option<(String, String)>>) =
             pending.into_iter().chain(unknown).unzip();
-        if candidates.is_empty() && documents.reads.is_none() {
+        if candidates.is_empty() && documents.composed.is_none() {
             return self.end(Count::Completed);
         }
         #[cfg(test)]
@@ -1154,7 +1163,8 @@ impl CaptureJob {
     /// - `documents_refused` also counts every read the pass's capture drops before this batch handles it: a refused or dropped handoff, a job that ends before the batch, a deadline, a failed preview, or a failed retirement.
     /// - A verified missing file retires its live revision when this capture's domain owns it; every other read is counted and retires nothing.
     /// - Ahead of the reads, the project's rows at paths that the pass's list does not hold retire ([`Self::retire_unlisted`]), whatever the reads found and whether or not the identity was derived.
-    /// - Each retirement takes the evidence that its row alone cites, and so does a publication for the revision it replaced, in a commit of its own behind it: a job that stops between the two leaves that evidence.
+    /// - Each retirement takes the evidence that its row alone cites, and so does a publication for the revision it replaces, in its own commit.
+    /// - A batch of an earlier composition than the last one applied to the project ends, publishes and settles nothing, and its reads count as `documents_refused`.
     ///
     /// A refused document leaves the window's publication as it was, and a refused window leaves the documents to this batch. A read this job drops, through a refusal, a busy slot, or a deadline, waits for the next pass that composes the block; that compose reads afresh and republishes what differs from the live revision, so the lineage converges on the latest compose read.
     fn capture_documents(
@@ -1165,13 +1175,19 @@ impl CaptureJob {
         mut documents: PendingDocuments,
     ) -> Count {
         // Until the plan takes the reads, a return drops them counted.
-        let Some(reads) = &documents.reads else {
+        let Some(composed) = &documents.composed else {
             return Count::Completed;
         };
-        let count = reads.len();
-        if let Err(error) = self.retire_unlisted(store, reads) {
+        let count = composed.reads.len();
+        let project_id = &self.slot.session.project_id;
+        let applied = self.capture.applied_compositions().get(project_id).copied();
+        if applied > Some(composed.order) {
+            return Count::Completed;
+        }
+        if let Err(error) = self.retire_unlisted(store, composed) {
             return kernel_end(error);
         }
+        (self.capture.applied_compositions()).insert(project_id.clone(), composed.order);
         if count == 0 {
             return Count::Completed;
         }
@@ -1190,7 +1206,7 @@ impl CaptureJob {
                 };
             }
         };
-        let reads = documents.reads.take().unwrap_or_default();
+        let reads = (documents.composed.take()).map_or_else(Vec::new, |composed| composed.reads);
         let repository_id = identity.value(&self.slot.session.project_id);
         let plan = match self.plan_documents(store, incarnation, repository_id, reads) {
             Ok(plan) => plan,
@@ -1241,28 +1257,17 @@ impl CaptureJob {
         }
         match publish_screened(publisher, &units, crate::now_ms(), Some(&self.budget)) {
             Ok(dispositions) => {
-                let mut replaced = Vec::new();
                 for (disposition, unit) in dispositions.into_iter().zip(units) {
                     self.keep_published(&disposition, unit.text);
                     let count = match disposition {
                         UnitDisposition::Published(published) if published.replayed => {
                             Count::UnitsReplayed
                         }
-                        UnitDisposition::Published(published) => {
-                            replaced.extend(published.replaced_object_id);
-                            Count::UnitsPublished
-                        }
+                        UnitDisposition::Published(_) => Count::UnitsPublished,
                         // Every other disposition of a document counts here: a refused identity or revision, an oversize or deferred unit.
                         _ => Count::DocumentsRefused,
                     };
                     self.capture.counters.add(count, 1);
-                }
-                for object_id in replaced {
-                    if let Err(error) =
-                        self.retire_document(store, &object_id, "repository document replaced")
-                    {
-                        return kernel_end(error);
-                    }
                 }
                 Count::Completed
             }
@@ -1294,7 +1299,7 @@ impl CaptureJob {
                 })
                 .collect()
         };
-        let (_, plan) = store.preview(self.preview_deadline(), |preview| {
+        let (_, plan) = store.preview_within_budget(&self.budget, |preview| {
             let (mut settled, mut swept) = (Vec::new(), Vec::new());
             let mut steps = Vec::with_capacity(documents.len());
             for ((path, read), key) in documents.into_iter().zip(unswept) {
@@ -1391,6 +1396,10 @@ impl CaptureJob {
         }) {
             return Ok(DocumentStep::Skip(Count::DocumentsUnchanged));
         }
+        // Text that exact retention refuses replaces nothing, so the path keeps the row it has, one of an earlier repository identity too.
+        if kernel::exact_text_refusal(&text).is_some() {
+            return Ok(DocumentStep::Skip(Count::DocumentsRefused));
+        }
         let head = preview.source_lineage_head(&lineage)?.unwrap_or(0);
         Ok(DocumentStep::Publish(SourceUnit {
             class: OccurrenceClass::RepositoryDocuments,
@@ -1404,18 +1413,21 @@ impl CaptureJob {
         }))
     }
 
-    /// Retires every live capture-domain row of the project at a path that `listed`, the reads of a composing pass, does not hold, each counted as `documents_retired`. Every composing pass asks, with no record of an earlier answer: between two routes that hold different lists, the pass that composed last decides.
+    /// Retires every live capture-domain row of the project at a path that the list of the composing pass does not hold, each counted as `documents_retired`; none where a default list stands in for a refused one, since the user's own list then leaves no document out. Every composing pass asks, with no record of an earlier answer: between two routes that hold different lists, the pass that composed last decides.
     fn retire_unlisted(
         &self,
         store: &KernelStore,
-        listed: &[(DocumentPath, DocumentRead)],
+        composed: &ComposedReads,
     ) -> Result<(), KernelError> {
         let project_id = self.slot.session.project_id.as_str();
-        let (_, unlisted) = store.preview(self.preview_deadline(), |preview| {
+        let (_, unlisted) = store.preview_within_budget(&self.budget, |preview| {
             // Every documents batch reads here first: a repeat that finds its documents published or retired confirms the writes of the attempts before it.
             preview.record_acknowledged_tip()?;
+            if composed.list_refused {
+                return Ok(Vec::new());
+            }
             document_rows(preview, &self.budget, project_id, |_, path| {
-                !listed.iter().any(|(listed, _)| listed.as_str() == path)
+                !(composed.reads.iter()).any(|(listed, _)| listed.as_str() == path)
             })
         })?;
         for object_id in unlisted {
@@ -1451,14 +1463,6 @@ impl CaptureJob {
                 },
             )
             .map(|_| ())
-    }
-
-    /// A preview's reader wait: the receipt wait, cut to the job's deadline.
-    fn preview_deadline(&self) -> Instant {
-        let wait = Instant::now() + PREVIEW_WAIT;
-        self.budget
-            .deadline()
-            .map_or(wait, |deadline| deadline.min(wait))
     }
 
     /// Every unit of the window, in record order, but for the results of transient tools, which are counted, and answers and comments older than [`MAX_ANSWER_OR_COMMENT_AGE_MS`], with the charges for copies beyond the window share the offer charged; a record the adapter refuses contributes none and is counted. `None` once the budget refuses a unit's copy, which the adapter drops before building the next one.
@@ -1569,7 +1573,7 @@ fn classify(disposition: UnitDisposition, observed_at: i64) -> (Count, Dispositi
 pub(crate) const SESSION_RETIREMENT_PAGE: usize = 128;
 /// Pages one session-retirement inventory snapshot lists. The snapshot is one read transaction, so its pages commit while it reads on, and at most this many listed pages wait for their commit.
 const SESSION_INVENTORY_PAGES: usize = 16;
-/// How long a session-retirement or document preview waits for a pooled reader, and each hand-over of an artifact to the collector for the writer. No longer than the Kernel's `BUSY_TIMEOUT_MS` (`crates/kernel/src/open.rs`), its wait for a lock that another process holds: [`hand_over`] ends its hand-overs at one that this wait has passed.
+/// How long a session-retirement preview waits for a pooled reader, and each hand-over of an artifact to the collector for the writer. No longer than the Kernel's `BUSY_TIMEOUT_MS` (`crates/kernel/src/open.rs`), its wait for a lock that another process holds: [`hand_over`] ends its hand-overs at one that this wait has passed.
 const PREVIEW_WAIT: Duration = Duration::from_secs(5);
 /// Leads the bytes a session-retirement page's receipt key binds.
 const SESSION_RETIREMENT_FORMAT: &str = "source-session-retire.v1";

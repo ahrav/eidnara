@@ -11,6 +11,8 @@
 use std::io::Read as _;
 use std::os::fd::{AsFd as _, BorrowedFd, OwnedFd};
 use std::path::Path;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use rustix::fs::{Mode, OFlags};
 
@@ -84,7 +86,29 @@ pub struct ProjectDocs {
 }
 
 /// Where a pass leaves the configured documents it read for its prompt, for source capture to take once the response is built.
-pub(crate) type DocumentReads = std::sync::Mutex<Option<Vec<(DocumentPath, DocumentRead)>>>;
+#[derive(Default)]
+pub(crate) struct DocumentReads {
+    /// Whether the pass reads the default list in place of a refused one ([`crate::config::DaemonConfig::project_doc_files_refused`]).
+    list_refused: bool,
+    composed: Mutex<Option<ComposedReads>>,
+}
+
+impl DocumentReads {
+    pub(crate) fn new(list_refused: bool) -> Self {
+        Self {
+            list_refused,
+            composed: Mutex::default(),
+        }
+    }
+}
+
+/// The documents one composition read, for source capture.
+pub(crate) struct ComposedReads {
+    /// The composition's place among those of the process: a later one has the greater order.
+    pub(crate) order: u64,
+    pub(crate) list_refused: bool,
+    pub(crate) reads: Vec<(DocumentPath, DocumentRead)>,
+}
 
 /// Appends the canonical form of `raw` to `out`: the leading byte order mark dropped, each line's `\r\n` ending folded to `\n`, trailing spaces and tabs trimmed from every line, and trailing newlines dropped.
 fn canonicalize_doc_content_into(raw: &str, out: &mut String) {
@@ -259,30 +283,31 @@ fn read_beneath(root: BorrowedFd<'_>, path: &DocumentPath, open: OpenBeneath<'_>
 
 /// Moves `docs`' reads into `sink`, replacing any earlier read of the pass, so capture sees the bytes the prompt was built from last.
 pub(crate) fn leave_reads(sink: Option<&DocumentReads>, docs: &mut ProjectDocs) {
+    static COMPOSITIONS: AtomicU64 = AtomicU64::new(0);
     if let Some(sink) = sink {
-        *sink.lock().expect("document reads mutex") = Some(std::mem::take(&mut docs.reads));
+        *sink.composed.lock().expect("document reads mutex") = Some(ComposedReads {
+            order: COMPOSITIONS.fetch_add(1, Ordering::Relaxed),
+            list_refused: sink.list_refused,
+            reads: std::mem::take(&mut docs.reads),
+        });
     }
 }
 
 /// Empties `sink`, so a composition the pass discards leaves no reads.
 pub(crate) fn clear_reads(sink: Option<&DocumentReads>) {
     if let Some(sink) = sink {
-        *sink.lock().expect("document reads mutex") = None;
+        *sink.composed.lock().expect("document reads mutex") = None;
     }
 }
 
-pub(crate) fn take_reads(
-    sink: Option<&DocumentReads>,
-) -> Option<Vec<(DocumentPath, DocumentRead)>> {
-    sink.and_then(|sink| sink.lock().expect("document reads mutex").take())
+pub(crate) fn take_reads(sink: Option<&DocumentReads>) -> Option<ComposedReads> {
+    sink.and_then(|sink| sink.composed.lock().expect("document reads mutex").take())
 }
 
-pub(crate) fn restore_reads(
-    sink: Option<&DocumentReads>,
-    reads: Option<Vec<(DocumentPath, DocumentRead)>>,
-) {
+pub(crate) fn restore_reads(sink: Option<&DocumentReads>, reads: Option<ComposedReads>) {
     if let (Some(sink), Some(reads)) = (sink, reads) {
-        sink.lock()
+        sink.composed
+            .lock()
             .expect("document reads mutex")
             .get_or_insert(reads);
     }
