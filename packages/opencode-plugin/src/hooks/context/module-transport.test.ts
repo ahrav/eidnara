@@ -3291,6 +3291,58 @@ describe("a local close wins over recovery", () => {
     });
 });
 
+// Rejects a look ahead of the waits for the lane and the route, one at the first try alone, and a replay behind a no.
+test("a deletion asks its caller in the moment ahead of each send, and a no sends nothing more", async () => {
+    const dead = new HostCallError("terminal", "no such route", "unknown_channel");
+    const cases = [
+        { answers: [true, true], tries: [undefined], did: ["route", "asked", "sent"] },
+        { answers: [false, true], tries: [undefined], did: ["route", "asked"] },
+        {
+            answers: [true, true],
+            tries: [dead, undefined],
+            did: ["route", "asked", "sent", "route", "asked", "sent"],
+        },
+        {
+            answers: [true, false],
+            tries: [dead, undefined],
+            did: ["route", "asked", "sent", "route", "asked"],
+        },
+    ];
+    for (const { answers, tries, did } of cases) {
+        const instance = new HostModuleTransport("/tmp/unused-eidnara-host.json");
+        const transport = internals(instance);
+        const seen: string[] = [];
+        const left = [...tries];
+        const client = {
+            closeRoute: async () => {},
+            request: async () => {
+                seen.push("sent");
+                const failure = left.shift();
+                if (failure) throw failure;
+                return { ok: true };
+            },
+        } as unknown as HostClient;
+        transport.client = client;
+        const route = { channel: 9, epoch: 1 } as unknown as RouteHandle;
+        transport.ensureRoute = async (sessionId) => {
+            await Bun.sleep(1);
+            seen.push("route");
+            return { client, route, routeKey: `${sessionId}\0/tmp`, generation: 0 };
+        };
+        const asked = answers.values();
+        const deletion = instance.deleteSession("s", "/tmp", () => {
+            seen.push("asked");
+            return asked.next().value === true;
+        });
+        const ended = await deletion.then(
+            () => "deleted",
+            () => "not deleted",
+        );
+        expect(seen).toEqual(did);
+        expect(ended).toBe(did.at(-1) === "sent" ? "deleted" : "not deleted");
+    }
+});
+
 describe("credential rotation during a route bind", () => {
     test("the route binds and is cached under one credential snapshot even if the environment moves mid-bind", async () => {
         const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));

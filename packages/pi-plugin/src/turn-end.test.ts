@@ -247,9 +247,14 @@ it("a_session_whose_file_pi_removed_is_deleted_by_the_command_and_by_nothing_els
     const route = spyOn(transport, "hasSessionRoute").mockReturnValue(true);
     const deleted: unknown[] = [];
     let isOff = true;
+    const file = join(pi.root, `2026-12-28_${SESSION}.jsonl`);
     const call = spyOn(transport, "call").mockImplementation(async (sent) => {
         if (sent.method === "session.delete") {
-            deleted.push([sent.sessionId, sent.projectRoot]);
+            // The file is back in the moment ahead of the send, and gone again.
+            writeFileSync(file, "{}\n");
+            const mayGoThen = sent.mayGo?.();
+            rmSync(file);
+            deleted.push([sent.sessionId, sent.projectRoot, mayGoThen, sent.mayGo?.()]);
             if (isOff) throw new Error("the daemon is off");
         }
         return { state: sent.method === "memory.capture" ? "accepted" : "ready" };
@@ -258,7 +263,6 @@ it("a_session_whose_file_pi_removed_is_deleted_by_the_command_and_by_nothing_els
         call.mockRestore();
         route.mockRestore();
     });
-    const file = join(pi.root, `2026-12-28_${SESSION}.jsonl`);
     const { sessionManager, ui } = pi.ctx;
     const ofPi = { ...sessionManager, getSessionFile: () => file };
     const forget = async (typed: string) => {
@@ -279,7 +283,7 @@ it("a_session_whose_file_pi_removed_is_deleted_by_the_command_and_by_nothing_els
     expect(await forget("no")).toBe(1);
     expect(deleted).toEqual([]);
     expect(await forget("yes")).toBe(1);
-    expect(deleted).toEqual([[SESSION, pi.root]]);
+    expect(deleted).toEqual([[SESSION, pi.root, false, true]]);
     // Nothing is sent again by itself, and the session is shown until the daemon says that it is gone.
     isOff = false;
     for (let turn = 0; turn < 2; turn += 1) await pi.emit("agent_end");
