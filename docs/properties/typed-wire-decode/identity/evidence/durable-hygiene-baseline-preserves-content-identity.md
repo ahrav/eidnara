@@ -11,11 +11,11 @@ table, and latency-audit B4. No new implementation or exercise is implied.
 
 ## Evidence trail
 
-1. `crates/memory-store/src/lib.rs:1369-1394` serializes each hygiene part's
+1. `crates/memory-store/src/lib.rs#TailHygienePartMeasurement` serializes each hygiene part's
    key, content hash, kind, tokens, U tokens, tag metadata, and protection.
    `TailHygieneBaseline` stores those parts and a content signature.
-2. `crates/memory-store/src/lib.rs:1649-1651` stores that baseline in
-   `ModuleMeta`; it is not the in-process `TailHygieneMemo`.
+2. `crates/memory-store/src/lib.rs#ModuleMeta` stores that baseline in
+   `tail_hygiene_baseline`; it is not the in-process `TailHygieneMemo`.
 3. `crates/daemon/src/tail_hygiene.rs#part_measurement` hashes kind name, NUL, and
    content. Excluded parts use `excluded` and zero tokens, but still hash.
 4. Lines 884-885 and 931-934 pass complete `block.bytes` to excluded-part
