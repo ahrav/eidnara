@@ -17,7 +17,7 @@ const USER_FILE: &str = r#"{
 }"#;
 
 /// What each reader makes of [`USER_FILE`], by the key that it reads there.
-const READ: [&str; 11] = [
+const READ: [&str; 10] = [
     "route.memory=false",
     "route.pasted_text=true",
     "route.verifier=true",
@@ -27,8 +27,7 @@ const READ: [&str; 11] = [
     "verifier.enabled=true",
     "sweep.candidates=true",
     "listing.review=Some(\"one/a\")",
-    "listing.memory_by_root=Sessions",
-    "listing.memory_by_root=Nothing",
+    "listing.memory_by_root=Sessions, behind a project's no Nothing",
 ];
 
 /// What each reader answers where no file is read. With memory on in [`USER_FILE`] each one answers otherwise.
@@ -42,7 +41,7 @@ const UNREAD: [&str; 10] = [
     "verifier.enabled=false",
     "sweep.candidates=false",
     "listing.review=None",
-    "listing.memory_by_root=false",
+    "listing.memory_by_root=Nothing, behind a project's no Nothing",
 ];
 
 /// A daemon as its own start builds it, and one bound project. Prints what each reader read.
@@ -92,11 +91,12 @@ async fn print_what_each_reader_reads() {
         review.map(|review| &review.model_ref)
     );
     let memory_by_root = worker.switched.memory_by_root.as_ref().unwrap();
-    println!("listing.memory_by_root={:?}", memory_by_root(&project));
+    let reads = memory_by_root(&project);
     std::fs::create_dir(project.join(".eidnara")).unwrap();
     let no = r#"{ "memory_reviewer": { "enabled": false } }"#;
     std::fs::write(project.join(".eidnara/eidnara.jsonc"), no).unwrap();
-    println!("listing.memory_by_root={:?}", memory_by_root(&project));
+    let behind_it = memory_by_root(&project);
+    println!("listing.memory_by_root={reads:?}, behind a project's no {behind_it:?}");
 }
 
 /// Runs the test `name` of this module again as a child, with `variable` naming its configuration home. Gives what the

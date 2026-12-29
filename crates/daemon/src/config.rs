@@ -30,7 +30,7 @@
 //! ([`SWITCHES_OFF_IN_ANY_FORM`]) is off where it is no boolean. A tier that gives no object, with no admitted
 //! one of the same file to stand in for it, turns them off in the same way. A route's load takes the file of a held document that
 //! turned memory off, and a user's that listed transient tools ([`KeptList`]), for removed only where two lookups at least [`REMOVAL_WAIT`]
-//! apart found none. Where the project's root lies below the root of a checkout ([`checkout_root_above`]), the project tier there turns memory or capture off
+//! apart found none. Where the project's root lies below the root of a checkout ([`checkout_root_above`]), the project tier there turns memory, capture or the review off
 //! as well, and sets nothing else. Whether a folded session gets a new summary goes by the user's file as it stands
 //! ([`SummaryWord`]), whatever document stands in for it.
 //!
@@ -1705,7 +1705,7 @@ impl ConfigCache {
         if user_path.is_some() {
             self.user.lists_tools_in(&mut effective, &mut warnings);
         }
-        // The checkout's root turns memory or capture off and sets nothing else. No earlier object stands in for its file.
+        // The checkout's root turns memory, capture or the review off and sets nothing else. No earlier object stands in for its file.
         if checkout_identity.is_some() {
             let tier = &self.checkout;
             let (says, _) = merge_tiers_with_warnings(None, tier.value.as_ref());
@@ -1718,6 +1718,12 @@ impl ConfigCache {
             };
             effective.memory_enabled &= says.memory_enabled && !tier.gives_no_object();
             effective.memory_auto_capture &= says.memory_auto_capture;
+            // By that file in the place of the project's, the merge gives the review and what the user turned on beside it. The review is off too where the file gives no object.
+            let (by_root, _) = merge_tiers_with_warnings(user.as_ref(), tier.value.as_ref());
+            let is_reviewed = by_root.memory_reviewer.enabled && !tier.gives_no_object();
+            effective.memory_reviewer.enabled &= is_reviewed;
+            effective.source_capture_enabled &= by_root.source_capture_enabled;
+            effective.contradiction_candidates_enabled &= by_root.contradiction_candidates_enabled;
             if let Some(what) = turned_off {
                 let file = tier.path.file_name().unwrap_or_default().display();
                 warnings.push(format!(
@@ -9262,6 +9268,39 @@ mod memory_switch {
                 assert_eq!(config.memory_enabled, on, "{case}, {below:?} below");
                 assert_eq!(warnings.is_empty(), on, "{case}: {warnings:?}");
             }
+        }
+    }
+
+    /// A no to the review at the root of a checkout holds below it, whatever the file there says, and takes back the consents that the review alone turned on. A yes there turns nothing on. A file that gives no object takes the review with memory.
+    #[test]
+    fn a_no_to_the_review_at_the_root_of_a_checkout_holds_below_it() {
+        const YES: &str = r#"{ "memory_reviewer": { "enabled": true } }"#;
+        const NO: &str = r#"{ "memory_reviewer": { "enabled": false } }"#;
+        const ON: &str =
+            r#""history_summarizer": { "model": "one/a" }, "memory_reviewer": { "enabled": true }"#;
+        let on = format!("{{ {ON} }}");
+        let named = format!("{{ {ON}, \"source_capture\": {{ \"enabled\": true }} }}");
+        for (user, at_the_root, below, is_on, consents) in [
+            (&*on, "{}", None, true, [true, true]),
+            (&*on, YES, None, true, [true, true]),
+            (&*on, NO, None, false, [false, false]),
+            (&*on, NO, Some(YES), false, [false, false]),
+            (&*named, NO, None, false, [true, false]),
+            (&*on, "{", None, false, [true, true]),
+            ("{}", YES, None, false, [false, false]),
+        ] {
+            let nested = Nested::new();
+            write_tier(nested.home.join("eidnara"), Some(user), 1_000);
+            write_tier(nested.project.join(".eidnara"), below, 1_000);
+            write_tier(nested.checkout.join(".eidnara"), Some(at_the_root), 1_000);
+            let (config, _) = load_of_route(&nested.home, &nested.project);
+            let case = format!("{user}, {at_the_root} above {below:?}");
+            assert_eq!(config.memory_reviewer_model().is_some(), is_on, "{case}");
+            let kept = [
+                config.source_capture_enabled,
+                config.contradiction_candidates_enabled,
+            ];
+            assert_eq!(kept, consents, "{case}");
         }
     }
 

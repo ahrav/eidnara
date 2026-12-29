@@ -6541,9 +6541,6 @@ async fn no_memory_is_reviewed_while_a_file_that_decides_for_its_project_has_mem
             r#"{ "enabled": false }"#,
             r#"{ "memory_reviewer": { "enabled": false } }"#,
         ] {
-            if at_the_checkout && off.contains("memory_reviewer") {
-                continue;
-            }
             write(off);
             let settled = worker.drain(&CancellationToken::new()).await;
             assert_eq!(settled, 0, "{case}, {off}");

@@ -474,7 +474,7 @@ both counts are 0.
 
 `status` asks the daemon for `host.status` only and names no project: the
 MemoryReviewer store state, the activation state, whether your own
-configuration file turns the session review on, and every counter the wire
+configuration file turns the session review on, whether the file of the working directory's project keeps that project out of review, and every counter the wire
 document lists. `--json` prints the daemon's block alone.
 A counter prints as `unavailable` when the store is not ready or the value is
 missing or outside its domain, never as zero; a store or activation state the
