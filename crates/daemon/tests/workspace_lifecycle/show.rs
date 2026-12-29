@@ -8,7 +8,7 @@ use daemon::dispatch::PreparedOutcome;
 use daemon::kernel_route_fixtures::{read_request, route_request};
 use portable_gateway::unmapped_root;
 use rusqlite::{Connection, OpenFlags};
-use serde_json::json;
+use serde_json::{Value, json};
 
 use super::delete::{MEMORY_STORE, bind_as, put};
 use super::files::{commit, send_as, start};
@@ -23,6 +23,23 @@ use super::workspaces::{rows, rows_of};
 
 const READ: &str = "eidnara-host workspace: read; nothing was written\n";
 const NOTHING: &str = "{\"memories\":0,\"kept_for_one_person\":0,\"state\":\"open\"}\n";
+const METHOD: &str = "kernel.project.show";
+
+/// The routed method's whole answer with the two numbers, for a project that is open.
+fn numbers(memories: u64, kept_for_one_principal: u64) -> Value {
+    json!({
+        "state": {"kind": "available"}, "memories": memories,
+        "kept_for_one_principal": kept_for_one_principal, "archive": {"state": "open"},
+    })
+}
+
+/// Damages the one scope of the store under `root`, so that its terms name a second project.
+fn name_a_second_project(root: &Path) {
+    let damage = "INSERT INTO scope_term(scope_id,ordinal,dimension,operator,exact_value)
+                  SELECT scope_id,1,'project','exact','another' FROM scope_term";
+    let raw = Connection::open(root.join(KERNEL_STORE)).unwrap();
+    assert_eq!(raw.execute(damage, []), Ok(1));
+}
 
 /// Runs the command: its status, its standard output and its standard error, whole.
 fn show_in(root: &Path, args: &[&str]) -> (i32, String, String) {
@@ -120,10 +137,7 @@ async fn an_id_never_written_and_the_wrong_data_root_read_zeros() {
     assert_eq!(show_in(&wrong, &right), shown(NOTHING));
     other.shutdown();
     assert_eq!(show_in(&wrong, &right), refused("daemon_unreachable"));
-    let damage = "INSERT INTO scope_term(scope_id,ordinal,dimension,operator,exact_value)
-                  SELECT scope_id,1,'project','exact','another' FROM scope_term";
-    let raw = Connection::open(root.join(KERNEL_STORE)).unwrap();
-    assert_eq!(raw.execute(damage, []), Ok(1));
+    name_a_second_project(&root);
     assert_eq!(show_in(&root, &right), refused("store_unsupported"));
     daemon.shutdown();
 }
@@ -239,8 +253,9 @@ async fn show_counts_where_memory_is_off() {
     daemon.shutdown();
 }
 
-/// The routed method's answer is the two numbers and the state, alike on a route that names a principal and on one that
-/// names none. A body with a further member is refused.
+/// The routed method's answer is the two numbers and the state, alike on a route that names no principal, on one that
+/// names the person who keeps a record and on one that names a person who keeps none, which is told an archive too. A
+/// body with a further member is refused.
 ///
 /// Rejects a count that follows the route's principal, an answer that names an object or a principal, and a member
 /// that is dropped in silence.
@@ -251,18 +266,24 @@ async fn the_routed_read_answers_two_numbers_and_takes_no_member() {
     write(&daemon, "note", vec![insert("note", "note")]).await;
     let mut hers = insert("hers", "hers");
     hers["spec"]["principal_only"] = json!(true);
-    let alice = bind_as(&daemon, project, "test", SESSION, Some("alice")).await;
+    let alice = bind_as(&daemon, 8, project, "test", SESSION, Some("alice")).await;
+    let boris = bind_as(&daemon, 9, project, "test", SESSION, Some("boris")).await;
     let request = commit_request(project, "hers", "hers", vec![hers]);
     let answer = daemon.call_on(alice, request).await;
     assert_eq!(state_kind(&answer), "available", "{answer}");
 
-    let ask = route_request("kernel.project.show", SESSION, project);
-    let whole = json!({
-        "state": {"kind": "available"}, "memories": 2, "kept_for_one_principal": 1,
-        "archive": {"state": "open"},
-    });
-    assert_eq!(daemon.call(ask.clone()).await, whole);
-    assert_eq!(daemon.call_on(alice, ask.clone()).await, whole);
+    let ask = route_request(METHOD, SESSION, project);
+    assert_eq!(daemon.call(ask.clone()).await, numbers(2, 1));
+    for route in [alice, boris] {
+        assert_eq!(daemon.call_on(route, ask.clone()).await, numbers(2, 1));
+    }
+    let archive = json!({"op": "archive_project", "operator_id": OPERATOR, "archived": true});
+    let archived = write(&daemon, "archive", vec![archive]).await;
+    let at_ms = &archived["archive"]["at_ms"];
+    let mut whole = numbers(2, 1);
+    whole["archive"] = json!({"state": "archived", "operator_id": OPERATOR, "at_ms": at_ms});
+    assert!(at_ms.is_i64(), "{archived}");
+    assert_eq!(daemon.call_on(boris, ask.clone()).await, whole);
     let mut further = ask;
     further["ids"] = json!([]);
     let refused = daemon.outcome(further).await;
@@ -270,6 +291,44 @@ async fn the_routed_read_answers_two_numbers_and_takes_no_member() {
         matches!(&refused, PreparedOutcome::Error { code, .. } if *code == "invalid_params"),
         "the member was taken"
     );
+}
+
+/// An answer without the numbers is its state alone: another project's root is refused ahead of the body, whose further
+/// member no answer names, and a scope that names a second project leaves the count unread. An unready Kernel is asked in
+/// `kernel_routes.rs`.
+///
+/// Rejects a body read ahead of the route's state, and zeros or a partial count beside a state that is not `available`.
+#[tokio::test]
+async fn a_routed_read_without_the_numbers_answers_its_state_alone() {
+    let daemon = KernelDaemon::start().await;
+    write(&daemon, "note", vec![insert("note", "note")]).await;
+    let elsewhere = tempfile::tempdir().unwrap();
+    let mut further = route_request(METHOD, SESSION, elsewhere.path());
+    further["ids"] = json!([]);
+    let mismatch = json!({"kind": "invalid", "reason": "project_mismatch"});
+    assert_eq!(daemon.call(further).await, json!({"state": mismatch}));
+
+    name_a_second_project(daemon.data_home());
+    let damaged = json!({"kind": "unavailable", "reason": "store_unsupported"});
+    let ask = route_request(METHOD, SESSION, daemon.project());
+    assert_eq!(daemon.call(ask).await, json!({"state": damaged}));
+}
+
+/// Of two live memories one counts behind the erase of the other, and none behind the delete of the project.
+///
+/// Rejects a count of rows whose text an operator replaced, which stay in the store.
+#[tokio::test]
+async fn an_erased_and_a_deleted_memory_do_not_count() {
+    let daemon = KernelDaemon::start().await;
+    let ask = route_request(METHOD, SESSION, daemon.project());
+    let both = vec![insert("one", "one"), insert("two", "two")];
+    write(&daemon, "both", both).await;
+    assert_eq!(daemon.call(ask.clone()).await, numbers(2, 0));
+    write(&daemon, "erase", vec![erase("one")]).await;
+    assert_eq!(daemon.call(ask.clone()).await, numbers(1, 0));
+    let delete = json!({"op": "erase_project", "operator_id": OPERATOR});
+    write(&daemon, "delete", vec![delete]).await;
+    assert_eq!(daemon.call(ask).await, numbers(0, 0));
 }
 
 /// A word that the entry does not know is a usage error with status 2, whose line names the five acts and not the word.

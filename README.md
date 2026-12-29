@@ -841,8 +841,8 @@ build with its `--payload-dir` and digest. What the later build stored is then g
 dropped or deleted after you made the copy is back as it stood then: a retired or marked memory is found and read again,
 messages that you dropped wait again, and the rows of a deleted session return and stay, since OpenCode no longer has
 that session to delete; mark, retire or drop the rest again. A workspace that was archived after the copy was made is
-open again: archive it once more. An older build does not read the archive's state, so under the same data root it
-serves an archived workspace. Where a memory's text was erased or a project's
+open again: archive it once more, where that build has the command. An older build does not read the archive's state,
+so under the same data root it serves an archived workspace. Where a memory's text was erased or a project's
 memory was deleted after you made the copy (the operations `erase_decision` and `erase_project`, sections 7.16 and 7.17
 of [the wire document](docs/host-wire-protocol.md)), or an artifact was purged, do not put the copy back, and delete it,
 since it still holds that text. Right behind the start a Find can answer `unavailable` until the store is
@@ -1261,7 +1261,8 @@ session file holds the summaries.
 To take one workspace's memory out of use and keep it, archive it: `eidnara-host workspace archive --workspace <id>
 --operator <id>`. Its people are then served as with memory off, what they type is not read into memory later, and
 `eidnara-host workspace restore` with the same arguments brings back what stood. `memory.enabled` in the daemon's user
-file is no archive of one workspace: it turns memory off for every workspace of the data root.
+file is no archive of one workspace: it turns memory off for every workspace of the data root. An id under which nothing
+is stored is archived as well, so read the workspace first with `eidnara-host workspace show`.
 
 A project's own file is no archive either: what is typed while it says no can still be read into memory once it says
 yes again.
@@ -1468,8 +1469,8 @@ prints `done` as well. The delete also removes the messages that it finds waitin
 project's harness sessions first: a session that runs goes on saving. `--operator` is stored with each memory that the
 delete takes, so put no text of a memory there. A workspace for which nothing was ever stored prints `done` as a rule,
 so read the workspace first with `eidnara-host workspace show`, which prints how many memories it holds: a mistyped id
-reads zero there and prints `done` here. A workspace or an operator whose name is spelled like an option of the two
-commands cannot be given here either.
+reads zero there and prints `done` here. A workspace or an operator whose name is spelled like an option of
+`erase-record` or `delete-memory` cannot be given here either.
 
 Where the delete has begun, the command prints one JSON line on standard output and one line on standard error that
 says what a delete leaves; that line is no error. Where it prints nothing on standard output, standard error says why,

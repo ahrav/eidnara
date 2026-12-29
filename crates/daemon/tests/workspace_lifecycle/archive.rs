@@ -4,6 +4,7 @@
 
 use std::path::Path;
 
+use daemon::dispatch::PreparedOutcome;
 use kernel::CommitIntent;
 use portable_gateway::unmapped_root;
 use serde_json::{Value, json};
@@ -150,6 +151,113 @@ async fn a_binding_made_before_the_archive_is_answered_the_same() {
     daemon.shutdown();
 }
 
+/// A binding of another workspace that reaches the archived one by an alias finds and reads nothing under that alias, as
+/// under an alias of a workspace that holds nothing, while its own `memory` and the records that its host sends are
+/// answered as before; behind the restore the alias serves what it did. The same holds for an alias of an existing
+/// project, archived and restored with `--directory`. Rejects an archive that a `reach` does not meet, one that ends the
+/// binding or its other sources, and one with `--directory` that takes the id's own workspace.
+#[tokio::test]
+async fn an_alias_of_an_archived_workspace_serves_nothing_and_the_rest_of_its_binding_stands() {
+    let state = tempfile::tempdir().expect("a state root");
+    let root = std::fs::canonicalize(state.path()).expect("the root resolves");
+    let daemon = noted(&root).await;
+    let scratch = tempfile::tempdir().expect("a scratch directory");
+    let [desk, bare] = ["desk", "bare"].map(|name| {
+        let checkout = std::fs::canonicalize(scratch.path()).unwrap().join(name);
+        std::fs::create_dir_all(checkout.join(".git")).unwrap();
+        checkout
+    });
+    let summary = "the shared words of the desk";
+    let note = json!({"op": "insert_decision", "spec": spec("desk-note", 1, summary, "")});
+    let written = send(&daemon, &desk, commit(&desk, "write", vec![note])).await;
+    assert_eq!(written["state"]["kind"], "available", "{written}");
+
+    let bound = |team: &str, checkout: &Path| {
+        let mut gateway = GatewayProcess::start(&root, &[]);
+        let mut request = bind("b-1", "workspace-b");
+        request["bind"]["versions"] = json!([2]);
+        request["bind"]["sources"] = json!(["memory", "host_records", "team", "desk"]);
+        request["bind"]["operations"] = json!(["find", "read", "reach"]);
+        let handle = handle_of(&gateway.exchange(&request), "b-1");
+        let sources = json!([
+            {"source": "team", "workspace": team},
+            {"source": "desk", "workspace": "desk", "directory": checkout, "existing_project": true},
+        ]);
+        let reach = json!({"reach": {"request_id": "h-1", "handle": handle, "sources": sources}});
+        let reached = json!({"request_id": "h-1", "outcome": "reached"});
+        assert_eq!(gateway.exchange(&reach), reached);
+        (gateway, handle)
+    };
+    // The answer lines under each of the four sources: a Find, and a Read where the source takes one.
+    let look = |(gateway, handle): &mut (GatewayProcess, String)| {
+        let keys = [
+            ("memory", Some("theirs-note")),
+            ("host_records", None),
+            ("team", Some("ours-note")),
+            ("desk", Some("desk-note")),
+        ];
+        keys.map(|(source, key)| {
+            let mut asked = find("f-1", handle, "shared words");
+            asked["find"]["sources"] = json!([source]);
+            if key.is_none() {
+                let fields = ["the shared words of the host"];
+                asked["find"]["candidates"] =
+                    json!([{"source": source, "key": "h-1", "revision": 1, "fields": fields}]);
+            }
+            let mut requests = vec![asked];
+            requests.extend(key.map(|key| {
+                let mut asked = read("r-1", handle, key, 1);
+                asked["read"]["source"] = json!(source);
+                asked
+            }));
+            let answer = |request: Value| {
+                gateway.send(request.to_string().as_bytes());
+                gateway.answer_line()
+            };
+            requests.into_iter().map(answer).collect::<Vec<_>>()
+        })
+    };
+    let mut empty = bound("workspace-empty", &bare);
+    let [_, _, no_team, no_desk] = look(&mut empty);
+    drop(empty);
+    let mut reader = bound(SUBJECT, &desk);
+    let first = look(&mut reader);
+    let served = ["theirs-note", "h-1", "ours-note", "desk-note"];
+    for (answers, key) in first.iter().zip(served) {
+        assert!(answers[0].contains(key), "{answers:?}");
+    }
+
+    let on_desk = |name: &str| {
+        let directory = desk.to_str().unwrap();
+        let args = [
+            "--workspace",
+            SUBJECT,
+            "--operator",
+            OPERATOR,
+            "--directory",
+            directory,
+        ];
+        let (status, _, stderr) = ended(workspace_command(&root, name, &args));
+        assert_eq!(status, 0, "{stderr}");
+    };
+    let [memory, host, team, desk_first] = first.clone();
+    archive(&root, SUBJECT);
+    let expected = [memory.clone(), host.clone(), no_team, desk_first];
+    assert_eq!(look(&mut reader), expected, "the id's workspace");
+    restore(&root, SUBJECT);
+    assert_eq!(look(&mut reader), first, "behind its restore");
+    on_desk("archive");
+    assert_eq!(
+        look(&mut reader),
+        [memory, host, team, no_desk],
+        "the project"
+    );
+    on_desk("restore");
+    assert_eq!(look(&mut reader), first, "behind the project's restore");
+    drop(reader);
+    daemon.shutdown();
+}
+
 /// While the workspace is archived a seeding statement, a retirement, a mark and a write sent again are refused as on a
 /// route whose memory is off, and the store holds what it held. An erase of one record is answered as on an open
 /// workspace. Behind the restore the same statement is stored. Rejects a build in which a `cli` route writes into an
@@ -248,6 +356,26 @@ async fn archive_and_restore_sent_again_change_nothing() {
 
     assert_eq!(copies(), stood);
     assert_eq!(rows(&root).remove("decisions"), decisions);
+    daemon.shutdown();
+}
+
+/// An id under which nothing is stored is archived as one that holds memories is: the command prints the state and ends
+/// with status 0, a `show` of the id then reads the archive over a count of zero, and the workspace that was meant stays
+/// open. Rejects an archive that is stored only where a record of the workspace is, and one that prints it regardless.
+#[tokio::test]
+async fn an_id_under_which_nothing_is_stored_is_archived() {
+    let state = tempfile::tempdir().expect("a state root");
+    let root = std::fs::canonicalize(state.path()).expect("the root resolves");
+    let daemon = noted(&root).await;
+    let show = |workspace: &str| {
+        let (status, stdout, stderr) = ended(show_command(&root, &["--workspace", workspace]));
+        assert_eq!(status, 0, "{stderr}");
+        let shown = printed(&stdout);
+        [shown["memories"].clone(), shown["state"].clone()]
+    };
+    archive(&root, "workspace-mistyped");
+    assert_eq!(show("workspace-mistyped"), [json!(0), json!("archived")]);
+    assert_eq!(show(SUBJECT), [json!(2), json!("open")]);
     daemon.shutdown();
 }
 
@@ -359,6 +487,111 @@ async fn an_archive_is_refused_ahead_of_the_receipt_and_acts_on_its_replay() {
     assert_eq!(again["receipt"]["replayed"], true, "{again}");
     assert_eq!(again["archive"]["state"], "archived", "{again}");
     assert!(archive["at_ms"].as_i64() <= again["archive"]["at_ms"].as_i64());
+}
+
+/// The whole answer to an archive or a restore that is applied, whose own commit stands at `commit_seq`.
+fn applied(answer: &Value, commit_seq: i64, archive: Value) -> Value {
+    json!({
+        "state": {"kind": "available"}, "known_as_of": answer["known_as_of"], "tokens": [], "merged": [],
+        "receipt": {"commit_seq": commit_seq, "replayed": false}, "archive": archive,
+    })
+}
+
+/// A project of which the store holds nothing is archived with no row but those of its two commits, so none of a scope,
+/// and an archive under the key of a write whose text was erased since is applied. Rejects an archive that makes the
+/// project's scope as a write does, and one that the erased write's key turns away.
+#[tokio::test]
+async fn an_archive_creates_no_scope_and_takes_the_key_of_an_erased_write() {
+    let daemon = KernelDaemon::start().await;
+    let ask = async |key: &str| {
+        let tip = daemon.tip();
+        let answer = daemon.commit(key, vec![set("operator-1", true)]).await;
+        let archive = json!({"state": "archived", "operator_id": "operator-1", "at_ms": answer["archive"]["at_ms"]});
+        assert!(answer["archive"]["at_ms"].is_i64(), "{answer}");
+        assert_eq!(answer, applied(&answer, tip + 1, archive), "{key}");
+    };
+    let before = rows(daemon.data_home());
+    ask("first").await;
+    let mut behind = rows(daemon.data_home());
+    behind.retain(|table, rows| before.get(table) != Some(rows));
+    let grown: Vec<&str> = behind.keys().map(String::as_str).collect();
+    assert_eq!(
+        grown,
+        ["commit_log", "operation_receipts", "sqlite_sequence"]
+    );
+
+    let operator = daemon.bind_another(9, "cli").await;
+    let restore = commit_request(
+        daemon.project(),
+        "restore",
+        "restore",
+        vec![set("operator-1", false)],
+    );
+    let restored = daemon.call_on(operator, restore).await;
+    assert_eq!(restored["archive"], json!({"state": "open"}));
+    for (key, operation) in [("write", insert("note", "note")), ("erase", erase("note"))] {
+        let written = daemon.commit(key, vec![operation]).await;
+        assert_eq!(written["state"]["kind"], "available", "{written}");
+    }
+    ask("write").await;
+}
+
+/// A harness's route archives an open project and cannot end the archive, which a `cli` route does. Under the archive
+/// that route answers the policy to a disposition's preview and to a write that was applied ahead of it, whose receipt
+/// answers again behind the restore; a body of another shape is refused ahead of the policy. Rejects an archive that asks
+/// for the harness `cli`, a restore that any route admits, and a policy that stands behind the receipt.
+#[tokio::test]
+async fn any_harness_archives_and_a_cli_route_alone_restores() {
+    let daemon = KernelDaemon::start_with(StartOptions {
+        harness: "pi".to_owned(),
+        ..StartOptions::default()
+    })
+    .await;
+    let project = daemon.project();
+    let write = commit_request(project, "write", "write", vec![insert("note", "note")]);
+    let written = daemon.call(write.clone()).await;
+    assert_eq!(written["receipt"]["replayed"], false, "{written}");
+    let operator = daemon.bind_another(9, "cli").await;
+    let archived = daemon
+        .commit("archive", vec![set("operator-1", true)])
+        .await;
+    assert_eq!(archived["archive"]["state"], "archived", "{archived}");
+
+    let tip = daemon.tip();
+    let policy = json!({"state": {"kind": "invalid", "reason": "admission_policy"}});
+    let restore = commit_request(
+        project,
+        "restore",
+        "restore",
+        vec![set("operator-1", false)],
+    );
+    assert_eq!(daemon.call(restore.clone()).await, policy);
+    let mark = json!({"op": "disposition", "object_id": "note", "event": "mark_stale"});
+    let mut preview = commit_request(project, "mark", "mark", vec![mark]);
+    preview["preview"] = json!(true);
+    for request in [&write, &preview] {
+        assert_eq!(
+            daemon.call_on(operator, request.clone()).await,
+            policy,
+            "{request}"
+        );
+    }
+    let mut malformed = write.clone();
+    malformed["operations"] = json!(7);
+    let refused = daemon.outcome_on(operator, malformed).await;
+    assert!(
+        matches!(&refused, PreparedOutcome::Error { code, .. } if *code == "invalid_params"),
+        "the body was answered"
+    );
+    assert_eq!(daemon.tip(), tip);
+
+    let restored = daemon.call_on(operator, restore).await;
+    let open = applied(&restored, tip + 1, json!({"state": "open"}));
+    assert_eq!(restored, open);
+    let again = daemon.call_on(operator, write).await;
+    assert_eq!(again["receipt"]["replayed"], true, "{again}");
+    let previewed = daemon.call_on(operator, preview).await;
+    assert_eq!(previewed["state"]["kind"], "available", "{previewed}");
 }
 
 /// An operation that names the root by another spelling than the resolved one is refused, as a delete is. Rejects a build

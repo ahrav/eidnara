@@ -912,7 +912,7 @@ fn terminal(word: &str) -> Value {
     json!({ "kind": "terminal", "terminal": word })
 }
 
-/// While the project is archived `review.accept` answers `disabled` and writes nothing, for a proposal that creates a memory, revises one or retires one, whatever the owner's record admits; behind the restore each settles. Rejects a build whose archive stops `kernel.commit` alone.
+/// While the project is archived `review.accept` answers `disabled` and writes nothing, for a proposal that creates a memory, revises one or retires one, whatever the owner's record admits, and for one that settled ahead of the archive; a body with an unknown member is refused ahead of it. Behind the restore each settles, and the settled one replays its whole settlement. Rejects a build whose archive stops `kernel.commit` alone, and one that replays a settlement under an archive.
 #[tokio::test]
 async fn no_proposal_of_an_archived_project_is_accepted() {
     let scene = Accepting::start().await;
@@ -930,6 +930,10 @@ async fn no_proposal_of_an_archived_project_is_accepted() {
         ("revised", scene.publish(2, revised).await),
         ("retired", scene.publish(3, retired).await),
     ];
+    let earlier = scene.publish(4, None).await;
+    let mut replay = scene.accept("first", &earlier).await;
+    assert_eq!(replay["replayed"], json!(false), "{replay}");
+    replay["replayed"] = json!(true);
     let route = scene.daemon.bind_another(9, "cli").await;
     let set = async |archived: bool| {
         let operation =
@@ -945,8 +949,20 @@ async fn no_proposal_of_an_archived_project_is_accepted() {
         let refused = scene.accept("first", acceptance).await;
         assert_eq!(refused, terminal("disabled"), "{effect}");
     }
+    let again = scene.accept("first", &earlier).await;
+    assert_eq!(again, terminal("disabled"), "settled ahead of the archive");
+    let mut unknown = earlier.clone();
+    unknown["operation_key"] = json!("first");
+    unknown["further"] = json!(true);
+    let request = envelope("review.accept", &scene.project, unknown);
+    let refused = scene.daemon.outcome(request).await;
+    assert!(
+        matches!(&refused, PreparedOutcome::Error { code, .. } if *code == "invalid_params"),
+        "the member was taken"
+    );
     assert_eq!(scene.kernel.tip().unwrap(), tip);
     set(false).await;
+    assert_eq!(scene.accept("first", &earlier).await, replay);
     for (effect, acceptance) in &selected {
         let settled = scene.accept("first", acceptance).await;
         assert_eq!(settled["replayed"], json!(false), "{settled}");
