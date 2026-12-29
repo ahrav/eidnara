@@ -515,8 +515,8 @@ async fn unwritable_files(root: &Path, error: KernelError) -> String {
 /// under `root` that the store refuses for its mode, as a copy made without the modes leaves them, or `None` where there
 /// is none. A directory of another user is left out, since the daemon's user cannot set its mode. The store opens the
 /// directories in `objects` at their first use and refuses one of another mode there, behind an open that passed, and
-/// such a copy leaves those so too: the line names what mends them, without a look at them. The metadata calls run on
-/// the blocking pool, as those of [`unwritable_files`] do.
+/// such a copy leaves those so too, and the files in them, which the store refuses at a read: the line names what mends
+/// both, without a look at them. The metadata calls run on the blocking pool, as those of [`unwritable_files`] do.
 async fn directories_of_another_mode(root: &Path) -> Option<String> {
     use std::os::unix::fs::MetadataExt as _;
     let root = root.to_path_buf();
@@ -531,8 +531,8 @@ async fn directories_of_another_mode(root: &Path) -> Option<String> {
         mode_of_own(&root).and(mode_of_own(&artifacts))?;
         let (objects, tmp) = (artifacts.join("objects"), artifacts.join("tmp"));
         let end = format!(
-            "Each directory in {objects:?} must be 0700 as well; run `chmod 700` on each. Then start the daemon \
-             again."
+            "Each directory in {objects:?} must be 0700 as well, and each file in those 0600; run `chmod 700` on each \
+             of the directories and `chmod 600` on each of the files. Then start the daemon again."
         );
         let refused = [artifacts, objects, tmp]
             .iter()
@@ -1444,7 +1444,8 @@ mod tests {
                 standard_error.lines(1, &store).await,
                 [format!(
                     "daemon: kernel store open failed after 0.00s: kernel store I/O failed: {store}; {} Each directory \
-                     in {objects:?} must be 0700 as well; run `chmod 700` on each. Then start the daemon again.",
+                     in {objects:?} must be 0700 as well, and each file in those 0600; run `chmod 700` on each of the \
+                     directories and `chmod 600` on each of the files. Then start the daemon again.",
                     named.join(" ")
                 )]
             );
@@ -1494,15 +1495,16 @@ mod tests {
         );
     }
 
-    /// The artifact tree of a Kernel directory as a copy made without the directories' modes leaves it, with one stored
-    /// artifact: every directory of the tree is at 0755, the one in `objects` that holds the object among them. The
-    /// open ends with its line, and the store that opens once each command of the line has been run reads the artifact.
-    /// The store opens a directory in `objects` at its first use alone: with the three directories of the open mended
-    /// and no more, it opens and finds no object, which the test shows first.
+    /// The artifact tree of a Kernel directory as a copy made without modes leaves it, with one stored artifact: every
+    /// directory of the tree is at 0755, the one in `objects` that holds the object among them, and the object at 0644.
+    /// The open ends with its line, and the store that opens once each command of the line has been run reads the
+    /// artifact. The store opens a directory in `objects` at its first use alone: with the three directories of the open
+    /// mended and no more, it opens and finds no object, and with the object alone at 0644 it finds none either. The test
+    /// shows both first.
     ///
-    /// Fails a line that names the three directories alone.
+    /// Fails a line that names the three directories alone, or the directories and no file.
     #[tokio::test(start_paused = true)]
-    async fn the_line_of_an_artifact_tree_copied_without_modes_mends_the_shard_directories_too() {
+    async fn the_line_of_an_artifact_tree_copied_without_modes_mends_its_shards_and_files() {
         use sha2::Digest as _;
         let (dir, _parent, root) = root_below_a_parent();
         let intent = |key: &str| kernel::CommitIntent {
@@ -1553,12 +1555,16 @@ mod tests {
             root.join("artifacts/tmp"),
         ];
         let holder = objects.join(&stored.digest[..2]);
-        assert!(holder.join(&stored.digest[2..]).is_file());
+        let object = holder.join(&stored.digest[2..]);
+        assert!(object.is_file());
+        for (holder_mode, object_mode) in [(0o755, 0o600), (0o700, 0o644)] {
+            set_mode(&holder, holder_mode);
+            set_mode(&object, object_mode);
+            let store = KernelStore::open(&root).unwrap();
+            let read = store.read_artifact(&stored).map_err(|error| error.kind());
+            assert_eq!(read, Err(kernel::ArtifactErrorKind::MissingObject));
+        }
         set_mode(&holder, 0o755);
-        let store = KernelStore::open(&root).unwrap();
-        let read = store.read_artifact(&stored).map_err(|error| error.kind());
-        assert_eq!(read, Err(kernel::ArtifactErrorKind::MissingObject));
-        drop(store);
         three
             .iter()
             .for_each(|directory| set_mode(directory, 0o755));
@@ -1582,12 +1588,16 @@ mod tests {
                 set_mode(path, 0o700);
             }
             if ahead.ends_with("Each directory in ")
-                && behind.starts_with(" must be 0700 as well; run `chmod 700` on each.")
+                && behind.starts_with(
+                    " must be 0700 as well, and each file in those 0600; run `chmod 700` on each of the directories \
+                     and `chmod 600` on each of the files.",
+                )
             {
                 for entry in std::fs::read_dir(path).unwrap() {
-                    let entry = entry.unwrap().path();
-                    if entry.is_dir() {
-                        set_mode(&entry, 0o700);
+                    let directory = entry.unwrap().path();
+                    set_mode(&directory, 0o700);
+                    for entry in std::fs::read_dir(&directory).unwrap() {
+                        set_mode(&entry.unwrap().path(), 0o600);
                     }
                 }
             }

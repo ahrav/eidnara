@@ -21,8 +21,8 @@ today.
   [operation]` with the same `intent` object (`:435-443`, `:449`, `:535`).
 - Intent: `actor: input.actor`; `operationId: input.operationId`, which
   the callers derive with `memoryMarkOperationId(sessionId, args)` (PR A
-  moved the derivation to the callers, in the current tree `command-handler.ts:554`,
-  `pi-plugin/src/commands/eidnara-memory-mark.ts:203`); `cause =
+  moved the derivation to the callers, in the current tree `command-handler.ts:559`,
+  `pi-plugin/src/commands/eidnara-memory-mark.ts:222`); `cause =
   commandLine(args)`, which appends the evidence flags
   (`packages/opencode-plugin/src/shared/memory-mark-command.ts#commandLine`);
   `sourceKind` defaults to `"user"` (`memory-mark-command.ts:436` and `:441`).

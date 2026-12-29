@@ -56,6 +56,8 @@ function harness(
         project?: string | null;
         mode?: "tui" | "rpc" | "json" | "print";
         sessionManager?: SessionManager;
+        /** The `memory.auto_inject.enabled` that the plugin loaded. */
+        autoInject?: boolean;
     } = {},
 ) {
     const fake = createFakePi();
@@ -117,6 +119,7 @@ function harness(
         lifetimes,
         projectRoot: () => (options.project === null ? undefined : PROJECT),
         memoryNotice: () => options.memoryNotice,
+        autoInject: options.autoInject,
     });
     const run = async (args: string, hasUI = true, replaceSessionOnConfirm = false) => {
         drawn = undefined;
@@ -589,6 +592,104 @@ describe("Pi /eidnara-memory-mark", () => {
         });
     }
 
+    it.each([
+        "tui",
+        "rpc",
+        "json",
+        "print",
+    ] as const)("shows where a memory came from, and neither the session nor the log keeps it: %s", async (mode) => {
+        const stderr = spyOn(process.stderr, "write").mockImplementation(() => true);
+        try {
+            const h = harness({ mode });
+            h.kernel.seedDecision({
+                object_id: "mem_rule",
+                decision_kind: "PROJECT_RULES",
+                summary: "User stated: Always run clippy.",
+                labeled: false,
+                source_id: "memory_capture",
+                rationale: JSON.stringify({
+                    source: "memory_capture",
+                    session: "ses-source",
+                    message: "msg-source",
+                    quote: "Always run clippy.",
+                    speaker: "user",
+                }),
+            });
+            let drawn: CtxStatusEntryData | undefined;
+            const logged = await loggedBy(async () => {
+                drawn = await h.run("show mem_rule", mode === "tui" || mode === "rpc");
+            });
+            expect(logged).toEqual([["pi-status", "/eidnara-memory-mark: showed a stored memory"]]);
+            const text = [
+                "## Eidnara Memory",
+                "",
+                "- mem_rule",
+                "  block: User stated: Always run clippy.",
+                "",
+                "Source, as the stored line names it:",
+                "  who spoke: the user",
+                "  session: ses-source",
+                "  message: msg-source",
+                '  quoted sentence: "Always run clippy."',
+                "",
+                "It can enter the block.",
+                "This answer says no time; the harness has it: Pi in the session's file, OpenCode in `opencode export`.",
+            ].join("\n");
+            expect(drawn?.text).toBe(mode === "tui" ? text : undefined);
+            expect(h.notified).toEqual(mode === "rpc" ? [[text, "info"]] : []);
+            expect(stderr.mock.calls).toEqual(mode === "print" ? [[`${text}\n`]] : []);
+            // The events of the JSON mode are its only output, and the session keeps each.
+            const standIn =
+                "## Eidnara Memory\n\nWhat show answered is not kept in the session, whose exports and shares would carry what it quotes. The terminal, print mode and RPC mode show it when the command runs, and JSON mode does not. To see it, run /eidnara-memory-mark show with the memory's id.";
+            const kept = mode === "tui" || mode === "json" ? [standIn] : [];
+            expect(h.entries.map((entry) => entry.text)).toEqual(kept);
+            for (const word of ["mem_rule", "clippy", "ses-source", "msg-source"])
+                expect(JSON.stringify(h.entries)).not.toContain(word);
+            expect(h.transport.methods()).toEqual(["kernel.read"]);
+        } finally {
+            stderr.mockRestore();
+        }
+    });
+
+    it("says of a memory that can enter the block that no session is given it, where the plugin loaded the block as off", async () => {
+        const h = harness({ autoInject: false });
+        h.kernel.seedDecision({
+            object_id: "mem_rule",
+            decision_kind: "PROJECT_RULES",
+            summary: "User stated: Always run clippy.",
+            labeled: false,
+        });
+        expect((await h.run("show mem_rule")).text).toContain(
+            "\nIt can enter the block, but no session is given it now: memory.auto_inject.enabled was off when this plugin was loaded.\n",
+        );
+    });
+
+    it("answers a wrong line of the show form with the usage, and no line in a home directory without a project", async () => {
+        const h = harness();
+        for (const line of ["show", "show mem_rule --yes"]) {
+            const wrong = await h.run(line);
+            expect(wrong.level).toBe("error");
+            expect(wrong.text).toStartWith("## Eidnara Memory: Invalid Arguments\n\nUsage: ");
+        }
+        const homeless = harness({ project: null });
+        expect((await homeless.run("show mem_rule")).text).toContain("no project");
+        expect([...h.transport.calls, ...homeless.transport.calls]).toEqual([]);
+    });
+
+    it("answers nowhere when the session's routes go while a memory is shown", async () => {
+        const h = harness();
+        const reply = h.transport.call.bind(h.transport);
+        h.transport.call = async (args) => {
+            const answer = await reply(args);
+            h.releaseRoutes();
+            return answer;
+        };
+        expect(await loggedBy(() => h.run(`show mem_${"a".repeat(32)}`))).toEqual([]);
+        expect(h.transport.methods()).toEqual(["kernel.read"]);
+        expect(h.entries).toEqual([]);
+        expect(h.notified).toEqual([]);
+    });
+
     for (const mode of ["tui", "rpc", "json"] as const) {
         it(`asks with the id alone in the entry that stands for a missing dialog: ${mode}`, async () => {
             const h = harness({ mode });
@@ -854,9 +955,12 @@ describe("Pi /eidnara-memory-mark", () => {
         expect((await h.run("quarantine mem_verified")).text).toContain("active -> quarantined");
     });
 
-    it("answers nowhere when the session is replaced while the list is read", async () => {
+    it.each([
+        "list",
+        "show mem_rule",
+    ])("answers nowhere when the session is replaced while the memories are read: %s", async (line) => {
         const h = harness();
-        const running = h.run("list");
+        const running = h.run(line);
         h.leaveSession();
         expect(await running).toBeUndefined();
         expect(h.entries).toEqual([]);

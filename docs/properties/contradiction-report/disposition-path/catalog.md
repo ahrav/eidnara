@@ -595,8 +595,8 @@ Reachability: default-production - every `kernel.commit` carries an intent
 (`crates/daemon/src/kernel_routes/project.rs#IntentRequest`); the command derives `operationId = sessionId SEP
 event SEP objectId`, followed at the PR A tip by the evidence flags
 (`packages/opencode-plugin/src/shared/memory-mark-command.ts#memoryMarkOperationId`), and both
-command callers pass it in (in the current tree `command-handler.ts:554`,
-`pi-plugin/src/commands/eidnara-memory-mark.ts:203`). A user's command given again
+command callers pass it in (in the current tree `command-handler.ts:559`,
+`pi-plugin/src/commands/eidnara-memory-mark.ts:222`). A user's command given again
 under a recorded identity is judged anew under a fresh one
 (`memory-mark-command.ts:450-461`), so replay serves the client's reissue, the
 model's tool, and a user's line whose first commit has an unknown outcome.
