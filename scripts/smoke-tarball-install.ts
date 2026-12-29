@@ -97,10 +97,10 @@ const PAYLOAD_TARBALL = [
 const { pi } = JSON.parse(
     readFileSync(join(rootDir, "release/production-inputs.lock.json"), "utf8"),
 ).harnesses as {
-    pi: { closure: { manifest_path: string }; also_qualified: { closure: { manifest_path: string } }[] };
+    pi: { closure: { manifest_path: string }; also_qualified?: { closure: { manifest_path: string } }[] };
 };
 /** The files of each pinned Pi, which setup and doctor of the CLI compare a Pi with. */
-const PI_MANIFESTS = [pi, ...pi.also_qualified].map(
+const PI_MANIFESTS = [pi, ...(pi.also_qualified ?? [])].map(
     ({ closure }) => `package/dist/${basename(closure.manifest_path)}`,
 );
 const TEST_FILE = /\.test\./;

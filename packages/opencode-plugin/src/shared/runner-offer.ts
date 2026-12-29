@@ -3,16 +3,16 @@
  * function what a session on a Pi would name.
  */
 
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import productionInputs from "../../../../release/production-inputs.lock.json";
-import { anyRelease, installFitsClosure } from "./harness-closure-fit";
 import {
-    fetchedPiPath,
-    fetchedPiRoots,
-    isFetchedFor,
-    resolveLifecycleDataRoot,
-} from "./host-lifecycle/paths";
+    anyRelease,
+    installFitsClosure,
+    isPinnedFile,
+    type PinnedFile,
+} from "./harness-closure-fit";
+import { fetchedPiPath, fetchedPiRoots, resolveLifecycleDataRoot } from "./host-lifecycle/paths";
 import type { Withheld } from "./runner-notice";
 
 interface ClosureAnchor<From extends string> {
@@ -192,6 +192,36 @@ function fetchedCandidate(
 export interface RunnerOffer {
     candidate?: { manifest_sha256: string; source_roots: Record<string, string> };
     withheld?: Withheld;
+    /** Where `candidate` is what setup fetched: why the harness's own files are passed over. */
+    passedOver?: string;
+}
+
+/** A Pi by what runs it: its script and the program of its Node.js, each with no link on the way. */
+export interface RunningPi {
+    readonly entrypoint: string;
+    readonly node: string;
+}
+
+/** Such a Pi of a pinned release with the first file of it that is another one, and what the release has in its place. */
+export interface UnfitPi extends RunningPi, PinnedFile {
+    readonly file: string;
+}
+
+/**
+ * Where setup notes an {@link UnfitPi} beside what it fetched. A session cannot see that by itself: it asks for the
+ * releases alone, and the daemon refuses the files.
+ */
+export const unfitPiPath = (directory: string): string => join(directory, "in-place-of.json");
+
+/** What setup noted there, for as long as that file is still another one. `pi` asks for the note on that Pi alone. */
+export function unfitPi(directory: string, pi?: RunningPi): UnfitPi | undefined {
+    try {
+        const noted = JSON.parse(readFileSync(unfitPiPath(directory), "utf8")) as UnfitPi;
+        if (pi && (noted.entrypoint !== pi.entrypoint || noted.node !== pi.node)) return undefined;
+        return isPinnedFile(noted.file, noted) ? undefined : noted;
+    } catch {
+        return undefined;
+    }
 }
 
 export function runnerOffer(
@@ -217,17 +247,21 @@ export function runnerOffer(
     const fetched = directory === undefined ? undefined : fetchedCandidate(closures, directory);
     if ("candidate" in result) {
         // This Pi goes first, but for one of which setup has seen that a file of it is another one.
-        const isReplaced =
+        const isUnfit =
             fetched !== undefined &&
             directory !== undefined &&
             entrypoint !== undefined &&
-            isFetchedFor(directory, {
+            unfitPi(directory, {
                 entrypoint: resolvePath(entrypoint),
                 node: resolvePath(executable),
-            });
-        return { candidate: isReplaced ? fetched : result.candidate };
+            }) !== undefined;
+        if (!isUnfit) return { candidate: result.candidate };
+        return {
+            candidate: fetched,
+            passedOver: "setup found a file in it that is another one than its release has",
+        };
     }
-    if (fetched !== undefined) return { candidate: fetched };
+    if (fetched !== undefined) return { candidate: fetched, passedOver: result.withheld };
     const named = newestOf(closures);
     // The daemon can have a copy from before an upgrade. It takes the one of this digest, or the newest other that it pins
     // for the harness. So the newest is named, whichever release is installed.
@@ -237,4 +271,17 @@ export function runnerOffer(
             ? {}
             : { candidate: { manifest_sha256: named.manifest_sha256, source_roots: {} } }),
     };
+}
+
+/** Whether a session on `pi`, under that `version` of Node.js, names its own files where setup fetches to `directory`. */
+export function namesItself(pi: RunningPi, version: string, directory: string): boolean {
+    const { withheld, passedOver } = runnerOffer(
+        lockedHarnessClosures("pi"),
+        pi.node,
+        pi.entrypoint,
+        realpathSync.native,
+        version,
+        () => directory,
+    );
+    return withheld === undefined && passedOver === undefined;
 }

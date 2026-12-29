@@ -29,7 +29,7 @@ import {
     PI_MINIMUM_VERSION,
     PI_PACKAGE_NAME,
 } from "../lib/pi-helpers";
-import { offerPi, RUNNER_STEPS, type RunnerSteps } from "../lib/pi-runner";
+import { offerPi, type RunnerSteps, runnerSteps } from "../lib/pi-runner";
 import type { PromptIO } from "../lib/prompts";
 import { standaloneVersion } from "../lib/semver";
 import {
@@ -80,7 +80,7 @@ const DEFAULT_ENV: SetupEnvironment = {
         getPiUserConfigPath: getSharedUserConfigPath,
         getPiUserExtensionsPath,
     },
-    runner: RUNNER_STEPS,
+    runner: runnerSteps(),
 };
 
 const versionWarning = (version: string): string =>

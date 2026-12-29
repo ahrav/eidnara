@@ -1,4 +1,5 @@
-import { lstatSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { lstatSync, readFileSync, realpathSync } from "node:fs";
 import { isRecord } from "./record-type-guard";
 import { readRegularFileSync } from "./regular-file";
 
@@ -23,6 +24,27 @@ export type ClosureFit =
               | "holds another package"
               | "holds another version";
       };
+
+/** What a manifest says of a file. */
+export interface PinnedFile {
+    readonly size_bytes: number;
+    readonly sha256: string;
+}
+
+/** Whether the daemon would take the file at `place`: one at the end of no link, with that size and that digest. */
+export function isPinnedFile(place: string, { size_bytes, sha256 }: PinnedFile): boolean {
+    try {
+        const stat = lstatSync(place);
+        return (
+            stat.isFile() &&
+            stat.size === size_bytes &&
+            realpathSync(place) === place &&
+            createHash("sha256").update(readFileSync(place)).digest("hex") === sha256
+        );
+    } catch {
+        return false;
+    }
+}
 
 const NODE_MODULES = "node_modules";
 

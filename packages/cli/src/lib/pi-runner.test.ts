@@ -15,7 +15,8 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { fetchedPiPath, isFetchedFor } from "@eidnara/opencode/shared/host-lifecycle/paths";
+import { fetchedPiPath } from "@eidnara/opencode/shared/host-lifecycle/paths";
+import { unfitPi, unfitPiPath } from "@eidnara/opencode/shared/runner-offer";
 import npmPackage from "../../../../release/pi-runner/package.json";
 import npmLock from "../../../../release/pi-runner/package-lock.json";
 import productionInputs from "../../../../release/production-inputs.lock.json";
@@ -26,9 +27,9 @@ import {
     PINNED_NODE,
     PINNED_PI_RELEASES,
     publish,
-    RUNNER_STEPS,
     type RunnerSteps,
     runnerRoot,
+    runnerSteps,
     whyNotPinned,
 } from "./pi-runner";
 import type { PromptIO } from "./prompts";
@@ -72,16 +73,27 @@ describe("the lock that npm gets", () => {
     });
 });
 
+const file = (source_root: string, path: string, text: string) => ({
+    path,
+    source_root,
+    source_path: path,
+    size_bytes: Buffer.byteLength(text),
+    sha256: sha256(text),
+});
+
+/** Lays the newest pinned Pi below `at` by its packages and its script, and gives the script. */
+function layNewest(at: string, script: string): string {
+    const { source_path, packages } = newest.closure.anchors["pi-install"];
+    for (const [place, version] of Object.entries(packages)) {
+        const name = place.slice(place.lastIndexOf("node_modules/") + "node_modules/".length);
+        lay(`${at}/${place}/package.json`, JSON.stringify({ name, version }));
+    }
+    return lay(`${at}/${source_path}`, script);
+}
+
 describe("whether a Pi is a pinned one", () => {
     const { source_path } = PI.closure.anchors["pi-install"];
     const own = "node_modules/@earendil-works/pi-coding-agent";
-    const file = (source_root: string, path: string, text: string) => ({
-        path,
-        source_root,
-        source_path: path,
-        size_bytes: Buffer.byteLength(text),
-        sha256: sha256(text),
-    });
     const manifest = () => [
         file("pi-install", source_path, "pi"),
         file("pi-install", `${own}/node_modules/jiti/index.js`, "jiti"),
@@ -167,7 +179,9 @@ describe.if(process.platform !== "win32")("the fetch", () => {
         // As `npx` hands them on.
         process.env.npm_execpath = "/usr/lib/npm/bin/npm-cli.js";
         process.env.npm_config_registry = "http://project.example";
-        process.env.NPM_CONFIG_USERCONFIG = "/home/user/.config/npmrc";
+        process.env.npm_config_userconfig = "/home/user/.config/npmrc";
+        // No package manager writes capitals, so his shell set it.
+        process.env.NPM_CONFIG_CAFILE = "/home/user/ca.pem";
         try {
             lay("eidnara/pi-runner/of-before", "");
             // No process has the number of the one, and this test's parent that of the other.
@@ -181,7 +195,8 @@ describe.if(process.platform !== "win32")("the fetch", () => {
         }
         const seen = () => readFileSync(join(directory(), "env"), "utf8");
         expect(seen()).not.toContain("project.example");
-        expect(seen()).toContain("NPM_CONFIG_USERCONFIG=/home/user/.config/npmrc");
+        expect(seen()).toContain("npm_config_userconfig=/home/user/.config/npmrc");
+        expect(seen()).toContain("NPM_CONFIG_CAFILE=/home/user/ca.pem");
         expect(readdirSync(join(data, "eidnara")).sort()).toEqual([
             "pi-runner",
             `pi-runner.${process.ppid}.part`,
@@ -199,6 +214,7 @@ describe.if(process.platform !== "win32")("the fetch", () => {
                 "--ignore-scripts",
                 "--no-workspaces",
                 "--no-global",
+                "--location=user",
                 "--install-strategy=hoisted",
                 "--no-dry-run",
                 "--no-package-lock-only",
@@ -213,7 +229,8 @@ describe.if(process.platform !== "win32")("the fetch", () => {
                 npm_execpath,
                 npm_command,
                 npm_config_registry,
-                NPM_CONFIG_USERCONFIG: undefined,
+                npm_config_userconfig: undefined,
+                NPM_CONFIG_CAFILE: undefined,
             }))
                 if (value === undefined) delete process.env[name];
                 else process.env[name] = value;
@@ -234,16 +251,38 @@ describe.if(process.platform !== "win32")("the fetch", () => {
         const path = join(data, "pi");
         symlinkSync(entrypoint, path);
         const own = { path, version: PI.version };
-        const fetchFor = (pi: typeof own) => fetchPi(data, pi, npm("exit 0"), () => NEWEST);
+        const built = file("runtime", "node", "a build of nodejs.org");
+        const manifest = () => [file("pi-install", source_path, `#!${node}\n`), built];
+        const fetchFor = (pi: typeof own) =>
+            fetchPi(data, pi, npm("exit 0"), () => NEWEST, manifest);
 
         await fetchFor({ ...own, version: "99.0.0" });
-        expect(isFetchedFor(directory(), { entrypoint, node })).toBeFalse();
-        // By its releases a session on this one would go on with its own files.
-        expect(fetchedPi(directory(), own)).toBeUndefined();
-        expect(fetchedPi(directory(), PI_OF_USER)).toBe("torn");
+        expect(existsSync(unfitPiPath(directory()))).toBeFalse();
         await fetchFor(own);
-        expect(isFetchedFor(directory(), { entrypoint, node })).toBeTrue();
-        expect(fetchedPi(directory(), own)).toBe("torn");
+        const { size_bytes, sha256 } = built;
+        expect(unfitPi(directory())).toEqual({
+            entrypoint,
+            node,
+            file: node,
+            size_bytes,
+            sha256,
+        });
+    });
+
+    it("gives what a killed fetch had moved aside its name back, and does not count it as room", async () => {
+        const free = runnerSteps().freeBytes(data) ?? 0;
+        lay("eidnara/pi-runner.4194305.before/of-before", "x".repeat(40_000_000));
+        lay("eidnara/pi-runner.4194305.part/of-a-fetch-that-was-killed", "");
+        // The rest of the disk can change by the way.
+        expect(free - (runnerSteps().freeBytes(data) ?? 0)).toBeGreaterThan(20_000_000);
+        expect(await fetchPi(data, PI_OF_USER, npm("exit 7"))).toBe("7");
+        expect(readdirSync(join(data, "eidnara"))).toEqual(["pi-runner"]);
+        expect(readdirSync(directory())).toEqual(["of-before"]);
+        // Beside one that stands it is of no use any more.
+        lay("eidnara/pi-runner.4194305.before/older", "");
+        await fetchPi(data, PI_OF_USER, npm("exit 7"));
+        expect(readdirSync(join(data, "eidnara"))).toEqual(["pi-runner"]);
+        expect(readdirSync(directory())).toEqual(["of-before"]);
     });
 
     it("gives the new one its name, or the old one back where that cannot be", () => {
@@ -304,10 +343,10 @@ describe.if(process.platform !== "win32")("the fetch", () => {
     });
 
     it("counts what a killed fetch holds of the disk as free", () => {
-        const free = RUNNER_STEPS.freeBytes(data) ?? 0;
+        const free = runnerSteps().freeBytes(data) ?? 0;
         lay("eidnara/pi-runner.4194305.part/held", "x".repeat(40_000_000));
         // The rest of the disk can change by the way.
-        expect(Math.abs((RUNNER_STEPS.freeBytes(data) ?? 0) - free)).toBeLessThan(20_000_000);
+        expect(Math.abs((runnerSteps().freeBytes(data) ?? 0) - free)).toBeLessThan(20_000_000);
     });
 
     it("says why nothing came, and does not take what is not the daemon's", async () => {
@@ -376,12 +415,109 @@ describe.if(process.platform === "linux" && process.arch === "x64")(
     },
 );
 
+describe.if(process.platform === "linux" && process.arch === "x64")("whether a Pi is there", () => {
+    const { source_path } = newest.closure.anchors["pi-install"];
+    let node: string;
+    let pi: { path: string; version: string };
+    /** The program of a Node.js of `version`. A `build` of the same version has other bytes. */
+    const program = (version: string, build = "") =>
+        `#!/bin/sh\ncase "$2" in process.execPath) echo ${node};; *) echo ${version};; esac\n${build}`;
+    const runsOn = (text: string) => {
+        writeFileSync(node, text);
+        chmodSync(node, 0o755);
+    };
+    const files = () => [
+        file("pi-install", source_path, `#!${node}\n`),
+        file("runtime", "node", program(PINNED_NODE)),
+        file("pi-install", "package.json", "{}"),
+    ];
+    const steps = runnerSteps((release) =>
+        release.version === NEWEST ? files() : [file("runtime", "node", "of another release")],
+    );
+    const directory = () => fetchedPiPath(data);
+    const layFetched = () => {
+        layNewest("eidnara/pi-runner", `#!${node}\n`);
+        lay("eidnara/pi-runner/node_modules/node-linux-x64/bin/node", program(PINNED_NODE));
+        lay("eidnara/pi-runner/package.json", "{}");
+    };
+    beforeEach(() => {
+        node = lay("bin/node", "");
+        pi = { path: join(data, "pi"), version: newest.version };
+        symlinkSync(layNewest("own", `#!${node}\n`), pi.path);
+        lay("own/package.json", "{}");
+    });
+
+    it("goes by what a session on the user's Pi names, and by the note for as long as that Pi is unfit", () => {
+        runsOn(program(PINNED_NODE));
+        expect(steps.hasPi(data, pi)).toBeTrue();
+        expect(steps.hasPi(data, PI_OF_USER)).toBeFalse();
+        layFetched();
+        expect(steps.hasPi(data, PI_OF_USER)).toBeTrue();
+        // A session sees another version of Node.js by itself, whatever is noted.
+        runsOn(program("22.19.0"));
+        expect(steps.hasPi(data, pi)).toBeTrue();
+
+        // By its releases a session on this one goes on with its own files, which the daemon refuses.
+        runsOn(program(PINNED_NODE, "# of a distribution\n"));
+        expect(steps.hasPi(data, pi)).toBeFalse();
+        steps.settle(data, pi);
+        expect(steps.hasPi(data, pi)).toBeTrue();
+        steps.settle(data, PI_OF_USER);
+        expect(unfitPi(directory())?.file).toBe(node);
+
+        // The user has put the one of nodejs.org in its place.
+        runsOn(program(PINNED_NODE));
+        expect(unfitPi(directory())).toBeUndefined();
+        expect(steps.hasPi(data, pi)).toBeTrue();
+        steps.settle(data, PI_OF_USER);
+        expect(existsSync(unfitPiPath(directory()))).toBeFalse();
+        // Another file of it can be the one.
+        lay("own/package.json", '{"private":true}');
+        steps.settle(data, pi);
+        expect(unfitPi(directory())?.file).toBe(join(data, "own/package.json"));
+        // One byte of what was fetched is another one.
+        lay("eidnara/pi-runner/package.json", "[]");
+        expect(steps.hasPi(data, pi)).toBeFalse();
+        expect(steps.hasPi(data, PI_OF_USER)).toBeFalse();
+    });
+
+    it("takes the daemon's own copy of the newest release where each file of it is whole", () => {
+        const copy = `eidnara/harness-closures/${newest.closure.sha256}/files`;
+        for (const [path, text] of [
+            [source_path, `#!${node}\n`],
+            ["node", program(PINNED_NODE)],
+            ["package.json", "{}"],
+        ] as const)
+            lay(`${copy}/${path}`, text);
+        expect(steps.hasPi(data, PI_OF_USER)).toBeTrue();
+        lay(`${copy}/package.json`, "[]");
+        expect(steps.hasPi(data, PI_OF_USER)).toBeFalse();
+    });
+
+    it("puts what a killed fetch had moved aside in its place ahead of the question, and notes nothing where nothing was fetched", () => {
+        runsOn(program(PINNED_NODE, "# of a distribution\n"));
+        steps.settle(data, pi);
+        expect(existsSync(join(data, "eidnara"))).toBeFalse();
+        layFetched();
+        renameSync(directory(), `${directory()}.4194305.before`);
+        expect(steps.hasPi(data, PI_OF_USER)).toBeFalse();
+        steps.settle(data, PI_OF_USER);
+        expect(steps.hasPi(data, PI_OF_USER)).toBeTrue();
+        expect(readdirSync(join(data, "eidnara"))).toEqual(["pi-runner"]);
+    });
+});
+
 describe.if(process.platform === "linux" && process.arch === "x64")("the offer of a fetch", () => {
     const NAMED = { history_summarizer: { model: "anthropic/m", disallowed_tools: [] } };
     const WITHOUT =
         "Without a Pi of its own Eidnara does not fold history or sort memories for your Pi sessions. Stored memories stay available.";
 
-    async function offered(yes: boolean, own: Partial<RunnerSteps> = {}, settings: object = NAMED) {
+    async function offered(
+        yes: boolean,
+        own: Partial<RunnerSteps> = {},
+        settings: object = NAMED,
+        isDry = false,
+    ) {
         const said: string[] = [];
         const say = (kind: string) => (text: string) => void said.push(`${kind}: ${text}`);
         const prompts = {
@@ -395,6 +531,7 @@ describe.if(process.platform === "linux" && process.arch === "x64")("the offer o
         let fetches = 0;
         const steps: RunnerSteps = {
             root: () => ({ root: data }),
+            settle: () => undefined,
             hasPi: () => false,
             freeBytes: () => 10_000_000_000,
             fetch: async () => {
@@ -403,9 +540,20 @@ describe.if(process.platform === "linux" && process.arch === "x64")("the offer o
             },
             ...own,
         };
-        await offerPi(prompts, settings, { path: "/usr/bin/pi", version: "99.0.0" }, steps);
+        await offerPi(prompts, settings, { path: "/usr/bin/pi", version: "99.0.0" }, steps, isDry);
         return { said, fetches };
     }
+
+    it("brings the note up to date ahead of its question, but not in a dry run", async () => {
+        const order: string[] = [];
+        const own = {
+            settle: () => void order.push("settle"),
+            hasPi: () => order.push("hasPi") > 0,
+        };
+        await offered(true, own);
+        await offered(true, own, NAMED, true);
+        expect(order).toEqual(["settle", "hasPi", "hasPi"]);
+    });
 
     it("names the source and all that it takes of the disk, and fetches by a yes alone", async () => {
         const yes = await offered(true);

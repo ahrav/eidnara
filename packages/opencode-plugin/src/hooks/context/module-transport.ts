@@ -323,15 +323,18 @@ export function withheldRunner(harness: ClosureHarness): Withheld | undefined {
     ).withheld;
 }
 
-const reportedWithholds = new Set<string>();
+const loggedOffers = new Set<string>();
 
-/** Each harness logs a given withholding reason once per process. */
-function logWithheldCandidate(harness: ClosureHarness, reason: string): void {
-    const key = `${harness}\u0000${reason}`;
-    if (reportedWithholds.has(key)) return;
-    reportedWithholds.add(key);
-    log(`[managed-start] ${harness} offers no files of the pinned release: ${reason}`);
+/** Says in the log once per process what a harness offers a daemon. */
+function logOffer(harness: ClosureHarness, what: string): void {
+    const line = `[managed-start] ${harness} ${what}`;
+    if (loggedOffers.has(line)) return;
+    loggedOffers.add(line);
+    log(line);
 }
+
+const logWithheldCandidate = (harness: ClosureHarness, reason: string): void =>
+    logOffer(harness, `offers no files of the pinned release: ${reason}`);
 
 export function buildManagedStartupEnvelope(
     parentPackageName: string,
@@ -371,6 +374,9 @@ export function buildManagedStartupEnvelope(
         );
         candidate = offer.candidate;
         if (offer.withheld !== undefined) reportWithheld(harness, offer.withheld.reason);
+        else if (offer.passedOver !== undefined)
+            logOffer(harness, `offers what setup fetched, and not its own: ${offer.passedOver}`);
+        else logOffer(harness, "offers its own files");
     }
     const opencode = harness === "opencode" ? candidate : undefined;
     const pi = harness === "pi" ? candidate : undefined;

@@ -102,18 +102,30 @@ what setup had saved of your other answers by then stays, whatever you answer he
 A yes runs one `npm ci` without scripts beside a `package.json` and a
 `package-lock.json` of Eidnara, which name each package by its version and its
 SHA-512. The registry, the proxy and the certificates are those of your npm. Below
-another npm, as under `npx`, no setting that this one hands on counts, but for
-where your own settings and the cache lie (`userconfig`, `globalconfig`, `cache`):
-these three are taken as they come, whoever named them. Then setup compares each
+another npm, as under `npx`, or below another package manager, no `npm_config_`
+variable in small letters counts, since that one can have written it, but for where
+your own settings and the cache lie (`userconfig`, `globalconfig`, `cache`): these
+three are taken as they come, whoever named them. One in capitals counts, as
+`NPM_CONFIG_REGISTRY` from your shell. Then setup compares each
 file with the size and the digest that the daemon has for it, and only a whole one
 gets its place, `eidnara/pi-runner` in the data root. A no and a fetch that fails
 end setup as well as before, with what is missing, and leave what was there. What a
-fetch left that was killed is removed by the next one. If setup itself is killed by
-`kill -9`, the npm that it had started goes on to its end and fills such a part.
+fetch left that was killed is removed by the next one, but for an earlier Pi that it
+had moved aside and put no other in the place of: that one gets its place back. If
+setup itself is killed by `kill -9`, the npm that it had started goes on to its end
+and fills such a part.
+
+Your Pi can be of a release that Eidnara names and still have another file than that
+release, as with a Node.js that your distribution built. A session cannot see that,
+and the daemon refuses the file. So setup writes beside what it fetched which file of
+which Pi that is (`in-place-of.json`), and a session on that Pi gives the daemon what
+was fetched, for as long as the file is another one. Each later setup brings this
+note up to date without a question.
 
 Setup does not ask where each file of the Pi that you have, and of the Node.js that
-runs it, is one that the daemon takes; where what an earlier run fetched, or the
-daemon's own copy, is whole and of the newest release that Eidnara names; where
+runs it, is one that the daemon takes; where a session on your Pi gives the daemon
+what an earlier run fetched, and that is whole and of the newest release that Eidnara
+names; where the daemon's own copy is that; where
 the daemon would have nothing to do, as without a summarizer model; where
 `host.connection_file` names a daemon; or on another platform than x64 Linux. It
 says why it does not ask where the daemon could not take the files, as where the

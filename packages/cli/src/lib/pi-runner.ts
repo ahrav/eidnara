@@ -1,5 +1,4 @@
-import { spawn } from "node:child_process";
-import { createHash } from "node:crypto";
+import { spawn, spawnSync } from "node:child_process";
 import {
     existsSync,
     lstatSync,
@@ -14,7 +13,11 @@ import {
 } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { daemonJobs } from "@eidnara/opencode/shared/credential-notice";
-import { besideItsParent } from "@eidnara/opencode/shared/harness-closure-fit";
+import {
+    besideItsParent,
+    isPinnedFile,
+    type PinnedFile,
+} from "@eidnara/opencode/shared/harness-closure-fit";
 import {
     type BootstrapError,
     checkPlatform,
@@ -23,17 +26,21 @@ import {
 import {
     admitLifecycleFilesystem,
     dataRootFitsSetupSocket,
-    fetchedForPath,
     fetchedPiPath,
     fetchedPiRoots,
-    isFetchedFor,
     managedSubtreePath,
-    type RunningPi,
     resolveLifecycleDataRoot,
 } from "@eidnara/opencode/shared/host-lifecycle/paths";
 import { refusedRootObstacle, startObstacle } from "@eidnara/opencode/shared/host-lifecycle/policy";
 import { sanitizeDiagnosticText } from "@eidnara/opencode/shared/redaction";
 import { pinnedReleases } from "@eidnara/opencode/shared/runner-notice";
+import {
+    namesItself,
+    type RunningPi,
+    type UnfitPi,
+    unfitPi,
+    unfitPiPath,
+} from "@eidnara/opencode/shared/runner-offer";
 import npmPackage from "../../../../release/pi-runner/package.json";
 import npmLock from "../../../../release/pi-runner/package-lock.json";
 import productionInputs from "../../../../release/production-inputs.lock.json";
@@ -65,12 +72,10 @@ export const PINNED_PI_RELEASES: readonly string[] = pinnedReleases(LOCKED);
 const NEWEST = RELEASES.find(({ version }) => version === PINNED_PI_RELEASES.at(-1)) ?? LOCKED;
 
 /** A file of a manifest: where the daemon keeps it, where it copies it from, and what it is. */
-interface ManifestFile {
+interface ManifestFile extends PinnedFile {
     readonly path: string;
     readonly source_root: string;
     readonly source_path: string;
-    readonly size_bytes: number;
-    readonly sha256: string;
 }
 
 /** The files of `release`. The build lays the manifests beside the program, since each has 0.8 MB that few commands read. */
@@ -82,33 +87,21 @@ function filesOf({ closure }: PinnedPi): readonly ManifestFile[] {
     return (JSON.parse(readFileSync(file, "utf8")) as { nodes: ManifestFile[] }).nodes;
 }
 
-/**
- * The first of `files` that the daemon would not take from the place that `at` names, or `undefined` where it takes all.
- * It asks for a file at the end of no link, with the size and the digest that the manifest has.
- */
-function firstOther(
+/** The first of `files` that the daemon would not take from the place that `at` names, or `undefined` where it takes all. */
+const firstOther = (
     files: readonly ManifestFile[],
     at: (file: ManifestFile) => string,
-): string | undefined {
-    return files.find((file) => {
-        try {
-            const place = at(file);
-            const stat = lstatSync(place);
-            return (
-                !stat.isFile() ||
-                stat.size !== file.size_bytes ||
-                realpathSync(place) !== place ||
-                createHash("sha256").update(readFileSync(place)).digest("hex") !== file.sha256
-            );
-        } catch {
-            return true;
-        }
-    })?.source_path;
-}
+): ManifestFile | undefined => files.find((file) => !isPinnedFile(at(file), file));
 
 /** `directory` with the links above it followed, as the daemon opens it. One that is a link itself is none to it. */
-const opened = (directory: string): string =>
-    join(realpathSync(dirname(directory)), basename(directory));
+function opened(directory: string): string {
+    try {
+        return join(realpathSync(dirname(directory)), basename(directory));
+    } catch {
+        // Nothing is there, and no file below it is one that the daemon takes.
+        return directory;
+    }
+}
 
 /** Where a file lies below the directories of an install. Pi's own installer lays the packages that Pi needs beside it. */
 const inInstall =
@@ -136,49 +129,78 @@ function runningPi({ path }: UsersPi): RunningPi | undefined {
     return { entrypoint, node: realpathSync(program) };
 }
 
-/** What keeps `pi` from being one that a session brings the daemon, or `undefined` where it is one. */
-export function whyNotPinned(pi: UsersPi, manifest = filesOf): string | undefined {
-    const { path: piPath, version } = pi;
+/** What keeps `pi` from being one that a session brings the daemon, or `undefined` where nothing does. */
+function misfit(
+    pi: UsersPi,
+    manifest: typeof filesOf,
+): { why: string; unfit?: UnfitPi } | undefined {
     const release = pinnedAs(pi);
     if (release === undefined)
-        return `this is Pi ${version ?? "of a release that it does not tell"}`;
+        return { why: `this is Pi ${pi.version ?? "of a release that it does not tell"}` };
     const { source_path } = release.closure.anchors["pi-install"];
-    const [entrypoint, program] = [piEntrypoint(piPath), getPiNodeProgram(piPath)];
-    if (!entrypoint?.endsWith(`/${source_path}`)) return "its launcher does not show where Pi lies";
-    if (program === null) return "it does not say which Node.js runs it";
-    const roots = {
-        "pi-install": entrypoint.slice(0, -source_path.length - 1) || "/",
-        runtime: dirname(realpathSync(program)),
-    };
-    const other = firstOther(manifest(release), inInstall(roots));
+    if (!piEntrypoint(pi.path)?.endsWith(`/${source_path}`))
+        return { why: "its launcher does not show where Pi lies" };
+    const running = runningPi(pi);
+    if (running === undefined) return { why: "it does not say which Node.js runs it" };
+    const at = inInstall({
+        "pi-install": running.entrypoint.slice(0, -source_path.length - 1) || "/",
+        runtime: dirname(running.node),
+    });
+    const other = firstOther(manifest(release), at);
     if (other === undefined) return undefined;
-    return other === "node"
-        ? `it runs on another Node.js than ${PINNED_NODE} from nodejs.org`
-        : `${other} in it is not the file that Pi ${release.version} has`;
+    const { source_path: file, size_bytes, sha256 } = other;
+    return {
+        why:
+            file === "node"
+                ? `it runs on another Node.js than ${PINNED_NODE} from nodejs.org`
+                : `${file} in it is not the file that Pi ${release.version} has`,
+        unfit: { ...running, file: at(other), size_bytes, sha256 },
+    };
+}
+
+export const whyNotPinned = (pi: UsersPi, manifest = filesOf): string | undefined =>
+    misfit(pi, manifest)?.why;
+
+/**
+ * Notes in `directory` which file of `pi` is another one than its release has. Where none is, a note that does not hold any
+ * more goes, and one of another Pi that holds stays.
+ */
+function noteUnfit(directory: string, pi: UsersPi, manifest: typeof filesOf): void {
+    const unfit = misfit(pi, manifest)?.unfit;
+    const note = unfitPiPath(directory);
+    if (unfit) writeFileSync(note, JSON.stringify(unfit));
+    else if (unfitPi(directory) === undefined) rmSync(note, { force: true });
+}
+
+/** The version of the Node.js at `program`, as a session under it reads it. */
+function versionOf(program: string): string {
+    const asked = ["-p", "process.versions.node"];
+    const limits = { encoding: "utf8", timeout: 10_000, killSignal: "SIGKILL" } as const;
+    return spawnSync(program, asked, limits).stdout?.trim() ?? "";
 }
 
 /**
  * The release of the pinned Pi in `directory` where each file is whole, else `torn`. `undefined` where nothing is there, or
- * where a session on `pi` would not name it: such a session goes by the releases, and by what setup noted as it fetched.
+ * where a session on `pi` names its own files and not these. A launcher that does not show its Pi leaves that open.
  */
-export function fetchedPi(directory: string, pi?: UsersPi): string | undefined {
+export function fetchedPi(directory: string, pi?: UsersPi, manifest = filesOf): string | undefined {
     if (!existsSync(directory)) return undefined;
-    const running = pi && pinnedAs(pi) && runningPi(pi);
-    if (running && !isFetchedFor(directory, running)) return undefined;
+    const running = pi && runningPi(pi);
+    if (running && namesItself(running, versionOf(running.node), directory)) return undefined;
     const at = inInstall(fetchedPiRoots(directory));
     // An update of Eidnara can pin a newer one than the one that is there.
     return (
-        RELEASES.find((release) => firstOther(filesOf(release), at) === undefined)?.version ??
+        RELEASES.find((release) => firstOther(manifest(release), at) === undefined)?.version ??
         "torn"
     );
 }
 
 /** Whether the daemon's own copy of the newest pinned Pi is whole, as from a session of before. */
-function isStored(root: string): boolean {
+function isStored(root: string, manifest: typeof filesOf): boolean {
     const copy = join(managedSubtreePath(root), "harness-closures", NEWEST.closure.sha256);
     return (
         existsSync(copy) &&
-        firstOther(filesOf(NEWEST), ({ path }) => join(opened(copy), "files", path)) === undefined
+        firstOther(manifest(NEWEST), ({ path }) => join(opened(copy), "files", path)) === undefined
     );
 }
 
@@ -223,6 +245,8 @@ export function runnerRoot(): { readonly root: string } | { readonly refused: st
 /** What setup asks of the machine. A test takes others. */
 export interface RunnerSteps {
     root: typeof runnerRoot;
+    /** Puts what an earlier fetch brought in its place, and brings the note beside it up to date with this Pi. */
+    settle(root: string, pi: UsersPi): void;
     /** Whether the daemon has or gets a whole Pi without a fetch: from this Pi, from its own copy, or from an earlier fetch. */
     hasPi(root: string, pi: UsersPi): boolean;
     freeBytes(root: string): number | undefined;
@@ -257,6 +281,7 @@ export async function offerPi(
     const jobs = daemonJobs(settings);
     if (jobs.length === 0 || !isRunnersPlatform()) return;
     const place = steps.root();
+    if ("root" in place && !isDry) steps.settle(place.root, pi);
     if ("root" in place && steps.hasPi(place.root, pi)) return;
     const without = `Without a Pi of its own Eidnara does not ${jobs.join(" or ")} for your Pi sessions. Stored memories stay available.`;
     const both = `Pi ${NEWEST.version} and Node.js ${PINNED_NODE}`;
@@ -330,16 +355,30 @@ function npmReason(said: string): string {
     return lines.filter((line) => line && !/debug-\d+\.log/.test(line)).join(" ");
 }
 
-/** What a fetch that was killed left: directories with the number of a process that does not run any more. */
-function abandoned(root: string): string[] {
+/**
+ * What a fetch that was killed left: directories with the number of a process that does not run any more. `aside` is the
+ * one that such a fetch had moved aside and put no other in the place of, so it is what an earlier fetch had brought.
+ */
+function abandoned(root: string): { parts: string[]; aside: string | undefined } {
     const managed = managedSubtreePath(root);
     const names = existsSync(managed) ? readdirSync(managed) : [];
-    return names
+    const left = names
         .filter((name) => {
             const pid = /^pi-runner\.(\d+)\.(?:part|before)$/.exec(name)?.[1];
             return pid !== undefined && !isRunning(Number(pid));
         })
         .map((name) => join(managed, name));
+    const aside = existsSync(fetchedPiPath(root))
+        ? undefined
+        : left.find((path) => path.endsWith(".before"));
+    return { parts: left.filter((path) => path !== aside), aside };
+}
+
+/** Gives the one that a killed fetch had moved aside its name back, and answers with what else such fetches left. */
+function giveBack(root: string): string[] {
+    const { parts, aside } = abandoned(root);
+    if (aside !== undefined) renameSync(aside, fetchedPiPath(root));
+    return parts;
 }
 
 function isRunning(pid: number): boolean {
@@ -352,24 +391,27 @@ function isRunning(pid: number): boolean {
 }
 
 /**
- * The environment of npm. An outer npm, as under `npx`, hands on what the settings of the project say in which it was
- * started. There only the words count that lead to the user's own settings; without one, all are the user's.
+ * The environment of npm. An outer npm, as under `npx`, hands on the words of its own command line, and another package
+ * manager its settings, also those of a project. They write small letters, so a name in capitals is the user's own, as a
+ * registry or a proxy that his shell sets. Of the others only those count that lead to his settings.
  */
 function npmEnvironment(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
     if (env.npm_execpath === undefined && env.npm_command === undefined) return env;
-    const isOthers = /^npm_config_(?!(?:userconfig|globalconfig|cache)$)/i;
+    const isOthers = /^npm_config_(?!(?:userconfig|globalconfig|cache)$)/;
     return Object.fromEntries(Object.entries(env).filter(([name]) => !isOthers.test(name)));
 }
 
 /**
  * What decides the form that npm lays, whatever the user's settings say of it: the words of a command win over them. No
  * script of a package runs. Without `--no-workspaces` a project above that counts this directory among its own takes the
- * place of ours. The daemon follows no link, which another strategy can lay.
+ * place of ours. An install is global for npm by either of `global` and `location`. The daemon follows no link, which
+ * another strategy can lay.
  */
 const FORM = [
     "--ignore-scripts",
     "--no-workspaces",
     "--no-global",
+    "--location=user",
     "--install-strategy=hoisted",
     "--no-dry-run",
     "--no-package-lock-only",
@@ -409,18 +451,18 @@ export async function fetchPi(
     pi: UsersPi,
     command = npmCommand(),
     stands: typeof fetchedPi = fetchedPi,
+    manifest = filesOf,
 ): Promise<string | undefined> {
     const [npm, ...script] = command ?? [];
     if (npm === undefined) return "npm is not on PATH";
     const directory = fetchedPiPath(root);
     const part = `${directory}.${process.pid}.part`;
-    for (const path of [part, ...abandoned(root)]) clear(path);
+    for (const path of [part, ...giveBack(root)]) clear(path);
     try {
         mkdirSync(part, { recursive: true, mode: 0o700 });
         writeFileSync(join(part, "package.json"), JSON.stringify(npmPackage));
         writeFileSync(join(part, "package-lock.json"), JSON.stringify(npmLock));
-        const running = pinnedAs(pi) && runningPi(pi);
-        if (running) writeFileSync(fetchedForPath(part), JSON.stringify(running));
+        noteUnfit(part, pi, manifest);
         const { status, said } = await npmCi([npm, ...script], part);
         if (status === 0 && stands(part) === NEWEST.version) {
             publish(part, directory);
@@ -482,7 +524,7 @@ function freeBytes(root: string): number | undefined {
     while (!existsSync(place) && dirname(place) !== place) place = dirname(place);
     try {
         const { bavail, bsize } = statfsSync(place);
-        const files = abandoned(root).flatMap((part) =>
+        const files = abandoned(root).parts.flatMap((part) =>
             readdirSync(part, { recursive: true, encoding: "utf8" }).map((at) => join(part, at)),
         );
         // Each block that a file takes has 512 bytes in this count, whatever the file system.
@@ -493,13 +535,22 @@ function freeBytes(root: string): number | undefined {
     }
 }
 
-/** The steps as setup takes them. */
-export const RUNNER_STEPS: RunnerSteps = {
+/** The steps as setup takes them, with the files of each pinned release. A test gives others. */
+export const runnerSteps = (manifest = filesOf): RunnerSteps => ({
     root: runnerRoot,
+    settle(root, pi) {
+        const directory = fetchedPiPath(root);
+        try {
+            giveBack(root);
+            if (existsSync(directory)) noteUnfit(directory, pi, manifest);
+        } catch {
+            // What cannot be written there stays as it is, and the next question says what the daemon has.
+        }
+    },
     hasPi: (root, pi) =>
-        whyNotPinned(pi) === undefined ||
-        fetchedPi(fetchedPiPath(root), pi) === NEWEST.version ||
-        isStored(root),
+        whyNotPinned(pi, manifest) === undefined ||
+        fetchedPi(fetchedPiPath(root), pi, manifest) === NEWEST.version ||
+        isStored(root, manifest),
     freeBytes,
     fetch: fetchPi,
-};
+});

@@ -5507,12 +5507,25 @@ describe("managed startup envelope harness closures", () => {
             // Without its Node.js nothing is there to offer.
             expect(offered("22.19.0").withheld).toBeDefined();
             lay("node_modules/node-linux-x64/bin/node");
-            expect(offered("22.19.0")).toEqual({ candidate: candidate() });
+            expect(offered("22.19.0")).toEqual({
+                candidate: candidate(),
+                passedOver: `Node 22.19.0 is not the pinned Node ${pinned}`,
+            });
             expect(offered().candidate?.source_roots).toEqual(own);
 
-            const note = (entrypoint: string, node: string) =>
-                lay("in-place-of.json", JSON.stringify({ entrypoint, node }));
             const script = `${data}/own/${install.source_path}`;
+            const whole = "the file that the release has";
+            const note = (entrypoint: string, node: string) =>
+                lay(
+                    "in-place-of.json",
+                    JSON.stringify({
+                        entrypoint,
+                        node,
+                        file: script,
+                        size_bytes: whole.length,
+                        sha256: new Bun.CryptoHasher("sha256").update(whole).digest("hex"),
+                    }),
+                );
             // Setup looked at another Pi, or at this one under another Node.js.
             for (const [entrypoint, node] of [
                 ["/opt/pi/cli.js", "/opt/node/bin/node"],
@@ -5522,7 +5535,15 @@ describe("managed startup envelope harness closures", () => {
                 expect(offered().candidate?.source_roots).toEqual(own);
             }
             note(script, "/opt/node/bin/node");
-            expect(offered()).toEqual({ candidate: candidate() });
+            const passedOver = "setup found a file in it that is another one than its release has";
+            expect(offered()).toEqual({ candidate: candidate(), passedOver });
+            // Once the user has mended that file, his own Pi goes first again.
+            writeFileSync(script, whole);
+            expect(offered()).toEqual({
+                candidate: { manifest_sha256: closure.manifest_sha256, source_roots: own },
+            });
+            writeFileSync(script, whole.toUpperCase());
+            expect(offered().passedOver).toBe(passedOver);
             // What is gone or of a release that the lock names no more takes nothing from this Pi.
             expect(offered(pinned, [newer]).candidate?.source_roots).toEqual({});
             rmSync(join(fetchedPiPath(data), "node_modules/node-linux-x64"), { recursive: true });
@@ -5540,15 +5561,35 @@ describe("managed startup envelope harness closures", () => {
         });
     });
 
-    test("the default withhold reporter logs a harness and reason once per process", async () => {
+    test("the log says once per process what a harness offers, and why its own files are passed over", async () => {
         const root = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-withhold-log-")));
+        const install = piClosures[0]?.anchors["pi-install"];
+        for (const at of ["own", "eidnara/pi-runner"]) {
+            const files = { [`${install?.source_path}`]: "" };
+            for (const [place, version] of Object.entries(install?.packages ?? {})) {
+                const name = place.slice(place.lastIndexOf("node_modules/") + 13);
+                files[`${place}/package.json`] = JSON.stringify({ name, version });
+            }
+            files["node_modules/node-linux-x64/bin/node"] = "";
+            for (const [path, text] of Object.entries(files)) {
+                mkdirSync(dirname(join(root, at, path)), { recursive: true });
+                writeFileSync(join(root, at, path), text);
+            }
+        }
+        const pinned = productionInputs.harness_runtimes.node;
         try {
             const logPath = join(root, "eidnara.log");
             const script = [
                 `const transport = await import(${JSON.stringify(new URL("./module-transport.ts", import.meta.url).href)});`,
                 `const logger = await import(${JSON.stringify(new URL("../../shared/logger.ts", import.meta.url).href)});`,
+                `const own = ${JSON.stringify(join(root, "own", install?.source_path ?? ""))};`,
+                `const offer = (script, node) => transport.buildManagedStartupEnvelope("@eidnara/pi", {}, "/opt/node/bin/node", script, (path) => path, node);`,
                 `for (let call = 0; call < 2; call++) {`,
+                `    process.env.XDG_DATA_HOME = ${JSON.stringify(join(root, "none"))};`,
                 `    transport.buildManagedStartupEnvelope("@eidnara/pi", {}, "/opt/node/bin/node", "relative/cli.js");`,
+                `    process.env.XDG_DATA_HOME = ${JSON.stringify(root)};`,
+                `    offer(own, ${JSON.stringify(pinned)});`,
+                `    offer(own, "22.19.0");`,
                 `}`,
                 `logger.flushLogger();`,
             ].join("\n");
@@ -5573,10 +5614,12 @@ describe("managed startup envelope harness closures", () => {
             const lines = readFileSync(logPath, "utf8")
                 .split("\n")
                 .filter((line) => line.includes("[managed-start]"));
-            expect(lines.length).toBe(1);
-            expect(lines[0]).toContain(
+            const said = lines.map((line) => line.slice(line.indexOf("[managed-start]")));
+            expect(said).toEqual([
                 "[managed-start] pi offers no files of the pinned release: the entrypoint path is not absolute",
-            );
+                "[managed-start] pi offers its own files",
+                `[managed-start] pi offers what setup fetched, and not its own: Node 22.19.0 is not the pinned Node ${pinned}`,
+            ]);
         } finally {
             rmSync(root, { recursive: true, force: true });
         }

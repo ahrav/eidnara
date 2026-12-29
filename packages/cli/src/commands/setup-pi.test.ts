@@ -2049,6 +2049,7 @@ describe.if(process.platform === "linux" && process.arch === "x64")(
                 },
                 runner: {
                     root: () => ({ root }),
+                    settle: () => undefined,
                     hasPi: (_root, pi) => did.push(pi) < 0,
                     freeBytes: () => undefined,
                     fetch: async (_root, pi) => void did.push(`for ${pi.path}`),

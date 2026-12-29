@@ -2591,9 +2591,14 @@ exception and no precedent.
   date within days. Before this, whoever had another Pi and no copy from before had no history folded.
 - A session knows its own Pi by the releases alone, and those do not show that a file of it is another one, as in a
   Node.js that a distribution built. The daemon refuses such a Pi, and what was fetched for just that case would never
-  be named. So setup, which has looked at each file, notes beside what it fetches which Pi that was, and a session on
-  that very Pi under that very Node.js names what was fetched. To name it ahead of every Pi was a first form: one
-  damaged file in it would have taken the summaries from somebody whose own Pi works.
+  be named. So setup, which has looked at each file, notes beside what it fetches which Pi that was, with the first file
+  that is another one and what the release has in its place. A session on that very Pi under that very Node.js names
+  what was fetched for as long as that file is another one. Once the user has mended it, his own Pi goes first again,
+  and the next setup takes the note away. To name what was fetched ahead of every Pi was a first form: one damaged file
+  in it would have taken the summaries from somebody whose own Pi works.
+- Which Pi a session names is decided in one function of the plugin, in
+  `packages/opencode-plugin/src/shared/runner-offer.ts`, and setup and doctor ask that same one. The plugin's log says
+  once in a process which one it was, and why the user's own was passed over.
 - Not taken: the two inside a package of Eidnara. Pi's bundle holds a sign-in client whose terms have other programs
   bring their own, 121 packages would need their notices, and what is on npm cannot be taken back.
 - Not taken: a fetch of our own by `npm pack`, with an unpacking behind it and a hand-over by the launcher. It took some
@@ -2604,14 +2609,16 @@ exception and no precedent.
   nobody reads; npm has no way to leave a part of an archive out, so the question of setup states the whole.
 - The duty that comes with it: once a day somebody looks at the security page of nodejs.org for the release line that
   is pinned, and at Pi's changelog. A fix that a summary's call can meet is out in a release of Eidnara within seven
-  days, counted from the publisher's date, and the page of that release names it. In the run of December 2026 the
-  driver looks; after it, the maintaining session does (`AGENTS.md`, Ownership).
+  days, counted from the publisher's date, and the page of that release names it. The maintaining
+  session looks (`AGENTS.md`, Ownership).
 - That release takes the affected ones out of the lock and does not only add a new one. The daemon runs no copy that
   the lock does not name, and goes on with one that it does name. Each digest covers Pi and Node.js together, so a fix
   of Node.js retires every copy of Pi.
 - Known limits: x64 Linux alone. The fix reaches a user who installs that release and runs setup again. Until then
   a daemon of that release folds no history of their Pi sessions and sorts none of their memories, unless their own Pi
-  is the new pair, and the session says so. A registry that repacks a package is refused.
+  is the new pair, and the session says so. A registry that repacks a package is refused. A launcher that is a script of
+  the user's own does not show which Pi it runs. Setup can note nothing for that one, and setup and doctor take it that
+  a session names what was fetched. The plugin's log has what it named.
 - Evidence: Pi's changelog, for the pace of its releases. For the copies,
   `a_start_takes_any_pinned_copy_of_the_harness_that_is_whole` in `crates/daemon/src/bin/eidnara_host/serve.rs`;
   for the fetch, `packages/cli/src/lib/pi-runner.test.ts`; for what a session names, "what setup fetched" in
