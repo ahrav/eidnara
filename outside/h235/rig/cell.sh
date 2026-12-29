@@ -10,10 +10,13 @@ case "$variant" in
   bad) retention='"retention": { "transient_tools": "read" }';;
   nolist) retention='"todowrite": { "enabled": true }';;
 esac
+summarizer='"history_summarizer": { "model": "amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0" },'
+# nosum: the list, and no summarizer model, as setup leaves a file at Enter alone; OpenCode then compacts by itself.
+if [ "$variant" = nosum ]; then retention='"retention": { "transient_tools": ["canary_*", "read"] }'; summarizer=''; sed -i 's/"compaction": { "auto": false, "prune": false }/"compaction": { "auto": true }/' $S/c/$cell/opencode/opencode.jsonc; fi
 cat > $S/c/$cell/eidnara/eidnara.jsonc <<JSON
 {
   "\$schema": "https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json",
-  "history_summarizer": { "model": "amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0" },
+  $summarizer
   "context_researcher": { "disable": true },
   "source_capture": { "enabled": true },
   $retention

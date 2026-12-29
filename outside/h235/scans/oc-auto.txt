@@ -1,0 +1,15 @@
+# scan oc-auto: 101 files, 99 tables, 14 places with a word, a digest or a length
+d/oc-auto/eidnara/context/kernel/artifacts/objects/42/ab2176efb6cc807a3507b2041209d03934668f9ff9b5684d1e590ba745ee9c	vexorquintmemo=1
+d/oc-auto/eidnara/context/kernel/artifacts/objects/72/75a9f6935de3a773c24c95ffaff06c27fb71592ad28b384c8cf94b98394d46	vexorquintmodel=1
+d/oc-auto/eidnara/context/kernel/artifacts/objects/7f/a8a4f822b311561c03114ffddb09b4b52f72622599cd6f193f3fa6df225992	vexorquintmemo=1
+d/oc-auto/eidnara/context/kernel/artifacts/objects/b5/a605f5ccc1168b0d80d8acc3842d16b3fc88d89c55f5507d1a3484cbb03ffd	zimbrakontrol=1
+d/oc-auto/eidnara/context/kernel/artifacts/objects/ce/b850fe3580af6301afb8d1f0ada4f2d953a716f647bd39a47fe21f2c9efd21	vexorquinthead=1 vexorquintmemo=1 vexorquintmodel=1 vexorquintnote=1 vexorquintperson=1 vexorquintshort=1 zimbrakontrol=1
+d/oc-auto/eidnara/context/kernel/artifacts/objects/e6/9b697f6a8876683825eb547fb7005d1c1b69b4be727e05a4af3c92f6c442d7	vexorquintperson=1
+d/oc-auto/eidnara/context/kernel/artifacts/objects/f5/e899e7198cb569fc438cb08ee46f90a5ca19be4761e30d367b32cf26371599	vexorquintmemo=1
+d/oc-auto/eidnara/context/kernel/kernel.sqlite [raw bytes of the file]	vexorquintmemo=1
+d/oc-auto/eidnara/context/kernel/kernel.sqlite [table decisions.decision_payload]	vexorquintmemo=1
+d/oc-auto/eidnara/context/store.db [raw bytes of the file]	vexorquintmodel=1 vexorquintnote=2 vexorquintperson=1
+d/oc-auto/eidnara/context/store.db [table changefeed.full_row_snapshot]	vexorquintnote=1
+d/oc-auto/eidnara/context/store.db [table memory_capture_jobs.text]	vexorquintmodel=1 vexorquintperson=1
+d/oc-auto/eidnara/context/store.db [table notes.content]	vexorquintnote=1
+d/oc-auto/eidnara/lifecycle/generations/3c0b269715ebfed97009f256b7bc09aada7c96e9d7c82daa58940289471cf7e5/payload/model/gte-modernbert-base-f32/model.onnx	SKIPPED 596392315 bytes=1

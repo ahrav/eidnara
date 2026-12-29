@@ -26,3 +26,5 @@ Seat h235 (explore, fields), host x86_64. Build: the default branch's tip `ede86
 **What I would change.** Take a tag out of the `content` of `eidnara_memory` and `eidnara_note` by the rule that the answer's road has, at the tool's boundary in the plugin, or in the daemon ahead of the write so that the tool mode has it as well. One test: a `content` with `§28§` in it is stored without it.
 
 **Limits.** One run a harness; no real model; the note and the memory tool alone, no other tool that takes text (`eidnara_memory` `revise`, the to-do list).
+
+**Added 06:30 UTC.** The tool that takes such numbers from the agent is `eidnara_reduce`; its description in the request reads "Mark spent tagged content as discardable to reclaim context space. [...] Use §N§ identifiers visible in the conversation. The `drop` param accepts ranges". A `§28§` in a memory's text is such an identifier visible in a later conversation, where block 28 is another one.

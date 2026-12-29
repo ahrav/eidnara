@@ -32,3 +32,14 @@ So for Pi the sentence is contradicted in its last part: the session does not sa
 **What I would change.** Either of two, the first being the smaller: (a) in the Pi runtime, one more `session_start` handler beside the one for an unread project file, which notifies once a runtime with the loader's own sentence (`loaded.warnings` already holds it; about ten lines), and one line in `/eidnara-status`; or (b) take "the session and" out of the README's sentence for Pi and name the doctor and the log. I would take (a): the state is one in which the product keeps less than the person believes, and the doctor is not where a person looks first.
 
 **Limits.** One run a surface; Pi 1.12.0 alone; the model is a script. The run shows what Pi was told to show, by its RPC requests and by its screen; it does not show a Pi with another extension that turns log lines into notices.
+
+**Added 06:34 UTC, behind the lead's answer of 06:03: the change (a) as a prototype, with the tip beside it.** On my branch, commit `c20f5a091`, 14 lines in two files: the loader hands its sentence on as `unreadTransientTools` (`packages/pi-plugin/src/config/index.ts`), and the runtime notifies it at the first `session_start` with an interface, once a runtime (`packages/pi-plugin/src/index.ts`, beside the handler for an unread project file).
+
+| | the tip `ede865e16` | the prototype |
+|---|---|---|
+| the test of the branch (`bun test src/index-transient-unread.test.ts`) | 1 pass, 1 fail | 2 pass |
+| a Pi session over RPC with the list that is no array (`pi-bad`, `pi-bad2`): `notify` requests of the session | 3, none of the list | 4, one of them "Eidnara config warning: <file>: /retention/transient_tools is not an array, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again" |
+| Pi's own terminal with the same file | no notice | "Warning: Eidnara config warning: <file>: /retention/transient_tools is not an array, so ..." |
+| `bun test` of `packages/pi-plugin` | | 1454 pass, 0 fail (83 s); `bun run typecheck` and `bun run lint` pass, and `packages/cli` type-checks |
+
+One run each. The prototype was run as the package's built `dist` put in the place of the installed one, on the same daemon build; the installed one was put back. It adds no line to `/eidnara-status`, and it does not tell a session that changes its project with `/cd` a second time, since the user's file is the same one.

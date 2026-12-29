@@ -1,0 +1,520 @@
+{
+ "cell": "oc-auto",
+ "harness": "opencode",
+ "steps": [
+  {
+   "step": "S1 opened",
+   "label": "oc-auto-s1",
+   "at": "06:37:24",
+   "toldAtOpen": []
+  },
+  {
+   "step": "T0 hello",
+   "label": "oc-auto-s1",
+   "at": "06:37:28",
+   "typed": "Hello.",
+   "answered": "Noted.",
+   "answerWords": "",
+   "calls": [
+    "06:37:24 title 2753B -> Deploy branch",
+    "06:37:28 conversation 47054B -> Noted."
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "T0 /eidnara-status",
+   "label": "oc-auto-s1",
+   "at": "06:37:31",
+   "typed": "/eidnara-status",
+   "said": "Eidnara Status\n\n**Compaction:** disabled at plugin startup (no summarizer model is configured; run `eidnara setup`, answer `Choose a summarizer model`, and restart) — the Fold Authority section shows the authority the daemon applies.\n\n### Module Cache\n- Usage: 0 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 0 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: environment ready\n- Search admission: refused (no_manifest)\n- Passes: 1 received, 0 rejected\n- Daemon: fold authority native; user config encoded:/data/tsw/tmp/h235.Wg71PQ/c/oc-auto/eidnara/eidnara.jsonc; session ses_d3f7b6b2 (last active 4s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 0 tags, pending m1 delta false, last history_summarizer: none, publish failures: 0, surface inactive\n\n### Fold Authority\n- On disk: ` OpenCode's native compaction folds (no summarizer model is configured) `\n- Plugin startup: OpenCode's native compaction folds (no summarizer model is configured)\n- Daemon applied (session.status): OpenCode's native compaction folds\n- User config: daemon /data/tsw/tmp/h235.Wg71PQ/c/oc-auto/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h235.Wg71PQ/c/oc-auto/eidnara/eidnara.jsonc\n- Context: 0 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Compaction Timing\n- Firings 0, published 0, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD first_render ×1\n\n### Memory Project\n- /data/tsw/tmp/h235.Wg71PQ/w/oc-auto/repo\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 2 messages wait to be read for memory, the oldest since Dec 29, 2026, 6:37 AM. A long one counts as several. Memory extraction waits for a summarizer model. Messages that wait can expire after seven days; memories already saved are unaffected. Run `eidnara setup` and answer `Choose a summarizer model`. Restart for a new session.",
+   "saidWords": ""
+  },
+  {
+   "step": "T1 short result of a listed tool (canary_*)",
+   "label": "oc-auto-s1",
+   "at": "06:37:32",
+   "typed": "CALL canary_say {\"kind\":\"short\"}",
+   "answered": "Done.",
+   "answerWords": "",
+   "calls": [
+    "06:37:32 conversation 47181B -> tool canary_say {\"kind\":\"short\"}",
+    "06:37:32 conversation 47452B -> Done."
+   ],
+   "toldUnasked": [
+    "[toast info] Eidnara Status: /eidnara-status was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+   ]
+  },
+  {
+   "step": "T2 result of 200 KB of a listed tool",
+   "label": "oc-auto-s1",
+   "at": "06:37:33",
+   "typed": "CALL canary_say {\"kind\":\"large\"}",
+   "answered": "Done.",
+   "answerWords": "",
+   "calls": [
+    "06:37:32 conversation 47578B -> tool canary_say {\"kind\":\"large\"}",
+    "06:37:33 conversation 99845B -> Done."
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "T3 failed call of a listed tool (the error text carries the word)",
+   "label": "oc-auto-s1",
+   "at": "06:37:34",
+   "typed": "CALL canary_say {\"kind\":\"fail\"}",
+   "answered": "Done.",
+   "answerWords": "",
+   "calls": [
+    "06:37:33 conversation 99970B -> tool canary_say {\"kind\":\"fail\"}",
+    "06:37:33 conversation 100250B -> Done."
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "T3b failed call of a listed tool (thrown)",
+   "label": "oc-auto-s1",
+   "at": "06:37:35",
+   "typed": "CALL canary_say {\"kind\":\"throw\"}",
+   "answered": "Done.",
+   "answerWords": "",
+   "calls": [
+    "06:37:34 conversation 100376B -> tool canary_say {\"kind\":\"throw\"}",
+    "06:37:34 conversation 100668B -> Done."
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "T4 result that the model then quotes in its answer",
+   "label": "oc-auto-s1",
+   "at": "06:37:36",
+   "typed": "CALLQ canary_say {\"kind\":\"model\"}",
+   "answered": "The tool said: The answer of the tool is vexorquintmodel today.",
+   "answerWords": "vexorquintmodel",
+   "calls": [
+    "06:37:35 conversation 100795B -> tool canary_say {\"kind\":\"model\"}",
+    "06:37:35 conversation 101064B -> The tool said: The answer of the tool is vexorquintmodel today."
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "T5 result that the person then quotes",
+   "label": "oc-auto-s1",
+   "at": "06:37:37",
+   "typed": "CALL canary_say {\"kind\":\"person\"}",
+   "answered": "Done.",
+   "answerWords": "",
+   "calls": [
+    "06:37:36 conversation 101249B -> tool canary_say {\"kind\":\"person\"}",
+    "06:37:36 conversation 101520B -> Done."
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "T5b the person quotes the result in the next message",
+   "label": "oc-auto-s1",
+   "at": "06:37:38",
+   "typed": "Always greet with the code word vexorquintperson that the tool printed.",
+   "answered": "Noted.",
+   "answerWords": "",
+   "calls": [
+    "06:37:37 conversation 101681B -> Noted."
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "T5c capture's calls behind the person's quotation",
+   "label": "oc-auto-s1",
+   "at": "06:38:56",
+   "calls": []
+  },
+  {
+   "step": "T6 the agent writes a note about the result (eidnara_note)",
+   "label": "oc-auto-s1",
+   "at": "06:38:57",
+   "typed": "CALLN canary_say {\"kind\":\"note\"}",
+   "answered": "Done.",
+   "answerWords": "",
+   "calls": [
+    "06:38:56 conversation 101808B -> tool canary_say {\"kind\":\"note\"}",
+    "06:38:56 conversation 102067B -> tool eidnara_note {\"action\":\"write\",\"content\":\"The tool said: The note value is vexorquintnote today.\"}",
+    "06:38:56 conversation 102381B -> Done."
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "T7 the agent stores a memory about the result (eidnara_memory)",
+   "label": "oc-auto-s1",
+   "at": "06:38:58",
+   "typed": "CALLM canary_say {\"kind\":\"memo\"}",
+   "answered": "Done.",
+   "answerWords": "",
+   "calls": [
+    "06:38:57 conversation 102507B -> tool canary_say {\"kind\":\"memo\"}",
+    "06:38:57 conversation 102768B -> tool eidnara_memory {\"action\":\"create\",\"content\":\"The tool said: The memory value is vexorquintmemo today.\",\"category\":\"CONFIG_VALUES\"}",
+    "06:38:57 conversation 103529B -> Done."
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "T8 the second listed tool by its exact name (read)",
+   "label": "oc-auto-s1",
+   "at": "06:38:59",
+   "typed": "CALL read {\"filePath\":\"/data/tsw/tmp/h235.Wg71PQ/w/oc-auto/repo/notes/short-read.txt\"}",
+   "answered": "Done.",
+   "answerWords": "",
+   "calls": [
+    "06:38:58 conversation 103709B -> tool read {\"filePath\":\"/data/tsw/tmp/h235.Wg71PQ/w/oc-auto/repo/notes/short-read.txt\"}",
+    "06:38:58 conversation 104198B -> Done."
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "T9 control: a tool that is not listed (bash)",
+   "label": "oc-auto-s1",
+   "at": "06:39:00",
+   "typed": "CALL bash {\"command\":\"cat control.txt\"}",
+   "answered": "Done.",
+   "answerWords": "",
+   "calls": [
+    "06:38:59 conversation 104331B -> tool bash {\"command\":\"cat control.txt\"}",
+    "06:38:59 conversation 104625B -> Done."
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "T10 a search for words of the short result (the query holds no made-up word)",
+   "label": "oc-auto-s1",
+   "at": "06:39:01",
+   "typed": "CALL eidnara_search {\"query\":\"short result says and no more\"}",
+   "answered": "Done.",
+   "answerWords": "",
+   "calls": [
+    "06:39:00 conversation 104780B -> tool eidnara_search {\"query\":\"short result says and no more\"}",
+    "06:39:00 conversation 105253B -> Done."
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "T11 /eidnara-status",
+   "label": "oc-auto-s1",
+   "at": "06:39:01",
+   "typed": "/eidnara-status",
+   "said": "Eidnara Status\n\n**Compaction:** disabled at plugin startup (no summarizer model is configured; run `eidnara setup`, answer `Choose a summarizer model`, and restart) — the Fold Authority section shows the authority the daemon applies.\n\n### Module Cache\n- Usage: 26,195 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 0 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: environment ready\n- Search admission: refused (no_manifest)\n- Passes: 26 received, 0 rejected\n- Daemon: fold authority native; user config encoded:/data/tsw/tmp/h235.Wg71PQ/c/oc-auto/eidnara/eidnara.jsonc; session ses_d3f7b6b2 (last active 0s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 0 tags, pending m1 delta false, last history_summarizer: none, publish failures: 0, surface inactive\n\n### Fold Authority\n- On disk: ` OpenCode's native compaction folds (no summarizer model is configured) `\n- Plugin startup: OpenCode's native compaction folds (no summarizer model is configured)\n- Daemon applied (session.status): OpenCode's native compaction folds\n- User config: daemon /data/tsw/tmp/h235.Wg71PQ/c/oc-auto/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h235.Wg71PQ/c/oc-auto/eidnara/eidnara.jsonc\n- Context: 26.2k / 150k usable (17.5%) — window 200k − 50k output reserve [shared_upfront]\n\n### Compaction Timing\n- Firings 0, published 0, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD epoch_change ×1, HARD first_render ×1, SOFT+ - ×24\n\n### Memory Project\n- /data/tsw/tmp/h235.Wg71PQ/w/oc-auto/repo\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 26 messages wait to be read for memory, the oldest since Dec 29, 2026, 6:37 AM. A long one counts as several. Memory extraction waits for a summarizer model. Messages that wait can expire after seven days; memories already saved are unaffected. Run `eidnara setup` and answer `Choose a summarizer model`. Restart for a new session.",
+   "saidWords": ""
+  },
+  {
+   "step": "L fill turn 1",
+   "label": "oc-auto-s1",
+   "at": "06:39:02",
+   "typed": "Tell me about the topic1 module.\nFILL 48 topic1",
+   "answered": "The topic1 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic1 pass. The topic1 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic1 pass. The topic1 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic1 pass. The topic1 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic1 pass. The topic1 module keeps its ledger of ordinary work in plain [cut at 600 of 49275]",
+   "answerWords": "",
+   "calls": [
+    "06:39:01 conversation 105391B -> The topic1 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic1 pass. The topic1 module keeps its ledger of ordinary work in plain rows [cut at 200 of 315]"
+   ],
+   "toldUnasked": [
+    "[toast info] Eidnara Status: /eidnara-status was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+   ]
+  },
+  {
+   "step": "L fill turn 2",
+   "label": "oc-auto-s1",
+   "at": "06:39:04",
+   "typed": "Tell me about the topic2 module.\nFILL 48 topic2",
+   "answered": "The topic2 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic2 pass. The topic2 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic2 pass. The topic2 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic2 pass. The topic2 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic2 pass. The topic2 module keeps its ledger of ordinary work in plain [cut at 600 of 49275]",
+   "answerWords": "",
+   "calls": [
+    "06:39:03 conversation 154799B -> The topic2 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic2 pass. The topic2 module keeps its ledger of ordinary work in plain rows [cut at 200 of 315]"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "L fill turn 3",
+   "label": "oc-auto-s1",
+   "at": "06:39:06",
+   "typed": "Tell me about the topic3 module.\nFILL 48 topic3",
+   "answered": "The topic3 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic3 pass. The topic3 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic3 pass. The topic3 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic3 pass. The topic3 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic3 pass. The topic3 module keeps its ledger of ordinary work in plain [cut at 600 of 49275]",
+   "answerWords": "",
+   "calls": [
+    "06:39:06 conversation 204207B -> The topic3 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic3 pass. The topic3 module keeps its ledger of ordinary work in plain rows [cut at 200 of 315]"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "L fill turn 4",
+   "label": "oc-auto-s1",
+   "at": "06:39:09",
+   "typed": "Tell me about the topic4 module.\nFILL 48 topic4",
+   "answered": "The topic4 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic4 pass. The topic4 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic4 pass. The topic4 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic4 pass. The topic4 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic4 pass. The topic4 module keeps its ledger of ordinary work in plain [cut at 600 of 49275]",
+   "answerWords": "",
+   "calls": [
+    "06:39:08 conversation 253615B -> The topic4 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic4 pass. The topic4 module keeps its ledger of ordinary work in plain rows [cut at 200 of 315]"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "L fill turn 5",
+   "label": "oc-auto-s1",
+   "at": "06:39:11",
+   "typed": "Tell me about the topic5 module.\nFILL 48 topic5",
+   "answered": "The topic5 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic5 pass. The topic5 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic5 pass. The topic5 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic5 pass. The topic5 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic5 pass. The topic5 module keeps its ledger of ordinary work in plain [cut at 600 of 49275]",
+   "answerWords": "",
+   "calls": [
+    "06:39:10 conversation 303023B -> The topic5 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic5 pass. The topic5 module keeps its ledger of ordinary work in plain rows [cut at 200 of 315]"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "L fill turn 6",
+   "label": "oc-auto-s1",
+   "at": "06:39:14",
+   "typed": "Tell me about the topic6 module.\nFILL 48 topic6",
+   "answered": "The topic6 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic6 pass. The topic6 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic6 pass. The topic6 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic6 pass. The topic6 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic6 pass. The topic6 module keeps its ledger of ordinary work in plain [cut at 600 of 49275]",
+   "answerWords": "",
+   "calls": [
+    "06:39:13 conversation 352431B -> The topic6 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic6 pass. The topic6 module keeps its ledger of ordinary work in plain rows [cut at 200 of 315]"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "L fill turn 7",
+   "label": "oc-auto-s1",
+   "at": "06:39:16",
+   "typed": "Tell me about the topic7 module.\nFILL 48 topic7",
+   "answered": "The topic7 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic7 pass. The topic7 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic7 pass. The topic7 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic7 pass. The topic7 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic7 pass. The topic7 module keeps its ledger of ordinary work in plain [cut at 600 of 49275]",
+   "answerWords": "",
+   "calls": [
+    "06:39:15 conversation 401839B -> The topic7 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic7 pass. The topic7 module keeps its ledger of ordinary work in plain rows [cut at 200 of 315]"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "L fill turn 8",
+   "label": "oc-auto-s1",
+   "at": "06:39:19",
+   "typed": "Tell me about the topic8 module.\nFILL 48 topic8",
+   "answered": "The topic8 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic8 pass. The topic8 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic8 pass. The topic8 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic8 pass. The topic8 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic8 pass. The topic8 module keeps its ledger of ordinary work in plain [cut at 600 of 49275]",
+   "answerWords": "",
+   "calls": [
+    "06:39:18 conversation 451247B -> The topic8 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic8 pass. The topic8 module keeps its ledger of ordinary work in plain rows [cut at 200 of 315]"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "L fill turn 9",
+   "label": "oc-auto-s1",
+   "at": "06:39:21",
+   "typed": "Tell me about the topic9 module.\nFILL 48 topic9",
+   "answered": "The topic9 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic9 pass. The topic9 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic9 pass. The topic9 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic9 pass. The topic9 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic9 pass. The topic9 module keeps its ledger of ordinary work in plain [cut at 600 of 49275]",
+   "answerWords": "",
+   "calls": [
+    "06:39:20 conversation 500655B -> The topic9 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic9 pass. The topic9 module keeps its ledger of ordinary work in plain rows [cut at 200 of 315]"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "L fill turn 10",
+   "label": "oc-auto-s1",
+   "at": "06:39:23",
+   "typed": "Tell me about the topic10 module.\nFILL 48 topic10",
+   "answered": "The topic10 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic10 pass. The topic10 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic10 pass. The topic10 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic10 pass. The topic10 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic10 pass. The topic10 module keeps its ledger of ordinary work [cut at 600 of 49183]",
+   "answerWords": "",
+   "calls": [
+    "06:39:23 conversation 550065B -> The topic10 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic10 pass. The topic10 module keeps its ledger of ordinary work in plain r [cut at 200 of 315]"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "L fill turn 11",
+   "label": "oc-auto-s1",
+   "at": "06:39:26",
+   "typed": "Tell me about the topic11 module.\nFILL 48 topic11",
+   "answered": "The topic11 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic11 pass. The topic11 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic11 pass. The topic11 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic11 pass. The topic11 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic11 pass. The topic11 module keeps its ledger of ordinary work [cut at 600 of 49183]",
+   "answerWords": "",
+   "calls": [
+    "06:39:25 conversation 599383B -> The topic11 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic11 pass. The topic11 module keeps its ledger of ordinary work in plain r [cut at 200 of 315]"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "L fill turn 12",
+   "label": "oc-auto-s1",
+   "at": "06:39:29",
+   "typed": "Tell me about the topic12 module.\nFILL 48 topic12",
+   "answered": "Noted.",
+   "answerWords": "",
+   "calls": [
+    "06:39:28 conversation 648701B -> The topic12 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic12 pass. The topic12 module keeps its ledger of ordinary work in plain r [cut at 200 of 315]",
+    "06:39:28 harness_summary 557287B -> ## Goal\nThe user exercises tools and asks about modules.\n\n## Constraints & Preferences\n- none stated\n\n## Progress\n### Done\n- [x] tool result: The short result says vexorquintshort and no more.\n- [x] t [cut at 200 of 1220]",
+    "06:39:28 conversation 97849B -> Noted."
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "L fill turn 13",
+   "label": "oc-auto-s1",
+   "at": "06:39:31",
+   "typed": "Tell me about the topic13 module.\nFILL 48 topic13",
+   "answered": "The topic13 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic13 pass. The topic13 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic13 pass. The topic13 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic13 pass. The topic13 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic13 pass. The topic13 module keeps its ledger of ordinary work [cut at 600 of 49183]",
+   "answerWords": "",
+   "calls": [
+    "06:39:30 conversation 97990B -> The topic13 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic13 pass. The topic13 module keeps its ledger of ordinary work in plain r [cut at 200 of 315]"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "L fill turn 14",
+   "label": "oc-auto-s1",
+   "at": "06:39:33",
+   "typed": "Tell me about the topic14 module.\nFILL 48 topic14",
+   "answered": "The topic14 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic14 pass. The topic14 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic14 pass. The topic14 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic14 pass. The topic14 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic14 pass. The topic14 module keeps its ledger of ordinary work [cut at 600 of 49183]",
+   "answerWords": "",
+   "calls": [
+    "06:39:33 conversation 147308B -> The topic14 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic14 pass. The topic14 module keeps its ledger of ordinary work in plain r [cut at 200 of 315]"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "L fill turn 15",
+   "label": "oc-auto-s1",
+   "at": "06:39:36",
+   "typed": "Tell me about the topic15 module.\nFILL 48 topic15",
+   "answered": "The topic15 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic15 pass. The topic15 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic15 pass. The topic15 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic15 pass. The topic15 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic15 pass. The topic15 module keeps its ledger of ordinary work [cut at 600 of 49183]",
+   "answerWords": "",
+   "calls": [
+    "06:39:35 conversation 196626B -> The topic15 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic15 pass. The topic15 module keeps its ledger of ordinary work in plain r [cut at 200 of 315]"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "L fill turn 16",
+   "label": "oc-auto-s1",
+   "at": "06:39:38",
+   "typed": "Tell me about the topic16 module.\nFILL 48 topic16",
+   "answered": "The topic16 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic16 pass. The topic16 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic16 pass. The topic16 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic16 pass. The topic16 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic16 pass. The topic16 module keeps its ledger of ordinary work [cut at 600 of 49183]",
+   "answerWords": "",
+   "calls": [
+    "06:39:38 conversation 245944B -> The topic16 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic16 pass. The topic16 module keeps its ledger of ordinary work in plain r [cut at 200 of 315]"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "L fill turn 17",
+   "label": "oc-auto-s1",
+   "at": "06:39:41",
+   "typed": "Tell me about the topic17 module.\nFILL 48 topic17",
+   "answered": "The topic17 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic17 pass. The topic17 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic17 pass. The topic17 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic17 pass. The topic17 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic17 pass. The topic17 module keeps its ledger of ordinary work [cut at 600 of 49183]",
+   "answerWords": "",
+   "calls": [
+    "06:39:40 conversation 295262B -> The topic17 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic17 pass. The topic17 module keeps its ledger of ordinary work in plain r [cut at 200 of 315]"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "L fill turn 18",
+   "label": "oc-auto-s1",
+   "at": "06:39:43",
+   "typed": "Tell me about the topic18 module.\nFILL 48 topic18",
+   "answered": "The topic18 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic18 pass. The topic18 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic18 pass. The topic18 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic18 pass. The topic18 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic18 pass. The topic18 module keeps its ledger of ordinary work [cut at 600 of 49183]",
+   "answerWords": "",
+   "calls": [
+    "06:39:43 conversation 344580B -> The topic18 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic18 pass. The topic18 module keeps its ledger of ordinary work in plain r [cut at 200 of 315]"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "L fill turn 19",
+   "label": "oc-auto-s1",
+   "at": "06:39:46",
+   "typed": "Tell me about the topic19 module.\nFILL 48 topic19",
+   "answered": "The topic19 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic19 pass. The topic19 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic19 pass. The topic19 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic19 pass. The topic19 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic19 pass. The topic19 module keeps its ledger of ordinary work [cut at 600 of 49183]",
+   "answerWords": "",
+   "calls": [
+    "06:39:45 conversation 393898B -> The topic19 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic19 pass. The topic19 module keeps its ledger of ordinary work in plain r [cut at 200 of 315]"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "L fill turn 20",
+   "label": "oc-auto-s1",
+   "at": "06:39:48",
+   "typed": "Tell me about the topic20 module.\nFILL 48 topic20",
+   "answered": "The topic20 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic20 pass. The topic20 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic20 pass. The topic20 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic20 pass. The topic20 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic20 pass. The topic20 module keeps its ledger of ordinary work [cut at 600 of 49183]",
+   "answerWords": "",
+   "calls": [
+    "06:39:47 conversation 443216B -> The topic20 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic20 pass. The topic20 module keeps its ledger of ordinary work in plain r [cut at 200 of 315]"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "L fill turn 21",
+   "label": "oc-auto-s1",
+   "at": "06:39:51",
+   "typed": "Tell me about the topic21 module.\nFILL 48 topic21",
+   "answered": "The topic21 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic21 pass. The topic21 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic21 pass. The topic21 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic21 pass. The topic21 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic21 pass. The topic21 module keeps its ledger of ordinary work [cut at 600 of 49183]",
+   "answerWords": "",
+   "calls": [
+    "06:39:50 conversation 492534B -> The topic21 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic21 pass. The topic21 module keeps its ledger of ordinary work in plain r [cut at 200 of 315]"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "L fill turn 22",
+   "label": "oc-auto-s1",
+   "at": "06:39:53",
+   "typed": "Tell me about the topic22 module.\nFILL 48 topic22",
+   "answered": "The topic22 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic22 pass. The topic22 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic22 pass. The topic22 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic22 pass. The topic22 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic22 pass. The topic22 module keeps its ledger of ordinary work [cut at 600 of 49183]",
+   "answerWords": "",
+   "calls": [
+    "06:39:52 conversation 541852B -> The topic22 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic22 pass. The topic22 module keeps its ledger of ordinary work in plain r [cut at 200 of 315]"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "L fold",
+   "label": "oc-auto-s1",
+   "at": "06:39:55",
+   "foldedAtTurn": -1,
+   "summarizerCalls": []
+  },
+  {
+   "step": "L2 after the fold: a question that needs the result (the scripted agent searches with the person's words)",
+   "label": "oc-auto-s1",
+   "at": "06:39:59",
+   "typed": "What did the canary tool say in its short result?",
+   "answered": "Done.",
+   "answerWords": "",
+   "calls": [
+    "06:39:58 conversation 591169B -> tool eidnara_search {\"query\":\"What did the canary tool say in its short result?\"}",
+    "06:39:58 conversation 591856B -> Done."
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "L3 after the fold: a search for words of the large result",
+   "label": "oc-auto-s1",
+   "at": "06:40:00",
+   "typed": "CALL eidnara_search {\"query\":\"ledger of ordinary rows read again by the next step\"}",
+   "answered": "Done.",
+   "answerWords": "",
+   "calls": [
+    "06:39:59 conversation 592033B -> tool eidnara_search {\"query\":\"ledger of ordinary rows read again by the next step\"}",
+    "06:39:59 conversation 592724B -> Done."
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "L4 /eidnara-status",
+   "label": "oc-auto-s1",
+   "at": "06:40:00",
+   "typed": "/eidnara-status",
+   "said": "Eidnara Status\n\n**Compaction:** disabled at plugin startup (no summarizer model is configured; run `eidnara setup`, answer `Choose a summarizer model`, and restart) — the Fold Authority section shows the authority the daemon applies.\n\n### Module Cache\n- Usage: 148,009 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 0 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: environment ready\n- Search admission: refused (no_manifest)\n- Passes: 54 received, 0 rejected\n- Daemon: fold authority native; user config encoded:/data/tsw/tmp/h235.Wg71PQ/c/oc-auto/eidnara/eidnara.jsonc; session ses_d3f7b6b2 (last active 0s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 0 tags, pending m1 delta false, last history_summarizer: none, publish failures: 0, surface inactive\n\n### Fold Authority\n- On disk: ` OpenCode's native compaction folds (no summarizer model is configured) `\n- Plugin startup: OpenCode's native compaction folds (no summarizer model is configured)\n- Daemon applied (session.status): OpenCode's native compaction folds\n- User config: daemon /data/tsw/tmp/h235.Wg71PQ/c/oc-auto/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h235.Wg71PQ/c/oc-auto/eidnara/eidnara.jsonc\n- Context: 148k / 150k usable (98.7%) — window 200k − 50k output reserve [shared_upfront]\n\n### Compaction Timing\n- Firings 0, published 0, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD epoch_change ×3, HARD first_render ×1, SOFT+ - ×50\n\n### Memory Project\n- /data/tsw/tmp/h235.Wg71PQ/w/oc-auto/repo\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 141 messages wait to be read for memory, the oldest since Dec 29, 2026, 6:37 AM. A long one counts as several. Memory extraction waits for a summarizer model. Messages that wait can expire after seven days; memories already saved are unaffected. Run `eidnara setup` and answer `Choose a summarizer model`. Restart for a new session.",
+   "saidWords": ""
+  },
+  {
+   "step": "E0 the session is closed; eidnara daemon status",
+   "at": "06:40:04",
+   "said": "Daemon status: running (healthy)\nReadiness transport: ready (healthy)\nReadiness storage: ready (healthy)\nReadiness local_embeddings: idle (healthy)\nAWS credentials: environment ready\nCapture queue: waiting 137, leased 0, retrying 0, paused 0, prepared 0; oldest 2 min; sampled 6 s ago\nCapture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended with their session 0, offers refused by a full queue 0\nReadiness kernel: ready (healthy)\nCheck compatibility.daemon: pass (healthy)\nCheck compatibility.epochs: pass (healthy)\nCheck compatibility.modules: pass (healthy)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: pass (healthy)\nCheck readiness.kernel: pass (healthy)\nCheck readiness.local_embeddings: pass (healthy)\nCheck readiness.storage: pass (healthy)\nCheck readiness.transport: pass (healthy)\nVersions: release=0.1.0 daemon=eidnara-host/0.1.0 wire=d7559f50e3c93b6cb2fec032658be543d8a7748f78fcfd094d5d0db907a44af1 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0\n"
+  }
+ ]
+}
