@@ -1,0 +1,23 @@
+# One stack of the daemon reading the Kernel store while B's Pi session makes a plain turn beside A's 9,986 records
+# (tip 205b64e83, strace -f -k -e trace=pread64 on the daemon): the read of the project's memory for each request.
+# Of 586 such reads in four turns (reads that missed SQLite's own cache; they show where the daemon reads, not how long),
+# 37 stood under canonical_memory::read_project_memory_with and 31 of them under
+# kernel_routes::read::domain_decisions_in_serving_order; the others stood under the session's own writes (source capture,
+# memory capture, use outcomes) and the reviewer's sweep.
+__libc_pread
+unixRead
+readDbPage
+getPageNormal
+btreeBeginTrans
+sqlite3VdbeExec
+sqlite3_step
+<rusqlite::row::Rows>::get_expected_row
+<kernel::open::KernelStore>::visible_selected_as_of
+<kernel::open::KernelStore>::visible_domain_decisions_as_of_in_scope
+daemon::kernel_routes::read::domain_decisions_in_serving_order
+daemon::canonical_memory::read_other_sessions
+daemon::canonical_memory::read_at_tip
+daemon::canonical_memory::read_project_memory_with
+<daemon::HandlerCore>::first_unit
+<tokio::runtime::blocking::pool::Inner>::run
+<std::sys::thread::unix::Thread>::new::thread_start
