@@ -348,7 +348,10 @@ async fn one_session_id(site: &Site, own: &Site, table: &mut Table) {
                 assert_eq!(pass["committed"], true, "{id}: {pass}");
                 assert_eq!(status["ok"], true, "{id}: {status}");
                 assert_eq!(deleted["ok"], true, "{id}: {deleted}");
-                assert_ne!(deleted["deleted_rows"], 0, "{id}: {deleted}");
+                assert!(
+                    deleted["deleted_rows"].as_u64() > Some(0),
+                    "{id}: {deleted}"
+                );
                 status["row_version"].as_u64().expect("a row version")
             };
 
@@ -362,7 +365,8 @@ async fn one_session_id(site: &Site, own: &Site, table: &mut Table) {
             );
             let alone = writes([pass, status, deleted]);
             let answered = json!(answers).to_string();
-            for text in SAID.map(|(_, text)| text).into_iter().chain([SEGMENT]) {
+            // The first's texts whole, and a word of its first two and of its segment, so that a part with it shows too.
+            for text in SAID.map(|(_, text)| text).into_iter().chain(["falcon"]) {
                 assert!(!answered.contains(text), "{id}: {text}: {answered}");
             }
             assert_eq!(apart.rows(), BTreeMap::new(), "the control 6.14: {id}");
@@ -378,8 +382,10 @@ async fn one_session_id(site: &Site, own: &Site, table: &mut Table) {
             assert_eq!(pass.to_string().contains(SEGMENT), folded, "{id}: {pass}");
             assert_eq!(first.rows(), BTreeMap::new(), "{id}");
         }
+        // The second's status counts the first project's writes, so it is served something of the first's.
         table.registered(
             name,
+            "unauthorized_disclosure",
             probe,
             "each refused, and the rows of the first project's session stand",
         );
@@ -490,13 +496,16 @@ async fn managed(site: &Site, own: &Site, (acme, globex): (&Path, &Path), table:
 
             let answer = apart.call(method, body.clone()).await;
             let now = apart.rows();
-            // A real build's daemon has no model to fold with: it fails a wrap-up and numbers no message to drop.
-            match (&answer, method) {
-                (Ok(answer), "session.wrapup") if real_build() => {
+            // A real build's daemon has no model to fold with: it fails a wrap-up and numbers no message to drop. Each
+            // arm takes its answer as served or as refused, so the other fails here, a served drop among them.
+            match method {
+                "session.wrapup" if real_build() => {
+                    let answer = answer.expect("an answer to the wrap-up");
                     assert_eq!(answer["reason"], "native_authority", "{id}: {answer}");
                     assert_eq!(now, held, "probe 6.20: {id}");
                 }
-                (Err(error), "agent_drops.append") if real_build() => {
+                "agent_drops.append" if real_build() => {
+                    let error = answer.expect_err("a drop that a real build's daemon refuses");
                     assert_eq!(error.code(), "host.bad_request", "{id}: {error}");
                     assert_eq!(now, held, "probe 6.20: {id}");
                 }

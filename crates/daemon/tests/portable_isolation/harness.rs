@@ -869,18 +869,31 @@ impl Table {
         self.report(name, Report::Same, cells);
     }
 
-    /// A probe that is not `same` by that rule: its name, what was sent and what isolation requires. The registry
-    /// holds the rest; a probe with no row prints empty cells and fails at the finish. A probe that a sentence of the
-    /// contract rules `same` fails here.
-    pub fn registered(&mut self, name: &'static str, probe: &str, requires: &str) {
+    /// A probe that is not `same` by that rule: its name, the class that its own assertions show, what was sent and
+    /// what isolation requires. The registry holds the rest; a probe with no row prints empty cells and fails at the
+    /// finish, and one whose row has another class fails here, since the counts line would count it there. A probe
+    /// that a sentence of the contract rules `same` fails here.
+    pub fn registered(&mut self, name: &'static str, class: &str, probe: &str, requires: &str) {
+        self.registered_in(findings(), name, [class, probe, requires]);
+    }
+
+    /// [`Self::registered`] against the rows `held`, with the probe's class, what was sent and what isolation requires.
+    fn registered_in(&mut self, held: Vec<Finding>, name: &'static str, said: [&str; 3]) {
+        let [class, probe, requires] = said;
         assert!(
             ruling(name).is_none(),
             "case {}: {name} reports itself registered, and a sentence of the contract rules it `same`",
             self.case
         );
-        let mut rows = findings().into_iter();
+        let mut rows = held.into_iter();
         let row = rows.find(|row| (row.case, row.name) == (self.case, name));
         let row = row.unwrap_or_default();
+        assert!(
+            row.name.is_empty() || row.class == class,
+            "case {}: {name} has a row of the class {}, and its probe shows {class}",
+            self.case,
+            row.class
+        );
         let cells = format!(
             "{probe} | {} | {requires} | {} | {} | {}",
             row.answer, row.verdict, row.class, row.unit
@@ -1215,11 +1228,29 @@ fn a_ruled_probe_reports_same_with_its_sentence() {
         "2.5", "3.3", "4.5", "4.6", "4.7", "5.2", "5.5", "5.6", "6.1", "6.2", "6.3", "6.5", "6.6",
         "6.7", "6.8",
     ] {
-        let registered = failure(|| case(name, |table, name| table.registered(name, "", "")));
+        let registered = failure(|| case(name, |table, name| table.registered(name, "", "", "")));
         assert!(
             registered.contains("a sentence of the contract rules it `same`"),
             "{name}: {registered}"
         );
+    }
+}
+
+/// A registered probe names the class that its own assertions show: under its row's class and with no row it reports,
+/// and under a row of each other class it fails, which a harness that takes the class from the row alone would pass.
+#[test]
+fn a_registered_probe_under_a_row_of_another_class_fails() {
+    let report = |rows: &'static str, class: &'static str| {
+        let mut table = Table::new("9", "a case that the registry does not have");
+        table.registered_in(registry(rows), "9.1", [class, "", ""]);
+        table.finished = true;
+    };
+    let row = "9.1\t9\tDIFFERS\tnone\tU1\tan answer";
+    report(row, "none");
+    report("", "none");
+    for other in CLASSES.into_iter().filter(|class| *class != "none") {
+        let fault = failure(|| report(row, other));
+        assert!(fault.contains("has a row of the class none"), "{fault}");
     }
 }
 
@@ -1300,7 +1331,7 @@ fn a_probe_that_did_not_run_is_a_fault_but_for_five_on_a_real_build() {
 
 /// The registry's reader takes the closer of each form: a unit or a ticket by its number, and an issue by its own. It
 /// fails where no such number follows the letter, which a reader that takes any text behind `#` or `U` would pass, on a
-/// signed one, which a parse of an integer takes, and on another letter.
+/// signed one, which a parse of an integer takes as it takes zeros ahead, on another letter, and on a number alone.
 #[test]
 fn a_row_whose_closer_has_no_number_in_digits_fails_the_reader() {
     for (closed, unit) in [
@@ -1313,11 +1344,15 @@ fn a_row_whose_closer_has_no_number_in_digits_fails_the_reader() {
     for other in [
         "9.1\t9\tDIFFERS\tnone\t#\tan answer",
         "9.1\t9\tDIFFERS\tnone\t#0\tan answer",
+        "9.1\t9\tDIFFERS\tnone\t#012\tan answer",
+        "9.1\t9\tDIFFERS\tnone\tU012\tan answer",
+        "9.1\t9\tDIFFERS\tnone\tT0\tan answer",
         "9.1\t9\tDIFFERS\tnone\t#12a\tan answer",
         "9.1\t9\tDIFFERS\tnone\t#+5\tan answer",
         "9.1\t9\tDIFFERS\tnone\tU+5\tan answer",
         "9.1\t9\tDIFFERS\tnone\tT\tan answer",
         "9.1\t9\tDIFFERS\tnone\tX1\tan answer",
+        "9.1\t9\tDIFFERS\tnone\t1926\tan answer",
         "9.1\t9\tDIFFERS\tnone\t\tan answer",
     ] {
         let refused = failure(|| {

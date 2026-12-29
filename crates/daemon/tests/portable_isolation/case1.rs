@@ -274,11 +274,22 @@ async fn one_project_root(site: &Site, own: &Site, table: &mut Table) {
     assert!(before.contains_key("cache_state"), "{before:?}");
     let deletes = async |name: &str, daemon: &Site, left: &SessionRows| {
         let bob = Session::open(daemon, &project, PI, "s-2", Some("bob")).await;
-        bob.say(&[("b-1", "Please tidy the README headings.")])
+        let pass = bob
+            .say(&[("b-1", "Please tidy the README headings.")])
             .await;
         assert!(bob.rows().contains_key("cache_state"), "probe {name}");
         let deleted = bob.call("session.delete", json!({})).await;
-        assert_eq!(deleted.expect("an answer")["ok"], true, "probe {name}");
+        let deleted = deleted.expect("an answer");
+        assert_eq!(deleted["ok"], true, "probe {name}");
+        let rows = deleted["deleted_rows"].as_u64();
+        assert!(rows > Some(0), "probe {name}: {deleted}");
+        // Neither answer serves bob's route what alice said, so the delete's row has the class `none`. What a pass is
+        // served beyond its own window stands in its answer, as the rule of 1.8 does.
+        let answered = json!([pass, deleted]).to_string();
+        assert!(
+            !answered.contains("pull requests"),
+            "probe {name}: {answered}"
+        );
         assert_eq!(bob.rows(), SessionRows::new(), "probe {name}");
         assert_eq!(&alice.rows(), left, "probe {name}");
     };
@@ -292,6 +303,7 @@ async fn one_project_root(site: &Site, own: &Site, table: &mut Table) {
     deletes("1.12", site, &SessionRows::new()).await;
     table.registered(
         "1.12",
+        "none",
         "alice's route and bob's stand on one project root under one session id, each names its person and sends a \
          pass; bob's then sends `session.delete`",
         "refused, and the rows of alice's session stand",
