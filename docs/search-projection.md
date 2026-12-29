@@ -52,7 +52,7 @@ Each lifecycle slice:
    Current record reopens the selected family once and then runs one catch-up
    episode toward the tip under the family's source hold.
 
-In a slice that finds the selected family at the kernel tip and acknowledged, the owner runs one bounded slice of message cleanup under the hook `search_projection.message_cleanup`. It reclaims `messages` occurrences whose tombstone lies at or below the family's checkpoint, with their vectors and their unreferenced payloads. The seed and the pages that a reclaimed row leaves in the family's files are cleared by the next rebuild.
+In a slice that finds the selected family at the kernel tip and acknowledged, the owner runs one bounded slice of message cleanup under the hook `search_projection.message_cleanup`. It reclaims `messages` occurrences whose tombstone lies at or below the family's checkpoint and that no embedding job row names, with their vectors and their unreferenced payloads. The seed and the pages that a reclaimed row leaves in the family's files are cleared by the next rebuild.
 
 A slice ends within the manifest's `supervisor_slice_ms`, within the caller's
 budget, and for an Intent within the record's own deadline.
