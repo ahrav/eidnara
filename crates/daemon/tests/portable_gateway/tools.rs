@@ -961,10 +961,10 @@ async fn no_line_ends_the_launchs_binding_or_adds_a_workspace_to_it() {
     assert_eq!(server.finish().0, 0);
 }
 
-/// A statement that `alice` keeps for herself is read only through a launch that names her and offers version 2, and
-/// its result says whose it is. The launch under version 1 and the one of another name each answer no result and
-/// `complete`, on the same store. A mode that binds version 1 whatever its launch offers fails at her own launch, and
-/// one whose route names no principal too.
+/// A statement that `alice` keeps for herself is read only through a launch that names her and offers version 2, beside
+/// the workspace's own, and each result says whose it is. The launch under version 1 and the one of another name each
+/// answer the workspace's statement alone and `complete`, on the same store. A mode that binds version 1 whatever its
+/// launch offers fails at her own launch, and one whose route names no principal too.
 #[tokio::test]
 async fn a_statement_of_one_principal_answers_the_launch_that_names_it_under_version_2() {
     let daemon = Daemon::start().await;
@@ -973,11 +973,15 @@ async fn a_statement_of_one_principal_answers_the_launch_that_names_it_under_ver
         .expect("a statement");
     hers["author"] = json!("alice");
     hers["own"] = json!(true);
-    let kept = seeded(&daemon, &hers.to_string()).await;
-    for (principal, versions, keys) in [
-        ("alice", json!([1, 2]), json!([kept["object_id"]])),
-        ("alice", json!([1]), json!([])),
-        ("bob", json!([1, 2]), json!([])),
+    let hers = seeded(&daemon, &hers.to_string()).await["object_id"].take();
+    let shared = seeded(&daemon, &put("ws-own", "shared", "a lantern of us all")).await;
+    let shared = shared["object_id"].as_str().expect("an id");
+    let of_all = json!({"scope": "workspace"});
+    let of_hers = json!({"scope": "principal", "author": "alice", "applies_to": "alice"});
+    for (principal, versions, reads_hers, provenance) in [
+        ("alice", json!([1, 2]), true, &of_all),
+        ("alice", json!([1]), false, &Value::Null),
+        ("bob", json!([1, 2]), false, &of_all),
     ] {
         let mut bind: Value = serde_json::from_str(&launch("ws-own")).expect("the launch's Bind");
         bind["principal"] = json!(principal);
@@ -985,10 +989,18 @@ async fn a_statement_of_one_principal_answers_the_launch_that_names_it_under_ver
         let mut server = started(&daemon, &["--tools", &bind.to_string()]).await;
         let found = result(&mut server, &find_call(1, "lantern"))["structuredContent"].take();
         let results = found["results"].as_array().expect("results");
-        let found_keys: Vec<&Value> = results.iter().map(|it| &it["key"]).collect();
-        assert_eq!(json!(found_keys), keys, "{bind}: {found}");
-        let hers = json!({"scope": "principal", "author": "alice", "applies_to": "alice"});
-        assert!(results.iter().all(|it| it["provenance"] == hers), "{found}");
+        let of = |key: &str| {
+            let hit = results.iter().find(|it| it["key"] == key)?;
+            Some(&hit["provenance"])
+        };
+        assert_eq!(of(shared), Some(provenance), "{bind}: {found}");
+        let expected = reads_hers.then_some(&of_hers);
+        assert_eq!(
+            of(hers.as_str().expect("an id")),
+            expected,
+            "{bind}: {found}"
+        );
+        assert_eq!(results.len(), 1 + usize::from(reads_hers), "{found}");
         assert_eq!(found["sources"][0]["outcome"], "complete", "{bind}");
         assert_eq!(server.finish().0, 0);
     }
