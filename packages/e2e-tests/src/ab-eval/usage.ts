@@ -2,6 +2,8 @@
 import { join, resolve } from "node:path";
 import { cargoBuildExampleArgs, DIRECT_HOST_FIXTURE } from "../rust-runner/daemon-examples";
 import { ARM_NAMES } from "./arms";
+import { AGES, type Comparison, KINDS, meansOf } from "./compare";
+import { MEANS } from "./harness-file";
 import { PROJECT_SIZES, TIERS, type World } from "./world";
 
 const REPO_ROOT = resolve(import.meta.dir, "../../../..");
@@ -72,6 +74,52 @@ export const REPORT_USAGE =
 
 export const SWEEP_USAGE = "eval:ab:sweep <run dir>... prints one table over the runs it is given.";
 
+const needed = (values: string) => ({
+    values,
+    fallback: "",
+    unset: "none, and it has to be given",
+});
+const optional = (values: Flag["values"], unset: string) => ({ values, fallback: "", unset });
+
+/** The flags of `eval:compare` that take a value. */
+export const COMPARE_FLAGS = {
+    harnesses: needed("harness files joined by commas"),
+    workflow: needed("a workflow file"),
+    inputs: needed("a file of the fixed inputs time, permissions, model and budget"),
+    labels: needed("a labels file"),
+    out: needed("a directory that is missing or empty"),
+    means: { values: `names joined by commas, of ${MEANS.join(", ")}`, fallback: MEANS.join() },
+    thresholds: optional("a thresholds file", "no verdicts"),
+    kind: optional(KINDS, "a trial"),
+    "payload-manifest": optional("a built payload's manifest", "the fixture's scan answers"),
+    "host-revision": optional("a text, with --contract-version", "not stated"),
+    "contract-version": optional("a whole number, with --host-revision", "not stated"),
+    "fixture-bin": FLAGS["fixture-bin"],
+} satisfies Record<string, Flag>;
+
+export const COMPARE_USAGE = [
+    "eval:compare runs one comparison of a harness alone, with a keyed lookup and with Eidnara, on a workflow's fresh and aged project. It needs: a harness file for each harness, a workflow file, a model the provider answers for, and, for a run of record (`--kind`), the sandbox, a payload manifest for the production search route and a clean checkout. `--plan` prints the cells, the sessions, the turns and the probes and starts nothing.",
+    "The arms of a run of record answer a search by the production search route. An installation by the README alone answers every search from the stored rows, so a figure of such a run is no figure of that installation.",
+    "",
+    "Flags:",
+    ...Object.entries(COMPARE_FLAGS).map(flagLine),
+].join("\n");
+
+/** The cells of a comparison with the means of each, and how large the project of each age is. */
+export function comparePlan(of: Pick<Comparison, "workflow" | "harnesses" | "means">): string {
+    const { workflow, harnesses } = of;
+    const cells = harnesses.flatMap((harness) =>
+        AGES.map((age) => `cell ${harness.name}, ${age}: ${meansOf(of, harness).join(", ")}`),
+    );
+    const sizes = AGES.map((age) => {
+        const { sessions } = workflow.projects[age];
+        const turns = sessions.flat();
+        const probes = turns.filter((turn) => "task" in turn);
+        return `${age}: ${sessions.length} sessions, ${turns.length} turns an arm, ${probes.length} of them probes`;
+    });
+    return [...cells, ...sizes].join("\n");
+}
+
 /** Prints `usage` where `argv` asks for it, and says whether it did. */
 export function answersHelp(argv: readonly string[], usage: string): boolean {
     const isAsked = argv.includes("--help");
@@ -96,14 +144,18 @@ export interface ArmEnd {
     arm: string;
     probes: number;
     unanswered: number;
+    /** What stands behind their count: each of those with its reason, from a run whose records hold them. */
+    reasons?: string;
     /** Whether Eidnara held a statement behind the last session, or null for an arm without its daemon. */
     stored: boolean | null;
 }
 
 /** A line for each thing that keeps one of `ends` from being whole. */
 export function endLines(ends: readonly ArmEnd[]): string[] {
-    return ends.flatMap(({ arm, probes, unanswered, stored }) => [
-        ...(unanswered > 0 ? [`${arm}: ${unanswered} of ${probes} probes got no answer`] : []),
+    return ends.flatMap(({ arm, probes, unanswered, reasons = "", stored }) => [
+        ...(unanswered > 0
+            ? [`${arm}: ${unanswered} of ${probes} probes got no answer${reasons}`]
+            : []),
         ...(stored === false ? [`${arm}: Eidnara stored no memory`] : []),
     ]);
 }

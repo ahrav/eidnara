@@ -1,0 +1,451 @@
+/**
+ * The command `eval:compare` with an invented harness, whose program the test writes, a scripted model and a checkout
+ * of the test's own. The driver is the real one but where a test says otherwise. No daemon runs, no process of the
+ * isolation target or of the scorer starts, and no call leaves the loopback.
+ */
+import { afterEach, beforeEach, describe, expect, it, setDefaultTimeout, spyOn } from "bun:test";
+import { createHash } from "node:crypto";
+import {
+    chmodSync,
+    existsSync,
+    mkdirSync,
+    mkdtempSync,
+    readdirSync,
+    readFileSync,
+    realpathSync,
+    rmSync,
+    writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { ArmReport, Comparison, RecordHead } from "../src/ab-eval/compare";
+import type { Upstream } from "../src/ab-eval/gateway";
+import { inventedArguments, model } from "../src/ab-eval/invented-harness";
+import type { Start } from "../src/ab-eval/isolation-run";
+import { readJsonl } from "../src/ab-eval/results";
+import { COMPARE_FLAGS } from "../src/ab-eval/usage";
+import { type Given, main } from "./eval-compare";
+
+setDefaultTimeout(120_000);
+
+const REPO_ROOT = join(import.meta.dir, "../../..");
+const CASES = [
+    "case1::case1_two_users",
+    "case2::case2_two_overlapping_teams",
+    "case3::case3_two_organizations",
+    "case4::case4_a_shared_project",
+    "case5::case5_a_revoked_membership",
+    "case6::case6_identical_names",
+];
+const digestOf = (path: string) => createHash("sha256").update(readFileSync(path)).digest("hex");
+
+describe("eval:compare", () => {
+    let root = "";
+    let out = "";
+    let given: ReturnType<typeof inventedArguments>;
+    let started: Start[] = [];
+    let asked = 0;
+    const heard: string[] = [];
+    const spies: { mockRestore(): void }[] = [];
+
+    const counted: Upstream = (command, sent) => {
+        asked++;
+        return model(command, sent);
+    };
+    /** Keeps the start of each process, and plants what the isolation target and the report's step would leave. */
+    const planting = ({ argv, env = {} }: Start): number => {
+        started.push({ argv, env });
+        const records = env.PORTABLE_ISOLATION_RECORD;
+        if (records) {
+            const daemon = env.PORTABLE_ISOLATION_DAEMON as string;
+            for (const [i, name] of CASES.entries()) {
+                if (!argv.at(-1)?.includes(name)) continue;
+                const reason = "An invented reason.";
+                const isOpen = daemon === "build" && [0, 3].includes(i);
+                const probe = isOpen
+                    ? { name: `${i + 1}.8`, report: "not_run", reason }
+                    : { name: `${i + 1}.8`, report: "same" };
+                const record = { case: i + 1, daemon, probes: [probe] };
+                writeFileSync(join(records, `case${i + 1}-${daemon}.json`), JSON.stringify(record));
+            }
+        }
+        if (argv[1] === "compare-report") {
+            mkdirSync(join(out, "report"));
+            writeFileSync(join(out, "report/report.md"), "An invented report.\n");
+        }
+        return 0;
+    };
+    /** Runs the command over the test's checkout. */
+    const command = (more: string[] = [], change: Partial<Given> = {}) =>
+        main([...given.argv, "--out", out, ...more], {
+            repo: given.repo,
+            upstream: counted,
+            start: planting,
+            runner: async () => given.program,
+            platform: () => ({ ok: true, target: "linux-x64-gnu" }),
+            isSandboxed: () => true,
+            ...change,
+        });
+    /** The arguments of a run of record. */
+    const ofRecord = () => ["--kind", "development", "--payload-manifest", given.files.labels];
+
+    beforeEach(() => {
+        root = realpathSync(mkdtempSync(join(tmpdir(), "eval-compare-")));
+        out = join(root, "runs/one");
+        given = inventedArguments(root);
+        started = [];
+        asked = 0;
+        heard.length = 0;
+        for (const name of ["log", "error"] as const)
+            spies.push(
+                spyOn(console, name).mockImplementation((text) => void heard.push(String(text))),
+            );
+    });
+    afterEach(() => {
+        for (const spy of spies.splice(0)) spy.mockRestore();
+        rmSync(root, { recursive: true, force: true });
+    });
+
+    /** Nothing was asked, started or made. */
+    const expectUntouched = () => {
+        expect({ asked, started, out: existsSync(out) }).toEqual({
+            asked: 0,
+            started: [],
+            out: false,
+        });
+    };
+
+    it("says in the manifest what the run was, ahead of the first arm", async () => {
+        const before = Date.now();
+        let atFirstArm = "";
+        const upstream: Upstream = (command, sent) => {
+            // The first call is the one request ahead of the directory's claim.
+            if (asked === 1) atFirstArm = readFileSync(join(out, "records/manifest.json"), "utf8");
+            return counted(command, sent);
+        };
+        const bound = ["--host-revision", "invented-host-7", "--contract-version", "2"];
+        expect(await command(bound, { upstream })).toBe(0);
+        const manifest = JSON.parse(atFirstArm);
+        expect(manifest.binaries).toEqual([
+            {
+                name: "direct_host_fixture",
+                digest: { kind: "present", sha256: digestOf(given.program) },
+            },
+            { name: "eval_runner", digest: { kind: "present", sha256: digestOf(given.program) } },
+            { name: "outside", digest: { kind: "present", sha256: digestOf(given.program) } },
+        ]);
+        expect(manifest.checkout).toEqual({ commit: given.git("rev-parse", "HEAD"), clean: true });
+        expect(manifest).toMatchObject({ host_revision: "invented-host-7", contract_version: 2 });
+        const at = Date.parse(manifest.started_at);
+        expect(at >= before && at <= Date.now()).toBe(true);
+        expect(manifest.started_at).toEndWith("Z");
+        expect(Object.keys(manifest.fixed).sort()).toEqual(
+            ["budget", "evidence", "model", "permissions", "time"].sort(),
+        );
+        expect(manifest.fixed.time.value.task_deadline_ms).toBe(120_000);
+        expect(manifest.fixed.model.value.harness.identifier).toBe("invented.scripted-model-v1");
+        expect("kind" in manifest).toBe(false);
+        // Nothing of the run changes it.
+        expect(readFileSync(join(out, "records/manifest.json"), "utf8")).toBe(atFirstArm);
+    });
+
+    it("says that a checkout with a change was not clean, and runs the trial", async () => {
+        writeFileSync(join(given.repo, "a new file"), "");
+        expect(await command()).toBe(0);
+        const manifest = JSON.parse(readFileSync(join(out, "records/manifest.json"), "utf8"));
+        expect(manifest.checkout.clean).toBe(false);
+        expect(manifest.fixed.permissions.value.sandbox).toBe("off");
+    });
+
+    it("runs the isolation target's six case tests on a real build, and the open ones on the fixture daemon", async () => {
+        expect(await command()).toBe(0);
+        const [build, fixture, score, report, ...more] = started;
+        expect(more).toEqual([]);
+        const filter = (names: (string | undefined)[]) =>
+            names.map((name) => `test(=${name})`).join(" | ");
+        const words =
+            "cargo +1.98 nextest run --profile ci -p daemon --all-features --locked --test portable_isolation --success-output final -E";
+        const records = join(out, "isolation");
+        expect(build).toEqual({
+            argv: [...words.split(" "), filter(CASES)],
+            env: { PORTABLE_ISOLATION_RECORD: records, PORTABLE_ISOLATION_DAEMON: "build" },
+        });
+        // The planted records of the real build say of the cases 1 and 4 that a probe did not run.
+        expect(fixture).toEqual({
+            argv: [...words.split(" "), filter([CASES[0], CASES[3]])],
+            env: { PORTABLE_ISOLATION_RECORD: records, PORTABLE_ISOLATION_DAEMON: "fixture" },
+        });
+        const { labels } = given.files;
+        const scores = join(out, "scores.json");
+        expect(score?.argv).toEqual(
+            [given.program, "compare-score", "--run", join(out, "records")].concat(
+                "--labels",
+                labels,
+                "--out",
+                scores,
+            ),
+        );
+        expect(report?.argv).toEqual(
+            [given.program, "compare-report", "--run", out].concat(
+                "--scores",
+                scores,
+                "--out",
+                join(out, "report"),
+            ),
+        );
+        expect(readFileSync(join(out, "fault-cases.tsv"), "utf8")).toBe(
+            "# An invented registry.\n",
+        );
+    });
+
+    it("hands the thresholds on by path and opens neither them nor the labels", async () => {
+        const thresholds = join(root, "thresholds.json");
+        for (const path of [thresholds, given.files.labels]) {
+            writeFileSync(path, "no JSON");
+            chmodSync(path, 0o000);
+        }
+        expect(await command(["--thresholds", thresholds])).toBe(0);
+        const { argv = [] } = started[2] ?? {};
+        expect(argv.slice(argv.indexOf("--thresholds"))[1]).toBe(thresholds);
+    });
+
+    it("refuses a run of record in one line ahead of its claim", async () => {
+        const { harness } = given.files;
+        const refusal = async (line: string, more: string[], change: Partial<Given> = {}) => {
+            heard.length = 0;
+            expect(await command(more, change)).toBe(1);
+            expect(heard).toEqual([`eval:compare: ${line}. Nothing was started.`]);
+            expectUntouched();
+        };
+        await refusal(
+            "a run of record needs the sandbox (passwordless `sudo` that can create mount and PID namespaces)",
+            ofRecord(),
+            { isSandboxed: () => false },
+        );
+        await refusal(
+            "a run of record needs `--payload-manifest`, the path of a built payload's manifest, for the production search route",
+            ["--kind", "held_out"],
+        );
+        const detail = "unsupported operating system";
+        await refusal(`this host is not Linux x64 gnu (${detail})`, [], {
+            platform: () => ({ ok: false, reason: "unsupported_platform", detail }),
+        });
+        // A file that the checkout ignores leaves `git status` empty.
+        writeFileSync(join(given.repo, ".git/info/exclude"), "ignored.json\n");
+        const ignored = join(given.repo, "ignored.json");
+        writeFileSync(ignored, readFileSync(harness));
+        given.argv[1] = ignored;
+        await refusal(
+            `a run of record needs a clean checkout; ${ignored} is not tracked`,
+            ofRecord(),
+        );
+        given.argv[1] = harness;
+        writeFileSync(harness, `${readFileSync(harness, "utf8")}\n`);
+        await refusal(
+            "a run of record needs a clean checkout; `git status` shows changes",
+            ofRecord(),
+        );
+    });
+
+    it.each([
+        "pi",
+        "opencode",
+    ])("refuses for a run of record a harness file of another release than the pinned one: %s", async (name) => {
+        const { harness } = given.files;
+        const harnesses = join(REPO_ROOT, "packages/e2e-tests/harnesses");
+        const file = readFileSync(join(harnesses, `${name}.json`), "utf8");
+        const { version } = JSON.parse(file);
+        writeFileSync(harness, file.replace(`"version": "${version}"`, '"version": "0.0.0"'));
+        given.git("commit", "--quiet", "--no-gpg-sign", "-am", "An invented release");
+        expect(await command(ofRecord())).toBe(1);
+        expect(heard).toEqual([
+            `eval:compare: a run of record needs harness files of the pinned releases; ${harness} states 0.0.0 and the pinned release is ${version}. Nothing was started.`,
+        ]);
+        expectUntouched();
+    });
+
+    it("refuses a run of record in a place that each sandboxed arm can read, ahead of its claim", async () => {
+        // The program's own directory is kept for the arms.
+        const inside = join(root, "bin/run");
+        expect(await command([...ofRecord()].concat("--out", inside))).toBe(1);
+        expect(heard).toEqual(["eval:compare: --out given twice"]);
+        out = inside;
+        heard.length = 0;
+        expect(await command(ofRecord())).toBe(1);
+        expect(heard.join()).toContain("which every sandboxed arm can read");
+        expectUntouched();
+    });
+
+    it("launches each arm of a run of record in the sandbox and states that it did", async () => {
+        // In the place of `sudo` stands a program that drops the namespaces, writes down what it was asked to keep
+        // and starts the harness.
+        const log = join(root, "kept");
+        const sudo = join(root, "bin/sudo");
+        writeFileSync(
+            sudo,
+            `#!/bin/sh\nwhile [ "$1" != sh ]; do shift; done\nshift\nwhile [ "$1" != "--" ]; do echo "$1" >> ${log}; shift; done\nshift\nexec "$@"\n`,
+        );
+        chmodSync(sudo, 0o755);
+        const path = process.env.PATH;
+        process.env.PATH = `${join(root, "bin")}:${path}`;
+        try {
+            // The planted report's step writes no gate's object, which a run of record is held to.
+            expect(await command(ofRecord())).toBe(1);
+        } finally {
+            process.env.PATH = path;
+        }
+        expect(heard).toEqual(["the run has no gate object"]);
+        const kept = new Set(readFileSync(log, "utf8").trim().split("\n"));
+        const arms = readdirSync(join(out, "arms")).map((arm) => join(out, "arms", arm));
+        expect(arms.length).toBe(4);
+        for (const arm of arms) expect(kept.has(arm)).toBe(true);
+        expect(kept.has(join(root, "bin"))).toBe(true);
+        for (const dir of [out, join(out, "results"), join(out, "records"), root])
+            expect(kept.has(dir)).toBe(false);
+        const manifest = JSON.parse(readFileSync(join(out, "records/manifest.json"), "utf8"));
+        expect(manifest.kind).toBe("development");
+        expect(manifest.fixed.permissions.value.sandbox).toBe("on");
+        for (const age of ["fresh", "aged"])
+            for (const means of ["none", "keyed"]) {
+                const [head] = readJsonl<RecordHead>(
+                    join(out, `records/outside-${age}-${means}.jsonl`),
+                );
+                expect(head?.run?.sandbox).toBe("on");
+                expect(head?.fixed.permissions.value).toMatchObject({ sandbox: "on" });
+            }
+    });
+
+    it("ends nonzero and names the task and its reason, or the arm that stored nothing, with the report written", async () => {
+        const report = (means: ArmReport["means"], change: Partial<ArmReport>): ArmReport => ({
+            harness: "outside",
+            age: "aged",
+            means,
+            unanswered: 0,
+            failures: [],
+            stored: null,
+            searchAdmission: null,
+            fusedSearches: [],
+            workTurns: [],
+            ...change,
+        });
+        const live = async ({ dir }: { dir: string }) => {
+            mkdirSync(dir, { recursive: true });
+            return [
+                report("none", {
+                    unanswered: 1,
+                    failures: ["task-1: the invented stream ended without a stop reason"],
+                }),
+                report("eidnara", { stored: false }),
+                report("eidnara_off", {}),
+            ];
+        };
+        expect(await command([], { live })).toBe(1);
+        expect(heard).toEqual([
+            "outside-aged-none: 1 of 1 probes got no answer: task-1: the invented stream ended without a stop reason",
+            "outside-aged-eidnara: Eidnara stored no memory",
+        ]);
+        expect(existsSync(join(out, "report/report.md"))).toBe(true);
+    });
+
+    it("hands the driver the route of a payload's manifest, and the sandbox for a run of record alone", async () => {
+        const handed: unknown[] = [];
+        const live = async (of: Comparison) => {
+            mkdirSync(of.dir, { recursive: true });
+            handed.push([of.stated?.kind, of.sandbox, of.productionSearchManifest]);
+            return [];
+        };
+        const { labels } = given.files;
+        for (const [name, more] of [
+            ["record", ofRecord()],
+            ["trial", ["--payload-manifest", labels]],
+            ["scan", []],
+        ] as const) {
+            out = join(root, name);
+            await command([...more], { live });
+        }
+        expect(handed).toEqual([
+            ["development", true, labels],
+            [undefined, false, labels],
+            [undefined, false, undefined],
+        ]);
+    });
+
+    it("names a run of the isolation target that failed, and writes the report", async () => {
+        const start = (of: Start) => planting(of) || (of.argv[0] === "cargo" ? 100 : 0);
+        expect(await command([], { start })).toBe(1);
+        expect(heard).toEqual([
+            "the isolation target ended with 100 on build",
+            "the isolation target ended with 100 on fixture",
+        ]);
+        expect(existsSync(join(out, "report/report.md"))).toBe(true);
+    });
+
+    it("ends at the scoring step's refusal with its status, and starts no report", async () => {
+        const start = (of: Start) => planting(of) || (of.argv[1] === "compare-score" ? 2 : 0);
+        expect(await command([], { start })).toBe(2);
+        expect(started.map(({ argv }) => argv[1])).toEqual(["+1.98", "+1.98", "compare-score"]);
+        expect(existsSync(join(out, "report"))).toBe(false);
+    });
+
+    it("takes a directory once", async () => {
+        expect(await command()).toBe(0);
+        const record = readFileSync(join(out, "records/outside-aged-keyed.jsonl"), "utf8");
+        started = [];
+        expect(await command()).toBe(1);
+        expect(heard.at(-1)).toContain("an earlier run");
+        expect(started).toEqual([]);
+        expect(readFileSync(join(out, "records/outside-aged-keyed.jsonl"), "utf8")).toBe(record);
+    });
+
+    it("answers --help with each flag, and --plan with the run's size, and starts nothing", async () => {
+        expect(await main(["--help"])).toBe(0);
+        const listed = [...heard.join("\n").matchAll(/^ {2}--(\S+) </gm)].map(([, name]) => name);
+        expect(listed).toEqual(Object.keys(COMPARE_FLAGS));
+        heard.length = 0;
+        const none = () => {
+            throw new Error("a plan starts nothing");
+        };
+        const change = { start: none, live: none, isSandboxed: none, platform: none, runner: none };
+        expect(await command(["--plan", ...ofRecord()], change)).toBe(0);
+        // By hand from the invented workflow: a session of one turn, then one of a turn and the task.
+        expect(heard.join("\n").split("\n")).toEqual([
+            "cell outside, fresh: none, keyed",
+            "cell outside, aged: none, keyed",
+            "fresh: 2 sessions, 3 turns an arm, 1 of them probes",
+            "aged: 2 sessions, 3 turns an arm, 1 of them probes",
+        ]);
+        expectUntouched();
+    });
+
+    it("refuses arguments and inputs that name no run, ahead of its claim", async () => {
+        const inputs = JSON.parse(readFileSync(given.files.inputs, "utf8"));
+        const refused = async (named: string, more: string[]) => {
+            heard.length = 0;
+            expect(await command(more)).toBe(1);
+            expect(heard.length).toBe(1);
+            expect(heard[0]).toStartWith("eval:compare: ");
+            expect(heard[0]).toContain(named);
+            expectUntouched();
+        };
+        await refused('--kind "held-out"; accepted: development, held_out', ["--kind", "held-out"]);
+        await refused("--contract-version", ["--host-revision", "invented"]);
+        await refused("whole number", ["--host-revision", "invented", "--contract-version", "2a"]);
+        await refused("unexpected arguments: --bogus", ["--bogus"]);
+        await refused("unexpected arguments: stray", ["stray"]);
+        await refused("--kind needs a value", ["--kind"]);
+        await refused("--kind needs a value", ["--kind", "--plan"]);
+        await refused("--kind given twice", ["--kind", "held_out", "--kind", "held_out"]);
+        await refused("is absent", ["--thresholds", join(root, "absent.json")]);
+        const { budget: _, ...short } = inputs;
+        writeFileSync(given.files.inputs, JSON.stringify(short));
+        await refused("inputs file: $.budget is absent", []);
+        writeFileSync(
+            given.files.inputs,
+            JSON.stringify({ ...inputs, time: { ...inputs.time, pace_ms: -1 } }),
+        );
+        await refused("inputs file: $.time.pace_ms is not a count", []);
+        const tools = { outside: { none: "bash" } };
+        writeFileSync(given.files.inputs, JSON.stringify({ ...inputs, permissions: { tools } }));
+        await refused("inputs file: $.permissions.tools.outside.none is not a list", []);
+    });
+});

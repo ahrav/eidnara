@@ -119,6 +119,11 @@ export function pinnedNodeOnPath(): { ok: true; root: string } | { ok: false; re
     return { ok: true, root: dirname(nodePath) };
 }
 
+/** The release of a harness that its closure pins. */
+export function pinnedVersion(harness: "opencode" | "pi"): string {
+    return readManifest(harness === "pi" ? PI_MANIFEST : OPENCODE_MANIFEST).version;
+}
+
 export interface PiInstallOptions {
     cacheRoot?: string;
     manifest?: ClosureManifest;

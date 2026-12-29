@@ -4,13 +4,15 @@
  * value.
  */
 import { readFileSync } from "node:fs";
+import type { GivenInputs } from "./compare";
 
 export const MEANS = ["none", "keyed", "eidnara", "eidnara_off"] as const;
 
 type Check<T = unknown> = (value: unknown, at: string) => T;
 
+/** Throws at `at`, a place that begins with `$` in a harness file and with the file's name in another one. */
 function refuse(at: string, ground: string): never {
-    throw new Error(`harness file: ${at} ${ground}`);
+    throw new Error(`${at.startsWith("$") ? "harness file: " : ""}${at} ${ground}`);
 }
 
 const text: Check<string> = (value, at) =>
@@ -69,6 +71,43 @@ const serverWord =
         value === "{launch}"
             ? value
             : filled("home", "project", "server", "names", ...more)(value, at);
+
+const count: Check<number> = (value, at) =>
+    Number.isSafeInteger(value) && (value as number) >= 0
+        ? (value as number)
+        : refuse(at, "is not a count");
+
+const counts = <N extends string>(...names: N[]) =>
+    form(Object.fromEntries(names.map((name) => [name, count])) as Record<N, Check<number>>);
+
+/** The four fixed inputs that a run is given. The fifth, `evidence`, is the driver's own digest. */
+const INPUTS: Check<GivenInputs> = form({
+    time: counts("pace_ms", "session_gap_ms", "history_deadline_ms", "task_deadline_ms"),
+    permissions: form({
+        tools: (value, at) => {
+            for (const [name, means] of membersOf(value, at))
+                for (const [kind, tools] of membersOf(means, `${at}.${name}`)) {
+                    oneOf(...MEANS)(kind, `a member of ${at}.${name}`);
+                    list(text)(tools, `${at}.${name}.${kind}`);
+                }
+            return value as GivenInputs["permissions"]["tools"];
+        },
+    }),
+    model: form({ identifier: text, output_tokens: count }),
+    budget: counts(
+        "max_model_calls",
+        "max_tool_calls",
+        "max_tokens_in",
+        "max_tokens_out",
+        "max_no_progress_iterations",
+        "context_window_tokens",
+    ),
+});
+
+/** The fixed inputs of the file at `path`. */
+export function readInputs(path: string): GivenInputs {
+    return INPUTS(JSON.parse(readFileSync(path, "utf8")), "inputs file: $");
+}
 
 const capability = form({ state: oneOf("yes", "no", "waits") }, { reason: text, default: text });
 
