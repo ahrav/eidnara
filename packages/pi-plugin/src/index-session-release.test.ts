@@ -18,12 +18,13 @@ import {
     readFileSync,
     realpathSync,
     rmSync,
+    symlinkSync,
     truncateSync,
     writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fauxProvider, InMemoryCredentialStore } from "@earendil-works/pi-ai";
+import { fauxAssistantMessage, fauxProvider, InMemoryCredentialStore } from "@earendil-works/pi-ai";
 import { ModelRegistry, ModelRuntime, SessionManager } from "@earendil-works/pi-coding-agent";
 import {
     __setProjectIdentityTestHooks,
@@ -306,6 +307,7 @@ function branchReader(branch: unknown[]) {
             throw new Error("memory capture called getBranch");
         },
         getLeafId: () => entries.at(-1)?.id ?? null,
+        getEntries: () => entries,
         getEntry: (id: string) => {
             const index = entries.findIndex((entry) => entry.id === id);
             if (index < 0) return undefined;
@@ -6896,7 +6898,6 @@ describe("Pi daemon transport across runtime teardown", () => {
             return { state: input.method === "memory.capture" ? "accepted" : "ready" };
         });
         const failed = spyOn(loggerModule.sessionLog, "info");
-        const logged = spyOn(loggerModule, "log");
         try {
             // The parent as Pi 1.10.0 stores it: each expanded entry with the adapter's record behind
             // it, a line that is no JSON ahead of the records, a second record of the first entry,
@@ -6972,7 +6973,6 @@ describe("Pi daemon transport across runtime teardown", () => {
                     sessionManager: fork,
                 };
                 failed.mockClear();
-                logged.mockClear();
                 await handlerOf(registrations, "session_start")(
                     { type: "session_start", reason, previousSessionFile: previous },
                     ctx,
@@ -6981,10 +6981,7 @@ describe("Pi daemon transport across runtime teardown", () => {
                     expect(sessionId).toBe(fork.getSessionId());
                     return `${message} ${cause}`;
                 });
-                const warned = [
-                    ...failures,
-                    ...logged.mock.calls.map(([message]) => message),
-                ].filter((line) => line.includes("WARN typed record"));
+                const warned = failures.filter((line) => line.includes("WARN typed record"));
                 const records = recordsIn(fork.getSessionFile() as string);
                 rows.length = 0;
                 const messages = fork.buildSessionContext().messages;
@@ -7065,64 +7062,82 @@ describe("Pi daemon transport across runtime teardown", () => {
         } finally {
             call.mockRestore();
             failed.mockRestore();
-            logged.mockRestore();
         }
     });
 
-    describe("a fork whose start does not name it one", () => {
+    describe("a fork, at each start that Pi gives it", () => {
         const PARENT = ["Deploys run on Tuesday.", "The API key rotates monthly."] as const;
+        const ASIDE = "Deploys run on Friday.";
+        const REPLY = "Rotation is on the first.";
+        const [FIRST, SECOND] = ["Releases need two reviews.", "Staging uses port 4321."] as const;
+
+        /** The requests of `memory.capture`, in order; the daemon fails to store the text `refused`. */
+        let requests: {
+            sessionId: string;
+            projectRoot: string;
+            messages: CaptureMessage[];
+            state: string;
+        }[] = [];
+        let refused: string | undefined;
+        let call: ReturnType<typeof spyOn>;
+        const texts = () => requests.map(({ messages }) => messages.map(({ text }) => text));
+        beforeEach(() => {
+            requests = [];
+            refused = undefined;
+            call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+                async (input) => {
+                    if (input.method !== "memory.capture") return { state: "ready" };
+                    const { sessionId, projectRoot } = input;
+                    const messages = offeredIn(input.body);
+                    const fails = messages.some(({ text }) => text === refused);
+                    const state = fails ? "store_failed" : "accepted";
+                    requests.push({ sessionId, projectRoot, messages, state });
+                    return { state };
+                },
+            );
+        });
+        afterEach(() => call.mockRestore());
 
         /**
-         * A parent as Pi stores it: two messages on its branch, one between them that a step back in
-         * the tree left aside, and a label behind them.
+         * A parent as Pi stores it: two messages and a reply on its branch, a message between them that
+         * a step back in the tree left aside, and a label behind them. Each project is a checkout.
          */
         function parentSession() {
             const root = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-fork-start-")));
             tempRoots.push(root);
             const [own, other, sessions] = ["own", "other", "sessions"].map((name) => {
-                mkdirSync(join(root, name));
+                mkdirSync(join(root, name, ".git"), { recursive: true });
                 return join(root, name);
             }) as [string, string, string];
             const parent = SessionManager.create(own, sessions);
             const first = parent.appendMessage(user(PARENT[0]));
-            parent.appendMessage(user("Deploys run on Friday."));
+            const aside = parent.appendMessage(user(ASIDE));
             parent.branch(first);
             parent.appendMessage(user(PARENT[1]));
+            parent.appendMessage(fauxAssistantMessage(REPLY));
             parent.appendLabelChange(first, "start here");
-            return { parent, first, file: parent.getSessionFile() as string, own, other, sessions };
-        }
-
-        /** The requests of `memory.capture`, in order; the daemon fails to store the text `refused`. */
-        function captureRequests(refused?: string) {
-            const requests: {
-                sessionId: string;
-                projectRoot: string;
-                texts: string[];
-                state: string;
-            }[] = [];
-            const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
-                async (input) => {
-                    if (input.method !== "memory.capture") return { state: "ready" };
-                    const { sessionId, projectRoot } = input;
-                    const texts = offeredIn(input.body).map(({ text }) => text);
-                    const fails = refused !== undefined && texts.includes(refused);
-                    const state = fails ? "store_failed" : "accepted";
-                    requests.push({ sessionId, projectRoot, texts, state });
-                    return { state };
-                },
-            );
-            return { requests, call };
+            const file = parent.getSessionFile() as string;
+            return { parent, first, aside, file, own, other, sessions };
         }
 
         /** Starts `manager`'s session in a newly loaded extension, with no `previousSessionFile`. */
         async function started(manager: SessionManager, reason: string) {
             const { registrations, shutdown } = await registeredHandlers();
+            registrations.pi.appendEntry = (customType, data) => {
+                manager.appendCustomEntry(customType, data);
+            };
             const ctx = {
                 ...captureContext({ model: { provider: "openai", id: "test" } }),
                 cwd: manager.getCwd(),
                 sessionManager: manager,
             };
-            await handlerOf(registrations, "session_start")({ reason }, ctx);
+            const file = manager.getSessionFile() as string;
+            const start = async () => {
+                const before = readFileSync(file, "utf8");
+                await handlerOf(registrations, "session_start")({ reason }, ctx);
+                expect(readFileSync(file, "utf8")).toBe(before);
+            };
+            await start();
             const endRun = async () => {
                 await handlerOf(registrations, "agent_end")({}, ctx);
                 await __test.settleMemoryCapture();
@@ -7133,10 +7148,11 @@ describe("Pi daemon transport across runtime teardown", () => {
                     { type: "input", text, source: "interactive" },
                     ctx,
                 );
-                manager.appendMessage(user(text));
+                const id = manager.appendMessage(user(text));
                 const { messages } = manager.buildSessionContext();
                 await handlerOf(registrations, "context")({ type: "context", messages }, ctx);
                 await endRun();
+                return id;
             };
             const quit = () => shutdown({ reason: "quit" }, ctx);
             /** Pi's `/new`: the switch is announced, then the same runtime is shut down. */
@@ -7146,206 +7162,213 @@ describe("Pi daemon transport across runtime teardown", () => {
             };
             const compact = () =>
                 handlerOf(registrations, "session_before_compact")({ reason: "manual" }, ctx);
-            return { type, endRun, quit, goOn, compact };
+            return { start, type, endRun, quit, goOn, compact };
         }
+        const reopen = (session: SessionManager) =>
+            SessionManager.open(session.getSessionFile() as string, session.getSessionDir());
 
         it.each([
             "own",
             "other",
         ] as const)("offers what is typed in it alone, in the parent's project or another: %s", async (folder) => {
-            const { requests, call } = captureRequests();
-            try {
-                const session = parentSession();
-                const projectRoot = session[folder];
-                const fork = SessionManager.forkFrom(session.file, projectRoot, session.sessions);
-                const { type } = await started(fork, "startup");
-                await type("Releases need two reviews.");
-                expect(requests).toEqual([
-                    {
-                        sessionId: fork.getSessionId(),
-                        projectRoot,
-                        texts: ["Releases need two reviews."],
-                        state: "accepted",
-                    },
-                ]);
-            } finally {
-                call.mockRestore();
-            }
+            const session = parentSession();
+            const projectRoot = session[folder];
+            const fork = SessionManager.forkFrom(session.file, projectRoot, session.sessions);
+            const { type } = await started(fork, "startup");
+            const id = await type(FIRST);
+            expect(requests).toEqual([
+                {
+                    sessionId: fork.getSessionId(),
+                    projectRoot,
+                    messages: [{ id, role: "user", text: FIRST }],
+                    state: "accepted",
+                },
+            ]);
         });
 
         it.each([
             "startup",
             "fork",
         ])("offers nothing inherited as the user goes on to a new session, started with %s", async (reason) => {
-            const { requests, call } = captureRequests();
-            try {
-                const { file, other, sessions } = parentSession();
-                const run = await started(SessionManager.forkFrom(file, other, sessions), reason);
-                await run.type("Releases need two reviews.");
-                await run.goOn();
-                expect(requests.map(({ texts }) => texts)).toEqual([
-                    ["Releases need two reviews."],
-                ]);
-            } finally {
-                call.mockRestore();
-            }
+            const { file, other, sessions } = parentSession();
+            const run = await started(SessionManager.forkFrom(file, other, sessions), reason);
+            await run.type(FIRST);
+            await run.goOn();
+            expect(texts()).toEqual([[FIRST]]);
         });
 
         it.each([
             "startup",
             "fork",
-        ])("offers nothing inherited behind a step back in the tree to its own message, started with %s", async (reason) => {
-            const [first, second] = ["Releases need two reviews.", "Staging uses port 4321."];
-            const { requests, call } = captureRequests();
-            try {
-                const { file, other, sessions } = parentSession();
-                const fork = SessionManager.forkFrom(file, other, sessions);
-                const { type } = await started(fork, reason);
-                await type(first);
-                const own = fork.getLeafId() as string;
-                await type(second);
-                fork.branch(own);
-                await type("The linter runs in CI.");
-                expect(requests.map(({ texts }) => texts)).toEqual([
-                    [first],
-                    [second],
-                    ["The linter runs in CI."],
-                ]);
-            } finally {
-                call.mockRestore();
-            }
+        ])("offers a refused message alone as the user goes on, with nothing stored: %s", async (reason) => {
+            refused = FIRST;
+            const { file, other, sessions } = parentSession();
+            const run = await started(SessionManager.forkFrom(file, other, sessions), reason);
+            await run.type(FIRST);
+            requests.length = 0;
+            await run.goOn();
+            expect(texts()).toEqual([[FIRST]]);
         });
 
-        it("offers nothing more of what it inherited behind a compaction ahead of its fork point and a step forward", async () => {
-            const { requests, call } = captureRequests();
-            try {
-                const { first, file, other, sessions } = parentSession();
-                const fork = SessionManager.forkFrom(file, other, sessions);
-                const point = fork.getLeafId() as string;
-                const { type, compact } = await started(fork, "startup");
-                fork.branch(first);
-                await compact();
-                fork.branch(point);
-                await type("Releases need two reviews.");
-                expect(requests.map(({ texts }) => texts)).toEqual([
-                    [PARENT[0]],
-                    ["Releases need two reviews."],
-                ]);
-            } finally {
-                call.mockRestore();
-            }
+        it.each([
+            "startup",
+            "fork",
+        ])("offers nothing inherited behind steps in its tree and a compaction on the way, started with %s", async (reason) => {
+            const { first, file, other, sessions } = parentSession();
+            const fork = SessionManager.forkFrom(file, other, sessions);
+            const { type, compact } = await started(fork, reason);
+            const own = await type(FIRST);
+            await type(SECOND);
+            fork.branch(own);
+            await type("The linter runs in CI.");
+            // Ahead of the end of what it inherited, and forward again.
+            fork.branch(first);
+            await compact();
+            fork.branch(own);
+            await type("Tests run in CI.");
+            fork.branch(first);
+            await type("Docs build in CI.");
+            expect(texts()).toEqual([
+                [FIRST],
+                [SECOND],
+                ["The linter runs in CI."],
+                ["Tests run in CI."],
+                ["Docs build in CI."],
+            ]);
         });
 
-        it("offers an inherited message under its own session behind a step in the tree to ahead of the fork point", async () => {
-            const { requests, call } = captureRequests();
-            try {
-                const { first, file, other, sessions } = parentSession();
-                const fork = SessionManager.forkFrom(file, other, sessions);
-                const { type } = await started(fork, "startup");
-                fork.branch(first);
-                await type("Releases need two reviews.");
-                // The typed message goes out ahead of the model call, and the inherited one at the run's end.
-                const at = {
-                    sessionId: fork.getSessionId(),
-                    projectRoot: other,
-                    state: "accepted",
-                };
-                expect(requests).toEqual([
-                    { ...at, texts: ["Releases need two reviews."] },
-                    { ...at, texts: [PARENT[0]] },
-                ]);
-            } finally {
-                call.mockRestore();
-            }
+        it("offers nothing inherited behind a step to a branch that it did not start on", async () => {
+            const { first, aside, file, other, sessions } = parentSession();
+            const fork = SessionManager.forkFrom(file, other, sessions);
+            const run = await started(fork, "startup");
+            const own = await run.type(FIRST);
+            // The parent's other branch, then one of its own on which the next start finds it.
+            fork.branch(aside);
+            await run.type(SECOND);
+            fork.branch(first);
+            await run.type("The linter runs in CI.");
+            await run.quit();
+            expect(texts()).toEqual([[FIRST], [SECOND], ["The linter runs in CI."]]);
+            requests.length = 0;
+            const reopened = reopen(fork);
+            const again = await started(reopened, "startup");
+            reopened.branch(own);
+            await again.type("Tests run in CI.");
+            expect(new Set(texts().flat())).toEqual(new Set([FIRST, "Tests run in CI."]));
+        });
+
+        it("keeps a refused message on offer behind a second start in one runtime", async () => {
+            refused = FIRST;
+            const { file, other, sessions } = parentSession();
+            const run = await started(SessionManager.forkFrom(file, other, sessions), "fork");
+            await run.type(FIRST);
+            requests.length = 0;
+            await run.start();
+            await run.endRun();
+            expect(texts()).toEqual([[FIRST]]);
         });
 
         // Pi writes the parent's label again behind the inherited entries of a fork made inside it,
         // under an id that the parent's file does not hold. The parent goes on behind the fork.
+        // `pi -c` opens the last session with the reason `startup`.
         it.each([
             ["forkFrom", "startup", "startup"],
             ["forkFrom", "startup", "reload"],
             ["createBranchedSession", "fork", "resume"],
+            ["createBranchedSession", "fork", "startup"],
         ] as const)("offers its own messages again at a later start, a refused one among them: %s, %s, %s", async (made, first, later) => {
-            const [stored, refused] = ["Releases need two reviews.", "Staging uses port 4321."];
-            const { requests, call } = captureRequests(refused);
-            try {
-                const { parent, file, own, sessions } = parentSession();
-                let fork: SessionManager;
-                if (made === "forkFrom") fork = SessionManager.forkFrom(file, own, sessions);
-                else {
-                    fork = SessionManager.open(file, sessions);
-                    fork.createBranchedSession(parent.getLeafId() as string);
-                }
-                const labels = fork.getEntries().filter(({ type }) => type === "label");
-                expect(labels.map(({ id }) => parent.getEntry(id) !== undefined)).toEqual([
-                    made === "forkFrom",
-                ]);
-                parent.appendMessage(user("Backups run at night."));
-                const run = await started(fork, first);
-                await run.type(stored);
-                await run.type(refused);
-                await run.quit();
-                expect(requests).toContainEqual({
-                    sessionId: fork.getSessionId(),
-                    projectRoot: own,
-                    texts: [refused],
-                    state: "store_failed",
-                });
-                requests.length = 0;
-                const reopened = SessionManager.open(fork.getSessionFile() as string, sessions);
-                await (await started(reopened, later)).endRun();
-                expect(requests.map(({ texts }) => texts)).toEqual([[stored, refused]]);
-            } finally {
-                call.mockRestore();
+            refused = SECOND;
+            const { parent, file, own, sessions } = parentSession();
+            let fork: SessionManager;
+            if (made === "forkFrom") fork = SessionManager.forkFrom(file, own, sessions);
+            else {
+                fork = SessionManager.open(file, sessions);
+                fork.createBranchedSession(parent.getLeafId() as string);
             }
+            const labels = fork.getEntries().filter(({ type }) => type === "label");
+            expect(labels.map(({ id }) => parent.getEntry(id) !== undefined)).toEqual([
+                made === "forkFrom",
+            ]);
+            parent.appendMessage(user("Backups run at night."));
+            const run = await started(fork, first);
+            const at = { sessionId: fork.getSessionId(), projectRoot: own };
+            const stored = { id: await run.type(FIRST), role: "user" as const, text: FIRST };
+            const held = { id: await run.type(SECOND), role: "user" as const, text: SECOND };
+            await run.quit();
+            expect(requests[0]).toEqual({ ...at, messages: [stored], state: "accepted" });
+            expect(requests[1]).toEqual({ ...at, messages: [held], state: "store_failed" });
+            requests.length = 0;
+            refused = undefined;
+            await (await started(reopen(fork), later)).endRun();
+            expect(requests).toEqual([{ ...at, messages: [stored, held], state: "accepted" }]);
         });
 
         it.each([
-            ["names a parent it inherited nothing of", true],
-            ["names no parent", false],
-        ])("offers a session's own messages at a later start where its header %s", async (_name, named) => {
-            const { requests, call } = captureRequests();
-            try {
-                const { file, own, sessions } = parentSession();
-                const session = SessionManager.create(own, sessions, {
-                    ...(named ? { parentSession: file } : {}),
-                });
-                session.appendMessage(user("Releases need two reviews."));
-                const reopened = SessionManager.open(session.getSessionFile() as string, sessions);
-                expect(reopened.getHeader()?.parentSession).toBe(named ? file : undefined);
-                await (await started(reopened, "startup")).endRun();
-                expect(requests.map(({ texts }) => texts)).toEqual([
-                    ["Releases need two reviews."],
-                ]);
-            } finally {
-                call.mockRestore();
-            }
+            "names a parent it inherited nothing of",
+            "names a parent whose session has the id of its own entry",
+            "names no parent",
+        ])("offers a session's own messages at a later start where its header %s", async (name) => {
+            const { file, own, sessions } = parentSession();
+            const parent = name === "names no parent" ? undefined : file;
+            const session = SessionManager.create(own, sessions, {
+                ...(parent ? { parentSession: parent } : {}),
+            });
+            const id = session.appendMessage(user(FIRST));
+            if (name.endsWith("its own entry"))
+                writeFileSync(file, `${JSON.stringify({ type: "session", id })}\n`);
+            const reopened = reopen(session);
+            expect(reopened.getHeader()?.parentSession).toBe(parent);
+            await (await started(reopened, "startup")).endRun();
+            expect(texts()).toEqual([[FIRST]]);
         });
 
-        it("offers no inherited message where the parent's file is gone, and warns once", async () => {
-            const { requests, call } = captureRequests();
+        it.each([
+            ["is gone", (file: string) => rmSync(file), "ENOENT"],
+            [
+                "is no regular file",
+                (file: string) => {
+                    rmSync(file);
+                    mkdirSync(file);
+                },
+                "regular file",
+            ],
+            ["is past the bound", (file: string) => truncateSync(file, 2 ** 27 + 1), "bound"],
+            ["is empty", (file: string) => truncateSync(file, 0), "no session"],
+            [
+                "holds no session",
+                (file: string) => writeFileSync(file, "{ no\n[1]\nnull\n"),
+                "no session",
+            ],
+            // The kernel gives such a file a size of a page and fewer bytes.
+            [
+                "gives fewer bytes than its size",
+                (file: string) => {
+                    rmSync(file);
+                    symlinkSync("/sys/devices/system/cpu/online", file);
+                },
+                "shrank",
+            ],
+        ] as const)("offers no inherited message where the parent's file %s, and warns once", async (_how, spoil, cause) => {
             const failed = spyOn(loggerModule.sessionLog, "info");
             try {
-                const { file, own, sessions } = parentSession();
+                const { aside, file, own, sessions } = parentSession();
                 const fork = SessionManager.forkFrom(file, own, sessions);
-                rmSync(file);
+                spoil(file);
                 const run = await started(fork, "startup");
                 const warned = failed.mock.calls.filter(([, line]) => line.includes("WARN"));
-                expect(warned).toEqual([
-                    [
-                        fork.getSessionId(),
-                        expect.stringContaining("parent"),
-                        expect.objectContaining({ code: "ENOENT" }),
-                    ],
-                ]);
+                expect(warned.map(([sessionId]) => sessionId)).toEqual([fork.getSessionId()]);
+                const said = Bun.inspect(warned);
+                expect(said).toContain(cause);
+                expect(said).toContain(file);
+                for (const text of [...PARENT, ASIDE, REPLY]) expect(said).not.toContain(text);
                 await run.endRun();
                 expect(requests).toEqual([]);
-                await run.type("Releases need two reviews.");
-                expect(requests.map(({ texts }) => texts)).toEqual([
-                    ["Releases need two reviews."],
-                ]);
+                await run.type(FIRST);
+                // The parent's other branch, which the start did not stand on.
+                fork.branch(aside);
+                await run.type(SECOND);
+                expect(texts()).toEqual([[FIRST], [SECOND]]);
             } finally {
-                call.mockRestore();
                 failed.mockRestore();
             }
         });
