@@ -2049,3 +2049,53 @@ async fn a_plan_whose_reading_failed_once_is_not_open_again() {
     let failures = broken(&week, (Change::Failed, 0), blocks, project.path()).await;
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+/// The window that a person can fall into: the model's answer for the message that states a rule cannot be read
+/// three times in a row, with the waits between the calls passed, so the message rests for six hours. The user
+/// corrects the rule an hour later, and the daemon reads the correction at once. Seven hours on the rule is read, and
+/// the next session is given the old value beside its correction. The hours are the daemon's test clock.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_rule_that_rests_behind_three_failed_calls_does_not_stand_again() {
+    if ran_in_a_child("a_rule_that_rests_behind_three_failed_calls_does_not_stand_again") {
+        return;
+    }
+    play_briskly();
+    let project = project_dir();
+    let (rule, correction) = (rule_text(3), correction_text(3));
+    let week = [
+        typed("stated", 1, rule.clone()),
+        typed("corrected", 1, correction.clone()),
+    ];
+    let reference = play(&week, Change::Even, 0, project.path()).await;
+
+    let mut play = Play::start(Change::Even, 0, project.path()).await;
+    play.offer(1, &[("stated", rule.as_str())]).await;
+    for failure in 1..=3 {
+        let request = json!({"method": "memory.capture.next", "model": MODEL});
+        let work = play.call(1, request).await;
+        assert_eq!(work["state"], "work", "call {failure}: {work}");
+        let request = json!({"method": "memory.capture.submit", "lease": work["lease"], "error": "model_failed"});
+        let failed = play.call(1, request).await;
+        println!("call {failure} failed, and the daemon answered {failed}");
+        // Past the longest wait between two calls, 128 s.
+        play.clock.step(129_000);
+    }
+    play.clock.step(HOUR_MS);
+    play.offer(1, &[("corrected", correction.as_str())]).await;
+    let read = play.drain(1).await;
+    println!(
+        "an hour on, the drain behind the correction ended {read:?}; the queue: {:?}",
+        play.queue()
+    );
+    play.clock.step(7 * HOUR_MS);
+    let other = play.end_state().await;
+    play.daemon.take().unwrap().shutdown().await;
+
+    let failures: Vec<String> = (relations(&reference, &other).into_iter())
+        .filter(|(part, relation, _)| part.starts_with("block") && *relation != "equal")
+        .map(|(part, relation, detail)| {
+            format!("{part}: {relation}\n    {}", detail.join("\n    "))
+        })
+        .collect();
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
