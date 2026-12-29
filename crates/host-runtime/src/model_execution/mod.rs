@@ -8,6 +8,7 @@ pub mod aws_source;
 pub mod aws_transaction;
 pub mod backend;
 pub mod bedrock;
+pub mod breaker;
 pub mod config;
 pub mod network;
 pub mod opencode;
@@ -290,6 +291,9 @@ impl ModelExecutionComponent {
     }
 
     /// A profile source installs the verifier when `env` is empty.
+    ///
+    /// The backend runs behind [`breaker::ProviderBreakerBackend`]: a host with a credential reaches a provider, and a
+    /// provider that refuses one run is not asked again by the next one until the breaker's pause has passed.
     pub fn new_with_credentials(
         backend: Arc<dyn LlmExecutionBackend>,
         env: EnvSnapshot,
@@ -297,6 +301,8 @@ impl ModelExecutionComponent {
         state_root: StateRoot,
     ) -> Self {
         let initial = initial_source_health(&env, aws_source.is_some());
+        let backend: Arc<dyn LlmExecutionBackend> =
+            Arc::new(breaker::ProviderBreakerBackend::new(backend));
         Self {
             supervisor: Arc::new(Supervisor::new(backend)),
             routes: Arc::new(Mutex::new(HashMap::new())),
