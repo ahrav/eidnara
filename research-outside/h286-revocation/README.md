@@ -58,3 +58,6 @@ were equal in every run of an arm; the times show a shape and are no release bui
   repetitions a wait), and the Find pending in the contract's client (`h286_n`), three runs an arm.
 - `daemon-restart/`: the daemon's restart as a column (`h286_o`), two runs on the tip's source and three on the
   prototype.
+- `doc-nextest-*.log`: the tests that read the contract's document, on the prototype with its two sentences (603 of
+  the three portable crates, 430 of the daemon crate's `portable_isolation`, `release_contract_conformance`,
+  `portable_gateway` and `portable_build`).
