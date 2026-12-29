@@ -63,10 +63,12 @@ const filled =
     };
 
 /** A word of a tool server's command line, or `{launch}` alone, which stands for the words of the server's own. */
-const serverWord: Check<string> = (value, at) =>
-    value === "{launch}"
-        ? value
-        : filled("home", "project", "data_root", "server", "names")(value, at);
+const serverWord =
+    (...more: string[]): Check<string> =>
+    (value, at) =>
+        value === "{launch}"
+            ? value
+            : filled("home", "project", "server", "names", ...more)(value, at);
 
 const capability = form({ state: oneOf("yes", "no", "waits") }, { reason: text, default: text });
 
@@ -93,7 +95,7 @@ const HARNESS = form(
         eidnara: oneOf("plugin", "tools"),
         tools: form(
             { name: filled("server", "tool") },
-            { register: list(serverWord), allow: list(serverWord) },
+            { register: list(serverWord("data_root")), allow: list(serverWord()) },
         ),
         command: form({
             executable: text,
@@ -151,7 +153,24 @@ export function parseHarness(source: string): HarnessFile {
     for (const line of ["register", "allow"] as const)
         if (tools && isCommand !== (tools[line] !== undefined))
             refuse(`$.tools.${line}`, isCommand ? "is absent" : "is for the driver command");
+    // Without the place both tools would have one name.
+    if (tools && !tools.name.includes("{tool}")) refuse("$.tools.name", "has no place {tool}");
+    if (command) checkCommand(command, file.version);
     return file;
+}
+
+/** Refuses what no member shows alone: a prompt that is not passed on, two values of a variable, another release. */
+function checkCommand({ prompt, model, env, versionCheck }: HarnessCommand, version: string): void {
+    for (const line of ["first", "next"] as const)
+        if (!prompt[line].some((word) => word.includes("{prompt}")))
+            refuse(`$.command.prompt.${line}`, "has no place {prompt}");
+    for (const name of ["baseUrlEnv", "keyEnv"] as const)
+        if (Object.hasOwn(env, model[name]))
+            refuse(`$.command.model.${name}`, "is a variable of env too");
+    if (model.keyEnv === model.baseUrlEnv) refuse("$.command.model.keyEnv", "is baseUrlEnv too");
+    const words = versionCheck.stdout.split(/[^\w.+-]+/);
+    if (!words.includes(version) && !words.includes(`v${version}`))
+        refuse("$.command.versionCheck.stdout", "does not hold the version as a word");
 }
 
 /** The harness of the file at `path`. */

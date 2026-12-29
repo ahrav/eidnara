@@ -99,6 +99,7 @@ export interface LivedRun {
     search_route?: "fixture_scan";
     search_admission?: unknown;
     fused_searches?: boolean[];
+    /** The distinct texts among the statements that memory serves to a search behind the last task. */
     stored_memories?: { count: number };
     work_turns: {
         basis: "estimated";
@@ -313,7 +314,8 @@ async function live({ arm, calls }: LivingArm, key: string, turn: Turn, deadline
     calls.length = 0;
     arm.setTurn({ key, turn, probe: null, deadlineAt: Date.now() + deadlineMs });
     const result = await arm.prompt(turn.user, deadlineMs);
-    if (result.timedOut) arm.main.abandonCalls();
+    // The driver `command` has ended the process, so nothing reads the answer to a call that is still open.
+    if (result.timedOut || arm.spec.harness === "command") arm.main.abandonCalls();
     arm.assertAlive(key, result.error);
     // While memory is on, the capture queue takes the user's message of every turn that reached the model.
     const isQueued = arm.spec.memory === "eidnara" && arm.main.mainTurn(key) !== undefined;
@@ -327,7 +329,7 @@ const NO_REQUEST = { unseen: "the agent's last request was not seen with the pro
 
 /**
  * What stood at the stages ahead of the model under the turn `key`, whose keyed calls are those behind `before`, and
- * how many statements Eidnara held.
+ * how many distinct texts Eidnara's statements held.
  */
 async function memoryStages(
     arm: Arm,
@@ -414,7 +416,7 @@ function upkeepOf(arm: Arm, modelCalls: readonly ModelCall[]): RecordRow["upkeep
 
 /**
  * Asks one task and reads its row, the stages before a keyed log takes the turn and the upkeep behind it, and how many
- * statements Eidnara holds.
+ * distinct texts Eidnara's statements hold.
  */
 async function taskRow(
     living: LivingArm,
@@ -435,6 +437,9 @@ async function taskRow(
     };
     const { answer, error, ms, timedOut } = await live(living, at.id, turn, time.task_deadline_ms);
     const offered = main.mainTurn(at.id)?.offered.sort().join();
+    // Pi and OpenCode can cut the prompt from a turn's first request by a compaction, and it is a request all the same.
+    if (spec.harness === "command" && error === undefined && offered === undefined)
+        throw new Error(`turn ${at.id} was answered and reached no request of the agent`);
     const stated = [...(permissions.tools[harness]?.[spec.memory] ?? [])].sort().join();
     if (offered !== undefined && offered !== stated) {
         throw new Error(`turn ${at.id} offered ${offered} and the inputs state ${stated}`);

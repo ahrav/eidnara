@@ -8,7 +8,7 @@ import {
     KEYED_SERVER,
     type PromptResult,
 } from "./arms";
-import { settleWithin } from "./deadline";
+import { settleWithin, within } from "./deadline";
 import { fill, type HarnessCommand, type HarnessFile } from "./harness-file";
 import { stopOwnedTree } from "./procs";
 
@@ -18,27 +18,36 @@ const SETUP_MS = 60_000;
 /** How long the output of a process that has ended may stay open. */
 const PIPE_MS = 5_000;
 
-/** What stands under `path` in `value`, a list on the way read item by item. */
+/**
+ * What stands under `path` in `value`, a list on the way read item by item. Only an object is read for a member, and no
+ * member that every object inherits is a text.
+ */
 function at(value: unknown, path: string): unknown[] {
     return path.split(".").reduce<unknown[]>(
         (found, name) =>
             found.flat().flatMap((item) => {
-                const member = (item as Record<string, unknown> | null)?.[name];
-                return member === undefined ? [] : [member];
+                const isObject = typeof item === "object" && item !== null && !Array.isArray(item);
+                return isObject ? [(item as Record<string, unknown>)[name]] : [];
             }),
         [value],
     );
 }
 
-/** What a harness's output says: the last answer and the last session id in it, and the tools that it called. */
+/**
+ * What a harness's output says: the last answer and the last session id in it that is not blank, the tools that it
+ * called, and whether a part of it is no JSON.
+ */
 export function readOutput(
     output: string,
     { lines, textAt, sessionAt, callsAt }: HarnessCommand["answer"],
-): { answer?: string; session?: string; calls: string[] } {
-    const values = (lines ? output.split("\n") : [output]).flatMap((text): unknown[] => {
+): { answer?: string; session?: string; calls: string[]; isBroken: boolean } {
+    let isBroken = false;
+    const texts = (lines ? output.split("\n") : [output]).filter((text) => text.trim() !== "");
+    const values = texts.flatMap((text): unknown[] => {
         try {
             return [JSON.parse(text)];
         } catch {
+            isBroken = true;
             return [];
         }
     });
@@ -48,7 +57,10 @@ export function readOutput(
             .filter((text): text is string => typeof text === "string");
     return {
         answer: textsAt(textAt).at(-1),
-        session: textsAt(sessionAt).at(-1),
+        session: textsAt(sessionAt)
+            .filter((id) => id.trim() !== "")
+            .at(-1),
+        isBroken,
         calls: callsAt === undefined ? [] : textsAt(callsAt),
     };
 }
@@ -115,6 +127,7 @@ export class CommandArm extends Arm {
 
     /** Runs the harness to its end or to its stop at `timeoutMs`, and ends what is left of its process group. */
     private async run(argv: string[], timeoutMs: number) {
+        const started = performance.now();
         const child = Bun.spawn([this.command.executable, ...argv], {
             cwd: this.ctx.workdir,
             env: this.environment(),
@@ -122,7 +135,6 @@ export class CommandArm extends Arm {
             detached: true,
         });
         this.child = child;
-        const started = performance.now();
         const texts = Promise.all([
             new Response(child.stdout).text(),
             new Response(child.stderr).text(),
@@ -133,12 +145,16 @@ export class CommandArm extends Arm {
         // The process led a group of its own. What is left of it would hold the output open.
         try {
             process.kill(-child.pid, "SIGKILL");
-        } catch {}
-        const read = await Promise.race([texts, Bun.sleep(PIPE_MS)]);
-        if (!read) throw new Error(`${this.harness.name} ended and its output stayed open`);
+        } catch (error) {
+            // It is the ordinary end that nothing is left.
+            if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
+        }
+        const drained = await within(texts, PIPE_MS);
+        if (!drained.done) throw new Error(`${this.harness.name} ended and its output stayed open`);
         const status = child.exitCode ?? child.signalCode;
-        const failed = status === 0 ? undefined : `ended with ${status}: ${read[1].slice(-2_000)}`;
-        return { output: read[0], ms, timedOut, error: timedOut ? "timeout" : failed };
+        const failed =
+            status === 0 ? undefined : `ended with ${status}: ${drained.value[1].slice(-2_000)}`;
+        return { output: drained.value[0], ms, timedOut, error: timedOut ? "timeout" : failed };
     }
 
     /** Runs a command of the harness that asks the model nothing, and returns what it printed. */
@@ -160,10 +176,12 @@ export class CommandArm extends Arm {
         this.hasAsked = true;
         const argv = this.words([...line, ...model.argv, ...allow], places);
         const { output, ms, timedOut, error } = await this.run(argv, timeoutMs);
-        const { answer, session, calls } = readOutput(output, this.command.answer);
+        const { answer, session, calls, isBroken } = readOutput(output, this.command.answer);
         this.sid = session ?? this.sid;
         if (timedOut) return { answer: "", ms, error, timedOut };
         if (error) return { answer: "", ms, error };
+        // The answer can stand in the broken part, and an earlier text would be taken for it.
+        if (isBroken) return { answer: "", ms, error: "a part of the output is no JSON" };
         if (answer === undefined) return { answer: "", ms, error: "the output has no answer" };
         return { answer: answer.trim(), ms, calls };
     }

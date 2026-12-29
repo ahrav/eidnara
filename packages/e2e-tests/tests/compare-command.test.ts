@@ -3,7 +3,7 @@
  * this test writes into its temporary directory with the file; both, the project and every value are invented. No daemon
  * runs, no credential is set, and no call leaves the loopback.
  */
-import { afterAll, beforeAll, describe, expect, it } from "bun:test";
+import { afterAll, beforeAll, describe, expect, it, spyOn } from "bun:test";
 import {
     chmodSync,
     mkdtempSync,
@@ -34,7 +34,7 @@ import type { Workflow } from "../src/ab-eval/workflow";
 
 /** The harness: it keeps a session's messages under its home, and takes its tools from the server registered there. */
 const PROGRAM = `#!/usr/bin/env bun
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 const { HOME, INVENTED_URL, INVENTED_KEY } = process.env;
 const [verb, ...rest] = process.argv.slice(2);
 const flag = (name) => (rest.includes(name) ? rest[rest.indexOf(name) + 1] : undefined);
@@ -42,7 +42,7 @@ const read = (file) => JSON.parse(readFileSync(HOME + "/" + file, "utf8"));
 const write = (file, value) => writeFileSync(HOME + "/" + file, JSON.stringify(value));
 
 if (verb === "version") {
-    console.log("invented 0.0.1");
+    console.log("invented " + (process.env.INVENTED_RELEASE ?? "0.0.1"));
     process.exit(0);
 }
 if (verb === "wait") {
@@ -65,7 +65,11 @@ if (allowed.length > 0) {
     let id = 0, held = "";
     rpc = async (method, params) => {
         child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: ++id, method, params }) + "\\n");
-        while (!held.includes("\\n")) held += (await lines.read()).value;
+        while (!held.includes("\\n")) {
+            const { done, value } = await lines.read();
+            if (done) throw new Error("the tool server ended ahead of its reply");
+            held += value;
+        }
         const [line, ...more] = held.split("\\n");
         held = more.join("\\n");
         return JSON.parse(line).result;
@@ -81,12 +85,19 @@ const messages = flag("--go-on") ? read(session + ".json") : [];
 console.log(JSON.stringify({ kind: "start", session }));
 messages.push({ role: "user", content: [{ text: rest[0] }] });
 write(session + ".json", messages);
-for (;;) {
-    const answered = await fetch(INVENTED_URL + "/model/" + flag("--model") + "/converse-stream", {
+const send = () =>
+    fetch(INVENTED_URL + "/model/" + flag("--model") + "/converse-stream", {
         method: "POST",
         headers: { authorization: "Bearer " + INVENTED_KEY },
         body: JSON.stringify({ messages, toolConfig: { tools } }),
     });
+if (INVENTED_MODE === "quit") {
+    void send();
+    while (!existsSync(process.env.INVENTED_HEARD)) await Bun.sleep(10);
+    process.exit(1);
+}
+for (;;) {
+    const answered = await send();
     const bytes = Buffer.from(await answered.arrayBuffer());
     let text = "", use, input = "";
     for (let at = 0; at < bytes.length; at += bytes.readUInt32BE(at)) {
@@ -100,6 +111,7 @@ for (;;) {
         messages.push({ role: "assistant", content: [{ text }] });
         write(session + ".json", messages);
         console.log(JSON.stringify({ kind: "end", text }));
+        if (INVENTED_MODE === "broken") process.stdout.write('{"kind":"end","te');
         if (INVENTED_MODE === "leave") {
             const left = Bun.spawn([process.argv[1], "wait"], { stdout: "inherit", stderr: "inherit" });
             write("left.json", left.pid);
@@ -128,6 +140,11 @@ const PROJECT = {
 };
 /** A task that is stopped, and a turn behind it in the session that the stopped process had named. */
 const STOPPED = [[{ task: "task-1" }, turn(HERE)]];
+const ALONE = [[{ task: "task-1" }]];
+const workflowOf = (sessions: Workflow["projects"]["fresh"]["sessions"]): Workflow => ({
+    ...WORKFLOW,
+    projects: { fresh: { ...PROJECT, sessions }, aged: { ...PROJECT, sessions } },
+});
 const WORKFLOW: Workflow = {
     invented: true,
     schema: "eval-compare-workflow/v1",
@@ -228,8 +245,8 @@ describe("a harness from outside the tree", () => {
         const [head, ...rows] = readJsonl(join(root, run, `records/outside-fresh-${means}.jsonl`));
         return { head: head as RecordHead, rows: rows as RecordRow[] };
     };
-    const inHome = (means: Means, name: string) =>
-        JSON.parse(readFileSync(join(root, `main/arms/0-fresh-${means}/home`, name), "utf8"));
+    const inHome = (arm: string, name: string) =>
+        JSON.parse(readFileSync(join(root, "main/arms", arm, "home", name), "utf8"));
 
     beforeAll(async () => {
         root = realpathSync(mkdtempSync(join(tmpdir(), "outside-")));
@@ -241,7 +258,15 @@ describe("a harness from outside the tree", () => {
         second = join(root, "second.json");
         writeFileSync(
             second,
-            JSON.stringify({ ...stated(), name: "second", version: "0.0.2", memory: ["none"] }),
+            JSON.stringify({
+                ...stated({
+                    versionCheck: { argv: ["version"], stdout: "invented 0.0.2" },
+                    env: { ...stated().command.env, INVENTED_RELEASE: "0.0.2" },
+                }),
+                name: "second",
+                version: "0.0.2",
+                memory: ["none"],
+            }),
         );
         await lived("main", { harnesses: [readHarness(file), readHarness(second)] });
     }, WINDOW_MS);
@@ -272,9 +297,15 @@ describe("a harness from outside the tree", () => {
         // A head states the tools of its own harness.
         const [head] = readJsonl<RecordHead>(join(root, "main/records/second-aged-none.jsonl"));
         expect(head?.harness).toBe("second");
-        expect(head?.fixed.permissions.value).toMatchObject({ tools: { none: ["bash"] } });
-        expect(record("main", "keyed").head.fixed.permissions.value).toMatchObject({
-            tools: { none: ["bash"], keyed: ["bash", ...LOG_TOOLS] },
+        const toolsOf = (head?: RecordHead) =>
+            (head?.fixed.permissions.value as { tools: unknown }).tools;
+        expect(toolsOf(head)).toEqual({ none: ["bash"] });
+        // Its own program ran, by its own file: the variable stands in that file alone.
+        for (const age of ["fresh", "aged"])
+            expect(inHome(`1-${age}-none`, "env.json").INVENTED_RELEASE).toBe("0.0.2");
+        expect(toolsOf(record("main", "keyed").head)).toEqual({
+            none: ["bash"],
+            keyed: ["bash", ...LOG_TOOLS],
         });
         const alone = record("main", "none");
         const keyed = record("main", "keyed");
@@ -301,16 +332,16 @@ describe("a harness from outside the tree", () => {
     });
 
     it("is given the environment of its file with the model's two variables, and its tool server's own line", () => {
-        const { INVENTED_URL, INVENTED_KEY, ...env } = inHome("none", "env.json");
+        const { INVENTED_URL, INVENTED_KEY, ...env } = inHome("0-fresh-none", "env.json");
         expect(env).toEqual({
             PATH: process.env.PATH,
             HOME: join(root, "main/arms/0-fresh-none/home"),
             INVENTED_PROJECT: join(root, "main/arms/0-fresh-none/work"),
         });
         expect(INVENTED_URL).toStartWith("http://127.0.0.1:");
-        expect(INVENTED_KEY).not.toBe("");
+        expect(INVENTED_KEY).toMatch(/./);
         const arm = join(root, "main/arms/0-fresh-keyed");
-        const { name, data, launch } = inHome("keyed", "server.json");
+        const { name, data, launch } = inHome("0-fresh-keyed", "server.json");
         expect({ name, data }).toEqual({ name: "keyed", data: join(arm, "host-data") });
         expect(launch.at(-1)).toBe(join(arm, "keyed"));
         expect(readFileSync(join(arm, "keyed", TURNS_FILE), "utf8")).toContain(SETTLED);
@@ -364,6 +395,14 @@ describe("a harness from outside the tree", () => {
                 const { answer, error } = await arm.prompt(ASKED, WINDOW_MS);
                 expect({ answer, error }).toEqual({ answer: "", error: "ended with 1: " });
             });
+            // An earlier text stands in the output of a program that broke off in its last line.
+            await withArm("broken", inMode("broken"), async (arm) => {
+                const { answer, error } = await arm.prompt(ASKED, WINDOW_MS);
+                expect({ answer, error }).toEqual({
+                    answer: "",
+                    error: "a part of the output is no JSON",
+                });
+            });
             const answer = { lines: true, textAt: "text", sessionAt: "absent" };
             await withArm("unnamed", { answer }, async (arm) => {
                 expect(await arm.prompt(ASKED, WINDOW_MS)).toMatchObject({ answer: "UNKNOWN" });
@@ -389,6 +428,48 @@ describe("a harness from outside the tree", () => {
     );
 
     it(
+        "ends the turn where the rest of the program's group cannot be ended",
+        async () => {
+            await withArm("refused", {}, async (arm) => {
+                const kill = process.kill.bind(process);
+                const spy = spyOn(process, "kill").mockImplementation((pid, signal) => {
+                    if (pid < 0) throw Object.assign(new Error("not permitted"), { code: "EPERM" });
+                    return kill(pid, signal);
+                });
+                try {
+                    await expect(arm.prompt(ASKED, WINDOW_MS)).rejects.toThrow("not permitted");
+                } finally {
+                    spy.mockRestore();
+                }
+            });
+        },
+        WINDOW_MS,
+    );
+
+    it(
+        "counts the start of the program into the turn",
+        async () => {
+            await withArm("clocked", {}, async (arm) => {
+                // The clock of the test moves while the program is started, and at no other time.
+                let now = 1_000;
+                const spawn = Bun.spawn.bind(Bun);
+                const clock = spyOn(performance, "now").mockImplementation(() => now);
+                const start = spyOn(Bun, "spawn").mockImplementation(((...given: [any]) => {
+                    now += 250;
+                    return spawn(...given);
+                }) as typeof Bun.spawn);
+                try {
+                    expect((await arm.prompt(ASKED, WINDOW_MS)).ms).toBe(250);
+                } finally {
+                    clock.mockRestore();
+                    start.mockRestore();
+                }
+            });
+        },
+        WINDOW_MS,
+    );
+
+    it(
         "ends the process of a turn at its deadline and no other of its name",
         async () => {
             const other = Bun.spawn([program, "wait"], { stdout: "pipe" });
@@ -399,13 +480,7 @@ describe("a harness from outside the tree", () => {
                     "stopped",
                     {
                         means: ["keyed"],
-                        workflow: {
-                            ...WORKFLOW,
-                            projects: {
-                                fresh: { ...PROJECT, sessions: STOPPED },
-                                aged: { ...PROJECT, sessions: STOPPED },
-                            },
-                        },
+                        workflow: workflowOf(STOPPED),
                         upstream: (command, sent) => {
                             if (!JSON.stringify(command.input).includes(ASKED))
                                 return model(command, sent);
@@ -436,9 +511,10 @@ describe("a harness from outside the tree", () => {
 
     it("is not run where its program is of another release than the file's", async () => {
         const versionCheck = { argv: ["version"], stdout: "invented 0.0.2" };
-        writeFileSync(join(root, "other.json"), JSON.stringify(stated({ versionCheck })));
+        const other = { ...stated({ versionCheck }), version: "0.0.2" };
+        writeFileSync(join(root, "other.json"), JSON.stringify(other));
         const harnesses = [readHarness(join(root, "other.json"))];
-        await expect(lived("other", { harnesses })).rejects.toThrow("outside is not 0.0.1");
+        await expect(lived("other", { harnesses })).rejects.toThrow("outside is not 0.0.2");
     });
 
     it("is not run on where the gateway does not know its requests as an agent's", async () => {
@@ -446,5 +522,44 @@ describe("a harness from outside the tree", () => {
         const refused = lived("bare", { harnesses, means: ["none"] });
         await expect(refused).rejects.toThrow("history turn 0:0 reached no request of the agent");
         expect(readdirSync(join(root, "bare/records"))).toEqual(["manifest.json"]);
+        // Nor where a task is all that it is asked.
+        const asked = lived("task", { harnesses, means: ["none"], workflow: workflowOf(ALONE) });
+        await expect(asked).rejects.toThrow("turn 0:0 was answered and reached no request");
+        expect(readdirSync(join(root, "task/records"))).toEqual(["manifest.json"]);
     });
+
+    it(
+        "gives up the open call of a program that has ended, and records the task as failed",
+        async () => {
+            const heard = join(root, "heard");
+            const env = { ...inMode("quit").env, INVENTED_HEARD: heard };
+            let given = 0;
+            await lived("quitting", {
+                harnesses: [parseHarness(JSON.stringify(stated({ env })))],
+                means: ["none"],
+                workflow: workflowOf(ALONE),
+                upstream: (command, sent) => {
+                    if (!JSON.stringify(command.input).includes(ASKED)) return model(command, sent);
+                    writeFileSync(heard, "");
+                    return new Promise((_, reject) => {
+                        sent.abortSignal.addEventListener("abort", () => {
+                            given++;
+                            rmSync(heard);
+                            reject(sent.abortSignal.reason);
+                        });
+                    });
+                },
+            });
+            // One in each age, so the run went on behind the first.
+            expect(given).toBe(2);
+            expect(record("quitting", "none").rows).toMatchObject([
+                {
+                    answer: null,
+                    censored: null,
+                    stages: { final_action: { unseen: "ended with 1: " } },
+                },
+            ]);
+        },
+        WINDOW_MS,
+    );
 });

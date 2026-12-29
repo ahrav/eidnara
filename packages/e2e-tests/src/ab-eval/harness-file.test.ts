@@ -92,6 +92,14 @@ describe("a harness file", () => {
             ["command.prompt.first", [`{${"zebra"}}`], "$.command.prompt.first[0] has a place"],
             ["command.prompt.first", ["{session}"], "$.command.prompt.first[0] has a place"],
             ["tools.register", ["x{launch}"], "$.tools.register[0] has a place"],
+            ["tools.allow", ["{data_root}"], "$.tools.allow[0] has a place"],
+            ["tools.name", "{server}_zebra", "$.tools.name has no place {tool}"],
+            ["command.prompt.first", ["zebra"], "$.command.prompt.first has no place {prompt}"],
+            ["command.prompt.next", ["{session}"], "$.command.prompt.next has no place {prompt}"],
+            ["command.model.baseUrlEnv", "HOME", "$.command.model.baseUrlEnv is a variable of"],
+            ["command.model.keyEnv", "PATH", "$.command.model.keyEnv is a variable of env"],
+            ["command.model.keyEnv", "URL", "$.command.model.keyEnv is baseUrlEnv too"],
+            ["command.versionCheck.stdout", "zebra 10.0.0.1", "$.command.versionCheck.stdout does"],
         ];
         for (const [path, value, named] of refused) {
             const message = refusal(changed(path, value));
@@ -99,6 +107,13 @@ describe("a harness file", () => {
             expect(message).not.toContain("zebra");
         }
         expect(refusal('{"note": zebra-17}')).toBe("harness file: $ is not JSON");
+    });
+
+    it("reads the version as a program prints it, alone or behind a v", () => {
+        for (const stdout of ["invented/0.0.0 (linux)", "invented v0.0.0"]) {
+            const file = parseHarness(changed("command.versionCheck.stdout", stdout));
+            expect(file.command?.versionCheck.stdout).toBe(stdout);
+        }
     });
 
     it("is refused without a member that its driver or its means need, or with one of another driver", () => {
@@ -171,17 +186,30 @@ describe("readOutput", () => {
             answer: "42",
             session: "two",
             calls: ["find", "read"],
+            isBroken: true,
+        });
+        // A blank line is none that is broken, and a blank id names no session.
+        const blank = JSON.stringify({ session_id: " " });
+        expect(readOutput(`${lines.join("\n")}\n${blank}\n\n`, answer)).toMatchObject({
+            session: "two",
+            isBroken: false,
         });
     });
 
     it("reads an output of one value on several lines, and finds nothing where it holds nothing", () => {
         const at = { lines: false, textAt: "said.text", sessionAt: "id" };
         const output = JSON.stringify({ said: [{ text: "a" }, { text: "b" }], id: 7 }, null, 2);
-        expect(readOutput(output, at)).toEqual({ answer: "b", session: undefined, calls: [] });
-        expect(readOutput("null", at)).toEqual({
-            answer: undefined,
-            session: undefined,
-            calls: [],
-        });
+        const nothing = { answer: undefined, session: undefined, calls: [], isBroken: false };
+        expect(readOutput(output, at)).toEqual({ ...nothing, answer: "b" });
+        expect(readOutput("null", at)).toEqual(nothing);
+        // What each object has from its kind, and what a text or a list holds by a number, is nothing of the output.
+        for (const [value, textAt] of [
+            [{}, "constructor.name"],
+            ["none", "0"],
+            [[["none"]], "0"],
+        ] as const)
+            expect(readOutput(JSON.stringify(value), { ...at, textAt })).toEqual(nothing);
+        const own = JSON.stringify({ constructor: { name: "said" } });
+        expect(readOutput(own, { ...at, textAt: "constructor.name" }).answer).toBe("said");
     });
 });

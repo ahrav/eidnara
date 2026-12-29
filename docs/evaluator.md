@@ -4733,8 +4733,9 @@ is `production` or `fixture_scan`, `search_admission`, what the daemon's status
 reported of that route, is any JSON value but null, and `fused_searches` is a
 list of true and false that says of each search of the product whose result a
 task's last request holds whether the fused route gave it. `stored_memories` is
-a `count`, or `unseen` with a reason. `work_turns` holds a `basis`, `measured`
-or `estimated`, and in `turns` for each scripted turn of history its `turn`,
+a `count` of the distinct texts among the statements that memory serves to a
+search, or `unseen` with a reason. `work_turns` holds a `basis`, `measured` or
+`estimated`, and in `turns` for each scripted turn of history its `turn`,
 `requests`, `request_bytes` and `input_tokens`. Each member of `run` is optional
 and left out when absent, and the agreement of a cell compares none of them.
 `search_admission` is open as a fixed input's `value` is: a name that stands

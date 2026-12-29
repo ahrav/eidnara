@@ -202,6 +202,11 @@ describe("compare", () => {
                 { harnesses: [{ ...tools, memory: ["eidnara_off"] }], means: ["eidnara_off"] },
                 "claude-code is given no tool mode",
             ],
+            // Not the tool mode alone: a program is given no plugin either.
+            [
+                { harnesses: [{ ...tools, eidnara: "plugin" }], means: ["eidnara"] },
+                "claude-code is given no tool mode",
+            ],
             [{ harnesses: [tools] }, "another interface than bedrock-converse-stream"],
             [{ workflow: { ...WORKFLOW, projects: { fresh: outside, aged: PROJECT } } }, "outside"],
         ];

@@ -57,7 +57,7 @@ import {
     turnExchanges,
     type Upstream,
 } from "../src/ab-eval/gateway";
-import { parseHarness } from "../src/ab-eval/harness-file";
+import { readHarness } from "../src/ab-eval/harness-file";
 import { running } from "../src/ab-eval/procs";
 import { readJsonl } from "../src/ab-eval/results";
 import { type ScriptedTruth, scriptedModel } from "../src/ab-eval/scripted-model";
@@ -231,14 +231,12 @@ const EIDNARA_TOOLS = [
     "eidnara_search",
 ];
 /** OpenCode's own file under an invented name. */
-const HARNESS = parseHarness(
-    JSON.stringify({
-        ...JSON.parse(readFileSync(join(import.meta.dir, "../harnesses/opencode.json"), "utf8")),
-        note: "An invented name for OpenCode.",
-        name: "invented-harness",
-        version: "0.0.0",
-    }),
-);
+const HARNESS = {
+    ...readHarness(join(import.meta.dir, "../harnesses/opencode.json")),
+    note: "An invented name for OpenCode.",
+    name: "invented-harness",
+    version: "0.0.0",
+};
 const INPUTS: GivenInputs = {
     time: {
         pace_ms: 0,
