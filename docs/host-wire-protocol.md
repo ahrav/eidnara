@@ -2873,7 +2873,7 @@ those ids, or whose artifact names the domain or the source kind `block_order_ju
 none of the records, and a `kernel.read` page returns them with `domain_id` `block-order`. A block's last line, before
 its closing tag, is fixed and holds two sentences. The first says that the lines above it are a partial record of the
 project's sessions, that they hold what was said or recorded there, and that conventions kept in the repository's files
-stay in those files. The second says that where a line above and a file of the project disagree neither outranks the
+stay in those files. The second says that where a line above and a file of the project disagree, neither outranks the
 other, and asks the model to tell the user of the disagreement before it acts on either. The line is charged to the
 budget with the block's tags. The summarizer's prompt carries a block of the facts its read selected (below) and no such
 line. A session replays the m0 an earlier build composed, whose last line can hold the first sentence alone, until its
@@ -3416,9 +3416,11 @@ contest line. If the observation or the head's caution cannot be checked, the
 line is `Contested by <fact id>` and a note says so. The explicit memory list
 uses the same check for its contest label. It says `may be contested` when
 the check cannot answer and gives settlement advice only for `contested`.
-The caution reports the head's own marks, so a governing lineage mark can
-still leave an excerpt in search, or a contest label and its excerpt in the
-list. A deliberate explicit read of the marked memory itself is unchanged.
+A contesting fact marked stale or disputed only by its source lineage can
+still be quoted in search and named and quoted under `contested` in the list.
+The `<project-memory>` block shows no contest in that state, since it goes by
+the marks of the fact and of its source lineage alike. A deliberate explicit
+read of the marked memory itself is unchanged.
 `eidnara_search` renders a
 fact capture stored with `lifetime` `current_work` with ` lifetime=current_work`
 at the end of its header line, followed by ` state=live` when the Kernel

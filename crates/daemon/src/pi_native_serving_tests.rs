@@ -1607,14 +1607,10 @@ async fn a_verified_report_leaves_native_pi_m0_as_a_row_and_a_quote_when_marked_
     );
 }
 
-/// The report's lineage is marked after the facts read. Only a later block read omits its quote.
-#[tokio::test(flavor = "current_thread")]
-async fn a_lineage_mark_behind_the_pinned_block_read_changes_only_the_next_read() {
-    let s = NativeMemory::new(native_config_with_a_live_chain()).await;
-    let scope = s.bound.kernel_project.scope_id();
-    write_quoted_report(&s.kernel, &scope, REPORT);
+/// Stages the candidate that carries the source lineage of `mem-report`.
+fn stage_report_lineage(kernel: &kernel::KernelStore) {
     let now = crate::now_ms();
-    s.kernel
+    kernel
         .stage_candidate(kernel::StagingCandidateSpec {
             extraction_run_id: "report-mark-run".into(),
             candidate_id: "report-lineage-candidate".into(),
@@ -1632,34 +1628,53 @@ async fn a_lineage_mark_behind_the_pinned_block_read_changes_only_the_next_read(
             lease_expires_at: now + 60_000,
         })
         .unwrap();
+}
+
+/// Marks that lineage by `event`; the report's own admission stays active.
+fn mark_report_lineage(
+    kernel: &kernel::KernelStore,
+    event: kernel::EventKind,
+    marked: kernel::Disposition,
+) {
+    kernel
+        .commit(
+            kernel_route_fixtures::intent("mark-report-lineage"),
+            |envelope| {
+                let mut mark = kernel_route_fixtures::admission(
+                    "mem-report",
+                    event,
+                    None,
+                    (
+                        kernel::SourceClass::TrustedLocalCode,
+                        kernel::TaintClass::CurrentCode,
+                    ),
+                );
+                mark.subject_object_id = None;
+                mark.candidate_id = Some("report-lineage-candidate".into());
+                assert_eq!(envelope.record_admission(mark)?.disposition, marked);
+                let (own, _) = envelope.subject_admission("mem-report")?.unwrap();
+                assert_eq!(own.disposition, kernel::Disposition::Active);
+                Ok(String::new())
+            },
+        )
+        .unwrap();
+}
+
+/// The report's lineage is marked after the facts read. Only a later block read omits its quote.
+#[tokio::test(flavor = "current_thread")]
+async fn a_lineage_mark_behind_the_pinned_block_read_changes_only_the_next_read() {
+    let s = NativeMemory::new(native_config_with_a_live_chain()).await;
+    let scope = s.bound.kernel_project.scope_id();
+    write_quoted_report(&s.kernel, &scope, REPORT);
+    stage_report_lineage(&s.kernel);
 
     let kernel = Arc::clone(&s.kernel);
     canonical_memory::cut_read_for_test("facts", move || {
-        kernel
-            .commit(
-                kernel_route_fixtures::intent("mark-report-lineage"),
-                |envelope| {
-                    let mut mark = kernel_route_fixtures::admission(
-                        "mem-report",
-                        kernel::EventKind::MarkStale,
-                        None,
-                        (
-                            kernel::SourceClass::TrustedLocalCode,
-                            kernel::TaintClass::CurrentCode,
-                        ),
-                    );
-                    mark.subject_object_id = None;
-                    mark.candidate_id = Some("report-lineage-candidate".into());
-                    assert_eq!(
-                        envelope.record_admission(mark)?.disposition,
-                        kernel::Disposition::Stale
-                    );
-                    let (own, _) = envelope.subject_admission("mem-report")?.unwrap();
-                    assert_eq!(own.disposition, kernel::Disposition::Active);
-                    Ok(String::new())
-                },
-            )
-            .unwrap();
+        mark_report_lineage(
+            &kernel,
+            kernel::EventKind::MarkStale,
+            kernel::Disposition::Stale,
+        );
     });
     let pinned = s.read();
     assert_eq!(pinned.len(), 1, "{pinned:?}");
@@ -1694,6 +1709,47 @@ async fn a_lineage_mark_behind_the_pinned_block_read_changes_only_the_next_read(
             .as_slice(),
         &future
     );
+}
+
+/// A report that only its source lineage marks stale or disputed keeps the caution of an active
+/// labeled fact in the chain's answer, by which the plugins judge a contest, and the block's own
+/// read names it as marked and stops quoting it.
+#[tokio::test(flavor = "current_thread")]
+async fn a_mark_on_a_reports_lineage_alone_is_told_to_the_block_and_not_by_the_chain() {
+    for (event, marked) in [
+        (kernel::EventKind::MarkStale, kernel::Disposition::Stale),
+        (
+            kernel::EventKind::MarkDisputed,
+            kernel::Disposition::Disputed,
+        ),
+    ] {
+        let s = NativeMemory::new(native_config_with_a_live_chain()).await;
+        let project = &s.bound.kernel_project;
+        write_quoted_report(&s.kernel, &project.scope_id(), REPORT);
+        stage_report_lineage(&s.kernel);
+        let report = ["mem-report".to_owned()];
+        let mut request =
+            kernel_route_fixtures::route_request("kernel.chain", "ses", project.root());
+        request["ids"] = json!(report);
+        let told = async || {
+            let answer = s
+                .handler
+                .dispatch_value_for_test(test_route(7), request.clone())
+                .await;
+            let caution = tool_body(answer)["chains"][0]["caution"].take();
+            let tip = s.kernel.tip().unwrap();
+            let marks = s.kernel.contest_marked_ids_as_of(tip, &report, None);
+            let quotes = s.read()[0].content.contains(REPORT);
+            (caution, marks.unwrap(), quotes)
+        };
+        assert_eq!(told().await, (json!("inferred"), vec![], true));
+        mark_report_lineage(&s.kernel, event, marked);
+        assert_eq!(
+            told().await,
+            (json!("inferred"), report.to_vec(), false),
+            "{marked:?}"
+        );
+    }
 }
 
 #[tokio::test(flavor = "current_thread")]
