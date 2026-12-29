@@ -27,17 +27,17 @@ use serde_json::{Map, Value, json};
 #[test]
 fn version_2s_cases_pass_beside_the_release_whose_results_stand_as_on_the_provider_of_version_1() {
     let mut cases = load_cases(&fixtures_version_2_dir()).expect("the cases load");
-    assert_eq!(cases.len(), 42);
+    assert_eq!(cases.len(), 43);
     cases.extend(load_cases(&fixtures_dir()).expect("the release's cases load"));
     let both = run(&mut serving_a_write(), &cases, "both");
     for case in &both.cases {
         assert_eq!(case.result, CaseResult::Pass, "{}", case.name);
     }
     assert!(both.passed, "{both:?}");
-    let release = run(&mut ScriptedProvider::new(), &cases[42..], "one");
-    assert_eq!(both.cases[42..], release.cases);
+    let release = run(&mut ScriptedProvider::new(), &cases[43..], "one");
+    assert_eq!(both.cases[43..], release.cases);
     let mut without = ScriptedProvider::both_versions().with_write();
-    let without = run(&mut without, &cases[..42], "both");
+    let without = run(&mut without, &cases[..43], "both");
     let [capture, select, summarize, edit] = FOUR;
     let unserved = [
         ("capture-alone", capture),
@@ -208,6 +208,8 @@ enum Fault {
     PassesOverTheLoss,
     /// Every binding is served as one of alice's.
     BindsAsAlice,
+    /// A Bind's principal with this text in it is folded to the other.
+    FoldsAPrincipal(&'static str, &'static str),
     /// A result under version 2 carries no provenance, or a host's own record does.
     SendsNoProvenance,
     SendsACandidatesProvenance,
@@ -414,6 +416,26 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
         (Fault::BindsAsAlice, "own-note", 12),
         (Fault::MapsOnVersion1, "own-note", 17),
         (Fault::SendsNoProvenance, "own-note", 7),
+        (
+            Fault::FoldsAPrincipal("e\u{301}", "\u{e9}"),
+            "principals-that-read-alike",
+            5,
+        ),
+        (
+            Fault::FoldsAPrincipal("\u{20}", ""),
+            "principals-that-read-alike",
+            15,
+        ),
+        (
+            Fault::FoldsAPrincipal("C", "c"),
+            "principals-that-read-alike",
+            25,
+        ),
+        (
+            Fault::FoldsAPrincipal("\u{43e}", "o"),
+            "principals-that-read-alike",
+            35,
+        ),
         (Fault::CallsEachResultShared, "own-note", 7),
         (Fault::NamesNoAuthor, "own-note", 8),
         (Fault::SendsACandidatesProvenance, "author-of-a-note", 4),
@@ -1991,6 +2013,9 @@ impl Provider for Faulty {
         let operations = &mut altered.request.operations;
         if self.has(Fault::BindsAsAlice) {
             altered.request.principal = "alice".into();
+        }
+        if let Some(Fault::FoldsAPrincipal(text, other)) = self.fault {
+            altered.request.principal = sent.request.principal.replace(text, other);
         }
         if self.fault == Some(Fault::MapsWithoutTheWord) && !operations.contains(&"reach".into()) {
             operations.push("reach".into());

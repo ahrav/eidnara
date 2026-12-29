@@ -2883,7 +2883,7 @@ fn through_client(cases: &[portable_conformance::Case]) -> (portable_conformance
 
 /// CF1 through a client on a real build: every case has the result of the run at the interface, the four `stale`
 /// cases, the cautions file and the two files that hide a memory not served in both runs, no step leaves its route, and
-/// the counts by route are 310 sent, 6 refused and 14 raw: the scripted provider's 391 steps less the 61 of the seven
+/// the counts by route are 334 sent, 6 refused and 14 raw: the scripted provider's 415 steps less the 61 of the seven
 /// cases not served, which stop at their first Bind (33 of the `stale` cases, 9 of the cautions file, 14 of `hide.json`
 /// and 5 of `host-records-beside-hidden.json`).
 /// The client answers at most three steps with its own `unavailable`: the calls `behind-the-end.json` sends behind
@@ -2929,7 +2929,7 @@ fn the_release_set_gives_the_same_results_through_the_contract_s_client_on_a_rea
         Vec::<String>::new(),
         "steps where the client left its route"
     );
-    assert_eq!((routes.sent, routes.refused, routes.raw), (310, 6, 14));
+    assert_eq!((routes.sent, routes.refused, routes.raw), (334, 6, 14));
     let own = routes.unavailable;
     assert!(own <= 3, "{own} steps the client answered itself");
 }
@@ -3089,12 +3089,12 @@ fn a_calls_binding_ends_at_its_close_and_its_own_handle_is_its_own() {
     }
 }
 
-/// CF1 through the tool mode on a real build: 30 of the 42 case files run with the example `tool_caller` in
+/// CF1 through the tool mode on a real build: 31 of the 43 case files run with the example `tool_caller` in
 /// each gateway's place, which starts `gateway --tools` with the case's Bind and sends each Find and Read as a tool
-/// call, and each gives the result it has at the interface and through the contract crate's client: 24 pass, the
+/// call, and each gives the result it has at the interface and through the contract crate's client: 25 pass, the
 /// isolation cases of two servers at once among them, and 6 are not served, as by every build of release 1. The other 12
 /// stand here by name, each with its reason, which the files' own steps give. The program's log holds one word for each
-/// Find and Read of the 24. The server works each call under its launch's one deadline, 5,000 ms, where most of the files
+/// Find and Read of the 25. The server works each call under its launch's one deadline, 5,000 ms, where most of the files
 /// state 1,000 for theirs, so this run holds the results and no deadline of a case; `portable_gateway/scripted.rs` holds
 /// that a call has its launch's.
 #[test]
@@ -3125,7 +3125,7 @@ fn the_carried_release_cases_give_the_same_results_through_the_tool_mode_on_a_re
         "label-cautioned",
     ];
     let mut cases = load_cases(&fixtures_dir()).expect("the case files load");
-    assert_eq!(cases.len(), 42);
+    assert_eq!(cases.len(), 43);
     let beyond: Vec<(String, &str)> = (cases.iter())
         .filter_map(|case| Some((case.name.clone(), beyond_a_tool_call(case)?)))
         .collect();
@@ -3280,10 +3280,10 @@ fn a_tool_server_leaves_the_active_selection_and_the_connection_record_as_they_s
 /// behind the conformance crate's example `client_filter`, `gateway --seed` on the test seeder, and every other command
 /// on the binary. The provider writes its raw lines to the filter, and the filter's client writes each request it can
 /// say to the real gateway. Every case has the result of the run at the interface, and the filter's log holds the
-/// count worked by hand from the case files: of the 391 Bind, Find and Read steps, the seven cases not served stop
+/// count worked by hand from the case files: of the 415 Bind, Find and Read steps, the seven cases not served stop
 /// behind their first Bind and leave 61 unsent (33 of the `stale` cases, 9 of the cautions file, 14 of `hide.json` and 5
-/// of `host-records-beside-hidden.json`); of the 330 lines left, the 14 with a member the contract does not define and
-/// the 6 of `out-of-range.json` out of range are refused by the filter itself; and of the 310 that go to its client, the three steps of
+/// of `host-records-beside-hidden.json`); of the 354 lines left, the 14 with a member the contract does not define and
+/// the 6 of `out-of-range.json` out of range are refused by the filter itself; and of the 334 that go to its client, the three steps of
 /// `behind-the-end.json` behind the Find whose answer found the store lost are the client's own `unavailable`,
 /// since the gateway ended behind that answer. The filter keeps serving there, and at that gateway's close it exits
 /// with 1, which the provider's check of the exit accepts behind a lost daemon; the case passes only where that
@@ -3309,8 +3309,8 @@ fn the_release_cases_give_the_same_results_through_a_client_that_is_a_program_in
     assert_eq!(through.build, format!("{launcher:x}"));
     let count = |word: &str| words.lines().filter(|line| *line == word).count();
     let counted = (count("client"), count("itself"), count("unavailable"));
-    assert_eq!(counted, (307, 20, 3), "the filter's lines");
-    assert_eq!(words.lines().count(), 330, "one word for each line sent");
+    assert_eq!(counted, (331, 20, 3), "the filter's lines");
+    assert_eq!(words.lines().count(), 354, "one word for each line sent");
 }
 
 /// Runs the case files of `dir` on a real build, which serves and passes each of the `count` and leaves no daemon
