@@ -8192,7 +8192,17 @@ impl<'a> FacadeMutationTxn<'a> {
         }
     }
 
-    pub fn insert_note(&self, input: NoteInput<'_>) -> Result<StoredNote, MemoryStoreError> {
+    /// Inserts a session's note, unless one of the session holds these words already: then nothing is inserted, and the
+    /// answer is that note with `false` beside it. A note of the type `session` stands so where it is active, of the same
+    /// project and session, holds no condition, is not of a turn that the user took back
+    /// ([`StoredNote::is_undone`]), and its stored text equals, byte for byte, the text this write would store. Of
+    /// several the one with the lowest id is the answer. The write's scan entries take the id of the note in the answer
+    /// as their owner. A write with a condition always inserts. An answer that names a standing note has written none, so
+    /// no trigger of the notes authority has checked it.
+    pub fn insert_note_once(
+        &self,
+        input: NoteInput<'_>,
+    ) -> Result<(StoredNote, bool), MemoryStoreError> {
         let content = input.content.trim();
         if content.is_empty() {
             return Err(MemoryStoreError::Serde(
@@ -8207,15 +8217,37 @@ impl<'a> FacadeMutationTxn<'a> {
             input.anchor_block_id,
         )
         .map_err(|error| self.note_redaction(error))?;
-        let note = insert_note_tx(self.tx, &input, &prepared)
-            .map_err(|error| self.note_sqlite_error(error))?;
+        let standing = if input.surface_condition.is_none() {
+            self.tx
+                .query_row(
+                    &format!(
+                        "SELECT {NOTE_SELECT_COLUMNS} FROM notes
+                          WHERE project_path = ?1 AND session_id = ?2 AND type = 'session'
+                            AND status = 'active' AND surface_condition IS NULL AND content = ?3
+                            AND anchor_block_id IS NOT '{UNDONE_NOTE_ANCHOR}'
+                          ORDER BY id LIMIT 1"
+                    ),
+                    params![input.project_path, input.session_id, prepared.content],
+                    stored_note_from_row,
+                )
+                .optional()
+                .map_err(|error| self.note_sqlite_error(error))?
+        } else {
+            None
+        };
+        let inserted = standing.is_none();
+        let note = match standing {
+            Some(note) => note,
+            None => insert_note_tx(self.tx, &input, &prepared)
+                .map_err(|error| self.note_sqlite_error(error))?,
+        };
         self.audit.borrow_mut().domain_owner_for_scans_since(
             first_scan,
             "project",
             input.project_path,
             note.id.to_string(),
         );
-        Ok(note)
+        Ok((note, inserted))
     }
 
     pub fn insert_project_note(
@@ -23802,6 +23834,82 @@ mod tests {
                 .is_none(),
             "both writers must leave the scope uninstalled"
         );
+    }
+
+    /// The scans of a write whose words stand already are the standing note's, as its own write's are. It fails a method
+    /// that leaves them with the command alone, and one that compares the request's text with its edges. A note with a
+    /// condition is written as often as it is sent.
+    #[test]
+    fn the_scans_of_a_note_inserted_once_go_to_the_note_that_stands() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
+        let words = "the harbor opens at nine";
+        let write = |command_id: &str, content: &str, surface_condition: Option<&str>| {
+            let mut written = None;
+            store
+                .with_facade_command(
+                    "route",
+                    "/project",
+                    "notes",
+                    "ses",
+                    "eidnara_note",
+                    "write",
+                    Some(command_id),
+                    |tx| {
+                        let (note, inserted) = tx.insert_note_once(NoteInput {
+                            project_path: "/project",
+                            route_project_root: None,
+                            session_id: "ses",
+                            content,
+                            surface_condition,
+                            anchor_block_id: None,
+                            now_ms: 1,
+                        })?;
+                        written = Some((note.id, inserted));
+                        Ok(b"{}".to_vec())
+                    },
+                )
+                .unwrap();
+            written.unwrap()
+        };
+        let content_scans_of_note = |id: &str| -> i64 {
+            store
+                .inner
+                .with_conn(|conn| {
+                    conn.query_row(
+                        "SELECT COUNT(*) FROM scan_owner_copies copies
+                           JOIN scan_domain_owners owners USING(domain_owner_id)
+                           JOIN scan_owner_scopes scopes USING(owner_scope_id)
+                          WHERE copies.field_id = 'content' AND scopes.scope_kind = 'project'
+                            AND scopes.scope_key = ?1 AND owners.owner_key = ?2",
+                        params![
+                            active_scan_private_key("project", "/project"),
+                            active_scan_private_key("facade_mutation", id)
+                        ],
+                        |row| row.get(0),
+                    )
+                })
+                .unwrap()
+        };
+        assert_eq!(write("call-1", words, None), (1, true));
+        assert_eq!(content_scans_of_note("1"), 1);
+        let scans: i64 = store
+            .inner
+            .with_conn(|conn| {
+                conn.query_row(
+                    "SELECT COUNT(DISTINCT scan_id) FROM scan_owner_copies WHERE field_id = 'content'",
+                    [],
+                    |row| row.get(0),
+                )
+            })
+            .unwrap();
+        assert_eq!(scans, 1, "a write scans its text once");
+        let with_edges = format!(" \n{words}\t ");
+        assert_eq!(write("call-2", &with_edges, None), (1, false));
+        assert_eq!(content_scans_of_note("1"), 2);
+        assert_eq!(write("call-3", words, Some("a condition")), (2, true));
+        assert_eq!(write("call-4", words, Some("a condition")), (3, true));
+        assert_eq!(content_scans_of_note("1"), 2);
     }
 
     const RAW_NOTE_INSERT: &str = "INSERT INTO notes(type, project_path, session_id, content)

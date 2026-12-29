@@ -15134,7 +15134,7 @@ impl HandlerCore {
                             action,
                             command_id.as_deref(),
                             |tx| {
-                                let note = tx.insert_note(NoteInput {
+                                let (note, saved) = tx.insert_note_once(NoteInput {
                                     project_path: project,
                                     route_project_root: Some(
                                         facade_scope.route_project_root.as_str(),
@@ -15145,10 +15145,15 @@ impl HandlerCore {
                                     anchor_block_id: anchor.as_deref(),
                                     now_ms: now,
                                 })?;
-                                facade_text_response(
-                                    format!("Saved session note #{}.", note.id),
-                                    false,
-                                )
+                                let answer = if saved {
+                                    format!("Saved session note #{}.", note.id)
+                                } else {
+                                    format!(
+                                        "Session note #{} already holds these words; nothing was saved.",
+                                        note.id
+                                    )
+                                };
+                                facade_text_response(answer, false)
                             },
                         ),
                         "notes",
@@ -43062,6 +43067,199 @@ mod tests {
             "the pending notes",
             &tool_text(call_facade(&handler, "eidnara_note", pending).await),
             &["the smart note", "the condition"],
+        );
+    }
+
+    /// The body of the answer to a write of `content` as a note on route `channel`, under `command_id`.
+    async fn write_note(handler: &Handler, channel: u16, command_id: &str, content: &str) -> Value {
+        let arguments = json!({ "action": "write", "content": content, "command_id": command_id });
+        tool_body(call_facade_on_channel(handler, channel, "eidnara_note", arguments).await)
+    }
+
+    fn note_answer(text: &str) -> Value {
+        json!({ "content": [{ "type": "text", "text": text }], "isError": false })
+    }
+
+    const NOTE_1_STANDS: &str = "Session note #1 already holds these words; nothing was saved.";
+
+    /// `session` on routes 7 and 9, of the projects `/repo` and `/other`, and `other-session` on route 8, of `/repo`.
+    fn three_note_routes() -> (Handler, Arc<MemoryStore>, tempfile::TempDir) {
+        let (handler, store, dir, _project) =
+            handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+        for (channel, root, session) in [
+            (7, "/repo", "session"),
+            (8, "/repo", "other-session"),
+            (9, "/other", "session"),
+        ] {
+            let binding = binding_with_harness(root, PI_HARNESS, session);
+            handler.bind_route(test_route(channel), binding);
+        }
+        (handler, store, dir)
+    }
+
+    /// The number and the text of each active note of `session` in `/repo`, the oldest first.
+    fn active_notes(store: &MemoryStore) -> Vec<(i64, String)> {
+        let notes = store.read_project_notes("/repo", Some("session"), &["active"], 100, 0);
+        let mut notes: Vec<_> = notes
+            .unwrap()
+            .into_iter()
+            .map(|note| (note.id, note.content))
+            .collect();
+        notes.sort();
+        notes
+    }
+
+    /// It fails a write that looks for its command id alone, and so stores the words again under a new one, and one that
+    /// touches the note that stands.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_note_saved_again_under_a_new_command_id_is_one_note() {
+        let (handler, store, _dir) = three_note_routes();
+        let words = "the harbor opens at nine";
+        let first = write_note(&handler, 7, "call-1", words).await;
+        assert_eq!(first, note_answer("Saved session note #1."));
+        let stored = store.get_note_by_id("/repo", "session", 1).unwrap();
+        let second = write_note(&handler, 7, "call-2", words).await;
+        assert_eq!(second, note_answer(NOTE_1_STANDS));
+        assert_eq!(active_notes(&store), [(1, words.to_string())]);
+        assert_eq!(store.get_note_by_id("/repo", "session", 1).unwrap(), stored);
+    }
+
+    /// It fails a look ahead of the ledger: that one answers the first command with the note that stands.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_note_saved_again_under_its_own_command_id_gets_its_first_answer() {
+        let (handler, store, _dir) = three_note_routes();
+        let words = "the harbor opens at nine";
+        write_note(&handler, 7, "call-1", words).await;
+        write_note(&handler, 7, "call-2", words).await;
+        for (command_id, answer) in [
+            ("call-1", "Saved session note #1."),
+            ("call-2", NOTE_1_STANDS),
+        ] {
+            let mut expected = note_answer(answer);
+            expected["replayed"] = json!(true);
+            let again = write_note(&handler, 7, command_id, words).await;
+            assert_eq!(again, expected, "{command_id}");
+        }
+        assert_eq!(active_notes(&store), [(1, words.to_string())]);
+    }
+
+    /// It fails a look over the notes of the project, of the session in every project, of every status or of every type,
+    /// and one that takes for the plain note one with a condition or one whose turn the user took back.
+    #[tokio::test(flavor = "current_thread")]
+    async fn no_note_saved_again_where_no_plain_active_note_of_the_session_holds_the_words() {
+        let (handler, store, _dir) = three_note_routes();
+        let words = "the harbor opens at nine";
+        let saved = async |channel: u16, number: i64, words: &str| {
+            let command_id = format!("call-{number}");
+            let body = write_note(&handler, channel, &command_id, words).await;
+            assert_eq!(body, note_answer(&format!("Saved session note #{number}.")));
+        };
+        saved(7, 1, words).await;
+        saved(7, 2, "the harbor opens at ten").await;
+        saved(8, 3, words).await;
+        saved(9, 4, words).await;
+        let dismiss = json!({ "action": "dismiss", "note_id": 1, "command_id": "dismiss" });
+        let text = tool_text(call_facade(&handler, "eidnara_note", dismiss).await);
+        assert_eq!(text, "Note #1 dismissed.");
+        saved(7, 5, words).await;
+
+        let held = "the ferry leaves at noon";
+        let conditioned = store
+            .insert_note(NoteInput {
+                project_path: "/repo",
+                route_project_root: None,
+                session_id: "session",
+                content: held,
+                surface_condition: Some("a condition"),
+                anchor_block_id: None,
+                now_ms: 1,
+            })
+            .unwrap();
+        assert_eq!((conditioned.id, conditioned.status.as_str()), (6, "active"));
+        let projects_own = store
+            .insert_project_note(NoteWriteInput {
+                project_path: "/repo",
+                route_project_root: None,
+                session_id: Some("session"),
+                content: held,
+                surface_condition: None,
+                anchor_block_id: None,
+                anchor_ordinal: None,
+                compiled_provider: None,
+                compiled_config: None,
+                compiled_at: None,
+                compile_status: None,
+                now_ms: 2,
+            })
+            .unwrap();
+        assert_eq!(
+            (projects_own.id, projects_own.status.as_str()),
+            (7, "active")
+        );
+        saved(7, 8, held).await;
+
+        // Each read of that note says from here on that it may not hold any more, and none says so of the next.
+        let marked = store.mark_undone_note("/repo", "session", 8, "gone", None);
+        assert!(marked.unwrap());
+        saved(7, 9, held).await;
+        let stands = "Session note #9 already holds these words; nothing was saved.";
+        let again = write_note(&handler, 7, "call-10", held).await;
+        assert_eq!(again, note_answer(stands));
+    }
+
+    /// It fails a comparison of the request's own text with the stored one, by the masked value, and one that folds the
+    /// blanks inside. The facade trims the edges ahead of the store, whose own test holds them.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_note_saved_again_is_compared_as_the_store_keeps_it() {
+        let (handler, store, _dir) = three_note_routes();
+        let (secret, masked) = served_text::tests::older("the deploy");
+        for (command_id, content, answer) in [
+            ("call-1", "the harbor opens", "Saved session note #1."),
+            ("call-2", " \n the harbor opens\t ", NOTE_1_STANDS),
+            ("call-3", "the harbor  opens", "Saved session note #2."),
+            ("call-4", &secret, "Saved session note #3."),
+            (
+                "call-5",
+                &secret,
+                "Session note #3 already holds these words; nothing was saved.",
+            ),
+        ] {
+            let body = write_note(&handler, 7, command_id, content).await;
+            assert_eq!(body, note_answer(answer), "{command_id}");
+        }
+        assert_eq!(
+            active_notes(&store),
+            [
+                (1, "the harbor opens".to_string()),
+                (2, "the harbor  opens".to_string()),
+                (3, masked),
+            ]
+        );
+    }
+
+    /// Two equal notes of an earlier build stay two, and the answer names the older. It fails a write that joins them.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_note_saved_again_leaves_the_two_that_an_earlier_build_saved() {
+        let (handler, store, _dir) = three_note_routes();
+        let words = "the harbor opens at nine";
+        for now_ms in [1, 2] {
+            store
+                .insert_note(NoteInput {
+                    project_path: "/repo",
+                    route_project_root: None,
+                    session_id: "session",
+                    content: words,
+                    surface_condition: None,
+                    anchor_block_id: None,
+                    now_ms,
+                })
+                .unwrap();
+        }
+        let body = write_note(&handler, 7, "call-1", words).await;
+        assert_eq!(body, note_answer(NOTE_1_STANDS));
+        assert_eq!(
+            active_notes(&store),
+            [(1, words.to_string()), (2, words.to_string())]
         );
     }
 

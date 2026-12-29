@@ -1778,16 +1778,16 @@ fn facade_note_mutations_abort_unless_the_notes_authority_is_module() {
             "insert",
             Some(command),
             |txn| {
-                txn.insert_note(NoteInput {
+                txn.insert_note_once(NoteInput {
                     project_path: PROJECT,
                     route_project_root: None,
                     session_id: "session",
-                    content: "facade note",
+                    content: command,
                     surface_condition: None,
                     anchor_block_id: None,
                     now_ms: 1,
                 })
-                .map(|note| note.id.to_string().into_bytes())
+                .map(|(note, _)| note.id.to_string().into_bytes())
             },
         )
     };
@@ -2186,8 +2186,8 @@ fn refused_note_fields_append_no_audit_after_earlier_fields_prepared() {
             "insert",
             Some(&format!("insert-{case}")),
             |txn| {
-                txn.insert_note(note("clean content", condition, anchor))
-                    .map(|note| note.id.to_string().into_bytes())
+                txn.insert_note_once(note("clean content", condition, anchor))
+                    .map(|(note, _)| note.id.to_string().into_bytes())
             },
         );
         assert!(
