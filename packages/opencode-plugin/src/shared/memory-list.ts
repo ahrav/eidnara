@@ -7,7 +7,9 @@
 import { shownFilePath, shownPlainText } from "../config/schema/eidnara";
 import { EIDNARA_MEMORY_SOURCE_ID } from "../tools/eidnara-memory/execute";
 import {
+    isPlainContestId,
     type KernelMemorySearchResult,
+    type MemoryChange,
     memoryResultFromRow,
     resolveContests,
 } from "../tools/eidnara-search/kernel-memory-search";
@@ -168,6 +170,14 @@ function holdsWords(row: ReadRow, words: readonly string[]): boolean {
     return words.every((word) => text.includes(word));
 }
 
+/** What a `moot` record names replaced nothing, so that id is not printed. A caller can have written the record, so a replacing memory's id that is not plain is left out. */
+function changedState({ effect, memory }: MemoryChange): string {
+    if (effect === "moot") return "no longer applies";
+    return memory !== undefined && isPlainContestId(memory)
+        ? `replaced by ${markableId(memory)}`
+        : "replaced";
+}
+
 /** A row that the user marked stale says that alone: what else keeps it out of the block no longer matters. */
 function listedRow(
     row: ReadRow,
@@ -183,9 +193,7 @@ function listedRow(
     else if (result.source !== "anti_memory") {
         if (result.work?.state === "live") state.push("open work");
         if (result.work?.state === "ended") state.push("ended");
-        if (result.changedBy) {
-            state.push(result.changedBy.effect === "replaced" ? "replaced" : "no longer applies");
-        }
+        if (result.changedBy) state.push(changedState(result.changedBy));
         // Without an excerpt the contesting memory could not be checked.
         if (result.contestedBy) {
             state.push(result.contestedBy.excerpt === undefined ? "may be contested" : "contested");
