@@ -19,7 +19,8 @@ move: the old session and a new one, a rule, a correction, a fold, the harness's
   OpenCode 2 that grows, with the `compaction` key in and out. `rig/move.sh`, `stop.sh`, `pitui.sh`: the moves, the daemon's
   stop, Pi's terminal. `rig-readers/`: readers of the records (`matrix.ts` prints the facts of a run, one line an act).
 - `out/`: the records, one JSON a run (`week-*.json`, `acts-<person>-<tag>.json`, `say-*.json`, `long2-*.json`), what each move
-  printed (`move-*.txt`), the doctor and setup texts, the terminal records (`tui-*.txt`).
+  printed (`move-*.txt`), the doctor and setup texts, the terminal records (`tui-*.txt`), the tool mode on OpenCode 2
+  (`toolmode-*.txt`), OpenCode's install script run in an empty home (`install-script-*.txt`).
   Tags: `r1100` Pi 1.10.0, `r1120` 1.12.0, `r170` 1.7.0, a trailing `b` the same release with the daemon stopped first,
   `r1100open` the move under an open session; `r1196` OpenCode 1.19.6, `r1195` 1.19.5, `r270` 2.7.0, `r1196b` 1.19.6 back
   from 2.7.0, `r11835` 1.18.35 with the daemon stopped first.

@@ -1,0 +1,45 @@
+--- 13:10:49 typed: eidnara daemon start
+Daemon start: running (started)
+Check artifact.current_generation: pass (healthy)
+Check lifecycle.fences: pass (healthy)
+--- typed: opencode mcp add --global eidnara --env XDG_DATA_HOME=/data/tsw/tmp/h258.i2UgIP/o/.local/share -- /data/tsw/tmp/h258.i2UgIP/o/eidnara-install/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host gateway --tools '{"request_id":"launch","versions":[1],"workspace":"ws-shop","principal":"me","host_session":"tools-1","sources":["memory"],"operations":["find","read"],"directory":"/data/tsw/tmp/h258.i2UgIP/o/work/shop","existing_project":true}'
+MCP server "eidnara" added to /data/tsw/tmp/h258.i2UgIP/o/.config/opencode/opencode.json
+exit 0
+--- opencode.json now:
+{
+  "$schema": "https://opencode.ai/config.json",
+  "model": "amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0",
+  "plugin": [
+    "file:///data/tsw/tmp/h258.i2UgIP/o/eidnara-install/node_modules/@eidnara/opencode"
+  ],
+  "compaction": {
+    "auto": false,
+    "prune": false
+  },
+  "mcp": {
+    "servers": {
+      "eidnara": {
+        "type": "local",
+        "command": [
+          "/data/tsw/tmp/h258.i2UgIP/o/eidnara-install/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host",
+          "gateway",
+          "--tools",
+          "{\"request_id\":\"launch\",\"versions\":[1],\"workspace\":\"ws-shop\",\"principal\":\"me\",\"host_session\":\"tools-1\",\"sources\":[\"memory\"],\"operations\":[\"find\",\"read\"],\"directory\":\"/data/tsw/tmp/h258.i2UgIP/o/work/shop\",\"existing_project\":true}"
+        ],
+        "environment": {
+          "XDG_DATA_HOME": "/data/tsw/tmp/h258.i2UgIP/o/.local/share"
+        }
+      }
+    }
+  }
+}
+
+--- typed: opencode --standalone mcp list
+No MCP servers configured
+--- typed: opencode mcp list --standalone
+No MCP servers configured
+--- 13:11:05 typed: opencode run --standalone "Hello with the memory server."
+
+> build · us.anthropic.claude-haiku-4-5-20251001-v1:0
+Noted.
+exit 0

@@ -17,7 +17,7 @@ Seat h258 (use, ergonomics), 29 December, host x86_64. Build: the default branch
 
 **The move.** By `/update` as above, or by `opencode upgrade --major` (`out/move-o-2.txt`, 8 seconds): `● From 1.19.5 → OpenCode 2` / `◇ OpenCode 2 installed` / exit 0. Behind it `opencode --version` prints `opencode v2.7.0`; the npm package is now `@opencode/cli` and `opencode-ai` is gone from the prefix. 2.7.0 was published at 08:51 UTC today; `https://opencode.ai/update/api/latest/cli/npm` answers `"version":"2.7.0","package":"@opencode/cli"`. On npm, `opencode-ai`'s tag `latest` is still 1.19.6, so a look at the registry alone does not show it.
 
-**What OpenCode 2.7.0 does with Eidnara's plugin.** Its own log, `~/.local/share/opencode/log/opencode.log`, at each start of a server (23 lines in the run, the only lines at WARN or ERROR that name Eidnara):
+**What OpenCode 2.7.0 does with Eidnara's plugin.** Its own log, `~/.local/share/opencode/log/opencode.log`, at each start of a server (one line at each start: 23 by the end of the acts at 12:23 UTC, 76 by the end of the seat's runs at 13:14 UTC; beside them only the two lines of `OUTSIDE-use-opencode-2-tool-mode-works` name Eidnara at WARN or ERROR):
 
 ```
 level=WARN message="failed to load plugin" target=/…/eidnara-install/node_modules/@eidnara/opencode cause="Cause([Fail(PluginModule.LoadError: Plugin must export a default definition with an id and an effect or setup function. (cause: SchemaError(Missing key
@@ -26,7 +26,7 @@ Missing key
   at ["default"]["setup"])))])"
 ```
 
-OpenCode 2's terminal shows a notice of its own at start (`out/tui-o-270.txt`): `Plugin failed: /…/eidnara-install/node_modules/@eidnara/opencode` / `Run /plugins to view details.` and in the footer `1 plugin failed /plugins`. `opencode run` prints nothing about it. `opencode plugin list` prints `ID  VERSION  SOURCE` / `-   local    /…/@eidnara/opencode`.
+OpenCode 2's terminal shows a notice of its own at start (`out/tui-o-270.txt`): `Plugin failed: /…/eidnara-install/node_modules/@eidnara/opencode` / `Run /plugins to view details.` and in the footer `1 plugin failed /plugins`. `opencode run` prints nothing about it. `opencode plugin list` printed `No plugins found` at its first call (12:17 UTC) and from the next call on `ID  VERSION  SOURCE` / `-   local    /…/@eidnara/opencode`, with no word that the listed plugin is not loaded.
 
 **The acts behind the move** (`out/acts-o-r270.json`, each typed line one `opencode run --standalone [--session ID] "<line>"`; every request the scripted model got is in `peer-logs/o/r270-old.jsonl` and `r270-new.jsonl`):
 
@@ -62,4 +62,4 @@ Counts: of 8 requests of the new session, 8 lacked the block, 8 lacked every Eid
 2. `eidnara doctor` and `eidnara setup`: read `opencode v2.7.0` as a version and say "This is OpenCode 2.7.0. Eidnara's plugin does not load in OpenCode 2; go back to 1.19.6 as the README says" in place of "could not be executed".
 3. The smallest check that would have told of it ahead of the person: one scheduled job that asks the two places a person's harness asks (`https://opencode.ai/update/api/latest/cli/npm` and `npm view @earendil-works/pi-coding-agent dist-tags.latest`), installs what they name, loads the built plugin once against the fixture daemon with a mock turn (the repository's `pi-smoke` does this for Pi 1.10.0), and fails when the first request lacks the block or the tools. It would have been red for OpenCode since 2.0.
 
-**Limits.** One person, one run a cell; OpenCode 2.7.0 alone of the 2.x line; `opencode run --standalone` and one look at the terminal's start screen, no typed line in OpenCode 2's terminal; the model is scripted, and its bound of 800,000 bytes stands for a 200,000-token window.
+**Limits.** One person, one run a cell; OpenCode 2.7.0 alone of the 2.x line; `opencode run --standalone` and two looks at its terminal (the start screen, and `/eidnara-status` typed there); the model is scripted, and its bound of 800,000 bytes stands for a 200,000-token window.

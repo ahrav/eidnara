@@ -1,0 +1,14 @@
+--- 13:13:19 typed: eidnara daemon stop
+Daemon stop: stopped (stopped)
+--- 13:13:20 the daemon stopped; typed: opencode run --standalone --auto 'CALL execute {…memory_find zarquon07…}'
+> build · us.anthropic.claude-haiku-4-5-20251001-v1:0
+⚙ execute {"code":"return await tools.eidnara.memory_find({query:\"zarquon07 smoke test\",sources:[\"memory\"],limit:5})"} 
+> build · us.anthropic.claude-haiku-4-5-20251001-v1:0
+TOOL SAID: Error: MCP server "eidnara" lost its connection: Connection closed: MCP server process exited with code 3: {"event":"answered","outcome":"daemon_unreachable","cause":"discovery_failed","duration_us":364,"wait_us":0,"mapped":true}. It reconnects on the next call; try again shortly.
+    at <program>:1:14
+exit 0
+--- OpenCode's log behind it:
+level=INFO message="mcp connected" server=eidnara tools=2 role=server server=eidnara directory=/data/tsw/tmp/h258.i2UgIP/o/work/shop connectionID=b82eae76-8aa7-4b97-95b8-b55854a16a1e
+level=INFO msg="loading plugin" id=/data/tsw/tmp/h258.i2UgIP/o/eidnara-install/node_modules/@eidnara/opencode entrypoint=file:///data/tsw/tmp/h258.i2UgIP/o/eidnara-install/node_modules/@eidnara/opencode/dist/index.js role=server
+level=WARN message="mcp transport error" server=eidnara error="MCP server process exited with code 3: {\"event\":\"answered\",\"outcome\":\"daemon_unreachable\",\"cause\":\"discovery_failed\",\"duration_us\":364,\"wait_us\":0,\"mapped\":true}" role=server server=eidnara directory=/data/tsw/tmp/h258.i2UgIP/o/work/shop connectionID=ccfcc8bb-360f-445d-92ee-e1c2107388a7
+level=WARN message="mcp reconnect failed" server=eidnara error="Connection closed: MCP server process exited with code 3: {\"event\":\"answered\",\"outcome\":\"daemon_unreachable\",\"cause\":\"discovery_failed\",\"duration_us\":364,\"wait_us\":0,\"mapped\":true}" role=server server=eidnara directory=/data/tsw/tmp/h258.i2UgIP/o/work/shop connectionID=ccfcc8bb-360f-445d-92ee-e1c2107388a7

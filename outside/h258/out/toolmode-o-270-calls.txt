@@ -1,0 +1,31 @@
+--- 13:12:08 typed: opencode run --standalone --auto 'CALL execute {"code":"return await search({namespace:\"eidnara\"})"}'
+> build · us.anthropic.claude-haiku-4-5-20251001-v1:0
+⚙ execute {"code":"return await search({namespace:\"eidnara\"})"} 
+> build · us.anthropic.claude-haiku-4-5-20251001-v1:0
+TOOL SAID: {"items":[{"path":"tools.eidnara.memory_find","description":"Search only the memory of the workspace bound when this server started. Pass search terms in `query`, source names in `sources` (use `[\"memory\"]` here), and the maximum result count in `limit`. A standing rule is found only where a search term stands in its text; search once for what you are about to change and once for the act, such as a commit or a push. The portable JSON answer has `request_id` and ranked `results` plus `sources`, or `refusal` with `request_id` when available. Each result is a pointer (`source`, `key`, `revision
+exit 0
+--- 13:12:09 typed: opencode run --standalone --auto 'CALL execute {"code":"return await tools.eidnara.memory_find({query:\"zarquon07 smoke test\",sources:[\"memory\"],limit:5})"}'
+> build · us.anthropic.claude-haiku-4-5-20251001-v1:0
+⚙ execute {"code":"return await tools.eidnara.memory_find({query:\"zarquon07 smoke test\",sources:[\"memory\"],limit:5})"} 
+> build · us.anthropic.claude-haiku-4-5-20251001-v1:0
+TOOL SAID: {"request_id":"call-1","results":[{"key":"mem_e3f3c56a1b8aeac65d835f3bb45d3172","revision":1,"source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+exit 0
+--- 13:12:25 typed: opencode run --standalone --auto 'CALL execute {"code":"return await tools.eidnara.memory_read({source:\"memory\",key:\"mem_e3f3c56a1b8aeac65d835f3bb45d3172\",revision:1})"}'
+> build · us.anthropic.claude-haiku-4-5-20251001-v1:0
+⚙ execute {"code":"return await tools.eidnara.memory_read({source:\"memory\",key:\"mem_e3f3c56a1b8aeac65d835f3bb45d3172\",revision:1})"} 
+> build · us.anthropic.claude-haiku-4-5-20251001-v1:0
+TOOL SAID: {"content":{"category":"PROJECT_RULES","rationale":"In this project we always run the smoke test with the zarquon07 profile before a merge.","summary":"User stated: In this project we always run the smoke test with the zarquon07 profile before a merge."},"outcome":"content","provenance":{"lineage":"memory_capture","scope":"workspace","source_kind":"assistant"},"request_id":"call-1","revision":1}
+exit 0
+--- 13:12:27 typed: opencode run --standalone --auto 'CALL execute {"code":"return await tools.eidnara.memory_find({query:\"zarquon06 staging deploy\",sources:[\"memory\"],limit:5})"}'
+> build · us.anthropic.claude-haiku-4-5-20251001-v1:0
+⚙ execute {"code":"return await tools.eidnara.memory_find({query:\"zarquon06 staging deploy\",sources:[\"memory\"],limit:5})"} 
+> build · us.anthropic.claude-haiku-4-5-20251001-v1:0
+TOOL SAID: {"request_id":"call-1","results":[{"key":"mem_aa642d927f0387d1655803fd7f63dc31","revision":1,"source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+exit 0
+--- without --auto:
+--- 13:12:28 typed: opencode run --standalone 'CALL execute {...memory_find zarquon07...}'
+> build · us.anthropic.claude-haiku-4-5-20251001-v1:0
+⚙ execute {"code":"return await tools.eidnara.memory_find({query:\"zarquon07 smoke test\",sources:[\"memory\"],limit:5})"} 
+> build · us.anthropic.claude-haiku-4-5-20251001-v1:0
+TOOL SAID: {"request_id":"call-1","results":[{"key":"mem_e3f3c56a1b8aeac65d835f3bb45d3172","revision":1,"source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+exit 0
