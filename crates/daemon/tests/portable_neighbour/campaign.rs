@@ -1,0 +1,514 @@
+//! The campaign: schedules by seed and kind, three plays of each, the comparison, the cut to the shortest schedule that
+//! still differs, and the counts.
+
+use std::collections::BTreeMap;
+use std::io::Write as _;
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Instant;
+
+use serde_json::{Value, json};
+
+use super::lives::{KINDS, Kind, Step, alone, schedule};
+use super::play::{Played, play};
+use super::site::Dirs;
+
+/// An answer less its request ids, and with a handle's bytes taken out.
+fn plain(answer: &Value) -> Value {
+    match answer {
+        Value::Object(members) => {
+            let kept = members.iter().filter(|(name, _)| *name != "request_id");
+            let kept = kept.map(|(name, value)| {
+                let value = if name == "handle" {
+                    json!("<handle>")
+                } else {
+                    plain(value)
+                };
+                (name.clone(), value)
+            });
+            Value::Object(kept.collect())
+        }
+        Value::Array(values) => Value::Array(values.iter().map(plain).collect()),
+        other => other.clone(),
+    }
+}
+
+/// How two answers to one operation differ: `time` where either holds a word that a deadline or a lost store
+/// answers, `operator's state` where an erase or a delete differs in its `state`, its `cause` and the exit status
+/// that follows them alone, and `differs`.
+fn class(op: &str, alone: &Value, both: &Value) -> &'static str {
+    let words = format!("{alone}{both}");
+    if words.contains("\"unavailable\"") || words.contains("\"deadline\"") {
+        return "time";
+    }
+    let less_state = |answer: &Value| {
+        let mut answer = answer.clone();
+        if let Some(printed) = answer["stdout"].as_object_mut() {
+            printed.remove("state");
+            printed.remove("cause");
+            // The command exits 0 only where it says `done`, so its status says what its state says.
+            answer["status"] = Value::Null;
+        }
+        answer
+    };
+    if matches!(op, "Erase" | "Delete") && less_state(alone) == less_state(both) {
+        return "operator's state";
+    }
+    "differs"
+}
+
+/// One answer of a tenant that is not the same in the two plays.
+#[derive(Clone)]
+struct Difference {
+    who: u8,
+    at: usize,
+    op: String,
+    class: &'static str,
+    alone: Value,
+    both: Value,
+}
+
+impl Difference {
+    fn line(&self) -> Value {
+        json!({"tenant": self.who, "at": self.at, "op": self.op, "class": self.class,
+            "alone": self.alone, "with_neighbour": self.both})
+    }
+}
+
+/// The answers of `who` that differ between its life alone and the schedule, in the life's order, and by operation
+/// how many answers were compared.
+fn compare(
+    who: u8,
+    alone: &[Value],
+    both: &[Value],
+    compared: &mut BTreeMap<String, u64>,
+) -> Vec<Difference> {
+    assert_eq!(alone.len(), both.len(), "a play left an operation out");
+    let mut found = Vec::new();
+    for (at, (alone, both)) in alone.iter().zip(both).enumerate() {
+        let op = alone["op"].as_str().unwrap_or_default().to_owned();
+        assert_eq!(alone["op"], both["op"], "the plays differ in an operation");
+        *compared.entry(op.clone()).or_default() += 1;
+        let (alone, both) = (plain(&alone["answer"]), plain(&both["answer"]));
+        if alone != both {
+            let class = class(&op, &alone, &both);
+            found.push(Difference {
+                who,
+                at,
+                op,
+                class,
+                alone,
+                both,
+            });
+        }
+    }
+    found
+}
+
+/// The tenants whose answers the kind holds: both, but for `Shared`, where the second reads what the first shares.
+fn held(kind: Kind) -> &'static [u8] {
+    if kind == Kind::Shared { &[0] } else { &[0, 1] }
+}
+
+/// The first answer of `who` that differs, with the class `differs`, between `steps` and its life alone.
+async fn shows(
+    steps: &[Step],
+    kind: Kind,
+    who: u8,
+    dirs: &Dirs,
+    bound: Option<u64>,
+) -> Option<Difference> {
+    let both = play(steps, kind, dirs, bound).await;
+    let single = play(&alone(steps, who), kind, dirs, bound).await;
+    let place = usize::from(who);
+    let found = compare(
+        who,
+        &single.answers[place],
+        &both.answers[place],
+        &mut BTreeMap::new(),
+    );
+    found
+        .into_iter()
+        .find(|difference| difference.class == "differs")
+}
+
+/// Cuts `steps` down while the tenant of `first` still has an answer that differs: to the step of that answer, then
+/// by taking out runs of steps of halving length, in at most `budget` checks of two plays each. Returns the shortest
+/// schedule it reached, the difference that schedule shows, and the checks it made.
+async fn shrink(
+    mut steps: Vec<Step>,
+    kind: Kind,
+    first: &Difference,
+    dirs: &Dirs,
+    (budget, bound): (usize, Option<u64>),
+) -> (Vec<Step>, Difference, usize) {
+    let who = first.who;
+    let mut seen = 0;
+    let own = |step: &Step| {
+        seen += usize::from(step.0 == who);
+        step.0 == who && seen == first.at + 1
+    };
+    if let Some(last) = steps.iter().position(own) {
+        steps.truncate(last + 1);
+    }
+    let (mut shown, mut checks) = (first.clone(), 0);
+    let mut run = steps.len().div_ceil(2).max(1);
+    loop {
+        let (mut start, mut cut) = (0, false);
+        while start < steps.len() && checks < budget {
+            let mut fewer = steps.clone();
+            fewer.drain(start..(start + run).min(steps.len()));
+            checks += 1;
+            match shows(&fewer, kind, who, dirs, bound).await {
+                Some(difference) => {
+                    (steps, shown, cut) = (fewer, difference, true);
+                }
+                None => start += run,
+            }
+        }
+        if checks >= budget || (run == 1 && !cut) {
+            return (steps, shown, checks);
+        }
+        run = (run / 2).max(1);
+    }
+}
+
+/// The scan bound of a seed's gateways: the build's own for one seed in three, 2 rows for the next, 5 for the third.
+fn bound_of(seed: u64) -> Option<u64> {
+    [None, Some(2), Some(5)][(seed % 3) as usize]
+}
+
+/// What a run takes from its environment.
+struct Settings {
+    plugin: bool,
+    control: u64,
+    budget: usize,
+}
+
+/// One schedule on sites of its own: the whole schedule, each held life alone, the comparison and, where an answer
+/// differs, the cut. Every `control`th seed plays the first life alone a second time, which shows what differs between
+/// two plays of one life with no neighbour in either.
+async fn three(steps: &[Step], seed: u64, kind: Kind, settings: &Settings) -> Value {
+    let dirs = Dirs::new();
+    let before = dirs.entries();
+    let bound = bound_of(seed);
+    let both = play(steps, kind, &dirs, bound).await;
+    let (mut compared, mut differences) = (BTreeMap::new(), Vec::new());
+    let (mut again, mut control) = (both.again, Value::Null);
+    for who in held(kind) {
+        let place = usize::from(*who);
+        let single: Played = play(&alone(steps, *who), kind, &dirs, bound).await;
+        again += single.again;
+        let found = compare(
+            *who,
+            &single.answers[place],
+            &both.answers[place],
+            &mut compared,
+        );
+        differences.extend(found);
+        if *who == 0 && settings.control > 0 && seed % settings.control == 0 {
+            let second = play(&alone(steps, 0), kind, &dirs, bound).await;
+            let unequal = compare(
+                0,
+                &single.answers[0],
+                &second.answers[0],
+                &mut BTreeMap::new(),
+            );
+            control = json!(unequal.iter().map(Difference::line).collect::<Vec<_>>());
+        }
+    }
+    let first = differences
+        .iter()
+        .find(|difference| difference.class == "differs");
+    let mut shortest = Value::Null;
+    if let Some(first) = first {
+        let (cut, shown, checks) =
+            shrink(steps.to_vec(), kind, first, &dirs, (settings.budget, bound)).await;
+        shortest = json!({"steps": cut.len(), "checks": checks, "schedule": cut, "difference": shown.line()});
+    }
+    json!({
+        "lives": [alone(steps, 0).len(), alone(steps, 1).len()],
+        "compared": compared,
+        "collisions": both.collisions,
+        "again": again,
+        "differences": differences.iter().map(Difference::line).collect::<Vec<_>>(),
+        "control": control,
+        "shortest": shortest,
+        "shared_directories_touched": dirs.entries() != before,
+    })
+}
+
+/// A runtime of a schedule's own: the caller's thread drives the plays, and two more serve the client's tasks while a
+/// play waits on a gateway's answer.
+fn runtime() -> tokio::runtime::Runtime {
+    let mut builder = tokio::runtime::Builder::new_multi_thread();
+    builder
+        .worker_threads(2)
+        .enable_all()
+        .build()
+        .expect("a runtime")
+}
+
+/// One schedule's line: its seed, kind and steps with what [`three`] found, or the failure that ended its plays.
+fn one(seed: u64, kind: Kind, settings: &Settings) -> Value {
+    let started = Instant::now();
+    let plugin = settings.plugin && matches!(kind, Kind::Workspaces | Kind::Projects | Kind::Homes);
+    let steps = schedule(seed, kind, plugin);
+    let played = catch_unwind(AssertUnwindSafe(|| {
+        runtime().block_on(three(&steps, seed, kind, settings))
+    }));
+    let mut line = played.unwrap_or_else(|panic| {
+        let said = panic.downcast_ref::<String>().cloned();
+        let said = said.or_else(|| panic.downcast_ref::<&str>().map(|said| (*said).to_owned()));
+        json!({"failure": said.unwrap_or_default()})
+    });
+    line["seed"] = json!(seed);
+    line["kind"] = json!(kind);
+    line["seconds"] = json!(started.elapsed().as_secs_f64());
+    line["scan_bound"] = json!(bound_of(seed));
+    line["schedule"] = json!(steps);
+    line
+}
+
+/// Runs what the environment names and returns the number of schedules with a difference or a failure.
+pub fn run() -> usize {
+    if let Some(file) = std::env::var_os("NEIGHBOUR_REPLAY") {
+        return replay(&file);
+    }
+    if let Some(queues) = std::env::var("NEIGHBOUR_FLOOD")
+        .ok()
+        .and_then(|queues| queues.parse().ok())
+    {
+        return flood(queues);
+    }
+    if let Some(deletes) = std::env::var("NEIGHBOUR_GATE")
+        .ok()
+        .and_then(|deletes| deletes.parse().ok())
+    {
+        return gate(deletes);
+    }
+    let number = |name: &str, default: u64| {
+        let given = std::env::var(name)
+            .ok()
+            .and_then(|value| value.parse().ok());
+        given.unwrap_or(default)
+    };
+    let settings = Settings {
+        plugin: number("NEIGHBOUR_PLUGIN", 0) == 1,
+        control: number("NEIGHBOUR_CONTROL", 0),
+        budget: number("NEIGHBOUR_SHRINK", 120) as usize,
+    };
+    let (pairs, base) = (number("NEIGHBOUR_PAIRS", 3), number("NEIGHBOUR_SEED", 1));
+    let named = std::env::var("NEIGHBOUR_KINDS").ok();
+    let wanted = |kind: &Kind| {
+        let name = format!("{kind:?}");
+        named
+            .as_ref()
+            .is_none_or(|list| list.split(',').any(|entry| entry == name))
+    };
+    let kinds: Vec<Kind> = KINDS.into_iter().filter(wanted).collect();
+    let jobs: Vec<(u64, Kind)> = (0..pairs)
+        .flat_map(|place| kinds.iter().map(move |kind| (base + place, *kind)))
+        .collect();
+    let out = std::env::var_os("NEIGHBOUR_OUT").map(|path| {
+        let file = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path);
+        Mutex::new(file.expect("the output file"))
+    });
+    let (next, lines) = (AtomicU64::new(0), Mutex::new(Vec::new()));
+    let started = Instant::now();
+    std::thread::scope(|scope| {
+        for _ in 0..number("NEIGHBOUR_WORKERS", 3) {
+            scope.spawn(|| {
+                while let Some((seed, kind)) =
+                    jobs.get(next.fetch_add(1, Ordering::Relaxed) as usize)
+                {
+                    let line = one(*seed, *kind, &settings);
+                    if let Some(out) = &out {
+                        let mut out = out.lock().expect("the output file's lock");
+                        writeln!(out, "{line}").expect("a line of the output file");
+                    }
+                    lines.lock().expect("the lines' lock").push(line);
+                }
+            });
+        }
+    });
+    let lines = lines.into_inner().expect("the lines");
+    let (table, found) = summary(&lines);
+    println!("neighbour-summary {table}");
+    println!(
+        "neighbour-wall-seconds {:.1}",
+        started.elapsed().as_secs_f64()
+    );
+    found
+}
+
+fn add(count: &mut Value, by: u64) {
+    *count = json!(count.as_u64().unwrap_or(0) + by);
+}
+
+/// The lines' counts by kind, and the number of schedules with a difference of the class `differs` or a failure.
+fn summary(lines: &[Value]) -> (Value, usize) {
+    let (mut table, mut found) = (json!({}), 0);
+    for line in lines {
+        let row = &mut table[line["kind"].as_str().unwrap_or("?")];
+        add(&mut row["schedules"], 1);
+        let failed = line.get("failure").is_some();
+        add(&mut row["failures"], u64::from(failed));
+        let seconds =
+            row["seconds"].as_f64().unwrap_or(0.0) + line["seconds"].as_f64().unwrap_or(0.0);
+        row["seconds"] = json!(seconds);
+        for length in line["lives"].as_array().into_iter().flatten() {
+            add(&mut row["operations"], length.as_u64().unwrap_or(0));
+        }
+        add(&mut row["sent_again"], line["again"].as_u64().unwrap_or(0));
+        let touched = line["shared_directories_touched"] == true;
+        add(&mut row["shared_directories_touched"], u64::from(touched));
+        for name in ["compared", "collisions"] {
+            for (key, count) in line[name].as_object().into_iter().flatten() {
+                add(&mut row[name][key], count.as_u64().unwrap_or(0));
+            }
+        }
+        let mut differs = false;
+        for difference in line["differences"].as_array().into_iter().flatten() {
+            let op = difference["op"].as_str().unwrap_or("?");
+            let class = difference["class"].as_str().unwrap_or("?");
+            add(&mut row["differences"][op][class], 1);
+            differs |= class == "differs";
+        }
+        add(&mut row["schedules_that_differ"], u64::from(differs));
+        if let Some(control) = line["control"].as_array() {
+            add(&mut row["controls"], 1);
+            add(&mut row["controls_unequal"], u64::from(!control.is_empty()));
+        }
+        found += usize::from(differs || failed);
+    }
+    (table, found)
+}
+
+/// Plays the schedule that `file` holds, a line of an earlier run or its `shortest` member with a `kind` beside it,
+/// and prints each held answer of the life alone beside the one of the whole schedule.
+fn replay(file: &std::ffi::OsStr) -> usize {
+    let text = std::fs::read_to_string(file).expect("the schedule's file");
+    let line: Value = serde_json::from_str(&text).expect("a JSON object");
+    let kind: Kind = serde_json::from_value(line["kind"].clone()).expect("a kind");
+    let steps: Vec<Step> = serde_json::from_value(line["schedule"].clone()).expect("a schedule");
+    runtime().block_on(async {
+        let dirs = Dirs::new();
+        let bound = line["scan_bound"].as_u64();
+        let both = play(&steps, kind, &dirs, bound).await;
+        let mut found = 0;
+        for (place, step) in steps.iter().enumerate() {
+            println!("schedule {place}: tenant {} {:?}", step.0, step.1);
+        }
+        for who in held(kind) {
+            let place = usize::from(*who);
+            let own = alone(&steps, *who);
+            let single = play(&own, kind, &dirs, bound).await;
+            for (at, step) in own.iter().enumerate() {
+                let alone = plain(&single.answers[place][at]["answer"]);
+                let both = plain(&both.answers[place][at]["answer"]);
+                let mark = if alone == both { "same" } else { "DIFFERS" };
+                found += usize::from(alone != both);
+                println!("tenant {who} step {at} {mark}: {:?}", step.1);
+                println!("  alone:          {alone}\n  with neighbour: {both}");
+            }
+        }
+        println!("neighbour-replay collisions {}", json!(both.collisions));
+        found
+    })
+}
+
+/// A bound that the two tenants share, by a directed run with `NEIGHBOUR_FLOOD=<queues>`: the neighbour's plugin routes
+/// stand at its own project under `<queues>` names and each hands in typed messages until its queue is full. Then the
+/// tenant's plugin hands in one typed message at its own project, and the answer is held against the answer that the
+/// same hand-in gets on a data root with no neighbour.
+fn flood(queues: u64) -> usize {
+    use super::site::{Site, open_route};
+    use super::support::direct_host::try_request_json;
+    use daemon::kernel_route_fixtures::route_request;
+    runtime().block_on(async {
+        let dirs = Dirs::new();
+        let mut answers = Vec::new();
+        for neighbour in [0, queues] {
+            let site = Site::start(&dirs).await;
+            let (client, started) = (site.client(), Instant::now());
+            let mut filled = Vec::new();
+            for queue in 0..neighbour {
+                let (person, session) = (format!("flood-{queue}"), format!("flood-session-{queue}"));
+                let root = &dirs.projects[1];
+                let route = open_route(client, root, "pi", &session, Some(&person)).await;
+                let (mut taken, mut last) = (0, Value::Null);
+                for batch in 0..1100 {
+                    let text = format!("harbor rule {queue}-{batch}: moor the boat at pier {batch}");
+                    let mut capture = route_request("memory.capture", &session, root);
+                    capture["messages"] = json!([{"id": format!("f-{batch}"), "role": "user", "text": text}]);
+                    let answer = try_request_json(client, route, capture).await;
+                    let answer = answer.unwrap_or_else(|error| json!({"error": error.to_string()}));
+                    taken += answer["jobs"].as_array().map_or(0, Vec::len);
+                    if answer["state"] != "accepted" {
+                        last = answer;
+                        break;
+                    }
+                }
+                client.close_route(route).await.expect("the neighbour's route closes");
+                filled.push(json!({"queue": queue, "taken": taken, "then": last}));
+            }
+            let root = &dirs.projects[0];
+            let route = open_route(client, root, "pi", "s-1", None).await;
+            let mut capture = route_request("memory.capture", "s-1", root);
+            capture["messages"] = json!([{"id": "typed-0", "role": "user", "text": "use tabs in the harbor scripts"}]);
+            let answer = try_request_json(client, route, capture).await;
+            let answer = answer.unwrap_or_else(|error| json!({"error": error.to_string()}));
+            client.close_route(route).await.expect("the tenant's route closes");
+            let seconds = started.elapsed().as_secs_f64();
+            println!("neighbour-flood {}", json!({"neighbour_queues": filled, "tenant": plain(&answer), "seconds": seconds}));
+            answers.push(answer["state"].clone());
+        }
+        usize::from(answers[0] != answers[1])
+    })
+}
+
+/// A second bound that the two tenants share, by a directed run with `NEIGHBOUR_GATE=<deletes>`: the tenant's plugin
+/// deletes its session and then hands in a typed message under the deleted id, which the daemon answers with no job
+/// while it remembers the deletion. Between the two, the neighbour's plugin at its own project sends `<deletes>`
+/// deletions of sessions of its own names. The tenant's answer is held against the one with no neighbour.
+fn gate(deletes: u64) -> usize {
+    use super::site::{Site, open_route};
+    use super::support::direct_host::try_request_json;
+    use daemon::kernel_route_fixtures::route_request;
+    runtime().block_on(async {
+        let dirs = Dirs::new();
+        let mut answers = Vec::new();
+        for neighbour in [0, deletes] {
+            let site = Site::start(&dirs).await;
+            let (client, started) = (site.client(), Instant::now());
+            let ask = async |root: &std::path::Path, session: &str, body: Value| {
+                let route = open_route(client, root, "pi", session, None).await;
+                let answer = try_request_json(client, route, body).await;
+                client.close_route(route).await.expect("the route closes");
+                answer.unwrap_or_else(|error| json!({"error": error.to_string()}))
+            };
+            let own = &dirs.projects[0];
+            let deleted = ask(own, "s-1", json!({"method": "session.delete", "session_id": "s-1"})).await;
+            let mut refused = 0;
+            for place in 0..neighbour {
+                let session = format!("gone-{place}");
+                let body = json!({"method": "session.delete", "session_id": session});
+                let answer = ask(&dirs.projects[1], &session, body).await;
+                refused += u64::from(answer["ok"] != true);
+            }
+            let mut capture = route_request("memory.capture", "s-1", own);
+            capture["messages"] = json!([{"id": "typed-0", "role": "user", "text": "use tabs in the harbor scripts"}]);
+            let answer = plain(&ask(own, "s-1", capture).await);
+            let seconds = started.elapsed().as_secs_f64();
+            println!("neighbour-gate {}", json!({"neighbours_deletes": neighbour, "not_ok": refused,
+                "tenants_delete": deleted, "tenants_capture": answer, "seconds": seconds}));
+            answers.push(answer["jobs"].as_array().map(Vec::len));
+        }
+        usize::from(answers[0] != answers[1])
+    })
+}

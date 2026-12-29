@@ -1,0 +1,7 @@
+{"kind":"Projects","scan_bound":null,"schedule":[
+[0,{"Bind":{"v2":true,"principal":0,"session":0,"reach":false}}],
+[0,{"Capture":{"session":0,"text":4,"message":0}}],
+[1,{"Forget":{"session":0}}],
+[0,{"Work":{"session":0}}],
+[0,{"Find":{"query":2,"limit":2,"sources":0}}]
+]}

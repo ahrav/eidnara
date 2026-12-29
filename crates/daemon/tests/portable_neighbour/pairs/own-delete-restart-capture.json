@@ -1,0 +1,5 @@
+{"kind":"Projects","scan_bound":null,"schedule":[
+[0,{"Forget":{"session":0}}],
+[1,"Restart"],
+[0,{"Capture":{"session":0,"text":4,"message":0}}]
+]}
