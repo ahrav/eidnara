@@ -31,11 +31,9 @@ use crate::conditional_note_evaluation::next_cron_occurrence;
 pub(crate) const REVIEW_USER_MEMORIES_TASK: &str = "review-user-memories";
 /// Its identity on the lease ledger.
 pub(crate) const REVIEW_USER_MEMORIES_TASK_ID: i64 = 1;
-/// The bounded reclamation of obsolete message-index state.
-pub(crate) const MESSAGE_INDEX_CLEANUP_TASK: &str = "message-index-cleanup";
-pub(crate) const MESSAGE_INDEX_CLEANUP_TASK_ID: i64 = 2;
 /// Selection of review targets for the MemoryReviewer: freezes one page of eligible memories and enqueues them as review jobs.
 pub(crate) const MEMORY_REVIEWER_REVIEW_SELECTION_TASK: &str = "memory_reviewer-review-selection";
+/// Its identity on the lease ledger, which is stored; 2 is unused.
 pub(crate) const MEMORY_REVIEWER_REVIEW_SELECTION_TASK_ID: i64 = 3;
 /// The producer every scheduler-selected review job is reserved under.
 pub(crate) const MEMORY_REVIEWER_SELECTION_PRODUCER: &str = "memory-classifier-selection";
@@ -44,9 +42,6 @@ pub(crate) const MEMORY_REVIEWER_SELECTION_PRODUCER: &str = "memory-classifier-s
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub(crate) enum ScheduledTask {
     ReviewUserMemories,
-    /// No production host returns this kind: message-index cleanup has no enable path until its evidence gates exist, so only test hosts schedule it.
-    #[cfg_attr(not(test), expect(dead_code))]
-    MessageIndexCleanup,
     /// No production host returns this kind yet: MemoryReviewer selection is enabled by the deployment activation gate, which does not exist until the lifecycle owner installs it, so only test hosts schedule it.
     MemoryReviewerReviewSelection,
 }
@@ -55,7 +50,6 @@ impl ScheduledTask {
     pub(crate) fn name(self) -> &'static str {
         match self {
             Self::ReviewUserMemories => REVIEW_USER_MEMORIES_TASK,
-            Self::MessageIndexCleanup => MESSAGE_INDEX_CLEANUP_TASK,
             Self::MemoryReviewerReviewSelection => MEMORY_REVIEWER_REVIEW_SELECTION_TASK,
         }
     }
@@ -63,16 +57,14 @@ impl ScheduledTask {
     pub(crate) fn lease_id(self) -> i64 {
         match self {
             Self::ReviewUserMemories => REVIEW_USER_MEMORIES_TASK_ID,
-            Self::MessageIndexCleanup => MESSAGE_INDEX_CLEANUP_TASK_ID,
             Self::MemoryReviewerReviewSelection => MEMORY_REVIEWER_REVIEW_SELECTION_TASK_ID,
         }
     }
 
-    /// The ledger slot the kind's claims live in; slot recovery is keyed by it.
+    /// The ledger slot the kind's claims live in; slot recovery is keyed by it. The numbers are stored, and `SCHEDULER_SLOT + 1` is unused.
     pub(crate) fn ledger_slot(self) -> i64 {
         match self {
             Self::ReviewUserMemories => SCHEDULER_SLOT,
-            Self::MessageIndexCleanup => SCHEDULER_SLOT + 1,
             Self::MemoryReviewerReviewSelection => SCHEDULER_SLOT + 2,
         }
     }
@@ -1689,18 +1681,18 @@ mod tests {
         }
     }
 
-    /// A cleanup slot beside the review slot: both are leased under their own task identity through the same ledger and clock, the review task's events, command ids, and schedule are exactly what they are without the cleanup task, a backlog drains oldest first across both kinds, and a predecessor's live cleanup claim is rebound instead of dispatched twice.
+    /// A selection slot beside the review slot: both are leased under their own task identity through the same ledger and clock, the review task's events, command ids, and schedule are exactly what they are without the selection task, a backlog drains oldest first across both kinds, and a predecessor's live selection claim is rebound instead of run twice.
     #[tokio::test]
-    async fn a_cleanup_slot_shares_the_ledger_without_changing_the_review_task() {
+    async fn a_selection_slot_shares_the_ledger_without_changing_the_review_task() {
         let dir = tempfile::tempdir().unwrap();
         let store = open_store(dir.path());
         let review = project(&store, "git:a", "*/15 * * * *");
-        let cleanup = ScheduledProject {
-            task: ScheduledTask::MessageIndexCleanup,
+        let selection = ScheduledProject {
+            task: ScheduledTask::MemoryReviewerReviewSelection,
             schedule: "*/30 * * * *".to_string(),
             ..review.clone()
         };
-        let host = scripted(&store, vec![cleanup.clone(), review.clone()]);
+        let host = scripted(&store, vec![selection.clone(), review.clone()]);
         let clock = ManualClock::at(T0 + 1_000);
         let mut scheduler = MemoryClassifierScheduler::new(clock.shared());
 
@@ -1711,8 +1703,9 @@ mod tests {
         assert_eq!(
             host.runs.lock().unwrap().as_slice(),
             &[("git:a".to_string(), command(T0 + 15 * MINUTE_MS))],
-            "the cleanup schedule is not due yet, and the review run is unchanged"
+            "the selection schedule is not due yet, and the review run is unchanged"
         );
+        assert!(host.selection_cursors.lock().unwrap().is_empty());
         clock.advance(15 * MINUTE);
         let events = scheduler.tick(&host).await;
         assert_eq!(
@@ -1722,25 +1715,16 @@ mod tests {
                 ("git:a", T0 + 30 * MINUTE_MS)
             ]
         );
-        let runs = host.runs.lock().unwrap().clone();
         assert_eq!(
-            runs[1..]
-                .iter()
-                .map(|(_, command)| command.as_str())
-                .collect::<std::collections::BTreeSet<_>>(),
-            [
-                slot_command_id(MESSAGE_INDEX_CLEANUP_TASK, T0 + 30 * MINUTE_MS),
-                command(T0 + 30 * MINUTE_MS),
-            ]
-            .iter()
-            .map(String::as_str)
-            .collect(),
-            "each task runs under its own command id for the shared instant"
+            host.runs.lock().unwrap()[1..],
+            [("git:a".to_string(), command(T0 + 30 * MINUTE_MS))],
+            "the review task runs once under its own command id for the shared instant"
         );
+        assert_eq!(host.selection_cursors.lock().unwrap().len(), 1);
         // Both slots ended on the ledger under their own task identity.
         for task in [
             ScheduledTask::ReviewUserMemories,
-            ScheduledTask::MessageIndexCleanup,
+            ScheduledTask::MemoryReviewerReviewSelection,
         ] {
             let state = store
                 .acquire_memory_classifier_task(
@@ -1762,17 +1746,17 @@ mod tests {
         // The same instant does not run either task twice.
         assert!(scheduler.tick(&host).await.is_empty());
 
-        // A scheduler died holding a cleanup slot: its successor, ranked above it by the ledger, rebinds that claim when the cleanup task next comes due and dispatches the interrupted slot once, under its command id; the review slot runs as always.
+        // A scheduler died holding a selection slot: its successor, ranked above it by the ledger, rebinds that claim when the selection task next comes due and runs the interrupted slot once; the review slot runs as always.
         let generation = scheduler.registration_generation.unwrap();
         let stranded_due = T0 + 45 * MINUTE_MS;
         let stranded = match store
             .acquire_memory_classifier_task(
                 "git:a",
-                &slot_command_id(MESSAGE_INDEX_CLEANUP_TASK, stranded_due),
+                &slot_command_id(MEMORY_REVIEWER_REVIEW_SELECTION_TASK, stranded_due),
                 SCHEDULER_INSTANCE,
-                ScheduledTask::MessageIndexCleanup.ledger_slot(),
+                ScheduledTask::MemoryReviewerReviewSelection.ledger_slot(),
                 generation,
-                MESSAGE_INDEX_CLEANUP_TASK_ID,
+                MEMORY_REVIEWER_REVIEW_SELECTION_TASK_ID,
                 stranded_due,
                 T0 + 60 * MINUTE_MS - 1,
             )
@@ -1783,7 +1767,7 @@ mod tests {
         };
         assert_eq!(stranded.source_revision, stranded_due);
         let clock = ManualClock::at(T0 + 30 * MINUTE_MS + 1);
-        let host = scripted(&store, vec![cleanup, review]);
+        let host = scripted(&store, vec![selection, review]);
         let mut successor = MemoryClassifierScheduler::new(clock.shared());
         assert!(successor.tick(&host).await.is_empty());
         clock.advance(30 * MINUTE);
@@ -1791,21 +1775,16 @@ mod tests {
         assert_eq!(
             ran(&events),
             vec![("git:a", stranded_due), ("git:a", stranded_due)],
-            "the review slot that came due at 45 minutes, then the cleanup slot rebound to the stranded claim"
+            "the review slot that came due at 45 minutes, then the selection slot rebound to the stranded claim"
         );
         assert_eq!(
             host.runs.lock().unwrap().as_slice(),
-            &[
-                ("git:a".to_string(), command(stranded_due)),
-                (
-                    "git:a".to_string(),
-                    slot_command_id(MESSAGE_INDEX_CLEANUP_TASK, stranded_due)
-                ),
-            ]
+            &[("git:a".to_string(), command(stranded_due))]
         );
+        assert_eq!(host.selection_cursors.lock().unwrap().len(), 1);
         for task in [
             ScheduledTask::ReviewUserMemories,
-            ScheduledTask::MessageIndexCleanup,
+            ScheduledTask::MemoryReviewerReviewSelection,
         ] {
             assert!(holds_no_live_claim(&store, "git:a", task), "{task:?}");
         }
@@ -2614,6 +2593,19 @@ mod tests {
             ),
             "the replayed job keeps its recorded outcome"
         );
+    }
+
+    /// The ledger stores each kind's lease id and slot, so the numbers stand as they were first assigned; the match names every kind there is.
+    #[test]
+    fn every_kind_keeps_its_stored_numbers() {
+        use ScheduledTask::{MemoryReviewerReviewSelection, ReviewUserMemories};
+        for task in [ReviewUserMemories, MemoryReviewerReviewSelection] {
+            let stored = match task {
+                ReviewUserMemories => ("review-user-memories", 1, 0),
+                MemoryReviewerReviewSelection => ("memory_reviewer-review-selection", 3, 2),
+            };
+            assert_eq!((task.name(), task.lease_id(), task.ledger_slot()), stored);
+        }
     }
 
     #[cfg(feature = "test-support")]
