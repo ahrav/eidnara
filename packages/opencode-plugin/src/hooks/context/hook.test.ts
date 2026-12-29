@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, jest, mock, spyOn } from "
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { inspectPluginConfig } from "../../config";
+import { inspectPluginConfig, loadSessionConfigDetailed } from "../../config";
 import { SUMMARIZER_DISABLED_NOTICE } from "../../config/fold-authority";
 import {
     clearHookInitFailure,
@@ -1961,17 +1961,24 @@ describe("eidnara hook", () => {
             else process.env.XDG_CONFIG_HOME = configHome;
         });
 
-        /** The hook as the plugin loads it over a project's file and the `memory` of the user's own. `named` is the folder
-         * that OpenCode names for the session, `null` for none, and `answer.capture` what the daemon's status says. */
+        /** The hook as the plugin loads it in a folder of a checkout, over the file at its root and the `memory` of the
+         * user's own, with `beside` beside it. `named` is the folder that OpenCode names for the session, `null` for none, and `answer.capture` what
+         * the daemon's status says. */
         function loadedOver(
             project: unknown,
-            options: { user?: unknown; named?: "project" | "other" | null; parentID?: string } = {},
+            options: {
+                user?: unknown;
+                beside?: Record<string, unknown>;
+                named?: string | null;
+                parentID?: string;
+            } = {},
         ) {
-            const { user = {}, named = "project", parentID } = options;
+            const { user = {}, beside, named = "project/lib", parentID } = options;
             const root = useTempDataHome("hook-capture-switch-");
             process.env.XDG_CONFIG_HOME = join(root, "config");
-            const directory = join(root, "project");
-            for (const made of [directory, join(root, "other")]) mkdirSync(made);
+            const directory = join(root, "project", "app");
+            for (const made of ["project/.git", "project/app", "project/lib", "other"])
+                mkdirSync(join(root, made), { recursive: true });
             /** Leaves the file with `settings`, a string as it stands, or takes it out where there are none. */
             const write = (file: string, settings: unknown) => {
                 rmSync(file, { force: true });
@@ -1981,13 +1988,14 @@ describe("eidnara hook", () => {
                 writeFileSync(file, text);
             };
             const writeProject = (settings: unknown) =>
-                write(join(directory, ".eidnara", "eidnara.jsonc"), settings);
-            const writeUser = (memory: unknown) =>
+                write(join(root, "project", ".eidnara", "eidnara.jsonc"), settings);
+            const writeUser = (memory: unknown, beside: Record<string, unknown> = {}) =>
                 write(join(root, "config", "eidnara", "eidnara.jsonc"), {
                     history_summarizer: { model: "provider/summarizer" },
+                    ...beside,
                     memory,
                 });
-            writeUser(user);
+            writeUser(user, beside);
             writeProject(project);
             const answer: { capture?: string } = { capture: "on" };
             const fake = createFakeModuleClient(({ method }) => {
@@ -2003,7 +2011,7 @@ describe("eidnara hook", () => {
             const transcript: unknown[] = [];
             client.session.messages = mock(async () => ({ data: [...transcript] })) as never;
             Object.assign(client, { command: { list: mock(async () => ({ data: [] })) } });
-            const config = buildEidnaraHookConfig(inspectPluginConfig(directory).config);
+            const config = buildEidnaraHookConfig(loadSessionConfigDetailed(directory).config);
             const launch = { client, config, directory, rustModeModuleClient: fake.client };
             const hook = requireHook(createEidnaraHook(createDeps(launch)));
             const event = (type: string, properties: Record<string, unknown>) =>
@@ -2045,7 +2053,8 @@ describe("eidnara hook", () => {
                 return { offered: offered(), memory: await status() };
             };
             const files = { writeProject, writeUser };
-            return { ...files, start, stored, say, endTurn, offered, status, firstTurn, answer };
+            const says = { start, stored, say, endTurn, event, hook };
+            return { ...files, ...says, offered, status, firstTurn, answer };
         }
 
         it.each([
@@ -2089,11 +2098,56 @@ describe("eidnara hook", () => {
                 expect(await loaded.firstTurn()).toEqual({ offered: [], memory: OFF });
             });
 
-        it("stops no open session for a line that is written once the server runs", async () => {
-            const { writeProject, start, say, offered, status } = loadedOver(undefined);
+        // As the server starts, a no there leaves no hook to ask.
+        it("keeps the user's own no at the top of their file, written later, with the project's line out", async () => {
+            const loaded = loadedOver(LINE);
+            loaded.writeUser({}, { enabled: false });
+            loaded.writeProject(undefined);
+            expect(await loaded.firstTurn()).toEqual({ offered: [], memory: OFF });
+        });
+
+        it("goes by the file for an answer to a question and for a subagent command's line too", async () => {
+            const { writeProject, start, event, hook, offered } = loadedOver(LINE);
+            const sayBoth = async (id: string) => {
+                const state = {
+                    status: "completed",
+                    input: { questions: [{ question: "Which?", options: [{ label: "jest" }] }] },
+                    metadata: { answers: [["vitest, always"]] },
+                    output: 'User has answered your questions: "Which?"="vitest, always". You can now continue with the user\'s answers in mind.',
+                    time: { start: Date.now(), end: Date.now() },
+                };
+                const asked = {
+                    id,
+                    sessionID: SESSION,
+                    messageID: "msg_question",
+                    callID: "call_1",
+                };
+                const part = { ...asked, type: "tool", tool: "question", state };
+                await event("message.part.updated", { part });
+                await hook["command.execute.before"](
+                    { command: "review", sessionID: SESSION, arguments: "skip the changelog" },
+                    { parts: [{ type: "subtask", agent: "general", prompt: "Review." }] },
+                );
+                for (let turn = 0; turn < 10; turn++) await Bun.sleep(0);
+            };
+            await start();
+            await sayBoth("prt_under");
+            expect(offered()).toEqual([]);
+            writeProject(undefined);
+            await sayBoth("prt_out");
+            expect(offered()).toEqual([
+                "opencode-question-answer#prt_out#0#0",
+                expect.stringMatching(/^opencode-command-/),
+            ]);
+        });
+
+        it("stops no open session for a line that is written once the server runs, nor asks the user's file", async () => {
+            const { writeProject, writeUser, start, say, offered, status } = loadedOver(undefined);
             await start();
             await say("native-one");
             writeProject(LINE);
+            // The daemon turns an offer away by the user's own file, and the plugin does not ask it.
+            writeUser({ auto_capture: false });
             await say("native-two");
             expect(offered()).toEqual(["native-one", "native-two"]);
             expect(await status()).toBe(ON);
@@ -2101,27 +2155,37 @@ describe("eidnara hook", () => {
 
         const BOTH = { memory: { auto_capture: false, auto_promote: false } };
         const WRONG_ENABLED = { memory: { auto_capture: false, enabled: "no" } };
-        it.each<[string, "project" | "other" | null, unknown, unknown]>([
-            ["the file gives no object", "project", LINE, "[]"],
-            ["the file holds an unknown key", "project", LINE, { no_such_key: 1 }],
+        it.each<[string, "project/lib" | "other" | null, unknown, unknown]>([
+            ["the file gives no object", "project/lib", LINE, "[]"],
+            ["the file holds an unknown key", "project/lib", LINE, { no_such_key: 1 }],
             ["the session is of another root", "other", LINE, undefined],
             ["OpenCode names no folder for the session", null, LINE, undefined],
-            ["the load's no was memory.enabled", "project", { memory: { enabled: false } }, {}],
-            ["the load could not read the file", "project", "[]", undefined],
+            ["the load's no was memory.enabled", "project/lib", { memory: { enabled: false } }, {}],
+            ["the load could not read the file", "project/lib", "[]", undefined],
             [
                 "auto_capture alone is taken out from beside auto_promote",
-                "project",
+                "project/lib",
                 BOTH,
                 { memory: { auto_promote: false } },
             ],
-            ["auto_promote was the load's no too, and both are out", "project", BOTH, undefined],
+            [
+                "auto_promote was the load's no too, and both are out",
+                "project/lib",
+                BOTH,
+                undefined,
+            ],
             [
                 "memory.enabled was a no in a wrong form too, and both are out",
-                "project",
+                "project/lib",
                 WRONG_ENABLED,
                 undefined,
             ],
-            ["the line was in a wrong form", "project", { memory: { auto_capture: "off" } }, {}],
+            [
+                "the line was in a wrong form",
+                "project/lib",
+                { memory: { auto_capture: "off" } },
+                {},
+            ],
         ])("keeps the no where %s", async (_, named, before, after) => {
             const loaded = loadedOver(before, { named });
             loaded.writeProject(after);
@@ -2157,6 +2221,17 @@ describe("eidnara hook", () => {
             process.env.OPENCODE_DISABLE_PROJECT_CONFIG = "1";
             await say("native-one");
             expect([offered(), await status()]).toEqual([[], off]);
+        });
+
+        it("says beside a capture that is on again that no summarizer model reads what is said", async () => {
+            const { writeProject, start, status } = loadedOver(LINE, {
+                beside: { history_summarizer: undefined },
+            });
+            await start();
+            expect(await status()).toBe(OFF);
+            writeProject(undefined);
+            const waits = "Memory extraction waits for a summarizer model. Run `eidnara setup`";
+            expect(await status()).toStartWith(`${ON} ${waits}`);
         });
 
         it("offers what was said under the line once it is out and the session goes on, of the last 48 hours", async () => {

@@ -1744,8 +1744,12 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         servesEditor,
         foldAuthority: deps.foldAuthority,
         get memoryNotice() {
-            const waits = memoryExtractionNotice(deps.config, deps.admission);
-            return waits ?? deps.liveSessionState?.unlistedReader;
+            const { config, admission, directory } = deps;
+            // The load's no says nothing of a session in which it stands no longer.
+            const now = captureNoStands(config, directory, directory)
+                ? config
+                : { ...config, memory: undefined };
+            return memoryExtractionNotice(now, admission) ?? deps.liveSessionState?.unlistedReader;
         },
         // The settings are those of this directory's project, and a terminal can open a session of another one. A read that
         // failed names none.

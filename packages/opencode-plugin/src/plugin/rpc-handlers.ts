@@ -934,8 +934,11 @@ export function registerRpcHandlers(
         liveSessionState,
         config: rawConfig,
         get memoryNotice() {
-            const waits = memoryExtractionNotice(config, args.admission);
-            return waits ?? liveSessionState.unlistedReader;
+            // The load's no says nothing of a session in which it stands no longer.
+            const now = captureNoStands(config, directory, directory)
+                ? config
+                : { ...config, memory: undefined };
+            return memoryExtractionNotice(now, args.admission) ?? liveSessionState.unlistedReader;
         },
         projectCaptureOff: projectCaptureOffText(config),
         memoryOffUnread: isMemoryOffUnread(config) ? memoryOffNotice(config) : undefined,

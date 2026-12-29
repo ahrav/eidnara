@@ -327,7 +327,8 @@ export function captureNoStands(
     const root = sessionConfigRoot(directory);
     if (sessionConfigRoot(named) !== root) return true;
     try {
-        return !memoryAutoCaptureEnabled(inspectPluginConfig(root).config);
+        const now = inspectPluginConfig(root).config;
+        return now.isOffByUser === true || !memoryAutoCaptureEnabled(now);
     } catch {
         return true;
     }
@@ -346,8 +347,8 @@ export function captureNotOfferedText(
     offers: boolean | undefined,
 ): string | undefined {
     const capture = record(status)?.capture;
-    const isDaemonOff = capture !== "on" && capture !== "unanswered";
-    return offers !== false || isDaemonOff ? undefined : CAPTURE_IS_OFF;
+    const wouldTake = capture === "on" || capture === "unanswered";
+    return offers === false && wouldTake ? CAPTURE_IS_OFF : undefined;
 }
 
 /**
@@ -383,8 +384,8 @@ export function memoryStatusText(
 
 /**
  * What a status says of capture that is on, or of which nobody could tell: `capture` of `session.status`. `offers` is
- * whether this process hands in what is said in the session, which it does not for a subagent, nor where it was started
- * with capture off. `undefined` where one of the two says nothing, and where capture is off, which
+ * whether this process hands in what is said in the session, which it does not for a subagent, nor while a no of its
+ * load stands. `undefined` where one of the two says nothing, and where capture is off, which
  * {@link memoryStatusText} tells.
  */
 export function captureStatusText(status: unknown, offers: boolean): string | undefined {

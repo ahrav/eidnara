@@ -426,40 +426,51 @@ describe("registerRpcHandlers", () => {
         }
     });
 
-    test.each<[string, string | undefined, string | undefined, string | undefined]>([
+    test.each<[string, string | undefined, string[], string[]]>([
         // The daemon's answer, and what the dialog says while the project's line stands and once it is out.
         [
             "the user's own",
             "on",
-            "Automatic capture is off: it takes nothing from ",
-            "Capture is on: ",
+            ["Automatic capture is off: it takes nothing from "],
+            ["Capture is on: "],
+        ],
+        [
+            "the user's own with no summarizer model",
+            "on",
+            ["Automatic capture is off: it takes nothing from "],
+            ["Capture is on: ", "Memory extraction waits for a summarizer model. "],
         ],
         [
             "the user's own",
             "unanswered",
-            "Automatic capture is off: it takes nothing from ",
-            "Eidnara cannot tell now whether capture is on, ",
+            ["Automatic capture is off: it takes nothing from "],
+            ["Eidnara cannot tell now whether capture is on, "],
         ],
         [
             "the user's own",
             "off",
-            "Automatic capture is off for this project (",
-            "Automatic capture is off for this project (",
+            ["Automatic capture is off for this project ("],
+            ["Automatic capture is off for this project ("],
         ],
-        ["the user's own", undefined, undefined, undefined],
-        ["a subagent's", "on", undefined, undefined],
-        ["a subagent's", "unanswered", undefined, undefined],
+        ["the user's own", undefined, [], []],
+        ["a subagent's", "on", [], []],
+        ["a subagent's", "unanswered", [], []],
     ])("status-detail in a session of %s where the daemon says %s, as the project's file stands", async (whose, capture, under, out) => {
         const root = mkdtempSync(join(tmpdir(), "eidnara-status-capture-switch-"));
         const hostFlag = process.env.OPENCODE_DISABLE_PROJECT_CONFIG;
         const configHome = process.env.XDG_CONFIG_HOME;
         process.env.XDG_CONFIG_HOME = join(root, "config");
         try {
-            const chain = { history_summarizer: { model: "provider/summarizer" } };
-            const off = { project: { auto_capture: false } };
+            const model = whose.endsWith("no summarizer model") ? undefined : "provider/summarizer";
+            const chain = model === undefined ? {} : { history_summarizer: { model } };
             const directory = join(root, "project");
             const file = writeCaptureOffFiles(
-                { name: "", beside: chain, ...off, said: () => "" },
+                {
+                    name: "the project's line",
+                    beside: chain,
+                    project: { auto_capture: false },
+                    said: () => "",
+                },
                 process.env.XDG_CONFIG_HOME,
                 directory,
             );
@@ -486,14 +497,13 @@ describe("registerRpcHandlers", () => {
                     (text) => text !== undefined,
                 );
             };
-            const starting = (text: string | undefined) =>
-                text === undefined ? [] : [expect.stringContaining(text)];
-            expect(await said()).toEqual(starting(under));
+            const holding = (texts: string[]) => texts.map((text) => expect.stringContaining(text));
+            expect(await said()).toEqual(holding(under));
             rmSync(file);
-            expect(await said()).toEqual(starting(out));
+            expect(await said()).toEqual(holding(out));
             // Under the host's flag the plugin hands nothing in, whatever the files say.
             process.env.OPENCODE_DISABLE_PROJECT_CONFIG = "1";
-            expect(await said()).toEqual(starting(under));
+            expect(await said()).toEqual(holding(under));
         } finally {
             if (hostFlag === undefined) delete process.env.OPENCODE_DISABLE_PROJECT_CONFIG;
             else process.env.OPENCODE_DISABLE_PROJECT_CONFIG = hostFlag;
