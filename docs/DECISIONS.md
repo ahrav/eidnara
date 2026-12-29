@@ -2213,9 +2213,9 @@ repository.
 - Reason: in a session left open across an update the start is refused for as long as the session lives. An outside run
   had a retired rule followed in 5 of 5 turns there, and Pi sent no block in 3 of 3.
 - The first message that the daemon puts ahead holds a history, with the memory right behind it. So the form goes out
-  only where what is left of that message ends with the history. Where a mask of a secret has taken the end of the
-  history or a tag of the memory along, and in a subagent of a session that Eidnara folds, whose first message holds the
-  memory alone, the harness's own messages go out.
+  only where what is left of that message ends with the history's closing tag, or is a placeholder as a whole. Where a
+  mask of a secret has taken the end of the history or a tag of the memory along, and in a subagent of a session that
+  Eidnara folds, whose first message holds the memory alone, the harness's own messages go out.
 - Known limits: each failed request decides this for itself. One that fails for another reason in between, or that is
   declined on its own size before the daemon is asked, has the block again. A daemon that `host.connection_file` names
   is not started by the harness, so a closed store of it is no refused start, and the block stays. It stays as well
