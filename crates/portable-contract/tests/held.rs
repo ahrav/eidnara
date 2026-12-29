@@ -248,10 +248,11 @@ fn held_content_stands_beside_the_latest_finds_result_under_its_label_alone() {
 }
 
 /// Fails a client whose `read` answers a pair from what it holds, or from what it read since the latest Find, sent or
-/// not; one whose `held` sends a line; and one that drops what it holds at a `changed` or a `missing` answer, or
-/// takes it along to the pair that `changed` names.
+/// not; one whose `held` sends a line; one that drops what it holds at a `changed` answer, or takes it along to the
+/// pair that `changed` names; and one that still gives a pair's content behind a Read of it that answered `missing`,
+/// at which the contract has a caller drop the key.
 #[test]
-fn every_read_of_a_held_pair_is_sent_and_its_answer_withdraws_nothing() {
+fn every_read_of_a_held_pair_is_sent_and_a_missing_alone_withdraws_its_content() {
     let corrected = result("memory", "k-1", 5, None);
     let mut disputed = content(4, "port 4321");
     disputed["provenance"]["label"] = json!("disputed");
@@ -271,10 +272,10 @@ fn every_read_of_a_held_pair_is_sent_and_its_answer_withdraws_nothing() {
         key: "k-1".to_owned(),
         revision: 5,
     };
-    for expected in [changed, ReadOutcome::Missing] {
-        assert_eq!(read(&mut client, "k-1", 4), expected);
-        assert_eq!(client.held(&first()), held("port 4321", None));
-    }
+    assert_eq!(read(&mut client, "k-1", 4), changed);
+    assert_eq!(client.held(&first()), held("port 4321", None));
+    assert_eq!(read(&mut client, "k-1", 4), ReadOutcome::Missing);
+    assert_eq!(client.held(&first()), None);
     find(&mut client);
     assert_eq!(client.held(&corrected), None);
     drop(client);
@@ -289,22 +290,22 @@ fn every_read_of_a_held_pair_is_sent_and_its_answer_withdraws_nothing() {
 }
 
 /// Fails a client that fills in a Read of a held pair that brought no record from what it holds: one the gateway
-/// answers `unavailable` or `denied`, one it refuses, and one the caller cancels, which is never sent.
+/// answers `unavailable` or `denied`, one it refuses, and one the caller cancels, which is never sent. It fails as
+/// well a client that drops what it holds where such a Read says nothing of the record, and one that still gives the
+/// content behind the `denied`, which says that the binding does not reach the source.
 #[test]
 fn a_read_of_a_held_pair_that_brings_no_record_is_not_filled_in_from_what_the_client_holds() {
     let (mut client, peer) = connect(vec![
         content(4, "port 4321"),
         found(&[first()]),
         json!({"outcome": "unavailable"}),
-        json!({"outcome": "denied"}),
         json!({"refusal": "malformed_request"}),
+        json!({"outcome": "denied"}),
     ]);
     let _ = read(&mut client, "k-1", 4);
     find(&mut client);
     assert_eq!(client.held(&first()), held("port 4321", None));
-    for expected in [ReadOutcome::Unavailable, ReadOutcome::Denied] {
-        assert_eq!(read(&mut client, "k-1", 4), expected);
-    }
+    assert_eq!(read(&mut client, "k-1", 4), ReadOutcome::Unavailable);
     let refused = client.read(read_request("memory", "k-1", 4));
     let refusal = ReadBody::Refused {
         refusal: Refusal::MalformedRequest,
@@ -317,6 +318,8 @@ fn a_read_of_a_held_pair_that_brings_no_record_is_not_filled_in_from_what_the_cl
     let cancelled = client.read(read_request("memory", "k-1", 4));
     assert_eq!(cancelled, Reply::Unavailable);
     assert_eq!(client.held(&first()), held("port 4321", None));
+    assert_eq!(read(&mut client, "k-1", 4), ReadOutcome::Denied);
+    assert_eq!(client.held(&first()), None);
     drop(client);
     let sent = peer.join().unwrap();
     assert!(
@@ -895,6 +898,100 @@ fn an_end_that_is_not_answered_ended_ends_the_gateway() {
         drop(client);
         let sent = peer.join().unwrap();
         assert!(matches!(&sent[..], [_, _, Request::End(_)]), "{sent:?}");
+    }
+}
+
+/// Fails a client that gives a key's content behind a Read of the key that answered `missing`, at the revision read
+/// or at another one that it holds, also once a later Find names that pair; and one that drops with it the content of
+/// another key, or of the same key in another source.
+#[test]
+fn a_missing_withdraws_what_is_held_of_the_key_in_its_source_at_every_revision() {
+    let both = ["memory", "notes"];
+    let read_at_four = result("memory", "k-1", 4, None);
+    let at_five = result("memory", "k-1", 5, None);
+    let other_key = result("memory", "k-2", 4, None);
+    let other_source = result("notes", "k-1", 4, None);
+    let kept = [other_key.clone(), other_source.clone()];
+    let (mut client, peer) = connect(vec![
+        content(4, "port 4321"),
+        content(5, "port 5555"),
+        content(4, "another key"),
+        content(4, "a note"),
+        found_in(
+            &both,
+            &[read_at_four.clone(), kept[0].clone(), kept[1].clone()],
+        ),
+        json!({"outcome": "missing"}),
+        // A record that was hidden and is shown again is named once more, and is read once more.
+        found_in(&both, &[at_five.clone(), kept[0].clone(), kept[1].clone()]),
+        found_in(&both, &[at_five.clone(), kept[0].clone(), kept[1].clone()]),
+    ]);
+    let _ = read_from(&mut client, "memory", "k-1", 4);
+    let _ = read_from(&mut client, "memory", "k-1", 5);
+    let _ = read_from(&mut client, "memory", "k-2", 4);
+    let _ = read_from(&mut client, "notes", "k-1", 4);
+    find_in(&mut client, &both);
+    assert_eq!(client.held(&read_at_four), held("port 4321", None));
+    assert_eq!(
+        read_from(&mut client, "memory", "k-1", 4),
+        ReadOutcome::Missing
+    );
+    for _ in 0..2 {
+        assert_eq!(client.held(&read_at_four), None);
+        assert_eq!(client.held(&at_five), None);
+        assert_eq!(client.held(&other_key), held("another key", None));
+        assert_eq!(client.held(&other_source), held("a note", None));
+        find_in(&mut client, &both);
+    }
+    drop(client);
+    peer.join().unwrap();
+}
+
+/// Fails a client that gives the content of a source behind a `denied` for that source, in a Read's answer or in a
+/// Find's report, which is what a binding answers for a source that its host has ended, also once a later Find names
+/// the pair; and one that drops another source's content with it.
+#[test]
+fn a_denied_withdraws_what_is_held_of_the_source() {
+    let both = ["memory", "team"];
+    let own = result("memory", "k-1", 4, None);
+    let granted = result("team", "k-2", 7, None);
+    let named = [own.clone(), granted.clone()];
+    for in_a_report in [false, true] {
+        let denied = if in_a_report {
+            json!({"results": [own.clone()], "sources": [
+                {"source": "memory", "outcome": "complete", "freshness": "current"},
+                {"source": "team", "outcome": "denied"},
+            ]})
+        } else {
+            json!({"outcome": "denied"})
+        };
+        let (mut client, peer) = connect(vec![
+            content(4, "port 4321"),
+            content(7, "the team's port 8765"),
+            found_in(&both, &named),
+            denied,
+            found_in(&both, &named),
+            found_in(&both, &named),
+        ]);
+        let _ = read_from(&mut client, "memory", "k-1", 4);
+        let _ = read_from(&mut client, "team", "k-2", 7);
+        find_in(&mut client, &both);
+        assert_eq!(client.held(&granted), held("the team's port 8765", None));
+        if in_a_report {
+            find_in(&mut client, &both);
+        } else {
+            assert_eq!(
+                read_from(&mut client, "team", "k-2", 7),
+                ReadOutcome::Denied
+            );
+        }
+        for _ in 0..2 {
+            assert_eq!(client.held(&granted), None, "in a report: {in_a_report}");
+            assert_eq!(client.held(&own), held("port 4321", None));
+            find_in(&mut client, &both);
+        }
+        drop(client);
+        peer.join().unwrap();
     }
 }
 

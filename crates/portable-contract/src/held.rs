@@ -77,18 +77,30 @@ impl Held {
     /// record. Where the answer differs from
     /// it, the provider has broken the rule that a pair names one content, one scope, one author and one principal it applies
     /// to, and nothing it answers is held any more. Nothing is kept of a source that an `end` named.
+    ///
+    /// An answer that takes a record from the binding withdraws what is held of it, as the contract has a caller do:
+    /// a `missing` drops what is held under the request's source and key, at every revision, and a `denied` what is
+    /// held under its source.
     pub(crate) fn keep(&mut self, request: &ReadRequest, reply: &Reply<ReadAnswer>) {
         let Reply::Answer(ReadAnswer {
-            body:
-                ReadBody::Answered(ReadOutcome::Content {
-                    revision,
-                    content,
-                    provenance,
-                }),
+            body: ReadBody::Answered(outcome),
             ..
         }) = reply
         else {
             return;
+        };
+        let (revision, content, provenance) = match outcome {
+            ReadOutcome::Content {
+                revision,
+                content,
+                provenance,
+            } => (revision, content, provenance),
+            ReadOutcome::Missing => {
+                let gone = (&request.source, &request.key);
+                return self.drop_where(|pair| (&pair.0, &pair.1) == gone);
+            }
+            ReadOutcome::Denied => return self.drop_where(|pair| pair.0 == request.source),
+            _ => return,
         };
         if self.ended.contains(&request.source) {
             return;
@@ -182,6 +194,8 @@ impl Held {
 
     /// Takes `reply` as the latest Find's: no earlier Find's names stand behind it, and a reply that is no found
     /// answer names nothing. The client delivers a found answer that reports each source once and names a pair once.
+    /// A source that the answer reports `denied` is one the binding does not reach, and what is held under it is
+    /// dropped.
     pub(crate) fn name(&mut self, reply: &Reply<FindAnswer>) {
         self.finds += 1;
         let Reply::Answer(FindAnswer {
@@ -191,6 +205,11 @@ impl Held {
         else {
             return;
         };
+        for report in sources {
+            if matches!(report.coverage, Coverage::Denied) {
+                self.drop_where(|pair| pair.0 == report.source);
+            }
+        }
         let current = |report: &SourceReport| {
             matches!(
                 report.coverage,
