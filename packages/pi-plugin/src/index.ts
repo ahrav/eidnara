@@ -1504,25 +1504,32 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
      * inside a session, that is every entry of the session; at any other, each one that the parent's
      * file, which the session's header names, holds too: Pi keeps the id of every inherited entry but a
      * label, which a fork made inside Pi writes again under a new id. Where that file cannot be read,
-     * every entry is noted, so that the fork offers nothing inherited; what it holds of its own by then
-     * and the daemon has not taken is not offered again. Where no header names a parent, nothing is noted
-     * at such another start.
+     * each entry is noted whose time is not later than the header's: Pi stamps the header as it makes
+     * the fork, and an inherited entry keeps the time it had in the parent. So the fork offers nothing
+     * inherited and still what was typed in it, while no clock stood behind an earlier one between the
+     * parent's entries, the fork and what was typed in it; the ids are read first for that reason. A
+     * time that is no date, of an entry or of the header, counts as not later.
+     * Where no header names a parent, nothing is noted at such another start.
      */
     function noteInherited(reason: string, sessionId: string, ctx: ExtensionContext): void {
         const manager = ctx.sessionManager;
-        const parentFile = reason === "fork" ? undefined : manager.getHeader?.()?.parentSession;
+        const header = reason === "fork" ? undefined : manager.getHeader?.();
+        const parentFile = header?.parentSession;
         if (inheritedBySession.has(sessionId) || (reason !== "fork" && !parentFile)) return;
-        let inherited = manager.getEntries().map(({ id }) => id);
+        let inherited = manager.getEntries();
         try {
             if (parentFile) {
                 const held = new Set<unknown>();
                 for (const entry of parentEntries(parentFile)) held.add(entry?.id);
-                inherited = inherited.filter((id) => held.has(id));
+                inherited = inherited.filter(({ id }) => held.has(id));
             }
         } catch (error) {
+            const at = (time: unknown) => (typeof time === "string" ? Date.parse(time) : NaN);
+            const forkedAt = at(header?.timestamp);
+            inherited = inherited.filter(({ timestamp }) => !(at(timestamp) > forkedAt));
             warnFailed(sessionId, "fork's parent not read; capture skips its entries:", error);
         }
-        inheritedBySession.set(sessionId, new Set(inherited));
+        inheritedBySession.set(sessionId, new Set(inherited.map(({ id }) => id)));
     }
     /**
      * A fork whose point stands between an expanded entry and its record keeps the entry and loses

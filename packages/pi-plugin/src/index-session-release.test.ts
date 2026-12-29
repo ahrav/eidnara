@@ -7303,6 +7303,7 @@ describe("Pi daemon transport across runtime teardown", () => {
             );
         });
         afterEach(() => {
+            setSystemTime();
             call.mockRestore();
             short?.mockRestore();
             short = undefined;
@@ -7382,6 +7383,16 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
         const reopen = (session: SessionManager) =>
             SessionManager.open(session.getSessionFile() as string, session.getSessionDir());
+        /** Writes `time` in the place of the time in the first line of the session's file that holds `mark`. */
+        function restamp(session: SessionManager, mark: string, time: string) {
+            const file = session.getSessionFile() as string;
+            const lines = readFileSync(file, "utf8").split("\n");
+            const at = lines.findIndex((line) => line.includes(mark));
+            const line = lines[at] ?? "";
+            lines[at] = line.replace(/"timestamp":"[^"]*"/, `"timestamp":${time}`);
+            expect(lines[at]).not.toBe(line);
+            writeFileSync(file, lines.join("\n"));
+        }
 
         it.each([
             "own",
@@ -7575,14 +7586,28 @@ describe("Pi daemon transport across runtime teardown", () => {
                 },
                 "shrank",
             ],
-        ] as const)("offers no inherited message where the parent's file %s, and warns once", async (_how, spoil, cause) => {
+        ] as const)("offers what was typed in the fork and no inherited message where the parent's file %s, and warns once", async (_how, spoil, cause) => {
             const failed = spyOn(loggerModule.sessionLog, "info");
             const plain = spyOn(loggerModule, "log");
             try {
+                refused = FIRST;
+                const madeAt = Date.now();
+                setSystemTime(new Date(madeAt));
                 const { aside, file, own, sessions } = parentSession();
                 const fork = SessionManager.forkFrom(file, own, sessions);
+                // The clock stood still as the fork was made. The user types a millisecond later,
+                // and the daemon does not take the message.
+                setSystemTime(new Date(madeAt + 1));
+                const first = await started(fork, "startup");
+                await first.type(FIRST);
+                await first.quit();
+                refused = undefined;
+                requests.length = 0;
+                failed.mockClear();
+                plain.mockClear();
                 spoil(file);
-                const run = await started(fork, "startup");
+                const unread = reopen(fork);
+                const run = await started(unread, "startup");
                 const warned = failed.mock.calls.filter(([, line]) => line.includes("WARN"));
                 expect(warned.map(([sessionId]) => sessionId)).toEqual([fork.getSessionId()]);
                 expect(plain.mock.calls.filter(([line]) => line.includes("WARN"))).toEqual([]);
@@ -7591,10 +7616,9 @@ describe("Pi daemon transport across runtime teardown", () => {
                 expect(said).toContain(file);
                 for (const text of [...PARENT, ASIDE, REPLY]) expect(said).not.toContain(text);
                 await run.endRun();
-                expect(requests).toEqual([]);
-                await run.type(FIRST);
+                expect(texts()).toEqual([[FIRST]]);
                 // The parent's other branch, which the start did not stand on.
-                fork.branch(aside);
+                unread.branch(aside);
                 await run.type(SECOND);
                 expect(texts()).toEqual([[FIRST], [SECOND]]);
             } finally {
@@ -7603,11 +7627,26 @@ describe("Pi daemon transport across runtime teardown", () => {
             }
         });
 
-        it("offers a refused message again only at a start at which the parent's file can be read", async () => {
+        // Pi stamps a fork's header as it makes the fork, and each inherited entry keeps the time it had
+        // in the parent: a path's entry as it stood, a label written again the time of the label it
+        // stands for. The clock stands still while the parent and the fork are made, so each inherited
+        // entry bears the header's very time, and a millisecond later as the user types in the fork.
+        it.each([
+            "forkFrom",
+            "createBranchedSession",
+        ] as const)("offers again what was typed in a fork whose parent's file cannot be read, and nothing inherited: %s", async (made) => {
             refused = FIRST;
-            const { file, own, sessions } = parentSession();
-            const fork = SessionManager.forkFrom(file, own, sessions);
-            const run = await started(fork, "startup");
+            const madeAt = Date.now();
+            setSystemTime(new Date(madeAt));
+            const { parent, file, own, sessions } = parentSession();
+            let fork: SessionManager;
+            if (made === "forkFrom") fork = SessionManager.forkFrom(file, own, sessions);
+            else {
+                fork = SessionManager.open(file, sessions);
+                fork.createBranchedSession(parent.getLeafId() as string);
+            }
+            setSystemTime(new Date(madeAt + 1));
+            const run = await started(fork, made === "forkFrom" ? "startup" : "fork");
             const id = await run.type(FIRST);
             await run.quit();
             expect(requests.map(({ state }) => state)).toContain("store_failed");
@@ -7618,16 +7657,106 @@ describe("Pi daemon transport across runtime teardown", () => {
             const unread = reopen(fork);
             const later = await started(unread, "startup");
             await later.endRun();
-            expect(requests).toEqual([]);
+            const at = { sessionId: fork.getSessionId(), projectRoot: own };
+            const typed = { id, role: "user" as const, text: FIRST };
+            expect(requests).toEqual([{ ...at, messages: [typed], state: "accepted" }]);
             await later.type(SECOND);
             await later.quit();
-            expect(texts()).toEqual([[SECOND]]);
+            expect(texts()).toEqual([[FIRST], [SECOND]]);
             requests.length = 0;
             renameSync(aside, file);
             await (await started(reopen(unread), "startup")).endRun();
             expect(texts()).toEqual([[FIRST, SECOND]]);
             expect(requests[0]?.sessionId).toBe(fork.getSessionId());
             expect(requests[0]?.messages[0]).toEqual({ id, role: "user", text: FIRST });
+        });
+
+        // A message typed in the fork under a clock that was set back behind the header's time, and an
+        // inherited one whose time is no date, on the branch that the start did not stand on. The
+        // message that the daemon did not take stands ahead of the first of them on its branch. The
+        // inherited reply's time is no string, and reading it as one would throw.
+        it("takes for inherited, where the parent's file cannot be read, what bears no later time than the fork's header", async () => {
+            const [HELD, EARLY, THIRD] = [
+                "Hooks run before a push.",
+                "Tags are signed.",
+                "Docs live in the wiki.",
+            ];
+            refused = HELD;
+            const madeAt = Date.now();
+            setSystemTime(new Date(madeAt));
+            const { aside, file, own, sessions } = parentSession();
+            const fork = SessionManager.forkFrom(file, own, sessions);
+            const run = await started(fork, "startup");
+            setSystemTime(new Date(madeAt + 500));
+            const held = await run.type(HELD);
+            setSystemTime(new Date(madeAt - 1000));
+            await run.type(EARLY);
+            await run.quit();
+            refused = undefined;
+            requests.length = 0;
+            // While the parent's file can be read, it is read by its ids, whatever the times say.
+            const read = await started(reopen(fork), "startup");
+            await read.endRun();
+            await read.quit();
+            expect(texts()).toEqual([[HELD, EARLY]]);
+            requests.length = 0;
+            restamp(fork, ASIDE, '"then"');
+            restamp(fork, REPLY, '{"toString":1}');
+            rmSync(file);
+            const unread = reopen(fork);
+            expect(unread.getEntry(aside)).toMatchObject({ timestamp: "then" });
+            const later = await started(unread, "startup");
+            setSystemTime(new Date(madeAt + 1000));
+            await later.type(FIRST);
+            unread.branch(aside);
+            await later.type(SECOND);
+            expect(texts()).toEqual([[FIRST], [SECOND]]);
+            // A step to the message of the fork's own leaves the entry behind it off the branch.
+            unread.branch(held);
+            await later.type(THIRD);
+            expect(texts().slice(2)).toEqual([[THIRD], [HELD]]);
+        });
+
+        it("takes every entry for inherited where the parent's file cannot be read and the fork's header bears no date", async () => {
+            refused = FIRST;
+            const { aside, file, own, sessions } = parentSession();
+            const fork = SessionManager.forkFrom(file, own, sessions);
+            setSystemTime(new Date(Date.now() + 1000));
+            const run = await started(fork, "startup");
+            await run.type(FIRST);
+            await run.quit();
+            refused = undefined;
+            requests.length = 0;
+            restamp(fork, '"type":"session"', '"then"');
+            rmSync(file);
+            const unread = reopen(fork);
+            expect(unread.getHeader()).toMatchObject({ timestamp: "then" });
+            const later = await started(unread, "startup");
+            await later.endRun();
+            await later.type(SECOND);
+            // The parent's other branch, which the start did not stand on.
+            unread.branch(aside);
+            await later.type("Tags are signed.");
+            expect(texts()).toEqual([[SECOND], ["Tags are signed."]]);
+        });
+
+        // The parent's other branch ends in a message that bears a later time than the fork's header,
+        // as one that was written under a clock an hour ahead of the clock that made the fork.
+        it("reads an inherited message that bears a later time than the fork's header as the fork's own where the parent's file cannot be read", async () => {
+            const madeAt = Date.now();
+            setSystemTime(new Date(madeAt));
+            const { aside, file, own, sessions } = parentSession();
+            const fork = SessionManager.forkFrom(file, own, sessions);
+            restamp(fork, ASIDE, JSON.stringify(new Date(madeAt + 3_600_000).toISOString()));
+            rmSync(file);
+            const unread = reopen(fork);
+            const run = await started(unread, "startup");
+            await run.endRun();
+            expect(requests).toEqual([]);
+            unread.branch(aside);
+            setSystemTime(new Date(madeAt + 1));
+            await run.type(FIRST);
+            expect(texts()).toEqual([[FIRST], [ASIDE]]);
         });
     });
 
