@@ -1336,7 +1336,7 @@ fn a_case_writes_its_record_once_its_probes_are_checked() {
 }
 
 /// The variable alone makes a case write its record: this test runs itself as a process with the variable set, where it
-/// ends a table of case 1 by the step that each case test ends with.
+/// ends a table of case 1 by the step that each case test ends with. An empty variable names no directory.
 #[test]
 fn a_case_writes_its_record_where_the_variable_names_a_directory() {
     const CHILD: &str = "PORTABLE_ISOLATION_RECORD_CHILD";
@@ -1349,7 +1349,8 @@ fn a_case_writes_its_record_where_the_variable_names_a_directory() {
         }
         return table.finish(&names);
     }
-    let written_under = |variable: &str| {
+    // The child works in the directory that is counted, so a record under a bare file name is seen there.
+    let written_under = |variable: &str, named: bool| {
         let directory = private_dir();
         let own = std::env::current_exe().expect("this test's program");
         let mut child = std::process::Command::new(own);
@@ -1357,15 +1358,22 @@ fn a_case_writes_its_record_where_the_variable_names_a_directory() {
             "harness::a_case_writes_its_record_where_the_variable_names_a_directory",
             "--exact",
         ]);
+        child.current_dir(directory.path());
         child.env_remove("PORTABLE_ISOLATION_RECORD");
-        child.env(CHILD, "1").env(variable, directory.path());
+        let name = if named {
+            directory.path()
+        } else {
+            Path::new("")
+        };
+        child.env(CHILD, "1").env(variable, name);
         let ended = child.output().expect("the child runs");
         assert!(ended.status.success(), "{ended:?}");
         let files = std::fs::read_dir(directory.path()).expect("the directory");
         files.count()
     };
-    assert_eq!(written_under("PORTABLE_ISOLATION_RECORD"), 1);
-    assert_eq!(written_under("PORTABLE_ISOLATION_RECORDS"), 0);
+    assert_eq!(written_under("PORTABLE_ISOLATION_RECORD", true), 1);
+    assert_eq!(written_under("PORTABLE_ISOLATION_RECORDS", true), 0);
+    assert_eq!(written_under("PORTABLE_ISOLATION_RECORD", false), 0);
 }
 
 /// A case that ends without its last step fails, which the same case with that step does not; one that fails at a
