@@ -578,7 +578,7 @@ operations against the same tip with no intervening commit, each
 Every request, so `always`.
 Fault/timing angle: a commit landing between preview and commit changes
 the prior; an earlier operation in the same preview changing an approval
-chain is refused as malformed (`commit.rs:1643-1649`).
+chain is refused as malformed (`commit.rs:1670-1677`).
 Required faults and enabling state: subjects in each disposition; a
 preview with a recorded identity (replays, judges nothing).
 Confidence: high - [evidence](evidence/disposition-preview-writes-nothing-and-reports-the-commit-verdict.md).
@@ -622,7 +622,10 @@ one set of admission rows ever exist for the key. A commit or a preview
 from a route whose memory is off, opened with another harness than `cli`, does
 not reach it: it is refused as `admission_policy`, writes nothing, and does not
 tell whether the key is recorded
-(`crates/daemon/tests/kernel_routes.rs#a_route_whose_memory_is_off_reads_a_project_with_no_memory`).
+(`crates/daemon/src/memory_off_tests.rs#every_other_commit_is_refused_where_memory_is_off`),
+unless each of its operations is a `mark_stale`, an `explicit_reject` or a
+`quarantine` that names no approval, which reaches it as with memory on
+(`crates/daemon/src/memory_off_tests.rs#the_users_marks_apply_where_memory_is_off`).
 The key belongs to one producer, project and principal of the route.
 Exception: where the commit under the key wrote a decision, or folded another
 into one, whose text was erased since, an equal `request_digest` is refused as
@@ -643,7 +646,7 @@ key of an erased write, or it returns the store's failure where the erase
 cannot be read. Every request, so `always`.
 Fault/timing angle: a lost response (`outcome_unknown`) followed by the
 client's single reissue under the same identity
-(`packages/opencode-plugin/src/shared/kernel-client/client.ts:353-354`, `:534-537`); a replay whose original `result` predates the
+(`packages/opencode-plugin/src/shared/kernel-client/client.ts:358-359`, `:568-572`); a replay whose original `result` predates the
 `dispositions` key.
 Required faults and enabling state: a committed disposition; a repeat with
 equal digest; a repeat with a different digest; a reissue after a dropped
@@ -946,7 +949,7 @@ intent `I` on binding `B`: the `commit_log` row at `c` has `actor =
 redact(I.actor)`, `cause = redact(I.cause)`, `producer = I.producer`
 whatever `B.harness` is; the dispute reason's `reporter_taint` is a
 function of `(source_kind, asserted_taint_class)` alone
-(`commit.rs:1567-1581`); the request's `session_id` equals the channel's
+(`commit.rs:1594-1601`); the request's `session_id` equals the channel's
 bound session or the request is refused `session_mismatch` before parsing
 (`crates/daemon/src/lib.rs#management_binding`). Holds on
 every request, so `always`.
@@ -959,7 +962,7 @@ Confidence: high - [evidence](evidence/commit-actor-cause-and-source-kind-are-ca
 Read `IntentRequest::into_intent` (`crates/daemon/src/kernel_routes/project.rs#into_intent`),
 `kernel_route_scope` (`crates/daemon/src/kernel_routes/mod.rs#kernel_route_scope`), the envelope keys stripped before
 body parsing (`crates/daemon/src/kernel_routes/mod.rs#ENVELOPE_KEYS`), and every use of the bound
-scope in `handle_kernel_commit` (`crates/daemon/src/kernel_routes/commit.rs#handle_kernel_commit`, `commit.rs:1587`, `:1606-1610`, `:1613`).
+scope in `handle_kernel_commit` (`crates/daemon/src/kernel_routes/commit.rs#handle_kernel_commit`, `commit.rs:1590`, `:1614`, `:1633-1637`).
 Existing check: `crates/daemon/tests/kernel_routes.rs#a_dispute_citing_live_project_evidence_lands_with_the_id_and_the_reporter` for `actor` and `cause` stored as
 sent on a `test` binding. Status unaudited.
 Impact: a model-driven client can file a dispute with `actor:

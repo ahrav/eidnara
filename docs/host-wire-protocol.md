@@ -4355,16 +4355,16 @@ neither the Kernel's state nor its store is read:
 once the `project_root`, the body and its members have passed the checks that
 ask nothing of the store, `kernel.chain` answers `available` with `absent` at
 each position of `ids`, and `kernel.read` answers `available` with an
-untruncated page of no row and no `next`, its `known_as_of` and `tip` 0. Where
+untruncated page of no row and no `next`, its `known_as_of` and `tip` 0.
+A `kernel.read` that carries `user_list` as `true` is the exception: it is served as on a route whose memory is on, the Kernel's state and its store read and answered as there. `user_list` is an optional boolean of `kernel.read`, absent for `false`. A client sets it only for the list and its count that a user asks for, including the list's related reads, and for a target read needed for one of the user's hiding marks below; it never sets it for a model tool or for a read whose rows feed a model. The daemon cannot check that: the member is the client's word, grants no access that the route does not have, and changes nothing on a route whose memory is on. A daemon that predates the member refuses a read that carries it with `invalid_params`, on a route of either kind.
+Where
 this document asks that `memory.enabled` hold or permit, a route whose memory is
-off does not meet it. On a route whose memory is off that was opened with another
-harness than `cli`, `kernel.commit` answers `invalid` with `admission_policy`, for a
-commit and for its preview, and writes nothing; a `project_root` the binding
-does not accept answers `invalid`/`project_mismatch` first, and neither the
-Kernel's state nor its store is read. The answer does not tell this refusal from
-another refusal of the admission policy. It comes ahead of the receipt lookup,
-so a repeat of a commit that was applied earlier is refused there too, and the
-answer does not tell that it was applied. On a route opened with the harness
+off does not meet it.
+On a route whose memory is off that was opened with another harness than `cli`, `kernel.commit` answers `invalid` with `admission_policy`, for a commit and for its preview, and writes nothing, unless it holds an operation and each of its operations is a `disposition` whose `event` is `mark_stale`, `explicit_reject` or `quarantine` and which names no `approval_object_id`: such a commit, and its preview, is served as on a route whose memory is on, its receipt among it, so `mark_stale` can there too take back a mark under the approval that the memory's own admission holds; a `project_root` the binding does not accept answers `invalid`/`project_mismatch` first, and for a commit that is refused neither the Kernel's state nor its store is read.
+The answer does not tell this refusal from
+another refusal of the admission policy.
+The refusal comes ahead of the receipt lookup, so a repeat of a commit outside the exception that was applied earlier is refused there too, and the answer does not tell that it was applied.
+On a route opened with the harness
 `cli`, `kernel.commit` commits as on a route whose memory is on. On a route of
 any harness whose memory is off, five more methods read neither the Kernel's
 state nor its store. Once the `project_root`, the body and its members have

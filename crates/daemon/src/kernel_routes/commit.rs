@@ -54,7 +54,7 @@
 //! asserted class above the derivation answers `class_over_declared`; a Kernel admission refusal, a
 //! reporter taint other than `user_inferred` on a decision the user stated or approved or, from a
 //! route that names a principal, on any decision kept for the project, or a route of another harness
-//! than `cli` whose memory is off answers `admission_policy`; an identity reused with different bytes
+//! than `cli` whose memory is off, but to [`is_mark_where_off`], answers `admission_policy`; an identity reused with different bytes
 //! answers `operation_key_reused`, and so does, with any bytes, the identity of a commit that wrote a
 //! decision whose text was erased since, because a replay would confirm a guess of that text. Each
 //! refusal writes nothing, and a preview answers the same name its commit would. The refusal of a
@@ -1546,17 +1546,7 @@ impl HandlerCore {
         let named_root = (request.get("project_root").and_then(Value::as_str))
             .unwrap_or_default()
             .to_owned();
-        let (scope, mut parsed) = match self.kernel_request_behind_switch::<CommitRequest>(
-            channel,
-            request,
-            OPERATION,
-            |binding| {
-                // A `cli` route commits also here: the gateway's seeding mode binds with it and writes into a project
-                // whose memory may be off. `harness` is a claim and no authority, so this is no boundary.
-                (!binding.is_observational())
-                    .then(|| state_only(KernelOutcome::invalid(InvalidReason::AdmissionPolicy)))
-            },
-        ) {
+        let (scope, mut parsed) = match self.commit_request(channel, request) {
             Ok(bound) => bound,
             Err(outcome) => return outcome,
         };
@@ -1753,6 +1743,40 @@ pub(crate) fn reject_capture(
         None,
         CAPTURE_ADMISSION_REASON,
     )
+}
+
+impl HandlerCore {
+    /// The store and the parsed body of a commit, or its answer ahead of them. A route whose memory is off takes marks
+    /// alone ([`is_mark_where_off`]). It refuses every other commit in one form, which tells nothing of a body that does
+    /// not parse nor of the store. A `cli` route commits also there: the gateway's seeding mode binds with it and writes
+    /// into a project whose memory may be off. `harness` is a claim and no authority, so this is no boundary.
+    fn commit_request(
+        &self,
+        channel: RouteHandle,
+        request: Value,
+    ) -> Result<(super::RouteScope, CommitRequest), PreparedOutcome> {
+        let binding = self.checked_binding(channel, &request, OPERATION)?;
+        let parse = |request| super::parse_request_body::<CommitRequest>(request, OPERATION);
+        if binding.memory_on() || binding.is_observational() {
+            return Ok((self.scope_of(channel, binding)?, parse(request)?));
+        }
+        let refused = || state_only(KernelOutcome::invalid(InvalidReason::AdmissionPolicy));
+        let parsed = parse(request).map_err(|_| refused())?;
+        if parsed.operations.is_empty() || !parsed.operations.iter().all(is_mark_where_off) {
+            return Err(refused());
+        }
+        Ok((self.scope_of(channel, binding)?, parsed))
+    }
+}
+
+/// Whether a plugin's route takes `operation` also where its memory is off: a `mark_stale`, an `explicit_reject` or a
+/// `quarantine` that names no approval.
+fn is_mark_where_off(operation: &Operation) -> bool {
+    use DispositionEvent::{ExplicitReject, MarkStale, Quarantine};
+    operation.disposition().is_some_and(|mark| {
+        matches!(mark.event, MarkStale | ExplicitReject | Quarantine)
+            && mark.approval_object_id.is_none()
+    })
 }
 
 #[cfg(test)]
