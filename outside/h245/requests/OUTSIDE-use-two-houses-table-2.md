@@ -53,7 +53,7 @@ Differ: `OUTSIDE-use-stopped-daemon-says-connection-closed`.
 | surface | no notice at the session's start; the agent: `Noted.`; the two commands are no commands: Pi sent each to the model as a typed message, and the model answered `Noted.`. `eidnara doctor --harness pi`: `Summary: PASS 9 / WARN 0 / FAIL 0` | Find: `{"request_id":"call-1","results":[],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}`; Read: `{"outcome":"missing","request_id":"call-1"}`; `claude mcp get eidnara`: `Status: ✔ Connected` |
 | later | no block | nothing |
 
-Differ: Pi's agent can claim nothing; Claude Code's agent is told "complete, current, no result" and "missing". `OUTSIDE-use-four-states-one-answer`. Turned on again, both houses answered as before at the next session.
+Differ: Pi's agent can claim nothing; Claude Code's agent is told "complete, current, no result" and "missing". `OUTSIDE-use-four-states-same-bytes`. Turned on again, both houses answered as before at the next session.
 
 ### 10. Ask in a second project
 

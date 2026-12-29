@@ -8,7 +8,8 @@ The bet (the lead's, of 06:29 UTC on 29 December 2026, taken 07:44 UTC): the sam
 one project, made-up text, on a release build of `origin/main` at `012d425fa`, built and installed by the README's
 Install block alone: once in Pi 1.12.0 as the native host, once in Claude Code 2.1.358 as the harness that can call
 tools and nothing else, with the tool mode registered by the README's section "The gateway's tool mode" word for word.
-Host x86_64, Node.js 24.24.0, Bun 1.3.14. Walked from 07:39 to 08:47 UTC.
+Host x86_64, Node.js 24.24.0, Bun 1.3.14. Walked from 07:39 to 08:50 UTC, and the ten things once more on a fresh data
+root from 08:57 to 09:00 UTC (`rig/walk2.sh`; runs named `w2pi-…` and `w2cc-…`, records under `out/w2/`).
 
 ## What is here
 
@@ -29,8 +30,9 @@ Host x86_64, Node.js 24.24.0, Bun 1.3.14. Walked from 07:39 to 08:47 UTC.
   `out/setup-*.txt`, `out/doctor-pi-off.txt`, `out/daemon-*.txt`: the product's commands; `out/cc-system-prompt.txt`:
   the system text Claude Code sent; `out/claude-mcp-logs/`: two of the files in which Claude Code keeps the server's
   standard error; `out/build.log`: the build.
-- `peer-logs.tar.gz`: every request the scripted model was sent, `logs/<run>.jsonl`. Runs named `pi-NN-…` and `cc-NN-…`
-  follow the ten things in order; 11 and up are the checks beside them.
+- `peer-logs.tar.gz`: every request the scripted model was sent, `logs/<run>.jsonl`; the requests cite these files as
+  `peer-a/logs/<run>.jsonl`. Runs named `pi-NN-…` and `cc-NN-…` follow the ten things in order; 11 and up are the
+  checks beside them; `w2…` is the second walk.
 - `requests/`: the seat's requests to the lead as filed.
 
 ## What it is not

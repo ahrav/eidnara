@@ -1,0 +1,27 @@
+[
+ {
+  "at": "08:58:57",
+  "opened": "/data/tsw/tmp/h245.N53wAB/p/reedbed",
+  "told": []
+ },
+ {
+  "at": "08:58:57",
+  "typed": "Which branch do we ship the tidepool service from?",
+  "agent": "Noted."
+ },
+ {
+  "at": "08:59:02",
+  "typed": "/eidnara-status",
+  "surface": [
+   "{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"/eidnara-status\"}],\"timestamp\":1798534737501}",
+   "{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"/eidnara-status\"}],\"timestamp\":1798534737501}",
+   "{\"role\":\"assistant\",\"content\":[],\"api\":\"bedrock-converse-stream\",\"provider\":\"amazon-bedrock\",\"model\":\"us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"stopReason\":\"pending\",\"timestamp\":1798534737502}",
+   "{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"Noted.\"}],\"api\":\"bedrock-converse-stream\",\"provider\":\"amazon-bedrock\",\"model\":\"us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"usage\":{\"input\":1540,\"output\":2,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":1542,\"cost\":{\"input\":0.0016940000000000002,\"output\":0.000011,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0.0017050000000000001,\"totalFromProvider\":false}},\"stopReason\":\"stop\",\"timestamp\":1798534737502,\"rawStopReason\":\"end_turn\",\"durationMs\":8,\"thinkingLevel\":\"medium\"}"
+  ]
+ },
+ {
+  "at": "08:59:02",
+  "quit": true,
+  "stderrTail": ""
+ }
+]

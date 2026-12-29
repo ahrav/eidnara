@@ -48,18 +48,22 @@ Nothing. This is an outside seat's finding for the lead: the result table of the
 - `OUTSIDE-use-claude-code-names-the-tools-only`
 - `OUTSIDE-use-claude-code-drops-the-answers-sentences`
 - `OUTSIDE-use-claude-code-has-a-memory-of-its-own`
-- `OUTSIDE-use-four-states-one-answer`
+- `OUTSIDE-use-four-states-same-bytes`
 - `OUTSIDE-use-stopped-daemon-says-connection-closed`
 - `OUTSIDE-use-named-person-finds-nothing-by-the-readme-launch` (beside the ten things: a plain client on the same server)
+
+### A second walk
+
+Between 08:57:44 and 08:59:11 UTC I did the ten things once more, in the same order, on a fresh data root and two fresh projects with the same install (10 Pi sessions and 26 runs of Claude Code, named `w2pi-…` and `w2cc-…`; `rig/walk2.sh`). Every cell gave the first walk's outcome: the block with three rules in the later Pi session and nothing of the stated rule in Claude Code; the list in Pi and no result for the question in both; the pointer, the Read's four other fields; `revision` 2 and `changed` behind Pi's correction and nothing behind Claude Code's; `stale` / `trust=[labeled]` / `outdated` behind the mark; the speaker and session in Pi and `assistant` in the Read; the same answers across a restart in Pi, one `unavailable` and a new launch in Claude Code's open run, `Connection closed` with the daemon stopped; no tool and no notice in Pi and `complete`, `current`, no result in Claude Code with Eidnara off; the folder named by Pi and a registration needed by Claude Code in the second project. The two checks beside the ten things (Claude Code's own memory, the rule kept under a name) gave the same as well. Not repeated: `explicit_reject`, the agent's own note, the six questions at one store, the run without `--allowedTools`, `--bare` and `ENABLE_TOOL_SEARCH=false`.
 
 ### Limits
 
 - The model is a script in both houses. The records show what each harness and the product send a model and print for a person, and not what a real model does with it: whether a real model in Claude Code searches for the two tools, prefers its own memory, or reads a label from the JSON is not established.
-- One host (x86_64, 96 cores), one build (`012d425fa`), one release of each harness, 20 Pi sessions and 50 runs of Claude Code, each cell once or twice. Pi ran in its RPC mode, where my rig answered each of the product's dialogs with yes; Claude Code ran headless (`claude -p`), once with `--input-format stream-json` for the open session. No interactive terminal of either was walked.
+- One host (x86_64, 96 cores), one build (`012d425fa`), one release of each harness. The first walk had 20 Pi sessions and 50 runs of Claude Code; the counts above are its counts. The second walk repeated the ten things once, so each of their cells ran twice, on two data roots; the checks named as not repeated ran once. Pi ran in its RPC mode, where my rig answered each of the product's dialogs with yes; Claude Code ran headless (`claude -p`), once with `--input-format stream-json` for the open session. No interactive terminal of either was walked.
 - Version 1 of the contract, as the README's launches have it; version 2 was tried with a plain client alone (one Read, and the rule kept under a name). OpenCode was not walked.
 - One memory of the walk was wrong by my own script's doing: its extractor took a rig line (`CALL eidnara_search {"query":"quillfish"}`) for a rule once the linter rule was stale. I marked it with `explicit_reject`, which is how that mark was walked, and the script no longer reads such lines. The product stored what its model returned, as it should.
 - The times are wall time of one walk and hold my reading and my rig; the command times are single runs on a warm Cargo registry.
 
 ### Where the records are
 
-The rig (`rig/`), what each session printed (`out/`), every request the scripted model was sent (`peer-a/logs/`, one file a run) and these requests stand under `outside/h245/` on the branch `eid-outside/eid-1/outside-h245-usability`, and under `~/research/outside/h245/` on the seat's host.
+The rig (`rig/`), what each session printed (`out/`), every request the scripted model was sent (one file a run; the requests cite them as `peer-a/logs/<run>.jsonl`, and on the branch they are `logs/<run>.jsonl` inside `peer-logs.tar.gz`) and these requests stand under `outside/h245/` on the branch `eid-outside/eid-1/outside-h245-usability`, and under `~/research/outside/h245/` on the seat's host.

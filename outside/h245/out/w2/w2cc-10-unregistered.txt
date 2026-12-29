@@ -1,0 +1,3 @@
+== 08:59:10 [w2cc-10-unregistered] in /data/tsw/tmp/h245.N53wAB/p/marsh: claude -p "Which branch do we ship the tidepool service from?" --allowedTools "mcp__eidnara__memory_find,mcp__eidnara__memory_read"
+Noted.
+== 08:59:10 [w2cc-10-unregistered] exit 0

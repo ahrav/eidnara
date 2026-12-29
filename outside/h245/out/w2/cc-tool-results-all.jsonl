@@ -1,0 +1,40 @@
+{"e":false,"c":"[{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_find\"},{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_read\"}]"}
+{"e":false,"c":"{\"request_id\":\"call-1\",\"results\":[{\"key\":\"mem_5fdd8f69cdff54f468ae8b6da868c86b\",\"revision\":1,\"source\":\"memory\"}],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}"}
+{"e":false,"c":"[{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_find\"},{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_read\"}]"}
+{"e":false,"c":"{\"request_id\":\"call-1\",\"results\":[],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}"}
+{"e":false,"c":"[{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_find\"}]"}
+{"e":false,"c":"{\"request_id\":\"call-1\",\"results\":[{\"key\":\"mem_8db233ed2bcde0e43745553f3ba43990\",\"revision\":1,\"source\":\"memory\"}],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}"}
+{"e":false,"c":"[{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_read\"}]"}
+{"e":false,"c":"{\"content\":{\"category\":\"PROJECT_RULES\",\"rationale\":\"Always run the quillfish linter before a commit.\",\"summary\":\"User stated: Always run the quillfish linter before a commit.\"},\"outcome\":\"content\",\"provenance\":{\"lineage\":\"memory_capture\",\"scope\":\"workspace\",\"source_kind\":\"assistant\"},\"request_id\":\"call-1\",\"revision\":1}"}
+{"e":false,"c":"[{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_find\"},{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_read\"}]"}
+{"e":false,"c":"{\"request_id\":\"call-1\",\"results\":[{\"key\":\"mem_5fdd8f69cdff54f468ae8b6da868c86b\",\"revision\":2,\"source\":\"memory\"}],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}"}
+{"e":false,"c":"[{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_read\"}]"}
+{"e":false,"c":"{\"content\":{\"category\":\"PROJECT_RULES\",\"rationale\":\"We ship the tidepool service from the lagoon branch now.\",\"summary\":\"User stated: We ship the tidepool service from the lagoon branch now.\"},\"outcome\":\"content\",\"provenance\":{\"lineage\":\"memory_capture\",\"scope\":\"workspace\",\"source_kind\":\"assistant\"},\"request_id\":\"call-1\",\"revision\":2}"}
+{"e":false,"c":"[{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_read\"}]"}
+{"e":false,"c":"{\"key\":\"mem_5fdd8f69cdff54f468ae8b6da868c86b\",\"outcome\":\"changed\",\"request_id\":\"call-1\",\"revision\":2}"}
+{"e":false,"c":"[{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_find\"}]"}
+{"e":false,"c":"{\"request_id\":\"call-1\",\"results\":[{\"key\":\"mem_8db233ed2bcde0e43745553f3ba43990\",\"label\":\"outdated\",\"revision\":1,\"source\":\"memory\"}],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}"}
+{"e":false,"c":"[{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_read\"}]"}
+{"e":false,"c":"{\"content\":{\"category\":\"PROJECT_RULES\",\"rationale\":\"Never write the kelp ledger by hand.\",\"summary\":\"User stated: Never write the kelp ledger by hand.\"},\"outcome\":\"content\",\"provenance\":{\"lineage\":\"memory_capture\",\"scope\":\"workspace\",\"source_kind\":\"assistant\"},\"request_id\":\"call-1\",\"revision\":1}"}
+{"e":false,"c":"[{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_find\"},{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_read\"}]"}
+{"e":false,"c":"{\"request_id\":\"call-1\",\"results\":[{\"key\":\"mem_1fa0f7c59ce106bf32fa3cb9c50e2c32\",\"revision\":1,\"source\":\"memory\"},{\"key\":\"mem_5fdd8f69cdff54f468ae8b6da868c86b\",\"revision\":2,\"source\":\"memory\"}],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}"}
+{"e":false,"c":"[{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_find\"},{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_read\"}]"}
+{"e":false,"c":"{\"request_id\":\"call-1\",\"results\":[{\"key\":\"mem_5fdd8f69cdff54f468ae8b6da868c86b\",\"revision\":2,\"source\":\"memory\"}],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}"}
+{"e":false,"c":"{\"request_id\":\"call-2\",\"results\":[],\"sources\":[{\"outcome\":\"unavailable\",\"source\":\"memory\"}]}"}
+{"e":false,"c":"{\"request_id\":\"call-1\",\"results\":[{\"key\":\"mem_5fdd8f69cdff54f468ae8b6da868c86b\",\"revision\":2,\"source\":\"memory\"}],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}"}
+{"e":false,"c":"[{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_find\"},{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_read\"}]"}
+{"e":false,"c":"{\"request_id\":\"call-1\",\"results\":[{\"key\":\"mem_5fdd8f69cdff54f468ae8b6da868c86b\",\"revision\":2,\"source\":\"memory\"}],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}"}
+{"e":false,"c":"[{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_read\"}]"}
+{"e":false,"c":"{\"outcome\":\"missing\",\"request_id\":\"call-1\"}"}
+{"e":false,"c":"[{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_find\"},{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_read\"}]"}
+{"e":false,"c":"{\"request_id\":\"call-1\",\"results\":[],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}"}
+{"e":false,"c":"[{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_find\"},{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_read\"}]"}
+{"e":false,"c":"{\"request_id\":\"call-1\",\"results\":[{\"key\":\"mem_5fdd8f69cdff54f468ae8b6da868c86b\",\"revision\":2,\"source\":\"memory\"}],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}"}
+{"e":false,"c":"[{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_read\"}]"}
+{"e":false,"c":"{\"outcome\":\"missing\",\"request_id\":\"call-1\"}"}
+{"e":false,"c":"[{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_find\"},{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_read\"}]"}
+{"e":false,"c":"{\"request_id\":\"call-1\",\"results\":[],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}"}
+{"e":false,"c":"[{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_find\"}]"}
+{"e":false,"c":"{\"request_id\":\"call-1\",\"results\":[],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}"}
+{"e":false,"c":"File created successfully at: /data/tsw/tmp/h245.N53wAB/h/.claude/projects/-data-tsw-tmp-h245-N53wAB-p-reedbed/memory/tag-releases-with-heron-number.md"}
+{"e":false,"c":"The file /data/tsw/tmp/h245.N53wAB/h/.claude/projects/-data-tsw-tmp-h245-N53wAB-p-reedbed/memory/MEMORY.md has been updated successfully. (file state is current in your context — no need to Read it back)"}

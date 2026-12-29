@@ -6,6 +6,8 @@ Nothing. This is an outside seat's finding for the lead.
 
 ## What I have
 
+(Filed first at 08:41 UTC as `OUTSIDE-use-four-states-one-answer.md` and renamed at about 08:55, since a name that ends in `answer.md` can be taken for an answer file. It is one finding; where both names reached the lead, they are the same text.)
+
 Seat h245 (use, usability), host x86_64, the default branch at `012d425fa` installed by the README's Install block, Claude Code 2.1.358 with the tool mode registered by the README word for word, Pi 1.12.0 beside it on the same data root, a scripted model in both.
 
 The contract makes the answer on purpose (`docs/portable-contract.md`, Bind: with memory off "a Find of `memory` reports `complete` with no result and a Read answers `missing`, the answers of a project that holds no memory … No answer tells whether the project holds memory"). This finding is not about the answer. It is about the person behind it, who in the tool-only house has no other surface.
@@ -45,3 +47,5 @@ A Read of a key that had answered `content` seven minutes before answered `{"out
 **What I would change.** Leave the answer. (1) In the README's Claude Code part, a short "when Find finds nothing" list, in the order a person can check: is Eidnara or memory turned off in the user's or the project's file; does the launch's `directory` name the folder that Pi's `/eidnara-status` prints under "Memory Project"; does a word of the question stand in the rule (`/eidnara-memory-mark list WORDS` in Pi shows it). (2) Have `eidnara doctor` say that Eidnara is off in a line of its own for Pi as it does for OpenCode ("Eidnara is disabled (enabled: false)"), and `eidnara daemon status` name the switch it reads, since these two commands are all that a person without a native harness has. (3) Where the gateway's launch line may say it without telling a caller anything (the line goes to the host's own log and not to the model), a member such as `"memory":"off"` would let a person who finds the log tell the two states apart; whether that fits the contract's rule that no answer tells is the lead's.
 
 **Limits.** One host; each state once or twice; version 1 of the contract as the README's launches have it; the switch tried was the product's `"enabled": false` in the user file, not `memory.enabled` and not a project's file. The scripted model does not show what a real model says to the person; the description's sentence above is what it would go by.
+
+**A second walk.** On a fresh data root and two fresh projects (08:57 to 09:00 UTC) the same bytes came 4 times more: for the question that matches no word (`w2cc-02-what`), for a word that no rule holds (`w2cc-15-find-heron`), with Eidnara turned off (`w2cc-09-off`, with `missing` for the Read and `✔ Connected`), and in the second project (`w2cc-10-second`).

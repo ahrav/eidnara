@@ -1,0 +1,26 @@
+[
+ {
+  "at": "08:58:02",
+  "opened": "/data/tsw/tmp/h245.N53wAB/p/reedbed",
+  "told": [
+   "[setStatus] eidnara: 0 (0%)"
+  ]
+ },
+ {
+  "at": "08:58:02",
+  "typed": "Hello.",
+  "agent": "Noted."
+ },
+ {
+  "at": "08:58:02",
+  "toldUnasked": [
+   "[setStatus] eidnara: 0 (0%) · on",
+   "[setStatus] eidnara: 4.6K (3%) · on"
+  ]
+ },
+ {
+  "at": "08:58:02",
+  "quit": true,
+  "stderrTail": ""
+ }
+]
