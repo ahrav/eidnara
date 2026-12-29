@@ -1364,7 +1364,10 @@ served the same statements. What was captured before you set it, and what the ag
 belongs to the project. A project's `.eidnara/eidnara.jsonc` cannot set it. An open route keeps the name it was opened
 with, so taking the name out of the file changes nothing by itself. A session goes by the name read last once its route
 is opened anew: behind `/reload` in Pi, or behind a restart of the daemon or a changed key in either; `/eidnara-status`
-says which name it has. With no name set then, new captures belong to the project as before.
+says which name it has. With no name set then, new captures belong to the project as before. A name keeps your
+statements from other people only. A statement captured with no name set is given to every session of the project, named
+or not: to be kept apart, each person sets a name before a first session in the project, or each uses a data root of
+their own.
 
 A memory that belongs to the project is open to every session of the project, whatever name it has, and a mark on it
 holds for all of them: in a session that names a person, the list says of each memory `yours` or `the project's`, and a

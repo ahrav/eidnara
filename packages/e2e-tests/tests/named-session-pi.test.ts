@@ -20,7 +20,15 @@ import {
 } from "../src/pi-runner/spawn";
 import { buildDirectHostFixture, type HermeticHostStack } from "../src/rust-runner/hermetic-host";
 import { rustPrereqs } from "../src/rust-scenario-support";
-import { RULE, shownAs, state, storedStatements } from "../src/standing-rules";
+import {
+    RULE,
+    type Rule,
+    requestsFor,
+    shownAs,
+    standingRules,
+    state,
+    storedStatements,
+} from "../src/standing-rules";
 
 const sources = detectHarnessRuntimeSources();
 const piPrereqs = detectPiPrereqs();
@@ -31,12 +39,32 @@ const RELOADER = `export default (pi) =>
     pi.registerCommand("test-reload", { description: "Reloads", handler: (_args, ctx) => ctx.reload() });
 `;
 
+const LINTER = "Always run the linter before you commit.";
+const NOBODYS: Rule = { typed: LINTER, quote: LINTER, stated: LINTER };
+
 describe.skipIf(!active)("the name of a Pi session behind a change of the user file", () => {
     let product: BedrockProduct | undefined;
     let env: PiIsolatedEnv | undefined;
     let dataDir: string | undefined;
     let host: HermeticHostStack | undefined;
     let talk: ReturnType<typeof piTalk> | undefined;
+
+    /** What the extension of the open session shows for `line`: its answer, or the question that it asks first. */
+    const shownFor = async (line: string, method: "notify" | "confirm"): Promise<string> => {
+        if (!talk) throw new Error("nothing was started");
+        const shown = talk
+            .client()
+            .waitForEvent(
+                (event) => event.type === "extension_ui_request" && event.method === method,
+                { label: line },
+            );
+        // The command of a question that nobody answers ends with its session.
+        void talk
+            .client()
+            .sendCommand("prompt", { message: line })
+            .catch(() => undefined);
+        return String((await shown).message);
+    };
 
     beforeAll(async () => {
         product = await startBedrockProduct();
@@ -67,14 +95,8 @@ describe.skipIf(!active)("the name of a Pi session behind a change of the user f
                 file,
                 JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), principal }),
             );
-        const named = async (): Promise<string | undefined> => {
-            const shown = client().waitForEvent(
-                ({ type, method }) => type === "extension_ui_request" && method === "notify",
-                { label: "the status" },
-            );
-            await client().sendCommand("prompt", { message: "/eidnara-status" });
-            return /^Name: (\S+)/m.exec(String((await shown).message))?.[1];
-        };
+        const named = async (): Promise<string | undefined> =>
+            /^Name: (\S+)/m.exec(await shownFor("/eidnara-status", "notify"))?.[1];
         const sessionId = async () =>
             (await client().sendCommand<{ sessionId?: string }>("get_state")).data?.sessionId;
 
@@ -100,6 +122,35 @@ describe.skipIf(!active)("the name of a Pi session behind a change of the user f
         await client().sendCommand("prompt", { message: "/test-reload" });
         expect(await named()).toBe("carol");
         expect(await sessionId()).toBe(next);
+    }, 300_000);
+
+    it("gives a session that names a person what was captured with no name set, and calls it the project's", async () => {
+        if (!product || !talk || !env || !host) throw new Error("nothing was started");
+        await talk.close();
+        talk = piTalk(product.peers, env, host);
+        expect((await state(talk, [NOBODYS])).has(shownAs(NOBODYS))).toBe(true);
+        await talk.close();
+
+        talk = piTalk(product.peers, env, host, { principal: "bob" });
+        await talk.open();
+        await talk.prompt("What is left to do here?");
+        const [request] = requestsFor(talk.peer, "What is left to do here?");
+        expect(request && standingRules(request)).toEqual([shownAs(NOBODYS)]);
+
+        const list = await shownFor("/eidnara-memory-mark list", "notify");
+        expect(list).toContain(
+            '\nThis session reads as "bob": 0 of them are kept under that name, 1 for the project.\n',
+        );
+        const [, id] =
+            /^- (\S+)\n {2}block, the project's: User stated: Always run the linter/m.exec(list) ??
+            [];
+        expect(id).toBeDefined();
+        expect(list).toContain(
+            '\n"the project\'s": kept for every session of this project, whatever name it has. A mark changes it for all of them.\n',
+        );
+        expect(await shownFor(`/eidnara-memory-mark mark_stale ${id}`, "confirm")).toEndWith(
+            '\nThis memory is kept for the project and not under the name "bob": a mark on it holds for every session of this project, whatever name it has.',
+        );
     }, 300_000);
 });
 
