@@ -196,7 +196,10 @@ sessions, and a long session keeps working inside its context window.
   remembered, a request behind a summary can lack the text. In Pi an extension that writes into your first prompt is not
   noticed either.
   While Eidnara folds a Pi session, `/compact` removes the turns that are already folded or is cancelled, and
-  instructions typed after it are not used. A warning then says so where Pi has an interface; its print and JSON
+  instructions typed after it are not used. Where it is cancelled and you typed no instructions, a notice says that
+  Eidnara manages the session's context and that nothing was lost; where you typed instructions, a warning says that
+  they were not used.
+  Where you answered its question with no, no notice follows. Both come where Pi has an interface; its print and JSON
   modes show none. No warning comes where Pi refuses the command ("Nothing to compact", "Already compacted"),
   where it is interrupted, or where Pi compacts by itself and uses the instructions, as it can after a request
   Eidnara could not fold. Where a notice says that Eidnara can take in nothing more of the session, or could not
@@ -633,17 +636,22 @@ What a fresh install does:
   only where it runs for an hour at a time. One whose memories a model has written and that are not saved yet is not
   dropped by its age;
   `/eidnara-memory-mark drop-waiting all` drops what waits in all projects of the harness you type it in, under the
-  `principal` that you have set, or under none where you have set none. When you come
+  `principal` that you have set, or under none where you have set none. What it drops is the
+  queue's copy: where Eidnara manages a session's context window, the same words also stay in that session's stored
+  history. When you come
   back to a project and a model is set, what still waits there is read behind your next message: the seven days hold
   again an hour after that. While you are away, a run that a timer starts, as with `pi -p`, says in its output or in the
   log of the plugin what was dropped in your other projects, and a terminal that you open later says it too, unless the
-  daemon was started anew before that one asked.
+  daemon was started anew before that one asked. `/eidnara-status` still says it then, for a week behind the last one.
   The status, `eidnara doctor` and setup say that turns wait, and name that key where it is the
   cause. A turn waits as long where the configured model gives no answer about it: with a refused key, where the model
   is too slow, or where the provider refuses that turn and names no reason. In both cases OpenCode and Pi with a UI say
   it unasked, once per process, when the oldest has waited four days. They also say how many were given up, for that
-  reason or because nine tries failed, once a day at most. While no terminal that loads Eidnara is connected to
-  OpenCode, as with its desktop, its web page or an editor, both stand in the log of the plugin alone. Where OpenCode
+  reason or because nine tries failed: once, and, since that terminal can have closed just then, a second time a day later
+  or more, in whichever terminal asks for work first then. One that has shown the number does not show it again.
+  `/eidnara-status` names that number and its days for a week, in every client. While no terminal
+  that loads Eidnara is connected to OpenCode, as with its desktop, its web page or an editor, both notices stand in the
+  log of the plugin alone. Where OpenCode
   does not list the model that a message was to be read by, as behind a sign-in without it or with its provider switched
   off in your own settings, a terminal of OpenCode is told so once for each such model, and `/eidnara-status` says it until
   a message is read again. A session that saves no memories since Eidnara cannot tell where a provider is called is
@@ -661,7 +669,10 @@ What a fresh install does:
   project folder. Look at that count before you change a key or a sign-in; where none waits, the status says nothing of
   it. `/eidnara-memory-mark drop-waiting` drops them unread, and with `all` those of every project of this harness
   under the same `principal`, or none; it
-  asks first, or tells you the line that ends in `--yes`, and says `Nothing Waits` where none does. Taking a message
+  asks first, or tells you the line that ends in `--yes`, and says `Nothing Waits` where none does. A drop keeps a model
+  from reading them for memory, but for one that is at a model already. Where Eidnara manages a session's context
+  window, the words stay in that session's stored history, until the session is deleted in OpenCode, and on Pi until
+  you delete the session and run `/eidnara-forget`, or the store is removed. Taking a message
   back, with `/undo` in OpenCode or in Pi's tree, takes nothing out of the queue: it can still become a memory. Capture
   makes no memory of what a drop took, also when its session is opened again within 30 days. A fork that you made of
   that session can offer the messages again, and so can the session itself where you delete it and bring it back. Where
@@ -718,10 +729,10 @@ What a fresh install does:
 - When the last try to summarize a session failed, because of a key, the name of the model, or anything else,
   `/eidnara-status` names each model, the reason and what to do; Pi's status dialog does so for the first model and
   names the others with the reason, and the OpenCode sidebar names the first model and the reason. The line goes when a
-  model gives a usable summary. After you configure another model it goes at the next message that finds no summary under
-  way. `eidnara doctor` tells the same of the last run of all sessions of a harness, from the daemon's start on; it does
-  not ask a daemon that `host.connection_file` names. It names no model where your model chain has changed since that
-  run.
+  model gives a usable summary. After eight failed tries in a row a notice says so once in the session. After you
+  configure another model the line goes at the next message that finds no summary under way. `eidnara doctor` tells the
+  same of the last run of all sessions of a harness, from the daemon's start on; it does not ask a daemon that
+  `host.connection_file` names. It names no model where your model chain has changed since that run.
 - The daemon passes the starter's network settings to the harnesses that make its model calls: `HTTPS_PROXY`,
   `HTTP_PROXY`, `ALL_PROXY` and `NO_PROXY`, in both cases, and a copy of the certificates from `NODE_EXTRA_CA_CERTS`.
   For Pi, `httpProxy` of your own Pi settings counts too. The daemon keeps the settings until it stops; a session that
@@ -1139,7 +1150,9 @@ From the root of the `contract-release-1` checkout, not the second repository, r
 
 ### The gateway's tool mode
 
-`eidnara-host gateway --tools '<bind>'` binds once, from its launch, and serves Find and Read as two tools on standard input and output, in revision `2025-11-25` of the Model Context Protocol. A build from this checkout's source has the mode; the pinned build of release 1 does not. The server keeps the binding's handle itself. What the contract says of a host's Bind, of a caller's handle and of the lines on standard input and output is said of a gateway without `--tools`. `eidnara-host` stands for `payload/bin/eidnara-host` in the installed package `@eidnara/host-linux-x64-gnu`, by its absolute path, since no install puts it on `PATH`.
+`eidnara-host gateway --tools '<bind>'` binds once, from its launch, and serves Find and Read as two tools on standard input and output, in revision `2025-11-25` of the Model Context Protocol. A build from this checkout's source has the mode; the pinned build of release 1 does not. The server keeps the binding's handle itself. What the contract says of a host's Bind, of a caller's handle and of the lines on standard input and output is said of a gateway without `--tools`. `eidnara-host` stands for `payload/bin/eidnara-host` in the installed package `@eidnara/host-linux-x64-gnu`, by its absolute path, since no install puts it on `PATH`. In the directory of your install, with npm's default layout, `realpath node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host` prints that path.
+
+**Before the first launch.** Install as [Install](#install) says. Where neither Pi nor OpenCode uses the data root, start the daemon with `eidnara daemon start`; where one of them does, let it make the first start. `eidnara daemon status` then says `running`. A `warn` with `no_required_consumer` is no fault and no sign of an update, and by itself it leaves the exit status at 0. `<data root>` is the `XDG_DATA_HOME` that the daemon was started with, where that is an absolute path, and else the absolute path of `~/.local/share`. `eidnara doctor` checks a Pi or an OpenCode install and, with no terminal, has one sentence for this one; the check is the launch, which ends with status 3 and names the refusal's word on standard error where it cannot bind.
 
 ```bash
 eidnara-host gateway --tools '{"request_id":"launch","versions":[1],"workspace":"ws-1","principal":"me","host_session":"tools-1","sources":["memory"],"operations":["find","read"]}'
@@ -1153,13 +1166,13 @@ eidnara-host gateway --tools '{"request_id":"launch","versions":[1],"workspace":
 
 `<project root>` is the absolute path of the project's root, written out in full as JSON text inside the single quotes: `\u0027` for `'`, `\"` for `"` and `\\` for `\`.
 
-- **The launch.** `<bind>` is one JSON object on one line, with the fields of [Bind's request](docs/portable-contract.md#binds-request), `request_id` among them, and no other field, without the member `bind` around them. `--deadline-ms <ms>` sets the deadline of every call, from 1 to 5,000; without it the deadline is 5,000. `--scan-bound <rows>` sets the scan bound as for every gateway.
+- **The launch.** `<bind>` is one JSON object on one line, with the fields of [Bind's request](docs/portable-contract.md#binds-request), `request_id` among them, and no other field, without the member `bind` around them. `--deadline-ms <ms>` sets the deadline of every call, from 1 to 5,000; without it the deadline is 5,000. `--scan-bound <rows>` sets the scan bound as for every gateway; both stand behind `<bind>`, in this order.
 - **Whose line it is.** The launch is the trusted host's statement: put the line in your own configuration of the harness. A configuration file that a repository ships is no trusted host, since it could bind another project's or another workspace's memory for whoever opens the repository. Map a directory only where the gateway and the daemon see one file system and where users you trust alone can change what its path leads to, as [Bind's request](docs/portable-contract.md#binds-request) gives it.
 - **Taking a person out.** No line of a host reaches a running server, and neither tool ends its binding: the person who registered the server is its host. Remove the registration on that person's machine; until its harness ends it or the daemon is stopped, a server that runs reads the store as it is. Whoever can still run a process as the daemon's user can bind the workspace again, so take that access away as well.
 - **No boundary.** The two tools narrow what a tool call can ask. They are no boundary against the harness's other tools: every process that runs as the daemon's user can read the daemon's key, so an agent that runs commands as that user is kept from other workspaces by the deployment alone, as the contract's section [Deployment](docs/portable-contract.md#deployment) gives it.
 - **What the binding reads.** Bind's values are those of `<bind>`: none comes from the working directory, from the environment or from the protocol's handshake. The environment gives what it gives every gateway: the data root, in `XDG_DATA_HOME`, and the home directory that a mapped Bind refuses.
 - **Start.** The gateway starts no daemon, so the server starts once a daemon runs. A launch that cannot bind serves no call and ends with status 3, also where `<bind>` breaks the rules of Bind's request, and its log on standard error names the refusal's word. The launch's line in that log holds `mapped` wherever `<bind>` is a Bind request: `true` where the Bind names an existing project, `false` where the workspace stands alone. It repeats what the Bind states and does not say that the directory is the one you meant.
-- **The memory switch** is read when the binding is made and holds for the server's life: a server bound while memory is off finds nothing and reads `missing`, and only a new server follows a switch turned meanwhile.
+- **The memory switch** is read when the binding is made and holds for the server's life: a server bound while memory is off finds nothing and reads `missing`, and only a new server follows a switch turned meanwhile. Where a search finds nothing in a project that has memory, look in this order. First, whether `"enabled": false` or `memory.enabled` set to false stands in your [user file](#configuration) or in the project's `.eidnara/eidnara.jsonc`, or `.eidnara/eidnara.json` where there is no `.jsonc`. Then, whether the launch maps the project: its line on standard error holds `"mapped":true`, and its `directory` is the project's root or, in a Git checkout, lies below it with no other checkout between. Where you use Pi, its `/eidnara-status` names that root behind "Memory of", or under "Memory Project" in its text form. Then, whether a word of the question stands in the record. Last, whether your configuration names a `principal`: a launch of version 1 then finds no rule that was captured under that name, as this section says.
 - **Connections.** Each running server holds one of the daemon's connections until it ends, beside those of your terminals.
 - **A lost daemon.** A server whose daemon is lost during a call answers that call `unavailable` and ends with status 1. A new launch serves again once a daemon runs; whether the harness makes that launch by itself is the harness's.
 - **What a call returns.** The result holds the contract's answer whole, as `structuredContent` and as the same JSON in the first text block. A second text block says what to do next: for a Find it goes by the outcome of `memory` and, for `complete`, by whether the answer holds a result, and for a refused call it names the rule that was broken and, where it is known and one of the tool's own, the argument at fault, and where the answer carries a label, a further block says what the label asks; a client decides which blocks its model is given. A well-formed Find that names no `memory` is told what a denied one is. The `request_id` in the answer is the server's own. A call with an argument that the tool does not define, or with a value out of its bound, answers the refusal `malformed_request` with `isError` set to `true` and reaches no daemon. Every other answer, `denied` and `unavailable` among them, is no error. A call of any other tool is an error of the protocol. Calls are worked one at a time.
@@ -1201,7 +1214,7 @@ eidnara-host gateway --tools '{"request_id":"launch","versions":[1],"workspace":
   ```
 
 - A `key` is the first id of a memory and stays through its corrections; Pi and OpenCode list a corrected memory under the id of its newest version. Under either id their list, a search and a `get` of `eidnara_memory` answer for the newest version; a mark under the first id writes nothing and names the command for the newest id; and a revision, an archive and a merge refuse the first id.
-- **What this release gives.** A harness with tool access alone gets retrieval, through Find and Read. Explicit memory waits for the contract's writes. A harness with tool access alone is given no rule unasked: a standing rule of yours reaches it only through a Find for a word of the rule's record or for a part of one, or through a Read of its key. Have it ask Find once for the words of what it is about to change (a path, a tool, a file type) and once for the act, such as a commit or a push, before it acts. Under version 1, as in the launches above, no Find reaches a rule that was captured under a `principal` of your configuration.
+- **What this release gives.** A harness with tool access alone gets retrieval, through Find and Read. Explicit memory waits for the contract's writes. A harness with tool access alone is given no rule unasked: a standing rule of yours reaches it only through a Find for a word of the rule's record or for a part of one, or through a Read of its key. Have it ask Find once for the words of what it is about to change (a path, a tool, a file type) and once for the act, such as a commit or a push, before it acts. Under version 1, as in the launches above, no Find reaches a rule that was captured under a `principal` of your configuration. Where your configuration names a `principal`, take the launch that maps the project in which the rules were captured, and write that name as its `principal`, escaped as `<project root>` is, and `"versions":[1,2]`. In a build from this checkout's source it then reads the rules kept under your name in that project and the project's own. The launch is your statement of who you are, as the name in your configuration is: whoever maps that project and writes the same name is served the same rules.
 
 **In Claude Code.** From the root of the project in which you will run it, register the server once:
 
@@ -1209,17 +1222,17 @@ eidnara-host gateway --tools '{"request_id":"launch","versions":[1],"workspace":
 claude mcp add eidnara --scope local --env XDG_DATA_HOME="<data root>" -- "<eidnara-host>" gateway --tools '<bind>'
 ```
 
-`<data root>` is the absolute path of the data root that your daemon runs under, `<eidnara-host>` is the absolute path of the program from the same build as that daemon, `payload/bin/eidnara-host` in the installed package `@eidnara/host-linux-x64-gnu`, both with a backslash ahead of each `$`, backtick, `"` and `\`, since they stand in double quotes, and `<bind>` is the object of the second launch above, which reads the project's memory. Its `"directory":"<project root>","existing_project":true` reads the memory that Pi and OpenCode keep for this checkout. It does not reach what OpenCode captured in a session started below the checkout's root. Without these two members, the workspace is a memory of its own: in this release only the seeding mode adds a memory to it, and where that mode put none a search in it answers that nothing matched. Give each project a `workspace` of its own: two registrations that name one workspace and map no project share its memory. The command writes the launch into the file `.claude.json` in your home directory, or in `CLAUDE_CONFIG_DIR` where that is set, for this project alone. Do not take `--scope user`: it offers this one workspace's memory in every project you open, and a server named `eidnara` in a repository's `.mcp.json` takes its place. Do not take `--scope project`, and put no such launch into a `.mcp.json`: that file travels with the repository, and `claude -p` connects the servers in it "even in a folder you've never trusted", with no prompt.
+`<data root>` is the absolute path of the data root that your daemon runs under, `<eidnara-host>` is the absolute path of the program from the same build as that daemon, `payload/bin/eidnara-host` in the installed package `@eidnara/host-linux-x64-gnu`, both with a backslash ahead of each `$`, backtick, `"` and `\`, since they stand in double quotes, and `<bind>` is the object of the second launch above, which reads the project's memory. Its `"directory":"<project root>","existing_project":true` reads the memory that Pi and OpenCode keep for this checkout. It does not reach what OpenCode captured in a session started below the checkout's root. Without these two members, the workspace is a memory of its own: in this release only the seeding mode adds a memory to it, and where that mode put none a search in it answers that nothing matched. In a build from this checkout's source, a statement kept under a name that you set as `principal` is read only by a launch that writes the same name as its `principal` and offers version 2, as in `"versions":[1,2]`; under version 1 alone or another name the answer leaves it out and does not say so, since its report can still read `complete`. Under version 2 such a build also says of each result its `scope` and, where the record has them, its `author` and whom it `applies_to`. Give each project a `workspace` of its own: two registrations that name one workspace and map no project share its memory. The command writes the launch into the file `.claude.json` in your home directory, or in `CLAUDE_CONFIG_DIR` where that is set, for this project alone. Do not take `--scope user`: it offers this one workspace's memory in every project you open, and a server named `eidnara` in a repository's `.mcp.json` takes its place. Do not take `--scope project`, and put no such launch into a `.mcp.json`: that file travels with the repository, and `claude -p` connects the servers in it "even in a folder you've never trusted", with no prompt.
 
-Start the daemon, check the registration with `claude mcp get eidnara`, and run Claude Code from the same directory:
+Have the daemon run under the `XDG_DATA_HOME` that the registration's `--env` names, started as "Before the first launch" says, check the registration with `claude mcp get eidnara`, and run Claude Code from the same directory:
 
 ```bash
 claude -p "<prompt>" --allowedTools "mcp__eidnara__memory_find,mcp__eidnara__memory_read"
 ```
 
-These are the names that the model sees; a headless run denies a call that needs approval and has none. Where the server cannot bind, the run goes on without the two tools, and `claude mcp get eidnara` shows the failure. A headless run waits only briefly for a server that is slow to come up: on Claude Code 2.1.358 its first turn began after about 2 seconds without the two tools, and they joined a later turn of the same run once the server was up. `CLAUDE_CODE_MCP_STARTUP_WAIT_MS` lengthens that wait: with 20000, a server that took 6 seconds was connected ahead of the first turn. `claude mcp get eidnara` waits up to 30 seconds for the connection. A run with `--bare` does not load this registration. By default, Claude Code saves a result of more than 50,000 characters or 25,000 tokens, which a Read of a very long memory can give, to a file, and hands the model the file's path. The record's label stands behind its text in that file, in `provenance`, so read the whole answer before you rely on the record.
+These are the names that the model sees; a headless run denies a call that needs approval and has none. Where the server cannot bind, the run goes on without the two tools, and `claude mcp get eidnara` shows the failure. The cause stands in the launch's own line on standard error, `daemon_unreachable` where no daemon runs under `<data root>`. A headless run waits only briefly for a server that is slow to come up: on Claude Code 2.1.358 its first turn began after about 2 seconds without the two tools, and they joined a later turn of the same run once the server was up. `CLAUDE_CODE_MCP_STARTUP_WAIT_MS` lengthens that wait: with 20000, a server that took 6 seconds was connected ahead of the first turn. `claude mcp get eidnara` waits up to 30 seconds for the connection. A run with `--bare` does not load this registration. By default, Claude Code saves a result of more than 50,000 characters or 25,000 tokens, which a Read of a very long memory can give, to a file, and hands the model the file's path. The record's label stands behind its text in that file, in `provenance`, so read the whole answer before you rely on the record.
 
-**Removing it.** `claude mcp remove eidnara --scope local`, from the same directory.
+**Removing it.** `claude mcp remove eidnara --scope local`, from the same directory. A server that runs keeps its binding until it ends. It binds once, from its launch, and no tool call and no line on its input ends that binding or adds a workspace to it: where a launch of version 2 lists an alias, the alias answers `denied`, since no tool sends `reach`.
 
 ## Turning Eidnara off
 
