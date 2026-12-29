@@ -31725,54 +31725,79 @@ mod tests {
             },
         );
         let project_key = &capture_key(&project);
-        let request = json!({"method":"memory.capture","session_id":"ses","messages":[{"id":"native-user-1","role":"user","text":"Use port 4321 for staging."}]});
+        const TEXT: &str = "Use port 4321 for staging.";
+        let request = json!({"method":"memory.capture","session_id":"ses","messages":[{"id":"native-user-1","role":"user","text":TEXT}]});
         assert_eq!(
             tool_body(handler.handle_memory_capture(test_route(7), &request).await)["state"],
             "accepted"
         );
-        let next = json!({"method":"memory.capture.next","session_id":"ses"});
-        let work = tool_body(
-            handler
-                .handle_native_capture_next(test_route(7), &next)
-                .await,
-        );
-        assert_eq!(work["state"], "work");
-        assert_eq!(work["model"], "custom-native/password=hunter-two");
-        let output = json!({"version":1,"decisions":[{"message_id":"source_1","memories":[{"category":"CONFIG_VALUES","content":"Port 4321.","quote":"Use port 4321 for staging.","speaker":"user"}]}]}).to_string();
-        let submission = json!({"method":"memory.capture.submit","session_id":"ses","lease":work["lease"],"model":work["model"],"output":output});
-        assert_eq!(
-            tool_body(
-                handler
-                    .handle_native_capture_submit(test_route(7), &submission)
-                    .await
-            )["state"],
-            "processed"
-        );
-        assert_eq!(
-            store.memory_capture_status(project_key).unwrap(),
-            memory_store::memory_capture::CaptureQueueStatus {
-                pending: 1,
-                prepared: 0,
-                completed: 0,
-                failed: 1
-            }
-        );
-        assert!(
+        for refusals in 1..=memory_store::memory_capture::MAX_CAPTURE_FAILURES {
             store
-                .pending_memory_captures(project_key, "pi", now_ms())
-                .unwrap()
-                .is_empty(),
-            "a refused plan must back off instead of retrying at the head of the queue"
-        );
-        let later = store
-            .pending_memory_captures(project_key, "pi", now_ms() + 1_000_000)
-            .unwrap();
-        assert_eq!(later.len(), 1);
-        assert_eq!(later[0].attempts, 1);
-        assert_eq!(
-            later[0].failures, 1,
-            "a deterministic refusal consumes the model-failure allowance"
-        );
+                .execute_tag_sql_for_test("UPDATE memory_capture_jobs SET retry_at_ms=0")
+                .unwrap();
+            let next = json!({"method":"memory.capture.next","session_id":"ses"});
+            let work = tool_body(
+                handler
+                    .handle_native_capture_next(test_route(7), &next)
+                    .await,
+            );
+            assert_eq!(work["state"], "work");
+            assert_eq!(work["model"], "custom-native/password=hunter-two");
+            let output = json!({"version":1,"decisions":[{"message_id":"source_1","memories":[{"category":"CONFIG_VALUES","content":"Port 4321.","quote":TEXT,"speaker":"user"}]}]}).to_string();
+            let submission = json!({"method":"memory.capture.submit","session_id":"ses","lease":work["lease"],"model":work["model"],"output":output});
+            let before = now_ms();
+            assert_eq!(
+                tool_body(
+                    handler
+                        .handle_native_capture_submit(test_route(7), &submission)
+                        .await
+                )["state"],
+                "processed"
+            );
+            let after = now_ms();
+            assert_eq!(
+                store.memory_capture_status(project_key).unwrap(),
+                memory_store::memory_capture::CaptureQueueStatus {
+                    pending: 1,
+                    prepared: 0,
+                    completed: 0,
+                    failed: 1
+                }
+            );
+            let ripe = |at: i64| {
+                let jobs = store.pending_memory_captures(project_key, "pi", at);
+                (jobs.unwrap().into_iter())
+                    .map(|job| (job.attempts, job.failures, job.text))
+                    .collect::<Vec<_>>()
+            };
+            assert!(
+                ripe(before).is_empty(),
+                "a refused plan must back off instead of retrying at the head of the queue"
+            );
+            let (retry_at, error): (i64, String) = store
+                .with_conn_for_test(|conn| {
+                    let sql = "SELECT retry_at_ms,last_error FROM memory_capture_jobs";
+                    conn.query_row(sql, [], |row| Ok((row.get(0)?, row.get(1)?)))
+                })
+                .unwrap();
+            assert_eq!(error, "extraction_failed");
+            let wait = 1_000 << (refusals - 1);
+            assert!(
+                (before + wait..=after + wait).contains(&retry_at),
+                "the wait doubles with each dispatch"
+            );
+            let pause = memory_store::memory_capture::CAPTURE_FAILURE_PAUSE_MS;
+            assert_eq!(
+                ripe(after + pause),
+                [(refusals, refusals, TEXT.to_owned())],
+                "a deterministic refusal consumes the model-failure allowance"
+            );
+            assert_eq!(
+                ripe(before + pause - 1).is_empty(),
+                refusals == memory_store::memory_capture::MAX_CAPTURE_FAILURES,
+                "the third refusal alone pauses the source"
+            );
+        }
     }
 
     /// One queued message whose model has failed all but once of the times that give it up, and its job.
@@ -56824,10 +56849,20 @@ mod tests {
             handler_with_store_and_kernel(Arc::clone(&state), default_test_config()).await;
         handler.bind_route(test_route(7), capture_binding(&project, "pi"));
         let framing = "The release job for PR 812 fails:";
-        let text = format!(
-            "{framing}\n```\nERROR: required secret is empty: NPM_TOKEN=\nError: Process completed with exit code 1.\n```"
-        );
-        let request = json!({"method":"memory.capture","session_id":"ses","messages":[{"id":"native-user-1","role":"user","text":text}]});
+        let tagging = "The tag job for PR 813 fails:";
+        let empty = "ERROR: required secret is empty: NPM_TOKEN=";
+        // The appended lines of the first message stand side by side, where the
+        // scan reads the last as the value of the assignment ahead of it. The
+        // source holds a line between them. The assignment that the second
+        // message appends has nothing behind it, so its plan keeps the line.
+        let value = ["Qd6Gj5", "Cc3Ly4"].concat();
+        let text = format!("{framing}\n```\n{empty}\n> npm publish\n{value} ERROR\n```");
+        let tagged =
+            format!("{tagging}\n```\n{empty}\nError: Process completed with exit code 1.\n```");
+        let request = json!({"method":"memory.capture","session_id":"ses","messages":[
+            {"id":"native-user-1","role":"user","text":text},
+            {"id":"native-user-2","role":"user","text":tagged}
+        ]});
         assert_eq!(
             tool_body(handler.handle_memory_capture(test_route(7), &request).await)["state"],
             "accepted"
@@ -56839,9 +56874,14 @@ mod tests {
                 .await,
         );
         assert_eq!(work["state"], "work");
-        let output = json!({"version":1,"decisions":[{"message_id":"source_1","memories":[
-            {"category":"CONSTRAINTS","content":"PR 812's release job fails.","quote":framing,"speaker":"user"}
-        ]}]});
+        let output = json!({"version":1,"decisions":[
+            {"message_id":"source_1","memories":[
+                {"category":"CONSTRAINTS","content":"PR 812's release job fails.","quote":framing,"speaker":"user"}
+            ]},
+            {"message_id":"source_2","memories":[
+                {"category":"CONSTRAINTS","content":"PR 813's tag job fails.","quote":tagging,"speaker":"user"}
+            ]}
+        ]});
         let submission = json!({"method":"memory.capture.submit","session_id":"ses","lease":work["lease"],"model":work["model"],"output":output.to_string()});
         assert_eq!(
             tool_body(
@@ -56852,7 +56892,7 @@ mod tests {
             "processed"
         );
         let status = store.memory_capture_status(&capture_key(&project)).unwrap();
-        assert_eq!((status.completed, status.failed), (1, 0));
+        assert_eq!((status.completed, status.failed), (2, 0));
         let memories = kernel_routes::read::read_visible(
             &handler.kernel.kernel_store().unwrap(),
             &kernel_routes::ProjectBinding::new(&project),
@@ -56861,10 +56901,15 @@ mod tests {
             kernel_routes::read::RowSelection::DomainDecisions("memory"),
         )
         .unwrap();
-        assert_eq!(
-            memories.decisions.values().next().unwrap().payload.summary,
-            format!("User stated: {framing}")
-        );
+        let mut stored: Vec<&str> = (memories.decisions.values())
+            .map(|decision| decision.payload.summary.as_str())
+            .collect();
+        stored.sort_unstable();
+        let expected = [
+            format!("User stated: {framing}"),
+            format!("User stated: {tagging}\n{empty}"),
+        ];
+        assert!(stored == expected, "a plan kept a value, or lost a line");
     }
 
     #[test]

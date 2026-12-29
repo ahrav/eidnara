@@ -4694,7 +4694,7 @@ async fn report_extracted_without_stored_rows(failure: &str) -> (Vec<(String, St
             .unwrap();
     }
     let (bare, prompt) = issue(&handler, SECOND, "s2").await;
-    assert_eq!(prompt_texts(&prompt), [report.as_str()]);
+    assert!(prompt_texts(&prompt) == [report.as_str()], "another source");
     assert_eq!(prompt["existing_memories"], json!([]));
     answer_alone(&handler, SECOND, "s2", &bare, STAGING).await;
     let status = store.memory_capture_status(&digest).unwrap();
@@ -4735,15 +4735,80 @@ async fn a_source_extracted_without_stored_rows_keeps_the_failure_lines_its_quot
     );
 }
 
-/// The store refuses a plan whose appended failure line its secret scan
+/// The store refuses a plan whose appended failure lines its secret scan
 /// flags, and the plan freezes with the quotation alone. That text is the
-/// approved row's, so the frozen memory names the row and adds none.
+/// approved row's, so the frozen memory names the row and adds none. The
+/// source holds a line between the assignment and the value; the appended
+/// lines hold none. An assignment with nothing behind it is no such line, and
+/// the memory is written with it.
 #[tokio::test]
 async fn a_source_extracted_without_stored_rows_names_the_approved_copy_once_its_failure_lines_are_refused()
  {
-    let (rows, statement) =
-        report_extracted_without_stored_rows("ERROR: required secret is empty: NPM_TOKEN=").await;
-    assert_eq!(rows, [(statement, "visible".to_string())]);
+    const EMPTY: &str = "ERROR: required secret is empty: NPM_TOKEN=";
+    let value = ["Qd6Gj5", "Cc3Ly4"].concat();
+    let failure = format!("{EMPTY}\n> npm publish\n{value} ERROR");
+    let (rows, statement) = report_extracted_without_stored_rows(&failure).await;
+    let approved = [(statement, "visible".to_string())];
+    assert!(rows == approved, "the approved row alone, with no value");
+
+    let (rows, statement) = report_extracted_without_stored_rows(EMPTY).await;
+    let reported = format!("Assistant reported: {STAGING}\n{EMPTY}");
+    let expected = [(reported, "labeled"), (statement, "visible")];
+    assert_eq!(rows, expected.map(|(text, seen)| (text, seen.to_string())));
+}
+
+/// A rule that says where a key comes from holds no key. It reaches the next
+/// session's block as the user typed it.
+#[tokio::test]
+async fn a_rule_that_says_where_a_key_comes_from_reaches_the_next_session_word_for_word() {
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    let rules = [
+        (
+            "m1",
+            "user",
+            r#"The upload job always reads UPLOAD_API_TOKEN = "${UPLOAD_VAR}" at its start."#,
+        ),
+        (
+            "m2",
+            "user",
+            r#"Keep UPLOAD_PASSWORD = "" in the committed sample settings."#,
+        ),
+        (
+            "m3",
+            "user",
+            r#"Release scripts must set SIGNING_SECRET = process.env["SIGNING_VAR"] first."#,
+        ),
+    ];
+    capture(&handler, FIRST, "s1", &rules, |text, _| vec![fact(text)]).await;
+    assert_eq!(queue_counts(&store, &project), (0, 0, 3));
+    let delivered = serve(&handler, THIRD, "s3").await;
+    let block = project_memory_block(&delivered).expect("a later session carries the block");
+    for (_, _, rule) in rules {
+        assert!(block.contains(&stated(rule)), "{rule}: {block}");
+    }
+}
+
+/// The queue keeps a value behind a field's name where more text follows on
+/// its line. The scan finds that value in a quotation that ends in it and not
+/// in the plan's JSON text, and the plan is stored: the source's other rule is
+/// not lost with it, and the stored memory holds the value masked.
+#[tokio::test]
+async fn a_quotation_that_ends_in_a_value_the_queue_keeps_costs_its_source_no_memory() {
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    let first = format!("The staging api_key: {}.", ["lantern", "4482"].concat());
+    let last = "Dana owns the runbook.";
+    let text = format!("{first} Deploys run on Fridays. {last}");
+    capture(&handler, FIRST, "s1", &[("m1", "user", &text)], |_, _| {
+        vec![fact(&first), fact(last)]
+    })
+    .await;
+    assert_eq!(queue_counts(&store, &project), (0, 0, 1));
+    let mut rows: Vec<String> = (memory_rows(&handler, &project).into_iter())
+        .map(|row| row.1)
+        .collect();
+    rows.sort_unstable();
+    let masked = stated("The staging api_key: <REDACTED:api_key>");
+    assert!(rows == [stated(last), masked], "two rows, the first masked");
 }
 
 /// Sets short publication waits, so a test that holds the gate or the Kernel
