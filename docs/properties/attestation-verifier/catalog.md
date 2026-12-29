@@ -418,8 +418,8 @@ Type: safety
 Reachability: explicit-config-only - source capture publishes documents only when `source_capture_enabled` is on, and it defaults to off (`crates/daemon/src/config.rs:366`)
 Status: active
 Exercised: yes - source-capture tests edit, remove, rename, and fail to read documents
-Guarantee: Source capture republishes a document only when its digest changes, retires the capture's own lineage when the file is missing, retires stale lineages of a path first, and retires nothing when a read fails.
-Check: `always` - a publication either has no live capture-owned predecessor or changes that predecessor's digest; retirement of the current repository lineage follows a read that found the file missing, retirement of another repository identity's lineage follows a read that settles the path, and an unreadable read retires nothing
+Guarantee: Source capture republishes a document only when its digest changes, retires the capture's own lineage when the file is missing or a composing pass's list does not hold its path, retires stale lineages of a path first, and retires nothing when a read fails.
+Check: `always` - a publication either has no live capture-owned predecessor or changes that predecessor's digest; retirement of the current repository lineage follows a read that found the file missing or a composing pass whose list does not hold the path, retirement of another repository identity's lineage follows a read that settles the path, and an unreadable read retires nothing
 Fault/timing angle: a document edited or removed between passes
 Required faults and enabling state: an unchanged document; a removed document; a renamed document; an unreadable document
 Confidence: high - [evidence](evidence/p6-document-republishes-only-on-digest-change-and-retires-on-missing.md). Read the cited tests at the branch tip

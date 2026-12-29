@@ -3908,13 +3908,8 @@ async fn a_configured_document_list_captures_each_entry_under_its_configured_pat
     }
     document_pass(&handler, "base-1").await;
     let store = kernel_store(&handler);
-    let mut captured: Vec<String> = live(&store, OccurrenceClass::RepositoryDocuments)
-        .iter()
-        .map(|row| identity_of(row)[2].1.to_owned())
-        .collect();
-    captured.sort_unstable();
     assert_eq!(
-        captured,
+        captured_paths(&store),
         ["README.md", "docs/ARCHITECTURE.md", "notes/design/plan.md"]
     );
 
@@ -3935,14 +3930,13 @@ async fn a_configured_document_list_captures_each_entry_under_its_configured_pat
     );
 
     rebind(&handler, &project, docs_config(&paths[..2]));
-    std::fs::remove_file(project.join("README.md")).unwrap();
-    let (retired, missing) = (
+    let (retired, unchanged) = (
         count(&handler, "documents_retired"),
-        count(&handler, "documents_missing"),
+        count(&handler, "documents_unchanged"),
     );
     document_pass(&handler, "base-3").await;
     assert_eq!(count(&handler, "documents_retired") - retired, 1);
-    assert_eq!(count(&handler, "documents_missing"), missing);
+    assert_eq!(count(&handler, "documents_unchanged") - unchanged, 2);
     assert_eq!(document_identities(&store, "README.md"), []);
 }
 
@@ -4095,7 +4089,38 @@ async fn a_changed_repository_identity_retires_the_earlier_rows_evidence() {
     assert_eq!(evidence_is_live(&store, &[earlier, current]), [false, true]);
 }
 
-/// Two routes of one project froze different lists, as an older session's harness and a newer one do, and the pass that composed last decides. It rejects a sweep made once for a list: the document that the older route published again would stay under a list that does not name it.
+/// The list's end needs no repository identity: a row of an earlier identity ends at a path off the list in a pass whose derivation fails, which leaves the listed row as it is. Where the sweep itself fails, nothing ends. Both passes count the read they drop. It rejects a sweep behind the derivation, a sweep of the current identity's rows alone and a failed sweep that counts no read.
+#[tokio::test]
+async fn a_failed_derivation_still_ends_a_document_off_the_list() {
+    let paths = ["ARCHITECTURE.md", "UNLISTED.md"];
+    let (handler, _dir, project) = capture_handler(docs_config(&paths), true).await;
+    for path in paths {
+        std::fs::write(project.join(path), format!("# {path}\n")).unwrap();
+    }
+    document_pass(&handler, "base-1").await;
+    let store = kernel_store(&handler);
+    let rows = paths.map(|path| captured_document(&store, path));
+    let repository = commit_repository(&project);
+    let root = repository.strip_prefix("git:").unwrap();
+    let objects = project.join(".git/objects");
+    std::fs::remove_file(objects.join(&root[..2]).join(&root[2..])).unwrap();
+    handler.source_capture.forget_memo_for_test();
+    rebind(&handler, &project, docs_config(&paths[..1]));
+
+    let refused = count(&handler, "documents_refused");
+    commit_unrecorded(&store);
+    document_pass(&handler, "base-2").await;
+    assert_eq!(count(&handler, "documents_refused") - refused, 1);
+    assert_eq!(evidence_is_live(&store, &rows), [true, true]);
+    store.fail_commit_record_writes_for_test(false);
+
+    document_pass(&handler, "base-3").await;
+    assert_eq!(count(&handler, "documents_refused") - refused, 2);
+    assert_eq!(captured_paths(&store), paths[..1]);
+    assert_eq!(evidence_is_live(&store, &rows), [true, false]);
+}
+
+/// Two open sessions of one project hold different lists, as an older harness and a newer one do, and compose in turn: the pass that composed last decides. It rejects a sweep made once for a list, a route or a session: the document that the older session published again would stay under a list that does not name it.
 #[tokio::test]
 async fn the_list_of_the_pass_that_composed_last_decides_between_two_routes() {
     let both = ["ARCHITECTURE.md", "docs/GUIDE.md"];
@@ -4104,13 +4129,23 @@ async fn the_list_of_the_pass_that_composed_last_decides_between_two_routes() {
     std::fs::write(project.join("ARCHITECTURE.md"), "# kept\n").unwrap();
     std::fs::write(project.join("docs/GUIDE.md"), "# guide\n").unwrap();
     let store = kernel_store(&handler);
-    for (round, list) in [&both[..], &both[..1], &both[..], &both[..1]]
-        .into_iter()
-        .enumerate()
-    {
-        rebind(&handler, &project, docs_config(list));
-        document_pass(&handler, &format!("base-{round}")).await;
-        assert_eq!(captured_paths(&store), list, "round {round}");
+    let routes = [(8, "ses-old", &both[..]), (9, "ses-new", &both[..1])];
+    for (route, session, list) in routes {
+        let mut bound = binding_with_harness(project.to_str().unwrap(), "opencode", session);
+        bound.config = docs_config(list);
+        handler.bind_route(test_route(route), bound);
+    }
+    let window = [opencode_user("msg_u1", 1_700_000_000_000, "hello")];
+    for round in 0..3 {
+        for (route, session, list) in routes {
+            let mut request = transform_with(&window, "base-1");
+            request["session_id"] = json!(session);
+            // A changed render configuration makes an open session compose anew.
+            request["render_config"] = json!(format!("round-{round}"));
+            pass_on(&handler, test_route(route), request).await;
+            settle(&handler).await;
+            assert_eq!(captured_paths(&store), list, "{session}, round {round}");
+        }
     }
 }
 
@@ -4139,7 +4174,7 @@ async fn a_document_that_a_memory_cites_keeps_its_evidence_behind_its_rows_end()
     assert_eq!(evidence_is_live(&store, &cited), [true; 3]);
 }
 
-/// What ends no document, each beside a document that does end: a pass that reuses its prompt block behind an emptied list, and, at the composition behind it, a document of another project and a row of another domain at paths that the list does not name. It rejects a sweep at a pass that composed nothing and a sweep by path alone.
+/// What ends no document, each beside a document that does end: two passes that reuse their prompt block behind an emptied list, one that publishes nothing and one that publishes a new message, and, at the composition behind it, a document of another project and a row of another domain at paths that the list does not name. It rejects a sweep at a pass that composed nothing and a sweep by path alone.
 #[tokio::test]
 async fn a_reused_block_another_project_and_another_domain_end_no_document() {
     let (handler, dir, project) = capture_handler(capture_config(true), true).await;
@@ -4165,6 +4200,13 @@ async fn a_reused_block_another_project_and_another_domain_end_no_document() {
     pass(&handler, transform_with(&window, "base-1")).await;
     settle(&handler).await;
     assert_eq!(capture_tip(&handler), tip);
+    assert_eq!(evidence_is_live(&store, &rows), [true; 3]);
+    let next = opencode_user("msg_u2", 1_700_000_001_000, "and again");
+    let published = count(&handler, "units_published");
+    let longer = [&window[..], &[next]].concat();
+    pass(&handler, transform_with(&longer, "base-1")).await;
+    settle(&handler).await;
+    assert_eq!(count(&handler, "units_published") - published, 1);
     assert_eq!(evidence_is_live(&store, &rows), [true; 3]);
 
     document_pass(&handler, "base-2").await;

@@ -1147,13 +1147,13 @@ impl CaptureJob {
 
     /// Captures the configured documents the pass read when it composed its prompt block, in their own batch after the window's, under the commit gate, and returns how the batch ended.
     ///
-    /// - Identity: the project, its repository identity ([`crate::repository_identity`]), and the path. A derivation the environment cuts short refuses every read as `documents_refused`, retires and publishes nothing, and memoizes nothing.
+    /// - Identity: the project, its repository identity ([`crate::repository_identity`]), and the path. A derivation the environment cuts short refuses every read as `documents_refused`, retires nothing at a listed path, publishes nothing, and memoizes nothing.
     /// - A path whose read settles its current lineage (text to publish, unchanged text, or a verified missing file) first retires every live row this capture's domain owns for the path under another repository identity.
     /// - Text whose bytes equal the live revision's artifact is unchanged.
     /// - Other text publishes at the lineage's historical head plus one, which the descriptor commit checks as the expected head; a head that moved refuses as `documents_refused`.
     /// - `documents_refused` also counts every read the pass's capture drops before this batch handles it: a refused or dropped handoff, a job that ends before the batch, a deadline, a failed preview, or a failed retirement.
     /// - A verified missing file retires its live revision when this capture's domain owns it; every other read is counted and retires nothing.
-    /// - Ahead of the reads, the project's rows at paths that the pass's list does not hold retire ([`Self::retire_unlisted`]), whatever the reads found.
+    /// - Ahead of the reads, the project's rows at paths that the pass's list does not hold retire ([`Self::retire_unlisted`]), whatever the reads found and whether or not the identity was derived.
     /// - Each retirement takes the evidence that its row alone cites, and so does a publication for the revision it replaced, in a commit of its own behind it: a job that stops between the two leaves that evidence.
     ///
     /// A refused document leaves the window's publication as it was, and a refused window leaves the documents to this batch. A read this job drops, through a refusal, a busy slot, or a deadline, waits for the next pass that composes the block; that compose reads afresh and republishes what differs from the live revision, so the lineage converges on the latest compose read.
@@ -1164,34 +1164,33 @@ impl CaptureJob {
         incarnation: &str,
         mut documents: PendingDocuments,
     ) -> Count {
-        let Some(reads) = documents.reads.take() else {
+        // Until the plan takes the reads, a return drops them counted.
+        let Some(reads) = &documents.reads else {
             return Count::Completed;
         };
         let count = reads.len();
-        if let Err(error) = self.retire_unlisted(store, &reads) {
-            self.capture.counters.add(Count::DocumentsRefused, count);
+        if let Err(error) = self.retire_unlisted(store, reads) {
             return kernel_end(error);
         }
         if count == 0 {
             return Count::Completed;
         }
         if self.budget.is_exhausted() {
-            self.capture.counters.add(Count::DocumentsRefused, count);
             return Count::Deadline;
         }
         // `publish` derives the identity of every pass that holds document reads.
-        let identity =
-            match (documents.identity.take()).unwrap_or(Err(DerivationFailure::Unreadable)) {
-                Ok(identity) => identity,
-                Err(failure) => {
-                    self.capture.counters.add(Count::DocumentsRefused, count);
-                    log("documents refused", Count::DocumentsRefused, count);
-                    return match failure {
-                        DerivationFailure::Budget => Count::Deadline,
-                        DerivationFailure::Unreadable => Count::Completed,
-                    };
-                }
-            };
+        let identity = documents.identity.take();
+        let identity = match identity.unwrap_or(Err(DerivationFailure::Unreadable)) {
+            Ok(identity) => identity,
+            Err(failure) => {
+                log("documents refused", Count::DocumentsRefused, count);
+                return match failure {
+                    DerivationFailure::Budget => Count::Deadline,
+                    DerivationFailure::Unreadable => Count::Completed,
+                };
+            }
+        };
+        let reads = documents.reads.take().unwrap_or_default();
         let repository_id = identity.value(&self.slot.session.project_id);
         let plan = match self.plan_documents(store, incarnation, repository_id, reads) {
             Ok(plan) => plan,
@@ -1296,8 +1295,6 @@ impl CaptureJob {
                 .collect()
         };
         let (_, plan) = store.preview(self.preview_deadline(), |preview| {
-            // A repeat that finds its documents published or retired confirms the writes of the attempts before it.
-            preview.record_acknowledged_tip()?;
             let (mut settled, mut swept) = (Vec::new(), Vec::new());
             let mut steps = Vec::with_capacity(documents.len());
             for ((path, read), key) in documents.into_iter().zip(unswept) {
@@ -1415,7 +1412,7 @@ impl CaptureJob {
     ) -> Result<(), KernelError> {
         let project_id = self.slot.session.project_id.as_str();
         let (_, unlisted) = store.preview(self.preview_deadline(), |preview| {
-            // A repeat that finds nothing left confirms the retirements of the attempts before it.
+            // Every documents batch reads here first: a repeat that finds its documents published or retired confirms the writes of the attempts before it.
             preview.record_acknowledged_tip()?;
             document_rows(preview, &self.budget, project_id, |_, path| {
                 !listed.iter().any(|(listed, _)| listed.as_str() == path)
