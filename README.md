@@ -1423,7 +1423,7 @@ that the command does not take.
 An erase does not reach the stored history and prompt text of the sessions that were shown the memory, or a page that
 an earlier build freed in the store's file. A source message that the memory cites, which is stored only where source
 capture or memory review was turned on, stays for as long as its session holds it, which ends with the session's delete
-or with the message's 30 days, or another memory cites it; where
+or, at the earliest, with the message's 30 days, or another memory cites it; where
 neither holds it, the erase ends it, and it can no longer be read; the contract's section
 [Deployment](docs/portable-contract.md#deployment) says what else the store keeps. An open OpenCode session that Eidnara
 refuses goes on sending the block that it has, with the erased words in it, until you close OpenCode or leave that
