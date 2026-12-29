@@ -4851,6 +4851,34 @@ describe("eidnara hook", () => {
                 }
             });
 
+            // Rejects a hook that wraps the executor and keeps what it reports, which still compiles.
+            it("hands the daemon what OpenCode says an extraction took", async () => {
+                const usage = { input: 31, output: 17, cache_read: 5, cache_write: 2 };
+                const executor = spyOn(
+                    nativeCapture,
+                    "openCodeMemoryCaptureExecutor",
+                ).mockReturnValue(async ({ model }, _signal, reportUsage) => {
+                    reportUsage?.(usage);
+                    return { model, text: "{}" };
+                });
+                const answers: unknown[] = [extractionWork];
+                try {
+                    const { hook, fake } = openingHook({
+                        claim: async () => answers.shift() ?? { state: "ready" },
+                        submitted: { state: "processed" },
+                    });
+                    hook.drainForOpening(SESSION);
+                    await Bun.sleep(0);
+                    await hook.memoryCaptureDrain.settle();
+                    const submitted = fake.calls.filter(
+                        ({ method }) => method === "memory.capture.submit",
+                    );
+                    expect(submitted).toMatchObject([{ body: { output: "{}", usage } }]);
+                } finally {
+                    executor.mockRestore();
+                }
+            });
+
             it("lets a request go out while the claim of the opening is unanswered", async () => {
                 const { hook, created, prompt, claims, answer } = openingHook();
                 await created();

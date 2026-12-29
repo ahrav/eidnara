@@ -2064,8 +2064,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         };
         const drain = createMemoryCaptureDrain(
             captureClient,
-            async (work, signal) => {
-                const answer = await piMemoryCaptureExecutor(latest.ctx)(work, signal);
+            async (work, signal, reportUsage) => {
+                const answer = await piMemoryCaptureExecutor(latest.ctx)(work, signal, reportUsage);
                 obstacle = undefined;
                 return answer;
             },

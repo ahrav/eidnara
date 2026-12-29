@@ -796,6 +796,54 @@ function captureResult(text: string): AssistantMessage {
     };
 }
 
+// Rejects a report with a cache count in the input or without the reasoning in the output, and one for a message without
+// whole counts or with reasoning alone.
+it("reports the call's counts with the reasoning in the output, and nothing where Pi names none", async () => {
+    const counts = { input: 31, output: 17, cacheRead: 5, cacheWrite: 2 };
+    const reported: unknown[] = [];
+    for (const usage of [
+        { ...counts, reasoning: 9 },
+        undefined,
+        { ...counts, cacheRead: undefined },
+        { ...counts, input: 30.5 },
+        { ...counts, reasoning: 9.5 },
+        { ...counts, output: 9, reasoning: 9 },
+    ]) {
+        const result = { ...captureResult("{}"), usage } as AssistantMessage;
+        const executor = piMemoryCaptureExecutor({
+            modelRegistry: {
+                find: () => captureModel,
+                getApiKeyAndHeaders: async () => ({ ok: true, apiKey: "key" }),
+                streamSimple: () => {
+                    const events = createAssistantMessageEventStream();
+                    events.push({
+                        type: "text_delta",
+                        contentIndex: 0,
+                        delta: "{}",
+                        partial: result,
+                    });
+                    events.push({ type: "done", reason: "stop", message: result });
+                    return events;
+                },
+            },
+        } as never);
+        const answer = await executor(
+            {
+                model: "custom-native/m",
+                system: "instructions",
+                prompt: "sources",
+                maxOutputTokens: 100,
+                maxOutputBytes: 1000,
+                maxDurationMs: 1000,
+            },
+            new AbortController().signal,
+            (said) => reported.push(said),
+        );
+        expect(answer.text).toBe("{}");
+    }
+    expect(reported).toEqual([{ input: 31, output: 17, cache_read: 5, cache_write: 2 }]);
+});
+
 it("sends a capture payload whose only cache marker follows the system prompt", async () => {
     const result = captureResult("{}");
     const sent: unknown[] = [];
