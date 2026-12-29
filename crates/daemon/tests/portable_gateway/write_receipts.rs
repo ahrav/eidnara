@@ -1,6 +1,7 @@
 //! What the daemon's commit answers that the gateway's `write` rests on, asked over the internal client with no gateway: a
 //! replay goes by the key and the digest alone, a probe with one token at snapshot 0 writes nothing for any id, and a
-//! route that names a principal, as every binding of version 2 opens one, changes no record that capture wrote.
+//! route that names a principal, as every binding of version 2 opens one, changes no record that capture wrote for the
+//! project.
 
 use std::path::Path;
 
@@ -15,9 +16,14 @@ use super::{ALPHA_ROOT, BETA_ROOT, Daemon, insert_decision, request_json};
 const SESSION: &str = "s-1";
 
 /// A route at `ws-alpha`'s root as the gateway opens one for a binding of version 2.
-async fn named_route(daemon: &Daemon) -> ClientRoute {
-    let mut identity = route_identity(Path::new(ALPHA_ROOT), "cli", SESSION);
-    identity.principal = Some("p-1".to_owned());
+pub(super) async fn named_route(
+    daemon: &Daemon,
+    harness: &str,
+    session: &str,
+    principal: Option<&str>,
+) -> ClientRoute {
+    let mut identity = route_identity(Path::new(ALPHA_ROOT), harness, session);
+    identity.principal = principal.map(str::to_owned);
     let target = RouteTarget {
         module_id: "context".to_owned(),
         kind: TargetKind::ToolProvider,
@@ -70,7 +76,7 @@ async fn a_receipt_answers_ahead_of_the_operation_and_a_probe_of_any_id_writes_n
     let daemon = Daemon::start().await;
     let beta = Path::new(BETA_ROOT);
     daemon.plugin_put(beta, "foreign").await;
-    let route = named_route(&daemon).await;
+    let route = named_route(&daemon, "cli", SESSION, Some("p-1")).await;
     let first = commit(&daemon, route, ["k-1", "a"], insert("one"), None).await;
     let sends = [
         (
@@ -112,14 +118,14 @@ async fn a_receipt_answers_ahead_of_the_operation_and_a_probe_of_any_id_writes_n
     assert_eq!(daemon.tip().await, tip);
 }
 
-/// What capture wrote is changed under its own lineage by a route that names no principal, and by none that names one, also
-/// where no approval stands behind it.
+/// Under its own lineage, a record that capture wrote for the project, with no approval behind it, is changed by a route that
+/// names no principal and by none that names one.
 #[tokio::test]
 async fn a_captured_record_is_changed_by_a_route_that_names_no_principal_alone() {
     let daemon = Daemon::start().await;
     capture(&daemon).await;
-    let captured = object_of(&daemon, &format!("Assistant reported: {REPORTED}")).await;
-    let named = named_route(&daemon).await;
+    let captured = object_of(&daemon, &format!("Assistant reported: {REPORTED}"));
+    let named = named_route(&daemon, "cli", SESSION, Some("p-1")).await;
     let unnamed = daemon.route(Path::new(ALPHA_ROOT), "cli", SESSION).await;
     let later = supersede(&captured, "later", "memory_capture");
     let tip = daemon.tip().await;

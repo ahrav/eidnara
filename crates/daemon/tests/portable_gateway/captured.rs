@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 use super::find::find_request;
 use super::label::{bound_on, read, read_request};
 use super::support::direct_host::request_json;
+use super::write_receipts::named_route;
 use super::{ALPHA_ROOT, Daemon, decoded, find, seeded};
 
 /// The keys of a `complete` Find for `query`, in rank order.
@@ -42,6 +43,10 @@ const LEDGER: &str = "Ledger rules:\n\u{3a3}5 sums the ledger.\n- never post a l
 /// Has the daemon capture the four messages at `ws-alpha`'s root, as Pi's plugin offers them, with [`extracted`] in
 /// the model's place. Only a statement reading names a lead, so the user tier turns it on.
 pub(super) async fn capture(daemon: &Daemon) {
+    capture_for(daemon, None).await;
+}
+
+pub(super) async fn capture_for(daemon: &Daemon, principal: Option<&str>) {
     let tier = daemon.scratch.path().join("config-home/eidnara");
     std::fs::create_dir(&tier).expect("the user tier's directory");
     let settings = json!({
@@ -49,7 +54,7 @@ pub(super) async fn capture(daemon: &Daemon) {
         "memory": {"statement_reading": {"enabled": true}},
     });
     std::fs::write(tier.join("eidnara.jsonc"), settings.to_string()).expect("the user tier");
-    let route = daemon.route(Path::new(ALPHA_ROOT), "pi", SESSION).await;
+    let route = named_route(daemon, "pi", SESSION, principal).await;
     let call = |method: &str, mut body: Value| {
         body["method"] = json!(method);
         body["session_id"] = json!(SESSION);

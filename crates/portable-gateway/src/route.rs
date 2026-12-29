@@ -1,6 +1,7 @@
 //! The gateway's one way to the daemon: the seam [`Daemon`], which offers a route's open and close, a further route's
-//! open on the first one's connection, the ungated `kernel.read` of the explicit-search surface and a chain lookup
-//! through `kernel.chain`, and nothing else; and [`Wire`], the seam over the internal client.
+//! open on the first one's connection, the ungated `kernel.read` of the explicit-search surface, a chain lookup
+//! through `kernel.chain` and the `kernel.commit` of a `write`, and nothing else; and [`Wire`], the seam over the internal
+//! client.
 //!
 //! The serving path reaches the daemon through the seam alone. The seeding function and an operator's erase, which no
 //! request of the contract reaches, each send their commit through a [`Route`] of their own: one of [`Wire`], or in the
@@ -147,23 +148,6 @@ pub enum CallFailed {
     RouteEnded,
     /// The connection to the daemon ended before the call got an answer.
     Unanswered,
-}
-
-/// A `kernel.commit` that gave no answer: what the call met, and whether the commit may stand all the same.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CommitFailed {
-    /// The commit was not sent, or the host or the daemon refused it ahead of the write: it took no effect.
-    NoEffect(CallFailed),
-    /// The commit may have reached the daemon and taken effect.
-    Unknown(CallFailed),
-}
-
-impl CommitFailed {
-    /// What the call met of its route and its connection.
-    pub(crate) fn call(self) -> CallFailed {
-        let (Self::NoEffect(call) | Self::Unknown(call)) = self;
-        call
-    }
 }
 
 /// The codes of a call whose route has ended: the host's for a channel it no longer knows and for a route it closes, a
@@ -388,7 +372,7 @@ pub trait Daemon: Sync {
         _route: &Self::Route,
         _commit: Commit<'_>,
         _limit: Duration,
-    ) -> impl Future<Output = Result<Vec<u8>, CommitFailed>> + Send {
+    ) -> impl Future<Output = Result<Vec<u8>, CallFailed>> + Send {
         async { panic!("{} commits nothing", std::any::type_name::<Self>()) }
     }
 }
@@ -502,26 +486,14 @@ impl Daemon for Wire {
         route: &Route,
         commit: Commit<'_>,
         limit: Duration,
-    ) -> Result<Vec<u8>, CommitFailed> {
-        let operations = Value::Array(vec![commit.operation]);
-        let digest = commit.request_digest;
-        let mut body = body_of(
-            route,
-            &commit.intent,
-            digest,
-            commit.source_kind,
-            operations,
-        );
+    ) -> Result<Vec<u8>, CallFailed> {
+        let (intent, digest, kind) = (&commit.intent, commit.request_digest, commit.source_kind);
+        let mut body = body_of(route, intent, digest, kind, json!([commit.operation]));
         body["deadline_ms"] = json!(limit.as_millis() as u64);
         if let Some(object_id) = commit.probed {
             body["tokens"] = json!([{"object_id": object_id, "known_as_of": 0}]);
         }
-        let answer = route.send(&body, limit).await;
-        let is_live = route.client.is_live();
-        answer.map_err(|failure| match failure {
-            Failure::NoEffect(_) => CommitFailed::NoEffect(CallFailed::from(failure).on(is_live)),
-            Failure::Unknown(_) => CommitFailed::Unknown(CallFailed::from(failure).on(is_live)),
-        })
+        route.call(&body, limit).await
     }
 }
 

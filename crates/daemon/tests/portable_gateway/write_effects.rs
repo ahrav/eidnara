@@ -4,19 +4,21 @@
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use host_runtime::ClientRoute;
 use portable_contract::{BindRequest, Request, WriteRequest, decode_request};
-use portable_gateway::{Daemon as Seam, Gateway, RecordErase, Wire};
+use portable_gateway::{
+    Daemon as Seam, Gateway, RecordErase, SeedMemory, SeedStanding, SeedStatement, Wire, seed_as,
+};
 use rusqlite::config::DbConfig;
 use rustix::process::Signal;
 use serde_json::{Value, json};
 
-use super::captured::{REPORTED, STATED, capture};
+use super::captured::{REPORTED, STATED, capture_for};
 use super::find::find_request;
 use super::label::{disposition, read_request};
 use super::memory_off::{OFF, ON, checkout, end, project_tier, switch_memory, user_tier};
 use super::own::flagged;
 use super::process::started;
+use super::write_receipts::named_route;
 use super::{ALPHA_ROOT, Daemon, bind_request, decoded, find, handle_of, insert_decision, mapped};
 use super::{request_json, start};
 
@@ -173,15 +175,13 @@ fn plant(daemon: &Daemon, id: &str, [table, column, at]: [&str; 3], value: &str)
     assert_eq!(store(daemon).execute(&update, [value, id]).unwrap(), 1);
 }
 
-/// The object id of the newest revision whose summary is `summary`, which is no member of any answer.
-pub(super) async fn object_of(daemon: &Daemon, summary: &str) -> String {
-    let read = daemon.read(Path::new(ALPHA_ROOT), None).await;
-    let rows = read["rows"].as_array().unwrap();
-    let row = rows
-        .iter()
-        .find(|row| row["decision"]["payload"]["summary"] == summary);
-    let row = row.unwrap_or_else(|| panic!("no row of {summary:?}: {read}"));
-    row["object"]["object_id"].as_str().unwrap().to_owned()
+/// The object id of the one live memory whose summary is `summary`, whoever may read it.
+pub(super) fn object_of(daemon: &Daemon, summary: &str) -> String {
+    let query = "SELECT o.object_id FROM decisions d JOIN object_registry o ON o.object_id = d.object_id \
+                 WHERE o.domain_id = 'memory' AND o.invalidated_commit_seq IS NULL \
+                 AND json_extract(CAST(d.decision_payload AS TEXT), '$.summary') = ?1";
+    let object = store(daemon).query_one(query, [summary], |row| row.get(0));
+    object.unwrap_or_else(|error| panic!("no one row of {summary:?}: {error}"))
 }
 
 /// R3: a `write` that its binding does not allow answers `denied` for a written, a retired and an unwritten key, under a
@@ -264,7 +264,7 @@ async fn a_put_is_stored_as_the_memory_tools_create_is() {
             let value: rusqlite::types::Value = row.get(at)?;
             Ok(format!("{value:?}"))
         };
-        let row = store(&daemon).query_row(&query, [id], |row| {
+        let row = store(&daemon).query_one(&query, [id], |row| {
             (0..17)
                 .map(|at| text(row, at))
                 .collect::<rusqlite::Result<_>>()
@@ -373,7 +373,7 @@ async fn a_correct_sent_again_is_written_also_once_its_record_is_protected() {
     let first = pair_of(&writer.write("put", put("a velvet harbor")).await);
     let form = correct(&first, "a velvet quay");
     let second = pair_of(&writer.write("correct", form.clone()).await);
-    let head = object_of(&daemon, "a velvet quay").await;
+    let head = object_of(&daemon, "a velvet quay");
     let class = [
         "admission_decisions",
         "source_class = 'explicit_user', taint_class",
@@ -476,6 +476,8 @@ async fn a_binding_made_while_memory_is_off_writes_nothing_until_it_ends() {
         let made_on = bound_now(&daemon, &request).await;
         switch_memory(&daemon, &directory, &tier, OFF).await;
         let made_off = bound_now(&daemon, &request).await;
+        // Its first write comes once the file turns memory on again.
+        let silent = bound_now(&daemon, &request).await;
         assert_eq!(commits(&daemon), 0, "the store holds a commit");
         assert_eq!(
             made_off.write("put", put("a velvet harbor")).await,
@@ -492,14 +494,16 @@ async fn a_binding_made_while_memory_is_off_writes_nothing_until_it_ends() {
             retire(&first),
             correct(&unwritten, "a kite"),
         ] {
-            assert_eq!(made_off.write("put", form).await, said("denied"));
+            for off in [&made_off, &silent] {
+                assert_eq!(off.write("put", form.clone()).await, said("denied"));
+            }
         }
         let again = bound_now(&daemon, &request).await;
         let answer = again.write("put", put("a velvet harbor")).await;
         assert_eq!(answer, named("written", &first));
         assert_eq!(commits(&daemon), tip, "a write sent again");
         assert_eq!(again.found("velvet").await, [&*first.0]);
-        for writer in [made_on, made_off, again] {
+        for writer in [made_on, made_off, silent, again] {
             end(&daemon, writer.gateway).await;
         }
     }
@@ -530,6 +534,8 @@ async fn a_binding_that_lists_no_read_is_told_changed_and_missing() {
     ] {
         assert_eq!(writer.write("new", form.clone()).await, answer, "{form}");
     }
+    let again = writer.write("correct", correct(&first, "a velvet quay"));
+    assert_eq!(again.await, named("written", &second));
     for pair in [&unwritten, &first, &second] {
         assert_eq!(writer.read(pair).await, said("denied"));
     }
@@ -538,8 +544,8 @@ async fn a_binding_that_lists_no_read_is_told_changed_and_missing() {
 }
 
 /// The first pass of a session of the harness `pi` that starts now at the workspace's root, as its plugin asks for it.
-async fn first_pass(daemon: &Daemon, session: &str) -> String {
-    let route: ClientRoute = daemon.route(Path::new(ALPHA_ROOT), "pi", session).await;
+async fn first_pass(daemon: &Daemon, session: &str, principal: Option<&str>) -> String {
+    let route = named_route(daemon, "pi", session, principal).await;
     let asked = json!([{"kind": {"type": "text", "text": "what holds here?"}}]);
     let pass = json!({
         "kind": "transform",
@@ -555,40 +561,69 @@ async fn first_pass(daemon: &Daemon, session: &str) -> String {
     answer.to_string()
 }
 
-/// KTD10, I1: no `write` changes what capture recorded, whether the person typed it or the assistant reported it: a
-/// `correct` and a `retire` are refused, and the next session of the project is given the person's rule in its block and
-/// none of the caller's words, those of a `put` among them.
+/// KTD10, I1: no `write` changes what capture recorded, whether the person typed it or the assistant reported it, nor what
+/// it recorded of a command that failed: a `correct` and a `retire` are refused and commit nothing, for the records of the
+/// project and, where capture's route names a principal, for those kept for that principal, which the daemon alone would
+/// let the principal change. The next session is given the person's rule in its block and none of the caller's words,
+/// those of a `put` among them.
 #[tokio::test]
 async fn a_rule_the_person_typed_stands_in_the_next_session_behind_every_write() {
-    let daemon = Daemon::start().await;
-    capture(&daemon).await;
-    let writer = Writer::bound(&daemon, "p-1", "s-1").await;
-    let tip = daemon.tip().await;
-    for text in [
-        format!("User stated: {STATED}"),
-        format!("Assistant reported: {REPORTED}"),
-    ] {
-        let captured = (object_of(&daemon, &text).await, 1);
-        assert_eq!(writer.read(&captured).await["outcome"], "content");
-        for form in [correct(&captured, "a velvet harbor"), retire(&captured)] {
-            let answer = writer.write("new", form).await;
-            assert_eq!(answer, refused("record_protected"), "{text}");
+    for principal in [None, Some("p-1")] {
+        let daemon = Daemon::start().await;
+        capture_for(&daemon, principal).await;
+        let writer = Writer::bound(&daemon, "p-1", "s-1").await;
+        let stated = object_of(&daemon, &format!("User stated: {STATED}"));
+        let reported = object_of(&daemon, &format!("Assistant reported: {REPORTED}"));
+        let mut captured = vec![stated, reported];
+        for lineage in ["tool_failure", "tool_failure:a-command"] {
+            let note = SeedStatement::Put {
+                name: lineage,
+                memory: SeedMemory::tool("TOOL_FAILURE", lineage),
+                writer: "p-1",
+            };
+            let standing = principal.map_or(SeedStanding::Authored, |_| SeedStanding::Own);
+            let bind = bind_request("s", &[1], WORKSPACE, "p-1");
+            let written = seed_as(&daemon.config(), &bind, &note, standing).await;
+            let id = written.expect("the note is written").object_id;
+            plant(
+                &daemon,
+                &id,
+                ["object_registry", "source_id", "object_id"],
+                lineage,
+            );
+            let of_class = ["admission_decisions", "source_id", "subject_object_id"];
+            plant(&daemon, &id, of_class, lineage);
+            captured.push(id);
         }
+        let tip = daemon.tip().await;
+        for captured in captured.into_iter().map(|id| (id, 1)) {
+            let read = writer.read(&captured).await;
+            let scope = if principal.is_some() {
+                "principal"
+            } else {
+                "workspace"
+            };
+            assert_eq!(read["provenance"]["scope"], scope, "{read}");
+            for form in [correct(&captured, "a velvet harbor"), retire(&captured)] {
+                let answer = writer.write("new", form).await;
+                assert_eq!(answer, refused("record_protected"), "{read}");
+            }
+        }
+        assert_eq!(daemon.tip().await, tip);
+        pair_of(&writer.write("new", put("a velvet harbor")).await);
+        let block = first_pass(&daemon, "the-next-session", principal).await;
+        assert!(block.contains(STATED), "{block}");
+        assert!(
+            !block.contains("velvet") && !block.contains("copper"),
+            "{block}"
+        );
+        writer.gateway.close().await;
     }
-    assert_eq!(daemon.tip().await, tip);
-    pair_of(&writer.write("new", put("a velvet harbor")).await);
-    let block = first_pass(&daemon, "the-next-session").await;
-    assert!(block.contains(STATED), "{block}");
-    assert!(
-        !block.contains("velvet") && !block.contains("copper"),
-        "{block}"
-    );
-    writer.gateway.close().await;
 }
 
-/// A `correct` that the commit could not write as the record's next revision is refused and sends no commit: at the last
+/// A `correct` that the commit could not write as the record's next revision is refused and commits nothing: at the last
 /// revision, of a source kind that the commit does not take, and of a shared record that names whom it applies to. A
-/// `retire` of each goes to the daemon.
+/// `retire` of each goes to the daemon. Each source kind that the commit takes is corrected and kept.
 #[tokio::test]
 async fn a_correct_that_could_not_keep_what_its_record_is_is_refused() {
     let daemon = Daemon::start().await;
@@ -602,12 +637,35 @@ async fn a_correct_that_could_not_keep_what_its_record_is_is_refused() {
     daemon
         .commit(Path::new(ALPHA_ROOT), "at-the-last", vec![operation])
         .await;
-    let kind = pair_of(&writer.write("kind", put("a silk kite")).await);
+    let of_kind = async |kind: &str| {
+        let pair = pair_of(
+            &writer
+                .write(&format!("of {kind}"), put("a silk kite"))
+                .await,
+        );
+        plant(
+            &daemon,
+            &pair.0,
+            ["object_registry", "source_kind", "object_id"],
+            kind,
+        );
+        let of_class = ["admission_decisions", "source_kind", "subject_object_id"];
+        plant(&daemon, &pair.0, of_class, kind);
+        pair
+    };
+    for kind in ["assistant", "model", "memory_classifier", "user"] {
+        let pair = of_kind(kind).await;
+        let answer = writer
+            .write(&format!("correct {kind}"), correct(&pair, "a wool kite"))
+            .await;
+        assert_eq!(answer, named("written", &next(&pair)), "{kind}");
+        assert_eq!(
+            writer.read(&next(&pair)).await["provenance"]["source_kind"],
+            kind
+        );
+    }
+    let kind = of_kind("memory_reviewer_proposal").await;
     let names = pair_of(&writer.write("names", put("a wax kite")).await);
-    let of_kind = ["object_registry", "source_kind", "object_id"];
-    plant(&daemon, &kind.0, of_kind, "memory_reviewer_proposal");
-    let of_class = ["admission_decisions", "source_kind", "subject_object_id"];
-    plant(&daemon, &kind.0, of_class, "memory_reviewer_proposal");
     let payload =
         json!({"summary": "a wax kite", "rationale": "", "author": "p-1", "applies_to": "p-2"});
     let set = "UPDATE decisions SET decision_payload = CAST(?1 AS BLOB) WHERE object_id = ?2";
@@ -794,4 +852,23 @@ async fn the_log_of_a_write_holds_its_word_and_nothing_that_it_sent_or_was_told(
     for held in sent {
         assert!(!log.contains(held), "{held} stands in {log}");
     }
+}
+
+/// A gateway whose daemon is gone answers the `write` that meets it `unavailable`, on a binding that has learned its switch,
+/// so that the commit is the call that finds the loss, and ends with status 1 and its input still open.
+#[tokio::test]
+async fn a_write_that_finds_the_daemon_gone_ends_the_gateway() {
+    let mut daemon = Daemon::start().await;
+    let mut gateway = started(&daemon, &[]).await;
+    let bind = json!(Request::Bind(writing(WORKSPACE, "p-1", "s-1")));
+    let handle = handle_on(&gateway.exchange(&bind));
+    let first = gateway.exchange(&line("w-1", &handle, "lamp", put("a velvet harbor")));
+    pair_of(&first);
+    daemon.fixture.kill();
+    let lost = gateway.exchange(&line("w-2", &handle, "stool", put("a paper lantern")));
+    assert_eq!(lost, json!({"request_id": "w-2", "outcome": "unavailable"}));
+    gateway.wait_for_exit("the gateway waited for input behind the loss");
+    let (status, _, log) = gateway.finish();
+    assert_eq!(status, 1, "{log}");
+    assert!(log.contains("daemon_lost"), "{log}");
 }

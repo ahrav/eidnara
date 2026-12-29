@@ -1,7 +1,7 @@
 //! Version 2's `write` that a binding does not allow: the test against [`Workspaces`], the double of the seam, holds that
 //! none calls the daemon and that nothing of one reaches the log.
 
-use portable_contract::{Request, decode_request};
+use portable_contract::{BindRequest, Request, decode_request};
 use portable_gateway::Served;
 use serde_json::json;
 
@@ -25,8 +25,9 @@ pub(super) fn writes(handle: &str, source: &str, key: &str) -> [Request; 3] {
     })
 }
 
-/// A binding of version 2 whose Bind listed no `write`, for a stored key and one that was never written, and one whose Bind
-/// did, for a mapped alias and under another handle: every `write` is `denied`, with no call. The Read
+/// A binding of version 2 whose Bind listed no `write`, for a stored key and one that was never written, one of version 1
+/// whose Bind did, one that lists an alias and no `memory`, and one that lists all three, for a mapped alias and under
+/// another handle: every `write` is `denied`, with no call. The Read
 /// behind them is the control of the calls. The log holds the outcome and nothing else of a `write`.
 #[tokio::test]
 async fn a_write_that_no_binding_allows_makes_no_call_and_its_text_reaches_no_log() {
@@ -37,6 +38,27 @@ async fn a_write_that_no_binding_allows_makes_no_call_and_its_text_reaches_no_lo
     let mut unlisted = Bound::reached_by(&double, &bind, &[("a", "w-a")]).await;
     bind.operations.push("write".to_owned());
     let mut listed = Bound::reached_by(&double, &bind, &[("a", "w-a")]).await;
+    for refused in [
+        BindRequest {
+            versions: vec![1],
+            ..bind.clone()
+        },
+        BindRequest {
+            sources: vec!["a".to_owned()],
+            ..bind.clone()
+        },
+    ] {
+        let mut bound = Bound::new(&double, &refused).await;
+        let before = double.store().seam_calls;
+        let (_, answers, _) = bound
+            .serve(&writes(&bound.handle.clone(), "memory", "own"))
+            .await;
+        assert_eq!(
+            answers,
+            vec![json!({"request_id": "w-1", "outcome": "denied"}); 3]
+        );
+        assert_eq!(double.store().seam_calls, before, "{refused:?}");
+    }
     for (bound, sources) in [
         (&mut unlisted, [("memory", "own"), ("memory", "unwritten")]),
         (&mut listed, [("a", "in-a"), ("a", "unwritten")]),

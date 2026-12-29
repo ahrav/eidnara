@@ -30,8 +30,9 @@
 //! the reads of the results' heads; for Read a
 //! `kernel.chain` of the key and the read of its head by id, and where a head's read returns a complete page with
 //! no row a further `kernel.chain` and the read of a head that moved, then a last `kernel.chain`: at most three
-//! lookups and two reads. A `write` sends `kernel.commit`, behind a `kernel.read` of no object for the first of the
-//! binding, and for a `correct` and a `retire` beside a Read's calls. No path calls the daemon's batch eligibility
+//! lookups and two reads. A `write` sends `kernel.commit`: a `put` once, and a `correct` and a `retire` up to three times,
+//! two of which ask for a receipt alone, beside the calls of at most two Reads. Until one of the binding's `write`s has
+//! learned whether its memory is on, a `kernel.read` of no object goes ahead. No path calls the daemon's batch eligibility
 //! method, which tells a foreign or hidden id from an unwritten one. [`Wire`] is the seam over the internal client.
 //!
 //! # What a binding reaches
@@ -221,8 +222,8 @@ pub use identity::{RESERVED_PATH, internal_session, unmapped_root};
 #[cfg(feature = "test-support")]
 pub use route::HARNESS;
 pub use route::{
-    BUSY_WINDOW, Best, CallFailed, Cause, Commit, CommitFailed, Daemon, Matching, NextPage, Route,
-    Rows, Unreachable, Wire,
+    BUSY_WINDOW, Best, CallFailed, Cause, Commit, Daemon, Matching, NextPage, Route, Rows,
+    Unreachable, Wire,
 };
 pub use seed::{
     FOREIGN_PUBLICATION, Intent, NO_MARKER, SEEDING_MARKER, SeedError, SeedLine, SeedMemory,
@@ -621,7 +622,7 @@ impl<D: Daemon> Gateway<D> {
     }
 
     /// The same gateway measuring its deadlines on `clock`, so a test can make time pass as a call takes it. The
-    /// instants a caller passes in [`Received`] and to [`Gateway::read`] are then instants of `clock`.
+    /// instants a caller passes in [`Received`], to [`Gateway::read`] and to [`Gateway::write`] are then instants of `clock`.
     #[cfg(feature = "test-support")]
     pub fn with_clock(
         self,
@@ -885,13 +886,15 @@ impl<D: Daemon> Gateway<D> {
     /// retires that record, each by one `kernel.commit` on Bind's own route. A `write` that took effect before under the
     /// same workspace, principal and `write_id` answers `written` as it did, and one with other members, or whose text was
     /// erased since, is refused with `write_id_reused`; both come ahead of what the pair says now. A pair that is not the
-    /// head's answers `changed` or `missing`, as a Read of it does. A change that the daemon's policy refuses, and a
+    /// head's answers `changed` or `missing`, as a Read of it does. A change that the daemon's policy refuses, one of a
+    /// record that capture wrote, and a
     /// `correct` that the commit cannot write as the record's next revision, is refused with `record_protected`.
     /// Everything else answers `unavailable`, behind which the `write` may stand: a spent budget, a call that failed, an
     /// answer that does not establish the commit, and every other refusal of the daemon, as of a text or a principal that
     /// its store does not take.
     ///
-    /// The one budget is `deadline_ms` from `received`, and the daemon begins no commit behind it. The gateway keeps
+    /// The one budget is `deadline_ms` from `received`, and what is left of it bounds the daemon's wait to begin the
+    /// commit too. The gateway keeps
     /// nothing of the request.
     ///
     /// # Panics

@@ -19,7 +19,7 @@ use crate::AVAILABLE;
 use crate::find::{Budget, Clock, Met, Source, decoded};
 use crate::identity::tagged_digest;
 use crate::read::judged;
-use crate::route::{CallFailed, Commit, Daemon, Rows};
+use crate::route::{Commit, Daemon, Rows};
 use crate::seed::{Intent, PRODUCER, SOURCE_KIND, SeedMemory, confirms, decision, rejection};
 
 /// The domain tag of the digest that a write's operation key is and its new ids are taken from. Stores hold receipts under
@@ -48,7 +48,6 @@ pub(crate) struct Writer<'a, R> {
 }
 
 /// Answers `request` as [`Gateway::write`](crate::Gateway::write) states, within the budget that starts at `received`.
-/// What the daemon answered of a commit stands also where the budget ended while it did.
 pub(crate) async fn write<D: Daemon>(
     daemon: &D,
     writer: &Writer<'_, D::Route>,
@@ -132,6 +131,20 @@ const fn refused(refusal: Refusal) -> WriteBody {
     WriteBody::Refused { refusal }
 }
 
+/// The memory of `content` as the memory tool writes one.
+fn tool_memory(content: &MemoryContent) -> SeedMemory<'_> {
+    SeedMemory {
+        rationale: &content.rationale,
+        ..SeedMemory::tool(&content.category, &content.summary)
+    }
+}
+
+/// Whether a record under `lineage` is one that capture wrote, of what was said or of a command that failed. No `write`
+/// changes one: the daemon keeps the workspace's from a route that names a principal, and would let the principal's own go.
+fn is_of_capture(lineage: &str) -> bool {
+    ["memory_capture", "tool_failure"].contains(&lineage) || lineage.starts_with("tool_failure:")
+}
+
 /// Whether the commit cannot keep what a `correct` keeps of the record that a Read answers so at `revision`: no revision
 /// follows its own, the commit does not take its source kind, or it is shared and names whom it applies to, which a
 /// commit writes on a principal's own record alone.
@@ -186,10 +199,7 @@ impl<D: Daemon> Sending<'_, D> {
     }
 
     async fn put(&self, content: &MemoryContent) -> Option<WriteBody> {
-        let memory = SeedMemory {
-            rationale: &content.rationale,
-            ..SeedMemory::tool(&content.category, &content.summary)
-        };
+        let memory = tool_memory(content);
         let (spec, new) = decision(&self.key, &memory, 1, false);
         let operation = json!({"op": "insert_decision", "spec": spec});
         let written = written(&new.object_id, new.revision);
@@ -204,27 +214,34 @@ impl<D: Daemon> Sending<'_, D> {
         if let Some(earlier) = self.earlier(change).await? {
             return Some(earlier);
         }
-        let mut outcome = read().await?;
-        if let (ReadOutcome::Content { provenance, .. }, head) = &outcome {
-            if change.content.is_some() && cannot_keep(change.revision, provenance) {
+        let (mut outcome, head) = read().await?;
+        if let ReadOutcome::Content { provenance, .. } = &outcome {
+            let is_unkept = change.content.is_some() && cannot_keep(change.revision, provenance);
+            if is_unkept || is_of_capture(&provenance.lineage) {
                 return Some(refused(Refusal::RecordProtected));
             }
-            match self.commit_change(change, Some((head, provenance))).await? {
+            let said = self.commit_change(change, Some((&head, provenance)));
+            match said.await? {
                 Ok(answer) => return Some(answer),
-                Err(reason) => match &*reason {
-                    "invalid:admission_policy" => return Some(refused(Refusal::RecordProtected)),
-                    // Another write took the head first: judged again, the pair names that one's.
-                    "invalid:not_found" | "invalid:revision_not_advanced" => {
-                        outcome = read().await?;
+                Err(reason) => {
+                    let is_protected = match &*reason {
+                        "invalid:admission_policy" => true,
+                        "invalid:not_found" | "invalid:revision_not_advanced" => false,
+                        _ => return None,
+                    };
+                    // Between the Read and the commit another write can take the head, and a person's mark can hide it, which
+                    // the commit refuses as its policy too: the pair is judged again.
+                    outcome = read().await?.0;
+                    if is_protected && matches!(outcome, ReadOutcome::Content { .. }) {
+                        return Some(refused(Refusal::RecordProtected));
                     }
-                    _ => return None,
-                },
+                }
             }
         }
         if let Some(earlier) = self.earlier(change).await? {
             return Some(earlier);
         }
-        let outcome = match outcome.0 {
+        let outcome = match outcome {
             ReadOutcome::Changed { key, revision } => WriteOutcome::Changed { key, revision },
             ReadOutcome::Missing => WriteOutcome::Missing,
             _ => return None,
@@ -262,10 +279,7 @@ impl<D: Daemon> Sending<'_, D> {
             let commit = self.commit(operation, SOURCE_KIND, None, probed, change.written());
             return commit.await;
         };
-        let mut memory = SeedMemory {
-            rationale: &content.rationale,
-            ..SeedMemory::tool(&content.category, &content.summary)
-        };
+        let mut memory = tool_memory(content);
         let mut is_own = false;
         if let Some((_, kept)) = head {
             (memory.source_kind, memory.lineage) = (&kept.source_kind, &kept.lineage);
@@ -304,15 +318,7 @@ impl<D: Daemon> Sending<'_, D> {
             probed,
         };
         let sent = self.daemon.commit(self.writer.source.route, commit, left);
-        let answer = match sent.await {
-            Ok(body) => serde_json::from_slice::<Value>(&body).ok()?,
-            Err(failed) => {
-                if let CallFailed::RouteEnded | CallFailed::Unanswered = failed.call() {
-                    self.budget.lose();
-                }
-                return None;
-            }
-        };
+        let answer: Value = decoded(self.budget, true, sent.await, |_| true).ok()??;
         match rejection(&answer) {
             // The key is spent under another digest, or the text that its write stored was erased.
             Some(("invalid", "operation_key_reused")) => Some(Ok(refused(Refusal::WriteIdReused))),
