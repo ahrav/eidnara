@@ -688,14 +688,14 @@ function renderReplayedOutcome(action: EidnaraMemoryAction, row: ReadRow): strin
 /** How many equal memories `findEqualMemory` asks the marks of: the ids that one `kernel.chain` takes. */
 const EQUAL_ROWS_ASKED = 64;
 
-/** Two texts that differ in the white space around them or in the width of a run inside them are the same memory. */
+/** Two texts that differ in the white space around them, or in the kind or the width of a run inside them, are the same memory. White space is what Unicode calls so, as the daemon folds it: `\s` holds U+FEFF and lacks U+0085. */
 function foldedText(text: string): string {
-    return text.trim().replace(/\s+/g, " ");
+    return text.replace(/\p{White_Space}+/gu, " ").trim();
 }
 
-/** Whether a stored row reaches everyone that a memory of `create` reaches: the whole project, and not one principal of it. */
+/** Whether a stored row reaches everyone that a memory of `create` reaches: the whole project, and not one principal of it. A scope of another form is neither (host wire protocol, section 7.2). */
 function reachesProject(row: ReadRow): boolean {
-    return row.scope_id !== null && !row.scope_id.includes(":principal:");
+    return row.scope_id !== null && /^project:[0-9a-f]{64}$/.test(row.scope_id);
 }
 
 /**
@@ -730,6 +730,9 @@ async function findEqualMemory(
             foldedText(row.decision.payload.summary) === text &&
             reachesProject(row),
     );
+    // Only a labeled row can be marked.
+    const unlabeled = equal.find((row) => !row.labeled);
+    if (unlabeled) return unlabeled;
     const asked = equal.slice(0, EQUAL_ROWS_ASKED);
     const disputed = new Set<string>();
     const stale = await readStaleMarks(client, asked, signal, undefined, disputed);

@@ -193,6 +193,7 @@ describe("a create asked again under another call id", () => {
             [queue, "mem_a", "asked for"],
             [{ ...queue, content: "Keep  the queue" }, "mem_a", "asked for"],
             [{ ...queue, content: "Keep the\nqueue" }, "mem_a", "asked for"],
+            [{ ...queue, content: "Keep the\u0085queue" }, "mem_a", "asked for"],
             [{ ...queue, content: " \n Keep the queue\t" }, "mem_a", "asked for"],
             [{ ...queue, reason: "another" }, "mem_a", "asked for"],
             [{ ...queue, evidence: "a test" }, "mem_a", "asked for"],
@@ -210,6 +211,7 @@ describe("a create asked again under another call id", () => {
         expect(sentCommits(transport).length).toBe(0);
         for (const content of [
             "Keepthe queue",
+            "Keep the\ufeffqueue",
             "keep the queue",
             "Keep the queue open",
             "Keep the",
@@ -228,6 +230,7 @@ describe("a create asked again under another call id", () => {
         ["of capture's lineage", { source_id: "memory_capture" }, undefined],
         ["archived", {}, "archived"],
         ["of one principal's scope", {}, `project:${"a".repeat(64)}:principal:${"b".repeat(64)}`],
+        ["of a scope of another form", {}, "project:elsewhere"],
         ["of no scope", {}, null],
     ] as const)("stores its memory beside an equal one %s", async (_, seed, changed) => {
         const { kernel, transport, client } = harness();
@@ -281,6 +284,43 @@ describe("a create asked again under another call id", () => {
         const answer = await create(client, ARGS, "call-1");
         expect(answer.outcome).toBe(outcome);
         expect(answer.note).toBe(marked < 64 ? STANDS("mem_a") : NOTE);
+    });
+
+    // Rejects a look that counts a row with no label among the 64, and one that waits for marks which it cannot have.
+    test("is answered with an equal memory that has no label, whatever is said of the labeled ones", async () => {
+        const { kernel, transport, client } = harness();
+        kernel.seedDecision({ ...EQUAL, object_id: "mem_a", labeled: false });
+        for (let at = 0; at < 64; at += 1) {
+            kernel.seedDecision({ ...EQUAL, object_id: `mem_stale_${at}`, disposition: "stale" });
+        }
+        loseAnswers(transport, "kernel.chain");
+        const answer = await create(client, ARGS, "call-1");
+        expect(answer).toMatchObject({ outcome: "already stored", objectId: "mem_a" });
+        expect(sentCommits(transport)).toHaveLength(0);
+    });
+
+    // Rejects a look whose own deadline ends the create as a caller's cancel does.
+    test.each([
+        "kernel.read",
+        "kernel.chain",
+    ])("stores its memory and says that it was not compared where %s runs out of time", async (held) => {
+        let now = 0;
+        const { kernel, transport } = harness();
+        const options = { transport, enabled: true, sessionId: SESSION, projectRoot: PROJECT };
+        const client = new KernelClient({ ...options, clock: () => now });
+        kernel.seedDecision({ ...EQUAL, object_id: "mem_a" });
+        const send = transport.call.bind(transport);
+        transport.call = async (call) => {
+            const reply = await send(call);
+            if (call.method !== held) return reply;
+            now += call.timeoutMs ?? 0;
+            throw new HostCallError("outcome_unknown", "dropped", "connection_dropped");
+        };
+        const answer = await create(client, ARGS, "call-1");
+        expect(answer).toMatchObject({ outcome: "applied", note: NOT_COMPARED });
+        const looked = held === "kernel.read" ? [held] : ["kernel.read", held];
+        expect(transport.methods()).toEqual([...looked, "kernel.commit"]);
+        expect(kernel.liveRows()).toHaveLength(2);
     });
 
     // Rejects a store that is silent about the look, a refusal, and an answer from a part of the project.
