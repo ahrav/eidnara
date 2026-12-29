@@ -1,8 +1,8 @@
 import * as logger from "../shared/logger";
 
-/** Takes what every writer of the log is given, at any level, until `restore`, and what the console is given: the standard
- * streams of a run without a terminal are its log. `warned` has the calls of the plain writer at the level `warn` again.
- * `text` has the message of an error too. */
+/** Takes what every writer of the log is given, at any level, until `restore`, and what the console and the two standard
+ * streams are given: what a run without a terminal prints is its log. `warned` has the calls of the plain writer at the
+ * level `warn` again. `text` has the message of an error too. */
 export function everyLogCall(spyOn: typeof import("bun:test").spyOn): {
     calls: unknown[][];
     warned: unknown[][];
@@ -25,13 +25,21 @@ export function everyLogCall(spyOn: typeof import("bun:test").spyOn): {
     const streams = (["debug", "info", "log", "warn", "error"] as const).map((stream) =>
         spyOn(console, stream).mockImplementation(keep),
     );
+    // A chunk of bytes is kept as its text, so that `text` shows the words in it.
+    const written = (chunk: string | Uint8Array): boolean => {
+        keep(typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk));
+        return true;
+    };
+    const writers = [process.stderr, process.stdout].map((stream) =>
+        spyOn(stream, "write").mockImplementation(written),
+    );
     return {
         calls,
         warned,
         // One by one: an array of more than 100 is cut.
         text: () => calls.map((call) => Bun.inspect(call, { depth: 9 })).join("\n"),
         restore: () => {
-            for (const spy of [...spies, ...streams]) spy.mockRestore();
+            for (const spy of [...spies, ...streams, ...writers]) spy.mockRestore();
         },
     };
 }
