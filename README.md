@@ -162,7 +162,8 @@ sessions, and a long session keeps working inside its context window.
   The summaries have a limit of their own: 15 percent of what a session may fill before Eidnara folds it, some 19,500
   tokens of a window of 200,000 (`history_budget_percentage`). In a very long session the older ones get shorter, and
   then the oldest leave the request, the one of your first task among them. They stay in the store, and the
-  agent can look them up with `eidnara_search`. The history says which messages those are. Beside a message of yours
+  agent can look them up with `eidnara_search`, but not in a fork, and not once a second Pi has worked on the same
+  session or the harness has made a summary of its own. The history says which messages those are. Beside a message of yours
   that shares words with one of the newest 100, Eidnara can put up to three short pieces of them.
   Repeat in a message what must still hold. A summary can be wrong, and you cannot change one: say in a message what is
   right. The agent is told that the later statement holds, beside the history and in the tool's answer.
@@ -222,8 +223,9 @@ sessions, and a long session keeps working inside its context window.
   You can go back ahead of a compaction that OpenCode or Pi made itself, with `/undo` or in Pi's tree. Where Eidnara had
   summarized since then, the agent can go on with the harness's own summary in place of the messages ahead of the
   compaction, and nothing says so. For all of them take `/fork` and choose the last prompt from before the compaction:
-  the new session has the conversation that stood ahead of that prompt, and in Pi its to-do list. The agent's notes stay
-  with the session they were written in. This helps behind an `/undo` as well.
+  the new session has on disk the conversation that stood ahead of that prompt, and in Pi its to-do list; in a long Pi
+  session the agent does not see the oldest of it. The agent's notes stay with the session they were written in. This
+  helps behind an `/undo` as well.
 - **One local store.** The daemon, `eidnara-host`, keeps everything under the user's data directory on the machine.
   Text is redacted for secrets before it is stored. The model that summarizes gets what you and the agent wrote, and the
   pieces of a tool's output that it is shown, as they stand, with the secrets in them; of a tool that you name in
