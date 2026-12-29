@@ -54,6 +54,14 @@ fn ran_in_a_child(name: &str) -> bool {
 const SESSIONS: usize = 12;
 const HOUR_MS: i64 = 60 * 60 * 1000;
 const DAY_MS: i64 = 24 * HOUR_MS;
+/// The even pace of a play in microseconds an event: 20 ms where the environment asks for a play, and 2 ms in the
+/// tests that assert, which play some dozens of weeks.
+static EVEN_PACE_US: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(20_000);
+
+/// Sets the pace of the tests that assert.
+fn play_briskly() {
+    EVEN_PACE_US.store(2_000, std::sync::atomic::Ordering::Relaxed);
+}
 
 /// What happens in a session, in the person's order.
 #[derive(Clone, Debug, PartialEq)]
@@ -457,6 +465,8 @@ enum Change {
     Clock,
     /// The model answers late, once in five extractions: two events of the week pass first.
     Late,
+    /// The same sessions in other harnesses: all in Pi, all in OpenCode, or the two swapped.
+    Harness,
 }
 
 impl Change {
@@ -472,6 +482,7 @@ impl Change {
             "twice" => Self::Twice,
             "clock" => Self::Clock,
             "late" => Self::Late,
+            "harness" => Self::Harness,
             other => panic!("no change is named {other}"),
         }
     }
@@ -563,6 +574,20 @@ impl Play {
         self.daemon.as_ref().unwrap()
     }
 
+    /// The harness a session runs in: Pi for the odd sessions of the week and OpenCode for the even ones; where the
+    /// change is the harness itself, Pi for all, OpenCode for all, or the two swapped. The two sessions that read the
+    /// end state keep theirs.
+    fn harness(&self, session: usize) -> &'static str {
+        match (session, self.change, self.run) {
+            (0, ..) => "pi",
+            (13, ..) => "opencode",
+            (_, Change::Harness, 0) => "pi",
+            (_, Change::Harness, 1) => "opencode",
+            (session, Change::Harness, _) => harness_of(session + 1),
+            (session, ..) => harness_of(session),
+        }
+    }
+
     /// The route of a session of the week, or of the session that reads the end state for a harness (0 for Pi, 13
     /// for OpenCode).
     async fn route(&mut self, session: usize) -> RouteHandle {
@@ -576,7 +601,7 @@ impl Play {
         let harness = match session {
             0 => "pi",
             13 => "opencode",
-            session => harness_of(session),
+            session => self.harness(session),
         };
         let identity = route_identity(&self.project, harness, &session_id(session));
         let bound = self.daemon().handler().bind(route, identity).await;
@@ -605,7 +630,7 @@ impl Play {
     /// The time a harness gives a message: when it was typed, by the harness's own clock. The fourth variant sets
     /// OpenCode's clock half a minute behind, the fifth as far as `WEEK_SKEW_MS` says.
     fn said_at(&self, session: usize, key: &str) -> i64 {
-        let ahead = match (self.change, self.run, harness_of(session)) {
+        let ahead = match (self.change, self.run, self.harness(session)) {
             (Change::Clock, 0, "opencode") | (Change::Clock, 1, "pi") => HOUR_MS,
             (Change::Clock, 2, "opencode") => -HOUR_MS,
             (Change::Clock, 3, "opencode") => -30_000,
@@ -646,7 +671,8 @@ impl Play {
 
     /// The harness's drain at the end of a turn: it asks for work and answers it until the daemon names none.
     async fn drain(&mut self, session: usize) -> String {
-        let is_out = |(held, ..): &(usize, Value, usize)| harness_of(*held) == harness_of(session);
+        let harness = self.harness(session);
+        let is_out = |(held, ..): &(usize, Value, usize)| self.harness(*held) == harness;
         if self.late.as_ref().is_some_and(is_out) {
             // The harness's one lease is out with the model.
             return "held".to_owned();
@@ -750,7 +776,7 @@ impl Play {
         let project = self.project.clone();
         let operation = json!({"op": "disposition", "object_id": object_id, "event": "mark_stale"});
         let mut request = commit_request(&project, key, key, vec![operation]);
-        request["intent"]["actor"] = json!(format!("user:{}", harness_of(session)));
+        request["intent"]["actor"] = json!(format!("user:{}", self.harness(session)));
         request["intent"]["cause"] = json!(format!("/eidnara-memory-mark mark_stale {topic}"));
         request["source_kind"] = json!("user");
         let answer = self.call(session, request).await;
@@ -856,7 +882,7 @@ fn is_typed(event: &&Event) -> bool {
 fn schedule(week: &[Event], change: Change, run: usize) -> Vec<Step<'_>> {
     let mut steps = Vec::new();
     match change {
-        Change::Even | Change::Faster | Change::Clock | Change::Late => {
+        Change::Even | Change::Faster | Change::Clock | Change::Late | Change::Harness => {
             steps.extend(week.iter().map(Step::Event));
         }
         Change::Twice => {
@@ -1277,11 +1303,15 @@ fn questions() -> Vec<String> {
 /// Plays `week` under `change` on a daemon of its own, for the project at `project`, and returns the end state.
 async fn play(week: &[Event], change: Change, run: usize, project: &std::path::Path) -> Value {
     let mut play = Play::start(change, run, project).await;
-    let even = std::env::var("WEEK_PACE_MS").map_or(20, |pace| pace.parse().unwrap());
-    let pace = Duration::from_millis(if change == Change::Faster {
-        even / 10
+    let even_ms = std::env::var("WEEK_PACE_MS").ok();
+    let even_us = even_ms.map_or_else(
+        || EVEN_PACE_US.load(std::sync::atomic::Ordering::Relaxed),
+        |pace| pace.parse::<u64>().unwrap() * 1_000,
+    );
+    let pace = Duration::from_micros(if change == Change::Faster {
+        even_us / 10
     } else {
-        even
+        even_us
     });
     // The person types at the play's pace, in the week's order, or in the order of the two windows side by side.
     // A message that reaches the daemon later was still said then.
@@ -1658,6 +1688,7 @@ async fn a_generated_week_ends_the_same_under_each_change_that_keeps_the_order_o
     if ran_in_a_child(NAME) {
         return;
     }
+    play_briskly();
     let project = project_dir();
     let changes = [
         (Change::Twice, 0),
@@ -1687,6 +1718,7 @@ async fn a_generated_week_ends_with_the_same_lines_where_two_harnesses_run_side_
     if ran_in_a_child(NAME) {
         return;
     }
+    play_briskly();
     let project = project_dir();
     let mut failures = Vec::new();
     for seed in 1..=2 {
