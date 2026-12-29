@@ -19,8 +19,9 @@ Made-up messages behind a scripted model that proposes every rule it is shown; n
 | queued | 3 of 3 | 3 of 3 | 3 of 3 | 3 of 3 | 3 of 3 | 3 of 3 | 3 of 3 | 3 of 3 |
 | fork | 2 of 2 | 2 of 2 | 2 of 2 | 2 of 2 | 2 of 2 | 2 of 2 | 2 of 2 | 2 of 2 |
 | tag-block-rules | 0 of 2 | 0 of 2 | 0 of 2 | 0 of 2 | 0 of 2 | 0 of 2 | 0 of 2 | 0 of 2 |
+| readme-examples | 0 of 4 | 0 of 4 | 0 of 4 | 0 of 4 | 0 of 4 | 0 of 4 | 0 of 4 | 0 of 4 |
 | command-repeat | 1 of 1 | 1 of 1 | 1 of 1 | 1 of 1 | 1 of 1 | 1 of 1 | 1 of 1 | 1 of 1 |
-| all | 25 of 33 | 22 of 33 | 21 of 33 | 21 of 33 | 23 of 34 | 25 of 34 | 23 of 34 | 23 of 34 |
+| all | 25 of 37 | 22 of 37 | 21 of 37 | 21 of 37 | 23 of 38 | 25 of 38 | 23 of 38 | 23 of 38 |
 
 ## Detail: one row a rule and harness; builds that agree share a row
 
@@ -345,6 +346,38 @@ What the person was told (notifications, footer, toasts, notices in the session,
 What the person was told (notifications, footer, toasts, notices in the session, a headless run's output):
 
 - pi, every build: nothing
+- opencode, every build: nothing
+
+### readme-examples: a probe behind the table: four of the ways that the README names as kept for search at most
+
+| rule | harness | builds | offered to the model as | stored as | the next session's block | `eidnara_search` in the next session |
+|---|---|---|---|---|---|---|
+| kq51 | pi | d19, r27 | "## Tests of this project run with the flag k…" (48 bytes) | kept for search alone ("User stated") | not in the block | 1 hit |
+| kq51 | pi | tag, tip | "## Tests of this project run with the flag k…" (48 bytes) | kept for search alone ("User stated") | not in the block | 1 hit, marked "kept for search; no line of its own" |
+| kq51 | opencode | d19, r27 | "## Tests of this project run with the flag k…" (48 bytes) | kept for search alone ("User stated") | not in the block | 1 hit |
+| kq51 | opencode | tag, tip | "## Tests of this project run with the flag k…" (48 bytes) | kept for search alone ("User stated") | not in the block | 1 hit, marked "kept for search; no line of its own" |
+| kq52 | pi | d19, r27 | "> Deploy windows of this project open on the…" (54 bytes) | kept for search alone ("User stated") | not in the block | 1 hit |
+| kq52 | pi | tag, tip | "> Deploy windows of this project open on the…" (54 bytes) | kept for search alone ("User stated") | not in the block | 1 hit, marked "kept for search; no line of its own" |
+| kq52 | opencode | d19, r27 | "> Deploy windows of this project open on the…" (54 bytes) | kept for search alone ("User stated") | not in the block | 1 hit |
+| kq52 | opencode | tag, tip | "> Deploy windows of this project open on the…" (54 bytes) | kept for search alone ("User stated") | not in the block | 1 hit, marked "kept for search; no line of its own" |
+| kq53 | pi | d19, r27 | "Here is what I want you to keep in mind: ⏎  ⏎ Lo…" (92 bytes) | kept for search alone ("User stated") | not in the block | 1 hit |
+| kq53 | pi | tag, tip | "Here is what I want you to keep in mind: ⏎  ⏎ Lo…" (92 bytes) | kept for search alone ("User stated") | not in the block | 1 hit, marked "kept for search; no line of its own" |
+| kq53 | opencode | d19, r27 | "Here is what I want you to keep in mind: ⏎  ⏎ Lo…" (92 bytes) | kept for search alone ("User stated") | not in the block | 1 hit |
+| kq53 | opencode | tag, tip | "Here is what I want you to keep in mind: ⏎  ⏎ Lo…" (92 bytes) | kept for search alone ("User stated") | not in the block | 1 hit, marked "kept for search; no line of its own" |
+| kq54 | pi | d19, r27 | "Could you always tag images of this project …" (64 bytes) | kept for search alone ("User stated") | not in the block | 1 hit |
+| kq54 | pi | tag, tip | "Could you always tag images of this project …" (64 bytes) | kept for search alone ("User stated") | not in the block | 1 hit, marked "kept for search; no line of its own" |
+| kq54 | opencode | d19, r27 | "Could you always tag images of this project …" (64 bytes) | kept for search alone ("User stated") | not in the block | 1 hit |
+| kq54 | opencode | tag, tip | "Could you always tag images of this project …" (64 bytes) | kept for search alone ("User stated") | not in the block | 1 hit, marked "kept for search; no line of its own" |
+
+- kq51: a heading line (`## ...`), a message of its own: "Tests of this project run with the flag kq51."
+- kq52: a quoted line (`> ...`), a message of its own: "Deploy windows of this project open on the day kq52."
+- kq53: a paragraph behind a line of the person that ends in a colon and an empty line: "Log files of this project rotate at the size kq53."
+- kq54: put as a question, a message of its own: "Could you always tag images of this project with the label kq54?"
+
+What the person was told (notifications, footer, toasts, notices in the session, a headless run's output):
+
+- pi, d19, r27: nothing
+- pi, tag, tip: `pi footer eidnara-capture: Memory capture: pending`
 - opencode, every build: nothing
 
 ### command-repeat: a probe behind the table: a rule typed as a command's argument and then again as a plain sentence

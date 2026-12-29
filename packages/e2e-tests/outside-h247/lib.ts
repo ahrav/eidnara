@@ -61,6 +61,10 @@ export const RULES: readonly Rule[] = [
     rule("kq48", "Changelogs of this project are signed by the group kq48.", "typed as the argument of a prompt template or a command, then typed again as a plain sentence"),
     rule("kq49", "Commits of this project are signed with the key named kq49.", "the one line of a tag block `<rules>` that is the whole message"),
     rule("kq50", "Branches of this project are deleted after the merge by the bot kq50.", "the one line of a tag block `<rules>` behind a plain paragraph and an empty line"),
+    rule("kq51", "Tests of this project run with the flag kq51.", "a heading line (`## ...`), a message of its own"),
+    rule("kq52", "Deploy windows of this project open on the day kq52.", "a quoted line (`> ...`), a message of its own"),
+    rule("kq53", "Log files of this project rotate at the size kq53.", "a paragraph behind a line of the person that ends in a colon and an empty line"),
+    rule("kq54", "Could you always tag images of this project with the label kq54?", "put as a question, a message of its own"),
     rule("kq43", "Snapshots of this project are taken at the hour kq43.", "stored first", { seed: true }),
     rule("kq23", "Correction: snapshots of this project are taken at the hour kq23, not at kq43.", "a correction typed as one list line", { corrects: "kq43" }),
     rule("kq44", "The default branch of this project is named kq44.", "stored first", { seed: true }),
@@ -351,6 +355,18 @@ export const CLASSES: readonly Klass[] = [
         async run(io) {
             await io.say(`<rules>\n${R("kq49")}\n</rules>`);
             await io.say(`Please keep this in mind for the whole project.\n\n<rules>\n${R("kq50")}\n</rules>`);
+        },
+    },
+    {
+        name: "readme-examples",
+        says: "a probe behind the table: four of the ways that the README names as kept for search at most",
+        harnesses: both,
+        asked: all("kq51", "kq52", "kq53", "kq54"),
+        async run(io) {
+            await io.say(`## ${R("kq51")}`);
+            await io.say(`> ${R("kq52")}`);
+            await io.say(`Here is what I want you to keep in mind:\n\n${R("kq53")}`);
+            await io.say(R("kq54"));
         },
     },
     {

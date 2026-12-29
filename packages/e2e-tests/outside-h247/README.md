@@ -5,7 +5,7 @@ with no ticket. Every message in it is made up, and the model is scripted: no co
 
 ## What it does
 
-`lib.ts` holds 16 classes of message with 36 made-up rules, each rule with a token of its own (`kq01` to `kq50`), and the
+`lib.ts` holds 17 classes of message with 40 made-up rules, each rule with a token of its own (`kq01` to `kq54`), and the
 scripted model: it proposes every rule that a user's message shows it, as the user's own lasting statement, and names
 `replaces` for a correction. `pi.ts` and `oc.ts` type one class into a Pi session (RPC mode) or an OpenCode session
 (`opencode serve`) over a release build of the daemon's fixture, with one daemon and one data root a run, then open the
@@ -43,6 +43,6 @@ The bisect walks the first-parent line, builds each commit, and answers by wheth
 
 ## The prototype beside it
 
-The commit above this directory's on the branch changes `crates/daemon/src/memory_capture.rs`: a statement's record is
+The commit `b7c71dfdd` of the branch changes `crates/daemon/src/memory_capture.rs`: a statement's record is
 keyed by its composed form (Unicode NFC), so a rule typed again in another form of the same letters is the stored rule.
 The class `unicode-repeat` measures it.
