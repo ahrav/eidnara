@@ -29,9 +29,11 @@ today.
 - Way back (#2112): for `explicit_reject` and `quarantine` `judgeWayBack`
   sends one more preview, `[operation, mark_stale]`, under a key that nothing
   commits, once the mark's own preview denied nothing. Its verdicts decide the
-  text of the question and of the reply alone: a denied `mark_stale` says that
-  nothing takes the mark back, where both verdicts start from what the mark's
-  own preview saw and continue one another. In every other case the mark goes on
+  text of the question and of the reply alone: a denied `mark_stale` that leaves
+  the memory rejected, contradicted or quarantined says that nothing takes the
+  mark back, where the second verdict continues the first and the first starts
+  from what the mark's own preview saw or, behind a receipt, from one of those
+  three dispositions. In every other case the mark goes on
   as if there were no such preview
   (`packages/opencode-plugin/src/shared/memory-mark-command.ts#judgeWayBack`).
 - `verdictFor` returns null unless `results.length == 1` and the single
@@ -51,11 +53,11 @@ today.
 - Actors in the current tree: `user:opencode` (`packages/opencode-plugin/src/hooks/context/command-handler.ts#MEMORY_MARK_ACTOR`),
   `user:pi` (`packages/pi-plugin/src/commands/eidnara-memory-mark.ts#PI_MEMORY_MARK_ACTOR`).
 - Client: `targetIds` collects tokens for `supersede_decision` and
-  `retire_decision` only (`client.ts:764-771`), so a disposition commit
+  `retire_decision` only (`packages/opencode-plugin/src/shared/kernel-client/client.ts:764-771`), so a disposition commit
   sends no tokens; `previewDispositions` sends `commitBody(.., true)`,
   which adds `preview: true` (`:716-761`, `:899`, `:915`).
 - Tests: the suite at `memory-mark-command.test.ts:488`, with the mismatched-
-  verdict matrix at `:1539` and that of the advisory preview at `:1296`; PR A adds `:330` (both bodies carry the same
+  verdict matrix at `:1543` and that of the advisory preview at `:1296`; PR A adds `:330` (both bodies carry the same
   operation with its evidence and `source_kind: "user"`), `:357`, and
   `:470`.
 

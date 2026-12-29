@@ -110,7 +110,7 @@ constructs the state a marker would observe, verified by reading the test.
 The same tests also construct `disposition_subject_classes_differ_from_caller`
 (`crates/daemon/tests/kernel_routes.rs#a_dispute_citing_live_project_evidence_lands_with_the_id_and_the_reporter` disputes route-written subjects under
 `source_kind: "user"`; `crates/daemon/tests/kernel_routes.rs#a_dispute_on_an_authority_bearer_copies_its_reason_onto_demoted_dependents` disputes an `ExplicitUser` approval under
-`assistant`).
+`source_kind: "user"`, behind the refusal of the same dispute under `assistant`).
 
 Every other marker in the table above stays a queued coverage check with
 no owning ticket: `disposition_relaxation_with_valid_approval`,

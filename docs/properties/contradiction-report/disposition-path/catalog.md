@@ -108,7 +108,7 @@ Every record is labelled individually. The shared evidence for
 `handle_kernel_commit` with no `#[cfg]` attribute, in a default build with
 no configuration. The TypeScript command is registered in both harnesses:
 `packages/pi-plugin/src/index.ts:1153` and
-`packages/opencode-plugin/src/features/builtin-commands/commands.ts:50-53`,
+`packages/opencode-plugin/src/features/builtin-commands/commands.ts:51-54`,
 which `packages/opencode-plugin/src/index.ts:619` installs.
 Records on Kernel internals name the production writer that reaches them.
 
@@ -306,7 +306,7 @@ Open questions:
 
 Type: safety
 Reachability: default-production - `crates/daemon/src/lib.rs:16476`; strict parsing applies
-to every body after envelope keys are stripped (`mod.rs:487-500`).
+to every body after envelope keys are stripped (`crates/daemon/src/kernel_routes/mod.rs#parse_request_body`).
 Status: invalidated
 Exercised: not yet - the record was invalidated by PR A before a test
 pinned it. The strict-parsing half still holds; no test sends an unknown
@@ -359,8 +359,8 @@ Open questions:
 
 Type: safety
 Reachability: default-production - production writers that set
-`evidence_id` on an `AdmissionEvent`: `crates/daemon/src/harness_sources.
-rs:976` (`EventKind::Other`) is the only production writer; the
+`evidence_id` on an `AdmissionEvent`:
+`crates/daemon/src/harness_sources.rs:1276` (`EventKind::Other`) is the only production writer; the
 `memory_reviewer/lifecycle.rs:649` citation is inside `#[cfg(test)]`
 (module at `:500`) and is an `ObservationSpec`, so it is not a writer of
 this path (portfolio refinement R1). Re-labelled at the PR A tip: the
@@ -369,7 +369,7 @@ disposition route now sets `Some(evidence_id)` for a dispute
 live and cited by the bound project in the same transaction
 (`commit.rs:1014-1016`, `crates/daemon/src/kernel_routes/commit.rs#require_visible_evidence`). The route therefore never reaches the
 accept-retired branch or the dangling-id FK branch; both remain reachable
-from `harness_sources.rs:976` and from any store-API caller of
+from `crates/daemon/src/harness_sources.rs:1276` and from any store-API caller of
 `record_admission` (`commit.rs:62-65`).
 Status: active
 Exercised: not yet - no test writes an admission row citing a retired
@@ -643,7 +643,7 @@ key of an erased write, or it returns the store's failure where the erase
 cannot be read. Every request, so `always`.
 Fault/timing angle: a lost response (`outcome_unknown`) followed by the
 client's single reissue under the same identity
-(`client.ts:339-340`, `:516-519`); a replay whose original `result` predates the
+(`packages/opencode-plugin/src/shared/kernel-client/client.ts:339-340`, `:516-519`); a replay whose original `result` predates the
 `dispositions` key.
 Required faults and enabling state: a committed disposition; a repeat with
 equal digest; a repeat with a different digest; a reissue after a dropped
@@ -678,7 +678,7 @@ Open questions:
 Type: safety
 Reachability: default-production - command registered in both plugins
 (`packages/pi-plugin/src/index.ts:1153`;
-`packages/opencode-plugin/src/features/builtin-commands/commands.ts:50-53`).
+`packages/opencode-plugin/src/features/builtin-commands/commands.ts:51-54`).
 Status: active
 Exercised: partial - the suite at `memory-mark-command.test.ts:488` covers
 confirmation, decline, denial, replay, cancellation, separator refusal,
@@ -726,7 +726,7 @@ mismatched, empty, or multiple verdicts; a recorded identity; a
 `visibility_changes: true` preview.
 Confidence: high - [evidence](evidence/memory-mark-command-commits-only-the-previewed-operation.md).
 Existing check: `memory-mark-command.test.ts:489`, `:512`, `:534`, `:903`,
-`:936`, `:947`, `:1163`, `:1460`, `:1478`, `:1509`, `:1525`, `:1539`, and PR A's `:330`,
+`:936`, `:947`, `:1163`, `:1296`, `:1464`, `:1482`, `:1513`, `:1529`, `:1543`, and PR A's `:330`,
 `:357`, `:470`. Status unaudited.
 Impact: committing an operation the user did not preview, or treating a
 foreign verdict as the answer, would apply a disposition the confirmation
@@ -958,7 +958,7 @@ tool; a `producer` naming another plugin.
 Confidence: high - [evidence](evidence/commit-actor-cause-and-source-kind-are-caller-asserted.md).
 Read `IntentRequest::into_intent` (`crates/daemon/src/kernel_routes/project.rs#into_intent`),
 `kernel_route_scope` (`crates/daemon/src/kernel_routes/mod.rs#kernel_route_scope`), the envelope keys stripped before
-body parsing (`ENVELOPE_KEYS`, `mod.rs:487`), and every use of the bound
+body parsing (`crates/daemon/src/kernel_routes/mod.rs#ENVELOPE_KEYS`), and every use of the bound
 scope in `handle_kernel_commit` (`crates/daemon/src/kernel_routes/commit.rs#handle_kernel_commit`, `commit.rs:1587`, `:1606-1610`, `:1613`).
 Existing check: `crates/daemon/tests/kernel_routes.rs#a_dispute_citing_live_project_evidence_lands_with_the_id_and_the_reporter` for `actor` and `cause` stored as
 sent on a `test` binding. Status unaudited.
