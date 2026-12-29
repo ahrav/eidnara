@@ -48,16 +48,14 @@ describe("createEidnaraNoteTools", () => {
         expect(requests[1]).not.toHaveProperty("projectRoot");
     });
 
-    it("takes four actions and no fifth, and reads dismissed notes by its filter", async () => {
+    it("shows the model four actions, and hands the filters of a dismissed note on", async () => {
         const { requests, note } = recordingNote();
         const { args, execute } = createEidnaraNoteTools({
             rustToolBackends: { note },
         }).eidnara_note;
         const takes = sdkTool.schema.object(args);
-        const taken = ["write", "read", "dismiss", "update", "delete", "erase"].filter(
-            (action) => takes.safeParse({ action }).success,
-        );
-        expect(taken).toEqual(["write", "read", "dismiss", "update"]);
+        const shown = sdkTool.schema.toJSONSchema(takes).properties?.action;
+        expect(shown).toMatchObject({ enum: ["write", "read", "dismiss", "update"] });
         for (const filter of ["dismissed", "all"] as const) {
             const read = takes.parse({ action: "read", filter });
             await execute(read, toolContext());

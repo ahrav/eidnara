@@ -83,9 +83,10 @@ describe("Pi eidnara_note", () => {
                 name: "eidnara_note",
                 arguments: params as never,
             });
-        for (const action of ["write", "read", "dismiss", "update"])
-            expect(checked({ action })).toMatchObject({ action });
-        for (const action of ["delete", "erase"]) expect(() => checked({ action })).toThrow();
+        const { action } = createEidnaraNoteTool({ rustToolBackends }).parameters.properties;
+        const shown = action.anyOf.map((one) => one.const).join();
+        expect(shown).toBe("write,read,dismiss,update");
+        expect(() => checked({ action: "delete" })).toThrow();
         for (const filter of ["dismissed", "all"])
             await callNote({ rustToolBackends, params: checked({ action: "read", filter }) });
         expect(requests.map(({ action, filter }) => [action, filter])).toEqual([

@@ -29268,16 +29268,16 @@ pub(crate) mod tests {
             let served_outputs = |request: &TransformRequest| {
                 let served = run(&s, request, &spine());
                 let served = serde_json::to_string(served.messages()).unwrap();
-                ["quartz-meadow", "copper-lantern", "cedar-prism"].map(|word| served.contains(word))
+                ["walnut-", "quartz-", "copper-", "cedar-"].map(|word| served.contains(word))
             };
-            assert_eq!(served_outputs(&request), [true; 3], "{profile:?}");
+            assert_eq!(served_outputs(&request), [true; 4], "{profile:?}");
             let rows = s.load_tags_for_session("kept").unwrap();
             let results = rows.iter().filter(|row| row.kind == "tool_result");
             let results: Vec<_> = results.map(|row| row.block_id.clone()).collect();
 
             s.append_pending_agent_drops("kept", &results, 1).unwrap();
             request.render_config = "cfg1".to_owned();
-            assert_eq!(served_outputs(&request), [false; 3], "{profile:?}");
+            assert_eq!(served_outputs(&request), [true, false, false, false]);
             assert_eq!(s.load_tags_for_session("kept").unwrap(), rows);
         }
     }

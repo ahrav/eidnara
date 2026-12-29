@@ -42966,8 +42966,8 @@ mod tests {
         assert!(!page.contains("ready note 104"));
     }
 
-    /// A dismissed note stays for the agent, which reads it with a filter that names it and not by default. It fails a
-    /// default that lists it, and a filter that reads another state.
+    /// A dismissed note stays for the agent, which reads it with a filter that names it and not by default, and the tool
+    /// has no action that erases it. It fails a default that lists it, and a filter that reads another state.
     #[tokio::test(flavor = "current_thread")]
     async fn a_dismissed_note_is_read_with_the_dismissed_or_the_all_filter_alone() {
         const NOTE: &str = "Look at the lamp again.";
@@ -42977,15 +42977,26 @@ mod tests {
             default_test_config(),
             resolver,
         );
-        let call = async |args: Value| tool_text(call_facade(&handler, "eidnara_note", args).await);
-        call(json!({"action": "write", "content": NOTE})).await;
-        assert!(call(json!({"action": "read"})).await.contains(NOTE));
-        call(json!({"action": "dismiss", "note_id": 1})).await;
+        let answer =
+            async |args: Value| tool_body(call_facade(&handler, "eidnara_note", args).await);
+        let call = async |args: Value| {
+            let body = answer(args).await;
+            assert_eq!(body["isError"], json!(false), "{body}");
+            body["content"][0]["text"].as_str().unwrap().to_owned()
+        };
+        call(json!({"action": "write", "content": NOTE, "command_id": "write"})).await;
+        let refused = answer(json!({"action": "delete", "note_id": 1, "command_id": "no"})).await;
+        assert_eq!(refused["isError"], json!(true), "{refused}");
+        let read = json!({"action": "read"});
+        assert!(call(read.clone()).await.contains(NOTE));
+        call(json!({"action": "dismiss", "note_id": 1, "command_id": "dismiss"})).await;
+        assert!(!call(read).await.contains(NOTE));
         for (filter, is_read) in [
-            (Value::Null, false),
-            (json!("active"), false),
-            (json!("dismissed"), true),
-            (json!("all"), true),
+            ("active", false),
+            ("pending", false),
+            ("ready", false),
+            ("dismissed", true),
+            ("all", true),
         ] {
             let read = call(json!({"action": "read", "filter": filter})).await;
             assert_eq!(read.contains(NOTE), is_read, "{filter}: {read}");

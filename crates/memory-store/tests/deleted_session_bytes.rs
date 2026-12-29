@@ -447,7 +447,7 @@ fn a_truncation_waits_for_the_connection_within_its_limit() {
     assert!(truncates(&store));
 }
 
-/// A deleted session's note is read by nobody, and its text stays: the change feed keeps the row that wrote the note
+/// A deleted session's plain note is read by nobody, and its text stays: the change feed keeps the row that wrote the note
 /// and gains one for its deletion, each with the whole note. It fails a delete that takes the text out of every table.
 #[test]
 fn a_deleted_sessions_note_is_read_by_nobody_and_its_text_stays() {

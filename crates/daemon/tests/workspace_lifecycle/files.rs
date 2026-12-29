@@ -1,4 +1,5 @@
-//! LC1 on the fixture daemon: the Kernel store's file and its log.
+//! LC1 on the fixture daemon: the Kernel store's file and its log. The last test erases nothing: on the daemon in the
+//! test's process it holds in which directory of the data home the memory and a session's history stand.
 
 use std::path::Path;
 

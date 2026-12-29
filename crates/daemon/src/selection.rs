@@ -2608,8 +2608,8 @@ mod tests {
         );
     }
 
-    /// A call that the daemon shortens keeps its input whole up to 500 bytes of JSON, and above that the first five
-    /// characters of each text.
+    /// The skeleton of a call keeps its input whole up to 500 bytes of JSON, and above that the first five characters of
+    /// each text. The marker of an edit goes by other rules.
     #[test]
     fn a_shortened_call_keeps_its_input_whole_up_to_500_bytes() {
         let input = |length: usize| serde_json::json!({ "command": "x".repeat(length) });
