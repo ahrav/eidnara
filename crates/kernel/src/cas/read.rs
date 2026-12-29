@@ -1,4 +1,4 @@
-use rusqlite::{OptionalExtension, TransactionBehavior, params};
+use rusqlite::{OptionalExtension, TransactionBehavior};
 use sha2::{Digest, Sha256};
 
 use super::{
@@ -234,40 +234,30 @@ fn egress_facts_tx(
     destination: ArtifactDestination,
     asker: Option<&ProjectScope>,
 ) -> Result<ArtifactEgressFacts, KernelError> {
-    let tombstoned = tx
-        .query_row_cached(
-            "SELECT 1 FROM artifact_purge_tombstones WHERE artifact_digest=?1",
-            [digest],
-            |_| Ok(()),
-        )
-        .optional()
-        .map_err(map_sqlite)?
-        .is_some();
     let told_of_the_purge = ArtifactEgressFacts {
         eligibility: ArtifactEligibility::Denied(EligibilityDeniedReason::Tombstoned),
         stored_class: None,
     };
-    if tombstoned && asker.is_none() {
-        return Ok(told_of_the_purge);
-    }
     // The ended rows of purged bytes count too. The first row that the asker counts ends that read, so none of them
-    // enters the fold.
+    // enters the fold. Each row says whether its bytes are purged, so the purge is read alone only where there is none.
     let mut statement = tx
         .prepare_cached(
-            "SELECT evidence_id,sensitivity_class,provider_egress_class FROM evidence_meta
-             WHERE artifact_digest=?1 AND (?2 OR invalidated_commit_seq IS NULL)",
+            "SELECT evidence_id,sensitivity_class,provider_egress_class,
+                    EXISTS(SELECT 1 FROM artifact_purge_tombstones WHERE artifact_digest=?1)
+             FROM evidence_meta WHERE artifact_digest=?1 AND (invalidated_commit_seq IS NULL OR
+                    EXISTS(SELECT 1 FROM artifact_purge_tombstones WHERE artifact_digest=?1))",
         )
         .map_err(map_sqlite)?;
-    let mut rows = statement
-        .query(params![digest, tombstoned])
-        .map_err(map_sqlite)?;
+    let mut rows = statement.query([digest]).map_err(map_sqlite)?;
     let mut stored_class: Option<(Sensitivity, ProviderEgress)> = None;
     while let Some(row) = rows.next().map_err(map_sqlite)? {
-        let sensitivity: String = row.get(1).map_err(map_sqlite)?;
-        let egress: String = row.get(2).map_err(map_sqlite)?;
+        // One digest can have many rows, so no text of a row is copied.
+        let text = |column| Ok(row.get_ref(column)?.as_str()?);
+        let sensitivity = text(1).map_err(map_sqlite)?;
+        let egress = text(2).map_err(map_sqlite)?;
         let class = (
-            Sensitivity::from_stored(&sensitivity),
-            ProviderEgress::from_stored(&egress),
+            Sensitivity::from_stored(sensitivity),
+            ProviderEgress::from_stored(egress),
         );
         let folded = stored_class.map_or(class, |(sensitivity, egress)| {
             (
@@ -279,16 +269,29 @@ fn egress_facts_tx(
         if stored_class == Some(folded) {
             continue;
         }
-        if let Some(asker) = asker {
-            let evidence_id: String = row.get(0).map_err(map_sqlite)?;
-            if held_elsewhere(tx, &evidence_id, asker)? {
-                continue;
-            }
+        if let Some(asker) = asker
+            && held_elsewhere(tx, text(0).map_err(map_sqlite)?, asker)?
+        {
+            continue;
         }
-        if tombstoned {
+        if row.get(3).map_err(map_sqlite)? {
             return Ok(told_of_the_purge);
         }
         stored_class = Some(folded);
+    }
+    if stored_class.is_none() && asker.is_none() {
+        let tombstoned = tx
+            .query_row_cached(
+                "SELECT 1 FROM artifact_purge_tombstones WHERE artifact_digest=?1",
+                [digest],
+                |_| Ok(()),
+            )
+            .optional()
+            .map_err(map_sqlite)?
+            .is_some();
+        if tombstoned {
+            return Ok(told_of_the_purge);
+        }
     }
     Ok(ArtifactEgressFacts {
         eligibility: eligibility_for(stored_class, destination),

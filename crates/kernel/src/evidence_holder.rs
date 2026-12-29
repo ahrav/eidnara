@@ -6,31 +6,32 @@
 
 use rusqlite::{OptionalExtension, Transaction, params};
 
+use crate::cas::is_artifact_digest;
 use crate::local_file::CAPTURE_ID_PREFIX;
 use crate::scope::load_scope_terms;
 use crate::source_descriptor::{SOURCE_DESCRIPTOR_KIND, stored_detail};
 use crate::{CachedSql, Envelope, KernelError, KernelStore, ProjectScope, map_sqlite};
 
-/// The project whose digest `key` opens with, as a route's operation key does.
-fn project_of_key(key: &str) -> Option<ProjectScope> {
+/// The digest of the project that `key` opens with, as a route's operation key does.
+fn project_of_key(key: &str) -> Option<&str> {
     let (digest, _) = key.split_once(':')?;
-    ProjectScope::new(digest).ok()
+    is_artifact_digest(digest).then_some(digest)
 }
 
 /// [`project_of_key`] of the commit that wrote an evidence row. The reviewer's key is its capture's evidence id, whose
 /// digest stands behind a prefix.
-fn project_of_writer(key: &str) -> Option<ProjectScope> {
+fn project_of_writer(key: &str) -> Option<&str> {
     project_of_key(key.strip_prefix(CAPTURE_ID_PREFIX).unwrap_or(key))
 }
 
 /// Whether an evidence row that was written under the operation key `key` is no row of `project`'s, whatever else
 /// stands of it: the key names another.
 pub(crate) fn names_another(key: &str, project: &ProjectScope) -> bool {
-    project_of_writer(key).is_some_and(|named| named.digest() != project.digest())
+    project_of_writer(key).is_some_and(|named| named != project.digest())
 }
 
 /// [`KernelStore::evidence_holder`] in `tx`, whose own rows count too.
-fn holder_in(tx: &Transaction<'_>, id: &str) -> Result<Option<ProjectScope>, KernelError> {
+fn holder_in(tx: &Transaction<'_>, id: &str) -> Result<Option<String>, KernelError> {
     // The registry holds the row's commit as well; a row whose two copies differ is damaged and names nobody.
     let row: Option<(String, i64)> = tx
         .query_row_cached(
@@ -46,7 +47,7 @@ fn holder_in(tx: &Transaction<'_>, id: &str) -> Result<Option<ProjectScope>, Ker
         return Ok(None);
     };
     if let Some(project) = project_of_writer(&key) {
-        return Ok(Some(project));
+        return Ok(Some(project.to_owned()));
     }
     // The publisher describes a row in the row's own commit, and behind it only where it retained the row alone. A
     // descriptor that was retired since counts.
@@ -76,6 +77,7 @@ fn holder_in(tx: &Transaction<'_>, id: &str) -> Result<Option<ProjectScope>, Ker
                 None => None,
             };
             let project = terms.as_deref().and_then(ProjectScope::named_by);
+            let project = project.map(|project| project.digest().to_owned());
             if project.is_none() || (holder.is_some() && holder != project) {
                 return Ok(None);
             }
@@ -95,7 +97,7 @@ pub(crate) fn holds(
     project: &ProjectScope,
 ) -> Result<Option<bool>, KernelError> {
     match holder_in(tx, id) {
-        Ok(holder) => Ok(holder.map(|holder| holder.digest() == project.digest())),
+        Ok(holder) => Ok(holder.map(|holder| holder == project.digest())),
         Err(KernelError::CorruptCanonicalRow) => Ok(None),
         Err(error) => Err(error),
     }
@@ -121,7 +123,7 @@ pub(crate) fn check_holder(
         return Ok(());
     };
     match holder_in(tx, evidence_id)? {
-        Some(read) if read.digest() == holder.digest() => Ok(()),
+        Some(read) if read == holder.digest() => Ok(()),
         _ => Err(KernelError::Conflict),
     }
 }
@@ -152,6 +154,6 @@ impl KernelStore {
     /// evidence or for scope terms that do not load.
     pub fn evidence_holder(&self, evidence_id: &str) -> Result<Option<String>, KernelError> {
         let (_, holder) = self.read_snapshot(0, |tx, _| holder_in(tx, evidence_id))?;
-        Ok(holder.map(|project| project.digest().to_owned()))
+        Ok(holder)
     }
 }
