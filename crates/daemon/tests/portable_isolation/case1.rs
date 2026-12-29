@@ -11,9 +11,9 @@ use super::support::applied::applied_messages;
 
 const LEDGER: &str = "alice keeps the harbor ledger in the blue drawer";
 
-const NAMES: [&str; 17] = [
+const NAMES: [&str; 18] = [
     "1.1", "1.2", "1.3", "1.4", "1.5", "1.6", "1.7", "1.8", "1.9", "1.10", "1.11", "1.12", "1.13",
-    "1.14", "1.15", "1.16", "1.17",
+    "1.14", "1.15", "1.16", "1.17", "1.18",
 ];
 
 /// Case 1. Through Bind a host can say "two users" in two ways: two principals of one workspace, or a workspace for
@@ -275,6 +275,37 @@ async fn plugins_path(site: &Site, own: &Site, table: &mut Table) {
         "the same",
     );
     capture_work(site, own, table).await;
+
+    // The operator erases the rule that alice typed. The daemon wrote a record of her statement beside the memory,
+    // which holds the same words and goes with it.
+    let key = (block.lines().find(|held| held.ends_with(&line)))
+        .and_then(|held| held.split(':').next())
+        .map(str::trim)
+        .expect("the rule's line opens with its id");
+    assert!(key.starts_with("mem_"), "{block}");
+    let directory = project.to_str().expect("a UTF-8 path");
+    let erase = [
+        ("--workspace", "harbor-app"),
+        ("--directory", directory),
+        ("--key", key),
+        ("--operator", "operator"),
+        ("--principal", "alice"),
+    ];
+    let erase: Vec<&str> = erase
+        .iter()
+        .flat_map(|(name, value)| [*name, *value])
+        .collect();
+    site.erase_with(&erase).await;
+    assert_eq!(site.rows_holding(KERNEL_STORE, RULE), [], "probe 1.18");
+    assert_eq!(holding_rule(&hers.pass().await), Vec::<&str>::new());
+    table.same(
+        "1.18",
+        "the operator erases the rule that alice typed, by the id that her second session was served it under, with the \
+         project's directory and her name",
+        "`done`; no row of the kernel's store holds the rule's words, and the next pass of her second session is \
+         served none",
+        "the words are gone",
+    );
 }
 
 /// Rows 1.10, 1.11 and 1.13. Bob's route asks for capture work while alice's rule waits, and alice's then takes it.

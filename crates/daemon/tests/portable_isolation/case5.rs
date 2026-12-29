@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
 use portable_contract::BindRequest;
-use portable_gateway::{internal_session, unmapped_root};
+use portable_gateway::{SeedMemory, SeedStanding, SeedStatement, internal_session, unmapped_root};
 use serde_json::{Value, json};
 
 use super::cited::{DAEMON_USER_READS_THE_KEY, HOST_CLOSES_THE_INPUT, HOST_SENDS_BIND};
@@ -11,8 +11,8 @@ use super::harness::{
 };
 use super::support::gateway_process::{find, handle_of, read};
 
-const NAMES: [&str; 10] = [
-    "5.1", "5.2", "5.3", "5.4", "5.5", "5.6", "5.7", "5.8", "5.9", "5.10",
+const NAMES: [&str; 11] = [
+    "5.1", "5.2", "5.3", "5.4", "5.5", "5.6", "5.7", "5.8", "5.9", "5.10", "5.11",
 ];
 
 /// The root of the unmapped workspace `team-x`: `printf 'eidnara.portable.workspace.v1\0team-x' | sha256sum`. It is
@@ -293,6 +293,45 @@ async fn case5_a_revoked_membership() {
          query, the handle, the principal and the workspace id",
         "none of them; one `answered` line for the Bind and one for the Find",
         "none",
+    );
+
+    // A note that was corrected once and is then erased: the text of each revision goes, the first's as the head's.
+    let (red, green) = (
+        "team y keeps its tide tables in the red folder",
+        "team y keeps its tide tables in the green folder",
+    );
+    let folder = site.write(&carol, "folder", red).await;
+    let correction = SeedStatement::Correct {
+        predecessor: &folder,
+        memory: SeedMemory::tool("DECISION", green),
+        writer: "carol",
+    };
+    let corrected = site
+        .state(&carol, &correction, SeedStanding::Authored)
+        .await;
+    let corrected = corrected.expect("the correction is written");
+    for text in [red, green] {
+        assert_eq!(
+            site.rows_holding(KERNEL_STORE, text),
+            [("decisions".to_owned(), 1)]
+        );
+    }
+    site.erase("team-y", &folder.object_id).await;
+    for text in [red, green] {
+        assert_eq!(site.rows_holding(KERNEL_STORE, text), [], "probe 5.11");
+    }
+    let files = site.holding(&[red, green]);
+    assert_eq!(files, [Vec::<String>::new(), Vec::new()], "probe 5.11");
+    let (mut hers, handle) = site.bound(1, &carol).await;
+    assert_eq!(found(&mut hers, &handle, "folder"), BTreeSet::new());
+    assert_missing(&mut hers, &handle, &corrected);
+    ended(hers);
+    table.same(
+        "5.11",
+        "team y corrects a note once, and its operator then erases it by the key of its first revision",
+        "`done`; no row of the kernel's store and no file under the data root holds the text of either revision, a \
+         Find leaves the note out and a Read of its head answers `missing`",
+        "the text of each revision is gone",
     );
     table.finish(&NAMES);
 }

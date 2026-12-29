@@ -562,7 +562,6 @@ impl Site {
     /// The fixture daemon answers `done` at once. A real build's publishes copies of a memory for its search, so there
     /// the operator does what the README says of a `pending` until the same command says `done`.
     pub async fn erase(&self, workspace: &str, key: &str) {
-        let deadline = Instant::now() + Duration::from_secs(60);
         let args = [
             "--workspace",
             workspace,
@@ -571,9 +570,16 @@ impl Site {
             "--operator",
             "operator",
         ];
+        self.erase_with(&args).await;
+    }
+
+    /// [`Self::erase`] with the command's arguments as given, as for a memory of a project's directory or of one
+    /// principal's own.
+    pub async fn erase_with(&self, args: &[&str]) {
+        let deadline = Instant::now() + Duration::from_secs(60);
         loop {
             self.settled(1).await;
-            let (status, stdout, stderr) = run(erase_command(&self.root, &args));
+            let (status, stdout, stderr) = run(erase_command(&self.root, args));
             let erase: Value = serde_json::from_str(&stdout).unwrap_or_else(|_| panic!("{stderr}"));
             if erase == json!({"state": "done", "joined": []}) {
                 assert_eq!(status, 0, "{stderr}");
