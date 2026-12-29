@@ -435,8 +435,8 @@ fn find_result(line: &mut Reader) -> Option<Option<FindResult>> {
 }
 
 /// The `scope`, `author` and `applies_to` of a provenance; `None` where it holds no scope, or another of the three with
-/// no value of its type. Such a name does not read as an absent one, since an absent `applies_to` says that the record
-/// applies to the whole workspace.
+/// no value of its type. Such a name does not read as an absent one: under version 2, an absent `applies_to` says that
+/// the store names no principal the record applies to.
 fn attribution([scope, author, applies_to]: [Option<Option<Text>>; 3]) -> Option<Attribution> {
     let scope = named(scope??)?;
     if matches!((&author, &applies_to), (Some(None), _) | (_, Some(None))) {
@@ -1366,7 +1366,7 @@ pub struct Attribution {
         deserialize_with = "present"
     )]
     pub author: Option<String>,
-    /// The one principal the record applies to; absent where it applies to the whole workspace, and under version 1.
+    /// The one principal the record applies to; absent where the store names none, and under version 1.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -1387,8 +1387,8 @@ impl Provenance {
 }
 
 impl Attribution {
-    /// What Read's provenance says of each record on a version 1 binding, and of a workspace's record that names no author
-    /// and applies to all of the workspace.
+    /// What Read's provenance says of each record on a version 1 binding, and of a workspace's record for which the store
+    /// holds neither name.
     pub const WORKSPACE: Self = Self {
         scope: Scope::Workspace,
         author: None,

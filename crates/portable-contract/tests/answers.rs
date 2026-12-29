@@ -1410,10 +1410,10 @@ fn first_provenance(answer: FindAnswer) -> Option<Attribution> {
     results.remove(0).provenance
 }
 
-/// A provenance with no scope, and a name that is no string of 1 to 256 bytes, make the line undecodable: read as an
-/// absent one, a broken `applies_to` would say that the record applies to the whole workspace. The derive is no step of
-/// the decoder and holds no length. It reads a line that decodes as the decoder does, and takes no `null` for a name or
-/// for the provenance: one that took its default for an optional member would read it as absent.
+/// A provenance with no scope, and a name that is no string of 1 to 256 bytes, make the line undecodable: read as
+/// absent, a broken `applies_to` would say that the store names no principal the record applies to. The derive is no
+/// step of the decoder and holds no length. It reads a line that decodes as the decoder does, and takes no `null` for a
+/// name or for the provenance: one that took its default for an optional member would read it as absent.
 #[test]
 fn a_provenance_with_a_name_of_no_value_does_not_decode() {
     let longest = "n".repeat(256);
