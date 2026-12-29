@@ -1168,13 +1168,17 @@ describe("Pi eviction", () => {
     function recordingLog() {
         const { log, sessionLog } = loggerModule;
         const levels = ["debug", "info", "warn", "error"] as const;
+        const perLevel = (real: typeof log | typeof sessionLog) =>
+            levels.map((level) => spyOn(real, level));
+        const ofSession = perLevel(sessionLog);
         const spies: { mock: { calls: unknown[][] }; mockRestore: () => void }[] = [
-            log,
-            sessionLog,
-        ].flatMap((real) => levels.map((level) => spyOn(real, level)));
+            ...perLevel(log),
+            ...ofSession,
+        ];
+        const bare = Object.assign(spyOn(loggerModule, "sessionLog"), sessionLog);
         spies.push(
             Object.assign(spyOn(loggerModule, "log"), log),
-            Object.assign(spyOn(loggerModule, "sessionLog"), sessionLog),
+            bare,
             spyOn(loggerModule, "logFact"),
         );
         return {
@@ -1184,6 +1188,12 @@ describe("Pi eviction", () => {
                     .flatMap((spy) => spy.mock.calls)
                     .map((call) => Bun.inspect(call, { depth: 8 }))
                     .join("\n"),
+            /** The sessions that `message` was logged under at info: `sessionLog` itself writes there too. */
+            sessionsToldAtInfo: (message: string) =>
+                [ofSession[levels.indexOf("info")], bare]
+                    .flatMap((spy) => spy.mock.calls)
+                    .filter(([, logged]) => String(logged).includes(message))
+                    .map(([session]) => session),
             restore: () => {
                 for (const spy of spies.reverse()) spy.mockRestore();
             },
@@ -1502,6 +1512,10 @@ describe("Pi eviction", () => {
             // The log holds the failure once, with the error's own text, and nothing of what the user typed.
             const written = logged.written();
             expect(written.split("notice not shown")).toHaveLength(2);
+            // It stands under its session, at info.
+            expect(logged.sessionsToldAtInfo("notice not shown")).toStrictEqual([
+                h.sessionManager.getSessionId(),
+            ]);
             expect(written).toContain("notify failed");
             expect(written).not.toContain(INSTRUCTIONS);
             // Pi compacts by itself, with a model call, when a hook throws.
