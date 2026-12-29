@@ -391,7 +391,7 @@ The direct profile routes exactly three static target pairs. Classification runs
 
 A successful classification carries the validated typed target into the handler bind, so the composite dispatches on host-validated data and never re-parses the client body. The LocalEmbeddings target stays in this matrix even when its model bundle is missing or invalid: classification still succeeds, the bind is invoked, and the component rejects it with terminal `artifact_invalid` (Section 7.5.1). The ModelExecution component serves the five-operation LLM-run management protocol consumed by `HistorySummarizerProducer` (`session.send`, `session.subscribe`, `run.status`, `run.cancel`, `session.delete`); its application protocol is specified by the ModelExecution component that implements it, not this section. That protocol's load-bearing properties for this profile are: run lifetime is detached from transport lifetime (waiter loss never stops a run; only `run.cancel`, `session.delete`, or host shutdown does, and each terminates and reaps the complete harness subprocess group before settling), run state is process-local and bounded (a restarted host reports old run IDs as strict `missing`), and subprocess execution is confined to the hardened OpenCode/Pi adapter trust boundary (no shell, private prompt delivery, provider-scoped child environment, bounded redacted output). Before `session.send` creates a run, ModelExecution checks the requested provider's credential and the route's entry of `identity.provider_addresses` for it as Section 13.7 says, by what the route stated when it was opened; a send that it refuses returns `credential_unavailable` with the subreason and spawns no child. The subreason is the closed credential subreason of a missing, oversize, unsupported or changed row, or `provider_address_mismatch` where the credential is the host's own and the entry allows no call. Only a host that verifies credentials sends that code. A caller sends the text to no other provider for it, since the user has not asked for that, so each of the daemon's chains of models ends there. On `session.send`, `harness_unavailable` says that the harness itself cannot run, whatever the provider, and it is answered before the credential and the entry are looked at. A ModelExecution bind additionally requires harness `opencode` or `pi`; any other harness is rejected at bind with `invalid_identity` and no run state. Dynamic routing, provider discovery, and `internal_service` routing remain outside this document.
 
-The direct component exposes no `thalamus` resolver route. A facade request without an explicit or route-bound session returns the existing typed `session_unresolved` result locally and opens no resolver transport route. Bound sessions retain their proven direct path, and a session with transform lineage under another root is refused on this one with `session_unresolved` and the message `this session's context lineage belongs to another project root; start a new session in this directory.` The Context methods `session.delete`, `session.status`, `session.recomp`, `session.flush`, `session.wrapup`, `todo_state.set`, `agent_drops.append`, `guidance.get`, `manifest.get` and `state_sync` answer the same refusal on a bound route where the session has transform lineage under another root and the daemon holds no accepted transform of it on the route's own; a refused call changes nothing of the session. The Context methods `status`, `health` and `diagnostics` answer it too where the request names a string `session_id`, which MUST be the route's bound session: a route bound to another session answers `session_mismatch`, and an unbound route `route_unbound`. Transform lineage for a session is any of: a transform the host accepted on a root in this process, durable transform cache state for the session, or a live transform route bound for it; a session is proven on a root only by lineage on that root. A bound session with no transform lineage at all (a session that has not yet sent an accepted transform) is the conversation directly: nothing contradicts the route-bound identity, and the plugins bind the harness's own session id. The same rule applies to every harness the direct component admits; `harness` is a scoping claim, not authority (Section 2).
+The direct component exposes no `thalamus` resolver route. A facade request without an explicit or route-bound session returns the existing typed `session_unresolved` result locally and opens no resolver transport route. Bound sessions retain their proven direct path, and a session with transform lineage under another root is refused on this one with `session_unresolved` and the message `this session is not open on this route; start a new session.` The Context methods `session.delete`, `session.status`, `session.recomp`, `session.flush`, `session.wrapup`, `todo_state.set`, `agent_drops.append`, `guidance.get`, `manifest.get`, `state_sync` and, on a route whose memory is on, `memory_classifier.run_task` answer the same refusal on a bound route where the session has transform lineage under another root and the daemon holds no accepted transform of it on the route's own; a refused call changes nothing of the session. On a route whose memory is off, `memory_classifier.run_task` answers `authority_not_module` once the route and its bound session have passed, whatever lineage the session has, and reads no store. The Context methods `status`, `health` and `diagnostics` answer it too where the request names a string `session_id`, which MUST be the route's bound session: a route bound to another session answers `session_mismatch`, and an unbound route `route_unbound`. Where the session has transform lineage under another root and the daemon holds no accepted transform of it on the route's own, a `transform` is accepted, and the route's root gains lineage, only where its window holds no `mid` and no role over 128 bytes, projects, which a window with a repeated `mid` or with a tool result behind its head whose call it lacks (Section 7.10.3) does not, and shows the conversation that the daemon holds: by one message, not synthetic and with at least one content block, whose identity, made of the request alone, equals block by block the one stored under its `mid`; or, where the session has no stored identity and no history segment, by the ids alone of the first live message, with at least one content block, and of the newest live block, each that the session's stored state names, where it names at least one. Any other `transform` is answered the same refusal and commits nothing. `transform.boundary` is not refused by this rule. A `transform` with `lineage_switched` that is not marked `is_subagent` and whose descent edge is well formed (Section 7.10.3) is also refused so, and copies nothing, where a conversation that the edge names as prior, in `prior_conversation_key` or in an entry of `constituents`, has transform lineage under another root and the daemon holds no accepted transform of it on the route's own, whatever the window shows. For these refusals, a descent proves the pass's `session_id` on the route's root when its copy commits, even if the pass later fails. If a read of the open store by which the daemon decides this refusal fails, or deletions of sessions overtake every attempt at a durable lineage lookup, it answers `store_unavailable`, not `session_unresolved`. While no store is open, the daemon decides this refusal by what its process holds alone, accepted transforms and live transform routes, so a method that reads no store, as `manifest.get`, is served where these name no other root. Transform lineage for a session is any of: a transform the host accepted on a root in this process, durable transform cache state for the session, or a live transform route bound for it; a session is proven on a root only by lineage on that root. A bound session with no transform lineage at all (a session that has not yet sent an accepted transform) is the conversation directly: nothing contradicts the route-bound identity, and the plugins bind the harness's own session id. The same rule applies to every harness the direct component admits; `harness` is a scoping claim, not authority (Section 2).
 
 ### 7.3 `catalog.list`
 
@@ -2269,12 +2269,13 @@ the two members below. `session.status` alone carries that count, until another 
 waited for their own session: they waited when the daemon was started, a session
 of their harness asked for work that does not get those of others
 (`in_other_sessions` of `session.status`), and the daemon saw no such request of
-their own. It keeps the first 256 sessions that ask so and sees no session that
-only opens, so the number is no word on what the user opened. `given_up_elsewhere`
-stands beside the two with how many others expired behind their 30 days, by an
-enqueue of another queue (above), or by the host's maintenance pass where no route of
-their queue had asked for work since the host was started, or none in the last 24 hours.
-It names no project. Each of the two is absent where there is none.
+their own. It keeps the first 256 sessions that ask so and sees a session that only
+opens where its harness tries the queue then (below), so the number is no word on what
+the user opened. `given_up_elsewhere` stands beside the two with how many others
+expired behind their 30 days, by an enqueue of another queue (above), or by the host's
+maintenance pass where no route of their queue had asked for work since the host was
+started, or none in the last 24 hours. It names no project. Each of the two is absent
+where there is none.
 
 Both methods take the optional boolean `unattended`, absent for false. A client sends it as true where nobody sees a
 notice: in `opencode run`; in an OpenCode server while no terminal of Eidnara's plugin is connected to it, be it that of
@@ -2302,9 +2303,21 @@ harness or expire (`memory.capture`, above). Where capture is on and a
 summarizer model is configured, Pi tries the queue a quarter of a second and two
 and a half seconds after a TUI or RPC session opens, without waiting for the
 reads to finish. Print and JSON runs skip only these opening attempts. The
-normal drains at each prompt and after each run still apply. A judging run that
-a drained `next` started (above) is the daemon's own and can outlive the harness
-that called.
+normal drains at each prompt and after each run still apply. Where capture is
+on and a summarizer model is configured, OpenCode tries the queue as well, once
+while its plugin runs for each session that it does not know as a subagent's:
+as it creates the session, as a terminal of Eidnara's plugin names one that is
+opened again, or at the first prompt of an `opencode run` that hosts its own
+server, including one that resumes a session. OpenCode skips the opening drain
+if the session's directory or its Git root is the home directory and the user
+has not set `allow_home_project` to true. It does the same while a deletion of
+one of the project's sessions is still noted, neither confirmed nor given up; a
+deletion note the plugin cannot read holds back opening drains for every
+project. An opening that a note holds back does not count, so the next time that
+a terminal names the session is its opening. Neither the opening nor a prompt
+waits for that drain, and its calls of `memory.capture.next` name no `model`. A
+judging run that a drained `next` started (above) is the daemon's own and can
+outlive the harness that called.
 
 `memory.capture.drop` drops, at the wish of the user, the pending sources that
 hold no frozen plan: those that `waiting_messages` of `session.status` counts,
@@ -2364,11 +2377,15 @@ own file once more for them and for `enabled`, the switch of the plugins, which 
 a request's messages that it queues, of the text, the failed commands and the named files of a transform, of a batch
 that `next` makes ready, of that batch's answer, behind the record of its dispatch, of the judging that a drained `next`
 starts and of each request and each reply of it, and of an answer that `submit` keeps. That file alone is asked, and no
-version that the daemon admitted earlier. No file is a yes; one that gives no JSON object is a no, and so is one that
-holds one of the four as anything but a literal `true`, also where the daemon rejects it for another key, and one that
-holds a key at its top, in its `memory` or in its `history_summarizer` that the plugins' schema does not name, which can
-be a misspelled no, and one that does not answer within two seconds. The operation then answers `disabled`, and a
-transform stores nothing for capture. Where the no comes from a file that gives no JSON object, or from such a key
+version that the daemon admitted earlier. No file is a yes, except where the path of the directory under which the
+daemon looks for that file, its `XDG_CONFIG_HOME`, else the `.config` of its `HOME`, holds U+FFFD or goes up with `..`
+from a directory that is not there: the daemon reads no file under it, also where one stands, which counts, here and
+where a route binds, as a file that is there and gives no JSON object. A file that gives no JSON object is a no, and so
+is one that holds one of the four as anything but a literal `true`, also where the daemon rejects it for another key,
+and one that holds a key at its top, in its `memory` or in its `history_summarizer` that the plugins' schema does not
+name, which can be a misspelled no, and one that does not answer within two seconds. The operation then answers
+`disabled`, and a transform stores nothing for capture. Where the no comes from a file that gives no JSON object, or
+from such a key
 alone, that answer of `memory.capture`, `next` or `submit` has `"unread": true` beside it, since such a file says
 nothing of what the user wants. A client tells the user of it once, and once more where an answer in between shows that
 the file was read, which a `disabled` without the member does not. One that does not know the member takes the answer
@@ -2396,19 +2413,20 @@ those above, one that the daemon takes as it has opened its store, one of a `ses
 ahead of a new summary, one of a session review, and one of a transform whose primary session was bound with capture
 off, but for the minute behind a look that found a no and while another such look runs. A no is noted with the time at
 which its look began. The first yes behind it settles a time for every session: 20 ms behind the last change of the file
-or of a link on the way to it, by its stamp, a second more where the file system keeps whole seconds alone, or the time
-of the look where that stamp is no later than the last no, and where `eidnara.jsonc` held that no and an `eidnara.json`,
-which nobody reads beside it, says yes now. A file that does not answer in time settles nothing, also where its answer
-comes later: the operation takes nothing, and the next look that has its answer decides over what the harness offers
-again. Beside the settled time, each yes passes over what bears a time at or before the last change of the file or of a
-link on the way to it, also where no look has met a no. That change counts as 20 ms behind its stamp, and as a second
-more where the file system keeps whole seconds alone, also where that is ahead of the clock. What gives no time is taken
-as long as no time is settled. Where neither the file nor a link on the way to it is there, no change is known, and a
-yes passes over what the settled time does alone. The settled time never goes back. What was said at or before it is
-passed over too, and once a time is settled, so is what gives no time. For what either of the two passes over,
-`memory.capture` answers `accepted` with no id for it in `jobs`, so its place counts as taken, a failed command that was
-called or that ended by the later of the two and a named file write nothing, and a session review neither sends nor uses
-it. That review asks the file itself:
+or of a link on the way to it, by its stamp, a second more where the file system keeps whole seconds alone; the time of
+the look counts instead where that stamp is no later than the last no, where `eidnara.jsonc` held that no and an
+`eidnara.json`, which nobody reads beside it, says yes now, or where the path of the directory under which the daemon
+looks for that file goes up with `..`, also from a directory that is there. A file that does not answer in time settles
+nothing, also where its answer comes later: the operation takes nothing, and the next look that has its answer decides
+over what the harness offers again. Beside the settled time, each yes passes over what bears a time at or before the
+last change of the file or of a link on the way to it, also where no look has met a no. That change counts as 20 ms
+behind its stamp, and as a second more where the file system keeps whole seconds alone, also where that is ahead of the
+clock. What gives no time is taken as long as no time is settled. Where neither the file nor a link on the way to it is
+there, no change is known, and a yes passes over what the settled time does alone. The settled time never goes back.
+What was said at or before it is passed over too, and once a time is settled, so is what gives no time. For what either
+of the two passes over, `memory.capture` answers `accepted` with no id for it in `jobs`, so its place counts as taken, a
+failed command that was called or that ended by the later of the two and a named file write nothing, and a session
+review neither sends nor uses it. That review asks the file itself:
 when it reads the session, ahead of each request, and ahead of what it writes. Where the store does not give or take
 that time, a yes takes nothing: `memory.capture` answers `store_failed` with an empty `accepted`, and `next` and
 `submit` answer `store_failed`. The daemon keeps the time through a restart, the deletion of a session and a recomp. A
@@ -2751,8 +2769,9 @@ sensitive stays approved there while `auto_inject` hides it, so a repeat of it w
 unapproved whatever its class, so a user's statement of one served as sensitive is recorded. A stored plan of a user
 source that names `duplicate_of` beside `replaces` or `also_replaces`, or `also_replaces` beside no `replaces`, is
 refused as invalid input; a stored plan of another source that names a replacement meets a conflict and is planned
-again. The `<project-memory>` block of a session's m0 holds the live, project-scoped, positive-category facts visible on
-`auto_inject`, selected newest first until `memory.injection_budget_tokens` is spent and rendered grouped by category,
+again. The `<project-memory>` block of a session's m0 holds the live, positive-category facts visible on `auto_inject`
+that are kept for the project and, on a route that names a principal, those kept for that principal alone (Section 7.2),
+selected newest first until `memory.injection_budget_tokens` is spent and rendered grouped by category,
 and leaves out facts captured from that session's own messages, with one exception. Where a pass that Eidnara folds
 composes m0 behind a summary, the block can have a lasting fact of the session's own whose message the request does not
 send behind that summary. These facts take a quarter of the budget at most, the newest first, and they stand ahead of
@@ -2812,7 +2831,8 @@ m0 as composed across an epoch while memory stays injected, the session stays in
 the pass's own read still shows every line m0's block rendered for a stored object. The `HARD` that composes m0 records
 that inventory with it: the project and a digest of each such line. A line's digest covers its category, its object id
 and its text as the read hands it to the budget's trim, with every lead, contest, quoted report, replacement and day in
-it; a `NAMED_FILES` line's digest covers its path alone. A synthetic line such as `ALSO_IN_MEMORY` or `CHANGED_DOCS`
+it and the words that say it is kept for the route's principal alone; a `NAMED_FILES` line's digest covers its path
+alone. A synthetic line such as `ALSO_IN_MEMORY` or `CHANGED_DOCS`
 enters none of it. The read shows a line while a line it hands the trim has the same digest, whether or not the budget
 keeps it, so anything a line shows rebuilds m0 when it changes: a correction, a contest, a withdrawal of the fact or of
 the report it quotes, and a kernel restore that changes the line. A statement's recorded minute is outside the proof: a
@@ -2884,7 +2904,9 @@ that they hold what was said or recorded there, and that conventions kept in the
 The sentence is charged to the budget with the block's tags. The summarizer's prompt carries a block of the facts its
 read selected (below) and no such line. A session replays the m0 an earlier build composed until its next recomposition,
 and a block that recomposition composes ends with the sentence. A line of a fact or of work in progress opens with the
-fact's id and a colon. A build whose numbered block is on (the daemon's `NUMBERED_BLOCK`, off in this build; no
+fact's id and a colon. The line of a fact or of work in progress kept for the route's principal alone reads
+`<id or number>: (for this user alone) <text>`; the words in parentheses are no part of the stored text, and the budget
+charges them. A build whose numbered block is on (the daemon's `NUMBERED_BLOCK`, off in this build; no
 configuration tier sets it) gives a session bound under the `pi` or `opencode` harness, whose plugin registers
 `eidnara_search` over project memory, a block whose such line opens with its number in the block instead, counted from 1
 in the order the block renders those lines, and a `NAMED_FILES` or `ALSO_IN_MEMORY` line takes none. The last line then
@@ -3534,12 +3556,28 @@ the drain before disconnecting: a batch still being claimed or run is
 cancelled and its lease released with `cancelled`, a batch whose answer is
 already being submitted completes that submission, and no later batch is
 claimed. Pi's status line shows pending or unconfirmed capture, or names the
-model that Pi does not have or reports no credential for; OpenCode warns
-only when a checkpoint or drain fails, and of a failed extraction, whose
-sources the daemon gives out again, at the third since a drain of the project
-last ended with no work left. Both tell of sources given up (`given_up`,
-above), and leave the age of what still waits to a later pass where one pass
-has told of a loss. Notification failure never discards the answer.
+model that Pi does not have or reports no credential for. OpenCode warns when a
+checkpoint fails, and when a drain fails otherwise than by a failed extraction.
+It gives no such warning where the opening of a session began the drain, where
+the failure is due to a start refused for good whose notice a terminal has, or
+where the same pass has told of sources given up. Of a failed extraction,
+whose sources the daemon gives out again, each tells its user once in a
+process, whatever the project and also where the opening of a session began the
+drain, with the kind of cause: Pi, where it has a UI, at the first, and
+OpenCode at the third since a drain of the project last ended with no work
+left. One that was not shown, as where a call would be `unattended` (above),
+leaves the notice to a later failure. Neither harness gives that notice for a
+project of which a drain has shown its user the age of what still waits
+(`oldest_unread_at_ms`, above), until a drain of that project has ended with no
+work left or the plugin has started anew. Nor does OpenCode, until
+then, for a project of which its warning of a failed checkpoint or drain (above)
+was given or waits for its turn. A failed extraction whose model OpenCode does
+not list is no part of that count: OpenCode names the model to its user at the
+first, once in a process for each such model, or at a later one where that was
+not shown. An extraction that ended as `cancelled` is neither
+counted nor told. Both tell of sources given up (`given_up`, above), and leave
+a failed extraction and the age of what still waits to a later pass where one
+pass has told of a loss. Notification failure never discards the answer.
 
 A later session is asked what went wrong the last time a command failed, and
 the error a command printed stands in its tool result, which capture's
@@ -4041,7 +4079,7 @@ This section specifies the `transform` method family on the Context route: the p
 
 #### 7.10.1 Per-session admission and `session_busy`
 
-The daemon admits a transform pass through its global admission first; a pass the global bound refuses answers the `queue_full` error of Section 7.4, unchanged. An admitted pass then joins its session's lane, keyed by `session_id` whatever route carries the request. A lane holds at most one active pass and one waiting pass, and passes execute in the order they joined. A waiting pass holds the bytes its request was charged, but no unit of blocking work and no store connection; its wait counts against its own request deadline, and a cancelled or expired wait leaves the lane. An active pass keeps its place until every unit of its blocking work, every emergency wait, and its final settlement have finished, so a cancellation cannot let the next pass start while a unit of the cancelled pass can still commit. An emergency pass's waits share one `EMERGENCY_WAIT_BUDGET` (3 s), inside the plugins' 5 s transform deadline: a pass that waits on a live history summarizer run and then fires one inline waits at most that budget in total. A pass whose read finds a file or a document to list can also wait up to half a second in all in its first unit, holding that unit, for the history reader of Section 7.9, one deadline its `NAMED_FILES` and `CHANGED_DOCS` asks share; that wait is outside the budget, and the two together leave 1.5 s of the deadline. A history summarizer run that outlasts the budget keeps running, and its publication folds on a later pass. An applying page series or a live collection owned by another route refuses an unpaged pass of the same session with `authority_transform_page_in_progress` before the lane. A waiting unpaged pass checks again when it activates and neither discards a collection that began while it waited nor runs alongside a page series that would have refused it before the lane. A pass refused `session_busy` leaves the collector unchanged.
+Once a transform pass has passed the check of Section 7.2, the daemon admits it through its global admission; a pass the global bound refuses answers the `queue_full` error of Section 7.4, unchanged. An admitted pass then joins its session's lane, keyed by `session_id` whatever route carries the request. A lane holds at most one active pass and one waiting pass, and passes execute in the order they joined. A waiting pass holds the bytes its request was charged, but no unit of blocking work and no store connection; its wait counts against its own request deadline, and a cancelled or expired wait leaves the lane. An active pass keeps its place until every unit of its blocking work, every emergency wait, and its final settlement have finished, so a cancellation cannot let the next pass start while a unit of the cancelled pass can still commit. An emergency pass's waits share one `EMERGENCY_WAIT_BUDGET` (3 s), inside the plugins' 5 s transform deadline: a pass that waits on a live history summarizer run and then fires one inline waits at most that budget in total. A pass whose read finds a file or a document to list can also wait up to half a second in all in its first unit, holding that unit, for the history reader of Section 7.9, one deadline its `NAMED_FILES` and `CHANGED_DOCS` asks share; that wait is outside the budget, and the two together leave 1.5 s of the deadline. A history summarizer run that outlasts the budget keeps running, and its publication folds on a later pass. An applying page series or a live collection owned by another route refuses an unpaged pass of the same session with `authority_transform_page_in_progress` before the lane. A waiting unpaged pass checks again when it activates and neither discards a collection that began while it waited nor runs alongside a page series that would have refused it before the lane. A pass refused `session_busy` leaves the collector unchanged.
 
 A pass that finds its session's lane holding an active and a waiting pass is answered at once with a response whose `status` is `"session_busy"` and whose `action` is `"SESSION_BUSY"`, carrying no recipe (`operations` absent) and `committed: false`. The daemon changes no session state for it: `row_version`, `meta`, and the stored history segments are as they were. `status` is the transform status discriminator (`"ok"`, `"session_busy"`, `"boundary_unknown"`); `session_busy` is not an error code and is not retried by the transport. A consumer MUST treat it as a declined pass: it publishes nothing from the response and promotes no per-session state. The status set may grow: a consumer MUST treat a response whose `status` it does not recognize as a declined pass in the same way.
 
@@ -4081,7 +4119,7 @@ A `transform` request is one JSON object on the Context route, discriminated by 
 | `auto_search_enabled`, `auto_search_score_threshold`, `auto_search_min_prompt_chars`, `terse_text_compression_enabled`, `terse_text_compression_min_chars` | optional | the automatic-hint and compression switches |
 | `prompt_surface_preset`, `prompt_surface_model_key`, `prompt_surface_config_identity`, `prompt_surface_tool_descriptions`, `prompt_surface_guidance_override` | optional | the prompt-surface selection; a blank tool description is `invalid_params` |
 | `channel2_nudge_state`, `channel2_delivered_id`, `emergency_recovery_armed`, `emergency_recovery_no_head_escape`, `detected_context_limit_model_key` | optional | host delivery and recovery state |
-| `lineage_switched`, `descent_edge_id`, `prior_conversation_key`, `prior_epoch`, `new_epoch`, `constituents`, `compaction_observed` | optional | the lineage owner's descent edge; absent means no switch |
+| `lineage_switched`, `descent_edge_id`, `prior_conversation_key`, `prior_epoch`, `new_epoch`, `constituents`, `compaction_observed` | optional | the lineage owner's descent edge; absent means no switch. An entry of `constituents` is `[prior key, new key, epoch]`, two strings and an unsigned integer. The edge is well formed where `descent_edge_id` is not 0, `prior_conversation_key` is not empty, `constituents` has at most five entries, and the new key of the last one, where there is any, is `session_id`. A pass with an edge that is not well formed, and one marked `is_subagent`, descends from nothing |
 | `transform_page_id`, `transform_generation`, `transform_page_index`, `transform_page_total`, `transform_page_complete`, `transform_page_digest` | paged requests only, all or none | the paging rule below |
 
 Pi owns its system prompt. Eidnara leaves sections contributed by later `before_agent_start` handlers in place. On Pi 1.8 and later a date in a custom prompt reaches Pi as its author supplied it, even when it changes between turns.
@@ -4100,7 +4138,7 @@ Window rules. With a non-null `boundary`, the window starts at the message `boun
 
 A window that a suffix follows. The daemon processes and serves it as any other, with these differences. It holds the window to be at the cap, whatever its own count: it fires the History Summarizer and folds a published segment as Section 7.10.4 says for a window at the cap, under the same fold authority, in-flight, backoff, persisted-message and tool-arc gates, and a subagent session still folds nothing. It takes nothing for the newest message or for the turn's own: it decides no automatic memory hint, adds no reminder to a tool result and moves none of the state that such a reminder is decided by, reads no to-do list and makes or moves no to-do pair, serves the frozen one where the message that it stands behind is in the window, keeps it unserved where that message is not, and clears it where a fold has covered that message, records no newest message for a note's anchor, keeps no snapshot for `session.wrapup`, which answers that no full transform has been observed, gives no message the mark of a pause before the current prompt, records no named file (Section 7.9), and holds no pass back for a tool call that waits for its result, since that call stands behind the window; `mid_turn` says only that a turn is under way. It takes no absent message for gone unless the window shows it: a message selected by a running History Summarizer is withdrawn only when it is missing ahead of another selected message that is there, or from a window that reaches the last number of the run's range, or behind a message that the run does not read and that stands under a number of that range. A number inside the window is shown by the message that stands under it, so what the window shows disproves a history segment here as it does in a whole array (Section 7.10.4). Where the last number of the rendered segment or of a later one lies behind the window's last number, and nothing in the window speaks against that segment, as its end message under another number does, the daemon under Eidnara's fold authority answers `boundary_unknown`, and the consumer's second attempt, whose window goes to the end of its array, shows whether the message is there. Message ids are unique within the window and at most 128 UTF-8 bytes each; the daemon refuses a repeated or longer `mid` and does not look outside the window. `session_id`, `render_config`, `system_prompt_hash`, `upgrade_state`, `provider_id`, `model_key`, and `prior_conversation_key` are at most 256 UTF-8 bytes each. `sequence` MUST be an integer whose magnitude is at most `2^53 - 1`.
 
-Tool pairing rule. A tool result answers a tool call in the same window: the call is in the nearest earlier assistant message, and the daemon refuses a window holding a result with no such call. The window's head message is the exception when it is the resolved anchor's end message (every anchored resolution of Section 7.10.4; a first pass and a `null` pass that resets the session have no anchor): the history segment that ends on that message covers the calls its results answer, so the daemon projects the head's tool results without a call in the window. Every later message's tool result still answers a call in the window. A consumer therefore keeps a segment that ends on a tool result as its boundary and heads the next window on that result; its own array stays valid only while it keeps the message carrying the call, so an eviction that lands on such a result keeps from the assistant message carrying the call.
+Tool pairing rule. A tool result answers a tool call in the same window: the call is in the nearest earlier assistant message, and the daemon refuses a window holding a result with no such call. The window's head message is the exception when it is the resolved anchor's end message (every anchored resolution of Section 7.10.4; a first pass and a `null` pass that resets the session have no anchor): the history segment that ends on that message covers the calls its results answer, so the daemon projects the head's tool results without a call in the window. Every later message's tool result still answers a call in the window. For the rule of Section 7.2 the daemon takes the head's tool results as covered whether or not the head is a resolved anchor's end message. A consumer therefore keeps a segment that ends on a tool result as its boundary and heads the next window on that result; its own array stays valid only while it keeps the message carrying the call, so an eviction that lands on such a result keeps from the assistant message carrying the call.
 
 Paging rule. A request may be split into pages that share one `transform_page_id` and `transform_generation`, numbered by `transform_page_index` out of `transform_page_total`, the last marked `transform_page_complete: true`, each carrying the digest of its own content in `transform_page_digest`. The daemon concatenates the pages' window array, `native_messages` or `messages`, in page order, and each page's digest binds that array. `boundary` and every other non-array field are final-page scalars: a non-final page carries only `method`, `session_id`, `shadow_generation`, the paging fields, and array fields, and a non-final page with any other field answers `authority_transform_page_protocol_mismatch`. Every rule of this section applies to the request the pages assemble, so a final page without `boundary` answers exactly as the unpaged request would. A collecting series records the route incarnation of its first page. An unpaged request of its session can end that collection only when its own lane has activated and the collection is the one it found before the lane: it must belong to that route, to a route that no longer binds the session, or have received no new page for ten minutes. A live collection from another route is left intact. The daemon releases the staged pages and preserves any retained completed response. A valid noninitial page of a different route, id or generation answers `authority_transform_page_attempt_mismatch` without disturbing the current collection or renewing its idle time. An invalid page still gets its validation error. It can end only a collection with the same route, id and generation; both applying work and retained completed replies stay unchanged. A valid page zero of another series retains its replacement behavior: it releases the old collection and answers `authority_transform_page_attempt_mismatch`, so the new series can open on retry.
 
@@ -4139,6 +4177,7 @@ Errors, each an application `Error` (Section 10.2) with a stable `code` and a hu
 | `unknown_serializer_profile` | a missing or unknown profile |
 | `transform_base_revision_missing` | no `base_revision` |
 | `route_unbound`, `session_mismatch`, `store_unavailable` | route and store preconditions |
+| `session_unresolved` | Section 7.2 refuses the pass on this route; the refusal is decided before the pass reaches its checkpoints, ahead of the pass's admission and again when the pass has its turn in its session's lane, and the route's root gains no lineage |
 | `authority_transform_page_in_progress` | an unpaged pass while a page series of its session is applying, another bound route has a live collection, or a different collection is present when the waiting pass activates |
 | `transform_failed` | the pass itself failed; the message names the failure |
 | `session_state_unsupported` | the session's stored frozen set has a shape that this build does not know, as a newer build can write it; the pass is refused and leaves the session's stored state as it is, and so is each later pass while this build serves the session |

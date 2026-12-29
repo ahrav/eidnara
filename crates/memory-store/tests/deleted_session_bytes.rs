@@ -2,8 +2,10 @@
 //! not through SQLite.
 
 use std::path::Path;
+use std::time::Duration;
 
-use memory_store::{MemoryStore, NoteInput, StoredHistorySegment};
+use memory_store::memory_capture::{CaptureEnqueue, CaptureSource};
+use memory_store::{MemoryStore, MemoryStoreError, NoteInput, StoreError, StoredHistorySegment};
 
 /// Stands in each line of the deleted session's text and nowhere else.
 const DELETED: &str = "zebra-quartz-7731";
@@ -227,6 +229,222 @@ fn small_rows_leave_the_log_while_page_gaps_can_keep_copies() {
     let (kept, log, shared_memory) = family_counts(dir.path(), DELETED);
     println!("the database file keeps {kept} of {written} occurrences");
     assert_eq!((log, shared_memory), (0, 0));
+}
+
+fn truncates(store: &MemoryStore) -> bool {
+    store
+        .truncate_cleared_captures(Duration::from_secs(1))
+        .unwrap()
+}
+
+/// Queues `text` in the queue of `project` on Pi and answers the source's job.
+fn queue(store: &MemoryStore, project: &str, text: &str, now_ms: i64) -> String {
+    let source = CaptureSource {
+        project,
+        harness: "pi",
+        session_id: project,
+        message_id: "message",
+        role: "user",
+        text,
+    };
+    match store.enqueue_memory_capture(source, now_ms).unwrap() {
+        CaptureEnqueue::Accepted { job_id, .. } => job_id,
+        CaptureEnqueue::Full | CaptureEnqueue::ProjectMismatch => panic!("not queued"),
+    }
+}
+
+/// A dropped message stands in the database file and in the log, the latter behind an extraction's dispatch, which writes
+/// the row's page again. The truncation behind the drop takes it out of both. One source alone: small rows can keep
+/// copies in page gaps (`small_rows_leave_the_log_while_page_gaps_can_keep_copies`). It fails a checkpoint that moves the
+/// frames and leaves the log as it is.
+#[test]
+fn a_dropped_text_leaves_the_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = MemoryStore::open_for_test(dir.path(), "dropped-text");
+    let job = queue(
+        &store,
+        "/project",
+        &format!("Keep {DELETED} off the list."),
+        1,
+    );
+    store.truncate_write_ahead_log().unwrap();
+    let row = store.capture_row_for_test("/project", &job);
+    assert!(store.begin_memory_capture_attempt(row, 0).unwrap());
+    let dropped = store.drop_unprepared_captures("/project", "pi", false, None, 2);
+    assert_eq!(dropped.unwrap().count, 1);
+    let (database, log, _) = family_counts(dir.path(), DELETED);
+    assert!(
+        database > 0 && log > 0,
+        "the search finds the text in both files behind the drop: {database}, {log}"
+    );
+
+    assert!(truncates(&store));
+    assert_text_gone(
+        dir.path(),
+        "behind the drop and the truncation that it asks for",
+    );
+}
+
+/// The mark goes by the text that a write cleared. A sweep that expires a message leaves it, and so does an enqueue of
+/// another project that expires one, though the next sweep has nothing to do and answers zero. Where nothing was cleared,
+/// and behind a truncation, no mark stands and the log keeps its length. It fails a mark by the sweep's count, one at
+/// every prune, and a truncation inside the enqueue.
+#[test]
+fn the_truncation_goes_by_what_was_cleared() {
+    const HOUR_MS: i64 = 60 * 60 * 1000;
+    const EXPIRED_AT: i64 = 31 * 24 * HOUR_MS;
+    for by_an_enqueue in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open_for_test(dir.path(), "expired-text");
+        let log_bytes = || {
+            std::fs::metadata(dir.path().join("memory.sqlite-wal"))
+                .unwrap()
+                .len()
+        };
+        let truncates_nothing = |when: &str| {
+            let bytes = log_bytes();
+            assert!(bytes > 0, "{when}");
+            assert!(!truncates(&store), "{when}");
+            assert_eq!(log_bytes(), bytes, "{when}");
+        };
+        queue(
+            &store,
+            "/project",
+            &format!("Keep {DELETED} off the list."),
+            1,
+        );
+        truncates_nothing("behind an enqueue alone");
+        assert_eq!(
+            store.sweep_memory_captures(EXPIRED_AT - HOUR_MS).unwrap(),
+            0
+        );
+        truncates_nothing("behind the first sweep, which expires nothing");
+        if by_an_enqueue {
+            queue(&store, "/other", "Keep the walnut on the list.", EXPIRED_AT);
+            assert_eq!(store.sweep_memory_captures(EXPIRED_AT).unwrap(), 0);
+        } else {
+            assert_eq!(store.sweep_memory_captures(EXPIRED_AT).unwrap(), 1);
+        }
+        assert_eq!(store.unprepared_in_queue("/project", "pi").unwrap().0, 0);
+        let (_, log, _) = family_counts(dir.path(), DELETED);
+        assert!(log > 0, "the log holds the expired text until a truncation");
+
+        assert!(truncates(&store));
+        assert_text_gone(
+            dir.path(),
+            "behind the expiry and the truncation that it asks for",
+        );
+        queue(
+            &store,
+            "/third",
+            "Keep the maple on the list.",
+            EXPIRED_AT + 1,
+        );
+        truncates_nothing("behind the truncation");
+        assert_eq!(
+            store.sweep_memory_captures(EXPIRED_AT + HOUR_MS).unwrap(),
+            0
+        );
+        truncates_nothing("behind a sweep that looked for expired messages and found none");
+    }
+}
+
+/// The sweep expires a message and then fails at the deletion of an older row, so its write is rolled back. The mark stands
+/// all the same: it is set inside the write. It fails a mark that is set behind the commit, which a truncation in between
+/// would miss.
+#[test]
+fn a_write_sets_the_mark_ahead_of_its_commit() {
+    const HOUR_MS: i64 = 60 * 60 * 1000;
+    const LATER: i64 = 70 * 24 * HOUR_MS;
+    let dir = tempfile::tempdir().unwrap();
+    let store = MemoryStore::open_for_test(dir.path(), "mark-in-the-write");
+    queue(&store, "/project", "Keep the walnut on the list.", 1);
+    let dropped = store.drop_unprepared_captures("/project", "pi", false, None, 2);
+    assert_eq!(dropped.unwrap().count, 1);
+    queue(&store, "/other", "Keep the maple on the list.", 3);
+    assert_eq!(store.sweep_memory_captures(LATER).unwrap(), 0);
+    store
+        .execute_tag_sql_for_test(
+            "CREATE TRIGGER kept BEFORE DELETE ON memory_capture_jobs
+             BEGIN SELECT RAISE(ABORT, 'kept'); END",
+        )
+        .unwrap();
+    assert!(truncates(&store), "the drop's own mark is taken");
+    assert!(!truncates(&store));
+
+    store.sweep_memory_captures(LATER + HOUR_MS).unwrap_err();
+    assert_eq!(store.unprepared_in_queue("/other", "pi").unwrap().0, 1);
+    assert!(truncates(&store));
+}
+
+/// A reader of another process holds the log through a drop and past the end of the store, as past a daemon that was
+/// killed. The next store knows from the log it opens over that a truncation is owed. It fails a mark that begins clear at
+/// each start.
+#[test]
+fn a_store_that_opens_over_a_log_truncates_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = MemoryStore::open_for_test(dir.path(), "inherited-log");
+    queue(
+        &store,
+        "/project",
+        &format!("Keep {DELETED} off the list."),
+        1,
+    );
+    let reader = rusqlite::Connection::open(dir.path().join("memory.sqlite")).unwrap();
+    reader.execute_batch("BEGIN").unwrap();
+    let count = "SELECT COUNT(*) FROM memory_capture_jobs";
+    let read: i64 = reader.query_row(count, [], |row| row.get(0)).unwrap();
+    assert_eq!(read, 1);
+    let dropped = store.drop_unprepared_captures("/project", "pi", false, None, 2);
+    assert_eq!(dropped.unwrap().count, 1);
+    drop(store);
+
+    let store = MemoryStore::open_for_test(dir.path(), "inherited-log");
+    reader.execute_batch("ROLLBACK").unwrap();
+    let (_, log, _) = family_counts(dir.path(), DELETED);
+    assert!(log > 0, "the log holds the text past the restart");
+    assert!(truncates(&store));
+    assert_text_gone(dir.path(), "behind the first truncation of the next store");
+}
+
+/// A call that finds the store's own connection taken answers `Deadline` while it is still taken, and leaves the mark. The
+/// connection is given back behind the answer alone, so a wait with no limit never answers: the minute then ends the test
+/// and gives the connection back, for the threads to end. It fails a limit on another process's locks alone, also one
+/// that answers the same error once the connection is free.
+#[test]
+fn a_truncation_waits_for_the_connection_within_its_limit() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = MemoryStore::open_for_test(dir.path(), "taken-connection");
+    queue(&store, "/project", "Keep the walnut on the list.", 1);
+    let dropped = store.drop_unprepared_captures("/project", "pi", false, None, 2);
+    assert_eq!(dropped.unwrap().count, 1);
+    let (taken, is_taken) = std::sync::mpsc::channel();
+    let (release, released) = std::sync::mpsc::channel::<()>();
+    let (answer, answered) = std::sync::mpsc::channel();
+    std::thread::scope(|scope| {
+        let store = &store;
+        scope.spawn(move || {
+            store.with_conn_for_test(|_| {
+                taken.send(()).unwrap();
+                let _ = released.recv();
+                Ok(())
+            })
+        });
+        is_taken.recv().unwrap();
+        scope.spawn(move || {
+            let _ = answer.send(store.truncate_cleared_captures(Duration::from_millis(20)));
+        });
+        let refused = answered.recv_timeout(Duration::from_secs(60));
+        drop(release);
+        assert!(
+            matches!(
+                refused,
+                Ok(Err(MemoryStoreError::Store(StoreError::Deadline)))
+            ),
+            "while the connection was taken: {refused:?}"
+        );
+    });
+    assert!(truncates(&store));
 }
 
 /// A deleted session's note is read by nobody, and its text stays: the change feed keeps the row that wrote the note

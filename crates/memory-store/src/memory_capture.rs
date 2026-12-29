@@ -6,6 +6,8 @@
 //! A prune, of an enqueue or of the daemon's pass, that can expire sources also deletes each
 //! completed row whose enqueue, and each abandoned one whose abandonment, lay more than
 //! [`CAPTURE_REPLAY_RETENTION_MS`] back at the prune before it too.
+//! A released text leaves its row and not yet the store's files: [`MemoryStore::truncate_cleared_captures`] takes it out
+//! of the write-ahead log and of the older version of its page.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::io::Write;
@@ -985,6 +987,9 @@ impl MemoryStore {
         if let (true, Some(step_ms)) = (prune.expires(), prune.step_ms) {
             let at_work = self.capture_queues_at_work(own, now_ms);
             expired = expire_unprepared_captures(tx, &at_work, now_ms)?;
+            if !expired.is_empty() {
+                self.mark_text_cleared();
+            }
             // By the reading at the prune before, the earlier of the two: a clock that
             // runs ahead at this one alone puts no identity past its age.
             deleted = prune_terminal_captures(tx, now_ms - step_ms)?;
@@ -1515,6 +1520,7 @@ impl MemoryStore {
             retire_prepared_output_scans(tx, row.project, row.job_id)?;
             let outcome = if abandoned_at_ms.is_some() {
                 retire_capture_scans(tx, row.project, row.job_id)?;
+                self.mark_text_cleared();
                 CaptureRefusal::Abandoned
             } else {
                 CaptureRefusal::Retried
@@ -1544,6 +1550,7 @@ impl MemoryStore {
             let changed = tx.execute("UPDATE memory_capture_jobs SET commit_seq=?3,text='',prepared_json=NULL,last_error=NULL WHERE project=?1 AND job_id=?2 AND rowid=?4 AND commit_seq IS NULL AND prepared_json IS NOT NULL",params![row.project,row.job_id,commit_seq,row.rowid])?;
             if changed == 1 {
                 retire_capture_scans(tx, row.project, row.job_id)?;
+                self.mark_text_cleared();
             }
             Ok(WriteDisposition::Applied(
                 (changed == 1).then(|| self.plan_counts()),
@@ -1585,6 +1592,7 @@ impl MemoryStore {
                 is_given_up = abandoned == 1;
                 if is_given_up {
                     retire_capture_scans(tx, row.project, row.job_id)?;
+                    self.mark_text_cleared();
                 }
                 // Every third failure pauses the job for a bounded window
                 // rather than until the next open, so a long-lived writer recovers.
@@ -1698,6 +1706,7 @@ impl MemoryStore {
             }
             let outcome = if abandoned_at_ms.is_some() {
                 retire_capture_scans(tx, row.project, row.job_id)?;
+                self.mark_text_cleared();
                 CaptureRefusal::Abandoned
             } else {
                 CaptureRefusal::Retried
@@ -1841,11 +1850,37 @@ impl MemoryStore {
                 } else {
                     tx.execute_cached("UPDATE memory_capture_jobs SET abandoned_at_ms=?3,text='',last_error=?4 WHERE project=?1 AND job_id=?2", params![owner, job, now_ms, CAPTURE_DROPPED])?;
                     retire_capture_scans(tx, &owner, &job)?;
+                    self.mark_text_cleared();
                     dropped.count += 1;
                 }
             }
             Ok(WriteDisposition::Applied(dropped))
         })
+    }
+
+    /// Called inside the write that clears a captured text, so no truncation between that write and the mark misses it.
+    /// Each write that clears one calls this.
+    fn mark_text_cleared(&self) {
+        self.memory_capture_text_cleared
+            .store(true, Ordering::Relaxed);
+    }
+
+    /// Runs [`Self::truncate_write_ahead_log`] where the mark of a cleared text stands, waits at most `within` for the
+    /// connection and another connection's locks together, and answers whether the mark stood. The queue's row no longer
+    /// holds such a text. Until this goes through, the log or an older version of the row's page in the database file can.
+    /// It reaches those two alone: two kinds of copy that outlast it stand at `secure_delete` in the comment of
+    /// `ConnectionProfile::apply`, and a session's stored history keeps the same words.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::truncate_write_ahead_log`], and [`StoreError::Deadline`] where the connection stayed taken. The mark
+    /// then stands for the next call.
+    pub fn truncate_cleared_captures(&self, within: Duration) -> Result<bool, MemoryStoreError> {
+        let is_cleared = self.memory_capture_text_cleared.load(Ordering::Relaxed);
+        if is_cleared {
+            self.truncate_log(Some(Instant::now() + within))?;
+        }
+        Ok(is_cleared)
     }
 
     /// Abandons every pending source of `project`, of each harness and principal, as an operator's delete of its memory does. Unlike
@@ -1887,6 +1922,7 @@ impl MemoryStore {
                     return Err(rusqlite::Error::StatementChangedRows(changed));
                 }
                 retire_capture_scans(tx, project, job)?;
+                self.mark_text_cleared();
             }
             Ok(WriteDisposition::Applied(!jobs.is_empty()))
         })
@@ -1981,6 +2017,12 @@ mod tests {
         }
     }
 
+    fn truncates(store: &MemoryStore) -> bool {
+        store
+            .truncate_cleared_captures(Duration::from_secs(1))
+            .unwrap()
+    }
+
     fn accepted(result: CaptureEnqueue) -> String {
         match result {
             CaptureEnqueue::Accepted { job_id, .. } => job_id,
@@ -2063,6 +2105,7 @@ mod tests {
             [row.rowid]
         );
         assert!(store.complete_memory_capture(row, 7).unwrap());
+        assert!(truncates(&store));
         assert!(
             store
                 .queued_memory_capture_rowids("/project", "pi")
@@ -5437,6 +5480,8 @@ mod tests {
             .with_conn_for_test(|conn| conn.query_row(ended, [], |row| row.get(0)))
             .unwrap();
         assert_eq!(ended, 3);
+        // The delete truncates the log itself. Where a reader holds that off, the daemon's pass does it.
+        assert!(truncates(&store));
         for is_unattended in [false, true] {
             assert_eq!(store.take_given_up_captures(10, is_unattended), None);
         }
@@ -6547,6 +6592,7 @@ mod tests {
             let overview = store.memory_capture_overview(now_ms, &HashSet::new());
             assert_eq!(overview.unwrap().given_up, left, "{hours} hours on");
         }
+        assert!(!truncates(&store), "the text went with the failures");
     }
 
     /// Each write that gives a source up, with each code the daemon hands it, adds one. A count that names the codes and
@@ -6577,7 +6623,8 @@ mod tests {
             let id = queue(code);
             let row = store.capture_row_for_test("/project", &id);
             for _ in 0..MAX_CAPTURE_ATTEMPTS {
-                store.fail_memory_capture(row, code, 0, true, NOW).unwrap();
+                let is_given_up = store.fail_memory_capture(row, code, 0, true, NOW).unwrap();
+                assert_eq!(truncates(&store), is_given_up, "{code}");
             }
             count += 1;
             assert_eq!(given_up(), count, "{code}");
@@ -6594,6 +6641,7 @@ mod tests {
             }
             assert!(store.begin_memory_capture_attempt(row, 0).unwrap());
             store.prepare_memory_capture(row, "[]").unwrap();
+            assert!(!truncates(&store), "{code}");
             let freeze = ("[]", MAX_CAPTURE_ATTEMPTS);
             let refusal = if code == "reconciliation_conflict" {
                 store.retry_memory_capture_reconciliation(row, freeze, 0, NOW)
@@ -6603,6 +6651,7 @@ mod tests {
             assert_eq!(refusal.unwrap(), CaptureRefusal::Abandoned, "{code}");
             count += 1;
             assert_eq!(given_up(), count, "{code}");
+            assert!(truncates(&store), "{code}");
         }
         queue("expiring");
         // A queue that nobody asked, a moment past its 30 days.

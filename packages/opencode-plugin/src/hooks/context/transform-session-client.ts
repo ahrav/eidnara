@@ -21,7 +21,14 @@ import {
     parseRecipe,
     type RecipeSourceBase,
 } from "./edit-recipe";
-import { endsInMemory, isPlaceholder, lacksHistory, summariesSince } from "./history-blocks";
+import {
+    endsInHistory,
+    endsInMemory,
+    isPlaceholder,
+    lacksHistory,
+    summariesSince,
+    withoutMemoryBlock,
+} from "./history-blocks";
 import {
     BYTE_BUDGET_BYTES_PER_TOKEN,
     type HarnessProfileIdentity,
@@ -598,6 +605,30 @@ function measureInputLengths(
     return lengths;
 }
 
+/**
+ * Takes the project's memory out of `values`, which begin with an applied output. The first message of the daemon's holds
+ * a history, with the memory right behind it, so what is left ends with the history. What goes has escaped rows, so no
+ * history opens in it and no other memory ends. `false` where the tags that are left say otherwise: a mask has taken the
+ * end of the history or a tag of the memory along, or the message is that of a subagent of a session that Eidnara folds,
+ * which holds the memory alone.
+ */
+function cutMemory(source: TransformPassSource, values: unknown[]): boolean {
+    const texts = values.slice(0, MESSAGES_AHEAD).map((value) => source.textAhead?.(value));
+    const at = texts.findIndex((text) => text !== undefined);
+    const m0 = texts[at];
+    if (m0 === undefined) return source.textAhead !== undefined;
+    if (isPlaceholder(m0)) return true;
+    const text = withoutMemoryBlock(m0);
+    const isWhole =
+        text !== undefined &&
+        endsInHistory(text) &&
+        !/<session-history>|<\/project-memory>/.test(m0.slice(text.length, -1));
+    const cut = isWhole ? source.withTextAhead?.(values[at], text) : undefined;
+    if (cut === undefined) return false;
+    values[at] = cut;
+    return true;
+}
+
 export interface RustPassTimings {
     prefixGuard: number;
     /** The source's `prepare`: the harness's pass inputs, read before the wire build. */
@@ -943,8 +974,8 @@ export interface TransformPassPreparation {
  * `contextLimit`, `readWindow` on the slots behind the window, `prepare`, `liveWindow` for every recheck, `validateOutput`, `readWindow` on the
  * slots before the window and `userBytesAt` for the invocation gate, `publicationRejection`, and
  * `publish`. A `boundary_unknown` answer starts one more attempt from `preflight`. A failed pass,
- * and one whose answer lacks the history, may call `liveWindow`, `userBytesAt`, `publicationRejection`, and `publish` after `contextLimit`
- * to fail open.
+ * and one whose answer lacks the history, may call `textAhead`, `withTextAhead`, `liveWindow`, `userBytesAt`, `publicationRejection`,
+ * and `publish` after `contextLimit` to fail open.
  */
 export interface TransformPassSource {
     readonly serializerProfile: string;
@@ -967,6 +998,12 @@ export interface TransformPassSource {
     idOf(value: unknown): string | undefined;
     /** The text of a message that the daemon put ahead of the harness's own, and `undefined` for any other. */
     textAhead?(value: unknown): string | undefined;
+    /**
+     * A copy of a message that `textAhead` reads, with `text` in the place of its own, and `undefined` where the message
+     * has not one part alone. Without it, a failed pass that has to leave the project's memory out serves the harness's
+     * own array.
+     */
+    withTextAhead?(value: unknown, text: string): unknown;
     /**
      * Whether the model has refused the session's latest request as too long. A harness that makes room by itself behind
      * a refusal leaves it out.
@@ -1442,14 +1479,16 @@ export function createTransformSessionClient(
         state: TransformSessionState,
         error: unknown,
         servedLastApplied: boolean,
+        isWithoutMemory: boolean,
     ): void => {
         state.consecutiveFailures += 1;
         state.failureCount += 1;
+        const lastApplied = isWithoutMemory
+            ? "the last applied output without the project's memory"
+            : "the last applied output with the messages appended since";
         sessionLog.warn(
             sessionId,
-            servedLastApplied
-                ? "rust transform failed; serving the last applied output with the messages appended since:"
-                : "rust transform failed; serving the input unchanged:",
+            `rust transform failed; serving ${servedLastApplied ? lastApplied : "the input unchanged"}:`,
             error,
         );
     };
@@ -1991,8 +2030,10 @@ export function createTransformSessionClient(
          * pass declared at the retained basis republishes the applied output followed by the window
          * messages after the acknowledged prefix. Messages are appended whole, so a tool part keeps
          * its call and result together. No basis is promoted; any doubt serves the input unchanged.
+         * With `isWithoutMemory` the project's memory of that time stays out of it. It is judged at the size that it had,
+         * so it goes out only where the whole of it would.
          */
-        const serveLastApplied = (): boolean => {
+        const serveLastApplied = (isWithoutMemory = false): boolean => {
             const failOpen = failOpenSource;
             const applied = failOpen?.previous.applied;
             if (!failOpen || !applied || source.failOpen === false) return false;
@@ -2045,6 +2086,7 @@ export function createTransformSessionClient(
                     retainedOutputs.dropApplied(sessionId, failOpen.previous);
                     return false;
                 }
+                if (isWithoutMemory && !cutMemory(source, served)) return false;
                 const { boundaryIndex, end } = failOpen;
                 if (source.publicationRejection(served.length + host.length - end) !== null)
                     return false;
@@ -3120,6 +3162,9 @@ export function createTransformSessionClient(
             const hasBegun = rerun?.ahead?.isTold || hasTold === "begins" || hasTold === "without";
             const isOver = source.turn?.aborted || lease.signal.aborted;
             const isUnreadable = reason === "history_unreadable";
+            const later = error instanceof PassDeclined ? error.later : answersLater(error);
+            // Until somebody acts no pass can say which memories still hold.
+            const isWithoutMemory = later === "failed";
             if (hasBegun && hasTold !== "without" && !isOver) tellWait("without");
             if (error instanceof PassDeclined || signal.aborted) {
                 decision = error instanceof PassDeclined ? `declined:${error.reason}` : "cancelled";
@@ -3132,14 +3177,21 @@ export function createTransformSessionClient(
                     LAST_APPLIED_DECLINES.has(error.reason) &&
                     // It can be the very request that the model refused.
                     !(isUnreadable && source.isRefused?.()) &&
-                    (hasServedLast ?? serveLastApplied())
-                )
+                    (hasServedLast ?? serveLastApplied(isWithoutMemory))
+                ) {
                     servedFrom = "last_applied";
+                    if (isWithoutMemory)
+                        sessionLog.warn(
+                            sessionId,
+                            "rust transform declined; serving the last applied output without the project's memory",
+                        );
+                }
             } else {
                 decision = "error";
-                const servedLastApplied = serveLastApplied();
+                const servedLastApplied = serveLastApplied(isWithoutMemory);
                 if (servedLastApplied) servedFrom = "last_applied";
-                if (!rerun?.absent) markFailure(sessionId, state, error, servedLastApplied);
+                if (!rerun?.absent)
+                    markFailure(sessionId, state, error, servedLastApplied, isWithoutMemory);
             }
             deliveries.outcome = {
                 kind: "declined",
@@ -3163,7 +3215,6 @@ export function createTransformSessionClient(
             // daemon that can still answer, in a session that Eidnara folds. A request that waited for a summary goes out,
             // and one that the daemon was only asked for by its count has not waited yet.
             const isWhole = servedFrom === "raw" && !isOver;
-            const later = error instanceof PassDeclined ? error.later : answersLater(error);
             const until = waitsUntil ?? performance.now() + summaryWait.forMs;
             const canWait =
                 isWhole &&
