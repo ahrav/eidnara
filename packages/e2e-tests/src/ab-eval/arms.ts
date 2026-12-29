@@ -548,17 +548,36 @@ export class PiArm extends Arm {
         const rpc = this.rpc as PiRpcProcess;
         const started = performance.now();
         const cancel = new AbortController();
-        const end = rpc.waitForEvent((event: PiRpcEvent) => event.type === "agent_end", {
-            timeoutMs: timeoutMs + 2 * DRAIN_MS,
-            label: "agent_end",
-            signal: cancel.signal,
-        });
-        end.catch(() => undefined);
+        // Pi retries a failed attempt by itself and takes no prompt until that is over. Each attempt ends in
+        // `agent_end`, so the turn ends with the `agent_end` behind which Pi runs nothing.
+        const agentEnd = () => {
+            const end = rpc.waitForEvent((event: PiRpcEvent) => event.type === "agent_end", {
+                timeoutMs: timeoutMs + 2 * DRAIN_MS,
+                label: "agent_end",
+                signal: cancel.signal,
+            });
+            end.catch(() => undefined);
+            return end;
+        };
+        let end = agentEnd();
+        const settled = async (): Promise<PiRpcEvent> => {
+            for (;;) {
+                const event = await end;
+                // The wait for the next end stands before the state is read, so a retry's end cannot pass between.
+                end = agentEnd();
+                const state = await this.command<{ isStreaming?: boolean } | undefined>(
+                    "get_state",
+                    {},
+                    DRAIN_MS,
+                );
+                if (!state?.isStreaming) return event;
+            }
+        };
         // The command's own deadline sits past the turn's, so a Pi that stops answering the
         // prompt command is aborted and drained by settleWithin rather than reported as a row
         // error while its run may continue.
         const work = this.command("prompt", { message: text }, timeoutMs + 2 * DRAIN_MS).then(
-            () => end,
+            settled,
         );
         try {
             const outcome = await settleWithin(work, timeoutMs, {
