@@ -1926,6 +1926,7 @@ async fn a_shell_line_of_the_persons_own_is_kept_as_a_result_of_bash_is() {
         }
         // Each pass leaves the answer out of source capture. The line was no source, so it is no skip either.
         assert_eq!(kept.counts["transient_source_capture"], 3, "{tools:?}");
+        assert_eq!(kept.counts["adapter_refused"], 3, "{tools:?}");
     }
     let other = keep(&turn, listed(&[VAULT])).await;
     for kept in [&plain, &other] {
@@ -1939,6 +1940,53 @@ async fn a_shell_line_of_the_persons_own_is_kept_as_a_result_of_bash_is() {
             "data/eidnara/context/store.db:block_identities.identities: the hex digest of block 0";
         assert!(kept.found.contains(digest), "{:#?}", kept.found);
         assert_eq!(kept.counts["transient_source_capture"], 0);
+        assert_eq!(kept.counts["adapter_refused"], 3);
+    }
+}
+
+/// What the summarizer and the store have of a transient shell line, behind a fold. A line without an output says so in
+/// Pi's words and has no mark. A command of two lines that holds a secret stands masked in the row, with its line breaks,
+/// and on one line in the summarizer's text, each with the output's size in its place. A mark at an empty output, a row
+/// that skips the store's scan, and a row made from the summarizer's line fail here.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_transient_shell_line_is_masked_in_its_row_and_folded_for_the_summarizer() {
+    let output = "granite whistle borrows a slow umbrella";
+    for (command, output, row, line) in [
+        (
+            "true",
+            "",
+            "Ran `true`\n(no output)\n\nCommand exited with code 2",
+            "Ran `true` (no output) Command exited with code 2",
+        ),
+        (
+            "password=hunter-two\nmake coins",
+            output,
+            "Ran `password=<REDACTED:password>\nmake coins`\n```\n[output withheld; bytes=39]\n```\n\nCommand exited with code 2",
+            " make coins` ``` [output withheld; bytes=39] ``` Command exited with code 2",
+        ),
+    ] {
+        let producer = Arc::new(ProducerState::default());
+        let (handler, store, _dir, project) = handler_with_store_and_kernel(
+            Arc::clone(&producer),
+            keeping(TransientTools::default()),
+        )
+        .await;
+        let mut bound = binding_with_harness(project.to_str().unwrap(), "pi", SESSION);
+        bound.config = keeping(listed(&["bash"]));
+        handler.bind_route(test_route(7), bound);
+        let turn = pi_shell_turn(command, output, "I go on.");
+        source_capture_tests::pass(&handler, turn.request(0, 1_000)).await;
+        source_capture_tests::pass(&handler, turn.request(40, 48_000)).await;
+        wait_for_count(&producer.starts, 1).await;
+        wait_for_idle(&store).await;
+        settled(&handler).await;
+        let tags = store.load_tags_for_session(SESSION).unwrap();
+        let tag = tags.iter().find(|tag| tag.block_id == "b1#0").unwrap();
+        assert_eq!(std::str::from_utf8(&tag.source_bytes).unwrap(), row);
+        let prompts = producer.prompts.lock().unwrap().concat();
+        assert!(prompts.contains(line), "{prompts}");
+        assert_eq!(prompts.contains("[output withheld"), !output.is_empty());
+        assert!(output.is_empty() || !prompts.contains(output), "{prompts}");
     }
 }
 

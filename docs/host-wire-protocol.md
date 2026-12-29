@@ -2478,7 +2478,9 @@ own words unless its `native_messages` row carries the plugin's `"userTyped": fa
 message is admitted as untrusted repository text in the same way, and a block published before the daemon read the
 member keeps the class it was admitted under; a row whose `userTyped` holds another value, or stands beside a message
 that is not a `user` message, and a row whose `typedLine` is no nonempty string or stands beside no
-`"userTyped": false`, contributes no source and is counted as an adapter refusal (section 7.10.3). Source capture runs
+`"userTyped": false`, contributes no source and is counted as an adapter refusal (section 7.10.3).
+A Pi `bashExecution` row that reaches the source capture adapter yields no source and counts in `adapter_refused`, not
+`transient_source_capture`, whether or not `bash` is transient. Source capture runs
 only when `source_capture.enabled` and `memory.enabled` both permit it; no pass marked `is_subagent` captures, and no
 pass whose route names a principal (Section 7.2) captures. The configured repository documents are the user-only `project_docs.files` list (default
 `["ARCHITECTURE.md", "STRUCTURE.md"]`): the daemon reads each path beneath the project root for the prompt block and,
@@ -3158,17 +3160,20 @@ The daemon reads `retention.transient_tools` from the user's own configuration w
 project value with a warning, and each plugin strips it from the project tier before merging. The setting takes up to
 64 tool names as the harness reports them or prefixes ending in a single `*`, matched byte for byte; if the key is
 absent the list is empty. A tool that the list names is a transient tool of the route. The daemon matches the name on
-the result itself, not the name on the call it answers. A Pi `bashExecution` row, which Pi writes for a shell line that
-the user runs, names no tool; the daemon takes its output for a result of `bash`.
+the result itself, not the name on the call it answers. A Pi `bashExecution` row for a shell line the
+user runs with `!` names no tool; unless `excludeFromContext` is `true`, the daemon takes its output for a result of
+`bash` when applying the route's transient-tool list.
 If the value is invalid or the user's file cannot be read
 whole, the route treats every tool result as transient, with one warning naming the file and cause, which each
 harness's doctor also reports. The daemon writes neither the content nor a digest of a transient result, does not
 summarize the output, and publishes neither a captured source nor a failed-command fact from it. It stores that the
 result stood in the session, its place, its kind and its token count. The History Summarizer is shown the call, the
-status and the size, `<call>; <status>; bytes=N`. Of such a line of Pi it is shown the row's text with
-`[output withheld; bytes=N]` in the output's place, and the row that the daemon stores holds the same text.
-Source capture counts each such skip and logs the path alone once
+status and the size, `<call>; <status>; bytes=N`. Source capture counts each such skip and logs the path alone once
 per route. The call is kept with its arguments as any call is, unless the call is part of a transient answer.
+A Pi `bashExecution` row whose output is a transient result has no call beside it: the History Summarizer and the
+store start from Pi's text with `[output withheld; bytes=N]` in place of the N bytes of nonempty output, leaving
+`(no output)` when there is none; the summarizer folds white space in its line, and the store applies its usual
+redaction and size bound where it stores a text of that row.
 
 The first assistant answer to a request that carries a transient tool result is transient as a whole, including its
 text, reasoning and tool-call arguments. Several results carried in that request make one transient answer; where a
