@@ -936,7 +936,7 @@ pub(crate) fn delivered_rows(
         .collect())
 }
 
-/// The ids of the memories that the block of a new session of the project has no room for, in the order of the block, behind
+/// The ids of the memories that the block of a new session of the project has no room for, in the order in which the block takes them, behind
 /// the snapshot that was read. The read is a pass's own, so the files that the block names take their share, for a session
 /// that has stated none of them: what a session states itself its block leaves out, and the block of the next one does not.
 /// `None` where the store gives no read, where the caps of the read cut its memories or the records of its files short,

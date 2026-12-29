@@ -613,6 +613,16 @@ describe("renderMemoryList", () => {
                 expect(said).toEqual([...explained]);
             }
         }
+        // A commit between the fit and the read of the newest version leaves the room of that version untold.
+        Object.defineProperty(kernel, "blockLeftOut", {
+            get() {
+                kernel.tip += 1;
+                return [id(2)];
+            },
+        });
+        const moved = await list(`list ${id(1)}`);
+        expect(moved).toContain(`- ${id(2)}\n  block: User stated: Use tabs.`);
+        expect([legend, CANNOT_TELL].map((line) => moved.includes(line))).toEqual([false, true]);
     });
 
     test("the_list_says_why_a_tool_written_row_is_not_in_the_block", async () => {

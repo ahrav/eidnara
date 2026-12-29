@@ -135,6 +135,12 @@ export function beginsWithMemories(config: object | undefined): boolean {
     return memory?.auto_inject?.enabled !== false;
 }
 
+/** The memories that the daemon found no room for in the block, and the snapshot that it fitted. */
+interface BlockRoom {
+    asOf: number;
+    leftOut: ReadonlySet<string>;
+}
+
 /** What the list says of a row's place. The daemon names those that are `withoutRoom`. */
 function placeOf(row: ReadRow, withoutRoom?: ReadonlySet<string>): string {
     if (!entersBlock(row)) return "not in block";
@@ -226,6 +232,8 @@ export interface ListedMemory {
     /** Whether the question for the marks got no answer. */
     unread: boolean;
     keptForSearch: boolean;
+    /** Whether `listed` goes by a fit of the block at the row's own snapshot. */
+    isRoomTold: boolean;
     listed: string;
 }
 
@@ -257,7 +265,7 @@ export async function readListedMemory(
     client: KernelClient,
     objectId: string,
     signal?: AbortSignal,
-    withoutRoom?: ReadonlySet<string>,
+    room?: BlockRoom,
 ): Promise<{ state: MemoryState; memory?: ListedMemory }> {
     const connection = client.connectionIdentity();
     const { read, row } = await readMemoryRow(client, objectId, signal);
@@ -273,8 +281,16 @@ export async function readListedMemory(
     await resolveContests({ client, results, rows: read.rows, asOf, ...lifetime });
     if (client.connectionIdentity() !== connection) return { state };
     const kept = keptForSearchByTool(client, [row], stale);
+    // Of another snapshot the fit can say what is not so of this row.
+    const withoutRoom = room?.asOf === asOf ? room.leftOut : undefined;
     const listed = listedRow(row, result, isStale, kept, withoutRoom);
-    const marks = { isStale, isDisputed: disputed.has(objectId), unread: stale === undefined };
+    const isRoomTold = withoutRoom !== undefined;
+    const marks = {
+        isStale,
+        isDisputed: disputed.has(objectId),
+        unread: stale === undefined,
+        isRoomTold,
+    };
     return { state, memory: { row, result, ...marks, keptForSearch: kept.has(row), listed } };
 }
 
@@ -292,12 +308,12 @@ export async function listedNewest(
     client: KernelClient,
     objectId: string,
     signal?: AbortSignal,
-    withoutRoom?: ReadonlySet<string>,
+    room?: BlockRoom,
 ): Promise<(ListedMemory & { newestId: string; sentence: string }) | undefined> {
     const connection = client.connectionIdentity();
     const newestId = (await newestVersions(client, [objectId], { signal })).get(objectId);
     if (newestId === undefined) return undefined;
-    const { memory } = await readListedMemory(client, newestId, signal, withoutRoom);
+    const { memory } = await readListedMemory(client, newestId, signal, room);
     if (memory === undefined || client.connectionIdentity() !== connection) return undefined;
     return { ...memory, newestId, sentence: earlierVersionText(objectId, newestId) };
 }
@@ -404,24 +420,30 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
     const project = shownFilePath(input.projectRoot);
     const words = shownPlainText(request.words.join(" "), MAX_SHOWN_WORDS_CHARS);
     const found = stored.filter((row) => holdsWords(row, request.words));
-    const withoutRoom = new Set(read.block_left_out);
+    const leftOut = read.block_left_out;
+    const withoutRoom = new Set(leftOut);
     // What explains the room of the rows that are shown.
-    const roomLines = (rows: readonly ReadRow[]) => [
-        ...(!read.block_left_out && rows.some(entersBlock)
+    const roomLines = (rows: readonly ReadRow[], isTold = leftOut !== undefined) => [
+        ...(!isTold && rows.some(entersBlock)
             ? ["Whether each of these finds room in the block cannot be told now."]
             : []),
-        ...(rows.some((row) => placeOf(row, withoutRoom) === "no room in block")
+        ...(isTold && rows.some((row) => placeOf(row, withoutRoom) === "no room in block")
             ? [
-                  '"no room in block": it can enter the block and finds no room there, so your next session here starts without it and the agent has to search for it. Open work has a quarter of the block at most. To make room, mark one stale that you no longer need, or set a larger memory.injection_budget_tokens in your own configuration file. To shorten a long rule, mark it stale first and then state it in fewer words: what memory still holds is not stored a second time.',
+                  '"no room in block": it can enter the block and finds no room there, so your next session here starts without it and the agent has to search for it. Open work has a quarter of the block at most. To make room, mark one stale that you no longer need, or set a larger memory.injection_budget_tokens, 20000 at most, in your own configuration file. To shorten a long rule, mark it stale first and then state it in fewer words: what memory still holds is not stored a second time.',
               ]
             : []),
     ];
     const [word, ...more] = request.words;
     if (found.length === 0 && word !== undefined && more.length === 0) {
-        const newest = await listedNewest(client, word, input.signal, withoutRoom);
+        const room = leftOut && { asOf: read.known_as_of, leftOut: withoutRoom };
+        const newest = await listedNewest(client, word, input.signal, room);
         if (input.signal?.aborted) return undefined;
         if (newest !== undefined)
-            return [newest.sentence, newest.listed, ...roomLines([newest.row])].join("\n");
+            return [
+                newest.sentence,
+                newest.listed,
+                ...roomLines([newest.row], newest.isRoomTold),
+            ].join("\n");
     }
     if (found.length === 0 && read.truncated) {
         // The rows read are the newest of every kind, so an older memory may exist.

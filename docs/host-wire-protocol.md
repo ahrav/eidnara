@@ -4655,12 +4655,12 @@ The operation retires no observation but the source descriptors that the daemon 
 ### 7.18 `kernel.read` with `block_room`
 
 `block_room` is an optional boolean of `kernel.read` (Section 7.13). `true` asks which memories of the project the
-`<project-memory>` block of a new session has no room for. It stands with `surface: "explicit_search"`, `gated` or not,
+`<project-memory>` block of a new session under the route's own principal has no room for. It stands with `surface: "explicit_search"`, `gated` or not,
 and beside no `as_of`, `object_ids`, `before` or `matching`; elsewhere the body is `invalid_params`, before any row is
 read. Both plugins send it for `/eidnara-memory-mark list` and for nothing else.
 
 The answer then carries `block_left_out`, an array with the `object_id` of each memory that can enter a block and is
-left out of this one for its room, in the order of the block and 8,192 at most. The block is fitted for the answer and
+left out of this one for its room, in the order in which a block takes them and 8,192 at most. The block is fitted for the answer and
 kept nowhere: the read, the order and the token budget are those of a pass, for a session that has stated none of
 the memories. So a rule that the asking session has stated itself is judged as any other, though its own block
 leaves it out while its messages hold it. The answer is no word of what a session that is open now was given.
@@ -4676,7 +4676,8 @@ memory that can enter the block has room in it.
 
 The two seconds and the end of the request end a wait for one of the Kernel's readers and a statement that is under
 way, and no other begins behind them. The answer still waits for what a pass reads beside these without a bound of its
-own, the configuration files and the names of the project's documents, and for a lock of SQLite's.
+own, the configuration files, the files that the block names and the names of the project's documents, and for a lock of
+SQLite's.
 
 ## 8. Host and handler lifecycle
 
