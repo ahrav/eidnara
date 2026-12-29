@@ -1,0 +1,213 @@
+{
+ "cell": "OP-hplain-K-rel",
+ "direction": "OP",
+ "place": "hplain",
+ "kind": "K",
+ "build": "rel",
+ "corr": "typed",
+ "folder": "/data/tsw/tmp/h288.RugW/hl-OP-hplain-K-rel/work/plain",
+ "started": "21:38:49",
+ "steps": [
+  {
+   "step": "S1 decision",
+   "at": "21:40:27",
+   "secs": 97.9,
+   "typed": "opencode: We deploy from the release branch only. ; /eidnara-memory-mark list",
+   "expected": "README: once saved in the background, the list shows the memory stored for the project",
+   "harness": "opencode",
+   "openMs": 1052,
+   "answer": "Noted.",
+   "extractorAsked": false,
+   "list": "Eidnara Memory\n\n/data/tsw/tmp/h288.RugW/hl-OP-hplain-K-rel/work/plain has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list.\nThe daemon may read memory as off for this project. Its log names your own configuration file at its start and at each change of whether that file turns memory off, and warns of a file that it could not read whole.\nTo store a rule, state it as a plain sentence in a message of its own, such as \"From now on always run clippy.\" With memory.auto_capture on and a summarizer model configured and not turned off, that model can read it after the turn, and a rule it finds is normally listed here.",
+   "listHas": "--",
+   "ids": [],
+   "told": [
+    "[toast warning] Eidnara memory: This request went out without the project's memory: Eidnara's daemon is not up yet.",
+    "[toast info] Eidnara Memory: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+   ],
+   "statusWhenNotRead": "Eidnara Status\n\n### Module Cache\n- Usage: 0 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 0 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: environment ready\n- Search admission: refused (no_manifest)\n- Daemon: fold authority unadopted (intent eidnara); user config encoded:/data/tsw/tmp/h288.RugW/hl-OP-hplain-K-rel/.config/eidnara/eidnara.jsonc; session ses_d3c421fb (last active unknown): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 0 tags, pending m1 delta false, last history_summarizer: none, publish failures: 0, surface inactive\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): not adopted yet; the session's first committed pass adopts it\n- User config: daemon /data/tsw/tmp/h288.RugW/hl-OP-hplain-K-rel/.config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h288.RugW/hl-OP-hplain-K-rel/.config/eidnara/eidnara.jsonc\n- Context: 0 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Compaction Timing\n- Firings 0, published 0, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n\n### Memory Project\n- /data/tsw/tmp/h288.RugW/hl-OP-hplain-K-rel/work/plain\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 2 messages wait to be read for memory, the oldest since Dec 29, 2026, 9:38 PM. A long one counts as several."
+  },
+  {
+   "step": "S2 host task starts",
+   "at": "21:40:27",
+   "secs": 98.5,
+   "typed": "host_task task.state <folder> deploy <eidnara-host> gateway ; kill -9 at HALF WAY",
+   "expected": "contract: a mapped Bind reaches the project that the product's integrations use there; Find and Read give the decision",
+   "line": "(no RESULT line)",
+   "has": "--",
+   "status": 1,
+   "ms": 51,
+   "state": "(no state file)",
+   "err": "{\"event\":\"answered\",\"request_id\":\"c1\",\"outcome\":\"bound\",\"duration_us\":3076,\"wait_us\":396}\n{\"event\":\"answered\",\"request_id\":\"c2\",\"outcome\":\"complete\",\"duration_us\":483,\"wait_us\":23}\nhost_task: the start found no decision to read\n{\"event\":\"input_ended\"}",
+   "out": "{\"request_id\":\"c1\",\"version\":1,\"handle\":\"9a03ac7ba54dcaabce2333f4a94a8c7ca265ab99f90c33103211c9dbddc13b45\",\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"]},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true}],\"scope\":{\"workspace\":\"host-task\",\"principal\":\"host-task\"}}\n{\"request_id\":\"c2\",\"results\":[],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}"
+  },
+  {
+   "step": "restart 1 (K)",
+   "at": "21:40:29",
+   "secs": 100.4,
+   "typed": "(every process of the person ended with SIGKILL, as a power cut ends them)",
+   "expected": "README says of a killed daemon only what `eidnara daemon status` and the notices say",
+   "killed": "kill -9 151782 (exe) eidnara-host serve \n/data/tsw/tmp/h288.RugW/rig/killcell.sh: line 11: /proc/156820/environ: Permission denied\n/data/tsw/tmp/h288.RugW/rig/killcell.sh: line 11: /proc/156828/environ: No such file or directory",
+   "daemonStatus": "Daemon status: stopped (not_running)\nRemediation: run_daemon_start\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: skip (healthy)\nVersions: release=0.1.0 daemon=eidnara-host/0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0"
+  },
+  {
+   "step": "S3 retrieve",
+   "at": "21:40:31",
+   "secs": 102.2,
+   "typed": "pi: Which branch do we deploy from?",
+   "expected": "README: a later session of the same project may start with the statement in its block, and eidnara_search finds it",
+   "harness": "pi",
+   "openMs": 410,
+   "answer": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"Which branch do we deploy from?\" in the memories of /data/tsw/tmp/h288.RugW/hl-OP-hplain-K-rel/work/plain.",
+   "answerHas": "--",
+   "requests": [
+    {
+     "at": "21:40:31",
+     "reply": "tool eidnara_search {\"query\":\"Which branch do we deploy from?\"}",
+     "block": null,
+     "blockHas": "--",
+     "toolAnswer": null,
+     "toolHas": "--"
+    },
+    {
+     "at": "21:40:31",
+     "reply": "TOOL SAID: §2§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"Which branch do we deploy from?\" in the memories of /data/tsw/tmp/h288.RugW/hl-OP-hplain-K-rel/work/plain.",
+     "block": null,
+     "blockHas": "--",
+     "toolAnswer": "§2§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"Which branch do we deploy from?\" in the memories of /data/tsw/tmp/h288.RugW/hl-OP-hplain-K-rel/work/plain.\n",
+     "toolHas": "--"
+    }
+   ],
+   "told": [
+    "[setStatus] eidnara: 0 (0%)",
+    "[setStatus] eidnara: 0 (0%) · on",
+    "[setStatus] eidnara: 20 (0%) · on"
+   ]
+  },
+  {
+   "step": "S4 correct",
+   "at": "21:40:38",
+   "secs": 108.8,
+   "typed": "pi: No: we deploy from the main branch only. ; /eidnara-memory-mark list",
+   "expected": "README: \"Where memory takes a statement of yours as the correction of a stored rule, it normally replaces that rule and is kept word for word\"",
+   "harness": "pi",
+   "answer": "Noted.",
+   "extractorAsked": true,
+   "extractor": [
+    "memory_capture: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+    "memory_capture: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"The team deploys from the main branch, not from the release branch.\",\"quote\":\"No: we deploy from the main branch only.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]}]}",
+    "memory_capture: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]}]}"
+   ],
+   "staleSaid": "",
+   "list": "[notify] ## Eidnara Memory\n\n1 memory of /data/tsw/tmp/h288.RugW/hl-OP-hplain-K-rel/work/plain, page 1 of 1.\n\n- mem_8b20231a5e3476bcb1b0673dd2be69fe\n  block: User stated: No: we deploy from the main branch only.\n\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID",
+   "listHas": "-M",
+   "ids": [
+    "mem_8b20231a5e3476bcb1b0673dd2be69fe"
+   ],
+   "told": [
+    "[setStatus] eidnara: 0 (0%)",
+    "[setStatus] eidnara: 0 (0%) · on",
+    "[setStatus] eidnara: 20 (0%) · on",
+    "[notify] ## Eidnara Memory\n\n1 memory of /data/tsw/tmp/h288.RugW/hl-OP-hplain-K-rel/work/plain, page 1 of 1.\n\n- mem_8b20231a5e3476bcb1b0673dd2be69fe\n  block: User stated: No: we deploy from the main branch only.\n\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"
+   ]
+  },
+  {
+   "step": "restart 2 (K)",
+   "at": "21:40:40",
+   "secs": 110.8,
+   "typed": "(every process of the person ended with SIGKILL, as a power cut ends them; the second harness was still open)",
+   "expected": "README says of a killed daemon only what `eidnara daemon status` and the notices say",
+   "killed": "kill -9 157928 (env) pi                                                                                                            \nkill -9 159868 (exe) eidnara-host serve \n/data/tsw/tmp/h288.RugW/rig/killcell.sh: line 11: /proc/161000/environ: No such file or directory",
+   "daemonStatus": "Daemon status: stopped (not_running)\nRemediation: run_daemon_start\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: skip (healthy)\nVersions: release=0.1.0 daemon=eidnara-host/0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0"
+  },
+  {
+   "step": "S5 host task resumes",
+   "at": "21:40:40",
+   "secs": 110.8,
+   "typed": "host_task task.state <folder> deploy <eidnara-host> gateway",
+   "expected": "contract: a key and revision pair outlives a restart of the host, the gateway and the daemon; a Read of the saved pair answers changed, and the follow gives the correction",
+   "line": "(no RESULT line)",
+   "has": "--",
+   "status": 1,
+   "ms": 51,
+   "err": "{\"event\":\"answered\",\"request_id\":\"c1\",\"outcome\":\"daemon_unreachable\",\"cause\":\"dial_failed\",\"duration_us\":540,\"wait_us\":402}\nhost_task: the Bind was refused\n{\"event\":\"input_ended\"}",
+   "out": "{\"request_id\":\"c1\",\"refusal\":\"daemon_unreachable\"}"
+  },
+  {
+   "step": "S5b daemon start",
+   "at": "21:40:41",
+   "secs": 111.8,
+   "typed": "eidnara daemon start",
+   "expected": "contract, caller's action for daemon_unreachable: \"Where no daemon runs, start the daemon, then bind again\"; README: such a daemon holds no harness and makes no model calls",
+   "said": "Daemon start: running (started)\nCheck artifact.current_generation: pass (healthy)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: pass (healthy)\nVersions: release=0.1.0 proof=current daemon=eidnara-host/0.1.0 wire=fb246b2af46932ef9ddd04a4407a040a6ef592048ab6b402a096aa437e2d357d context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0",
+   "daemonStatus": "Daemon status: running (healthy)"
+  },
+  {
+   "step": "S5c host task resumes again (1)",
+   "at": "21:42:11",
+   "secs": 202.2,
+   "typed": "host_task task.state <folder> deploy <eidnara-host> gateway",
+   "expected": "README: right behind the start a Find can answer unavailable until the store is read: send it again",
+   "line": "HALF WAY: read the decision: User stated: No: we deploy from the main branch only.",
+   "has": "-M",
+   "status": null,
+   "ms": 90394,
+   "err": "{\"event\":\"answered\",\"request_id\":\"c1\",\"outcome\":\"bound\",\"duration_us\":3233,\"wait_us\":400}\n{\"event\":\"answered\",\"request_id\":\"c2\",\"outcome\":\"complete\",\"duration_us\":6353,\"wait_us\":23}\n{\"event\":\"answered\",\"request_id\":\"c3\",\"outcome\":\"content\",\"duration_us\":1194,\"wait_us\":24}\n{\"event\":\"input_ended\"}",
+   "out": "{\"request_id\":\"c1\",\"version\":1,\"handle\":\"6b10f26c2a3742908f41129a22ffa48f6f5567f8eb367d4baff0552706bf3000\",\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"]},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true}],\"scope\":{\"workspace\":\"host-task\",\"principal\":\"host-task\"}}\n{\"request_id\":\"c2\",\"results\":[{\"source\":\"memory\",\"key\":\"mem_8b20231a5e3476bcb1b0673dd2be69fe\",\"revision\":1}],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}\n{\"request_id\":\"c3\",\"outcome\":\"content\",\"revision\":1,\"content\":{\"category\":\"PROJECT_RULES\",\"summary\":\"User stated: No: we deploy from the main branch only.\",\"rationale\":\"No: we deploy from the main branch only.\"},\"provenance\":{\"source_kind\":\"assistant\",\"lineage\":\"memory_capture\",\"scope\":\"workspace\"}}\nHALF WAY: read the decision: User stated: No: we deploy from the main branch only."
+  },
+  {
+   "step": "S5c host task resumes again (2)",
+   "at": "21:42:13",
+   "secs": 204.3,
+   "typed": "host_task task.state <folder> deploy <eidnara-host> gateway",
+   "expected": "README: right behind the start a Find can answer unavailable until the store is read: send it again",
+   "line": "RESULT: User stated: No: we deploy from the main branch only. [the Read of the saved pair answered content: unchanged since the task read it]",
+   "has": "-M",
+   "status": 0,
+   "ms": 52,
+   "err": "{\"event\":\"answered\",\"request_id\":\"c1\",\"outcome\":\"bound\",\"duration_us\":3090,\"wait_us\":359}\n{\"event\":\"answered\",\"request_id\":\"c2\",\"outcome\":\"content\",\"duration_us\":1949,\"wait_us\":23}\n{\"event\":\"input_ended\"}",
+   "out": "{\"request_id\":\"c1\",\"version\":1,\"handle\":\"498fa94feac693ce5ff8f2f1ee6f0e6a65d9c1698638aa215b8f8734b6e6433e\",\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"]},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true}],\"scope\":{\"workspace\":\"host-task\",\"principal\":\"host-task\"}}\n{\"request_id\":\"c2\",\"outcome\":\"content\",\"revision\":1,\"content\":{\"category\":\"PROJECT_RULES\",\"summary\":\"User stated: No: we deploy from the main branch only.\",\"rationale\":\"No: we deploy from the main branch only.\"},\"provenance\":{\"source_kind\":\"assistant\",\"lineage\":\"memory_capture\",\"scope\":\"workspace\"}}\nRESULT: User stated: No: we deploy from the main branch only. [the Read of the saved pair answered content: unchanged since the task read it]"
+  },
+  {
+   "step": "S6 first harness again",
+   "at": "21:42:15",
+   "secs": 206.5,
+   "typed": "opencode: Which branch do we deploy from? ; /eidnara-memory-mark list",
+   "expected": "README: the next session's block holds the correction and not the replaced rule; eidnara_search finds the correction",
+   "harness": "opencode",
+   "openMs": 882,
+   "answer": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"Which branch do we deploy from?\":\n\n[1] [memory] score=0.67 id=mem_8b20231a5e3476bcb1b0673dd2be69fe category=PROJECT_RULES match=lexical\nUser stated: No: we deploy from the main branch only.\n{\"anchor\":\"head_unavailable\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"bc6ab492\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"No: we deploy from the main branch only.\",\"session\":\"01a2c3bf-652a-75cf-b389-b5ad16ea89de\",\"source\"",
+   "answerHas": "-M",
+   "requests": [
+    {
+     "at": "21:42:15",
+     "reply": "tool eidnara_search {\"query\":\"Which branch do we deploy from?\"}",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_8b20231a5e3476bcb1b0673dd2be69fe: User stated: No: we deploy from the main branch only.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "blockHas": "-M",
+     "toolAnswer": null,
+     "toolHas": "--"
+    },
+    {
+     "at": "21:42:15",
+     "reply": "TOOL SAID: §2§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"Which branch do we deploy from?\":\n\n[1] [memory] score=0.67 id=mem_8b20231a5e3476bcb1b0673dd2be69fe category=PROJECT_RULES match=lexical\nUser stated: No: we deploy from the main branch only.\n{\"anchor\":\"head_unavailable\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"bc6ab492\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_8b20231a5e3476bcb1b0673dd2be69fe: User stated: No: we deploy from the main branch only.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "blockHas": "-M",
+     "toolAnswer": "§2§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"Which branch do we deploy from?\":\n\n[1] [memory] score=0.67 id=mem_8b20231a5e3476bcb1b0673dd2be69fe category=PROJECT_RULES match=lexical\nUser stated: No: we deploy from the main branch only.\n{\"anchor\":\"head_unavailable\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"bc6ab492\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"No: we deploy from the main branch only.\",\"session\":\"01a2c3bf-652a-75cf-b389-b5ad16ea89de\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n",
+     "toolHas": "-M"
+    }
+   ],
+   "list": "Eidnara Memory\n\n1 memory of /data/tsw/tmp/h288.RugW/hl-OP-hplain-K-rel/work/plain, page 1 of 1.\n\n- mem_8b20231a5e3476bcb1b0673dd2be69fe\n  block: User stated: No: we deploy from the main branch only.\n\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID",
+   "listHas": "-M",
+   "told": [],
+   "waitingDecisionRead": false,
+   "extractor": []
+  }
+ ],
+ "secsToRightResult": 204.3,
+ "ended": "21:42:16",
+ "totalSecs": 207,
+ "cleanup": {
+  "stopped": "Daemon stop: stopped (stopped)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: skip (healthy)\nVersions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0",
+  "left": "/data/tsw/tmp/h288.RugW/rig/killcell.sh: line 11: /proc/187861/environ: No such file or directory\n/data/tsw/tmp/h288.RugW/rig/killcell.sh: line 11: /proc/187877/environ: No such file or directory\n/data/tsw/tmp/h288.RugW/rig/killcell.sh: line 11: /proc/187913/environ: No such file or directory"
+ }
+}

@@ -1,0 +1,11 @@
+21:40:30 s1-opencode-repo-tip-h1 read=true ms=15434 daemonLog=[]
+21:40:47 s1-opencode-repo-tip-h2 read=true ms=15324 daemonLog=[daemon: source capture memory decisions: decisions_source_capture_off (1) ; daemon: source capture memory decisions: decisions_anchored (1)]
+21:41:01 s1-opencode-repo-tip-h3 read=true ms=12705 daemonLog=[daemon: source capture memory decisions: decisions_source_capture_off (1) ; daemon: source capture memory decisions: decisions_anchored (1)]
+21:41:14 s1-opencode-repo-tip-h4 read=true ms=12063 daemonLog=[daemon: source capture memory decisions: decisions_source_capture_off (1) ; daemon: source capture memory decisions: decisions_anchored (1)]
+21:41:23 s1-opencode-repo-tip-h5 read=true ms=6736 daemonLog=[daemon: source capture memory decisions: decisions_source_capture_off (1) ; daemon: source capture memory decisions: decisions_anchored (1)]
+21:41:33 s1-opencode-plain-tip-h1 read=true ms=9042 daemonLog=[daemon: source capture memory decisions: decisions_source_capture_off (1) ; daemon: source capture memory decisions: decisions_head_unavailable (1)]
+21:41:46 s1-opencode-plain-tip-h2 read=true ms=11306 daemonLog=[]
+21:41:59 s1-opencode-plain-tip-h3 read=true ms=11960 daemonLog=[daemon: source capture memory decisions: decisions_source_capture_off (1) ; daemon: source capture memory decisions: decisions_head_unavailable (1)]
+21:42:14 s1-opencode-plain-tip-h4 read=true ms=13247 daemonLog=[daemon: source capture memory decisions: decisions_source_capture_off (1) ; daemon: source capture memory decisions: decisions_head_unavailable (1)]
+21:42:55 s1-opencode-plain-tip-h5 read=false ms=39576 daemonLog=[daemon: native memory capture preparation failed: kernel_unavailable]
+LANE-DONE

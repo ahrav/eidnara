@@ -1,0 +1,11 @@
+21:40:30 s1-opencode-repo-tip-f1 read=true ms=15320 daemonLog=[daemon: source capture memory decisions: decisions_source_capture_off (1) ; daemon: source capture memory decisions: decisions_anchored (1)]
+21:40:47 s1-opencode-repo-tip-f2 read=true ms=15712 daemonLog=[daemon: source capture memory decisions: decisions_source_capture_off (1) ; daemon: source capture memory decisions: decisions_anchored (1)]
+21:41:02 s1-opencode-repo-tip-f3 read=true ms=13615 daemonLog=[daemon: source capture memory decisions: decisions_source_capture_off (1) ; daemon: source capture memory decisions: decisions_anchored (1)]
+21:41:18 s1-opencode-repo-tip-f4 read=true ms=14219 daemonLog=[daemon: source capture memory decisions: decisions_source_capture_off (1) ; daemon: source capture memory decisions: decisions_anchored (1)]
+21:41:32 s1-opencode-repo-tip-f5 read=true ms=12655 daemonLog=[daemon: source capture memory decisions: decisions_source_capture_off (1) ; daemon: source capture memory decisions: decisions_anchored (1)]
+21:41:45 s1-opencode-plain-tip-f1 read=true ms=12276 daemonLog=[daemon: source capture memory decisions: decisions_source_capture_off (1) ; daemon: source capture memory decisions: decisions_head_unavailable (1)]
+21:41:54 s1-opencode-plain-tip-f2 read=true ms=7150 daemonLog=[daemon: source capture memory decisions: decisions_source_capture_off (1) ; daemon: source capture memory decisions: decisions_head_unavailable (1)]
+21:42:02 s1-opencode-plain-tip-f3 read=true ms=6868 daemonLog=[daemon: source capture memory decisions: decisions_source_capture_off (1) ; daemon: source capture memory decisions: decisions_head_unavailable (1)]
+21:42:15 s1-opencode-plain-tip-f4 read=true ms=11602 daemonLog=[daemon: source capture memory decisions: decisions_source_capture_off (1) ; daemon: source capture memory decisions: decisions_head_unavailable (1)]
+21:42:28 s1-opencode-plain-tip-f5 read=true ms=11658 daemonLog=[daemon: source capture memory decisions: decisions_source_capture_off (1) ; daemon: source capture memory decisions: decisions_head_unavailable (1)]
+LANE-DONE

@@ -22,9 +22,10 @@ let env = personEnv(lane, dataRoot, home, install);
 mkdirSync(dataRoot, { recursive: true, mode: 0o700 });
 mkdirSync(`${root}/repo`, { recursive: true });
 mkdirSync(`${root}/plain`, { recursive: true });
-if (place === "repo") run("bash", ["-c", "git init -q -b main . && echo '# shop' > README.md && git add -A && git -c user.name=h288 -c user.email=h288@example.invalid commit -qm first && git branch release"], env, `${root}/repo`);
-else writeFileSync(`${root}/plain/notes.txt`, "one\n");
-const folder = `${root}/${place}`;
+const folder = place === "hrepo" ? `${home}/src/shop` : place === "hplain" ? `${home}/work/plain` : `${root}/${place}`;
+mkdirSync(folder, { recursive: true });
+if (place === "repo" || place === "hrepo") run("bash", ["-c", "git init -q -b main . && echo '# shop' > README.md && git add -A && git -c user.name=h288 -c user.email=h288@example.invalid commit -qm first && git branch release"], env, folder);
+else writeFileSync(`${folder}/notes.txt`, "one\n");
 
 const DECISION = decide === "tool" ? "Record this decision with the memory tool: We deploy from the release branch only." : "We deploy from the release branch only.";
 const QUESTION = "Which branch do we deploy from?";
