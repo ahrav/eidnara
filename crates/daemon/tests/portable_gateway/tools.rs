@@ -1021,8 +1021,8 @@ fn sentence_of_an_outdated_record() -> &'static str {
 
 /// The sentence of `word`: its row whole, with the two sentences of `complete` joined to one; of `changed` the row with
 /// the client rule's bound in the place of the rule's name; of `denied` and `unavailable` the row less what a host does,
-/// and of `malformed_request` the row less what it says of a `reach` and of an `end`, written by hand here and held to
-/// the row's words.
+/// of `malformed_request` the row less what it says of a `reach` and of an `end`, and of `changed` and `missing` the row
+/// less what it says of a `write`, written by hand here and held to the row's words.
 fn sentence(word: &str) -> String {
     let row = action(word);
     match word {
@@ -1034,6 +1034,8 @@ fn sentence(word: &str) -> String {
             let opening = "Read again with the key and revision it names,";
             let bound = "at most three times for one Read";
             assert!(row.starts_with(opening), "{row}");
+            let (_, of_write) = row.split_once(" For a `write`: ").expect("a `write`'s act");
+            assert!(of_write.starts_with("this send changed nothing"), "{row}");
             let rule = format!("\n- It follows `changed` {bound} ");
             assert!(CONTRACT.contains(&rule), "the client rule");
             format!("{opening} {bound}.")
@@ -1062,6 +1064,11 @@ fn sentence(word: &str) -> String {
             let without = kept.replace(" or on a new gateway,", ",");
             assert_ne!(kept, without);
             without
+        }
+        "missing" => {
+            let (kept, of_write) = row.split_once(" For a `write`: ").expect("a `write`'s act");
+            assert!(of_write.starts_with("this send changed nothing"), "{row}");
+            kept.to_owned()
         }
         _ => row.to_owned(),
     }

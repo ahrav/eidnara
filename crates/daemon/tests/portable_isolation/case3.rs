@@ -25,7 +25,7 @@ async fn case3_two_organizations() {
     let (acme, globex) = (Who::new("acme", "ann"), Who::new("globex", "gil"));
     let copper = (one.write(&acme, "price", "acme prices the copper contract at ninety")).await;
     let zinc = (one.write(&globex, "price", "globex prices the zinc contract at forty")).await;
-    // A key is a digest of the workspace, the session and the name, so a name of its own tells this note from zinc.
+    // A key is a digest of the workspace's root, the name and the author, so a name of its own tells this note from zinc.
     let tin = (other.write(
         &globex,
         "tin-price",
@@ -191,6 +191,7 @@ async fn write_at_once(table: &mut Table) {
             writer: &writers[index].principal,
         };
         let statements = [put(0), put(1), put(2), put(3)];
+        // Each in its writer's name, since two unnamed statements of one workspace share a name.
         let named = SeedStanding::Authored;
         let answers = tokio::join!(
             seed_as(&config, &requests[0], &statements[0], named),
