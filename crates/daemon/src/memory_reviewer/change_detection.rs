@@ -2059,7 +2059,7 @@ pub async fn pass(
     // The model can have taken its time, and nothing of its answer is kept behind a no.
     if complete && !findings.is_empty() && !tokio::task::block_in_place(consent_holds) {
         reportln!(
-            "daemon: memory_reviewer change detection dropped an answer: the user's consent to capture or to this review changed since the read"
+            "daemon: memory_reviewer change detection dropped an answer: the project's archive, or the user's consent to capture or to this review, changed since the read"
         );
         complete = false;
     }

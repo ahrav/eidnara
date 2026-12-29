@@ -254,8 +254,8 @@ async fn show_counts_where_memory_is_off() {
 }
 
 /// The routed method's answer is the two numbers and the state, alike on a route that names no principal, on one that
-/// names the person who keeps a record and on one that names a person who keeps none. A body with a further member is
-/// refused.
+/// names the person who keeps a record and on one that names a person who keeps none, which is told an archive too. A
+/// body with a further member is refused.
 ///
 /// Rejects a count that follows the route's principal, an answer that names an object or a principal, and a member
 /// that is dropped in silence.
@@ -277,6 +277,13 @@ async fn the_routed_read_answers_two_numbers_and_takes_no_member() {
     for route in [alice, boris] {
         assert_eq!(daemon.call_on(route, ask.clone()).await, numbers(2, 1));
     }
+    let archive = json!({"op": "archive_project", "operator_id": OPERATOR, "archived": true});
+    let archived = write(&daemon, "archive", vec![archive]).await;
+    let at_ms = &archived["archive"]["at_ms"];
+    let mut whole = numbers(2, 1);
+    whole["archive"] = json!({"state": "archived", "operator_id": OPERATOR, "at_ms": at_ms});
+    assert!(at_ms.is_i64(), "{archived}");
+    assert_eq!(daemon.call_on(boris, ask.clone()).await, whole);
     let mut further = ask;
     further["ids"] = json!([]);
     let refused = daemon.outcome(further).await;
