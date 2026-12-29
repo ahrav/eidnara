@@ -76,3 +76,16 @@ One build, one host, one run of each cell (15 pairs), a scripted model that answ
 Records: branch `eid-outside/eid-1/outside-h277-ergonomics`, `outside/h277/` (`rig/`, `out/summary.md`, `out/counts.txt`, `out/cells/*.json`, `out/probes/*.json`); the same under `~/research/outside/h277/`.
 
 Behind the first filing: OpenCode beside OpenCode and Pi beside Pi were tried for typed sentences (`OUTSIDE-use-crossing-is-between-harnesses`: 36 pairs, none crossed), and the answers of rows 22 to 27 and 40 are the scope that ticket #2070 left as it was (`OUTSIDE-use-loser-sentences-scope-of-2070-and-prototype`, with a measured prototype of the tool's answer).
+
+### Four more cells and the session note across a restart (behind the first filing, 18:37 to 18:44 UTC)
+
+| # | Memory, cell | Hand 1 + hand 2 | What stood at the end (of 15) | The loser was told | Both told yes? |
+| --- | --- | --- | --- | --- | --- |
+| 42 | rule corrected once, `corr-erase-correct` | operator `erase-record` under the rule's first id + Pi types birch | birch stands as a new rule 13; nothing 2 (the correction landed first; the erase under the first id took the whole chain) | the typist `Noted.`; the operator `pending` on the first run, as in row 11 | in 2 runs the typist was told `Noted.` and the sentence was erased |
+| 43 | rule corrected once, `corr-correct-reject` | Pi types birch + OpenCode `explicit_reject <newest id> --yes` | birch live 15 (behind a reject under a key of its own, 11; correction first, 4) | reject behind the correction: `Not Applied` with the newest id, 4 | 11 of 15, as in row 7 |
+| 44 | finding with evidence, `finding-revise-archive` | Pi's agent `revise` + OpenCode's agent `archive` | the revised finding 6; nothing 9 | archive behind the revise: `memory not found or not visible` 6. Revise behind the archive: `The object was retracted; ...` 6, not found 3 | no |
+| 45 | plan, `plan-erase-change` | operator `erase-record` + Pi changes the plan to birch | the new plan `open work`, birch, 15 (also where it was typed up to 600 ms ahead of the erase) | the typist `Noted.` | no loser: the erased plan is gone and the new one stands |
+| 46 | session note, one Pi session in two windows, `eidnara daemon restart` between the two answers (`rig/probe-notes-restart.ts`, one run each) | `update` then `dismiss`; `update` then `update`; `dismiss` then `update` | dismissed with the new text; the later text (cedar); dismissed | the last one: `Error: Note #37 not found in your session/project or has no compatible fields to update.` | yes, yes, no: as rows 37 to 39 without a restart |
+
+These five are not in the counts of the other requests: `out/counts.txt` is of the first filing's 37 cell runs, `out/counts-all.txt` holds these cells too.
+

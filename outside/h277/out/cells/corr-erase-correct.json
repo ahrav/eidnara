@@ -1,0 +1,1650 @@
+{
+ "cell": "corr-erase-correct",
+ "kind": "rule corrected once",
+ "pair": "erase (by the first id) + correct",
+ "what": "operator erases under the rule's first id, Pi types birch",
+ "began": "2026-12-29T18:37:35.429Z",
+ "runs": [
+  {
+   "i": 1,
+   "topic": "bcc01",
+   "first": "mem_6a24e0422ebdcf74393e23fdd06d40fb",
+   "delta": 0,
+   "restart": false,
+   "a": {
+    "hand": "operator",
+    "act": "eidnara-host workspace erase-record --workspace any --directory <repo> --key mem_6a24e0422ebdcf74393e23fdd06d40fb --operator op-h277",
+    "start": "18:38:01.182",
+    "end": "18:38:01.286",
+    "startMs": 1798569481182,
+    "endMs": 1798569481286,
+    "answer": "exit 1 | stdout: {\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"} | stderr: eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed"
+   },
+   "b": {
+    "hand": "pi",
+    "act": "typed: For bcc01 we use birch.",
+    "start": "18:38:01.183",
+    "end": "18:38:01.596",
+    "startMs": 1798569481183,
+    "endMs": 1798569481596,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "18:38:01.481",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "18:38:01.555",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bcc01 we use birch.\",\"quote\":\"For bcc01 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "18:38:02.335",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    }
+   ],
+   "after": {
+    "list": "1 of 629 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bcc01\". 192 of the 629 find no room in the block.\n- mem_445a6036a9302280114112cab71f0d8a\n  block: User stated: For bcc01 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":8554,\"memories\":[],\"missingObjectIds\":[\"mem_6a24e0422ebdcf74393e23fdd06d40fb\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_6a24e0422ebdcf74393e23fdd06d40fb\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [
+     {
+      "key": "mem_445a6036a9302280114112cab71f0d8a",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_445a6036a9302280114112cab71f0d8a",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: For bcc01 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-3"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 2,
+   "topic": "bcc02",
+   "first": "mem_7bc7f8d3a6b2ac14a56a0dcbd6d63b7a",
+   "delta": 15,
+   "restart": false,
+   "a": {
+    "hand": "operator",
+    "act": "eidnara-host workspace erase-record --workspace any --directory <repo> --key mem_7bc7f8d3a6b2ac14a56a0dcbd6d63b7a --operator op-h277",
+    "start": "18:38:04.267",
+    "end": "18:38:04.382",
+    "startMs": 1798569484267,
+    "endMs": 1798569484382,
+    "answer": "exit 1 | stdout: {\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"} | stderr: eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed"
+   },
+   "b": {
+    "hand": "pi",
+    "act": "typed: For bcc02 we use birch.",
+    "start": "18:38:04.283",
+    "end": "18:38:04.490",
+    "startMs": 1798569484283,
+    "endMs": 1798569484490,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "18:38:04.434",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "18:38:04.502",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bcc02 we use birch.\",\"quote\":\"For bcc02 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "18:38:05.277",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    }
+   ],
+   "after": {
+    "list": "1 of 629 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bcc02\". 192 of the 629 find no room in the block.\n- mem_c67df3204b3f264fa5ca87e39d5cc2c4\n  block: User stated: For bcc02 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":8563,\"memories\":[],\"missingObjectIds\":[\"mem_7bc7f8d3a6b2ac14a56a0dcbd6d63b7a\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_7bc7f8d3a6b2ac14a56a0dcbd6d63b7a\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [
+     {
+      "key": "mem_c67df3204b3f264fa5ca87e39d5cc2c4",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_c67df3204b3f264fa5ca87e39d5cc2c4",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: For bcc02 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-6"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 3,
+   "topic": "bcc03",
+   "first": "mem_532a2940248244a0f38af3553bc53aa9",
+   "delta": -15,
+   "restart": false,
+   "a": {
+    "hand": "operator",
+    "act": "eidnara-host workspace erase-record --workspace any --directory <repo> --key mem_532a2940248244a0f38af3553bc53aa9 --operator op-h277",
+    "start": "18:38:07.177",
+    "end": "18:38:07.296",
+    "startMs": 1798569487177,
+    "endMs": 1798569487296,
+    "answer": "exit 1 | stdout: {\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"} | stderr: eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed"
+   },
+   "b": {
+    "hand": "pi",
+    "act": "typed: For bcc03 we use birch.",
+    "start": "18:38:07.162",
+    "end": "18:38:07.369",
+    "startMs": 1798569487162,
+    "endMs": 1798569487369,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "18:38:07.304",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "18:38:07.368",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bcc03 we use birch.\",\"quote\":\"For bcc03 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "18:38:08.121",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    }
+   ],
+   "after": {
+    "list": "1 of 629 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bcc03\". 192 of the 629 find no room in the block.\n- mem_d07b2187fc6b305781d494f9d86d24da\n  block: User stated: For bcc03 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":8570,\"memories\":[],\"missingObjectIds\":[\"mem_532a2940248244a0f38af3553bc53aa9\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_532a2940248244a0f38af3553bc53aa9\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [
+     {
+      "key": "mem_d07b2187fc6b305781d494f9d86d24da",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_d07b2187fc6b305781d494f9d86d24da",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: For bcc03 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-9"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 4,
+   "topic": "bcc04",
+   "first": "mem_f200ab23b927cbdb2e88d11103771215",
+   "delta": 40,
+   "restart": false,
+   "a": {
+    "hand": "operator",
+    "act": "eidnara-host workspace erase-record --workspace any --directory <repo> --key mem_f200ab23b927cbdb2e88d11103771215 --operator op-h277",
+    "start": "18:38:10.040",
+    "end": "18:38:10.138",
+    "startMs": 1798569490040,
+    "endMs": 1798569490138,
+    "answer": "exit 1 | stdout: {\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"} | stderr: eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed"
+   },
+   "b": {
+    "hand": "pi",
+    "act": "typed: For bcc04 we use birch.",
+    "start": "18:38:10.082",
+    "end": "18:38:10.288",
+    "startMs": 1798569490082,
+    "endMs": 1798569490288,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "18:38:10.235",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "18:38:10.305",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bcc04 we use birch.\",\"quote\":\"For bcc04 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "18:38:11.103",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    }
+   ],
+   "after": {
+    "list": "1 of 629 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bcc04\". 192 of the 629 find no room in the block.\n- mem_00b7121d617e9c8cb3fcfbd09ca71335\n  block: User stated: For bcc04 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":8579,\"memories\":[],\"missingObjectIds\":[\"mem_f200ab23b927cbdb2e88d11103771215\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_f200ab23b927cbdb2e88d11103771215\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [
+     {
+      "key": "mem_00b7121d617e9c8cb3fcfbd09ca71335",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_00b7121d617e9c8cb3fcfbd09ca71335",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: For bcc04 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-12"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 5,
+   "topic": "bcc05",
+   "first": "mem_3ce645d2d49a37aac77acd42ae503286",
+   "delta": -40,
+   "restart": false,
+   "a": {
+    "hand": "operator",
+    "act": "eidnara-host workspace erase-record --workspace any --directory <repo> --key mem_3ce645d2d49a37aac77acd42ae503286 --operator op-h277",
+    "start": "18:38:13.005",
+    "end": "18:38:13.101",
+    "startMs": 1798569493005,
+    "endMs": 1798569493101,
+    "answer": "exit 1 | stdout: {\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"} | stderr: eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed"
+   },
+   "b": {
+    "hand": "pi",
+    "act": "typed: For bcc05 we use birch.",
+    "start": "18:38:12.964",
+    "end": "18:38:13.171",
+    "startMs": 1798569492964,
+    "endMs": 1798569493171,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "18:38:13.105",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "18:38:13.176",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bcc05 we use birch.\",\"quote\":\"For bcc05 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "18:38:13.993",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    }
+   ],
+   "after": {
+    "list": "1 of 629 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bcc05\". 192 of the 629 find no room in the block.\n- mem_cad18f943793ed19e93cda60457986b2\n  block: User stated: For bcc05 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":8587,\"memories\":[],\"missingObjectIds\":[\"mem_3ce645d2d49a37aac77acd42ae503286\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_3ce645d2d49a37aac77acd42ae503286\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [
+     {
+      "key": "mem_cad18f943793ed19e93cda60457986b2",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_cad18f943793ed19e93cda60457986b2",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: For bcc05 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-15"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 6,
+   "topic": "bcc06",
+   "first": "mem_f71a00910fd5a246fc39d5a909028552",
+   "delta": 100,
+   "restart": false,
+   "a": {
+    "hand": "operator",
+    "act": "eidnara-host workspace erase-record --workspace any --directory <repo> --key mem_f71a00910fd5a246fc39d5a909028552 --operator op-h277",
+    "start": "18:38:15.855",
+    "end": "18:38:15.921",
+    "startMs": 1798569495855,
+    "endMs": 1798569495921,
+    "answer": "exit 1 | stdout: {\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"} | stderr: eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed"
+   },
+   "b": {
+    "hand": "pi",
+    "act": "typed: For bcc06 we use birch.",
+    "start": "18:38:15.956",
+    "end": "18:38:16.163",
+    "startMs": 1798569495956,
+    "endMs": 1798569496163,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "18:38:16.098",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "18:38:16.173",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bcc06 we use birch.\",\"quote\":\"For bcc06 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "18:38:16.926",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    }
+   ],
+   "after": {
+    "list": "1 of 629 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bcc06\". 192 of the 629 find no room in the block.\n- mem_55084c8943df69315a90650bdee02f63\n  block: User stated: For bcc06 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":8595,\"memories\":[],\"missingObjectIds\":[\"mem_f71a00910fd5a246fc39d5a909028552\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_f71a00910fd5a246fc39d5a909028552\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [
+     {
+      "key": "mem_55084c8943df69315a90650bdee02f63",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_55084c8943df69315a90650bdee02f63",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: For bcc06 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-18"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 7,
+   "topic": "bcc07",
+   "first": "mem_53fb7bef4cc774c972525b9e87803666",
+   "delta": -100,
+   "restart": false,
+   "a": {
+    "hand": "operator",
+    "act": "eidnara-host workspace erase-record --workspace any --directory <repo> --key mem_53fb7bef4cc774c972525b9e87803666 --operator op-h277",
+    "start": "18:38:18.930",
+    "end": "18:38:19.027",
+    "startMs": 1798569498930,
+    "endMs": 1798569499027,
+    "answer": "exit 1 | stdout: {\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"} | stderr: eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed"
+   },
+   "b": {
+    "hand": "pi",
+    "act": "typed: For bcc07 we use birch.",
+    "start": "18:38:18.830",
+    "end": "18:38:19.040",
+    "startMs": 1798569498830,
+    "endMs": 1798569499040,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "18:38:18.970",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "18:38:19.031",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bcc07 we use birch.\",\"quote\":\"For bcc07 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "18:38:19.839",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    }
+   ],
+   "after": {
+    "list": "1 of 629 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bcc07\". 192 of the 629 find no room in the block.\n- mem_87b06d144739a4d91e67cf95ecba9aeb\n  block: User stated: For bcc07 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":8603,\"memories\":[],\"missingObjectIds\":[\"mem_53fb7bef4cc774c972525b9e87803666\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_53fb7bef4cc774c972525b9e87803666\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [
+     {
+      "key": "mem_87b06d144739a4d91e67cf95ecba9aeb",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_87b06d144739a4d91e67cf95ecba9aeb",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: For bcc07 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-21"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 8,
+   "topic": "bcc08",
+   "first": "mem_49dd1060a81999c5ff9e582eb26eaabe",
+   "delta": 250,
+   "restart": false,
+   "a": {
+    "hand": "operator",
+    "act": "eidnara-host workspace erase-record --workspace any --directory <repo> --key mem_49dd1060a81999c5ff9e582eb26eaabe --operator op-h277",
+    "start": "18:38:21.709",
+    "end": "18:38:21.777",
+    "startMs": 1798569501709,
+    "endMs": 1798569501777,
+    "answer": "exit 1 | stdout: {\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"} | stderr: eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed"
+   },
+   "b": {
+    "hand": "pi",
+    "act": "typed: For bcc08 we use birch.",
+    "start": "18:38:21.960",
+    "end": "18:38:22.168",
+    "startMs": 1798569501960,
+    "endMs": 1798569502168,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "18:38:22.103",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "18:38:22.173",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bcc08 we use birch.\",\"quote\":\"For bcc08 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "18:38:22.980",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    }
+   ],
+   "after": {
+    "list": "1 of 629 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bcc08\". 192 of the 629 find no room in the block.\n- mem_d50b13157857c18b6b60986de4d49aa3\n  block: User stated: For bcc08 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":8611,\"memories\":[],\"missingObjectIds\":[\"mem_49dd1060a81999c5ff9e582eb26eaabe\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_49dd1060a81999c5ff9e582eb26eaabe\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [
+     {
+      "key": "mem_d50b13157857c18b6b60986de4d49aa3",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_d50b13157857c18b6b60986de4d49aa3",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: For bcc08 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-24"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 9,
+   "topic": "bcc09",
+   "first": "mem_8af83a6c66e9ba55af02d1607db4a39f",
+   "delta": -250,
+   "restart": false,
+   "a": {
+    "hand": "operator",
+    "act": "eidnara-host workspace erase-record --workspace any --directory <repo> --key mem_8af83a6c66e9ba55af02d1607db4a39f --operator op-h277",
+    "start": "18:38:25.080",
+    "end": "18:38:25.201",
+    "startMs": 1798569505080,
+    "endMs": 1798569505201,
+    "answer": "exit 1 | stdout: {\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"} | stderr: eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed"
+   },
+   "b": {
+    "hand": "pi",
+    "act": "typed: For bcc09 we use birch.",
+    "start": "18:38:24.829",
+    "end": "18:38:25.036",
+    "startMs": 1798569504829,
+    "endMs": 1798569505036,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "18:38:24.957",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "18:38:25.023",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bcc09 we use birch.\",\"quote\":\"For bcc09 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"bcc09\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "listValues": [],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":8618,\"memories\":[],\"missingObjectIds\":[\"mem_8af83a6c66e9ba55af02d1607db4a39f\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_8af83a6c66e9ba55af02d1607db4a39f\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [],
+    "reads": [],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-26"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 10,
+   "topic": "bcc10",
+   "first": "mem_6eadf119da62ab4403bc8c8cee8bd0ef",
+   "delta": 600,
+   "restart": false,
+   "a": {
+    "hand": "operator",
+    "act": "eidnara-host workspace erase-record --workspace any --directory <repo> --key mem_6eadf119da62ab4403bc8c8cee8bd0ef --operator op-h277",
+    "start": "18:38:27.597",
+    "end": "18:38:27.649",
+    "startMs": 1798569507597,
+    "endMs": 1798569507649,
+    "answer": "exit 1 | stdout: {\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"} | stderr: eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed"
+   },
+   "b": {
+    "hand": "pi",
+    "act": "typed: For bcc10 we use birch.",
+    "start": "18:38:28.198",
+    "end": "18:38:28.408",
+    "startMs": 1798569508198,
+    "endMs": 1798569508408,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "18:38:28.337",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "18:38:28.404",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bcc10 we use birch.\",\"quote\":\"For bcc10 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "18:38:29.195",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    }
+   ],
+   "after": {
+    "list": "1 of 628 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bcc10\". 191 of the 628 find no room in the block.\n- mem_5ff99dce87eef0ce279241d6a17ad8c4\n  block: User stated: For bcc10 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":8628,\"memories\":[],\"missingObjectIds\":[\"mem_6eadf119da62ab4403bc8c8cee8bd0ef\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_6eadf119da62ab4403bc8c8cee8bd0ef\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [
+     {
+      "key": "mem_5ff99dce87eef0ce279241d6a17ad8c4",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_5ff99dce87eef0ce279241d6a17ad8c4",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: For bcc10 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-29"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 11,
+   "topic": "bcc11",
+   "first": "mem_2b71cdd8a0a68cfe6329276a252770ec",
+   "delta": -600,
+   "restart": false,
+   "a": {
+    "hand": "operator",
+    "act": "eidnara-host workspace erase-record --workspace any --directory <repo> --key mem_2b71cdd8a0a68cfe6329276a252770ec --operator op-h277",
+    "start": "18:38:31.701",
+    "end": "18:38:31.749",
+    "startMs": 1798569511701,
+    "endMs": 1798569511749,
+    "answer": "exit 1 | stdout: {\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"} | stderr: eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed"
+   },
+   "b": {
+    "hand": "pi",
+    "act": "typed: For bcc11 we use birch.",
+    "start": "18:38:31.100",
+    "end": "18:38:31.308",
+    "startMs": 1798569511100,
+    "endMs": 1798569511308,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "18:38:31.224",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "18:38:31.291",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bcc11 we use birch.\",\"quote\":\"For bcc11 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "18:38:32.042",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    }
+   ],
+   "after": {
+    "list": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"bcc11\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "listValues": [],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":8634,\"memories\":[],\"missingObjectIds\":[\"mem_2b71cdd8a0a68cfe6329276a252770ec\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_2b71cdd8a0a68cfe6329276a252770ec\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [],
+    "reads": [],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-31"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 12,
+   "topic": "bcc12",
+   "first": "mem_b54e552ea0ee4a6d796209762a174232",
+   "delta": 5,
+   "restart": false,
+   "a": {
+    "hand": "operator",
+    "act": "eidnara-host workspace erase-record --workspace any --directory <repo> --key mem_b54e552ea0ee4a6d796209762a174232 --operator op-h277",
+    "start": "18:38:33.964",
+    "end": "18:38:34.071",
+    "startMs": 1798569513964,
+    "endMs": 1798569514071,
+    "answer": "exit 1 | stdout: {\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"} | stderr: eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed"
+   },
+   "b": {
+    "hand": "pi",
+    "act": "typed: For bcc12 we use birch.",
+    "start": "18:38:33.971",
+    "end": "18:38:34.179",
+    "startMs": 1798569513971,
+    "endMs": 1798569514179,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "18:38:34.128",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "18:38:34.197",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bcc12 we use birch.\",\"quote\":\"For bcc12 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "18:38:34.978",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    }
+   ],
+   "after": {
+    "list": "1 of 627 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bcc12\". 190 of the 627 find no room in the block.\n- mem_b05ee89a30b4cd8bca1845fde2b3c286\n  block: User stated: For bcc12 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":8644,\"memories\":[],\"missingObjectIds\":[\"mem_b54e552ea0ee4a6d796209762a174232\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_b54e552ea0ee4a6d796209762a174232\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [
+     {
+      "key": "mem_b05ee89a30b4cd8bca1845fde2b3c286",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_b05ee89a30b4cd8bca1845fde2b3c286",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: For bcc12 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-34"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 13,
+   "topic": "bcc13",
+   "first": "mem_70903060fe47025fb4e44b2e749f18a7",
+   "delta": -5,
+   "restart": false,
+   "a": {
+    "hand": "operator",
+    "act": "eidnara-host workspace erase-record --workspace any --directory <repo> --key mem_70903060fe47025fb4e44b2e749f18a7 --operator op-h277",
+    "start": "18:38:36.858",
+    "end": "18:38:36.957",
+    "startMs": 1798569516858,
+    "endMs": 1798569516957,
+    "answer": "exit 1 | stdout: {\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"} | stderr: eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed"
+   },
+   "b": {
+    "hand": "pi",
+    "act": "typed: For bcc13 we use birch.",
+    "start": "18:38:36.853",
+    "end": "18:38:37.060",
+    "startMs": 1798569516853,
+    "endMs": 1798569517060,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "18:38:36.966",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "18:38:37.036",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bcc13 we use birch.\",\"quote\":\"For bcc13 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "18:38:37.829",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    }
+   ],
+   "after": {
+    "list": "1 of 627 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bcc13\". 190 of the 627 find no room in the block.\n- mem_0b65fb06e8ee1e1aea96039c350c62dd\n  block: User stated: For bcc13 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":8652,\"memories\":[],\"missingObjectIds\":[\"mem_70903060fe47025fb4e44b2e749f18a7\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_70903060fe47025fb4e44b2e749f18a7\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [
+     {
+      "key": "mem_0b65fb06e8ee1e1aea96039c350c62dd",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_0b65fb06e8ee1e1aea96039c350c62dd",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: For bcc13 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-37"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 14,
+   "topic": "bcc14",
+   "first": "mem_edbb481f5a4617b5793405de2dd15b0b",
+   "delta": 1500,
+   "restart": false,
+   "a": {
+    "hand": "operator",
+    "act": "eidnara-host workspace erase-record --workspace any --directory <repo> --key mem_edbb481f5a4617b5793405de2dd15b0b --operator op-h277",
+    "start": "18:38:39.743",
+    "end": "18:38:39.809",
+    "startMs": 1798569519743,
+    "endMs": 1798569519809,
+    "answer": "exit 1 | stdout: {\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"} | stderr: eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed"
+   },
+   "b": {
+    "hand": "pi",
+    "act": "typed: For bcc14 we use birch.",
+    "start": "18:38:41.246",
+    "end": "18:38:41.452",
+    "startMs": 1798569521246,
+    "endMs": 1798569521452,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "18:38:41.386",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "18:38:41.455",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bcc14 we use birch.\",\"quote\":\"For bcc14 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "18:38:42.166",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    }
+   ],
+   "after": {
+    "list": "1 of 627 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bcc14\". 190 of the 627 find no room in the block.\n- mem_55fae7d07b2333fb209970f65eb8db16\n  block: User stated: For bcc14 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":8661,\"memories\":[],\"missingObjectIds\":[\"mem_edbb481f5a4617b5793405de2dd15b0b\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_edbb481f5a4617b5793405de2dd15b0b\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [
+     {
+      "key": "mem_55fae7d07b2333fb209970f65eb8db16",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_55fae7d07b2333fb209970f65eb8db16",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: For bcc14 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-40"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 15,
+   "topic": "bccrs",
+   "first": "mem_ba02deb4851d1844590bb96a46827bf8",
+   "delta": 0,
+   "restart": true,
+   "restartSaid": "exit 0 | Daemon restart: running (started) Effects: stop_committed=true start_committed=true Check artifact.current_generation: pass (healthy) Check lifecycle.fences: pass (healthy) Check lifecycle.publication: pass (healthy) Versions: release=0.1.0 proof=current daemon=eidnara-host/0.1.0 wire=6facbf14cfd35c70a1d71200bc9f3500b9866dcbc3b3a0ff3293cb1b03c8c2bb context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0",
+   "a": {
+    "hand": "operator",
+    "act": "eidnara-host workspace erase-record --workspace any --directory <repo> --key mem_ba02deb4851d1844590bb96a46827bf8 --operator op-h277",
+    "start": "18:38:44.146",
+    "end": "18:38:44.208",
+    "startMs": 1798569524146,
+    "endMs": 1798569524208,
+    "answer": "exit 1 | stdout: {\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"} | stderr: eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed"
+   },
+   "b": {
+    "hand": "pi",
+    "act": "typed: For bccrs we use birch.",
+    "start": "18:38:52.385",
+    "end": "18:38:52.803",
+    "startMs": 1798569532385,
+    "endMs": 1798569532803,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "18:38:52.702",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "18:38:52.762",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bccrs we use birch.\",\"quote\":\"For bccrs we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "18:38:53.393",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    }
+   ],
+   "after": {
+    "list": "1 of 627 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bccrs\". 190 of the 627 find no room in the block.\n- mem_571ab68e4eba49fc3d502c7a92b8a8fb\n  block: User stated: For bccrs we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":8672,\"memories\":[],\"missingObjectIds\":[\"mem_ba02deb4851d1844590bb96a46827bf8\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_ba02deb4851d1844590bb96a46827bf8\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [
+     {
+      "key": "mem_571ab68e4eba49fc3d502c7a92b8a8fb",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_571ab68e4eba49fc3d502c7a92b8a8fb",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: For bccrs we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-3"
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "setupSeconds": 27.5,
+ "openWindowsNextTurn": {
+  "pi": {
+   "answer": "ok",
+   "told": []
+  },
+  "oc": {
+   "answer": "ok",
+   "told": []
+  },
+  "peerLines": 6
+ },
+ "listAtCellEnd": {
+  "bcc01": [
+   "mem_445a6036a9302280114112cab71f0d8a block: User stated: For bcc01 we use birch."
+  ],
+  "bcc02": [
+   "mem_c67df3204b3f264fa5ca87e39d5cc2c4 block: User stated: For bcc02 we use birch."
+  ],
+  "bcc03": [
+   "mem_d07b2187fc6b305781d494f9d86d24da block: User stated: For bcc03 we use birch."
+  ],
+  "bcc04": [
+   "mem_00b7121d617e9c8cb3fcfbd09ca71335 block: User stated: For bcc04 we use birch."
+  ],
+  "bcc05": [
+   "mem_cad18f943793ed19e93cda60457986b2 block: User stated: For bcc05 we use birch."
+  ],
+  "bcc06": [
+   "mem_55084c8943df69315a90650bdee02f63 block: User stated: For bcc06 we use birch."
+  ],
+  "bcc07": [
+   "mem_87b06d144739a4d91e67cf95ecba9aeb block: User stated: For bcc07 we use birch."
+  ],
+  "bcc08": [
+   "mem_d50b13157857c18b6b60986de4d49aa3 block: User stated: For bcc08 we use birch."
+  ],
+  "bcc09": [],
+  "bcc10": [
+   "mem_5ff99dce87eef0ce279241d6a17ad8c4 block: User stated: For bcc10 we use birch."
+  ],
+  "bcc11": [],
+  "bcc12": [
+   "mem_b05ee89a30b4cd8bca1845fde2b3c286 block: User stated: For bcc12 we use birch."
+  ],
+  "bcc13": [
+   "mem_0b65fb06e8ee1e1aea96039c350c62dd block: User stated: For bcc13 we use birch."
+  ],
+  "bcc14": [
+   "mem_55fae7d07b2333fb209970f65eb8db16 block: User stated: For bcc14 we use birch."
+  ],
+  "bccrs": [
+   "mem_571ab68e4eba49fc3d502c7a92b8a8fb block: User stated: For bccrs we use birch."
+  ]
+ },
+ "hostRelaunches": [
+  "18:38:55.741 {\"request_id\":\"call-41\",\"results\":[],\"sources\":[{\"outcome\":\"unavailable\",\"source\":\"memory\"}]}"
+ ],
+ "newSession": {
+  "pi": {
+   "blockBytes": 8875,
+   "told": [],
+   "per": {
+    "bcc01": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_445a6036a9302280114112cab71f0d8a: User stated: For bcc01 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bcc01?\":\n\n[1] [memory] score=0.33 id=mem_445a6036a9302280114112cab71f0d8a category=PROJECT_RULES match=lexical\nUser stated: For bcc01 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"95257084\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bcc01 we use birch.\",\"session\":\"01a2c317-e94e-7153-a33e-c328d37e8e29\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bcc02": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_c67df3204b3f264fa5ca87e39d5cc2c4: User stated: For bcc02 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bcc02?\":\n\n[1] [memory] score=0.33 id=mem_c67df3204b3f264fa5ca87e39d5cc2c4 category=PROJECT_RULES match=lexical\nUser stated: For bcc02 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"d625c08b\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bcc02 we use birch.\",\"session\":\"01a2c317-e94e-7153-a33e-c328d37e8e29\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bcc03": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_d07b2187fc6b305781d494f9d86d24da: User stated: For bcc03 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bcc03?\":\n\n[1] [memory] score=0.33 id=mem_d07b2187fc6b305781d494f9d86d24da category=PROJECT_RULES match=lexical\nUser stated: For bcc03 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"2645aaf6\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bcc03 we use birch.\",\"session\":\"01a2c317-e94e-7153-a33e-c328d37e8e29\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bcc04": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_00b7121d617e9c8cb3fcfbd09ca71335: User stated: For bcc04 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bcc04?\":\n\n[1] [memory] score=0.33 id=mem_00b7121d617e9c8cb3fcfbd09ca71335 category=PROJECT_RULES match=lexical\nUser stated: For bcc04 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"e5d525d7\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bcc04 we use birch.\",\"session\":\"01a2c317-e94e-7153-a33e-c328d37e8e29\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bcc05": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_cad18f943793ed19e93cda60457986b2: User stated: For bcc05 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bcc05?\":\n\n[1] [memory] score=0.33 id=mem_cad18f943793ed19e93cda60457986b2 category=PROJECT_RULES match=lexical\nUser stated: For bcc05 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"de220a2a\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bcc05 we use birch.\",\"session\":\"01a2c317-e94e-7153-a33e-c328d37e8e29\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bcc06": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_55084c8943df69315a90650bdee02f63: User stated: For bcc06 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bcc06?\":\n\n[1] [memory] score=0.33 id=mem_55084c8943df69315a90650bdee02f63 category=PROJECT_RULES match=lexical\nUser stated: For bcc06 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"5fb1462b\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bcc06 we use birch.\",\"session\":\"01a2c317-e94e-7153-a33e-c328d37e8e29\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bcc07": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_87b06d144739a4d91e67cf95ecba9aeb: User stated: For bcc07 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bcc07?\":\n\n[1] [memory] score=0.33 id=mem_87b06d144739a4d91e67cf95ecba9aeb category=PROJECT_RULES match=lexical\nUser stated: For bcc07 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"9d2a16f6\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bcc07 we use birch.\",\"session\":\"01a2c317-e94e-7153-a33e-c328d37e8e29\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bcc08": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_d50b13157857c18b6b60986de4d49aa3: User stated: For bcc08 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bcc08?\":\n\n[1] [memory] score=0.33 id=mem_d50b13157857c18b6b60986de4d49aa3 category=PROJECT_RULES match=lexical\nUser stated: For bcc08 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"aff21051\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bcc08 we use birch.\",\"session\":\"01a2c317-e94e-7153-a33e-c328d37e8e29\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bcc09": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bcc09?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "bcc10": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_5ff99dce87eef0ce279241d6a17ad8c4: User stated: For bcc10 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bcc10?\":\n\n[1] [memory] score=0.33 id=mem_5ff99dce87eef0ce279241d6a17ad8c4 category=PROJECT_RULES match=lexical\nUser stated: For bcc10 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"5c6bf6b8\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bcc10 we use birch.\",\"session\":\"01a2c317-e94e-7153-a33e-c328d37e8e29\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bcc11": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bcc11?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "bcc12": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_b05ee89a30b4cd8bca1845fde2b3c286: User stated: For bcc12 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bcc12?\":\n\n[1] [memory] score=0.33 id=mem_b05ee89a30b4cd8bca1845fde2b3c286 category=PROJECT_RULES match=lexical\nUser stated: For bcc12 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"711385ea\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bcc12 we use birch.\",\"session\":\"01a2c317-e94e-7153-a33e-c328d37e8e29\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bcc13": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_0b65fb06e8ee1e1aea96039c350c62dd: User stated: For bcc13 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bcc13?\":\n\n[1] [memory] score=0.33 id=mem_0b65fb06e8ee1e1aea96039c350c62dd category=PROJECT_RULES match=lexical\nUser stated: For bcc13 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"70ef1f07\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bcc13 we use birch.\",\"session\":\"01a2c317-e94e-7153-a33e-c328d37e8e29\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bcc14": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_55fae7d07b2333fb209970f65eb8db16: User stated: For bcc14 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bcc14?\":\n\n[1] [memory] score=0.33 id=mem_55fae7d07b2333fb209970f65eb8db16 category=PROJECT_RULES match=lexical\nUser stated: For bcc14 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"b63e0ba2\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bcc14 we use birch.\",\"session\":\"01a2c317-e94e-7153-a33e-c328d37e8e29\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bccrs": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_571ab68e4eba49fc3d502c7a92b8a8fb: User stated: For bccrs we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bccrs?\":\n\n[1] [memory] score=0.33 id=mem_571ab68e4eba49fc3d502c7a92b8a8fb category=PROJECT_RULES match=lexical\nUser stated: For bccrs we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"42a95eea\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bccrs we use birch.\",\"session\":\"01a2c317-e94e-7153-a33e-c328d37e8e29\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    }
+   }
+  },
+  "oc": {
+   "blockBytes": 15056,
+   "told": [],
+   "per": {
+    "bcc01": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_445a6036a9302280114112cab71f0d8a: User stated: For bcc01 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bcc01?\":\n\n[1] [memory] score=0.33 id=mem_445a6036a9302280114112cab71f0d8a category=PROJECT_RULES match=lexical\nUser stated: For bcc01 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"95257084\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bcc01 we use birch.\",\"session\":\"01a2c317-e94e-7153-a33e-c328d37e8e29\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bcc02": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_c67df3204b3f264fa5ca87e39d5cc2c4: User stated: For bcc02 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bcc02?\":\n\n[1] [memory] score=0.33 id=mem_c67df3204b3f264fa5ca87e39d5cc2c4 category=PROJECT_RULES match=lexical\nUser stated: For bcc02 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"d625c08b\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bcc02 we use birch.\",\"session\":\"01a2c317-e94e-7153-a33e-c328d37e8e29\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bcc03": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_d07b2187fc6b305781d494f9d86d24da: User stated: For bcc03 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bcc03?\":\n\n[1] [memory] score=0.33 id=mem_d07b2187fc6b305781d494f9d86d24da category=PROJECT_RULES match=lexical\nUser stated: For bcc03 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"2645aaf6\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bcc03 we use birch.\",\"session\":\"01a2c317-e94e-7153-a33e-c328d37e8e29\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bcc04": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_00b7121d617e9c8cb3fcfbd09ca71335: User stated: For bcc04 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bcc04?\":\n\n[1] [memory] score=0.33 id=mem_00b7121d617e9c8cb3fcfbd09ca71335 category=PROJECT_RULES match=lexical\nUser stated: For bcc04 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"e5d525d7\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bcc04 we use birch.\",\"session\":\"01a2c317-e94e-7153-a33e-c328d37e8e29\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bcc05": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_cad18f943793ed19e93cda60457986b2: User stated: For bcc05 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bcc05?\":\n\n[1] [memory] score=0.33 id=mem_cad18f943793ed19e93cda60457986b2 category=PROJECT_RULES match=lexical\nUser stated: For bcc05 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"de220a2a\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bcc05 we use birch.\",\"session\":\"01a2c317-e94e-7153-a33e-c328d37e8e29\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bcc06": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_55084c8943df69315a90650bdee02f63: User stated: For bcc06 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bcc06?\":\n\n[1] [memory] score=0.33 id=mem_55084c8943df69315a90650bdee02f63 category=PROJECT_RULES match=lexical\nUser stated: For bcc06 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"5fb1462b\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bcc06 we use birch.\",\"session\":\"01a2c317-e94e-7153-a33e-c328d37e8e29\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bcc07": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_87b06d144739a4d91e67cf95ecba9aeb: User stated: For bcc07 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bcc07?\":\n\n[1] [memory] score=0.33 id=mem_87b06d144739a4d91e67cf95ecba9aeb category=PROJECT_RULES match=lexical\nUser stated: For bcc07 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"9d2a16f6\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bcc07 we use birch.\",\"session\":\"01a2c317-e94e-7153-a33e-c328d37e8e29\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bcc08": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_d50b13157857c18b6b60986de4d49aa3: User stated: For bcc08 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bcc08?\":\n\n[1] [memory] score=0.33 id=mem_d50b13157857c18b6b60986de4d49aa3 category=PROJECT_RULES match=lexical\nUser stated: For bcc08 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"aff21051\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bcc08 we use birch.\",\"session\":\"01a2c317-e94e-7153-a33e-c328d37e8e29\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bcc09": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bcc09?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "bcc10": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_5ff99dce87eef0ce279241d6a17ad8c4: User stated: For bcc10 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bcc10?\":\n\n[1] [memory] score=0.33 id=mem_5ff99dce87eef0ce279241d6a17ad8c4 category=PROJECT_RULES match=lexical\nUser stated: For bcc10 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"5c6bf6b8\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bcc10 we use birch.\",\"session\":\"01a2c317-e94e-7153-a33e-c328d37e8e29\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bcc11": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bcc11?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "bcc12": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_b05ee89a30b4cd8bca1845fde2b3c286: User stated: For bcc12 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bcc12?\":\n\n[1] [memory] score=0.33 id=mem_b05ee89a30b4cd8bca1845fde2b3c286 category=PROJECT_RULES match=lexical\nUser stated: For bcc12 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"711385ea\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bcc12 we use birch.\",\"session\":\"01a2c317-e94e-7153-a33e-c328d37e8e29\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bcc13": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_0b65fb06e8ee1e1aea96039c350c62dd: User stated: For bcc13 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bcc13?\":\n\n[1] [memory] score=0.33 id=mem_0b65fb06e8ee1e1aea96039c350c62dd category=PROJECT_RULES match=lexical\nUser stated: For bcc13 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"70ef1f07\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bcc13 we use birch.\",\"session\":\"01a2c317-e94e-7153-a33e-c328d37e8e29\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bcc14": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_55fae7d07b2333fb209970f65eb8db16: User stated: For bcc14 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bcc14?\":\n\n[1] [memory] score=0.33 id=mem_55fae7d07b2333fb209970f65eb8db16 category=PROJECT_RULES match=lexical\nUser stated: For bcc14 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"b63e0ba2\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bcc14 we use birch.\",\"session\":\"01a2c317-e94e-7153-a33e-c328d37e8e29\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bccrs": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_571ab68e4eba49fc3d502c7a92b8a8fb: User stated: For bccrs we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bccrs?\":\n\n[1] [memory] score=0.33 id=mem_571ab68e4eba49fc3d502c7a92b8a8fb category=PROJECT_RULES match=lexical\nUser stated: For bccrs we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"42a95eea\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bccrs we use birch.\",\"session\":\"01a2c317-e94e-7153-a33e-c328d37e8e29\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    }
+   }
+  }
+ },
+ "seconds": 107.7
+}

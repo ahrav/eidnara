@@ -19,9 +19,12 @@ const kind = (a: string): string => {
     if (no) return `seeding ${no[1]} (${no[2]}); nothing was written`;
     return a.replace(/mem_[0-9a-f]{32}/g, "<id>").replace(/\s+/g, " ").slice(0, 120);
 };
+// `bun counts.ts` counts the 37 cell runs of the first filing (out/counts.txt); `bun counts.ts all` the later cells too (out/counts-all.txt).
+const ALL = process.argv[2] === "all";
+const LATE = ["contest-mark-settle-v2", "corr-erase-correct", "corr-correct-reject", "finding-revise-archive", "plan-erase-change"];
 const tally = new Map<string, number>();
 const byCell = new Map<string, Map<string, number>>();
-for (const f of readdirSync(OUT).filter((x) => x.endsWith(".json") && !x.includes(".new-") && !x.includes("-proto") && !x.includes("contest-mark-settle-v2"))) {
+for (const f of readdirSync(OUT).filter((x) => x.endsWith(".json") && !x.includes(".new-") && !x.includes("-proto") && (ALL || !LATE.some((name) => x.startsWith(name))))) {
     const record = JSON.parse(readFileSync(`${OUT}/${f}`, "utf8")) as { cell: string; runs: Array<{ a: { act: string; answer: string }; b: { act: string; answer: string } }> };
     for (const run of record.runs ?? [])
         for (const side of [run.a, run.b]) {
@@ -33,5 +36,5 @@ for (const f of readdirSync(OUT).filter((x) => x.endsWith(".json") && !x.include
         }
 }
 const lines = [...tally.entries()].sort().map(([k, n]) => `${String(n).padStart(4)}  ${k}\n        cells: ${[...(byCell.get(k) ?? new Map()).entries()].map(([c, m]) => `${c} ${m}`).join(", ")}`);
-writeFileSync(`${S}/out/counts.txt`, `${lines.join("\n")}\n`);
+writeFileSync(`${S}/out/${ALL ? "counts-all" : "counts"}.txt`, `${lines.join("\n")}\n`);
 console.log(lines.join("\n"));

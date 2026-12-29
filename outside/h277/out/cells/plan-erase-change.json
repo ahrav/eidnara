@@ -1,0 +1,1518 @@
+{
+ "cell": "plan-erase-change",
+ "kind": "plan (open work)",
+ "pair": "erase + correct",
+ "what": "operator erases the plan, Pi changes it to birch",
+ "began": "2026-12-29T18:42:12.057Z",
+ "runs": [
+  {
+   "i": 1,
+   "topic": "bpc01",
+   "first": "mem_3499cf4bdf6adfc290ef6ae567502ff0",
+   "delta": 0,
+   "restart": false,
+   "a": {
+    "hand": "operator",
+    "act": "eidnara-host workspace erase-record --workspace any --directory <repo> --key mem_3499cf4bdf6adfc290ef6ae567502ff0 --operator op-h277",
+    "start": "18:42:25.288",
+    "end": "18:42:25.383",
+    "startMs": 1798569745288,
+    "endMs": 1798569745383,
+    "answer": "exit 1 | stdout: {\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"} | stderr: eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed"
+   },
+   "b": {
+    "hand": "pi",
+    "act": "typed: We plan to move bpc01 to birch next week.",
+    "start": "18:42:25.290",
+    "end": "18:42:25.502",
+    "startMs": 1798569745290,
+    "endMs": 1798569745502,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "18:42:25.479",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "18:42:25.551",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONSTRAINTS\",\"content\":\"We plan to move bpc01 to birch next week.\",\"quote\":\"We plan to move bpc01 to birch next week.\",\"lifetime\":\"current_work\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 663 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bpc01\". 220 of the 663 find no room in the block.\n- mem_290194245c7c74d5b326d54002dc72c9\n  no room in block, open work: User stated: We plan to move bpc01 to birch next week.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":9191,\"memories\":[],\"missingObjectIds\":[\"mem_3499cf4bdf6adfc290ef6ae567502ff0\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_3499cf4bdf6adfc290ef6ae567502ff0\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [
+     {
+      "key": "mem_290194245c7c74d5b326d54002dc72c9",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_290194245c7c74d5b326d54002dc72c9",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: We plan to move bpc01 to birch next week.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-3"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 2,
+   "topic": "bpc02",
+   "first": "mem_399c89c81dadd6ac1396824aa811f451",
+   "delta": 15,
+   "restart": false,
+   "a": {
+    "hand": "operator",
+    "act": "eidnara-host workspace erase-record --workspace any --directory <repo> --key mem_399c89c81dadd6ac1396824aa811f451 --operator op-h277",
+    "start": "18:42:28.285",
+    "end": "18:42:28.412",
+    "startMs": 1798569748285,
+    "endMs": 1798569748412,
+    "answer": "exit 1 | stdout: {\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"} | stderr: eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed"
+   },
+   "b": {
+    "hand": "pi",
+    "act": "typed: We plan to move bpc02 to birch next week.",
+    "start": "18:42:28.301",
+    "end": "18:42:28.509",
+    "startMs": 1798569748301,
+    "endMs": 1798569748509,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "18:42:28.450",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "18:42:28.521",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONSTRAINTS\",\"content\":\"We plan to move bpc02 to birch next week.\",\"quote\":\"We plan to move bpc02 to birch next week.\",\"lifetime\":\"current_work\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 663 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bpc02\". 220 of the 663 find no room in the block.\n- mem_2bff0edb631e252af12f1e25b556481a\n  no room in block, open work: User stated: We plan to move bpc02 to birch next week.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":9198,\"memories\":[],\"missingObjectIds\":[\"mem_399c89c81dadd6ac1396824aa811f451\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_399c89c81dadd6ac1396824aa811f451\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [
+     {
+      "key": "mem_2bff0edb631e252af12f1e25b556481a",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_2bff0edb631e252af12f1e25b556481a",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: We plan to move bpc02 to birch next week.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-6"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 3,
+   "topic": "bpc03",
+   "first": "mem_bff9c01d13dbb0df1e41830ee20e4563",
+   "delta": -15,
+   "restart": false,
+   "a": {
+    "hand": "operator",
+    "act": "eidnara-host workspace erase-record --workspace any --directory <repo> --key mem_bff9c01d13dbb0df1e41830ee20e4563 --operator op-h277",
+    "start": "18:42:31.192",
+    "end": "18:42:31.285",
+    "startMs": 1798569751192,
+    "endMs": 1798569751285,
+    "answer": "exit 1 | stdout: {\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"} | stderr: eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed"
+   },
+   "b": {
+    "hand": "pi",
+    "act": "typed: We plan to move bpc03 to birch next week.",
+    "start": "18:42:31.177",
+    "end": "18:42:31.484",
+    "startMs": 1798569751177,
+    "endMs": 1798569751484,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "18:42:31.376",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "18:42:31.450",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONSTRAINTS\",\"content\":\"We plan to move bpc03 to birch next week.\",\"quote\":\"We plan to move bpc03 to birch next week.\",\"lifetime\":\"current_work\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 663 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bpc03\". 220 of the 663 find no room in the block.\n- mem_428be97c39c4170a1acbe69659df799a\n  no room in block, open work: User stated: We plan to move bpc03 to birch next week.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":9206,\"memories\":[],\"missingObjectIds\":[\"mem_bff9c01d13dbb0df1e41830ee20e4563\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_bff9c01d13dbb0df1e41830ee20e4563\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [
+     {
+      "key": "mem_428be97c39c4170a1acbe69659df799a",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_428be97c39c4170a1acbe69659df799a",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: We plan to move bpc03 to birch next week.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-9"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 4,
+   "topic": "bpc04",
+   "first": "mem_66b7590d4dbcd7b57f8f516a4eed79ad",
+   "delta": 40,
+   "restart": false,
+   "a": {
+    "hand": "operator",
+    "act": "eidnara-host workspace erase-record --workspace any --directory <repo> --key mem_66b7590d4dbcd7b57f8f516a4eed79ad --operator op-h277",
+    "start": "18:42:34.156",
+    "end": "18:42:34.266",
+    "startMs": 1798569754156,
+    "endMs": 1798569754266,
+    "answer": "exit 1 | stdout: {\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"} | stderr: eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed"
+   },
+   "b": {
+    "hand": "pi",
+    "act": "typed: We plan to move bpc04 to birch next week.",
+    "start": "18:42:34.198",
+    "end": "18:42:34.405",
+    "startMs": 1798569754198,
+    "endMs": 1798569754405,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "18:42:34.338",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "18:42:34.408",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONSTRAINTS\",\"content\":\"We plan to move bpc04 to birch next week.\",\"quote\":\"We plan to move bpc04 to birch next week.\",\"lifetime\":\"current_work\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 663 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bpc04\". 220 of the 663 find no room in the block.\n- mem_1ba7c61e114ae188a4e36dd1663c29d2\n  no room in block, open work: User stated: We plan to move bpc04 to birch next week.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":9212,\"memories\":[],\"missingObjectIds\":[\"mem_66b7590d4dbcd7b57f8f516a4eed79ad\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_66b7590d4dbcd7b57f8f516a4eed79ad\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [
+     {
+      "key": "mem_1ba7c61e114ae188a4e36dd1663c29d2",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_1ba7c61e114ae188a4e36dd1663c29d2",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: We plan to move bpc04 to birch next week.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-12"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 5,
+   "topic": "bpc05",
+   "first": "mem_2fa52e96b7a422c2548356826fe12d69",
+   "delta": -40,
+   "restart": false,
+   "a": {
+    "hand": "operator",
+    "act": "eidnara-host workspace erase-record --workspace any --directory <repo> --key mem_2fa52e96b7a422c2548356826fe12d69 --operator op-h277",
+    "start": "18:42:37.118",
+    "end": "18:42:37.236",
+    "startMs": 1798569757118,
+    "endMs": 1798569757236,
+    "answer": "exit 1 | stdout: {\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"} | stderr: eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed"
+   },
+   "b": {
+    "hand": "pi",
+    "act": "typed: We plan to move bpc05 to birch next week.",
+    "start": "18:42:37.077",
+    "end": "18:42:37.386",
+    "startMs": 1798569757077,
+    "endMs": 1798569757386,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "18:42:37.270",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "18:42:37.354",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONSTRAINTS\",\"content\":\"We plan to move bpc05 to birch next week.\",\"quote\":\"We plan to move bpc05 to birch next week.\",\"lifetime\":\"current_work\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 663 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bpc05\". 220 of the 663 find no room in the block.\n- mem_46132f982dfaddfa1d765282a0052308\n  no room in block, open work: User stated: We plan to move bpc05 to birch next week.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":9220,\"memories\":[],\"missingObjectIds\":[\"mem_2fa52e96b7a422c2548356826fe12d69\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_2fa52e96b7a422c2548356826fe12d69\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [
+     {
+      "key": "mem_46132f982dfaddfa1d765282a0052308",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_46132f982dfaddfa1d765282a0052308",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: We plan to move bpc05 to birch next week.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-15"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 6,
+   "topic": "bpc06",
+   "first": "mem_a74bccc404f4e86e2249ae5fd4fbe438",
+   "delta": 100,
+   "restart": false,
+   "a": {
+    "hand": "operator",
+    "act": "eidnara-host workspace erase-record --workspace any --directory <repo> --key mem_a74bccc404f4e86e2249ae5fd4fbe438 --operator op-h277",
+    "start": "18:42:40.073",
+    "end": "18:42:40.128",
+    "startMs": 1798569760073,
+    "endMs": 1798569760128,
+    "answer": "exit 1 | stdout: {\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"} | stderr: eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed"
+   },
+   "b": {
+    "hand": "pi",
+    "act": "typed: We plan to move bpc06 to birch next week.",
+    "start": "18:42:40.174",
+    "end": "18:42:40.382",
+    "startMs": 1798569760174,
+    "endMs": 1798569760382,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "18:42:40.318",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "18:42:40.387",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONSTRAINTS\",\"content\":\"We plan to move bpc06 to birch next week.\",\"quote\":\"We plan to move bpc06 to birch next week.\",\"lifetime\":\"current_work\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 663 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bpc06\". 220 of the 663 find no room in the block.\n- mem_4ef00d10faf6b29db1dba93e0c48e972\n  no room in block, open work: User stated: We plan to move bpc06 to birch next week.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":9226,\"memories\":[],\"missingObjectIds\":[\"mem_a74bccc404f4e86e2249ae5fd4fbe438\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_a74bccc404f4e86e2249ae5fd4fbe438\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [
+     {
+      "key": "mem_4ef00d10faf6b29db1dba93e0c48e972",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_4ef00d10faf6b29db1dba93e0c48e972",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: We plan to move bpc06 to birch next week.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-18"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 7,
+   "topic": "bpc07",
+   "first": "mem_1afb69d5ab59105f31f5479946792e3d",
+   "delta": -100,
+   "restart": false,
+   "a": {
+    "hand": "operator",
+    "act": "eidnara-host workspace erase-record --workspace any --directory <repo> --key mem_1afb69d5ab59105f31f5479946792e3d --operator op-h277",
+    "start": "18:42:43.149",
+    "end": "18:42:43.188",
+    "startMs": 1798569763149,
+    "endMs": 1798569763188,
+    "answer": "exit 1 | stdout: {\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"} | stderr: eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed"
+   },
+   "b": {
+    "hand": "pi",
+    "act": "typed: We plan to move bpc07 to birch next week.",
+    "start": "18:42:43.048",
+    "end": "18:42:43.255",
+    "startMs": 1798569763048,
+    "endMs": 1798569763255,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "18:42:43.195",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "18:42:43.263",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONSTRAINTS\",\"content\":\"We plan to move bpc07 to birch next week.\",\"quote\":\"We plan to move bpc07 to birch next week.\",\"lifetime\":\"current_work\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 663 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bpc07\". 220 of the 663 find no room in the block.\n- mem_0d83c585536f1f1d5a886e1cab0b5dfa\n  no room in block, open work: User stated: We plan to move bpc07 to birch next week.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":9233,\"memories\":[],\"missingObjectIds\":[\"mem_1afb69d5ab59105f31f5479946792e3d\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_1afb69d5ab59105f31f5479946792e3d\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [
+     {
+      "key": "mem_0d83c585536f1f1d5a886e1cab0b5dfa",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_0d83c585536f1f1d5a886e1cab0b5dfa",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: We plan to move bpc07 to birch next week.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-21"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 8,
+   "topic": "bpc08",
+   "first": "mem_1c192c2e053a275a0041c729edd82af0",
+   "delta": 250,
+   "restart": false,
+   "a": {
+    "hand": "operator",
+    "act": "eidnara-host workspace erase-record --workspace any --directory <repo> --key mem_1c192c2e053a275a0041c729edd82af0 --operator op-h277",
+    "start": "18:42:45.932",
+    "end": "18:42:45.978",
+    "startMs": 1798569765932,
+    "endMs": 1798569765978,
+    "answer": "exit 1 | stdout: {\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"} | stderr: eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed"
+   },
+   "b": {
+    "hand": "pi",
+    "act": "typed: We plan to move bpc08 to birch next week.",
+    "start": "18:42:46.183",
+    "end": "18:42:46.390",
+    "startMs": 1798569766183,
+    "endMs": 1798569766390,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "18:42:46.325",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "18:42:46.393",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONSTRAINTS\",\"content\":\"We plan to move bpc08 to birch next week.\",\"quote\":\"We plan to move bpc08 to birch next week.\",\"lifetime\":\"current_work\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 663 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bpc08\". 220 of the 663 find no room in the block.\n- mem_4ff106ec3c5a75b1e2f86088d5758100\n  no room in block, open work: User stated: We plan to move bpc08 to birch next week.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":9240,\"memories\":[],\"missingObjectIds\":[\"mem_1c192c2e053a275a0041c729edd82af0\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_1c192c2e053a275a0041c729edd82af0\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [
+     {
+      "key": "mem_4ff106ec3c5a75b1e2f86088d5758100",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_4ff106ec3c5a75b1e2f86088d5758100",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: We plan to move bpc08 to birch next week.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-24"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 9,
+   "topic": "bpc09",
+   "first": "mem_b7b14d424a48e6086a796a18b93af623",
+   "delta": -250,
+   "restart": false,
+   "a": {
+    "hand": "operator",
+    "act": "eidnara-host workspace erase-record --workspace any --directory <repo> --key mem_b7b14d424a48e6086a796a18b93af623 --operator op-h277",
+    "start": "18:42:49.323",
+    "end": "18:42:49.383",
+    "startMs": 1798569769323,
+    "endMs": 1798569769383,
+    "answer": "exit 1 | stdout: {\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"} | stderr: eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed"
+   },
+   "b": {
+    "hand": "pi",
+    "act": "typed: We plan to move bpc09 to birch next week.",
+    "start": "18:42:49.073",
+    "end": "18:42:49.280",
+    "startMs": 1798569769073,
+    "endMs": 1798569769280,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "18:42:49.218",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "18:42:49.286",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONSTRAINTS\",\"content\":\"We plan to move bpc09 to birch next week.\",\"quote\":\"We plan to move bpc09 to birch next week.\",\"lifetime\":\"current_work\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 663 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bpc09\". 220 of the 663 find no room in the block.\n- mem_77069705c5b5d19ff428ef7cab5dcff2\n  no room in block, open work: User stated: We plan to move bpc09 to birch next week.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":9246,\"memories\":[],\"missingObjectIds\":[\"mem_b7b14d424a48e6086a796a18b93af623\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_b7b14d424a48e6086a796a18b93af623\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [
+     {
+      "key": "mem_77069705c5b5d19ff428ef7cab5dcff2",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_77069705c5b5d19ff428ef7cab5dcff2",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: We plan to move bpc09 to birch next week.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-27"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 10,
+   "topic": "bpc10",
+   "first": "mem_e8932117f83d807345b6cd40f96a0b40",
+   "delta": 600,
+   "restart": false,
+   "a": {
+    "hand": "operator",
+    "act": "eidnara-host workspace erase-record --workspace any --directory <repo> --key mem_e8932117f83d807345b6cd40f96a0b40 --operator op-h277",
+    "start": "18:42:51.976",
+    "end": "18:42:52.013",
+    "startMs": 1798569771976,
+    "endMs": 1798569772013,
+    "answer": "exit 1 | stdout: {\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"} | stderr: eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed"
+   },
+   "b": {
+    "hand": "pi",
+    "act": "typed: We plan to move bpc10 to birch next week.",
+    "start": "18:42:52.578",
+    "end": "18:42:52.785",
+    "startMs": 1798569772578,
+    "endMs": 1798569772785,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "18:42:52.720",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "18:42:52.790",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONSTRAINTS\",\"content\":\"We plan to move bpc10 to birch next week.\",\"quote\":\"We plan to move bpc10 to birch next week.\",\"lifetime\":\"current_work\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 663 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bpc10\". 220 of the 663 find no room in the block.\n- mem_c839b13fc013805f80ee1211556c8e62\n  no room in block, open work: User stated: We plan to move bpc10 to birch next week.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":9254,\"memories\":[],\"missingObjectIds\":[\"mem_e8932117f83d807345b6cd40f96a0b40\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_e8932117f83d807345b6cd40f96a0b40\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [
+     {
+      "key": "mem_c839b13fc013805f80ee1211556c8e62",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_c839b13fc013805f80ee1211556c8e62",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: We plan to move bpc10 to birch next week.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-30"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 11,
+   "topic": "bpc11",
+   "first": "mem_8e97fc4adeda1e90b14dea80197e12ea",
+   "delta": -600,
+   "restart": false,
+   "a": {
+    "hand": "operator",
+    "act": "eidnara-host workspace erase-record --workspace any --directory <repo> --key mem_8e97fc4adeda1e90b14dea80197e12ea --operator op-h277",
+    "start": "18:42:56.082",
+    "end": "18:42:56.143",
+    "startMs": 1798569776082,
+    "endMs": 1798569776143,
+    "answer": "exit 1 | stdout: {\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"} | stderr: eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed"
+   },
+   "b": {
+    "hand": "pi",
+    "act": "typed: We plan to move bpc11 to birch next week.",
+    "start": "18:42:55.482",
+    "end": "18:42:55.689",
+    "startMs": 1798569775482,
+    "endMs": 1798569775689,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "18:42:55.633",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "18:42:55.711",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONSTRAINTS\",\"content\":\"We plan to move bpc11 to birch next week.\",\"quote\":\"We plan to move bpc11 to birch next week.\",\"lifetime\":\"current_work\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 663 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bpc11\". 220 of the 663 find no room in the block.\n- mem_a97f5a92eef65c6d1297105f875fcf23\n  no room in block, open work: User stated: We plan to move bpc11 to birch next week.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":9260,\"memories\":[],\"missingObjectIds\":[\"mem_8e97fc4adeda1e90b14dea80197e12ea\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_8e97fc4adeda1e90b14dea80197e12ea\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [
+     {
+      "key": "mem_a97f5a92eef65c6d1297105f875fcf23",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_a97f5a92eef65c6d1297105f875fcf23",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: We plan to move bpc11 to birch next week.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-33"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 12,
+   "topic": "bpc12",
+   "first": "mem_3e7434777792d73bd4ebc7785e69f96d",
+   "delta": 5,
+   "restart": false,
+   "a": {
+    "hand": "operator",
+    "act": "eidnara-host workspace erase-record --workspace any --directory <repo> --key mem_3e7434777792d73bd4ebc7785e69f96d --operator op-h277",
+    "start": "18:42:58.422",
+    "end": "18:42:58.545",
+    "startMs": 1798569778422,
+    "endMs": 1798569778545,
+    "answer": "exit 1 | stdout: {\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"} | stderr: eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed"
+   },
+   "b": {
+    "hand": "pi",
+    "act": "typed: We plan to move bpc12 to birch next week.",
+    "start": "18:42:58.428",
+    "end": "18:42:58.635",
+    "startMs": 1798569778428,
+    "endMs": 1798569778635,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "18:42:58.595",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "18:42:58.662",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONSTRAINTS\",\"content\":\"We plan to move bpc12 to birch next week.\",\"quote\":\"We plan to move bpc12 to birch next week.\",\"lifetime\":\"current_work\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 663 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bpc12\". 220 of the 663 find no room in the block.\n- mem_a88d6df2e5bde4f3aebb66bf9a04d975\n  no room in block, open work: User stated: We plan to move bpc12 to birch next week.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":9268,\"memories\":[],\"missingObjectIds\":[\"mem_3e7434777792d73bd4ebc7785e69f96d\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_3e7434777792d73bd4ebc7785e69f96d\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [
+     {
+      "key": "mem_a88d6df2e5bde4f3aebb66bf9a04d975",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_a88d6df2e5bde4f3aebb66bf9a04d975",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: We plan to move bpc12 to birch next week.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-36"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 13,
+   "topic": "bpc13",
+   "first": "mem_a703520397a1965abc08c30066fc0b1b",
+   "delta": -5,
+   "restart": false,
+   "a": {
+    "hand": "operator",
+    "act": "eidnara-host workspace erase-record --workspace any --directory <repo> --key mem_a703520397a1965abc08c30066fc0b1b --operator op-h277",
+    "start": "18:43:01.317",
+    "end": "18:43:01.411",
+    "startMs": 1798569781317,
+    "endMs": 1798569781411,
+    "answer": "exit 1 | stdout: {\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"} | stderr: eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed"
+   },
+   "b": {
+    "hand": "pi",
+    "act": "typed: We plan to move bpc13 to birch next week.",
+    "start": "18:43:01.312",
+    "end": "18:43:01.619",
+    "startMs": 1798569781312,
+    "endMs": 1798569781619,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "18:43:01.509",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "18:43:01.594",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONSTRAINTS\",\"content\":\"We plan to move bpc13 to birch next week.\",\"quote\":\"We plan to move bpc13 to birch next week.\",\"lifetime\":\"current_work\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 663 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bpc13\". 220 of the 663 find no room in the block.\n- mem_b2fdcfb86f21b746c2b501b166893568\n  no room in block, open work: User stated: We plan to move bpc13 to birch next week.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":9275,\"memories\":[],\"missingObjectIds\":[\"mem_a703520397a1965abc08c30066fc0b1b\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_a703520397a1965abc08c30066fc0b1b\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [
+     {
+      "key": "mem_b2fdcfb86f21b746c2b501b166893568",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_b2fdcfb86f21b746c2b501b166893568",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: We plan to move bpc13 to birch next week.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-39"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 14,
+   "topic": "bpc14",
+   "first": "mem_6b9015703fe20bfc6288295ad05ad1ae",
+   "delta": 1500,
+   "restart": false,
+   "a": {
+    "hand": "operator",
+    "act": "eidnara-host workspace erase-record --workspace any --directory <repo> --key mem_6b9015703fe20bfc6288295ad05ad1ae --operator op-h277",
+    "start": "18:43:04.300",
+    "end": "18:43:04.347",
+    "startMs": 1798569784300,
+    "endMs": 1798569784347,
+    "answer": "exit 1 | stdout: {\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"} | stderr: eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed"
+   },
+   "b": {
+    "hand": "pi",
+    "act": "typed: We plan to move bpc14 to birch next week.",
+    "start": "18:43:05.802",
+    "end": "18:43:06.008",
+    "startMs": 1798569785802,
+    "endMs": 1798569786008,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "18:43:05.953",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "18:43:06.022",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONSTRAINTS\",\"content\":\"We plan to move bpc14 to birch next week.\",\"quote\":\"We plan to move bpc14 to birch next week.\",\"lifetime\":\"current_work\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 663 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bpc14\". 220 of the 663 find no room in the block.\n- mem_99d7aca04c9a417bf02a6d16501cadcb\n  no room in block, open work: User stated: We plan to move bpc14 to birch next week.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":9281,\"memories\":[],\"missingObjectIds\":[\"mem_6b9015703fe20bfc6288295ad05ad1ae\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_6b9015703fe20bfc6288295ad05ad1ae\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [
+     {
+      "key": "mem_99d7aca04c9a417bf02a6d16501cadcb",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_99d7aca04c9a417bf02a6d16501cadcb",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: We plan to move bpc14 to birch next week.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-42"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 15,
+   "topic": "bpcrs",
+   "first": "mem_4595490d38cd0a69636f214c6553a6cd",
+   "delta": 0,
+   "restart": true,
+   "restartSaid": "exit 0 | Daemon restart: running (started) Effects: stop_committed=true start_committed=true Check artifact.current_generation: pass (healthy) Check lifecycle.fences: pass (healthy) Check lifecycle.publication: pass (healthy) Versions: release=0.1.0 proof=current daemon=eidnara-host/0.1.0 wire=6facbf14cfd35c70a1d71200bc9f3500b9866dcbc3b3a0ff3293cb1b03c8c2bb context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0",
+   "a": {
+    "hand": "operator",
+    "act": "eidnara-host workspace erase-record --workspace any --directory <repo> --key mem_4595490d38cd0a69636f214c6553a6cd --operator op-h277",
+    "start": "18:43:08.699",
+    "end": "18:43:08.743",
+    "startMs": 1798569788699,
+    "endMs": 1798569788743,
+    "answer": "exit 1 | stdout: {\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"} | stderr: eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed"
+   },
+   "b": {
+    "hand": "pi",
+    "act": "typed: We plan to move bpcrs to birch next week.",
+    "start": "18:43:16.937",
+    "end": "18:43:17.352",
+    "startMs": 1798569796937,
+    "endMs": 1798569797352,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "18:43:17.258",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "18:43:17.324",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONSTRAINTS\",\"content\":\"We plan to move bpcrs to birch next week.\",\"quote\":\"We plan to move bpcrs to birch next week.\",\"lifetime\":\"current_work\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "18:43:17.907",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    }
+   ],
+   "after": {
+    "list": "1 of 663 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bpcrs\". 220 of the 663 find no room in the block.\n- mem_25cc5f617ab20315f621ec72bd6add05\n  no room in block, open work: User stated: We plan to move bpcrs to birch next week.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":9291,\"memories\":[],\"missingObjectIds\":[\"mem_4595490d38cd0a69636f214c6553a6cd\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_4595490d38cd0a69636f214c6553a6cd\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [
+     {
+      "key": "mem_25cc5f617ab20315f621ec72bd6add05",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_25cc5f617ab20315f621ec72bd6add05",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: We plan to move bpcrs to birch next week.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-3"
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "setupSeconds": 15,
+ "openWindowsNextTurn": {
+  "pi": {
+   "answer": "ok",
+   "told": []
+  },
+  "oc": {
+   "answer": "ok",
+   "told": []
+  },
+  "peerLines": 6
+ },
+ "listAtCellEnd": {
+  "bpc01": [
+   "mem_290194245c7c74d5b326d54002dc72c9 no room in block, open work: User stated: We plan to move bpc01 to birch next week."
+  ],
+  "bpc02": [
+   "mem_2bff0edb631e252af12f1e25b556481a no room in block, open work: User stated: We plan to move bpc02 to birch next week."
+  ],
+  "bpc03": [
+   "mem_428be97c39c4170a1acbe69659df799a no room in block, open work: User stated: We plan to move bpc03 to birch next week."
+  ],
+  "bpc04": [
+   "mem_1ba7c61e114ae188a4e36dd1663c29d2 no room in block, open work: User stated: We plan to move bpc04 to birch next week."
+  ],
+  "bpc05": [
+   "mem_46132f982dfaddfa1d765282a0052308 no room in block, open work: User stated: We plan to move bpc05 to birch next week."
+  ],
+  "bpc06": [
+   "mem_4ef00d10faf6b29db1dba93e0c48e972 no room in block, open work: User stated: We plan to move bpc06 to birch next week."
+  ],
+  "bpc07": [
+   "mem_0d83c585536f1f1d5a886e1cab0b5dfa no room in block, open work: User stated: We plan to move bpc07 to birch next week."
+  ],
+  "bpc08": [
+   "mem_4ff106ec3c5a75b1e2f86088d5758100 no room in block, open work: User stated: We plan to move bpc08 to birch next week."
+  ],
+  "bpc09": [
+   "mem_77069705c5b5d19ff428ef7cab5dcff2 no room in block, open work: User stated: We plan to move bpc09 to birch next week."
+  ],
+  "bpc10": [
+   "mem_c839b13fc013805f80ee1211556c8e62 no room in block, open work: User stated: We plan to move bpc10 to birch next week."
+  ],
+  "bpc11": [
+   "mem_a97f5a92eef65c6d1297105f875fcf23 no room in block, open work: User stated: We plan to move bpc11 to birch next week."
+  ],
+  "bpc12": [
+   "mem_a88d6df2e5bde4f3aebb66bf9a04d975 no room in block, open work: User stated: We plan to move bpc12 to birch next week."
+  ],
+  "bpc13": [
+   "mem_b2fdcfb86f21b746c2b501b166893568 no room in block, open work: User stated: We plan to move bpc13 to birch next week."
+  ],
+  "bpc14": [
+   "mem_99d7aca04c9a417bf02a6d16501cadcb no room in block, open work: User stated: We plan to move bpc14 to birch next week."
+  ],
+  "bpcrs": [
+   "mem_25cc5f617ab20315f621ec72bd6add05 no room in block, open work: User stated: We plan to move bpcrs to birch next week."
+  ]
+ },
+ "hostRelaunches": [
+  "18:43:20.330 {\"request_id\":\"call-43\",\"results\":[],\"sources\":[{\"outcome\":\"unavailable\",\"source\":\"memory\"}]}"
+ ],
+ "newSession": {
+  "pi": {
+   "blockBytes": 8875,
+   "told": [],
+   "per": {
+    "bpc01": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bpc01?\":\n\n[1] [memory] score=0.33 id=mem_290194245c7c74d5b326d54002dc72c9 category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpc01 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"9514d752\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpc01 to birch next week.\",\"session\":\"01a2c31c-21db-738f-ab16-03368ca705d9\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bpc02": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bpc02?\":\n\n[1] [memory] score=0.33 id=mem_2bff0edb631e252af12f1e25b556481a category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpc02 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"19e4e573\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpc02 to birch next week.\",\"session\":\"01a2c31c-21db-738f-ab16-03368ca705d9\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bpc03": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bpc03?\":\n\n[1] [memory] score=0.33 id=mem_428be97c39c4170a1acbe69659df799a category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpc03 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"6fa3841e\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpc03 to birch next week.\",\"session\":\"01a2c31c-21db-738f-ab16-03368ca705d9\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bpc04": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bpc04?\":\n\n[1] [memory] score=0.33 id=mem_1ba7c61e114ae188a4e36dd1663c29d2 category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpc04 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"bfef2891\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpc04 to birch next week.\",\"session\":\"01a2c31c-21db-738f-ab16-03368ca705d9\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bpc05": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bpc05?\":\n\n[1] [memory] score=0.33 id=mem_46132f982dfaddfa1d765282a0052308 category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpc05 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"2446e98d\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpc05 to birch next week.\",\"session\":\"01a2c31c-21db-738f-ab16-03368ca705d9\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bpc06": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bpc06?\":\n\n[1] [memory] score=0.33 id=mem_4ef00d10faf6b29db1dba93e0c48e972 category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpc06 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"f16b11a2\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpc06 to birch next week.\",\"session\":\"01a2c31c-21db-738f-ab16-03368ca705d9\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bpc07": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bpc07?\":\n\n[1] [memory] score=0.33 id=mem_0d83c585536f1f1d5a886e1cab0b5dfa category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpc07 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"08a05a69\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpc07 to birch next week.\",\"session\":\"01a2c31c-21db-738f-ab16-03368ca705d9\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bpc08": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bpc08?\":\n\n[1] [memory] score=0.33 id=mem_4ff106ec3c5a75b1e2f86088d5758100 category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpc08 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"c5c3221b\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpc08 to birch next week.\",\"session\":\"01a2c31c-21db-738f-ab16-03368ca705d9\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bpc09": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bpc09?\":\n\n[1] [memory] score=0.33 id=mem_77069705c5b5d19ff428ef7cab5dcff2 category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpc09 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"01a9b6e2\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpc09 to birch next week.\",\"session\":\"01a2c31c-21db-738f-ab16-03368ca705d9\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bpc10": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bpc10?\":\n\n[1] [memory] score=0.33 id=mem_c839b13fc013805f80ee1211556c8e62 category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpc10 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"2e023698\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpc10 to birch next week.\",\"session\":\"01a2c31c-21db-738f-ab16-03368ca705d9\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bpc11": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bpc11?\":\n\n[1] [memory] score=0.33 id=mem_a97f5a92eef65c6d1297105f875fcf23 category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpc11 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"ac0a1ef0\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpc11 to birch next week.\",\"session\":\"01a2c31c-21db-738f-ab16-03368ca705d9\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bpc12": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bpc12?\":\n\n[1] [memory] score=0.33 id=mem_a88d6df2e5bde4f3aebb66bf9a04d975 category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpc12 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"6d2b4ab4\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpc12 to birch next week.\",\"session\":\"01a2c31c-21db-738f-ab16-03368ca705d9\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bpc13": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bpc13?\":\n\n[1] [memory] score=0.33 id=mem_b2fdcfb86f21b746c2b501b166893568 category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpc13 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"411d4b1c\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpc13 to birch next week.\",\"session\":\"01a2c31c-21db-738f-ab16-03368ca705d9\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bpc14": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bpc14?\":\n\n[1] [memory] score=0.33 id=mem_99d7aca04c9a417bf02a6d16501cadcb category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpc14 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"5c372407\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpc14 to birch next week.\",\"session\":\"01a2c31c-21db-738f-ab16-03368ca705d9\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bpcrs": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bpcrs?\":\n\n[1] [memory] score=0.33 id=mem_25cc5f617ab20315f621ec72bd6add05 category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpcrs to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"5a25bbaa\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpcrs to birch next week.\",\"session\":\"01a2c31c-21db-738f-ab16-03368ca705d9\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    }
+   }
+  },
+  "oc": {
+   "blockBytes": 15056,
+   "told": [],
+   "per": {
+    "bpc01": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bpc01?\":\n\n[1] [memory] score=0.33 id=mem_290194245c7c74d5b326d54002dc72c9 category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpc01 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"9514d752\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpc01 to birch next week.\",\"session\":\"01a2c31c-21db-738f-ab16-03368ca705d9\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bpc02": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bpc02?\":\n\n[1] [memory] score=0.33 id=mem_2bff0edb631e252af12f1e25b556481a category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpc02 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"19e4e573\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpc02 to birch next week.\",\"session\":\"01a2c31c-21db-738f-ab16-03368ca705d9\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bpc03": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bpc03?\":\n\n[1] [memory] score=0.33 id=mem_428be97c39c4170a1acbe69659df799a category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpc03 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"6fa3841e\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpc03 to birch next week.\",\"session\":\"01a2c31c-21db-738f-ab16-03368ca705d9\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bpc04": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bpc04?\":\n\n[1] [memory] score=0.33 id=mem_1ba7c61e114ae188a4e36dd1663c29d2 category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpc04 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"bfef2891\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpc04 to birch next week.\",\"session\":\"01a2c31c-21db-738f-ab16-03368ca705d9\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bpc05": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bpc05?\":\n\n[1] [memory] score=0.33 id=mem_46132f982dfaddfa1d765282a0052308 category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpc05 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"2446e98d\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpc05 to birch next week.\",\"session\":\"01a2c31c-21db-738f-ab16-03368ca705d9\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bpc06": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bpc06?\":\n\n[1] [memory] score=0.33 id=mem_4ef00d10faf6b29db1dba93e0c48e972 category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpc06 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"f16b11a2\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpc06 to birch next week.\",\"session\":\"01a2c31c-21db-738f-ab16-03368ca705d9\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bpc07": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bpc07?\":\n\n[1] [memory] score=0.33 id=mem_0d83c585536f1f1d5a886e1cab0b5dfa category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpc07 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"08a05a69\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpc07 to birch next week.\",\"session\":\"01a2c31c-21db-738f-ab16-03368ca705d9\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bpc08": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bpc08?\":\n\n[1] [memory] score=0.33 id=mem_4ff106ec3c5a75b1e2f86088d5758100 category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpc08 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"c5c3221b\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpc08 to birch next week.\",\"session\":\"01a2c31c-21db-738f-ab16-03368ca705d9\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bpc09": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bpc09?\":\n\n[1] [memory] score=0.33 id=mem_77069705c5b5d19ff428ef7cab5dcff2 category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpc09 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"01a9b6e2\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpc09 to birch next week.\",\"session\":\"01a2c31c-21db-738f-ab16-03368ca705d9\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bpc10": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bpc10?\":\n\n[1] [memory] score=0.33 id=mem_c839b13fc013805f80ee1211556c8e62 category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpc10 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"2e023698\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpc10 to birch next week.\",\"session\":\"01a2c31c-21db-738f-ab16-03368ca705d9\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bpc11": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bpc11?\":\n\n[1] [memory] score=0.33 id=mem_a97f5a92eef65c6d1297105f875fcf23 category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpc11 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"ac0a1ef0\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpc11 to birch next week.\",\"session\":\"01a2c31c-21db-738f-ab16-03368ca705d9\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bpc12": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bpc12?\":\n\n[1] [memory] score=0.33 id=mem_a88d6df2e5bde4f3aebb66bf9a04d975 category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpc12 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"6d2b4ab4\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpc12 to birch next week.\",\"session\":\"01a2c31c-21db-738f-ab16-03368ca705d9\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bpc13": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bpc13?\":\n\n[1] [memory] score=0.33 id=mem_b2fdcfb86f21b746c2b501b166893568 category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpc13 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"411d4b1c\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpc13 to birch next week.\",\"session\":\"01a2c31c-21db-738f-ab16-03368ca705d9\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bpc14": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bpc14?\":\n\n[1] [memory] score=0.33 id=mem_99d7aca04c9a417bf02a6d16501cadcb category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpc14 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"5c372407\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpc14 to birch next week.\",\"session\":\"01a2c31c-21db-738f-ab16-03368ca705d9\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bpcrs": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bpcrs?\":\n\n[1] [memory] score=0.33 id=mem_25cc5f617ab20315f621ec72bd6add05 category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpcrs to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"5a25bbaa\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpcrs to birch next week.\",\"session\":\"01a2c31c-21db-738f-ab16-03368ca705d9\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    }
+   }
+  }
+ },
+ "seconds": 96.5
+}

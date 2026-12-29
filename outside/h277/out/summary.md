@@ -104,6 +104,47 @@ At the open windows' next turn: pi told []; oc told []
 New sessions told: pi []; oc []. Host relaunches: 1 ["17:34:35.158 {\"request_id\":\"call-57\",\"results\":[],\"sources\":[{\"outcome\":\"unavailable\",\"source\":\"memory\"}]}"]
 Restart said: exit 0 | Daemon restart: running (started) Effects: stop_committed=true start_committed=true Check artifact.current_generation: pass (healthy) Check lifecycle.fences: pass (healthy) Check lifecycle.publication: pass (healthy) Versions: release=0.1.0 proof=curr
 
+## corr-correct-reject: rule corrected once; correct + archive (explicit_reject of the newest id)
+
+Pi types birch, OpenCode rejects the newest version. 15 runs, 101.9 s.
+
+Runs by outcome (B's offset behind A in ms, or restart):
+
+- 11 run(s) [0, 15, -15, 40, -40, 100, -100, -250, -600, 5, -5]: A[pi]=Noted. | B[oc]=mark: Applied | list at once: block=birch | Find: birch | Read by first id: missing | list at the cell's end: block=birch | new Pi: block[birch] search[birch] | new OpenCode: block[birch] search[birch]
+- 3 run(s) [250, 600, 1500]: A[pi]=Noted. | B[oc]=mark: Not Applied | list at once: block=birch | Find: birch | Read by first id: content(birch) | list at the cell's end: block=birch | new Pi: block[birch] search[birch] | new OpenCode: block[birch] search[birch]
+- 1 run(s) [restart]: RESTART A[pi]=Noted. | B[oc]=mark: Not Applied | list at once: block=birch | Find: birch | Read by first id: content(birch) | list at the cell's end: block=birch | new Pi: block[birch] search[birch] | new OpenCode: block[birch] search[birch]
+
+Answers, word for word (first of each kind; mem_X an id, T the topic word):
+
+- pi :: Noted. (15x): Noted.
+- oc :: mark: Applied (11x): Eidnara Memory: Applied /  / explicit_reject: you do not want it. No list and no search shows it, and the same words of a rule that was approved for the block are normally kept out when you state them again. / Disposition active -> rejected, by explicit_reject on mem_X / The memory's text stays in the store and is hidden from every read while the memory is rejected. / To take it back, run: / /eidnara-memory-mark mark_stale mem_X / Once that is applied, state the rule again. A rule stored again has a new id. / The command is refused when this memory has no valid approval. / Another copy of the same words that you took out can still hold them back. / Receipt #N.
+- oc :: mark: Not Applied (4x): Eidnara Memory: Not Applied /  / mem_X is an earlier version of mem_X; this answer is for the newest. / - mem_X /   block: User stated: For T we use birch. /  / Nothing was written. To mark the newest version, run: / /eidnara-memory-mark explicit_reject mem_X
+
+Told unasked during the runs (beside a command's own answer): nothing
+At the open windows' next turn: pi told []; oc told []
+New sessions told: pi []; oc []. Host relaunches: 1 ["18:40:37.430 {\"request_id\":\"call-46\",\"results\":[],\"sources\":[{\"outcome\":\"unavailable\",\"source\":\"memory\"}]}"]
+Restart said: exit 0 | Daemon restart: running (started) Effects: stop_committed=true start_committed=true Check artifact.current_generation: pass (healthy) Check lifecycle.fences: pass (healthy) Check lifecycle.publication: pass (healthy) Versions: release=0.1.0 proof=curr
+
+## corr-erase-correct: rule corrected once; erase (by the first id) + correct
+
+operator erases under the rule's first id, Pi types birch. 15 runs, 107.7 s.
+
+Runs by outcome (B's offset behind A in ms, or restart):
+
+- 12 run(s) [0, 15, -15, 40, -40, 100, -100, 250, 600, 5, -5, 1500]: A[operator]=erase pending (claim_artifacts) | B[pi]=Noted. | list at once: block=birch | Find: birch | Read by first id: missing | list at the cell's end: block=birch | new Pi: block[birch] search[birch] | new OpenCode: block[birch] search[birch]
+- 2 run(s) [-250, -600]: A[operator]=erase pending (claim_artifacts) | B[pi]=Noted. | list at once: (nothing) | Find: (nothing) | Read by first id: missing | list at the cell's end: (nothing) | new Pi: block[] search[] | new OpenCode: block[] search[]
+- 1 run(s) [restart]: RESTART A[operator]=erase pending (claim_artifacts) | B[pi]=Noted. | list at once: block=birch | Find: birch | Read by first id: missing | list at the cell's end: block=birch | new Pi: block[birch] search[birch] | new OpenCode: block[birch] search[birch]
+
+Answers, word for word (first of each kind; mem_X an id, T the topic word):
+
+- operator :: erase pending (claim_artifacts) (15x): exit 1 | stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"} | stderr: eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+- pi :: Noted. (15x): Noted.
+
+Told unasked during the runs (beside a command's own answer): nothing
+At the open windows' next turn: pi told []; oc told []
+New sessions told: pi []; oc []. Host relaunches: 1 ["18:38:55.741 {\"request_id\":\"call-41\",\"results\":[],\"sources\":[{\"outcome\":\"unavailable\",\"source\":\"memory\"}]}"]
+Restart said: exit 0 | Daemon restart: running (started) Effects: stop_committed=true start_committed=true Check artifact.current_generation: pass (healthy) Check lifecycle.fences: pass (healthy) Check lifecycle.publication: pass (healthy) Versions: release=0.1.0 proof=curr
+
 ## corr-mark-correct: rule corrected once; mark (stale, newest id) + correct
 
 OpenCode marks the newest id stale, Pi types birch. 15 runs, 97.9 s.
@@ -144,6 +185,31 @@ Answers, word for word (first of each kind; mem_X an id, T the topic word):
 Told unasked during the runs (beside a command's own answer): nothing
 At the open windows' next turn: pi told []; oc told []
 New sessions told: pi []; oc []. Host relaunches: 1 ["17:17:54.069 {\"request_id\":\"call-57\",\"results\":[],\"sources\":[{\"outcome\":\"unavailable\",\"source\":\"memory\"}]}"]
+Restart said: exit 0 | Daemon restart: running (started) Effects: stop_committed=true start_committed=true Check artifact.current_generation: pass (healthy) Check lifecycle.fences: pass (healthy) Check lifecycle.publication: pass (healthy) Versions: release=0.1.0 proof=curr
+
+## finding-revise-archive: finding with evidence; correct + archive
+
+Pi's agent revises to birch with evidence, OpenCode's agent archives. 15 runs, 66.9 s.
+
+Runs by outcome (B's offset behind A in ms, or restart):
+
+- 4 run(s) [0, 100, 250, 1500]: A[pi]=applied | B[oc]=ERR not-found-or-not-visible | list at once: not in block (written with the memory tool; a search finds it)=birch | Find: birch:inferred | Read by first id: content(birch) | list at the cell's end: not in block (written with the memory tool; a search finds it)=birch | new Pi: block[] search[birch] | new OpenCode: block[] search[birch]
+- 6 run(s) [15, -15, 40, -40, 5, -5]: A[pi]=ERR The object was retracted; read again and choose a liv | B[oc]=applied | list at once: (nothing) | Find: (nothing) | Read by first id: missing | list at the cell's end: (nothing) | new Pi: block[] search[] | new OpenCode: block[] search[]
+- 3 run(s) [-100, -250, -600]: A[pi]=ERR not-found-or-not-visible | B[oc]=applied | list at once: (nothing) | Find: (nothing) | Read by first id: missing | list at the cell's end: (nothing) | new Pi: block[] search[] | new OpenCode: block[] search[]
+- 1 run(s) [600]: A[pi]=applied | B[oc]=ERR not-found-or-not-visible | list at once: no room in block=birch; not in block (written with the memory tool; a search finds it)=birch | Find: birch:inferred | Read by first id: content(birch) | list at the cell's end: no room in block=birch; not in block (written with the memory tool; a search finds it)=birch | new Pi: block[] search[birch] | new OpenCode: block[] search[birch]
+- 1 run(s) [restart]: RESTART A[pi]=applied | B[oc]=ERR not-found-or-not-visible | list at once: not in block (written with the memory tool; a search finds it)=birch | Find: birch:inferred | Read by first id: content(birch) | list at the cell's end: not in block (written with the memory tool; a search finds it)=birch | new Pi: block[] search[birch] | new OpenCode: block[] search[birch]
+
+Answers, word for word (first of each kind; mem_X an id, T the topic word):
+
+- pi :: applied (6x): TOOL SAID:  {"action":"revise","outcome":"applied","commitSeq":N,"knownAsOf":N,"objectId":"mem_X","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_X","mem_X"]}
+- oc :: ERR not-found-or-not-visible (6x): TOOL SAID:  Error: memory not found or not visible from this project: mem_X
+- pi :: ERR The object was retracted; read again and choose a liv (6x): TOOL SAID:  Error: The object was retracted; read again and choose a live object. Re-read mem_X with eidnara_memory get, then retry.
+- oc :: applied (9x): TOOL SAID:  {"action":"archive","outcome":"applied","commitSeq":N,"knownAsOf":N,"objects":["mem_X"]}
+- pi :: ERR not-found-or-not-visible (3x): TOOL SAID:  Error: memory not found or not visible from this project: mem_X
+
+Told unasked during the runs (beside a command's own answer): nothing
+At the open windows' next turn: pi told []; oc told []
+New sessions told: pi []; oc []. Host relaunches: 1 ["18:41:44.930 {\"request_id\":\"call-39\",\"results\":[],\"sources\":[{\"outcome\":\"unavailable\",\"source\":\"memory\"}]}"]
 Restart said: exit 0 | Daemon restart: running (started) Effects: stop_committed=true start_committed=true Check artifact.current_generation: pass (healthy) Check lifecycle.fences: pass (healthy) Check lifecycle.publication: pass (healthy) Versions: release=0.1.0 proof=curr
 
 ## finding-revise-revise: finding with evidence; correct + correct (other words)
@@ -518,6 +584,25 @@ Answers, word for word (first of each kind; mem_X an id, T the topic word):
 Told unasked during the runs (beside a command's own answer): nothing
 At the open windows' next turn: pi told []; oc told []
 New sessions told: pi []; oc []. Host relaunches: 1 ["17:38:50.550 {\"request_id\":\"call-61\",\"results\":[],\"sources\":[{\"outcome\":\"unavailable\",\"source\":\"memory\"}]}"]
+Restart said: exit 0 | Daemon restart: running (started) Effects: stop_committed=true start_committed=true Check artifact.current_generation: pass (healthy) Check lifecycle.fences: pass (healthy) Check lifecycle.publication: pass (healthy) Versions: release=0.1.0 proof=curr
+
+## plan-erase-change: plan (open work); erase + correct
+
+operator erases the plan, Pi changes it to birch. 15 runs, 96.5 s.
+
+Runs by outcome (B's offset behind A in ms, or restart):
+
+- 14 run(s) [0, 15, -15, 40, -40, 100, -100, 250, -250, 600, -600, 5, -5, 1500]: A[operator]=erase pending (claim_artifacts) | B[pi]=Noted. | list at once: no room in block, open work=birch | Find: birch | Read by first id: missing | list at the cell's end: no room in block, open work=birch | new Pi: block[] search[birch] | new OpenCode: block[] search[birch]
+- 1 run(s) [restart]: RESTART A[operator]=erase pending (claim_artifacts) | B[pi]=Noted. | list at once: no room in block, open work=birch | Find: birch | Read by first id: missing | list at the cell's end: no room in block, open work=birch | new Pi: block[] search[birch] | new OpenCode: block[] search[birch]
+
+Answers, word for word (first of each kind; mem_X an id, T the topic word):
+
+- operator :: erase pending (claim_artifacts) (15x): exit 1 | stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"} | stderr: eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+- pi :: Noted. (15x): Noted.
+
+Told unasked during the runs (beside a command's own answer): nothing
+At the open windows' next turn: pi told []; oc told []
+New sessions told: pi []; oc []. Host relaunches: 1 ["18:43:20.330 {\"request_id\":\"call-43\",\"results\":[],\"sources\":[{\"outcome\":\"unavailable\",\"source\":\"memory\"}]}"]
 Restart said: exit 0 | Daemon restart: running (started) Effects: stop_committed=true start_committed=true Check artifact.current_generation: pass (healthy) Check lifecycle.fences: pass (healthy) Check lifecycle.publication: pass (healthy) Versions: release=0.1.0 proof=curr
 
 ## plan-mark-change: plan (open work); mark (stale) + correct

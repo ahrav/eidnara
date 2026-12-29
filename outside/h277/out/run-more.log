@@ -1,0 +1,77 @@
+18:37:33 START corr-erase-correct
+18:37:35.429 corr-erase-correct: setup of 15 memories
+18:38:04.266 corr-erase-correct run 1 d=0: A[operator] exit 1 | stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"} | stderr: eidnara-host workspace: t || B[pi] Noted. || list=["birch"] read="missing"
+18:38:07.160 corr-erase-correct run 2 d=15: A[operator] exit 1 | stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"} | stderr: eidnara-host workspace: t || B[pi] Noted. || list=["birch"] read="missing"
+18:38:10.039 corr-erase-correct run 3 d=-15: A[operator] exit 1 | stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"} | stderr: eidnara-host workspace: t || B[pi] Noted. || list=["birch"] read="missing"
+18:38:12.962 corr-erase-correct run 4 d=40: A[operator] exit 1 | stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"} | stderr: eidnara-host workspace: t || B[pi] Noted. || list=["birch"] read="missing"
+18:38:15.853 corr-erase-correct run 5 d=-40: A[operator] exit 1 | stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"} | stderr: eidnara-host workspace: t || B[pi] Noted. || list=["birch"] read="missing"
+18:38:18.828 corr-erase-correct run 6 d=100: A[operator] exit 1 | stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"} | stderr: eidnara-host workspace: t || B[pi] Noted. || list=["birch"] read="missing"
+18:38:21.706 corr-erase-correct run 7 d=-100: A[operator] exit 1 | stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"} | stderr: eidnara-host workspace: t || B[pi] Noted. || list=["birch"] read="missing"
+18:38:24.827 corr-erase-correct run 8 d=250: A[operator] exit 1 | stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"} | stderr: eidnara-host workspace: t || B[pi] Noted. || list=["birch"] read="missing"
+18:38:27.594 corr-erase-correct run 9 d=-250: A[operator] exit 1 | stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"} | stderr: eidnara-host workspace: t || B[pi] Noted. || list=[] read="missing"
+18:38:31.097 corr-erase-correct run 10 d=600: A[operator] exit 1 | stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"} | stderr: eidnara-host workspace: t || B[pi] Noted. || list=["birch"] read="missing"
+18:38:33.961 corr-erase-correct run 11 d=-600: A[operator] exit 1 | stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"} | stderr: eidnara-host workspace: t || B[pi] Noted. || list=[] read="missing"
+18:38:36.849 corr-erase-correct run 12 d=5: A[operator] exit 1 | stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"} | stderr: eidnara-host workspace: t || B[pi] Noted. || list=["birch"] read="missing"
+18:38:39.740 corr-erase-correct run 13 d=-5: A[operator] exit 1 | stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"} | stderr: eidnara-host workspace: t || B[pi] Noted. || list=["birch"] read="missing"
+18:38:44.142 corr-erase-correct run 14 d=1500: A[operator] exit 1 | stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"} | stderr: eidnara-host workspace: t || B[pi] Noted. || list=["birch"] read="missing"
+18:38:56.207 corr-erase-correct run 15 (restart) d=0: A[operator] exit 1 | stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"} | stderr: eidnara-host workspace: t || B[pi] Noted. || list=["birch"] read="missing"
+18:39:21.428 corr-erase-correct: done in 107.7 s
+18:39:21 END corr-erase-correct (exit 0)
+18:39:21 START corr-correct-reject
+18:39:23.196 corr-correct-reject: setup of 15 memories
+18:39:52.397 corr-correct-reject run 1 d=0: A[pi] Noted. || B[oc] Eidnara Memory: Applied explicit_reject: you do not want it. No list and no search shows it, and the same word || list=["birch"] read="missing"
+18:39:55.386 corr-correct-reject run 2 d=15: A[pi] Noted. || B[oc] Eidnara Memory: Applied explicit_reject: you do not want it. No list and no search shows it, and the same word || list=["birch"] read="missing"
+18:39:58.295 corr-correct-reject run 3 d=-15: A[pi] Noted. || B[oc] Eidnara Memory: Applied explicit_reject: you do not want it. No list and no search shows it, and the same word || list=["birch"] read="missing"
+18:40:01.185 corr-correct-reject run 4 d=40: A[pi] Noted. || B[oc] Eidnara Memory: Applied explicit_reject: you do not want it. No list and no search shows it, and the same word || list=["birch"] read="missing"
+18:40:04.120 corr-correct-reject run 5 d=-40: A[pi] Noted. || B[oc] Eidnara Memory: Applied explicit_reject: you do not want it. No list and no search shows it, and the same word || list=["birch"] read="missing"
+18:40:07.021 corr-correct-reject run 6 d=100: A[pi] Noted. || B[oc] Eidnara Memory: Applied explicit_reject: you do not want it. No list and no search shows it, and the same word || list=["birch"] read="missing"
+18:40:10.128 corr-correct-reject run 7 d=-100: A[pi] Noted. || B[oc] Eidnara Memory: Applied explicit_reject: you do not want it. No list and no search shows it, and the same word || list=["birch"] read="missing"
+18:40:13.148 corr-correct-reject run 8 d=250: A[pi] Noted. || B[oc] Eidnara Memory: Not Applied mem_2761564f07a80f6105a1b512e093f83a is an earlier version of mem_c5d25e760dab18f0 || list=["birch"] read="User stated: For bcd08 we use birch."
+18:40:16.401 corr-correct-reject run 9 d=-250: A[pi] Noted. || B[oc] Eidnara Memory: Applied explicit_reject: you do not want it. No list and no search shows it, and the same word || list=["birch"] read="missing"
+18:40:19.462 corr-correct-reject run 10 d=600: A[pi] Noted. || B[oc] Eidnara Memory: Not Applied mem_d30cb32c1191b6e3833d2582aba62982 is an earlier version of mem_dddce2923d23237b || list=["birch"] read="User stated: For bcd10 we use birch."
+18:40:22.961 corr-correct-reject run 11 d=-600: A[pi] Noted. || B[oc] Eidnara Memory: Applied explicit_reject: you do not want it. No list and no search shows it, and the same word || list=["birch"] read="missing"
+18:40:25.984 corr-correct-reject run 12 d=5: A[pi] Noted. || B[oc] Eidnara Memory: Applied explicit_reject: you do not want it. No list and no search shows it, and the same word || list=["birch"] read="missing"
+18:40:28.885 corr-correct-reject run 13 d=-5: A[pi] Noted. || B[oc] Eidnara Memory: Applied explicit_reject: you do not want it. No list and no search shows it, and the same word || list=["birch"] read="missing"
+18:40:31.945 corr-correct-reject run 14 d=1500: A[pi] Noted. || B[oc] Eidnara Memory: Not Applied mem_349443db8caea2ed757f3b8e7ec99000 is an earlier version of mem_5add6fa117d153b7 || list=["birch"] read="User stated: For bcd14 we use birch."
+18:40:37.959 corr-correct-reject run 15 (restart) d=0: A[pi] Noted. || B[oc] Eidnara Memory: Not Applied mem_11dd8d4dc51486c275fa1333e07c10a4 is an earlier version of mem_bb5c3faa62f14ab1 || list=["birch"] read="User stated: For bcdrs we use birch."
+18:41:03.362 corr-correct-reject: done in 101.9 s
+18:41:03 END corr-correct-reject (exit 0)
+18:41:03 START finding-revise-archive
+18:41:05.131 finding-revise-archive: setup of 15 memories
+18:41:13.859 finding-revise-archive run 1 d=0: A[pi] TOOL SAID: {"action":"revise","outcome":"applied","commitSeq":8994,"knownAsOf":8994,"objectId":"mem_2a0c066bdf || B[oc] TOOL SAID: Error: memory not found or not visible from this project: mem_c37eb6e1324cd9bd19ca4add3d406397 || list=["birch"] read="For bfc01 we use birch."
+18:41:15.671 finding-revise-archive run 2 d=15: A[pi] TOOL SAID: Error: The object was retracted; read again and choose a live object. Re-read mem_5ccd4d985119a5a6a || B[oc] TOOL SAID: {"action":"archive","outcome":"applied","commitSeq":9001,"knownAsOf":9001,"objects":["mem_5ccd4d985 || list=[] read="missing"
+18:41:17.455 finding-revise-archive run 3 d=-15: A[pi] TOOL SAID: Error: The object was retracted; read again and choose a live object. Re-read mem_f60694b40e307ba9b || B[oc] TOOL SAID: {"action":"archive","outcome":"applied","commitSeq":9008,"knownAsOf":9008,"objects":["mem_f60694b40 || list=[] read="missing"
+18:41:19.265 finding-revise-archive run 4 d=40: A[pi] TOOL SAID: Error: The object was retracted; read again and choose a live object. Re-read mem_603e5bd91459f3ccf || B[oc] TOOL SAID: {"action":"archive","outcome":"applied","commitSeq":9016,"knownAsOf":9016,"objects":["mem_603e5bd91 || list=[] read="missing"
+18:41:21.020 finding-revise-archive run 5 d=-40: A[pi] TOOL SAID: Error: The object was retracted; read again and choose a live object. Re-read mem_6dc0324955b297edf || B[oc] TOOL SAID: {"action":"archive","outcome":"applied","commitSeq":9023,"knownAsOf":9023,"objects":["mem_6dc032495 || list=[] read="missing"
+18:41:22.986 finding-revise-archive run 6 d=100: A[pi] TOOL SAID: {"action":"revise","outcome":"applied","commitSeq":9031,"knownAsOf":9031,"objectId":"mem_7307f2e8c9 || B[oc] TOOL SAID: Error: memory not found or not visible from this project: mem_3ac0698ff5af7224a2622ef961c3f638 || list=["birch"] read="For bfc06 we use birch."
+18:41:24.795 finding-revise-archive run 7 d=-100: A[pi] TOOL SAID: Error: memory not found or not visible from this project: mem_79864a16a7759c41d053a81e316bab76 || B[oc] TOOL SAID: {"action":"archive","outcome":"applied","commitSeq":9038,"knownAsOf":9038,"objects":["mem_79864a16a || list=[] read="missing"
+18:41:26.853 finding-revise-archive run 8 d=250: A[pi] TOOL SAID: {"action":"revise","outcome":"applied","commitSeq":9045,"knownAsOf":9045,"objectId":"mem_8ce5afb487 || B[oc] TOOL SAID: Error: memory not found or not visible from this project: mem_d7bc06ef7844f2cbb1bf9849bb908666 || list=["birch"] read="For bfc08 we use birch."
+18:41:28.816 finding-revise-archive run 9 d=-250: A[pi] TOOL SAID: Error: memory not found or not visible from this project: mem_87697c331c51f4acf8ce36e7173fbd2f || B[oc] TOOL SAID: {"action":"archive","outcome":"applied","commitSeq":9053,"knownAsOf":9053,"objects":["mem_87697c331 || list=[] read="missing"
+18:41:31.198 finding-revise-archive run 10 d=600: A[pi] TOOL SAID: {"action":"revise","outcome":"applied","commitSeq":9060,"knownAsOf":9060,"objectId":"mem_b2b6639ac9 || B[oc] TOOL SAID: Error: memory not found or not visible from this project: mem_cb8db64bae16185483e3585bb3c33044 || list=["birch"] read="For bfc10 we use birch."
+18:41:33.520 finding-revise-archive run 11 d=-600: A[pi] TOOL SAID: Error: memory not found or not visible from this project: mem_6aefd13558b363dc70b2cd692c098a17 || B[oc] TOOL SAID: {"action":"archive","outcome":"applied","commitSeq":9068,"knownAsOf":9068,"objects":["mem_6aefd1355 || list=[] read="missing"
+18:41:35.446 finding-revise-archive run 12 d=5: A[pi] TOOL SAID: Error: The object was retracted; read again and choose a live object. Re-read mem_36b5c70826597288e || B[oc] TOOL SAID: {"action":"archive","outcome":"applied","commitSeq":9075,"knownAsOf":9075,"objects":["mem_36b5c7082 || list=[] read="missing"
+18:41:37.186 finding-revise-archive run 13 d=-5: A[pi] TOOL SAID: Error: The object was retracted; read again and choose a live object. Re-read mem_c2ae23d479a3f88fe || B[oc] TOOL SAID: {"action":"archive","outcome":"applied","commitSeq":9082,"knownAsOf":9082,"objects":["mem_c2ae23d47 || list=[] read="missing"
+18:41:40.564 finding-revise-archive run 14 d=1500: A[pi] TOOL SAID: {"action":"revise","outcome":"applied","commitSeq":9090,"knownAsOf":9090,"objectId":"mem_a9c9e2fd03 || B[oc] TOOL SAID: Error: memory not found or not visible from this project: mem_9191123a22627117ce1be876703b06e0 || list=["birch"] read="For bfc14 we use birch."
+18:41:45.459 finding-revise-archive run 15 (restart) d=0: A[pi] TOOL SAID: {"action":"revise","outcome":"applied","commitSeq":9097,"knownAsOf":9097,"objectId":"mem_44adb8bb21 || B[oc] TOOL SAID: Error: memory not found or not visible from this project: mem_38eadceb9021842887022b57605d5778 || list=["birch"] read="For bfcrs we use birch."
+18:42:10.284 finding-revise-archive: done in 66.9 s
+18:42:10 END finding-revise-archive (exit 0)
+18:42:10 START plan-erase-change
+18:42:12.057 plan-erase-change: setup of 15 memories
+18:42:28.284 plan-erase-change run 1 d=0: A[operator] exit 1 | stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"} | stderr: eidnara-host workspace: t || B[pi] Noted. || list=["birch"] read="missing"
+18:42:31.177 plan-erase-change run 2 d=15: A[operator] exit 1 | stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"} | stderr: eidnara-host workspace: t || B[pi] Noted. || list=["birch"] read="missing"
+18:42:34.155 plan-erase-change run 3 d=-15: A[operator] exit 1 | stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"} | stderr: eidnara-host workspace: t || B[pi] Noted. || list=["birch"] read="missing"
+18:42:37.076 plan-erase-change run 4 d=40: A[operator] exit 1 | stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"} | stderr: eidnara-host workspace: t || B[pi] Noted. || list=["birch"] read="missing"
+18:42:40.071 plan-erase-change run 5 d=-40: A[operator] exit 1 | stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"} | stderr: eidnara-host workspace: t || B[pi] Noted. || list=["birch"] read="missing"
+18:42:43.046 plan-erase-change run 6 d=100: A[operator] exit 1 | stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"} | stderr: eidnara-host workspace: t || B[pi] Noted. || list=["birch"] read="missing"
+18:42:45.929 plan-erase-change run 7 d=-100: A[operator] exit 1 | stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"} | stderr: eidnara-host workspace: t || B[pi] Noted. || list=["birch"] read="missing"
+18:42:49.071 plan-erase-change run 8 d=250: A[operator] exit 1 | stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"} | stderr: eidnara-host workspace: t || B[pi] Noted. || list=["birch"] read="missing"
+18:42:51.973 plan-erase-change run 9 d=-250: A[operator] exit 1 | stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"} | stderr: eidnara-host workspace: t || B[pi] Noted. || list=["birch"] read="missing"
+18:42:55.479 plan-erase-change run 10 d=600: A[operator] exit 1 | stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"} | stderr: eidnara-host workspace: t || B[pi] Noted. || list=["birch"] read="missing"
+18:42:58.418 plan-erase-change run 11 d=-600: A[operator] exit 1 | stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"} | stderr: eidnara-host workspace: t || B[pi] Noted. || list=["birch"] read="missing"
+18:43:01.309 plan-erase-change run 12 d=5: A[operator] exit 1 | stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"} | stderr: eidnara-host workspace: t || B[pi] Noted. || list=["birch"] read="missing"
+18:43:04.295 plan-erase-change run 13 d=-5: A[operator] exit 1 | stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"} | stderr: eidnara-host workspace: t || B[pi] Noted. || list=["birch"] read="missing"
+18:43:08.695 plan-erase-change run 14 d=1500: A[operator] exit 1 | stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"} | stderr: eidnara-host workspace: t || B[pi] Noted. || list=["birch"] read="missing"
+18:43:20.797 plan-erase-change run 15 (restart) d=0: A[operator] exit 1 | stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"} | stderr: eidnara-host workspace: t || B[pi] Noted. || list=["birch"] read="missing"
+18:43:46.803 plan-erase-change: done in 96.5 s
+18:43:46 END plan-erase-change (exit 0)
+ALL-DONE 18:43:46
