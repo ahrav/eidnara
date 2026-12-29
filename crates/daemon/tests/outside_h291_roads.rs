@@ -1853,3 +1853,61 @@ fn the_hosts_revision_orders_the_writes_of_a_reference_where_receipts_do_not() {
     let _ = (kept.gateway.finish(), ordered.gateway.finish());
     build.provider.stop().expect("the daemon stops");
 }
+
+/// The user's switch that turns a project's memory off, beside the prototype's index, as the outside seat h224 laid
+/// it at an earlier base: a project whose own file sets `memory.enabled` to `false` is bound by a gateway that keeps
+/// references, and a project with no such file is the control. The contract says of a binding made while memory is
+/// turned off that it writes nothing and that a `write` under it answers `denied`.
+#[test]
+fn a_reference_under_a_binding_made_while_memory_is_off() {
+    let mut build = Build::started();
+    let root = build.root();
+    for (name, file) in [
+        ("off", Some(r#"{"memory": {"enabled": false}}"#)),
+        ("on", None),
+    ] {
+        let project = build.scratch.path().join(format!("project-{name}"));
+        std::fs::create_dir_all(project.join(".eidnara")).expect("the project's directory");
+        if let Some(file) = file {
+            std::fs::write(project.join(".eidnara/eidnara.jsonc"), file)
+                .expect("the project's file");
+        }
+        let project = std::fs::canonicalize(&project).expect("the project resolves");
+        // A memory of the project through the seeding mode, which shows whether the project's memory is on.
+        let statement = json!({"workspace": format!("ws-{name}"), "directory": project, "existing_project": true,
+            "write": {"put": {"name": "memory-1", "memory": {"category": "FACT", "summary": "the harbor ledger",
+            "rationale": "", "source_kind": "assistant", "lineage": "eidnara_memory"}}}});
+        let mut seeding = Command::new(BIN);
+        seeding
+            .args(["gateway", "--seed", &statement.to_string()])
+            .env_clear()
+            .env("XDG_DATA_HOME", &root);
+        let (status, _, said) = ended(seeding);
+        println!("h291 memory {name}: the seeding mode's put ends with status {status}, {said:?}");
+        let mut command = gateway_process::gateway_command(&root, &[]);
+        command.env(KEEPS, "1");
+        let mut gateway = GatewayProcess::spawn(command);
+        let bind = json!({"bind": {"request_id": "b", "versions": [2], "workspace": format!("ws-{name}"),
+            "principal": "ada", "host_session": "s-1", "sources": ["memory", "host_references"],
+            "operations": ["find", "read", "write"], "directory": project, "existing_project": true}});
+        let handle = handle_of(&gateway.exchange(&bind), "b");
+        let refer = json!({"write": {"request_id": "w", "handle": handle, "source": "host_references",
+            "write_id": "w-1", "deadline_ms": 5000,
+            "refer": {"key": format!("doc/{name}"), "revision": 1, "fields": [format!("h291memory{name} ledger")]}}});
+        let handed = gateway.exchange(&refer);
+        let find = |sources: Value, query: &str| {
+            json!({"find": {"request_id": "f", "handle": handle, "query": query,
+            "sources": sources, "limit": 8, "deadline_ms": 5000}})
+        };
+        let of_references = gateway.exchange(&find(
+            json!(["host_references"]),
+            &format!("h291memory{name}"),
+        ));
+        let of_memory = gateway.exchange(&find(json!(["memory"]), "ledger"));
+        println!(
+            "h291 memory {name}: a `refer` answers {handed}; a Find of the references answers {of_references}; a Find of `memory` answers {of_memory}"
+        );
+        let _ = gateway.finish();
+    }
+    build.provider.stop().expect("the daemon stops");
+}

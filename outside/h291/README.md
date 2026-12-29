@@ -5,7 +5,7 @@ For no pull request. This directory keeps the seat's requests to the campaign's 
 source's statement O3.2: a reference-only source leaves identifiers and permitted metadata alone in the store, and the
 host rechecks access and fetches the current revision when needed.
 
-The measurements are the four tests of `crates/daemon/tests/outside_h291_roads.rs`, on a debug build of this branch
+The measurements are the five tests of `crates/daemon/tests/outside_h291_roads.rs`, on a debug build of this branch
 (cut from the default branch's tip `64398ec5b`, x86_64). Each line they print starts with `h291`:
 
     cargo test --locked -p daemon --test outside_h291_roads -- --nocapture --test-threads 1
@@ -24,3 +24,6 @@ The prototype is behind three launch variables of `eidnara-host gateway` and cha
 index is the outside seat h224's (`crates/portable-gateway/src/references.rs`), reused.
 
 Start with `requests/OUTSIDE-explore-result.md` and `requests/OUTSIDE-explore-smallest-ticket.md`.
+The fifth test, `a_reference_under_a_binding_made_while_memory_is_off`, lays a project whose own file turns memory
+off beside one with no such file, and prints what a `refer` and a Find of the references answer under each
+(`OUTSIDE-explore-smallest-ticket.md`, point 9).
