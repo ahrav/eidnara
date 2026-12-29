@@ -14,13 +14,15 @@ use std::time::{Duration, Instant};
 
 use portable_conformance::{
     CAUTIONED_SOURCE, CaseResult, Caution, Memory, Needed, NotServed, Opened, Provider,
-    ProviderError, Sent, SentCapture, Statement, StoreState, Stored, fixtures_dir, load_cases, run,
+    ProviderError, Quotation, Sent, SentCapture, Statement, StoreState, Stored, extraction,
+    fixtures_dir, load_cases, run,
 };
 use portable_contract::{
     BindAnswer, BindBody, BindRequest, CONTRACT_VERSION, CaptureAnswer, CaptureBody, DEADLINE_MS,
-    EndAnswer, EndBody, EndRequest, FindAnswer, FindBody, FindRequest, Malformed, MemoryContent,
-    Operation, ReachAnswer, ReachBody, ReachRequest, ReadAnswer, ReadBody, ReadOutcome,
-    ReadRequest, Refusal, Request, WriteAnswer, WriteBody, WriteRequest, decode_request,
+    EndAnswer, EndBody, EndRequest, FindAnswer, FindBody, FindRequest, LeasedWork, Malformed,
+    MemoryContent, Operation, ReachAnswer, ReachBody, ReachRequest, ReadAnswer, ReadBody,
+    ReadOutcome, ReadRequest, Refusal, Request, WriteAnswer, WriteBody, WriteRequest,
+    decode_request,
 };
 use portable_gateway::{
     Gateway, GatewayConfig, Received, SeedError, SeedMemory, SeedStanding, SeedStatement, Written,
@@ -664,12 +666,17 @@ impl Provider for Library {
                 return Ok(CaptureAnswer { request_id, body });
             }
         };
-        let (_, store) = self.parts()?;
+        let (runtime, store) = self.parts()?;
         let gateway = store.gateway(gateway);
         if gateway.lost() {
             return Err(ProviderError("the gateway takes no further line".into()));
         }
-        Ok(gateway.capture(&request))
+        let received = Received::now();
+        Ok(runtime.block_on(gateway.capture(&request, received)))
+    }
+
+    fn infer(&mut self, work: &LeasedWork, answer: &[Quotation]) -> Result<String, ProviderError> {
+        extraction(work, answer)
     }
 
     fn find(

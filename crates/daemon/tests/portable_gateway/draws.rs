@@ -481,9 +481,9 @@ fn compared(
         library.inner.short_calls_end = (draw == Some(Draw::Readings)).then_some(Rng(seed));
         let sequence = draw.map_or_else(|| generate(seed), |draw| draw.sequence(seed));
         let mut scripted: Box<dyn Provider> = if draw == Some(Draw::Cautions) {
-            Box::new(Cautioned(ScriptedProvider::both_versions()))
+            Box::new(Cautioned(ScriptedProvider::both_versions().with_capture()))
         } else {
-            Box::new(ScriptedProvider::memory_only().with_version_2())
+            Box::new(ScriptedProvider::memory_only().with_capture())
         };
         let (answers, _) = run(seed, &sequence, scripted.as_mut(), library)?;
         let answered = sequence.steps.iter().zip(&answers);

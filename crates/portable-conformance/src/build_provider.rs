@@ -14,15 +14,15 @@ use portable_contract::{
     Answer, BindAnswer, BindBody, BindRequest, CLIENT_GRACE_MS, CONTRACT_VERSION,
     CONTRACT_VERSION_2, CaptureAnswer, CaptureBody, CaptureOutcome, Coverage, DEADLINE_MS,
     EndAnswer, EndBody, EndOutcome, EndRequest, FindAnswer, FindBody, FindRequest,
-    HOST_RECORDS_SOURCE, MAX_LINE_BYTES, Operation, ReachAnswer, ReachBody, ReachOutcome,
-    ReachRequest, ReachSource, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Request,
-    SourceReport, WriteAnswer, WriteRequest, decode_answer, query_terms,
+    HOST_RECORDS_SOURCE, LeasedWork, MAX_LINE_BYTES, Operation, ReachAnswer, ReachBody,
+    ReachOutcome, ReachRequest, ReachSource, ReadAnswer, ReadBody, ReadOutcome, ReadRequest,
+    Refusal, Request, SourceReport, WriteAnswer, WriteRequest, decode_answer, query_terms,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::ancestry::{is_held_strictly, others_cannot_rename};
-use crate::case::{Grant, ReachEntry, of_contract};
+use crate::case::{Grant, Quotation, ReachEntry, of_contract};
 use crate::decoded::{StandIn, decoded};
 use crate::provider::{
     Memory, Opened, Provider, ProviderError, Sent, SentCapture, Statement, StoreState, Stored,
@@ -732,6 +732,37 @@ fn text(memory: &Memory) -> Value {
         "source_kind": memory.writer, "lineage": memory.lineage})
 }
 
+/// The output of a model that answers `answer` to a piece of capture work which the daemon of this source leased, in the
+/// form that the piece's `system` asks for: one decision for each source of the `prompt`, with each entry of `answer`
+/// under the first source whose text holds its quotation. An entry that no source holds, as one of a part of `tool`, has
+/// no source to stand under and is left out.
+pub fn extraction(work: &LeasedWork, answer: &[Quotation]) -> Result<String, ProviderError> {
+    #[derive(Deserialize)]
+    struct Prompt {
+        messages: Vec<Source>,
+    }
+    #[derive(Deserialize)]
+    struct Source {
+        id: String,
+        text: String,
+    }
+    let prompt: Prompt = serde_json::from_str(&work.prompt)
+        .map_err(|cause| failed("the leased work asks for no extraction", cause))?;
+    let sources = prompt.messages;
+    let mut memories = vec![Vec::new(); sources.len()];
+    for Quotation { quote, speaker, .. } in answer {
+        if let Some(place) = sources.iter().position(|it| it.text.contains(quote)) {
+            memories[place].push(json!({
+                "category": "CONFIG_VALUES", "content": quote, "quote": quote, "speaker": speaker,
+            }));
+        }
+    }
+    let decisions = (sources.iter().zip(memories))
+        .map(|(source, memories)| json!({"message_id": source.id, "memories": memories}));
+    let decisions: Vec<Value> = decisions.collect();
+    Ok(json!({"version": 1, "decisions": decisions}).to_string())
+}
+
 fn with_grace(deadline_ms: u32) -> Duration {
     Duration::from_millis(u64::from(deadline_ms.min(DEADLINE_MS.1)) + u64::from(CLIENT_GRACE_MS))
 }
@@ -980,6 +1011,10 @@ impl Provider for BuildProvider {
         let gateways = &mut self.store.gateways;
         gateways.get_mut(gateway).expect("called").may_end |= lost;
         Ok(answer)
+    }
+
+    fn infer(&mut self, work: &LeasedWork, answer: &[Quotation]) -> Result<String, ProviderError> {
+        extraction(work, answer)
     }
 
     fn find(

@@ -1,6 +1,7 @@
 //! The gateway's one way to the daemon: the seam [`Daemon`], which offers a route's open and close, a further route's
-//! open on the first one's connection, the ungated `kernel.read` of the explicit-search surface and a chain lookup
-//! through `kernel.chain`, and nothing else; and [`Wire`], the seam over the internal client.
+//! open on the first one's connection, the ungated `kernel.read` of the explicit-search surface, a chain lookup
+//! through `kernel.chain` and the three steps of the capture queue, and nothing else; and [`Wire`], the seam over the
+//! internal client.
 //!
 //! The serving path reaches the daemon through the seam alone. The seeding function and an operator's erase, which no
 //! request of the contract reaches, each send their commit through a [`Route`] of their own: one of [`Wire`], or in the
@@ -295,6 +296,27 @@ impl Rows<'_> {
     }
 }
 
+/// A step of the daemon's capture queue on one route.
+#[derive(Clone, Copy)]
+pub enum CaptureStep<'a> {
+    /// `memory.capture`: queues the messages, 1 to 32 of them.
+    HandIn(&'a [HandedIn<'a>]),
+    /// `memory.capture.next`: leases a piece of the model work that the queue needs.
+    Next,
+    /// `memory.capture.submit`: hands back what a model answered to the piece under `lease`.
+    Submit { lease: &'a str, output: &'a str },
+}
+
+/// A message as `memory.capture` takes it.
+#[derive(Serialize)]
+pub struct HandedIn<'a> {
+    pub id: String,
+    /// `user` or `assistant`.
+    pub role: &'static str,
+    pub text: &'a str,
+    pub created_at_ms: u64,
+}
+
 /// The daemon as the gateway reaches it. Each call takes the time left to the operation as its limit, and each
 /// answer is the daemon's response body, which the gateway decodes.
 pub trait Daemon: Sync {
@@ -350,6 +372,17 @@ pub trait Daemon: Sync {
         ids: &[&str],
         limit: Duration,
     ) -> impl Future<Output = Result<Vec<u8>, CallFailed>> + Send;
+
+    /// Takes `step` on `route`, as a caller whose user sees no notice. The default, for an implementation whose callers
+    /// send no `capture`, panics.
+    fn capture(
+        &self,
+        _route: &Self::Route,
+        _step: CaptureStep<'_>,
+        _limit: Duration,
+    ) -> impl Future<Output = Result<Vec<u8>, CallFailed>> + Send {
+        async { panic!("{} captures nothing", std::any::type_name::<Self>()) }
+    }
 }
 
 /// The daemon at a connection file, reached through the internal client, which holds the daemon's key.
@@ -453,6 +486,34 @@ impl Daemon for Wire {
     ) -> Result<Vec<u8>, CallFailed> {
         let mut body = route.body("kernel.chain");
         body["ids"] = json!(ids);
+        route.call(&body, limit).await
+    }
+
+    async fn capture(
+        &self,
+        route: &Route,
+        step: CaptureStep<'_>,
+        limit: Duration,
+    ) -> Result<Vec<u8>, CallFailed> {
+        let body = match step {
+            CaptureStep::HandIn(messages) => {
+                let mut body = route.body("memory.capture");
+                body["messages"] = json!(messages);
+                body
+            }
+            CaptureStep::Next => {
+                let mut body = route.body("memory.capture.next");
+                body["unattended"] = json!(true);
+                body
+            }
+            CaptureStep::Submit { lease, output } => {
+                let mut body = route.body("memory.capture.submit");
+                body["unattended"] = json!(true);
+                body["lease"] = json!(lease);
+                body["output"] = json!(output);
+                body
+            }
+        };
         route.call(&body, limit).await
     }
 }

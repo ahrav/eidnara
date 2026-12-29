@@ -9,6 +9,8 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 pub(crate) const LEASE_DURATION: Duration = Duration::from_secs(180);
+// A `work` answer says nothing of the lease's length, and the portable gateway tells its hosts this one.
+const _: () = assert!(LEASE_DURATION.as_millis() == portable_gateway::LEASE_MS as u128);
 const MAX_NATIVE_PROMPT_BYTES: usize = 240 * 1024;
 
 mod compact_references;

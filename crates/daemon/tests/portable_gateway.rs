@@ -582,8 +582,8 @@ async fn bind_answers_the_common_version_or_refuses_an_unknown_one() {
 }
 
 /// The text of what the build lists at each Bind of version 1, whatever the request allowed: no retention class, so a
-/// host of that version reads the line it read before version 2 named one.
-const SERVED: &str = r#"[{"source":"memory","operations":["find","read"]},{"source":"host_records","operations":["find"],"candidates":true}]"#;
+/// host of that version reads it as it did before version 2 named one, and `capture`, which no binding of version 1 has.
+const SERVED: &str = r#"[{"source":"memory","operations":["find","read","capture"]},{"source":"host_records","operations":["find"],"candidates":true}]"#;
 
 fn served() -> Value {
     serde_json::from_str(SERVED).expect("a list")
@@ -592,7 +592,7 @@ fn served() -> Value {
 /// What the build lists at each Bind of version 2: the same, each with its retention class.
 fn served_under_version_2() -> Value {
     json!([
-        {"source": "memory", "operations": ["find", "read"], "retention": "durable"},
+        {"source": "memory", "operations": ["find", "read", "capture"], "retention": "durable"},
         {"source": "host_records", "operations": ["find"], "candidates": true, "retention": "transient"},
     ])
 }

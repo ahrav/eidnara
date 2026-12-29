@@ -242,7 +242,7 @@ fn named(mut answer: Answer, call: &Call, pairs: &Pairs) -> Answer {
 
 /// The scripted provider's answer to each call at each state: ahead of any write, and behind each in turn.
 fn states(race: &Race) -> Vec<Vec<Answer>> {
-    let mut scripted = ScriptedProvider::memory_only();
+    let mut scripted = ScriptedProvider::memory_only().with_capture();
     let mut pairs = opened(&mut scripted, race);
     let handle = bound(&mut scripted);
     let first: Vec<Stored> = pairs.iter().map(|held| held[0].clone()).collect();
