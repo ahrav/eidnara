@@ -1,0 +1,6 @@
+Daemon start: stopped (internal_error)
+Remediation: report_bug
+Check artifact.current_generation: pass (healthy)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0

@@ -1,0 +1,6 @@
+171771 execve("/data/tsw/tmp/h250.P9JkEJ/c/c3/x/inst/node_modules/.bin/eidnara", ["eidnara", "daemon", "start"], 0x7ffcf0380150 /* 37 vars */) = 0
+171771 execve("/data/tsw/tmp/h250.P9JkEJ/c/c3/x/inst/node_modules/.bin/node", ["node", "/data/tsw/tmp/h250.P9JkEJ/c/c3/x"..., "daemon", "start"], 0x7ffd4aa87148 /* 37 vars */) = -1 ENOENT (No such file or directory)
+171771 execve("/opt/node/line-24/bin/node", ["node", "/data/tsw/tmp/h250.P9JkEJ/c/c3/x"..., "daemon", "start"], 0x7ffd4aa87148 /* 37 vars */) = 0
+171778 execve("/proc/self/fd/3", ["/proc/self/fd/3", "start", "--payload-dir", "/data/tsw/tmp/h250.P9JkEJ/c/c3/x"..., "--payload-manifest-digest", "34c7da4035db83d59a6f7f1c1fde1f65"...], 0xba0c3a0 /* 2 vars */) = 0
+171782 execve("/proc/self/fd/3", ["eidnara-host", "serve"], 0x5657f261dc0 /* 2 vars */) = 0
+171771 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=171778, si_uid=1001, si_status=0, si_utime=11 /* 0.11 s */, si_stime=2 /* 0.02 s */} ---

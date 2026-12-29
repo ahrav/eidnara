@@ -1,0 +1,50 @@
+[09:11:31 +0.4s] opened pi in /data/tsw/tmp/h250.P9JkEJ/c/c7/home/proj/shop
+[09:11:42 +11.5s] TYPED: We deploy from the release branch.
+  ANSWER: Noted.
+  TOLD: [notify] For its model calls, Eidnara's daemon runs Pi 1.10.0, 1.11.0 or 1.12.0 under Node.js 24.24.0 alone and has no copy, so it cannot fold history or sort memories for this session. This installation brings none (Node 26.15.1 is not the pinned Node 24.24.0). Run `eidnara setup --harness pi`, which can fetch both. Then start again. Or let Pi compact by itself: set `compaction.enabled` to `false` in eidnara.jsonc, and start again. Run `eidnara doctor` for details.
+  TOLD: [setStatus] eidnara: 0 (0%) · on
+  TOLD: [setStatus] eidnara: 4.4K (3%) · on
+[09:11:46 +16.1s] TYPED: /eidnara-status
+  ANSWER: [notify] ## Eidnara Status
+
+### Module Cache
+- Usage: 0 tokens
+- Boundary: absent
+- Coverage ordinal: none
+- HistorySegments: 0
+- AWS credentials: environment ready
+- Context: 0 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]
+
+### Tail Hygiene
+- Reclaimable / eligible: 0.0% · 0 / 7 tok
+- Reasoning is excluded from both terms.
+
+### Memory Project
+- /data/tsw/tmp/h250.P9JkEJ/c/c7/home/proj/shop
+- Memories: 1
+
+**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.
+  TOLD: [notify] ## Eidnara Status
+
+### Module Cache
+- Usage: 0 tokens
+- Boundary: absent
+- Coverage ordinal: none
+- HistorySegments: 0
+- AWS credentials: environment ready
+- Context: 0 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]
+
+### Tail Hygiene
+- Reclaimable / eligible: 0.0% · 0 / 7 tok
+- Reasoning is excluded from both terms.
+
+### Memory Project
+- /data/tsw/tmp/h250.P9JkEJ/c/c7/home/proj/shop
+- Memories: 1
+
+**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.
+  MODEL 09:11:31 refused-host pi.dev agent= block=no blockHasRule=false requestHasRule=false reply=
+  MODEL 09:11:31 refused-host pi.dev agent= block=no blockHasRule=false requestHasRule=false reply=
+  MODEL 09:11:31 refused-host pi.dev agent= block=no blockHasRule=false requestHasRule=false reply=
+  MODEL 09:11:33 conversation agent=aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12 block=no blockHasRule=false requestHasRule=true reply=Noted.
+  MODEL 09:11:33 memory_capture agent=aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12 block=no blockHasRule=false requestHasRule=true reply={"version":1,"decisions":[{"message_id":"source_1","memories":[{"category":"PROJECT_RULES","content":"We deploy from the release branch.","quote":"We deploy fro

@@ -1,0 +1,32 @@
+[09:58:44 +0.4s] opened pi in /data/tsw/tmp/h250.P9JkEJ/c/c4/home/proj/shop
+[09:58:49 +5.8s] TYPED: Where do we deploy from?
+  ANSWER: TOOL SAID: Error: Memory hit an internal error; see the plugin log.
+
+The summaries of this session could not be searched.
+  TOLD: [notify] Eidnara is off in this process: its daemon did not start (data_dir_too_long). Suggested fix: set data directory. Eidnara's data root '/data/tsw/tmp/h250.P9JkEJ/c/c4/home/Documents and Settings/Firstname Lastname/Application Data/Acme Corp', as it is behind every link, has 104 bytes, and 84 are the most: the path of a socket below it has no room for more. Set XDG_DATA_HOME to a shorter absolute path wherever the harness and `eidnara` start. OpenCode keeps its own sessions and sign-in below XDG_DATA_HOME too, and looks for them there then. Run `eidnara doctor --harness pi` for details.
+  TOLD: [setStatus] Memory capture: unconfirmed
+  TOLD: [setStatus] eidnara: 0 (0%) · off
+  TOLD: [setStatus] eidnara: 4.4K (3%) · off
+  TOLD: [setStatus] eidnara: 4.5K (3%) · off
+  TOLD: [setStatus] Memory capture: unconfirmed
+  TOLD: [setStatus] Memory capture: unconfirmed
+[09:58:54 +10.3s] TYPED: /eidnara-status
+  ANSWER: [notify] ## Eidnara Status
+
+Session status is unavailable: managed daemon demand failed: data_dir_too_long
+
+### Memory Project
+- /data/tsw/tmp/h250.P9JkEJ/c/c4/home/proj/shop
+  TOLD: [notify] ## Eidnara Status
+
+Session status is unavailable: managed daemon demand failed: data_dir_too_long
+
+### Memory Project
+- /data/tsw/tmp/h250.P9JkEJ/c/c4/home/proj/shop
+  MODEL 09:58:44 refused-host pi.dev agent= block=no blockHasRule=false requestHasRule=false reply=
+  MODEL 09:58:44 refused-host pi.dev agent= block=no blockHasRule=false requestHasRule=false reply=
+  MODEL 09:58:44 refused-host pi.dev agent= block=no blockHasRule=false requestHasRule=false reply=
+  MODEL 09:58:44 conversation agent=aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12 block=no blockHasRule=false requestHasRule=false reply=tool:eidnara_search
+  MODEL 09:58:44 conversation agent=aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12 block=no blockHasRule=false requestHasRule=false reply=TOOL SAID: Error: Memory hit an internal error; see the plugin log.
+
+The summaries of this session could not be searched.

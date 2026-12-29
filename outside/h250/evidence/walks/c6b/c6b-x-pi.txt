@@ -1,0 +1,74 @@
+[09:37:13 +0.4s] opened pi in /data/tsw/tmp/h250.P9JkEJ/c/c6b/home/proj/shop
+[09:37:20 +7.4s] TYPED: Where do we deploy from?
+  ANSWER: TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.
+
+Found 1 result for "Where do we deploy from?":
+
+[1] [memory] score=0.60 id=mem_cdd8b40df8427beb5b6c773f51c047aa category=PROJECT_RULES match=lexical
+User stated: We deploy from the release branch.
+{"anchor":"anchored","citation":"source_capture_off","lifetime":"lasting","message":"1ed73956","model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","quote":"We deploy from the release branch.","session":"01a2c110-ac8e-7147-a73f-2debfbc227cb","source":"memory_capture","speaker"
+  TOLD: [setStatus] eidnara: 0 (0%) · on
+  TOLD: [setStatus] eidnara: 4.5K (3%) · on
+  TOLD: [setStatus] eidnara: 4.9K (3%) · on
+[09:37:27 +13.5s] TYPED: And again: where do we deploy from?
+  ANSWER: TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.
+
+Found 1 result for "And again: where do we deploy from?":
+
+[1] [memory] score=0.43 id=mem_cdd8b40df8427beb5b6c773f51c047aa category=PROJECT_RULES match=lexical
+User stated: We deploy from the release branch.
+{"anchor":"anchored","citation":"source_capture_off","lifetime":"lasting","message":"1ed73956","model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","quote":"We deploy from the release branch.","session":"01a2c110-ac8e-7147-a73f-2debfbc227cb","source":"memory_capture
+  TOLD: [setStatus] eidnara: 5K (3%) · on
+  TOLD: [setStatus] eidnara: 5.3K (4%) · on
+[09:37:31 +18.1s] TYPED: /eidnara-status
+  ANSWER: [notify] ## Eidnara Status
+
+### Module Cache
+- Usage: 4,949 / 150,000 tokens
+- Boundary: absent
+- Coverage ordinal: none
+- HistorySegments: 0
+- AWS credentials: environment ready
+- Context: 4.9k / 150k usable (3.3%) — window 200k − 50k output reserve [shared_upfront]
+
+### Tail Hygiene
+- Reclaimable / eligible: 0.0% · 0 / 6 tok
+- Reasoning is excluded from both terms.
+
+### Memory Project
+- /data/tsw/tmp/h250.P9JkEJ/c/c6b/home/proj/shop
+- Memories: 1
+
+**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.
+  TOLD: [notify] ## Eidnara Status
+
+### Module Cache
+- Usage: 4,949 / 150,000 tokens
+- Boundary: absent
+- Coverage ordinal: none
+- HistorySegments: 0
+- AWS credentials: environment ready
+- Context: 4.9k / 150k usable (3.3%) — window 200k − 50k output reserve [shared_upfront]
+
+### Tail Hygiene
+- Reclaimable / eligible: 0.0% · 0 / 6 tok
+- Reasoning is excluded from both terms.
+
+### Memory Project
+- /data/tsw/tmp/h250.P9JkEJ/c/c6b/home/proj/shop
+- Memories: 1
+
+**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.
+  MODEL 09:37:13 refused-host pi.dev agent= block=no blockHasRule=false requestHasRule=false reply=
+  MODEL 09:37:14 refused-host pi.dev agent= block=no blockHasRule=false requestHasRule=false reply=
+  MODEL 09:37:14 refused-host pi.dev agent= block=no blockHasRule=false requestHasRule=false reply=
+  MODEL 09:37:14 conversation agent=aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12 block=yes blockHasRule=true requestHasRule=true reply=tool:eidnara_search
+  MODEL 09:37:14 conversation agent=aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12 block=yes blockHasRule=true requestHasRule=true reply=TOOL SAID: §2§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.
+
+Found 1 result for "Where do we deploy 
+  MODEL 09:37:14 memory_capture agent=aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12 block=no blockHasRule=false requestHasRule=true reply={"version":1,"decisions":[{"message_id":"source_1","memories":[]},{"message_id":"source_2","memories":[]}]}
+  MODEL 09:37:21 conversation agent=aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12 block=yes blockHasRule=true requestHasRule=true reply=tool:eidnara_search
+  MODEL 09:37:21 conversation agent=aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12 block=yes blockHasRule=true requestHasRule=true reply=TOOL SAID: §5§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.
+
+Found 1 result for "And again: where do
+  MODEL 09:37:21 memory_capture agent=aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12 block=no blockHasRule=false requestHasRule=true reply={"version":1,"decisions":[{"message_id":"source_1","memories":[]},{"message_id":"source_2","memories":[]}]}

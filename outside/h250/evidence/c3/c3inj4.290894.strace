@@ -1,0 +1,13 @@
+290989 execve("/proc/self/fd/3", ["eidnara-host", "serve"], 0x3e5b9a61da0 /* 2 vars */) = -1 EACCES (Permission denied) (INJECTED)
+290989 write(18, "\r\0\0\0", 4)         = 4
+290894 write(2, "eidnara-host: ", 14)   = 14
+290894 write(2, "daemon child failed before exec", 31) = 31
+290894 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=290989, si_uid=1001, si_status=127, si_utime=0, si_stime=0} ---
+290894 write(2, " (", 2)                = 2
+290894 write(2, "Permission denied", 17) = 17
+290894 write(2, " (os error ", 11)      = 11
+290894 write(2, "13", 2)                = 2
+290894 write(2, ")", 1)                 = 1
+290894 write(2, ")\n", 2)               = 2
+290894 write(5, "\1\0\0\0\0\0\0\0", 8)  = 8
+290894 write(1, "{\"schema\":\"eidnara.daemon/v1\",\"command\":\"start\",\"ok\":false,\"state\":\"stopped\",\"reason\":\"internal_error\",\"remediation\":\"report_bug\",\"effects\":null,\"checks\":[{\"id\":\"artifact.current_generation\",\"status\":\"pass\",\"reason\":\"healthy\",\"remediation\":null},{\"id\":\"lifecycle.fences\",\"status\":\"pass\",\"reason\":\"healthy\",\"remediation\":null},{\"id\":\"lifecycle.publication\",\"status\":\"skip\",\"reason\":\"healthy\",\"remediation\":null}],\"versions\":{\"release\":\"0.1.0\",\"proof\":null,\"daemon\":null,\"wire\":null,\"context\":\"0.1.0\",\"local_embeddings\":\"0.1.0\",\"model_execution\":\"0.1.0\"}}\n", 554) = 554

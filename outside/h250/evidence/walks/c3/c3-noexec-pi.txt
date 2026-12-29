@@ -1,0 +1,26 @@
+[09:27:01 +0.4s] opened pi in /data/tsw/tmp/h250.P9JkEJ/c/c3/home/proj/shop
+[09:27:10 +9.3s] TYPED: We deploy from the release branch.
+  ANSWER: Noted.
+  TOLD: [notify] Eidnara is off in this process: its daemon did not start (internal_error). Suggested fix: report bug. Run `eidnara doctor --harness pi` for details.
+  TOLD: [setStatus] Memory capture: unconfirmed
+  TOLD: [setStatus] eidnara: 0 (0%) · off
+  TOLD: [setStatus] eidnara: 4.4K (3%) · off
+  TOLD: [setStatus] Memory capture: unconfirmed
+  TOLD: [setStatus] Memory capture: unconfirmed
+[09:27:15 +14.2s] TYPED: /eidnara-status
+  ANSWER: [notify] ## Eidnara Status
+
+Session status is unavailable: managed daemon demand failed: internal_error
+
+### Memory Project
+- /data/tsw/tmp/h250.P9JkEJ/c/c3/home/proj/shop
+  TOLD: [notify] ## Eidnara Status
+
+Session status is unavailable: managed daemon demand failed: internal_error
+
+### Memory Project
+- /data/tsw/tmp/h250.P9JkEJ/c/c3/home/proj/shop
+  MODEL 09:27:01 refused-host pi.dev agent= block=no blockHasRule=false requestHasRule=false reply=
+  MODEL 09:27:02 refused-host pi.dev agent= block=no blockHasRule=false requestHasRule=false reply=
+  MODEL 09:27:02 refused-host pi.dev agent= block=no blockHasRule=false requestHasRule=false reply=
+  MODEL 09:27:04 conversation agent=aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12 block=no blockHasRule=false requestHasRule=true reply=Noted.

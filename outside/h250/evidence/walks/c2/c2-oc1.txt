@@ -1,0 +1,18 @@
+[09:17:50 +40.9s] opened oc in /data/tsw/tmp/h250.P9JkEJ/c/c2/home/proj/shop
+[09:17:55 +45.5s] TYPED: Where do we deploy from?
+  ANSWER: TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.
+
+Found 1 result for "Where do we deploy from?":
+
+[1] [memory] score=0.60 id=mem_7a09ac6f52c6cf92eff18a92bb02272f category=PROJECT_RULES match=lexical
+User stated: We deploy from the release branch.
+{"anchor":"anchored","citation":"source_capture_off","lifetime":"lasting","message":"966058c9","model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","quote":"We deploy from the release branch.","session":"01a2c116-89a7-7044-8bf6-7f3edfe2b417","source":"memory_capture","speaker"
+  MODEL 09:17:49 refused-host GET http://127.0.0.1:18301/@types%2femscripten HTTP/1.1 agent= block=no blockHasRule=false requestHasRule=false reply=
+  MODEL 09:17:49 refused-host GET http://127.0.0.1:18301/@opentui%2fkeymap HTTP/1.1 agent= block=no blockHasRule=false requestHasRule=false reply=
+  MODEL 09:17:49 refused-host POST http://127.0.0.1:18301/-/npm/v1/security/advisories/bulk HTTP/1.1 agent= block=no blockHasRule=false requestHasRule=false reply=
+  MODEL 09:17:51 title agent=opencode/1.19.6 ai-sdk/provider-utils/4. block=no blockHasRule=false requestHasRule=false reply=Deploy branch
+  MODEL 09:17:52 conversation agent=opencode/1.19.6 ai-sdk/provider-utils/4. block=yes blockHasRule=true requestHasRule=true reply=tool:eidnara_search
+  MODEL 09:17:52 conversation agent=opencode/1.19.6 ai-sdk/provider-utils/4. block=yes blockHasRule=true requestHasRule=true reply=TOOL SAID: §2§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.
+
+Found 1 result for "Where do we deploy 
+  MODEL 09:17:53 memory_capture agent=opencode/1.19.6 ai-sdk/provider-utils/4. block=no blockHasRule=false requestHasRule=true reply={"version":1,"decisions":[{"message_id":"source_1","memories":[]},{"message_id":"source_2","memories":[]}]}

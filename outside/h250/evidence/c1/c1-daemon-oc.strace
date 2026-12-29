@@ -1,0 +1,18 @@
+168225 connect(41, {sa_family=AF_UNIX, sun_path="/data/tsw/tmp/h250.P9JkEJ/c/c1/home/.local/share/eidnara/run/setup.sock"}, 74) = 0
+246379 connect(15, {sa_family=AF_INET, sin_port=htons(18300), sin_addr=inet_addr("127.0.0.1")}, 16) = -1 EINPROGRESS (Operation now in progress)
+168225 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=246312, si_uid=1001, si_status=0, si_utime=264 /* 2.64 s */, si_stime=73 /* 0.73 s */} ---
+168225 connect(41, {sa_family=AF_UNIX, sun_path="/data/tsw/tmp/h250.P9JkEJ/c/c1/home/.local/share/eidnara/run/setup.sock"}, 74) = 0
+246556 connect(15, {sa_family=AF_INET, sin_port=htons(18300), sin_addr=inet_addr("127.0.0.1")}, 16) = -1 EINPROGRESS (Operation now in progress)
+168224 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=246449, si_uid=1001, si_status=0, si_utime=289 /* 2.89 s */, si_stime=63 /* 0.63 s */} ---
+168222 connect(41, {sa_family=AF_UNIX, sun_path="/data/tsw/tmp/h250.P9JkEJ/c/c1/home/.local/share/eidnara/run/setup.sock"}, 74) = 0
+246732 connect(15, {sa_family=AF_INET, sin_port=htons(18300), sin_addr=inet_addr("127.0.0.1")}, 16) = -1 EINPROGRESS (Operation now in progress)
+168222 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=246662, si_uid=1001, si_status=0, si_utime=263 /* 2.63 s */, si_stime=73 /* 0.73 s */} ---
+168225 connect(41, {sa_family=AF_UNIX, sun_path="/data/tsw/tmp/h250.P9JkEJ/c/c1/home/.local/share/eidnara/run/setup.sock"}, 74) = 0
+246887 connect(15, {sa_family=AF_INET, sin_port=htons(18300), sin_addr=inet_addr("127.0.0.1")}, 16) = -1 EINPROGRESS (Operation now in progress)
+168222 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=246817, si_uid=1001, si_status=0, si_utime=257 /* 2.57 s */, si_stime=68 /* 0.68 s */} ---
+168224 connect(41, {sa_family=AF_UNIX, sun_path="/data/tsw/tmp/h250.P9JkEJ/c/c1/home/.local/share/eidnara/run/setup.sock"}, 74) = 0
+247038 connect(15, {sa_family=AF_INET, sin_port=htons(18300), sin_addr=inet_addr("127.0.0.1")}, 16) = -1 EINPROGRESS (Operation now in progress)
+168222 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=246962, si_uid=1001, si_status=0, si_utime=274 /* 2.74 s */, si_stime=60 /* 0.60 s */} ---
+168222 connect(41, {sa_family=AF_UNIX, sun_path="/data/tsw/tmp/h250.P9JkEJ/c/c1/home/.local/share/eidnara/run/setup.sock"}, 74) = 0
+247180 connect(15, {sa_family=AF_INET, sin_port=htons(18300), sin_addr=inet_addr("127.0.0.1")}, 16) = -1 EINPROGRESS (Operation now in progress)
+168222 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=247115, si_uid=1001, si_status=0, si_utime=254 /* 2.54 s */, si_stime=78 /* 0.78 s */} ---

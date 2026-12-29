@@ -1,0 +1,87 @@
+[10:23:56 +0.4s] opened pi in /data/tsw/tmp/h250.P9JkEJ/c/c4/home/proj/coldb8
+[10:24:08 +11.7s] TYPED: We deploy from the release branch.
+  ANSWER: Noted.
+  TOLD: [setStatus] eidnara: 0 (0%) · off
+  TOLD: [notify] This request went out without the project's memory: Eidnara's daemon is not up yet.
+  TOLD: [setStatus] eidnara: 4.4K (3%) · off
+[10:24:12 +16.2s] TYPED: /eidnara-status
+  ANSWER: [notify] ## Eidnara Status
+
+### Module Cache
+- Usage: 0 tokens
+- Boundary: absent
+- Coverage ordinal: none
+- HistorySegments: 0
+- AWS credentials: environment ready
+- Context: 0 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]
+
+### Memory Project
+- /data/tsw/tmp/h250.P9JkEJ/c/c4/home/proj/coldb8
+- Memories: 1
+
+**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.
+  TOLD: [notify] ## Eidnara Status
+
+### Module Cache
+- Usage: 0 tokens
+- Boundary: absent
+- Coverage ordinal: none
+- HistorySegments: 0
+- AWS credentials: environment ready
+- Context: 0 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]
+
+### Memory Project
+- /data/tsw/tmp/h250.P9JkEJ/c/c4/home/proj/coldb8
+- Memories: 1
+
+**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.
+[10:24:20 +24.3s] TYPED: Thank you, that is all for now.
+  ANSWER: Noted.
+  TOLD: [setStatus] eidnara: 4.4K (3%) · on
+  TOLD: [setStatus] eidnara: 4.5K (3%) · on
+[10:24:25 +28.8s] TYPED: /eidnara-status
+  ANSWER: [notify] ## Eidnara Status
+
+### Module Cache
+- Usage: 4,403 / 150,000 tokens
+- Boundary: absent
+- Coverage ordinal: none
+- HistorySegments: 0
+- AWS credentials: environment ready
+- Context: 4.4k / 150k usable (2.9%) — window 200k − 50k output reserve [shared_upfront]
+
+### Tail Hygiene
+- Reclaimable / eligible: 0.0% · 0 / 19 tok
+- Reasoning is excluded from both terms.
+
+### Memory Project
+- /data/tsw/tmp/h250.P9JkEJ/c/c4/home/proj/coldb8
+- Memories: 1
+
+**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.
+  TOLD: [notify] ## Eidnara Status
+
+### Module Cache
+- Usage: 4,403 / 150,000 tokens
+- Boundary: absent
+- Coverage ordinal: none
+- HistorySegments: 0
+- AWS credentials: environment ready
+- Context: 4.4k / 150k usable (2.9%) — window 200k − 50k output reserve [shared_upfront]
+
+### Tail Hygiene
+- Reclaimable / eligible: 0.0% · 0 / 19 tok
+- Reasoning is excluded from both terms.
+
+### Memory Project
+- /data/tsw/tmp/h250.P9JkEJ/c/c4/home/proj/coldb8
+- Memories: 1
+
+**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.
+  MODEL 10:23:56 refused-host pi.dev agent= block=no blockHasRule=false requestHasRule=false reply=
+  MODEL 10:23:57 refused-host pi.dev agent= block=no blockHasRule=false requestHasRule=false reply=
+  MODEL 10:23:57 refused-host pi.dev agent= block=no blockHasRule=false requestHasRule=false reply=
+  MODEL 10:24:00 conversation agent=aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12 block=no blockHasRule=false requestHasRule=true reply=Noted.
+  MODEL 10:24:04 memory_capture agent=aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12 block=no blockHasRule=false requestHasRule=true reply={"version":1,"decisions":[{"message_id":"source_1","memories":[{"category":"PROJECT_RULES","content":"We deploy from the release branch.","quote":"We deploy fro
+  MODEL 10:24:12 conversation agent=aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12 block=no blockHasRule=false requestHasRule=true reply=Noted.
+  MODEL 10:24:12 memory_capture agent=aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12 block=no blockHasRule=false requestHasRule=true reply={"version":1,"decisions":[{"message_id":"source_1","memories":[]},{"message_id":"source_2","memories":[]}]}

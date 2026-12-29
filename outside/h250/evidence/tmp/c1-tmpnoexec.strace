@@ -1,0 +1,36 @@
+274200 mmap(NULL, 12868864, PROT_READ, MAP_PRIVATE|MAP_DENYWRITE, 13, 0) = -1 EPERM (Operation not permitted) (INJECTED)
+274200 mmap(NULL, 12868864, PROT_READ, MAP_PRIVATE|MAP_DENYWRITE, 13, 0) = -1 EPERM (Operation not permitted) (INJECTED)
+274200 mmap(NULL, 518336, PROT_READ, MAP_PRIVATE|MAP_DENYWRITE, 13, 0) = -1 EPERM (Operation not permitted) (INJECTED)
+274272 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=274273, si_uid=1001, si_status=0, si_utime=3 /* 0.03 s */, si_stime=0} ---
+274200 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=274272, si_uid=1001, si_status=0, si_utime=0, si_stime=0} ---
+168225 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=274200, si_uid=1001, si_status=0, si_utime=246 /* 2.46 s */, si_stime=66 /* 0.66 s */} ---
+274350 mmap(NULL, 12868864, PROT_READ, MAP_PRIVATE|MAP_DENYWRITE, 13, 0) = -1 EPERM (Operation not permitted) (INJECTED)
+274350 mmap(NULL, 12868864, PROT_READ, MAP_PRIVATE|MAP_DENYWRITE, 13, 0) = -1 EPERM (Operation not permitted) (INJECTED)
+274350 mmap(NULL, 518336, PROT_READ, MAP_PRIVATE|MAP_DENYWRITE, 13, 0) = -1 EPERM (Operation not permitted) (INJECTED)
+274429 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=274430, si_uid=1001, si_status=0, si_utime=3 /* 0.03 s */, si_stime=0} ---
+274350 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=274429, si_uid=1001, si_status=0, si_utime=0, si_stime=1 /* 0.01 s */} ---
+168224 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=274350, si_uid=1001, si_status=0, si_utime=237 /* 2.37 s */, si_stime=86 /* 0.86 s */} ---
+274509 mmap(NULL, 12868864, PROT_READ, MAP_PRIVATE|MAP_DENYWRITE, 13, 0) = -1 EPERM (Operation not permitted) (INJECTED)
+274509 mmap(NULL, 12868864, PROT_READ, MAP_PRIVATE|MAP_DENYWRITE, 13, 0) = -1 EPERM (Operation not permitted) (INJECTED)
+274509 mmap(NULL, 518336, PROT_READ, MAP_PRIVATE|MAP_DENYWRITE, 13, 0) = -1 EPERM (Operation not permitted) (INJECTED)
+274575 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=274576, si_uid=1001, si_status=0, si_utime=2 /* 0.02 s */, si_stime=1 /* 0.01 s */} ---
+274509 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=274575, si_uid=1001, si_status=0, si_utime=0, si_stime=2 /* 0.02 s */} ---
+168223 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=274509, si_uid=1001, si_status=0, si_utime=260 /* 2.60 s */, si_stime=67 /* 0.67 s */} ---
+274647 mmap(NULL, 12868864, PROT_READ, MAP_PRIVATE|MAP_DENYWRITE, 13, 0) = -1 EPERM (Operation not permitted) (INJECTED)
+274647 mmap(NULL, 12868864, PROT_READ, MAP_PRIVATE|MAP_DENYWRITE, 13, 0) = -1 EPERM (Operation not permitted) (INJECTED)
+274647 mmap(NULL, 518336, PROT_READ, MAP_PRIVATE|MAP_DENYWRITE, 13, 0) = -1 EPERM (Operation not permitted) (INJECTED)
+274715 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=274716, si_uid=1001, si_status=0, si_utime=3 /* 0.03 s */, si_stime=0} ---
+274647 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=274715, si_uid=1001, si_status=0, si_utime=0, si_stime=2 /* 0.02 s */} ---
+168225 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=274647, si_uid=1001, si_status=0, si_utime=277 /* 2.77 s */, si_stime=60 /* 0.60 s */} ---
+274791 mmap(NULL, 12868864, PROT_READ, MAP_PRIVATE|MAP_DENYWRITE, 13, 0) = -1 EPERM (Operation not permitted) (INJECTED)
+274791 mmap(NULL, 12868864, PROT_READ, MAP_PRIVATE|MAP_DENYWRITE, 13, 0) = -1 EPERM (Operation not permitted) (INJECTED)
+274791 mmap(NULL, 518336, PROT_READ, MAP_PRIVATE|MAP_DENYWRITE, 13, 0) = -1 EPERM (Operation not permitted) (INJECTED)
+274874 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=274875, si_uid=1001, si_status=0, si_utime=1 /* 0.01 s */, si_stime=2 /* 0.02 s */} ---
+274791 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=274874, si_uid=1001, si_status=0, si_utime=0, si_stime=2 /* 0.02 s */} ---
+168223 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=274791, si_uid=1001, si_status=0, si_utime=274 /* 2.74 s */, si_stime=77 /* 0.77 s */} ---
+274945 mmap(NULL, 12868864, PROT_READ, MAP_PRIVATE|MAP_DENYWRITE, 13, 0) = -1 EPERM (Operation not permitted) (INJECTED)
+274945 mmap(NULL, 12868864, PROT_READ, MAP_PRIVATE|MAP_DENYWRITE, 13, 0) = -1 EPERM (Operation not permitted) (INJECTED)
+274945 mmap(NULL, 518336, PROT_READ, MAP_PRIVATE|MAP_DENYWRITE, 13, 0) = -1 EPERM (Operation not permitted) (INJECTED)
+275025 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=275026, si_uid=1001, si_status=0, si_utime=4 /* 0.04 s */, si_stime=0} ---
+274945 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=275025, si_uid=1001, si_status=0, si_utime=0, si_stime=1 /* 0.01 s */} ---
+168223 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=274945, si_uid=1001, si_status=0, si_utime=280 /* 2.80 s */, si_stime=79 /* 0.79 s */} ---

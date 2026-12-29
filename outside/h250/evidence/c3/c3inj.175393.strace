@@ -1,0 +1,2 @@
+176322 execve("/proc/self/fd/3", ["eidnara-host", "serve"], 0x3014da61d80 /* 1 var */) = -1 EACCES (Permission denied) (INJECTED)
+175393 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=176322, si_uid=1001, si_status=127, si_utime=0, si_stime=0} ---

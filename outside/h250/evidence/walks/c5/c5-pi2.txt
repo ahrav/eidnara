@@ -1,0 +1,20 @@
+[09:20:34 +0.4s] opened pi in /data/tsw/tmp/h250.P9JkEJ/c/c5/home/proj/shop
+[09:20:38 +4.0s] TYPED: Where do we deploy from?
+  ANSWER: TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.
+
+Found 1 result for "Where do we deploy from?":
+
+[1] [memory] score=0.60 id=mem_34306fe800e4d66e852590bfe53d50f5 category=PROJECT_RULES match=lexical
+User stated: We deploy from the release branch.
+{"anchor":"anchored","citation":"source_capture_off","lifetime":"lasting","message":"94570061","model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","quote":"We deploy from the release branch.","session":"01a2c119-b8ce-7727-9a53-c7ab3a1494a9","source":"memory_capture","speaker"
+  TOLD: [setStatus] eidnara: 0 (0%) · on
+  TOLD: [setStatus] eidnara: 4.5K (3%) · on
+  TOLD: [setStatus] eidnara: 4.9K (3%) · on
+  MODEL 09:20:34 refused-host pi.dev agent= block=no blockHasRule=false requestHasRule=false reply=
+  MODEL 09:20:34 refused-host pi.dev agent= block=no blockHasRule=false requestHasRule=false reply=
+  MODEL 09:20:34 refused-host pi.dev agent= block=no blockHasRule=false requestHasRule=false reply=
+  MODEL 09:20:35 conversation agent=aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12 block=yes blockHasRule=true requestHasRule=true reply=tool:eidnara_search
+  MODEL 09:20:35 conversation agent=aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12 block=yes blockHasRule=true requestHasRule=true reply=TOOL SAID: §2§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.
+
+Found 1 result for "Where do we deploy 
+  MODEL 09:20:35 memory_capture agent=aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12 block=no blockHasRule=false requestHasRule=true reply={"version":1,"decisions":[{"message_id":"source_1","memories":[]},{"message_id":"source_2","memories":[]}]}

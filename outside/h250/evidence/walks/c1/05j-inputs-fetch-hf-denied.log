@@ -1,0 +1,4 @@
+$ bun run inputs:fetch
+$ bun scripts/host-inputs.ts
+host inputs: https://huggingface.co/keisuke-miyako/gte-modernbert-base-onnx-f16/resolve/3d5fc87c1790e6846bad06013655b0703da47be9/config.json answered HTTP 403
+error: script "inputs:fetch" exited with code 1

@@ -1,0 +1,15 @@
+[09:17:52 +41.3s] opened oc in /data/tsw/tmp/h250.P9JkEJ/c/c1/home/proj/shop
+[09:17:57 +45.8s] TYPED: Where do we deploy from?
+  ANSWER: TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.
+
+Found 1 result for "Where do we deploy from?":
+
+[1] [memory] score=0.60 id=mem_9a5e4cc993b2855e05b75d4074f2f6f0 category=PROJECT_RULES match=lexical
+User stated: We deploy from the release branch.
+{"anchor":"anchored","citation":"source_capture_off","lifetime":"lasting","message":"48bb588f","model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","quote":"We deploy from the release branch.","session":"01a2c116-8fe1-7549-968b-d750074cc5f7","source":"memory_capture","speaker"
+  MODEL 09:17:53 title agent=opencode/1.19.6 ai-sdk/provider-utils/4. block=no blockHasRule=false requestHasRule=false reply=Deploy branch
+  MODEL 09:17:53 conversation agent=opencode/1.19.6 ai-sdk/provider-utils/4. block=yes blockHasRule=true requestHasRule=true reply=tool:eidnara_search
+  MODEL 09:17:54 conversation agent=opencode/1.19.6 ai-sdk/provider-utils/4. block=yes blockHasRule=true requestHasRule=true reply=TOOL SAID: §2§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.
+
+Found 1 result for "Where do we deploy 
+  MODEL 09:17:54 memory_capture agent=opencode/1.19.6 ai-sdk/provider-utils/4. block=no blockHasRule=false requestHasRule=true reply={"version":1,"decisions":[{"message_id":"source_1","memories":[]},{"message_id":"source_2","memories":[]}]}

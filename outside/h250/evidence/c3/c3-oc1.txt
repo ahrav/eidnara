@@ -1,0 +1,11 @@
+[09:17:49 +42.0s] opened oc in /data/tsw/tmp/h250.P9JkEJ/c/c3/home/proj/shop
+[09:17:53 +46.3s] TYPED: Where do we deploy from?
+  ANSWER: TOOL SAID: Error: Memory hit an internal error; see the plugin log.
+
+The summaries of this session could not be searched.
+  TOLD: [toast warning] Eidnara memory capture: Capture incomplete. Some facts are not confirmed saved. See Eidnara logs.
+  MODEL 09:17:49 title agent=opencode/1.19.6 ai-sdk/provider-utils/4. block=no blockHasRule=false requestHasRule=false reply=Deploy branch
+  MODEL 09:17:50 conversation agent=opencode/1.19.6 ai-sdk/provider-utils/4. block=no blockHasRule=false requestHasRule=false reply=tool:eidnara_search
+  MODEL 09:17:50 conversation agent=opencode/1.19.6 ai-sdk/provider-utils/4. block=no blockHasRule=false requestHasRule=false reply=TOOL SAID: Error: Memory hit an internal error; see the plugin log.
+
+The summaries of this session could not be searched.

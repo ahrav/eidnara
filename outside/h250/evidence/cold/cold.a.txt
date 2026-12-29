@@ -1,0 +1,27 @@
+c2-colda1 stored=Memories: 1 waits= kernel_unavailable=0
+c8-colda1 stored=Memories: 1 waits= kernel_unavailable=0
+c6a-colda1 stored=Memories: 1 waits= kernel_unavailable=0
+c6a-colda2 stored=Memories: 1 waits= kernel_unavailable=0
+c8-colda2 stored=Memories: 1 waits= kernel_unavailable=0
+c2-colda2 stored=Memories: 1 waits= kernel_unavailable=0
+c6a-colda3 stored=Memories: 1 waits= kernel_unavailable=0
+c8-colda3 stored=Memories: 1 waits= kernel_unavailable=0
+c2-colda3 stored=Memories: 1 waits= kernel_unavailable=0
+c6a-colda4 stored=Memories: 1 waits= kernel_unavailable=0
+c8-colda4 stored=Memories: 1 waits= kernel_unavailable=0
+c2-colda4 stored=Memories: 1 waits= kernel_unavailable=0
+c6a-colda5 stored=Memories: 1 waits= kernel_unavailable=0
+c8-colda5 stored=Memories: 1 waits= kernel_unavailable=0
+c2-colda5 stored=Memories: 1 waits= kernel_unavailable=0
+c6a-colda6 stored=Memories: 0 waits=2 messages wait to be read kernel_unavailable=1
+c8-colda6 stored=Memories: 1 waits= kernel_unavailable=0
+c2-colda6 stored=Memories: 1 waits= kernel_unavailable=0
+c6a-colda7 stored=Memories: 1 waits= kernel_unavailable=0
+c8-colda7 stored=Memories: 1 waits= kernel_unavailable=0
+c2-colda7 stored=Memories: 1 waits= kernel_unavailable=0
+c6a-colda8 stored=Memories: 0 waits=2 messages wait to be read kernel_unavailable=1
+lane c6a done
+c2-colda8 stored=Memories: 1 waits= kernel_unavailable=0
+lane c2 done
+c8-colda8 stored=Memories: 1 waits= kernel_unavailable=0
+lane c8 done

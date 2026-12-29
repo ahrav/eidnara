@@ -1,0 +1,42 @@
+[10:18:49 +0.4s] opened pi in /data/tsw/tmp/h250.P9JkEJ/c/c2/home/proj/colda4
+[10:19:00 +11.8s] TYPED: We deploy from the release branch.
+  ANSWER: Noted.
+  TOLD: [setStatus] eidnara: 0 (0%) · off
+  TOLD: [notify] This request went out without the project's memory: Eidnara's daemon is not up yet.
+  TOLD: [setStatus] eidnara: 4.4K (3%) · off
+[10:19:05 +16.3s] TYPED: /eidnara-status
+  ANSWER: [notify] ## Eidnara Status
+
+### Module Cache
+- Usage: 0 tokens
+- Boundary: absent
+- Coverage ordinal: none
+- HistorySegments: 0
+- AWS credentials: environment ready
+- Context: 0 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]
+
+### Memory Project
+- /data/tsw/tmp/h250.P9JkEJ/c/c2/home/proj/colda4
+- Memories: 1
+
+**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.
+  TOLD: [notify] ## Eidnara Status
+
+### Module Cache
+- Usage: 0 tokens
+- Boundary: absent
+- Coverage ordinal: none
+- HistorySegments: 0
+- AWS credentials: environment ready
+- Context: 0 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]
+
+### Memory Project
+- /data/tsw/tmp/h250.P9JkEJ/c/c2/home/proj/colda4
+- Memories: 1
+
+**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.
+  MODEL 10:18:49 refused-host pi.dev agent= block=no blockHasRule=false requestHasRule=false reply=
+  MODEL 10:18:49 refused-host pi.dev agent= block=no blockHasRule=false requestHasRule=false reply=
+  MODEL 10:18:49 refused-host pi.dev agent= block=no blockHasRule=false requestHasRule=false reply=
+  MODEL 10:18:52 conversation agent=aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12 block=no blockHasRule=false requestHasRule=true reply=Noted.
+  MODEL 10:18:55 memory_capture agent=aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12 block=no blockHasRule=false requestHasRule=true reply={"version":1,"decisions":[{"message_id":"source_1","memories":[{"category":"PROJECT_RULES","content":"We deploy from the release branch.","quote":"We deploy fro

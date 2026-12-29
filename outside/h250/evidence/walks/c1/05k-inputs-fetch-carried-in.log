@@ -1,0 +1,3 @@
+$ bun run inputs:fetch
+$ bun scripts/host-inputs.ts
+verified every locked host input in /data/tsw/tmp/h250.P9JkEJ/c/c1/src/target/host-inputs

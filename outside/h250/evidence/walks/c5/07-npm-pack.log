@@ -1,0 +1,8 @@
+$ mkdir -p dist-tarballs
+for package in shm-native opencode-plugin pi-plugin cli host-linux-x64-gnu; do
+  (cd "packages/$package" && npm pack --pack-destination ../../dist-tarballs)
+done
+Acme Corp managed device. Activity on this system is monitored.
+fish: Missing end to balance this for loop
+for package in shm-native opencode-plugin pi-plugin cli host-linux-x64-gnu; do
+^~^

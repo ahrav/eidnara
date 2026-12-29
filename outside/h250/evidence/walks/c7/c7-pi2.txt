@@ -1,0 +1,21 @@
+[09:11:47 +0.8s] opened pi in /data/tsw/tmp/h250.P9JkEJ/c/c7/home/proj/shop
+[09:11:51 +4.9s] TYPED: Where do we deploy from?
+  ANSWER: TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.
+
+Found 1 result for "Where do we deploy from?":
+
+[1] [memory] score=0.60 id=mem_538635c13bdac368b56a5d7b79d63f53 category=PROJECT_RULES match=lexical
+User stated: We deploy from the release branch.
+{"anchor":"anchored","citation":"source_capture_off","lifetime":"lasting","message":"053f9024","model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","quote":"We deploy from the release branch.","session":"01a2c111-acee-7041-af33-0f24aef37135","source":"memory_capture","speaker"
+  TOLD: [notify] For its model calls, Eidnara's daemon runs Pi 1.10.0, 1.11.0 or 1.12.0 under Node.js 24.24.0 alone and has no copy, so it cannot fold history or sort memories for this session. This installation brings none (Node 26.15.1 is not the pinned Node 24.24.0). Run `eidnara setup --harness pi`, which can fetch both. Then start again. Or let Pi compact by itself: set `compaction.enabled` to `false` in eidnara.jsonc, and start again. Run `eidnara doctor` for details.
+  TOLD: [setStatus] eidnara: 0 (0%) · on
+  TOLD: [setStatus] eidnara: 4.5K (3%) · on
+  TOLD: [setStatus] eidnara: 4.9K (3%) · on
+  MODEL 09:11:47 refused-host pi.dev agent= block=no blockHasRule=false requestHasRule=false reply=
+  MODEL 09:11:47 refused-host pi.dev agent= block=no blockHasRule=false requestHasRule=false reply=
+  MODEL 09:11:47 refused-host pi.dev agent= block=no blockHasRule=false requestHasRule=false reply=
+  MODEL 09:11:48 conversation agent=aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12 block=yes blockHasRule=true requestHasRule=true reply=tool:eidnara_search
+  MODEL 09:11:48 conversation agent=aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12 block=yes blockHasRule=true requestHasRule=true reply=TOOL SAID: §2§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.
+
+Found 1 result for "Where do we deploy 
+  MODEL 09:11:48 memory_capture agent=aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12 block=no blockHasRule=false requestHasRule=true reply={"version":1,"decisions":[{"message_id":"source_1","memories":[]},{"message_id":"source_2","memories":[]}]}

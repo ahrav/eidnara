@@ -1,0 +1,639 @@
+{
+  "auditReportVersion": 2,
+  "vulnerabilities": {
+    "@babel/core": {
+      "name": "@babel/core",
+      "severity": "low",
+      "isDirect": false,
+      "via": [
+        {
+          "source": 1123528,
+          "name": "@babel/core",
+          "dependency": "@babel/core",
+          "title": "@babel/core: Arbitrary File Read via sourceMappingURL Comment",
+          "url": "https://github.com/advisories/GHSA-4x5r-pxfx-6jf8",
+          "severity": "low",
+          "cwe": [
+            "CWE-22",
+            "CWE-200"
+          ],
+          "cvss": {
+            "score": 3.2,
+            "vectorString": "CVSS:3.1/AV:L/AC:H/PR:N/UI:N/S:C/C:L/I:N/A:N"
+          },
+          "range": "<=7.29.0"
+        }
+      ],
+      "effects": [
+        "@opentui/solid"
+      ],
+      "range": "<=7.29.0",
+      "nodes": [
+        "node_modules/@babel/core"
+      ],
+      "fixAvailable": false
+    },
+    "@eidnara/opencode": {
+      "name": "@eidnara/opencode",
+      "severity": "critical",
+      "isDirect": true,
+      "via": [
+        "@opencode-ai/plugin",
+        "@opencode-ai/sdk",
+        "@opentui/solid",
+        "solid-js",
+        "zod"
+      ],
+      "effects": [],
+      "range": "",
+      "nodes": [
+        "node_modules/@eidnara/opencode"
+      ],
+      "fixAvailable": false
+    },
+    "@eidnara/pi": {
+      "name": "@eidnara/pi",
+      "severity": "high",
+      "isDirect": true,
+      "via": [
+        "zod"
+      ],
+      "effects": [],
+      "range": "",
+      "nodes": [
+        "node_modules/@eidnara/pi"
+      ],
+      "fixAvailable": false
+    },
+    "@opencode-ai/plugin": {
+      "name": "@opencode-ai/plugin",
+      "severity": "critical",
+      "isDirect": false,
+      "via": [
+        "@opencode-ai/sdk",
+        "effect",
+        "zod"
+      ],
+      "effects": [
+        "@eidnara/opencode"
+      ],
+      "range": "<=0.0.0-windows-fix-202511131842 || >=0.10.0",
+      "nodes": [
+        "node_modules/@opencode-ai/plugin"
+      ],
+      "fixAvailable": false
+    },
+    "@opencode-ai/sdk": {
+      "name": "@opencode-ai/sdk",
+      "severity": "critical",
+      "isDirect": false,
+      "via": [
+        "cross-spawn"
+      ],
+      "effects": [
+        "@eidnara/opencode",
+        "@opencode-ai/plugin"
+      ],
+      "range": "<=0.0.0-beta-202608110357 || >=1.3.14",
+      "nodes": [
+        "node_modules/@opencode-ai/sdk"
+      ],
+      "fixAvailable": false
+    },
+    "@opentui/solid": {
+      "name": "@opentui/solid",
+      "severity": "high",
+      "isDirect": false,
+      "via": [
+        "@babel/core",
+        "babel-plugin-module-resolver",
+        "babel-preset-solid",
+        "solid-js"
+      ],
+      "effects": [
+        "@eidnara/opencode"
+      ],
+      "range": "<=0.0.0-20261113-5de1204d || >=0.1.8",
+      "nodes": [
+        "node_modules/@opentui/solid"
+      ],
+      "fixAvailable": false
+    },
+    "babel-plugin-jsx-dom-expressions": {
+      "name": "babel-plugin-jsx-dom-expressions",
+      "severity": "high",
+      "isDirect": false,
+      "via": [
+        "parse5"
+      ],
+      "effects": [
+        "babel-preset-solid"
+      ],
+      "range": ">=0.39.2",
+      "nodes": [
+        "node_modules/babel-plugin-jsx-dom-expressions"
+      ],
+      "fixAvailable": false
+    },
+    "babel-plugin-module-resolver": {
+      "name": "babel-plugin-module-resolver",
+      "severity": "moderate",
+      "isDirect": false,
+      "via": [
+        "glob"
+      ],
+      "effects": [
+        "@opentui/solid"
+      ],
+      "range": ">=5.0.1",
+      "nodes": [
+        "node_modules/babel-plugin-module-resolver"
+      ],
+      "fixAvailable": false
+    },
+    "babel-preset-solid": {
+      "name": "babel-preset-solid",
+      "severity": "high",
+      "isDirect": false,
+      "via": [
+        "babel-plugin-jsx-dom-expressions"
+      ],
+      "effects": [
+        "@opentui/solid"
+      ],
+      "range": "0.17.0-beta.0 - 0.17.0-beta.3 || 1.9.2 - 2.0.0-experimental.16",
+      "nodes": [
+        "node_modules/babel-preset-solid"
+      ],
+      "fixAvailable": false
+    },
+    "cross-spawn": {
+      "name": "cross-spawn",
+      "severity": "critical",
+      "isDirect": false,
+      "via": [
+        {
+          "source": 1250823,
+          "name": "cross-spawn",
+          "dependency": "cross-spawn",
+          "title": "cross-spawn: Command injection on Windows when spawning batch files",
+          "url": "https://github.com/advisories/GHSA-ghv9-86vm-4v8m",
+          "severity": "critical",
+          "cwe": [
+            "CWE-78"
+          ],
+          "cvss": {
+            "score": 0,
+            "vectorString": null
+          },
+          "range": ">=7.0.0 <7.1.0"
+        },
+        {
+          "source": 1251546,
+          "name": "cross-spawn",
+          "dependency": "cross-spawn",
+          "title": "cross-spawn: Argument injection on Windows via backslashes before a double quote",
+          "url": "https://github.com/advisories/GHSA-m6qr-m48x-3xhh",
+          "severity": "high",
+          "cwe": [
+            "CWE-88"
+          ],
+          "cvss": {
+            "score": 0,
+            "vectorString": null
+          },
+          "range": ">=7.0.4 <7.1.0"
+        },
+        {
+          "source": 1251581,
+          "name": "cross-spawn",
+          "dependency": "cross-spawn",
+          "title": "cross-spawn: Command injection on Windows when the command is not a plain program name or path",
+          "url": "https://github.com/advisories/GHSA-w3gc-668g-rf8f",
+          "severity": "high",
+          "cwe": [
+            "CWE-78"
+          ],
+          "cvss": {
+            "score": 8.1,
+            "vectorString": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H"
+          },
+          "range": ">=7.0.0 <7.1.1"
+        }
+      ],
+      "effects": [
+        "@opencode-ai/sdk"
+      ],
+      "range": "7.0.0 - 7.1.0",
+      "nodes": [
+        "node_modules/cross-spawn"
+      ],
+      "fixAvailable": false
+    },
+    "effect": {
+      "name": "effect",
+      "severity": "high",
+      "isDirect": false,
+      "via": [
+        {
+          "source": 1245930,
+          "name": "effect",
+          "dependency": "effect",
+          "title": "Effect: Cookie attribute injection via domain, path, and name fields in @effect/platform makeCookie()",
+          "url": "https://github.com/advisories/GHSA-chp3-j5qr-2vfr",
+          "severity": "moderate",
+          "cwe": [
+            "CWE-20",
+            "CWE-74"
+          ],
+          "cvss": {
+            "score": 0,
+            "vectorString": null
+          },
+          "range": ">=4.0.0-beta.0 <4.0.0-beta.103"
+        },
+        "toml"
+      ],
+      "effects": [
+        "@opencode-ai/plugin"
+      ],
+      "range": "4.0.0-beta.0 - 4.0.0-rc.118",
+      "nodes": [
+        "node_modules/effect"
+      ],
+      "fixAvailable": false
+    },
+    "glob": {
+      "name": "glob",
+      "severity": "moderate",
+      "isDirect": false,
+      "via": [
+        {
+          "source": 1250742,
+          "name": "glob",
+          "dependency": "glob",
+          "title": "Glob: AbortSignal cancellation bypass allows post-timeout filesystem traversal",
+          "url": "https://github.com/advisories/GHSA-3g3m-2fjr-6pw4",
+          "severity": "moderate",
+          "cwe": [
+            "CWE-400"
+          ],
+          "cvss": {
+            "score": 0,
+            "vectorString": null
+          },
+          "range": ">=9.0.0 <13.0.7"
+        },
+        "minimatch"
+      ],
+      "effects": [
+        "babel-plugin-module-resolver"
+      ],
+      "range": "9.0.0 - 13.0.7",
+      "nodes": [
+        "node_modules/glob"
+      ],
+      "fixAvailable": false
+    },
+    "minimatch": {
+      "name": "minimatch",
+      "severity": "moderate",
+      "isDirect": false,
+      "via": [
+        {
+          "source": 1244623,
+          "name": "minimatch",
+          "dependency": "minimatch",
+          "title": "minimatch has potential denial of service via globparts amplification",
+          "url": "https://github.com/advisories/GHSA-g3hv-75wg-m249",
+          "severity": "moderate",
+          "cwe": [
+            "CWE-405"
+          ],
+          "cvss": {
+            "score": 0,
+            "vectorString": null
+          },
+          "range": ">=7.0.0 <11.0.1"
+        },
+        {
+          "source": 1251034,
+          "name": "minimatch",
+          "dependency": "minimatch",
+          "title": "minimatch: minimatch.escape() output matches more or less than the literal input",
+          "url": "https://github.com/advisories/GHSA-c859-jr93-m5j4",
+          "severity": "moderate",
+          "cwe": [
+            "CWE-116"
+          ],
+          "cvss": {
+            "score": 5.4,
+            "vectorString": "CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:L/I:L/A:N"
+          },
+          "range": ">=7.4.0 <=11.0.7"
+        }
+      ],
+      "effects": [
+        "glob"
+      ],
+      "range": "7.0.0 - 11.0.7",
+      "nodes": [
+        "node_modules/minimatch"
+      ],
+      "fixAvailable": false
+    },
+    "parse5": {
+      "name": "parse5",
+      "severity": "high",
+      "isDirect": false,
+      "via": [
+        {
+          "source": 1253787,
+          "name": "parse5",
+          "dependency": "parse5",
+          "title": "parse5: denial of service through incorrect low-surrogate pairing",
+          "url": "https://github.com/advisories/GHSA-wp8c-jm64-5g84",
+          "severity": "high",
+          "cwe": [
+            "CWE-248"
+          ],
+          "cvss": {
+            "score": 7.5,
+            "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H"
+          },
+          "range": ">=7.0.0 <8.1.1"
+        }
+      ],
+      "effects": [
+        "babel-plugin-jsx-dom-expressions"
+      ],
+      "range": "7.0.0 - 8.1.0",
+      "nodes": [
+        "node_modules/parse5"
+      ],
+      "fixAvailable": false
+    },
+    "seroval": {
+      "name": "seroval",
+      "severity": "critical",
+      "isDirect": false,
+      "via": [
+        {
+          "source": 1241208,
+          "name": "seroval",
+          "dependency": "seroval",
+          "title": "Seroval: Memory exhaustion via unchecked TypedArray length in JSON deserialization",
+          "url": "https://github.com/advisories/GHSA-jp82-f5mq-hwhp",
+          "severity": "high",
+          "cwe": [
+            "CWE-770"
+          ],
+          "cvss": {
+            "score": 7.5,
+            "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H"
+          },
+          "range": "<=1.6.2"
+        },
+        {
+          "source": 1243611,
+          "name": "seroval",
+          "dependency": "seroval",
+          "title": "Seroval: Script injection through RegExp sources in serialized output",
+          "url": "https://github.com/advisories/GHSA-9wx9-5pv9-3349",
+          "severity": "moderate",
+          "cwe": [
+            "CWE-79",
+            "CWE-116"
+          ],
+          "cvss": {
+            "score": 4.7,
+            "vectorString": "CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:C/C:L/I:L/A:N"
+          },
+          "range": ">=1.5.5 <1.6.10"
+        },
+        {
+          "source": 1243612,
+          "name": "seroval",
+          "dependency": "seroval",
+          "title": "Seroval: fromJSON deserializer trusts node-supplied array length and sequence doneAt (unauthenticated event-loop DoS)",
+          "url": "https://github.com/advisories/GHSA-97r2-qh9m-474h",
+          "severity": "high",
+          "cwe": [
+            "CWE-835",
+            "CWE-1284"
+          ],
+          "cvss": {
+            "score": 7.5,
+            "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H"
+          },
+          "range": "<=1.6.7"
+        },
+        {
+          "source": 1243613,
+          "name": "seroval",
+          "dependency": "seroval",
+          "title": "Seroval `fromJSON`/`fromCrossJSON` denial of service via unvalidated array node length",
+          "url": "https://github.com/advisories/GHSA-wp97-x4hv-qvhp",
+          "severity": "high",
+          "cwe": [
+            "CWE-770"
+          ],
+          "cvss": {
+            "score": 7.5,
+            "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H"
+          },
+          "range": ">=1.4.1 <=1.6.7"
+        },
+        {
+          "source": 1243614,
+          "name": "seroval",
+          "dependency": "seroval",
+          "title": "Seroval: Deserialization invokes attacker-chosen callables: AsyncIteratorFactoryInstance calls source.on(listener) without type check",
+          "url": "https://github.com/advisories/GHSA-7rv5-mrxv-xcr9",
+          "severity": "high",
+          "cwe": [
+            "CWE-502"
+          ],
+          "cvss": {
+            "score": 7.3,
+            "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:L/A:L"
+          },
+          "range": "<=1.6.7"
+        },
+        {
+          "source": 1250969,
+          "name": "seroval",
+          "dependency": "seroval",
+          "title": "Seroval: `fromJSON()` Promise thenable assimilation invokes plugin-produced callables (bypass of GHSA-mv8w-475r-vwqw)",
+          "url": "https://github.com/advisories/GHSA-p6vx-979v-rg4c",
+          "severity": "critical",
+          "cwe": [
+            "CWE-843"
+          ],
+          "cvss": {
+            "score": 9.8,
+            "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"
+          },
+          "range": ">=0.12.0 <1.6.2"
+        }
+      ],
+      "effects": [
+        "solid-js"
+      ],
+      "range": "<=1.6.9",
+      "nodes": [
+        "node_modules/seroval"
+      ],
+      "fixAvailable": false
+    },
+    "solid-js": {
+      "name": "solid-js",
+      "severity": "high",
+      "isDirect": false,
+      "via": [
+        "seroval"
+      ],
+      "effects": [
+        "@eidnara/opencode",
+        "@opentui/solid"
+      ],
+      "range": "1.7.0-beta.0 - 1.8.7 || 1.9.7 - 1.9.15 || 1.10.0-beta.0 - 2.0.0-rc.23",
+      "nodes": [
+        "node_modules/solid-js"
+      ],
+      "fixAvailable": false
+    },
+    "toml": {
+      "name": "toml",
+      "severity": "high",
+      "isDirect": false,
+      "via": [
+        {
+          "source": 1242862,
+          "name": "toml",
+          "dependency": "toml",
+          "title": "toml-node: Quadratic-complexity DoS via many array-of-tables headers in toml.parse()",
+          "url": "https://github.com/advisories/GHSA-4qx8-w7c3-pj3p",
+          "severity": "high",
+          "cwe": [
+            "CWE-407"
+          ],
+          "cvss": {
+            "score": 0,
+            "vectorString": null
+          },
+          "range": "<=5.0.0"
+        },
+        {
+          "source": 1242863,
+          "name": "toml",
+          "dependency": "toml",
+          "title": "toml-node: Quadratic-complexity DoS via long dotted keys or table paths in toml.parse()",
+          "url": "https://github.com/advisories/GHSA-9j65-hcg3-gc64",
+          "severity": "high",
+          "cwe": [
+            "CWE-407"
+          ],
+          "cvss": {
+            "score": 0,
+            "vectorString": null
+          },
+          "range": "<=5.0.0"
+        },
+        {
+          "source": 1242864,
+          "name": "toml",
+          "dependency": "toml",
+          "title": "toml-node: Uncontrolled resource consumption (CPU DoS) via unbounded-length integer literals in toml.parse()",
+          "url": "https://github.com/advisories/GHSA-9qmh-m7c6-f92p",
+          "severity": "high",
+          "cwe": [
+            "CWE-400",
+            "CWE-770"
+          ],
+          "cvss": {
+            "score": 7.5,
+            "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H"
+          },
+          "range": "<=5.0.0"
+        },
+        {
+          "source": 1246095,
+          "name": "toml",
+          "dependency": "toml",
+          "title": "toml-node: Prototype pollution: parsing a TOML document can write to Object.prototype",
+          "url": "https://github.com/advisories/GHSA-h895-cgqg-jf52",
+          "severity": "high",
+          "cwe": [
+            "CWE-1321"
+          ],
+          "cvss": {
+            "score": 0,
+            "vectorString": null
+          },
+          "range": "<=5.0.0"
+        }
+      ],
+      "effects": [
+        "effect"
+      ],
+      "range": "<=5.0.0",
+      "nodes": [
+        "node_modules/toml"
+      ],
+      "fixAvailable": false
+    },
+    "zod": {
+      "name": "zod",
+      "severity": "high",
+      "isDirect": false,
+      "via": [
+        {
+          "source": 1243066,
+          "name": "zod",
+          "dependency": "zod",
+          "title": "Zod can exhaust memory while validating oversized constrained collections",
+          "url": "https://github.com/advisories/GHSA-mrhx-c7xc-m3w5",
+          "severity": "high",
+          "cwe": [
+            "CWE-770"
+          ],
+          "cvss": {
+            "score": 7.5,
+            "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H"
+          },
+          "range": "<4.6.6"
+        }
+      ],
+      "effects": [
+        "@eidnara/opencode",
+        "@eidnara/pi",
+        "@opencode-ai/plugin"
+      ],
+      "range": "<4.6.6",
+      "nodes": [
+        "node_modules/@opencode-ai/plugin/node_modules/zod",
+        "node_modules/zod"
+      ],
+      "fixAvailable": false
+    }
+  },
+  "metadata": {
+    "vulnerabilities": {
+      "info": 0,
+      "low": 1,
+      "moderate": 3,
+      "high": 9,
+      "critical": 5,
+      "total": 18
+    },
+    "dependencies": {
+      "prod": 138,
+      "dev": 0,
+      "optional": 18,
+      "peer": 2,
+      "peerOptional": 0,
+      "total": 157
+    }
+  }
+}
