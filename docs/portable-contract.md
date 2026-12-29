@@ -1775,16 +1775,16 @@ says so.
   that the daemon published from the record still stands, unless other live evidence names the same bytes. An applied
   erase that does not pass those checks answers `pending`, with `search_projection` if the projection check fails,
   `claim_artifacts` if the artifact check fails, and `write_ahead_log` otherwise. A repeat of the same request under
-  the same operation key, on a route that names the same principal or, as before, none, makes no further commit of the
-  request and checks again.
+  the same operation key, on a route that names the same principal as the first, or none where the first named
+  none, makes no further commit of the request and checks again.
 
   Neither answer certifies that the text is absent from every file. The erase does not reach copies in store pages
   freed by earlier builds or in gaps left by moved rows, the Memory Store's capture queue and write-ahead log, stored
   histories or prompts of sessions that were shown the record, cited source messages, staged review facts, review
   proposals that wrote no revision of the record, or host copies such as backups. The store keeps object ids, source
-  kind, source id, decision kind and links, its scope, which for a record kept for one principal holds a digest of that
-  principal's name, and each commit's operation key, `request_digest`, `actor` and `cause`. A
-  party that holds the store's file or the daemon's key can confirm a guess of an erased text by that digest, where
+  kind, source id, decision kind and links, the record's scope, which for a record kept for one principal holds a digest
+  of that principal's name, and each commit's operation key, `request_digest`, `actor` and `cause`. A
+  party that holds the store's file or the daemon's key can confirm a guess of an erased text by that `request_digest`, where
   the writer made it over the text, or by a write repeated under the operation key; the id of a captured memory is a
   digest too, over the text it was taken from among other members.
 - On builds that support it, an operator deletes the memory of one workspace with
