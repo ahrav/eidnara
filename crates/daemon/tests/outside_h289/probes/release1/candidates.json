@@ -1,0 +1,107 @@
+{
+  "name": "h289 probe: on a build of version 1 alone, candidates",
+  "steps": [
+    {
+      "workspace": {
+        "name": "aUNIQ"
+      }
+    },
+    {
+      "workspace": {
+        "name": "bUNIQ"
+      }
+    },
+    {
+      "put": {
+        "memory": "m0",
+        "workspace": "aUNIQ",
+        "category": "DECISION",
+        "summary": "alpha",
+        "rationale": "",
+        "writer": "assistant",
+        "lineage": "eidnara_memory"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g",
+        "workspace": "aUNIQ",
+        "principal": "p",
+        "host_session": "s",
+        "versions": [
+          1,
+          2
+        ],
+        "sources": [
+          "memory",
+          "team",
+          "host_records"
+        ],
+        "operations": [
+          "find",
+          "read",
+          "reach",
+          "end"
+        ],
+        "expect": {
+          "bound": {
+            "version": 1
+          }
+        }
+      }
+    },
+    {
+      "find": {
+        "gateway": "g",
+        "query": "alpha",
+        "sources": [
+          "host_records"
+        ],
+        "limit": 5,
+        "deadline_ms": 5000,
+        "candidates": [
+          {
+            "source": "host_records",
+            "key": "k",
+            "revision": 1,
+            "fields": [
+              "alpha"
+            ]
+          }
+        ],
+        "expect": {
+          "refused": "malformed_request"
+        }
+      }
+    },
+    {
+      "find": {
+        "gateway": "g",
+        "query": "alpha",
+        "sources": [
+          "host_records",
+          "memory"
+        ],
+        "limit": 5,
+        "deadline_ms": 5000,
+        "expect": {
+          "count": 1,
+          "includes": [
+            "m0"
+          ],
+          "sources": [
+            {
+              "source": "host_records",
+              "outcome": "denied"
+            },
+            {
+              "source": "memory",
+              "outcome": "complete",
+              "freshness": "current"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

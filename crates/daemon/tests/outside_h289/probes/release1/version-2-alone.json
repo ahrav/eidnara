@@ -1,0 +1,96 @@
+{
+  "name": "h289 probe: on a build of version 1 alone, version-2-alone",
+  "steps": [
+    {
+      "workspace": {
+        "name": "aUNIQ"
+      }
+    },
+    {
+      "workspace": {
+        "name": "bUNIQ"
+      }
+    },
+    {
+      "put": {
+        "memory": "m0",
+        "workspace": "aUNIQ",
+        "category": "DECISION",
+        "summary": "alpha",
+        "rationale": "",
+        "writer": "assistant",
+        "lineage": "eidnara_memory"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g",
+        "workspace": "aUNIQ",
+        "principal": "p",
+        "host_session": "s",
+        "versions": [
+          1,
+          2
+        ],
+        "sources": [
+          "memory",
+          "team",
+          "host_records"
+        ],
+        "operations": [
+          "find",
+          "read",
+          "reach",
+          "end"
+        ],
+        "expect": {
+          "bound": {
+            "version": 1
+          }
+        }
+      }
+    },
+    {
+      "bind": {
+        "gateway": "h",
+        "workspace": "aUNIQ",
+        "principal": "p",
+        "host_session": "s",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory"
+        ],
+        "operations": [
+          "find",
+          "read"
+        ],
+        "expect": {
+          "refused": "unsupported_version"
+        }
+      }
+    },
+    {
+      "bind": {
+        "gateway": "h",
+        "workspace": "aUNIQ",
+        "principal": "p",
+        "host_session": "s",
+        "versions": [
+          1
+        ],
+        "sources": [
+          "memory"
+        ],
+        "operations": [
+          "find",
+          "read"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    }
+  ]
+}

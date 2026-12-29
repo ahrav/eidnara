@@ -624,6 +624,8 @@ struct Generator {
     crowded: bool,
     /// The seed is of the profile that keeps to what the pinned build of release 1 serves.
     release_1: bool,
+    /// The seed is of the profile that sends each Find at two limits.
+    prefixes: bool,
 }
 
 impl Generator {
@@ -1467,6 +1469,19 @@ impl Generator {
         let plain = sources
             .iter()
             .all(|source| source == "memory" || source == "host_records");
+        if self.prefixes && plain && handle_of.is_none() {
+            // The same guarantee by its other half: a Find of a larger limit, and the same Find at a smaller one, which
+            // holds the first results of the larger and its reports.
+            let name = format!("f{}", self.steps.len());
+            let mut shorter = find.clone();
+            find["name"] = json!(name);
+            find["limit"] = json!([8, 16, 32][self.rng.below(3)]);
+            shorter["limit"] = json!([1, 2, 3, 5][self.rng.below(4)]);
+            shorter["expect"] = json!({"prefix_of": name});
+            self.steps.push(json!({"find": find}));
+            self.steps.push(json!({"find": shorter}));
+            return true;
+        }
         if plain && self.rng.chance(30) {
             let name = format!("f{}", self.steps.len());
             let mut again = find.clone();
@@ -1600,12 +1615,15 @@ fn generate(seed: u64) -> Value {
         .then_some((seed / 1000) % 13);
     let refusals = (2_000_000..3_000_000).contains(&seed);
     let names = (3_000_000..4_000_000).contains(&seed);
-    let crowded = (4_000_000..5_000_000).contains(&seed);
+    let crowded = (4_000_000..5_000_000).contains(&seed) || seed >= 7_000_000;
+    // From 7,000,000: the crowded profile with each Find sent at a larger limit and again at a smaller one, the second
+    // held to be a prefix of the first.
+    let prefixes = seed >= 7_000_000;
     // From 5,000,000: the plain profile cut short by the loss of the store, with every kind of call behind it.
     let lost = (5_000_000..6_000_000).contains(&seed);
     // From 6,000,000: what the pinned build of release 1 serves, version 1 and `memory` alone, in four cases of ten with
     // one kind of text, and in one of ten with the loss of the store at its end.
-    let release_1 = seed >= 6_000_000;
+    let release_1 = (6_000_000..7_000_000).contains(&seed);
     let kind = if release_1 {
         (rng.chance(40)).then(|| rng.below(13) as u64)
     } else {
@@ -1668,6 +1686,7 @@ fn generate(seed: u64) -> Value {
         name_shift,
         crowded,
         release_1,
+        prefixes,
     };
     let puts = if crowded {
         12 + generator.rng.below(7)

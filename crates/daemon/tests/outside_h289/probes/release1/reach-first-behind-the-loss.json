@@ -1,0 +1,98 @@
+{
+  "name": "h289 probe: on a build of version 1 alone, reach-first-behind-the-loss",
+  "steps": [
+    {
+      "workspace": {
+        "name": "aUNIQ"
+      }
+    },
+    {
+      "workspace": {
+        "name": "bUNIQ"
+      }
+    },
+    {
+      "put": {
+        "memory": "m0",
+        "workspace": "aUNIQ",
+        "category": "DECISION",
+        "summary": "alpha",
+        "rationale": "",
+        "writer": "assistant",
+        "lineage": "eidnara_memory"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g",
+        "workspace": "aUNIQ",
+        "principal": "p",
+        "host_session": "s",
+        "versions": [
+          1,
+          2
+        ],
+        "sources": [
+          "memory",
+          "team",
+          "host_records"
+        ],
+        "operations": [
+          "find",
+          "read",
+          "reach",
+          "end"
+        ],
+        "expect": {
+          "bound": {
+            "version": 1
+          }
+        }
+      }
+    },
+    {
+      "store": "unavailable"
+    },
+    {
+      "reach": {
+        "gateway": "g",
+        "sources": [
+          {
+            "source": "team",
+            "workspace": "bUNIQ"
+          }
+        ],
+        "expect": {
+          "refused": "malformed_request"
+        }
+      }
+    },
+    {
+      "find": {
+        "gateway": "g",
+        "query": "",
+        "sources": [
+          "memory"
+        ],
+        "limit": 5,
+        "deadline_ms": 5000,
+        "name": "f",
+        "expect": {}
+      }
+    },
+    {
+      "find": {
+        "gateway": "g",
+        "query": "",
+        "sources": [
+          "memory"
+        ],
+        "limit": 5,
+        "deadline_ms": 5000,
+        "expect": {
+          "equal_to": "f"
+        }
+      }
+    }
+  ]
+}

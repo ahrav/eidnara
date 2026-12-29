@@ -1,0 +1,118 @@
+{
+  "name": "h289 probe: on a build of version 1 alone, reach-end-write",
+  "steps": [
+    {
+      "workspace": {
+        "name": "aUNIQ"
+      }
+    },
+    {
+      "workspace": {
+        "name": "bUNIQ"
+      }
+    },
+    {
+      "put": {
+        "memory": "m0",
+        "workspace": "aUNIQ",
+        "category": "DECISION",
+        "summary": "alpha",
+        "rationale": "",
+        "writer": "assistant",
+        "lineage": "eidnara_memory"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g",
+        "workspace": "aUNIQ",
+        "principal": "p",
+        "host_session": "s",
+        "versions": [
+          1,
+          2
+        ],
+        "sources": [
+          "memory",
+          "team",
+          "host_records"
+        ],
+        "operations": [
+          "find",
+          "read",
+          "reach",
+          "end"
+        ],
+        "expect": {
+          "bound": {
+            "version": 1
+          }
+        }
+      }
+    },
+    {
+      "reach": {
+        "gateway": "g",
+        "sources": [
+          {
+            "source": "team",
+            "workspace": "bUNIQ"
+          }
+        ],
+        "expect": {
+          "refused": "malformed_request"
+        }
+      }
+    },
+    {
+      "end": {
+        "gateway": "g",
+        "source": "team",
+        "expect": {
+          "refused": "malformed_request"
+        }
+      }
+    },
+    {
+      "end": {
+        "gateway": "g",
+        "expect": {
+          "refused": "malformed_request"
+        }
+      }
+    },
+    {
+      "find": {
+        "gateway": "g",
+        "query": "alpha",
+        "sources": [
+          "memory",
+          "team",
+          "host_records"
+        ],
+        "limit": 5,
+        "deadline_ms": 5000,
+        "expect": {
+          "count": 1,
+          "includes": [
+            "m0"
+          ]
+        }
+      }
+    },
+    {
+      "read": {
+        "gateway": "g",
+        "source": "memory",
+        "key": {
+          "latest": "m0"
+        },
+        "deadline_ms": 5000,
+        "expect": {
+          "outcome": "content",
+          "memory": "m0"
+        }
+      }
+    }
+  ]
+}
