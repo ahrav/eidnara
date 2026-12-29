@@ -464,4 +464,55 @@ pub(crate) mod tests {
         assert_eq!(names(ScopeFilter::new(&reader)), [true, true]);
         assert_eq!(project.reader_id(), project.scope_id());
     }
+
+    /// Evidence of the outside seat h231, and a test of no change: the read path as it stands serves a memory under a
+    /// scope whose `entity` term is a set of principals on the route of each principal of the set, and on no other. No
+    /// writer of this build lays such a scope: the daemon writes the workspace's and one principal's alone. So a team
+    /// inside a project is one written scope away from a route's reading, and a reading that took an `entity` term for
+    /// an exact value alone would fail here.
+    #[test]
+    fn a_scope_whose_entity_term_is_a_set_is_read_by_each_principal_of_the_set_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let kernel = KernelStore::open(dir.path().join("kernel")).unwrap();
+        let bound = binding(dir.path());
+        let project = &bound.kernel_project;
+        lay_shared_and_hers(&kernel, project, "Keep the public contract.");
+
+        // Team red inside the project: alice and carol, by the `entity` values that their routes resolve.
+        let mut team = project.scope_spec(MEMORY_DOMAIN);
+        team.scope_id = format!("{}:team:red", project.scope_id());
+        team.object_id.clone_from(&team.scope_id);
+        team.source_id.clone_from(&team.scope_id);
+        team.terms.push(kernel::ScopeTermSpec {
+            dimension: kernel::Dimension::Entity.as_str().to_owned(),
+            operator: "set".to_owned(),
+            set_values: Some(["alice", "carol"].map(super::principal_term).to_vec()),
+            ..kernel::ScopeTermSpec::default()
+        });
+        let laid = kernel.commit(intent("team red"), |envelope| {
+            let text = "Team red reviews before noon.";
+            let spec = memory_decision_spec("object-team", &team.scope_id, "PROJECT_RULES", text);
+            envelope.insert_scope(team)?;
+            envelope.insert_decision(spec)?;
+            verify_decision(envelope, "object-team")?;
+            Ok(String::new())
+        });
+        laid.unwrap();
+
+        let walked = |name: Option<&str>| {
+            let reader = project.clone().read_by(name);
+            let read = read_statements(&kernel, &reader, 1e6, RowHandle::ObjectId).unwrap();
+            let mut ids: Vec<String> = read.into_iter().map(|read| read.row.object_id).collect();
+            ids.sort();
+            ids
+        };
+        // By hand, from who is in the set: alice (who also has a memory of her own), carol, and nobody else.
+        assert_eq!(
+            walked(Some("alice")),
+            ["object-hers", "object-shared", "object-team"]
+        );
+        assert_eq!(walked(Some("carol")), ["object-shared", "object-team"]);
+        assert_eq!(walked(Some("bob")), ["object-shared"]);
+        assert_eq!(walked(None), ["object-shared"]);
+    }
 }

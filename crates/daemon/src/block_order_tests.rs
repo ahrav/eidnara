@@ -506,6 +506,56 @@ async fn a_run_on_a_persons_route_judges_her_statement_and_marks_it_for_her_alon
     }
 }
 
+/// Evidence of the outside seat h231, and a test of no change: the block's read of a session whose route names a
+/// principal holds a memory that stands under a scope whose `entity` term is a set with that principal in it, and the
+/// read of no other session does. No writer of this build lays such a scope, so the test lays it by hand; a team
+/// inside a project is then one written scope away from the block of each of its people.
+#[tokio::test]
+async fn the_block_of_each_principal_of_a_set_holds_the_memory_of_that_set() {
+    use crate::kernel_route_fixtures::{
+        MEMORY_DOMAIN, ensure_domain, intent, memory_decision_spec, verify_decision,
+    };
+    let (handler, _producer, _dir, project) = project().await;
+    let store = handler.kernel.kernel_store().unwrap();
+    let shared = scope(&project);
+    let member = |name: &str| {
+        let reader = shared.clone().read_by(Some(name));
+        reader.principal_term().unwrap().to_owned()
+    };
+    let mut team = shared.scope_spec(MEMORY_DOMAIN);
+    team.scope_id = format!("{}:team:red", shared.scope_id());
+    team.object_id.clone_from(&team.scope_id);
+    team.source_id.clone_from(&team.scope_id);
+    team.terms.push(kernel::ScopeTermSpec {
+        dimension: kernel::Dimension::Entity.as_str().to_owned(),
+        operator: "set".to_owned(),
+        set_values: Some(vec![member("alice"), member("carol")]),
+        ..kernel::ScopeTermSpec::default()
+    });
+    const RULE: &str = "Team red reviews before noon.";
+    let laid = store.commit(intent("team red"), |envelope| {
+        ensure_domain(envelope, MEMORY_DOMAIN)?;
+        let spec = memory_decision_spec("mem_team", &team.scope_id, "PROJECT_RULES", RULE);
+        envelope.insert_scope(team)?;
+        envelope.insert_decision(spec)?;
+        verify_decision(envelope, "mem_team")?;
+        Ok(String::new())
+    });
+    laid.unwrap();
+
+    let block_of = |name: Option<&str>| {
+        let reader = shared.clone().read_by(name);
+        let read =
+            canonical_memory::read_project_memory(&handler.kernel, &reader, "reader", UNBOUNDED);
+        contents(read.rows())
+    };
+    // By hand, from who is in the set.
+    assert_eq!(block_of(Some("alice")), [RULE]);
+    assert_eq!(block_of(Some("carol")), [RULE]);
+    assert_eq!(block_of(Some("bob")), Vec::<String>::new());
+    assert_eq!(block_of(None), Vec::<String>::new());
+}
+
 /// A named person who has stored nothing has no scope object yet. Where a memory of the workspace goes while the model
 /// is asked about it, the reply's other marks are recorded all the same, each for the readers of its memory: a mark
 /// stands under the scope that its live memory's row names, also where that is another id for the project.
