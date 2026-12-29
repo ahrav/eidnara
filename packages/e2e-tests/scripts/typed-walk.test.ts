@@ -2,38 +2,59 @@ import { describe, expect, it, spyOn } from "bun:test";
 import {
     chmodSync,
     existsSync,
+    lstatSync,
     mkdirSync,
     mkdtempSync,
     readdirSync,
     readFileSync,
+    realpathSync,
     rmSync,
     writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { join, relative } from "node:path";
 import type { CapturedBedrockRequest } from "../src/bedrock-peer/server";
 import { RULE as DECISION, shownAs } from "../src/standing-rules";
-import { CELLS, type Cell, extraction, nameOf, runCells, type World } from "./typed-walk";
+import {
+    asksOfDecision,
+    CELLS,
+    type Cell,
+    extraction,
+    type Memory,
+    makePlace,
+    nameOf,
+    readAll,
+    runCells,
+    type World,
+} from "./typed-walk";
 
 /** What a scripted world does otherwise than a sound one. */
 interface Fault {
     /** The restart, by its number, through which the daemon runs on. */
     keepsAt?: number;
+    /** The second restart loses what is stored, and not what waits. */
+    losesStore?: true;
     /** The held answer comes ahead of the session's end, as it does behind a delay. */
     releasesFirst?: true;
     /** A statement that is read behind its correction leaves it as it is, as #1678 asks. */
     keepsCorrection?: true;
+    /** The correction is read, and nothing is stored of it. */
+    dropsCorrection?: true;
+    /** The world does not open, or does not close, with an error of this text. */
+    opens?: string;
+    closes?: string;
     /** The rules that a block shows, in place of the stored ones. */
     block?: (stored: string[], session: number) => string[];
-    /** The rules that the tool mode reads, in place of the stored ones. */
-    tools?: (stored: string[]) => string[];
+    /** What the tool mode reads, in place of what is stored. */
+    tools?: (stored: Memory[]) => Memory[];
     /** The request's body, in place of the usual one. */
-    body?: (block: string, session: number) => { system: string; messages: string };
+    body?: (block: string) => { system: string; messages: string };
 }
 
-/** What a closed world leaves: the record of its held answer, and the harness of each session that was opened. */
+/** What a closed world leaves: the record of its late reading, and each act of the walk. */
 interface Left {
     readonly record: readonly string[];
-    readonly sessions: readonly string[];
+    readonly acts: readonly string[];
 }
 
 const blockOf = (rules: readonly string[]): string =>
@@ -41,64 +62,82 @@ const blockOf = (rules: readonly string[]): string =>
 
 /**
  * The cell's world with a list of rules in place of the store. What is typed is read by the script's own extractor, and
- * a named rule gives way. A message is read once somebody waits for it, and the session that ends ahead of that leaves it.
- * Below a root OpenCode has a list of its own, and the tool mode reads the checkout's. One session is open at a time, and
- * no restart falls into one.
+ * a named rule gives way. A message is read once somebody waits for it, in OpenCode behind a turn of the open session, and
+ * a session that ends ahead of that leaves it. Below a root OpenCode has a list of its own, and the tool mode reads the
+ * checkout's. The answer of a turn joins the queue behind what was typed, at the latest where its session ends. One session
+ * is open at a time, and no restart falls into one.
  */
 function scripted({ place }: Cell, fault: Fault, closed: Left[]): World {
     const lists = { checkout: [] as string[], folder: [] as string[] };
     const waiting = { Pi: [] as string[], OpenCode: [] as string[] };
+    const answers: string[] = [];
+    const completed = { Pi: 0, OpenCode: 0 };
     const record: string[] = [];
+    const acts: string[] = [];
     const asked = Promise.withResolvers<void>();
     let restarts = 0;
     let daemon = 1;
-    const sessions: (keyof typeof waiting)[] = [];
+    let sessions = 0;
     let harness: keyof typeof waiting = "Pi";
     let isOpen = false;
+    let hasTurn = false;
     let isHeld = false;
     const list = () =>
         place === "below" && harness === "OpenCode" ? lists.folder : lists.checkout;
     /** Reads the oldest message that waits in the open session's harness. */
     const readNext = () => {
-        const rules = list();
         const text = waiting[harness].shift();
-        if (text === undefined) throw new Error("nothing is left to read");
+        if (text === undefined || (harness === "OpenCode" && !hasTurn))
+            throw new Error("nothing is read here");
+        completed[harness] += 1;
+        const rules = list();
         const prompt = {
             messages: [{ id: "u", role: "user", text }],
-            existing_memories: rules.map((content, at) => ({ id: String(at), content })),
+            existing_memories: rules.map((content, at) => ({ id: `r${at}`, content })),
         };
-        const [decided] = JSON.parse(extraction(JSON.stringify(prompt))).decisions;
+        const [decided] = JSON.parse(extraction(JSON.stringify(prompt), record)).decisions;
         for (const { quote, replaces } of decided.memories) {
-            const isLate = quote === DECISION.quote && replaces !== undefined;
-            if (isLate && fault.keepsCorrection) continue;
-            if (replaces !== undefined) rules.splice(Number(replaces), 1);
+            const at = prompt.existing_memories.findIndex(({ id }) => id === replaces);
+            if (replaces !== undefined && at < 0)
+                throw new Error(`no rule was offered as ${replaces}`);
+            if (at >= 0 && quote === DECISION.quote && fault.keepsCorrection) continue;
+            if (at >= 0) rules.splice(at, 1);
+            if (quote !== DECISION.quote && fault.dropsCorrection) continue;
             rules.push(`User stated: ${quote}`);
         }
     };
-    const messagesLeft = () =>
-        place === "below" ? waiting[harness].length : waiting.Pi.length + waiting.OpenCode.length;
+    const countOf = (of: (name: keyof typeof waiting) => number) =>
+        place === "below" ? of(harness) : of("Pi") + of("OpenCode");
+    const queue = () => ({
+        pending: countOf((name) => waiting[name].length),
+        completed: countOf((name) => completed[name]),
+    });
     const refuseOpenSession = () => {
         if (isOpen) throw new Error("a session is open");
     };
     return {
         record,
-        daemon: () => daemon,
+        daemon: () => String(daemon),
         async restart() {
             refuseOpenSession();
             restarts += 1;
             if (restarts !== fault.keepsAt) daemon += 1;
+            if (restarts === 2 && fault.losesStore) lists.checkout.length = 0;
         },
         async open(name) {
             refuseOpenSession();
-            isOpen = true;
-            harness = name;
-            sessions.push(name);
+            [isOpen, hasTurn, harness] = [true, false, name];
+            sessions += 1;
+            acts.push(`${name} on daemon ${daemon}`);
         },
         async say(text) {
+            acts.push(text);
+            hasTurn = true;
             const rules = [...list()];
-            const block = blockOf(fault.block?.(rules, sessions.length) ?? rules);
-            const body = fault.body?.(block, sessions.length) ?? { system: "", messages: block };
-            waiting[harness].push(text, "the answer");
+            const block = blockOf(fault.block?.(rules, sessions) ?? rules);
+            const { system, messages } = fault.body?.(block) ?? { system: "", messages: block };
+            waiting[harness].push(...answers.splice(0), text);
+            answers.push("the answer");
             // The request for an extraction comes behind the turn.
             if (isHeld)
                 setImmediate(() => {
@@ -106,17 +145,20 @@ function scripted({ place }: Cell, fault: Fault, closed: Left[]): World {
                     if (fault.releasesFirst) record.push("answer released");
                     asked.resolve();
                 });
-            const request = { ...body, messages: `${body.messages}\n${text}`, lastUser: text };
-            return { caller: "conversation", request } as unknown as CapturedBedrockRequest;
+            const request = { system, messages: `${messages}\n${text}` };
+            return { request } as unknown as CapturedBedrockRequest;
         },
         async stored(rule) {
             while (!list().includes(shownAs(rule))) readNext();
         },
-        async waiting() {
-            return messagesLeft();
+        async queue() {
+            return queue();
         },
-        async unread(left) {
-            while (messagesLeft() > left) readNext();
+        async drained(goal) {
+            while (queue().pending > goal.pending || queue().completed < goal.completed) {
+                if (waiting[harness].length === 0) waiting[harness].push(...answers.splice(0));
+                readNext();
+            }
         },
         hold() {
             isHeld = true;
@@ -130,13 +172,21 @@ function scripted({ place }: Cell, fault: Fault, closed: Left[]): World {
         },
         async end() {
             if (isHeld) record.push("session ended");
+            waiting[harness].push(...answers.splice(0));
             isOpen = false;
+            acts.push("end");
         },
-        async read() {
-            return fault.tools?.([...lists.checkout]) ?? lists.checkout;
+        async read(query) {
+            acts.push("read");
+            const found = lists.checkout.filter((rule) =>
+                query.split(" ").some((word) => rule.includes(word)),
+            );
+            const memories = found.map((summary) => ({ summary, rationale: "" }));
+            return fault.tools?.(memories) ?? memories;
         },
         async close() {
-            closed.push({ record, sessions });
+            closed.push({ record, acts });
+            if (fault.closes) throw new Error(fault.closes);
         },
     };
 }
@@ -147,7 +197,10 @@ async function run(cells: readonly Cell[], fault: Fault = {}) {
     const closed: Left[] = [];
     const errors = spyOn(console, "error").mockImplementation(() => undefined);
     try {
-        const open = async (cell: Cell) => scripted(cell, cell === cells[0] ? fault : {}, closed);
+        const open = async (cell: Cell) => {
+            if (cell === cells[0] && fault.opens) throw new Error(fault.opens);
+            return scripted(cell, cell === cells[0] ? fault : {}, closed);
+        };
         const status = await runCells(cells, open, (line) => lines.push(line));
         return { status, lines, closed };
     } finally {
@@ -164,6 +217,7 @@ const LATE = {
 } as const;
 const EARLY = CELLS.filter(({ endsEarly }) => endsEarly).map((cell) => ({ ...cell, limit: LATE }));
 const decision = shownAs(DECISION);
+const RETRIEVED = "the decision, then the correction, and the correction by the tool mode's Read";
 
 describe("the typed walk", () => {
     it("has ten cells, prints a line for each and one with the counts, and ends with 0 in a sound world", async () => {
@@ -186,6 +240,14 @@ describe("the typed walk", () => {
         ]);
         expect(status).toBe(0);
         expect(closed).toHaveLength(10);
+        const first = closed[0]?.acts;
+        const ask = "What is left to do here?";
+        const change = "Name every temporary file with the prefix kw83.";
+        expect(first).toEqual([
+            ...["Pi on daemon 1", DECISION.typed, "end"],
+            ...["OpenCode on daemon 2", ask, change, "end"],
+            ...["Pi on daemon 3", ask, "read", "end"],
+        ]);
     });
 
     it.each<[string, Fault, string]>([
@@ -203,6 +265,22 @@ describe("the typed walk", () => {
             "a word of the decision, then the correction, and the correction",
         ],
         [
+            "the second harness shows the decision with a line of its own behind it",
+            {
+                block: (rules, session) =>
+                    session === 2 ? [`${decision}\n  Not on Fridays.`] : rules,
+            },
+            "a word of the decision, then the correction, and the correction",
+        ],
+        [
+            "the first harness shows the correction with words of another",
+            {
+                block: (rules, session) =>
+                    session === 3 ? rules.map((rule) => `${rule} Not on Fridays.`) : rules,
+            },
+            "the decision, then a word of the correction, and the correction",
+        ],
+        [
             "the first harness shows the decision still",
             { block: (rules, session) => (session === 3 ? [decision] : rules) },
             "the decision, then the decision, and the correction",
@@ -214,13 +292,18 @@ describe("the typed walk", () => {
         ],
         [
             "the Read gives the decision beside the correction",
-            { tools: (rules) => [decision, ...rules] },
+            { tools: (rules) => [{ summary: decision, rationale: "" }, ...rules] },
             "the decision, then the correction, and the decision and the correction",
         ],
         [
             "the Read gives the old value beside the correction",
-            { tools: (rules) => [...rules, "it was zq17"] },
+            { tools: (rules) => rules.map((rule) => ({ ...rule, rationale: "it was zq17" })) },
             "the decision, then the correction, and a word of the decision and the correction",
+        ],
+        [
+            "the Read gives the correction as a reason alone",
+            { tools: (rules) => rules.map(({ summary }) => ({ summary: "", rationale: summary })) },
+            "the decision, then the correction, and a word of the correction",
         ],
         [
             "the Read gives nothing",
@@ -246,12 +329,34 @@ describe("the typed walk", () => {
         expect(closed).toHaveLength(1);
     });
 
+    it.each<[Fault, number]>([
+        [{ opens: RETRIEVED }, 1],
+        [{ closes: RETRIEVED }, 2],
+        [{ closes: "a daemon is left", keepsAt: 1 }, 2],
+    ])("fails a cell for its first error, whatever that says: %j", async (fault, worlds) => {
+        const { status, lines, closed } = await run([PI_FIRST, OPENCODE_FIRST], fault);
+        const said = fault.keepsAt ? "the daemon was not restarted" : RETRIEVED;
+        expect(lines).toEqual([
+            `Pi first, at a checkout's root: expected ${RETRIEVED}; read ${said}`,
+            "OpenCode first, at a checkout's root: retrieved, retrieved",
+            "1 cells as expected, 0 of them known limits",
+        ]);
+        expect(status).toBe(1);
+        expect(closed).toHaveLength(worlds);
+    });
+
     it("ends the first session early by an order of events, and fails where the answer comes first", async () => {
         const { status, closed } = await run(EARLY);
         const order = ["extraction asked", "session ended", "answer released"];
-        expect(closed).toEqual([
-            { record: order, sessions: ["Pi", "OpenCode", "Pi", "Pi"] },
-            { record: order, sessions: ["OpenCode", "Pi", "OpenCode", "OpenCode"] },
+        const late = "decision read behind the stored correction";
+        expect(closed.map(({ record }) => record)).toEqual([
+            [...order, late],
+            [...order, late],
+        ]);
+        const opened = closed.map(({ acts }) => acts.filter((act) => act.includes(" on daemon ")));
+        expect(opened.map((names) => names.join(", "))).toEqual([
+            "Pi on daemon 1, OpenCode on daemon 2, Pi on daemon 3, Pi on daemon 3",
+            "OpenCode on daemon 1, Pi on daemon 2, OpenCode on daemon 3, OpenCode on daemon 3",
         ]);
         expect(status).toBe(0);
         const early = await run(EARLY, { releasesFirst: true });
@@ -259,6 +364,20 @@ describe("the typed walk", () => {
             '; read the order "extraction asked, answer released, session ended"',
         );
         expect(early.status).toBe(1);
+    });
+
+    it("takes a correction that nobody stored for no known limit", async () => {
+        const below = CELLS.filter(({ place }) => place === "below");
+        for (const cell of below)
+            expect((await run([cell], { dropsCorrection: true })).status).toBe(1);
+    });
+
+    it("takes a decision that stands for no known limit where the restart lost its correction", async () => {
+        for (const cell of EARLY) {
+            const { status, lines } = await run([cell], { losesStore: true });
+            expect(lines[0]).toEndWith("; read no decision read behind the stored correction");
+            expect(status).toBe(1);
+        }
     });
 
     it("fails under the limit marker once the correction stays, and without it while it does not", async () => {
@@ -284,7 +403,7 @@ describe("the typed walk", () => {
         }
     });
 
-    it("reads the rules in the last block of a request's body, an old value in each, and nothing from the system text", async () => {
+    it("reads the rules in the last block of a request's body, an old value in each, and no rule of a system text outside one", async () => {
         const system = `What stands in <project-memory> lasts. ${decision}`;
         const stale = blockOf([decision]);
         const bodies: [string, NonNullable<Fault["body"]>, number][] = [
@@ -293,11 +412,28 @@ describe("the typed walk", () => {
             [
                 "an old value in a system text's block",
                 (block) => ({
-                    system: `${block.replace("</PROJECT_RULES>", "it was zq17\n</PROJECT_RULES>")}`,
+                    system: block.replace("</PROJECT_RULES>", "it was zq17\n</PROJECT_RULES>"),
                     messages: "",
                 }),
                 1,
             ],
+            ["an old block in the system text", (block) => ({ system: stale, messages: block }), 1],
+            [
+                "a block that nothing opens",
+                (block) => ({ system, messages: block.replace("<project-memory>\n", "") }),
+                1,
+            ],
+            [
+                "an empty block ahead",
+                (block) => ({ system: "", messages: `${blockOf([])}\n${block}` }),
+                0,
+            ],
+            [
+                "an empty block behind",
+                (block) => ({ system: "", messages: `${block}\n${blockOf([])}` }),
+                1,
+            ],
+            ["old, new in it", (block) => ({ system: `${stale}\n${block}`, messages: "" }), 1],
             ["the block twice", (block) => ({ system: "", messages: `${block}\n${block}` }), 0],
             ["an old block ahead", (block) => ({ system: "", messages: `${stale}\n${block}` }), 1],
             ["an old block behind", (block) => ({ system: "", messages: `${block}\n${stale}` }), 1],
@@ -305,13 +441,73 @@ describe("the typed walk", () => {
         for (const [name, body, status] of bodies)
             expect((await run([PI_FIRST], { body })).status, name).toBe(status);
     });
+
+    it("holds an extraction for a message in which the user typed the decision, and for no other", () => {
+        const prompt = (role: string, text: string, content = "") =>
+            JSON.stringify({ messages: [{ role, text }], existing_memories: [{ content }] });
+        expect(asksOfDecision(prompt("user", `${DECISION.typed} Thanks.`))).toBe(true);
+        expect(asksOfDecision(prompt("assistant", DECISION.typed))).toBe(false);
+        expect(asksOfDecision(prompt("user", "Go on.", DECISION.typed))).toBe(false);
+    });
+
+    it("reads each result of one whole Find, and takes a Find that can lack one for a failure", async () => {
+        const calls: string[] = [];
+        const content = (key: string) => ({ summary: `of ${key}`, rationale: "" });
+        const reads = (count: number, outcome = "complete", revision = 7) =>
+            readAll(async (name, args) => {
+                calls.push(`${name} ${JSON.stringify(args)}`);
+                const { key = "" } = args as { key?: string };
+                const keys = [...Array(count).keys()].map((at) => `k${at}`);
+                return {
+                    sources: [{ outcome }],
+                    results: keys.map((key) => ({ source: "memory", key, revision: 7 })),
+                    outcome: "content",
+                    revision,
+                    content: content(key),
+                };
+            }, "two words");
+        expect(await reads(2)).toEqual([content("k0"), content("k1")]);
+        expect(calls).toEqual([
+            'memory_find {"query":"two words","sources":["memory"],"limit":8}',
+            'memory_read {"source":"memory","key":"k0","revision":7}',
+            'memory_read {"source":"memory","key":"k1","revision":7}',
+        ]);
+        const lacks: Parameters<typeof reads>[] = [[8], [1, "partial"], [1, "complete", 8]];
+        for (const lacking of lacks) await expect(reads(...lacking)).rejects.toThrow("memory_");
+    });
+
+    it("makes the places that the cells are named for", () => {
+        const base = realpathSync(mkdtempSync(join(tmpdir(), "walk-places-")));
+        process.env.GIT_DIR = join(base, "elsewhere");
+        try {
+            const at = (place: Parameters<typeof makePlace>[0]) => {
+                const workdir = join(base, place);
+                mkdirSync(workdir);
+                return { workdir, entered: makePlace(place, workdir) };
+            };
+            const [root, bare, link, below] = [at("root"), at("bare"), at("link"), at("below")];
+            expect([root.entered, bare.entered]).toEqual([root.workdir, bare.workdir]);
+            expect(lstatSync(link.entered).isSymbolicLink()).toBe(true);
+            expect(realpathSync(link.entered)).toBe(link.workdir);
+            expect(relative(below.workdir, below.entered).split("/")).toHaveLength(2);
+            const checkouts = [root, bare, link, below].map(({ workdir }) =>
+                existsSync(join(workdir, ".git")),
+            );
+            expect(checkouts).toEqual([true, false, false, true]);
+            expect(existsSync(join(base, "elsewhere"))).toBe(false);
+        } finally {
+            delete process.env.GIT_DIR;
+            rmSync(base, { recursive: true, force: true });
+        }
+    });
 });
 
 describe("the typed walk's refusals", () => {
     /** Runs the script with programs on its path that only leave a mark, in a temporary directory of `length` bytes. */
-    function start(length?: number, above?: string) {
-        // A path short enough for the cases below, whatever `TMPDIR` is here.
-        const dir = mkdtempSync("/tmp/w-");
+    function start(length?: number, above?: string, mode = 0o700) {
+        // The cases below want a path of 41 bytes.
+        const base = realpathSync(tmpdir());
+        const dir = mkdtempSync(join(base.length > 30 ? "/tmp" : base, "w-"));
         try {
             const mark = join(dir, "started");
             for (const name of ["cargo", "git", "node", "npm", "opencode"]) {
@@ -320,7 +516,9 @@ describe("the typed walk's refusals", () => {
             }
             if (above) mkdirSync(join(dir, above));
             const room = `${dir}/`.padEnd(length ?? 0, "d");
-            mkdirSync(room, { recursive: true });
+            mkdirSync(room, { recursive: true, mode: 0o700 });
+            // Bun's own `chmod` leaves the sticky bit out.
+            expect(Bun.spawnSync(["chmod", mode.toString(8), dir]).exitCode).toBe(0);
             const { TMPDIR: _, ...env } = process.env;
             const script = Bun.spawnSync(
                 [process.execPath, join(import.meta.dir, "typed-walk.ts")],
@@ -341,15 +539,23 @@ describe("the typed walk's refusals", () => {
     it.each<[string, Parameters<typeof start>, string]>([
         ["without TMPDIR", [], "TMPDIR must name a directory"],
         ["with a data root of 83 bytes", [42], "has 83 bytes, and the fixture takes 82"],
-        ["below a repository", [41, ".git"], "/.git, which the cells would meet"],
-        ["below settings of OpenCode", [41, ".opencode"], "/.opencode, which the cells would meet"],
+        ["where its group can swap it", [41, undefined, 0o770], "is writable by others"],
+        ...[".git", ".opencode", "opencode.json", "opencode.jsonc", "AGENTS.md", "CONTEXT.md"].map(
+            (name): [string, [number, string], string] => [
+                `below ${name}`,
+                [41, name],
+                `/${name}, which the cells would meet`,
+            ],
+        ),
     ])("end it %s before it starts a program", (_name, args, reason) => {
         const { status, said, started } = start(...args);
         expect(said).toContain(reason);
         expect({ status, started }).toEqual({ status: 1, started: "" });
     });
 
-    it("let it go on to its first program with a data root of 82 bytes", () => {
-        expect(start(41)).toMatchObject({ status: 1, started: "cargo\n" });
+    it.each([
+        0o700, 0o1770,
+    ])("let it go on to its first program with a data root of 82 bytes, mode %i", (mode) => {
+        expect(start(41, undefined, mode)).toMatchObject({ status: 1, started: "cargo\n" });
     });
 });

@@ -4,15 +4,11 @@ import type { HermeticHostStack } from "../rust-runner/hermetic-host";
 import type { Talk } from "../standing-rules";
 import { AWS_ENV, MODEL, MODEL_REF, type Peers, peerDiagnostics } from "./scenario";
 
-/**
- * Pi over its RPC mode with the plugin that `env` links, one process for each session. `extraEnv` is what the user's
- * shell has beside.
- */
+/** Pi over its RPC mode with the plugin that `env` links, one process for each session. */
 export function piTalk(
     peers: Peers,
     env: PiIsolatedEnv,
     host: HermeticHostStack,
-    extraEnv?: Record<string, string>,
 ): Talk & { close(): Promise<void> } {
     let rpc: PiRpcClient | undefined;
     const diagnostics = (): string =>
@@ -31,7 +27,8 @@ export function piTalk(
             rpc = new PiRpcClient({
                 mockProviderURL: peers.sentinel.http1Url,
                 env,
-                extraEnv,
+                // As a shell has it, which keeps the name of a directory that was entered through a link.
+                extraEnv: { PWD: env.workdir },
                 modelContextLimit: 30_000,
                 bedrock: {
                     baseUrl: peers.live.h2Url,
@@ -64,6 +61,8 @@ export function piTalk(
                 timeoutMs,
                 label: "agent_end",
             });
+            // A prompt that fails is what is thrown below, and nobody waits for its end then.
+            end.catch(() => undefined);
             const response = await rpc.sendCommand("prompt", { message: text }, { timeoutMs });
             if (response.success === false)
                 throw new Error(`prompt failed: ${JSON.stringify(response)}\n${diagnostics()}`);

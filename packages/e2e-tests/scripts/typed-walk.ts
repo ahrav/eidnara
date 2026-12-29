@@ -3,12 +3,13 @@
  * Shows whether a decision that a person types in one harness stands in the other behind a restart of the daemon,
  * and whether the correction typed there is what the first harness and the gateway's tool mode find behind the next
  * restart. Each cell walks this in Pi and OpenCode over the fixture daemon, from a data root and a home of its own.
- * Run it from `packages/e2e-tests`, with `TMPDIR` set to a directory of the run:
+ * Run it from `packages/e2e-tests`, with `TMPDIR` set to a directory of the run. Its real path has 41 bytes at most, and
+ * no directory above it holds a repository or what Pi or OpenCode would read:
  *
  *     bun scripts/typed-walk.ts
  *
  * It builds the fixture daemon, unless `EIDNARA_E2E_DIRECT_HOST_FIXTURE_BIN` names one, and takes the rest as it was
- * built last. From the repository's root:
+ * built last, in Cargo's default target directory. From the repository's root:
  *
  *     cargo +1.98 build -p daemon --bin eidnara-host --locked
  *     bun run --cwd packages/shm-native build
@@ -30,11 +31,11 @@ import {
     mkdtempSync,
     readFileSync,
     realpathSync,
-    rmSync,
     symlinkSync,
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
+import { requireTrustedAncestors } from "../src/atomic-publish";
 import { captureAnswer } from "../src/bedrock-peer/answers";
 import { detectHarnessRuntimeSources, ensurePiInstall } from "../src/bedrock-peer/harness-runtime";
 import { opencodeTalk } from "../src/bedrock-peer/opencode-talk";
@@ -47,10 +48,10 @@ import { createIsolatedEnv, spawnOpencode, stopChild } from "../src/opencode-run
 import { awaitStore } from "../src/pi-runner/rust-fixture";
 import { createPiIsolatedEnv, detectPiPrereqs } from "../src/pi-runner/spawn";
 import { isExecutableFile } from "../src/rust-runner/daemon-examples";
+import { noteFixtureRoot, removeFixtureRoot } from "../src/rust-runner/fixture-root";
 import { buildDirectHostFixture, detectRustModePrereqs } from "../src/rust-runner/hermetic-host";
 import {
     RULE as DECISION,
-    memoryBlock,
     type Rule,
     requestsFor,
     scriptedCaptures,
@@ -59,7 +60,7 @@ import {
     storedStatements,
     type Talk,
 } from "../src/standing-rules";
-import { isolate } from "./pair-memory";
+import { INSTRUCTION_FILES, isolate } from "./pair-memory";
 
 const OLD_VALUE = "zq17";
 const NEW_VALUE = "kw83";
@@ -138,28 +139,40 @@ export const CELLS: readonly Cell[] = [
 export const nameOf = ({ first, place, endsEarly }: Cell): string =>
     `${first} first, ${PLACES[place]}${endsEarly ? ", the first session ends early" : ""}`;
 
+/** The messages of a project, from either harness, that wait to be read for memory and that have been. */
+interface Queue {
+    readonly pending: number;
+    readonly completed: number;
+}
+
+/** A memory as the tool mode's Read gives it. */
+export interface Memory {
+    readonly summary: string;
+    readonly rationale: string;
+}
+
 /** A data root with its daemon, a place, and the two harnesses that a cell opens there, one at a time. */
 export interface World {
-    /** What the world saw of an answer that is held, as it came about. */
+    /** What the world saw of an answer that is held, as it came about, and of a decision that is read late. */
     readonly record: readonly string[];
-    /** The process id of the daemon that runs. */
-    daemon(): number;
+    /** Names the daemon that runs, by an id of its own. */
+    daemon(): string;
     restart(): Promise<void>;
     open(harness: Harness): Promise<void>;
     /** Types `text` in the open session and returns the first request that the harness sent for it. */
     say(text: string): Promise<CapturedBedrockRequest>;
     /** Waits until the memory of the open session's project holds the statement of `rule`. */
     stored(rule: Rule): Promise<void>;
-    /** How many messages of that project, from either harness, wait to be read for memory. */
-    waiting(): Promise<number>;
-    /** Waits until no more than `left` of them do. */
-    unread(left: number): Promise<void>;
-    /** Holds the answer to the next extraction. `asked` settles once the request for it is there. */
+    /** The queue of that project. */
+    queue(): Promise<Queue>;
+    /** Waits until no more than `goal.pending` of its messages wait and `goal.completed` have been read. */
+    drained(goal: Queue): Promise<void>;
+    /** Holds the answer to an extraction of the decision. `asked` settles once the request for it is there. */
     hold(): { asked(): Promise<void>; release(): void };
     /** Ends the open session, and returns once its harness is gone. */
     end(): Promise<void>;
     /** What the tool mode, bound to the place, gives of each result of one Find. */
-    read(query: string): Promise<string[]>;
+    read(query: string): Promise<Memory[]>;
     close(): Promise<void>;
 }
 
@@ -176,9 +189,15 @@ function shown(text: string, rules: readonly string[]): Shown {
     return all.join(" and ") || "nothing";
 }
 
-/** What the block of a session's first request shows. An old value counts in the messages around it as well. */
-const shownInBlock = (request: CapturedBedrockRequest): Shown =>
-    shown(`${memoryBlock(request)}\n${request.request?.messages ?? ""}`, standingRules(request));
+/**
+ * What a session's first request shows: a rule by the last block, and an old value by each block of the system text and
+ * by all of the messages.
+ */
+function shownFirst(captured: CapturedBedrockRequest): Shown {
+    const { system, messages } = captured.request ?? { system: "", messages: "" };
+    const blocks = system.match(/<project-memory>\n[\s\S]*?<\/project-memory>/g) ?? [];
+    return shown([...blocks, messages].join("\n"), standingRules(captured));
+}
 
 async function restart(world: World): Promise<void> {
     const before = world.daemon();
@@ -187,6 +206,7 @@ async function restart(world: World): Promise<void> {
 }
 
 const EARLY_END = "extraction asked, session ended, answer released";
+const READ_LATE = "decision read behind the stored correction";
 
 /** States the decision in a first session, which ends behind the reading of it for memory or, held back, before. */
 async function decide({ first, endsEarly }: Cell, world: World): Promise<void> {
@@ -212,12 +232,13 @@ async function walk(cell: Cell, world: World): Promise<Reading> {
     await restart(world);
 
     await world.open(other(cell.first));
-    const left = await world.waiting();
-    const before = shownInBlock(await world.say(QUESTION));
+    const { pending, completed } = await world.queue();
+    const before = shownFirst(await world.say(QUESTION));
     await world.say(CORRECTION.typed);
     await world.stored(CORRECTION);
-    // What waited ahead of this session is the other harness's to read. What this one leaves, nobody reads later on.
-    await world.unread(left);
+    // Two turns, each with what was typed and its answer. What waited ahead of them is the other harness's to read, and
+    // what this session would leave, nobody reads later on.
+    await world.drained({ pending, completed: completed + 4 });
     await world.end();
     await restart(world);
 
@@ -226,14 +247,17 @@ async function walk(cell: Cell, world: World): Promise<Reading> {
         // OpenCode reads what waits for memory behind a turn, and so behind that session's first request. The cell judges
         // the first request behind the late reading and not a race with it, so one more session asks.
         await world.say(QUESTION);
-        await world.unread(0);
+        await world.drained({ pending: 0, completed: 0 });
+        if (!world.record.includes(READ_LATE)) throw new Error(`no ${READ_LATE}`);
         await world.end();
         await world.open(cell.first);
     }
-    const after = shownInBlock(await world.say(QUESTION));
+    const after = shownFirst(await world.say(QUESTION));
     const read = await world.read(SEARCH);
     await world.end();
-    return [before, after, shown(read.join("\n"), read)];
+    const texts = read.flatMap(({ summary, rationale }) => [summary, rationale]).join("\n");
+    const summaries = read.map(({ summary }) => summary);
+    return [before, after, shown(texts, summaries)];
 }
 
 const spelled = ([before, after, read]: Reading): string =>
@@ -250,20 +274,23 @@ export async function runCells(
     for (const cell of cells) {
         const { limit } = cell;
         const wanted = spelled(limit?.shows ?? cell.expects);
-        let got: string;
-        try {
-            const world = await openWorld(cell);
-            try {
-                got = spelled(await walk(cell, world));
-            } finally {
-                await world.close();
-            }
-        } catch (error) {
+        // A cell with an error fails by it, whatever the error says and also where it comes at the close.
+        const errors: unknown[] = [];
+        const note = (error: unknown) => {
             console.error(error);
-            got = String(error instanceof Error ? error.message : error).split("\n", 1)[0] ?? "";
-        }
+            errors.push(error);
+        };
+        const world = await openWorld(cell).catch(note);
+        const reading = world && (await walk(cell, world).catch(note));
+        await world?.close().catch(note);
+        const [error] = errors;
+        const got = reading && errors.length === 0 ? spelled(reading) : undefined;
         if (got !== wanted) {
-            print(`${nameOf(cell)}: expected ${wanted}; read ${got}`);
+            const message = String(error instanceof Error ? error.message : error).split(
+                "\n",
+                1,
+            )[0];
+            print(`${nameOf(cell)}: expected ${wanted}; read ${got ?? message}`);
             continue;
         }
         expected += 1;
@@ -279,34 +306,58 @@ interface Extraction {
     decisions: { memories: { quote: string; replaces?: string }[] }[];
 }
 
-/** The extractor's answer: a message that states one rule gives it, in place of the other where that is stored. */
-export function extraction(prompt: string): string {
+/** The messages of an extraction's prompt and the memories that it offers. */
+function asked(prompt: string): {
+    messages: { role: string; text: string }[];
+    existing_memories: { id: string; content: string }[];
+} {
+    return JSON.parse(prompt.slice(prompt.indexOf("{")));
+}
+
+/** Whether an extraction is asked of a message in which the user typed the decision. */
+export const asksOfDecision = (prompt: string): boolean =>
+    asked(prompt).messages.some(
+        ({ role, text }) => role === "user" && text.includes(DECISION.typed),
+    );
+
+/**
+ * The extractor's answer: a message that states one rule gives it, in place of the other where that is stored. `record`
+ * gets a line where the decision is read behind its correction.
+ */
+export function extraction(prompt: string, record: string[]): string {
     const answer: Extraction = JSON.parse(
         captureAnswer(prompt, scriptedCaptures([DECISION, CORRECTION])),
     );
-    const { existing_memories: stored }: { existing_memories: { id: string; content: string }[] } =
-        JSON.parse(prompt.slice(prompt.indexOf("{")));
+    const stored = [...asked(prompt).existing_memories];
     for (const memory of answer.decisions.flatMap(({ memories }) => memories)) {
-        const changed = memory.quote === DECISION.quote ? CORRECTION : DECISION;
+        const isDecision = memory.quote === DECISION.quote;
+        const changed = isDecision ? CORRECTION : DECISION;
         memory.replaces = stored.find(({ content }) => content.includes(changed.quote))?.id;
+        if (isDecision && memory.replaces !== undefined) record.push(READ_LATE);
     }
     return JSON.stringify(answer);
 }
 
 const HOST_BIN = resolve(import.meta.dir, "../../../target/debug/eidnara-host");
 const WAIT_MS = 180_000;
-/** The fixture binds its control socket in the data root, and a socket's path has 107 bytes at most. */
+/**
+ * The fixture binds `direct-host-control.sock` in the data root: 25 bytes with its slash, of the 107 that a socket's path
+ * has at most.
+ */
 const DATA_ROOT_BYTES = 82;
 
 /** Makes the place in `workdir` and returns the name by which a harness enters it. */
-function makePlace(place: Place, workdir: string): string {
+export function makePlace(place: Place, workdir: string): string {
     if (place === "bare") return workdir;
     if (place === "link") {
         const link = `${workdir}-link`;
         symlinkSync(workdir, link);
         return link;
     }
-    const made = Bun.spawnSync(["git", "init", "--quiet", workdir]);
+    // Git goes by nothing of its caller here, neither a repository nor settings.
+    const made = Bun.spawnSync(["git", "init", "--quiet", workdir], {
+        env: { PATH: process.env.PATH },
+    });
     if (made.exitCode !== 0) throw new Error(`git init: ${made.stderr}`);
     if (place === "root") return workdir;
     const below = join(workdir, "docs", "plans");
@@ -314,8 +365,38 @@ function makePlace(place: Place, workdir: string): string {
     return below;
 }
 
-/** One Find by the tool mode of `eidnara-host`, bound to the project at `directory`, and the Read of each result. */
-async function readByTools(dataDir: string, directory: string, query: string): Promise<string[]> {
+/** What the tool mode answers to a Find and to a Read, as far as it is read here. */
+interface Answer {
+    readonly sources: readonly { readonly outcome: string }[];
+    readonly results: readonly { source: string; key: string; revision: number }[];
+    readonly outcome: string;
+    readonly revision: number;
+    readonly content: Memory;
+}
+
+const FIND_LIMIT = 8;
+
+/** One Find and the Read of each result. It throws where the Find can have left a match out. */
+export async function readAll(
+    call: (name: string, args: object) => Promise<Answer>,
+    query: string,
+): Promise<Memory[]> {
+    const args = { query, sources: ["memory"], limit: FIND_LIMIT };
+    const { results, sources } = await call("memory_find", args);
+    if (sources[0]?.outcome !== "complete" || results.length >= FIND_LIMIT)
+        throw new Error(`memory_find: ${results.length} results, ${JSON.stringify(sources)}`);
+    const memories: Memory[] = [];
+    for (const { source, key, revision } of results) {
+        const read = await call("memory_read", { source, key, revision });
+        if (read.outcome !== "content" || read.revision !== revision)
+            throw new Error(`memory_read: ${read.outcome}, revision ${read.revision}`);
+        memories.push(read.content);
+    }
+    return memories;
+}
+
+/** `readAll` by the tool mode of `eidnara-host`, bound to the project at `directory`. */
+async function readByTools(dataDir: string, directory: string, query: string): Promise<Memory[]> {
     const bind = {
         request_id: "launch",
         versions: [1],
@@ -331,43 +412,40 @@ async function readByTools(dataDir: string, directory: string, query: string): P
         env: { XDG_DATA_HOME: dataDir },
         stdio: ["pipe", "pipe", "pipe"],
         timeout: WAIT_MS,
+        killSignal: "SIGKILL",
     });
     let log = "";
     server.stderr.on("data", (chunk: Buffer) => {
-        log += chunk;
+        log = `${log}${chunk}`.slice(-16_384);
     });
+    // A server that is gone shows itself by the reply that does not come.
+    server.stdin.on("error", () => undefined);
     await once(server, "spawn");
     try {
         const lines = createInterface({ input: server.stdout })[Symbol.asyncIterator]();
-        const call = async (name: string, args: object) => {
+        let id = 0;
+        const call = async (name: string, args: object): Promise<Answer> => {
+            id += 1;
             const params = { name, arguments: args };
-            const request = { jsonrpc: "2.0", id: name, method: "tools/call", params };
+            const request = { jsonrpc: "2.0", id, method: "tools/call", params };
             server.stdin.write(`${JSON.stringify(request)}\n`);
             const { value: line } = await lines.next();
-            const answer = line && JSON.parse(line).result?.structuredContent;
-            if (!answer || answer.refusal) throw new Error(`${name} answered ${line}\n${log}`);
+            const reply = line && JSON.parse(line);
+            const answer = reply?.id === id && reply.result?.structuredContent;
+            if (!answer || answer.refusal)
+                throw new Error(`${name} answered ${String(line).slice(0, 2_000)}\n${log}`);
             return answer;
         };
-        const { results, sources } = await call("memory_find", {
-            query,
-            sources: ["memory"],
-            limit: 8,
-        });
-        if (sources[0].outcome !== "complete")
-            throw new Error(`memory_find searched ${JSON.stringify(sources)}`);
-        const texts: string[] = [];
-        for (const { source, key, revision } of results) {
-            const { outcome, content } = await call("memory_read", { source, key, revision });
-            if (outcome !== "content") throw new Error(`memory_read answered ${outcome}`);
-            texts.push(content.summary, content.rationale);
-        }
-        return texts;
+        return await readAll(call, query);
     } finally {
         await stopChild(server);
     }
 }
 
-/** A session's harness. Pi's project is the checkout, and OpenCode's the directory in which it was started. */
+/**
+ * A session's harness. Pi's project is the checkout, and OpenCode's the directory in which it was started, which changes
+ * with the limit of the cells below a root.
+ */
 interface Started {
     readonly talk: Talk;
     readonly project: string;
@@ -375,9 +453,15 @@ interface Started {
 }
 
 /** Starts the cell's daemon and what stands in for the model of both harnesses. */
-async function openWorld(cell: Cell, fixtureBin: string): Promise<World> {
+async function openWorld(cell: Cell, fixtureBin: string, stop: AbortSignal): Promise<World> {
     const opened: Disposable[] = [];
-    const close = () => disposeAll(opened);
+    /** The first extraction that could not be answered. It fails the cell, at its close if not before. */
+    let fault: unknown;
+    const close = async () => {
+        await disposeAll(opened);
+        if (fault) throw fault;
+    };
+    const record: string[] = [];
     try {
         const env = createIsolatedEnv();
         const home = dirname(env.dataDir);
@@ -386,15 +470,22 @@ async function openWorld(cell: Cell, fixtureBin: string): Promise<World> {
         const product = await startBedrockProduct();
         opened.unshift({ dispose: () => product.stop() });
         const { live, sentinel } = product.peers;
-        live.says = (caller, { lastUser }) =>
-            caller === "memory_capture" ? extraction(lastUser) : undefined;
+        live.says = (caller, { lastUser }) => {
+            if (caller !== "memory_capture") return undefined;
+            try {
+                return extraction(lastUser, record);
+            } catch (error) {
+                fault ??= error;
+                return "";
+            }
+        };
         const host = await product.startHost(env.dataDir, fixtureBin);
         opened.unshift({ dispose: () => host.stop() });
         await awaitStore(host, env.workdir);
 
         const start = async (harness: Harness): Promise<Started> => {
             if (harness === "Pi") {
-                const talk = piTalk(product.peers, pi, host, { PWD: place });
+                const talk = piTalk(product.peers, pi, host);
                 return { talk, project: env.workdir, end: talk.close };
             }
             const opencode = await spawnOpencode({
@@ -411,13 +502,23 @@ async function openWorld(cell: Cell, fixtureBin: string): Promise<World> {
                     history_summarizer: { model: MODEL_REF },
                     memory: { auto_capture: true, auto_search: { enabled: false } },
                 },
-                extraEnv: { ...AWS_ENV, PWD: place, HOME: home, OPENCODE_TEST_HOME: home },
+                extraEnv: {
+                    ...AWS_ENV,
+                    PWD: place,
+                    HOME: home,
+                    OPENCODE_TEST_HOME: home,
+                    XDG_STATE_HOME: join(home, "state"),
+                },
             });
-            const talk = await opencodeTalk(product.peers, opencode.env, host, opencode);
+            const talk = await opencodeTalk(product.peers, opencode.env, host, opencode).catch(
+                async (error) => {
+                    await opencode.kill();
+                    throw error;
+                },
+            );
             return { talk, project: place, end: opencode.kill };
         };
 
-        const record: string[] = [];
         let session: Started | undefined;
         let id = "";
         const running = (): Started => {
@@ -429,35 +530,47 @@ async function openWorld(cell: Cell, fixtureBin: string): Promise<World> {
             session = undefined;
             if (live.holds) record.push("session ended");
         };
-        const waiting = async (): Promise<number> => {
+        const queue = async (): Promise<Queue> => {
             const request = { method: "memory.capture.status", session_id: id };
-            const status = await host.contextRequest(identity(), request);
+            const { state, ...counts } = await host.contextRequest(identity(), request);
+            const [pending, completed, failed] = [
+                counts.pending,
+                counts.completed,
+                counts.failed,
+            ].map(Number);
             // `failed` counts a waiting message with an earlier error too, so only more of them than wait show one given up.
-            if (Number(status.failed) > Number(status.pending))
-                throw new Error(`a message was given up: ${JSON.stringify(status)}`);
-            return Number(status.pending);
+            if (state !== "available" || !(failed <= pending))
+                throw new Error(`the queue: ${JSON.stringify({ state, ...counts })}`);
+            return { pending, completed };
         };
         const identity = () => ({
             ...running().talk.identity(id),
             project_root: running().project,
         });
         const until = async (what: string, holds: () => boolean | Promise<boolean>) => {
-            const probe = async () => (await holds()) || undefined;
+            const probe = async () => {
+                stop.throwIfAborted();
+                if (fault) throw fault;
+                return (await holds()) || undefined;
+            };
             await waitFor(what, probe, WAIT_MS, running().talk.diagnostics);
         };
         opened.unshift({ dispose: end });
         return {
             record,
-            daemon: () => JSON.parse(readFileSync(host.connectionFile, "utf8")).pid,
+            daemon: () => String(JSON.parse(readFileSync(host.connectionFile, "utf8")).daemon_id),
             async restart() {
+                stop.throwIfAborted();
                 await host.restartHost();
                 await awaitStore(host, env.workdir);
             },
             async open(harness) {
+                stop.throwIfAborted();
                 session = await start(harness);
                 id = await session.talk.open();
             },
             async say(text) {
+                stop.throwIfAborted();
                 const { talk } = running();
                 const earlier = requestsFor(live, text).length;
                 await talk.prompt(text);
@@ -469,13 +582,17 @@ async function openWorld(cell: Cell, fixtureBin: string): Promise<World> {
                 until(`"${rule.quote}" stored`, async () =>
                     (await storedStatements(host, identity())).has(shownAs(rule)),
                 ),
-            waiting,
-            unread: (left) =>
-                until(`all but ${left} messages read`, async () => (await waiting()) <= left),
+            queue,
+            drained: (goal) =>
+                until(`a queue of ${JSON.stringify(goal)}`, async () => {
+                    const { pending, completed } = await queue();
+                    return pending <= goal.pending && completed >= goal.completed;
+                }),
             hold() {
                 const released = Promise.withResolvers<void>();
-                live.holds = ({ caller }) => {
-                    if (caller !== "memory_capture") return undefined;
+                live.holds = ({ caller, request }) => {
+                    if (caller !== "memory_capture" || fault) return undefined;
+                    if (!asksOfDecision(request?.lastUser ?? "")) return undefined;
                     record.push("extraction asked");
                     return released.promise;
                 };
@@ -506,18 +623,24 @@ function refuseUnfit(own: string): void {
         throw new Error(
             `a data root below TMPDIR has ${bytes} bytes, and the fixture takes ${DATA_ROOT_BYTES}: name a shorter TMPDIR`,
         );
-    // Four cells want no repository above them, and OpenCode would go by a person's own configuration there.
-    for (let dir = own; dir !== dirname(dir); dir = dirname(dir))
-        for (const name of [".git", ".opencode", "opencode.json", "opencode.jsonc"])
+    requireTrustedAncestors(own);
+    // Four cells want no repository above them, and the harnesses would go by a person's own files there.
+    const names = [".git", ".opencode", "opencode.json", "opencode.jsonc", "CONTEXT.md"];
+    const above = [own];
+    while (above[0] !== "/") above.unshift(dirname(above[0] as string));
+    for (const dir of above)
+        for (const name of [...names, ...INSTRUCTION_FILES])
             if (existsSync(join(dir, name)))
                 throw new Error(`TMPDIR lies below ${join(dir, name)}, which the cells would meet`);
 }
 
 async function main(): Promise<number> {
     if (!process.env.TMPDIR) throw new Error("TMPDIR must name a directory of the run's own");
-    const own = realpathSync(mkdtempSync(join(process.env.TMPDIR, "tw-")));
+    const own = noteFixtureRoot(realpathSync(mkdtempSync(join(process.env.TMPDIR, "tw-"))));
     process.env.TMPDIR = own;
-    // The daemon outlives this process, so a signal ends the run behind the cell at work, which closes its world.
+    // A repository that the caller's Git goes by is not the cells'.
+    for (const key of Object.keys(process.env)) if (key.startsWith("GIT_")) delete process.env[key];
+    // The daemon outlives this process, so a signal ends the run at the next act or wait of the cell, whose world closes.
     const stop = new AbortController();
     for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"])
         process.on(signal, () => stop.abort(new Error(`stopped by ${signal}`)));
@@ -529,6 +652,9 @@ async function main(): Promise<number> {
         }
         const sources = detectHarnessRuntimeSources();
         if (!sources.ok) throw new Error(sources.reason);
+        const started = realpathSync(Bun.which("opencode") ?? "");
+        if (started !== join(sources.sources.opencodeRoot, "opencode.exe"))
+            throw new Error(`${started} is not the pinned OpenCode beside it`);
         if (!isExecutableFile(HOST_BIN)) throw new Error(`${HOST_BIN} is not built`);
         // Ahead of `isolate`, which keeps npm from the registry.
         ensurePiInstall();
@@ -538,11 +664,14 @@ async function main(): Promise<number> {
         const fixtureBin = resolve(await buildDirectHostFixture());
         const open = async (cell: Cell) => {
             stop.signal.throwIfAborted();
-            return openWorld(cell, fixtureBin);
+            return openWorld(cell, fixtureBin, stop.signal);
         };
-        return await runCells(CELLS, open, console.log);
+        const status = await runCells(CELLS, open, console.log);
+        stop.signal.throwIfAborted();
+        return status;
     } finally {
-        rmSync(own, { recursive: true, force: true });
+        // It stays, by name, where a daemon in it did not stop.
+        removeFixtureRoot(own);
     }
 }
 
