@@ -11,6 +11,7 @@ use host_runtime::{
     BindOutcome, HealthReport, HostConfig, HostHandler, HostInit, InitError, ManifestSnapshot,
     RequestCtx, RequestOutcome, RouteHandle, RouteIdentity, RouteTarget, TargetKind,
 };
+use kernel::{Envelope, KernelError, KernelStore};
 use portable_contract::BindRequest;
 use portable_gateway::{
     GatewayConfig, SeedMemory, SeedStanding, SeedStatement, Written, seed_as, unmapped_root,
@@ -23,7 +24,8 @@ use super::scene::*;
 use super::support::data_files::{holding, rows_holding};
 use super::support::direct_host::{FixtureProcess, request_json, wait_for_store};
 use super::support::gateway_process::{
-    GatewayProcess, bind, ended, erase_command, find, gateway_command, handle_of, put, read,
+    GatewayProcess, bind, delete_command, ended, erase_command, find, gateway_command, handle_of,
+    put, read,
 };
 
 const DONE: &str = "eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed\n";
@@ -333,6 +335,67 @@ async fn with_a_principal_the_command_still_erases_a_record_of_the_whole_workspa
     daemon.shutdown();
 }
 
+/// Commits what `laying` writes through the Kernel while no daemon runs, and starts the next one, whose store is then open.
+async fn lay(
+    daemon: FixtureProcess,
+    root: &Path,
+    laying: impl FnOnce(&mut Envelope<'_>) -> Result<(), KernelError>,
+) -> FixtureProcess {
+    daemon.shutdown();
+    let store = KernelStore::open(root.join(KERNEL_STORE).parent().unwrap()).unwrap();
+    let laid = store.commit(intent("laid"), |envelope| {
+        laying(envelope).map(|()| String::new())
+    });
+    laid.unwrap();
+    drop(store);
+    let daemon = start(root);
+    let project = unmapped_root("workspace-a");
+    let request = read_request(&project, "operator", "explicit_search", None);
+    send(&daemon, &project, request).await;
+    daemon
+}
+
+/// A statement of alice's own that an erase left, since the record that rested on it was the workspace's: a delete of the
+/// workspace's memory takes it with its text.
+#[tokio::test]
+async fn a_delete_takes_a_principals_statement_that_an_erase_left() {
+    let state = tempfile::tempdir().expect("a state root");
+    let root = std::fs::canonicalize(state.path()).expect("the root resolves");
+    let daemon = start_with_shared(&root).await;
+    let hers = own_note(&daemon, ALICE, &prose("hers", 12)).await.object_id;
+    let daemon = lay(daemon, &root, |envelope| {
+        let her_scope = envelope.object_state(&hers)?.unwrap().scope_id.unwrap();
+        super::route::state(
+            envelope,
+            &her_scope,
+            "her-statement",
+            0,
+            &prose("herwords", 12),
+        )?;
+        super::route::approve(envelope, "shared", "her-statement")
+    })
+    .await;
+    let texts = needles(&root, &["her-statement"]);
+    let live = "SELECT COUNT(*) FROM decisions
+                WHERE object_id='her-statement' AND invalidated_commit_seq IS NULL";
+    let named = ["--workspace", "workspace-a", "--principal", "alice"];
+    // A route that names nobody does not read her statement, so the refusal shows that the record rests on it.
+    let refused = (1, Value::Null, NO_MEMORY.to_owned());
+    assert_eq!(erase_in(&root, &named[..2], "shared"), refused);
+    assert_eq!(erase_in(&root, &named, "shared"), applied(0, done()));
+    assert_eq!(payload(&root, "shared"), marker());
+    assert_eq!(count(&root, live), 1);
+    needles(&root, &["her-statement"]);
+
+    let delete = ["--workspace", "workspace-a", "--operator", OPERATOR];
+    let (status, stdout, stderr) = ended(delete_command(&root, &delete));
+    assert_eq!((status, printed(&stdout)), (0, done()), "{stderr}");
+    assert_eq!(payload(&root, "her-statement"), marker());
+    assert_eq!(count(&root, live), 0);
+    assert_gone(&root, &texts);
+    daemon.shutdown();
+}
+
 /// What an erase leaves of another scope than its record's: alice's note and a shared record rest on one statement record
 /// of the workspace's. Her note goes with its text; the statement keeps its text and stays live, and the shared record is
 /// read as before, with the label that the statement gives it. A second shared record rests on a statement of alice's: an
@@ -351,9 +414,7 @@ async fn an_erase_leaves_a_statement_of_another_scope_than_its_records() {
     let request = commit(&project, "second", vec![insert("second", "second")]);
     let answer = send(&daemon, &project, request).await;
     assert_eq!(answer["state"]["kind"], "available", "{answer}");
-    daemon.shutdown();
     let said = prose("said", 12);
-    let store = kernel::KernelStore::open(root.join(KERNEL_STORE).parent().unwrap()).unwrap();
     let her_scope: String = kernel(&root)
         .query_row(
             "SELECT scope_id FROM decisions WHERE object_id=?1",
@@ -362,7 +423,7 @@ async fn an_erase_leaves_a_statement_of_another_scope_than_its_records() {
         )
         .unwrap();
     let her_words = prose("herwords", 12);
-    let laid = store.commit(intent("statement"), |envelope| {
+    let daemon = lay(daemon, &root, |envelope| {
         let (_, scope) = ensure_route_scope(envelope, &project)?;
         super::route::state(envelope, &scope, "statement", 0, &said)?;
         super::route::state(envelope, &her_scope, "her-statement", 1, &her_words)?;
@@ -373,15 +434,9 @@ async fn an_erase_leaves_a_statement_of_another_scope_than_its_records() {
         ] {
             super::route::approve(envelope, id, statement)?;
         }
-        Ok(String::new())
-    });
-    laid.unwrap();
-    drop(store);
-
-    let daemon = start(&root);
-    // The read waits until the store is open.
-    let request = read_request(&project, "operator", "explicit_search", None);
-    send(&daemon, &project, request).await;
+        Ok(())
+    })
+    .await;
     let shared = read_as(&root, bob, "shared");
     assert_ne!(shared["content"], Value::Null, "{shared}");
     assert_ne!(
