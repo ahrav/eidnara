@@ -305,7 +305,7 @@ fn a_held_ingest_the_store_cannot_read_back_commits_nothing() {
     assert_eq!(fixture.counts(), standing);
 }
 
-/// Rejects a key read by its length or its case, any observation of the evidence read as a descriptor, a route's descriptor or the first of two read as the publisher's, a
+/// Rejects a key read by its length or its case, a digest that opens the producer or one of the row's identities read as a holder, any observation of the evidence read as a descriptor, a route's descriptor or the first of two read as the publisher's, a
 /// principal's term read as a project, a holder that ends with its descriptor or its row, and a later descriptor that
 /// names or unnames a row of one commit.
 #[test]
@@ -322,11 +322,26 @@ fn only_a_writers_own_words_name_a_holder() {
             &None,
         ),
         ("upper", format!("{}:upload", ours.to_uppercase()), &None),
+        ("long", format!("{ours}0:artifact_ingest:upload"), &None),
         ("alone", ours.to_owned(), &None),
         ("behind", format!("source-evidence:{ours}:upload"), &None),
     ] {
         store.ingest_artifact(request(&key, id)).unwrap();
         assert_eq!(&fixture.holder(id), holder, "{id}");
+    }
+
+    // A route's caller chooses the producer and the row's own identities: a digest that opens them names nobody.
+    let theirs = fixture.theirs.as_str();
+    for (key, holder) in [
+        ("source-evidence:chosen".to_owned(), &None),
+        (format!("{ours}:artifact_ingest:chosen"), &held),
+    ] {
+        let id = format!("{theirs}:{}", key.len());
+        let mut chosen = request(&key, &id);
+        chosen.intent.producer = format!("{theirs}:producer");
+        chosen.source_id = format!("{theirs}:source");
+        store.ingest_artifact(chosen).unwrap();
+        assert_eq!(&fixture.holder(&id), holder, "{key}");
     }
 
     // The key of the row's own commit comes first, whatever a descriptor says.

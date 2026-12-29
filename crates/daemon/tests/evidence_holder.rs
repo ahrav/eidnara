@@ -285,7 +285,10 @@ impl Fixture {
             "{outcome:?}"
         );
         after.expect("a capture behind the response").run();
+        let mut polls = 0_u32;
         while !self.daemon.handler().source_capture_report_for_test().1 {
+            polls += 1;
+            assert!(polls < 100_000, "the capture runs on");
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
     }
@@ -401,6 +404,50 @@ async fn every_production_writer_leaves_a_row_whose_holder_is_read_back() {
         let rows = held(&fixture, project, "a claim alone", one_at_a_time).await;
         assert_eq!(rows.len(), 2, "{rows:?}");
         assert_ne!(rows[0].commit, rows[1].commit, "{rows:?}");
+    }
+    // One batch holds a claim of each project, the first of which says one text twice, so that a unit's place in the
+    // batch is not its row's place among the new rows, and then a claim under a scope that names no project. The rows
+    // stand in one commit, and each reads its own project, or none.
+    let before = fixture.daemon.tip();
+    let decided = fixture
+        .store()
+        .commit(fixtures::intent("both"), |envelope| {
+            let mut branch = fixtures::project_scope_spec("a-branch", "main");
+            branch.terms[0].dimension = "branch".to_owned();
+            envelope.insert_scope(branch)?;
+            let mut claims = Vec::new();
+            for (project, claim) in fixture
+                .projects
+                .iter()
+                .zip([("both-0", TEXT), ("both-1", "")])
+            {
+                let (_, scope) = fixtures::ensure_route_scope(envelope, &project.root)?;
+                claims.push((claim.0, scope, claim.1));
+            }
+            claims.push(("both-2", "a-branch".to_owned(), ""));
+            for (object, scope, rationale) in claims {
+                let mut spec =
+                    fixtures::memory_decision_spec(object, &scope, "PROJECT_RULES", TEXT);
+                spec.payload.rationale = rationale.to_owned();
+                envelope.insert_decision(spec)?;
+                let classes = (SourceClass::ExplicitUser, TaintClass::UserExplicit);
+                let admitted = fixtures::admission(object, EventKind::Other, None, classes);
+                envelope.record_admission(admitted)?;
+            }
+            Ok(String::new())
+        });
+    decided.unwrap();
+    fixture.materialize();
+    let rows = fixture.rows_behind(before);
+    let together = rows.iter().all(|row| row.commit == rows[0].commit);
+    assert!(rows.len() == 6 && together, "{rows:?}");
+    let digests = fixture.projects.iter().map(|project| Some(&project.digest));
+    for digest in digests.chain([None]) {
+        let held = |row: &&Row| {
+            let holder = fixture.store().evidence_holder(&row.evidence_id).unwrap();
+            holder.as_ref() == digest && row.named_at(row.commit).as_ref() == digest
+        };
+        assert_eq!(rows.iter().filter(held).count(), 2, "{digest:?}: {rows:?}");
     }
     // Every writer stored the same bytes, for both projects.
     let digests: i64 = fixture
