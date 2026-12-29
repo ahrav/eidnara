@@ -445,7 +445,7 @@ A memory written here is stored for eidnara_search, as labeled model inference. 
 }
 ```
 
-### eidnara_search — description ~250 tokens, params ~147 tokens (total ~397)
+### eidnara_search — description ~281 tokens, params ~147 tokens (total ~428)
 
 **Description:**
 

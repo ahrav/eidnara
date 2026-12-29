@@ -26,7 +26,7 @@ const LINE_END = /\r\n|[\n\r\v\f\u0085\u2028\u2029]/g;
  * line stands two spaces in, so that only the answer's own lines open at the first column. The caller writes what
  * stands ahead of the first line: two spaces, or the answer's own words.
  */
-export function continueLines(text: string, end = "\n  "): string {
+export function continueLines(text: string, end: "\n  " | " " = "\n  "): string {
     return text.replace(LINE_END, end);
 }
 

@@ -1,7 +1,8 @@
 /**
  * This module renders explicit `eidnara_search` output under a token budget.
  *
- * The renderer bounds each dynamic result field to `MAX_DYNAMIC_FIELD_BYTES` of valid UTF-8 before tokenization.
+ * The renderer bounds each dynamic result field to `MAX_RENDER_FIELD_BYTES` of valid UTF-8 before tokenization, and
+ * indents the further lines of a stored text behind that cut, outside the bound.
  * Packing retains a ranked prefix of complete result blocks under `MAX_RENDERED_RESULT_TOKENS`.
  */
 
