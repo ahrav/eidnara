@@ -139,7 +139,7 @@ pub struct SwitchedReview {
     capture_consent: UserConsent<CaptureWord>,
     /// The review that the user's own file has on as it stands. A pass can last for minutes, and its projects and their settings are those of its start.
     pub(crate) review_reads: UserConsent<ReviewReads>,
-    /// What the files that decide for a root have on as they stand. While memory is off no stored one is reviewed. Behind a project's no to the review neither its memories nor its sessions are.
+    /// Which review the files that decide for a root let it have, as they stand. While memory is off no stored one is reviewed. Behind a project's no to the review neither its memories nor its sessions are.
     pub(crate) memory_by_root: Option<MemoryByRoot>,
     /// Each review's stage-1 record until its proposal is applied, and each project's last stage-1 failure.
     stage_one: Arc<StageOneBook>,
@@ -183,17 +183,17 @@ impl SwitchedReview {
     /// Whether the stored memories of `root` may be reviewed now. It can wait for the user's file and for the root's.
     fn reviews_memories_of(&self, root: &Path) -> bool {
         self.review_reads.word() == ReviewReads::Memories
-            && (self.memory_by_root.as_ref()).is_some_and(|of_root| of_root(root) == (true, true))
+            && (self.memory_by_root.as_ref()).is_some_and(|of| of(root) == ReviewReads::Memories)
     }
 
     /// Whether the sessions of `root` may be reviewed now, by the files that decide for it, which it can wait for. The review asks the user's own file by itself, and nobody asks here whether memory is on.
     fn reviews_sessions_of(&self, root: &Path) -> bool {
-        (self.memory_by_root.as_ref()).is_some_and(|of_root| of_root(root).1)
+        (self.memory_by_root.as_ref()).is_some_and(|of| of(root) == ReviewReads::Sessions)
     }
 }
 
-/// Whether memory is on for a root, and whether the review is. The second is no yes either where the root's configuration is refused: a file that nobody can read can hold a no.
-pub(crate) type MemoryByRoot = Arc<dyn Fn(&Path) -> (bool, bool) + Send + Sync>;
+/// The review that a root has. A root whose configuration is refused has none: a file that nobody can read can hold a no.
+pub(crate) type MemoryByRoot = Arc<dyn Fn(&Path) -> ReviewReads + Send + Sync>;
 
 /// Asks `load`, a root's configuration by the user's file, the project's and the one at the root of its checkout. A
 /// directory that is away can hold a no that nobody reads, as on a disk that is not mounted, so it is no yes. A file
@@ -203,16 +203,17 @@ pub(crate) fn memory_by_root(
     load: impl Fn(&Path) -> Arc<crate::config::DaemonConfig> + Send + Sync + 'static,
 ) -> MemoryByRoot {
     let load = Arc::new(load);
-    let roots = Mutex::new(BTreeMap::<PathBuf, UserConsent<(bool, bool)>>::new());
+    let roots = Mutex::new(BTreeMap::<PathBuf, UserConsent<ReviewReads>>::new());
     Arc::new(move |root: &Path| {
         let is_on = {
             let mut roots = (roots.lock()).unwrap_or_else(std::sync::PoisonError::into_inner);
             let of_root = roots.entry(root.to_path_buf()).or_insert_with(|| {
                 let (load, root) = (Arc::clone(&load), root.to_path_buf());
                 let asks = move |_: &mut (), _: Option<&_>, _: Option<&_>| {
-                    let (config, is_there) = (load(&root), root.is_dir());
-                    let is_reviewed = config.memory_reviewer_model().is_some();
-                    (is_there && config.memory_enabled, is_there && is_reviewed)
+                    let config = load(&root);
+                    let reads = config.review_reads();
+                    let on = config.memory_enabled || reads == ReviewReads::Sessions;
+                    (on && root.is_dir()).then_some(reads).unwrap_or_default()
                 };
                 UserConsent::of_user_tier(|| (None, None), asks)
             });
@@ -333,7 +334,7 @@ pub(crate) fn module_projects(
     let mut projects: BTreeMap<String, ProjectRoute> = BTreeMap::new();
     for (reviews, _, binding) in roots {
         let root = binding.project_root.to_string_lossy().to_string();
-        // The user tier alone turns the review on and gives its settings, and a project's no is asked for ahead of each review ([`SwitchedReview::memory_by_root`]). The tier as it reads now decides them, so a switch turned off stops the reviews of a root whose routes have closed; without it the binding's own load stands.
+        // The user tier alone turns the review on and gives its settings, and a project's no is asked for ahead of each review ([`SwitchedReview::memory_by_root`]). The tier as it reads now decides the settings, so a switch turned off stops the reviews of a root whose routes have closed; without it the binding's own load stands.
         let config = user_tier.unwrap_or(&binding.config);
         // A root whose own tier file the load refused is reviewed by no one, as it is folded by no one.
         let admitted = binding.config.admission == crate::config::ConfigAdmission::Admitted;

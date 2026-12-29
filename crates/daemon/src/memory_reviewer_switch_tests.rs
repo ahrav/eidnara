@@ -718,16 +718,15 @@ fn by_the_files(rig: &Rig, switch: &str) -> Arc<Worker> {
     std::fs::write(home.join("eidnara/eidnara.jsonc"), own).unwrap();
     let mut worker = rig.restarted();
     let by_files = Arc::get_mut(&mut worker).unwrap();
-    let (cache, listed_by) = (
-        Default::default(),
+    let (cache, read) = (
         std::sync::Mutex::<ConfigCache>::default(),
+        crate::config::tiers_with_the_users_in(&home),
     );
-    let read = crate::config::tiers_with_the_users_in(&home);
-    let (store, bindings) = (Arc::clone(&rig.store), Arc::clone(&rig.handler.bindings));
-    by_files.projects = Arc::new(move || {
-        let user_tier = (listed_by.lock().unwrap()).user_tier(Some(home.as_os_str()), None);
-        module_projects(&store, &bindings, Some(&user_tier))
-    });
+    by_files.projects = Arc::new(reviewed_projects(
+        Arc::clone(&rig.store),
+        Arc::clone(&rig.handler.bindings),
+        move |held, _, _| held.user_tier(Some(home.as_os_str()), None),
+    ));
     by_files.switched.memory_by_root = Some(memory_by_root(move |root: &Path| {
         ConfigCache::effective_for_project(&cache, &*read, root)
     }));
@@ -6254,11 +6253,18 @@ async fn no_memory_is_reviewed_while_a_file_that_decides_for_its_project_has_mem
         for off in [
             r#"{ "memory": { "enabled": false } }"#,
             r#"{ "enabled": false }"#,
+            r#"{ "memory_reviewer": { "enabled": false } }"#,
         ] {
+            if at_the_checkout && off.contains("memory_reviewer") {
+                continue;
+            }
             write(off);
             let settled = worker.drain(&CancellationToken::new()).await;
             assert_eq!(settled, 0, "{case}, {off}");
             assert!(rig.attempts().is_empty(), "{case}, {off}");
+            let project = rig.project.to_string_lossy();
+            let queued = (rig.store).ready_memory_reviewer_jobs(&project, 16, crate::now_ms());
+            assert!(queued.unwrap().is_empty(), "{case}, {off}");
         }
         write(r#"{ "memory": { "auto_capture": false, "auto_promote": false } }"#);
         let settled = worker.drain(&CancellationToken::new()).await;
@@ -7835,39 +7841,86 @@ async fn two_quiet_projects() -> (Rig, PathBuf) {
     (rig, second)
 }
 
-/// The file of one project says no to the review, and the user's own has it on. A pass sends the session of the other project alone, whichever of the two says no, and a further pass behind the no commits nothing. Once the no is out, the session that waited is sent. The files stand on disk, and the projects are listed by the user's tier, as the daemon lists them.
+/// The user's own file has the review on. Where both projects say no by theirs, a pass sends nothing, a further one commits nothing, and the project that goes on saying no has no row of the review, not even the time from which its sessions count. Where one says no, a pass sends the session of the other alone, whichever of the two it is. Once the no is out, what waited is sent, also what was said behind the no in a session that was open. The files stand on disk, and the projects are listed by the user's tier, as the daemon lists them.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_projects_no_keeps_that_project_alone_out_of_a_pass() {
+    const NO: &str = r#"{ "memory_reviewer": { "enabled": false } }"#;
     for no_in_the_second in [false, true] {
         let (rig, second) = two_quiet_projects().await;
         let worker = by_the_files(&rig, r#""review": "session""#);
-        let (out, says_no, reviewed) = if no_in_the_second {
-            (LINTER, &second, THURSDAY)
-        } else {
-            (THURSDAY, &rig.project, LINTER)
+        let write = |root: &Path, text: &str| {
+            std::fs::create_dir_all(root.join(".eidnara")).unwrap();
+            std::fs::write(root.join(".eidnara/eidnara.jsonc"), text).unwrap();
         };
-        std::fs::create_dir_all(says_no.join(".eidnara")).unwrap();
-        let file = says_no.join(".eidnara/eidnara.jsonc");
-        std::fs::write(&file, r#"{ "memory_reviewer": { "enabled": false } }"#).unwrap();
-        rig.answers(&[NO_CHANGES, NO_CHANGES]);
+        let ((out, says_no), (reviewed, other)) = if no_in_the_second {
+            ((LINTER, &second), (THURSDAY, &rig.project))
+        } else {
+            ((THURSDAY, &rig.project), (LINTER, &second))
+        };
+        rig.answers(&[NO_CHANGES; 8]);
+
+        write(says_no, NO);
+        write(other, NO);
+        let kernel = rig.handler.kernel.kernel_store().unwrap();
+        let digest = kernel_routes::ProjectBinding::new(says_no)
+            .digest()
+            .to_owned();
+        let (from, to) = (format!("{digest}#"), format!("{digest}$"));
+        let of_the_review = || {
+            let budget = kernel::applicability::EvalBudget::new(None, Arc::default());
+            let producer = crate::memory_reviewer::change_detection::PRODUCER;
+            kernel.commit_count_in_key_range_within_budget(&budget, producer, (&from, &to), 8)
+        };
+        worker.pass(&CancellationToken::new()).await;
+        let tip = kernel.tip().unwrap();
+        worker.pass(&CancellationToken::new()).await;
+        assert!(detection_attempts(&rig).is_empty(), "{out}");
+        assert_eq!(kernel.tip().unwrap(), tip, "{out}");
+        assert_eq!(of_the_review().unwrap(), 0, "{out}");
+
+        write(other, "{}");
         worker.pass(&CancellationToken::new()).await;
         let sent = detection_attempts(&rig);
         assert_eq!(sent.len(), 1, "{out}");
         assert!(sent[0].prompt.contains(reviewed), "{}", sent[0].prompt);
         assert!(!sent[0].prompt.contains(out), "{}", sent[0].prompt);
 
-        let kernel = rig.handler.kernel.kernel_store().unwrap();
-        let tip = kernel.tip().unwrap();
-        worker.pass(&CancellationToken::new()).await;
+        let said_behind_the_no = "Branches are cut on Tuesdays from now on.";
+        if !no_in_the_second {
+            let at_ms = u64::try_from(crate::now_ms()).unwrap();
+            rig.publish_later("later-1", at_ms, said_behind_the_no)
+                .await;
+            rig.settle_capture().await;
+        }
+        worker.drain(&CancellationToken::new()).await;
         assert_eq!(detection_attempts(&rig).len(), 1, "{out}");
-        assert_eq!(kernel.tip().unwrap(), tip, "{out}");
 
-        std::fs::write(&file, "{}").unwrap();
-        worker.pass(&CancellationToken::new()).await;
-        let sent = detection_attempts(&rig);
-        assert_eq!(sent.len(), 2, "{out}");
-        assert!(sent[1].prompt.contains(out), "{}", sent[1].prompt);
+        write(says_no, "{}");
+        worker.drain(&CancellationToken::new()).await;
+        let sent = detection_attempts(&rig).split_off(1);
+        let is_sent = |text: &str| sent.iter().any(|sent| sent.prompt.contains(text));
+        assert!(is_sent(out), "{sent:?}");
+        assert_ne!(of_the_review().unwrap(), 0, "a review of it commits");
+        assert_eq!(is_sent(said_behind_the_no), !no_in_the_second, "{sent:?}");
     }
+}
+
+/// A pass can last for minutes. A project that says no while it reviews another is left out of the rest of it. Both projects say no here, so the test does not depend on their order.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_projects_no_counts_in_the_pass_that_is_under_way() {
+    let (rig, second) = two_quiet_projects().await;
+    let worker = by_the_files(&rig, r#""review": "session""#);
+    rig.answers(&[NO_CHANGES, NO_CHANGES]);
+    let roots = [rig.project.clone(), second];
+    *rig.state.on_start.lock().unwrap() = Some(Box::new(move || {
+        for root in roots {
+            std::fs::create_dir_all(root.join(".eidnara")).unwrap();
+            let no = r#"{ "memory_reviewer": { "enabled": false } }"#;
+            std::fs::write(root.join(".eidnara/eidnara.jsonc"), no).unwrap();
+        }
+    }));
+    worker.pass(&CancellationToken::new()).await;
+    assert_eq!(detection_attempts(&rig).len(), 1);
 }
 
 /// A pass reviews one project's session after another's, and each review can wait on its requests for minutes. The worker evaluates the owner's record again before each session review, so an evaluation that went stale during one project's review is fresh for the next.

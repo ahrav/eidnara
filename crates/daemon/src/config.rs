@@ -187,7 +187,7 @@ pub enum ReviewReads {
 /// The user tier's MemoryReviewer switch and its settings.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct MemoryReviewerConfig {
-    /// User-only consent to review the project's memories with the configured model through the host's model execution, as `review` says: by default each session that ended is read beside the delivered statements and the changes a later user message makes are written; under `review: memory` or `apply: propose` the worker selects memories, sends each with its evidence, and records a proposal. The switch stands in for the deployment owner's activation record.
+    /// The user's consent, which no project gives and a project's `false` takes back for its own root, to review the project's memories with the configured model through the host's model execution, as `review` says: by default each session that ended is read beside the delivered statements and the changes a later user message makes are written; under `review: memory` or `apply: propose` the worker selects memories, sends each with its evidence, and records a proposal. The switch stands in for the deployment owner's activation record.
     pub enabled: bool,
     /// The `provider/model` every review request names: each session review request under `review: session`, and each proposal request under `review: memory` or `apply: propose`; absent, the first model of the History Summarizer's chain.
     pub model: Option<String>,
@@ -1285,9 +1285,9 @@ impl ConfigCache {
     }
 
     /// The daemon-level `contradiction_candidates.enabled`: the user tier's value over the
-    /// default. A project tier cannot set the key, so the merge names no project and its result
-    /// holds for every project. Tier warnings are left to the routes' loads, which report them on
-    /// every bind.
+    /// default, and a yes where the user has the review on. No project tier is merged: the result
+    /// is the daemon's own, and a project's no to the review counts in its routes' loads. Tier
+    /// warnings are left to these loads, which report them on every bind.
     pub fn contradiction_candidates_enabled(&mut self) -> bool {
         let user = user_config_base_from(
             std::env::var_os("XDG_CONFIG_HOME").as_deref(),
@@ -4804,22 +4804,27 @@ mod tests {
         // Beside the user's yes a project's no counts, and the consents that the review alone turned on go with it.
         let no = serde_json::json!({ "memory_reviewer": { "enabled": false } });
         let yes = serde_json::json!({ "memory_reviewer": { "enabled": true } });
-        let mut named = summarizer.clone();
-        named["source_capture"] = serde_json::json!({ "enabled": true });
+        let mut names_one = summarizer.clone();
+        names_one["source_capture"] = serde_json::json!({ "enabled": true });
+        let mut named = names_one.clone();
         named["contradiction_candidates"] = serde_json::json!({ "enabled": true });
         let malformed = serde_json::json!({ "memory_reviewer": { "enabled": "false" } });
         for (user, project, is_on, consents) in [
-            (&summarizer, &no, false, false),
-            (&named, &no, false, true),
-            (&summarizer, &yes, true, true),
-            (&summarizer, &malformed, true, true),
-            (&no, &no, false, false),
+            (&summarizer, &no, false, [false, false]),
+            (&names_one, &no, false, [true, false]),
+            (&named, &no, false, [true, true]),
+            (&summarizer, &yes, true, [true, true]),
+            (&summarizer, &malformed, true, [true, true]),
+            (&no, &no, false, [false, false]),
         ] {
             let (cfg, warnings) = merge_tiers_with_warnings(Some(user), Some(project));
             let case = format!("{user} beside {project}");
             assert_eq!(cfg.memory_reviewer.enabled, is_on, "{case}");
-            assert_eq!(cfg.source_capture_enabled, consents, "{case}");
-            assert_eq!(cfg.contradiction_candidates_enabled, consents, "{case}");
+            let kept = [
+                cfg.source_capture_enabled,
+                cfg.contradiction_candidates_enabled,
+            ];
+            assert_eq!(kept, consents, "{case}");
             assert!(warnings.is_empty(), "{case}: {warnings:?}");
         }
         for user in [None, Some(&no)] {

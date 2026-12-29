@@ -1250,8 +1250,11 @@ describe("the session review in the status", () => {
         const below = join(project, "src");
         mkdirSync(below);
         const tier = join(project, ".eidnara", "eidnara.jsonc");
+        const userConfigFile = personsFile({
+            memory_reviewer: { enabled: true, model: "prov/reviewer" },
+        });
         const run = async (cwd: string, args = ["status"]) => {
-            const { deps, recorded } = harness({ cwd });
+            const { deps, recorded } = harness({ cwd, userConfigFile });
             deps.resolveProjectRoot = defaultResolveProjectRoot;
             expect(await runReviewCommand(args, deps)).toBe(0);
             return recorded.stdout.join("\n");
@@ -1270,6 +1273,7 @@ describe("the session review in the status", () => {
         ]);
         expect(said.join("\n")).toBe(without);
         expect(await run(below)).toBe(await run(project));
+        expect(await run(join(project, "gone"))).toBe(without);
         const json = await run(project, ["status", "--json"]);
 
         for (const none of [
@@ -1283,7 +1287,6 @@ describe("the session review in the status", () => {
         ])
             expect(await told(none)).toBe(without);
         expect(await run(project, ["status", "--json"])).toBe(json);
-        expect(await run(join(project, "gone"))).toBe(without);
     });
 
     test("a refused file reads not certain with the reader's refusal", async () => {

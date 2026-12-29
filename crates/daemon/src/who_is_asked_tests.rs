@@ -236,6 +236,8 @@ const TABLE: &[Row] = &[
     row(File::Checkout("{"), &[Before], [Y, Y,  N, N, N, N,  N, N, N,  N]),
     row(File::Checkout(r#"{"memory": {"enabled": false}}"#), &[Meanwhile], [Y, Y,  Y, Y, Y, Y,  N, N, N,  Y]),
     row(File::Checkout(r#"{"memory": {"auto_capture": false}}"#), &[Meanwhile], [Y, Y,  Y, Y, Y, Y,  Y, Y, Y,  Y]),
+    // Of the keys, memory and capture alone are taken from there.
+    row(File::Checkout(r#"{"memory_reviewer": {"enabled": false}}"#), BOTH, [Y, Y,  Y, Y, Y, Y,  Y, Y, Y,  Y]),
 ];
 
 /// A project's file that names a model for every caller.

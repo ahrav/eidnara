@@ -32,10 +32,10 @@ the sources of their time.
 `tier_class()` (`:657-693`) assigns 14 to `UserOnly`, nine to
 `ProjectAllowed`, and two to `ProjectRaiseOnly`. These counts describe the
 source snapshot, not the expected policy used by the check. In the current tree,
-`tier_class()` (`crates/daemon/src/config.rs#tier_class`) assigns 25 of 36 keys
-to `UserOnly`, five to `ProjectAllowed`, and six to `ProjectRaiseOnly`:
+`tier_class()` (`crates/daemon/src/config.rs#tier_class`) assigns 24 of 36 keys
+to `UserOnly`, five to `ProjectAllowed`, and seven to `ProjectRaiseOnly`:
 `execute_threshold_percentage`, `memory.enabled`, `memory.auto_promote`,
-`memory.auto_capture`, `terse_text_compression.enabled`, and
+`memory.auto_capture`, `memory_reviewer.enabled`, `terse_text_compression.enabled`, and
 `terse_text_compression.min_chars`.
 
 `merge_tiers_with_warnings` (`:710-755`) applies the user tier first, then
@@ -144,7 +144,7 @@ the same user config and defaults.
 
 Use the catalog's fixed key lists to construct distinct user and project values,
 including both boolean directions, both threshold directions, and the schedule
-alias, with a distinct project value for each of the 25 user-only keys the
+alias, with a distinct project value for each of the 24 user-only keys the
 catalog Check names. Assert final values and warning keys independently of
 `tier_class`, `privileged`, and `ALL`. Include the user-only guidance-path
 resolution, not only the in-memory merge.
