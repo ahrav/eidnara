@@ -222,11 +222,12 @@ export function memoryAutoCaptureEnabled(config: {
 }
 
 const EXTRACTION_WAITS = "Memory extraction waits for a summarizer model.";
-/** The daemon can clear a queued text that no model has read once it is seven days old, at a later turn of its own project
- * and harness or on its own clock (`CAPTURE_UNPREPARED_MAX_AGE_MS`). Where nobody works in these it can once the text is
- * thirty days old. */
-export const WAITING_MESSAGES_EXPIRE =
-    "Messages that wait can expire after seven days; memories already saved are unaffected.";
+/** When the store can drop a queued text that no model has read: past seven days (`CAPTURE_UNPREPARED_MAX_AGE_MS`) once its
+ * queue, that of its project, harness and principal, has been asked for work for an hour, and past thirty
+ * (`CAPTURE_UNASKED_MAX_AGE_MS`) in any case. */
+const WAITING_CAN_BE_DROPPED =
+    "can be dropped once it has waited more than seven days and you have worked in its project with its harness for an hour, and once it has waited more than 30 days in any case";
+export const WAITING_MESSAGES_EXPIRE = `A message that waits ${WAITING_CAN_BE_DROPPED}; memories already saved are unaffected.`;
 
 /** For a footer, which has one line and cuts what is longer, the command at its end first. */
 export const MEMORY_EXTRACTION_WAITS_STATUS = "Memory waits for a model: run eidnara setup";
@@ -236,9 +237,15 @@ export const MEMORY_EXTRACTION_WAITS_STATUS = "Memory waits for a model: run eid
  */
 const andAModel = (block: unknown): string =>
     namesModel(block) ? "" : " and name a summarizer model";
-/** What becomes of messages while the `disable` of `block` is true and capture is on. */
-export function messagesWaitWhileOff(block: unknown): string {
-    return `What you say still waits for up to seven days, or thirty in a project that you leave, and is read once you take the key out${andAModel(block)}. To keep none of it, set memory.auto_capture to false.`;
+/**
+ * What becomes of messages while the `disable` of `block` is true and capture is on. `isShort` is for a notice that comes by
+ * itself, where the whole rule finds no room.
+ */
+export function messagesWaitWhileOff(block: unknown, isShort = false): string {
+    const drop = isShort
+        ? "it can be dropped after seven days, or 30 where nobody works"
+        : `a message ${WAITING_CAN_BE_DROPPED}`;
+    return `What you say still waits and is read once you take the key out${andAModel(block)}; ${drop}. To keep none of it, set memory.auto_capture to false.`;
 }
 /** The same line where the user has turned the summarizer off. */
 export const MEMORY_EXTRACTION_OFF_STATUS = `${SUMMARIZER_DISABLED}: no memory is taken from new messages`;
@@ -251,12 +258,16 @@ const SETTINGS_REFUSED = "Eidnara's settings are refused";
 export const SETTINGS_REFUSED_STATUS = `${SETTINGS_REFUSED}: run eidnara doctor`;
 export const SETTINGS_REFUSED_NOTICE = `${SETTINGS_REFUSED} as they stand. \`eidnara doctor\` names the file and the reason. Put it right and start again.`;
 
-export const MEMORY_EXTRACTION_WAITS_NOTICE = `${EXTRACTION_WAITS} ${WAITING_MESSAGES_EXPIRE} Run \`eidnara setup\` and answer \`${CHOOSE_MODEL_ANSWER}\`. Restart for a new session.`;
+export const MEMORY_EXTRACTION_WAITS_NOTICE = `${EXTRACTION_WAITS} Run \`eidnara setup\` and answer \`${CHOOSE_MODEL_ANSWER}\`. Restart for a new session. ${WAITING_MESSAGES_EXPIRE}`;
 
 /** Behind a count of what waits: the queue holds each part of a long message as a source of its own. */
 export function countsParts(count: number): string {
     return count === 1 ? " It can be a part of a longer one." : " A long one counts as several.";
 }
+
+/** The seven days of `WAITING_CAN_BE_DROPPED`, for the queue that a status counts. */
+const WAITING_HERE_CAN_BE_DROPPED =
+    "One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.";
 
 /** Why a session gets its own messages alone: the daemon cannot tell which key the others were typed under. */
 const OTHER_KEY = "shows a key that Eidnara's daemon was started without";
@@ -300,12 +311,13 @@ export function projectCaptureOffText(
 }
 
 /**
- * What a status says of memory: how many messages wait for a model and since when, by `waiting_messages` of
- * `session.status`, how many of them this session does not get, then `notice`, and last what capture gave up on.
- * `undefined` where none of them is. While capture is off, by `capture`, it says so, also where nothing waits: the user
- * has no other place to see it. Its words then are `projectOff`, of {@link projectCaptureOffText}, where there is one. This
- * session gives nothing to a model for it then, so a model that is missing does not matter. What the store
- * of sources and the reviews do goes by switches of their own, of which this says nothing.
+ * What a status says of memory, and last what capture gave up on. Where messages wait: how many and since when, by
+ * `waiting_messages` of `session.status`, how many of them this session does not get, and then `notice` or, where none is
+ * handed in, when the store can drop one. Where none waits: `notice` alone. `undefined` where none of these is.
+ * While capture is off, by `capture`, it says so and neither `notice` nor that rule stands, also where nothing waits: the
+ * user has no other place to see it. Its words then are `projectOff`, of {@link projectCaptureOffText}, where there is one.
+ * This session gives nothing to a model for it then, so a model that is missing does not matter. What the store of sources
+ * and the reviews do goes by switches of their own, of which this says nothing.
  */
 export function memoryStatusText(
     status: unknown,
@@ -339,7 +351,7 @@ function waitingStatusText(
         return `${off} ${count} earlier ${messages} still stored for it, the oldest since ${since}.${countsParts(count)}${elsewhere} This session gives ${them} to no model for it while it is off. To drop ${them}, run: /${MEMORY_MARK_COMMAND} drop-waiting`;
     }
     const waiting = `${waits.text}.${countsParts(count)}${elsewhere}`;
-    return notice === undefined ? waiting : `${waiting} ${notice}`;
+    return `${waiting} ${notice ?? WAITING_HERE_CAN_BE_DROPPED}`;
 }
 
 /**
@@ -380,7 +392,7 @@ export interface UnreadText {
 }
 
 /**
- * Tells the user, once in a process, that what no model has read since `oldestAtMs` will be dropped. `show` answers
+ * Tells the user, once in a process, when what no model has read since `oldestAtMs` can be dropped. `show` answers
  * whether the user could see it, and where that takes a while no other pass tells it meanwhile.
  */
 export function noticeUnreadText(
@@ -408,7 +420,7 @@ export function noticeUnreadText(
         shown[UNREAD_NOTICE_SHOWN] = isShown;
     };
     const isShown = show(
-        `${why} The oldest message has waited ${days} days; after seven it is not kept. ${ways}`,
+        `${why} The oldest message has waited ${days} days. Eidnara can drop one after more than seven days once you have worked in its project with its harness for an hour, and after 30 in any case. ${ways}`,
     );
     settle(isShown !== false);
     if (typeof isShown !== "boolean") void isShown.then(settle, () => settle(false));
@@ -1258,16 +1270,20 @@ function lossDays({ firstAtMs, lastAtMs }: GivenUp): string {
     return first === last ? ` on ${last}` : ` between ${first} and ${last}`;
 }
 
-/** What the user is told of a loss. It names no path, since the notice can reach any terminal. A model gave no answer where
- * some waited neither for their session nor elsewhere, and none reads anything where the user's `config` has none. A status
- * says that by itself, so `isStatus` leaves out what helps. */
+/** What the user is told of a loss. It names no path, since the notice can reach any terminal. Where the user's file names a
+ * model and some waited neither for their session nor elsewhere, its key is the first thing to check. That can be the wrong
+ * step, since no answer of the daemon says why it gave one of these up. None reads anything where the user's `config` has
+ * none. A status says that by itself, so `isStatus` leaves out what helps. A cut takes neither the count with its days nor
+ * the step. */
 function givenUpParts(loss: GivenUp, config?: SummarizerConfig, isStatus = false): NoticePart[] {
     const { count, unopened = 0, elsewhere = 0 } = loss;
     const cause = config && emptyChainCause(config.history_summarizer);
     const reader =
         cause === SUMMARIZER_DISABLED
             ? `No model reads them, because ${SUMMARIZER_DISABLED} in your eidnara.jsonc. Take that key out${andAModel(config?.history_summarizer)}, and what you say next is read.`
-            : "Run `eidnara setup` to choose the model that reads them.";
+            : cause !== undefined
+              ? "Run `eidnara setup` to choose the model that reads them."
+              : "Check the key or sign-in of the summarizer model, and that its account has credit; for another model, run `eidnara setup`.";
     const parts: [text: string, rank: number, isSaid?: boolean][] = [
         [
             `Eidnara gave up on ${count} ${count === 1 ? "message or part of a long one" : "messages or parts of long ones"}${lossDays(loss)}: ` +
@@ -1281,12 +1297,12 @@ function givenUpParts(loss: GivenUp, config?: SummarizerConfig, isStatus = false
         ],
         [`${elsewhere} of ${count} still waited after more than thirty days.`, 2, elsewhere > 0],
         [
-            "What still waits is read once you open its project in its harness, under the same `principal` or none, and send a message.",
+            "Anything that still waits is read once you open its project in its harness, under the same `principal` or none, and send a message.",
             4,
             elsewhere > 0 && cause === undefined && !isStatus,
         ],
         ["Capture saved no memory from them.", 1],
-        [reader, 1, (cause !== undefined || count > unopened + elsewhere) && !isStatus],
+        [reader, 0, (cause !== undefined || count > unopened + elsewhere) && !isStatus],
     ];
     return parts.flatMap(([text, rank, isSaid = true]) => (isSaid ? [{ text, rank }] : []));
 }
