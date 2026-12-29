@@ -68,8 +68,9 @@ impl<'a> SeedMemory<'a> {
 
 /// In whose name a statement is written, and who reads the record it writes. A statement in the name of the Bind's
 /// principal has that principal as its writer, or is rejected with `writer_not_the_principal`. A retirement's standing
-/// chooses its route and its key alone: the daemon retires the record of the object id where the route reads it, and does
-/// not compare its scope with the standing.
+/// chooses its route and its key alone: the daemon retires the record of the object id where the route reads it and may
+/// change it, and does not compare its scope with the standing. In a principal's name it refuses a correction or a
+/// retirement of a record that every principal reads, unless the record is of the host memory tool's lineage.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SeedStanding {
     /// In nobody's name: the route names no principal and the record no author. Every principal of the workspace reads it.

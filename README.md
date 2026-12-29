@@ -940,7 +940,7 @@ A seeding statement is one JSON object:
 - In a build from this checkout's source, optionally `author`, the principal in whose name the statement is written,
   and beside it `own`: `true` makes the memory one that this principal alone finds and reads, under version 2 of the
   contract. A `name` then identifies the memory for that author, and an own memory apart from another of the same
-  name. A `correct` of an own memory states both members again, and a `retire` needs the route's principal alone.
+  name. A `correct` of an own memory states both members again, and a `retire` needs the route's principal alone. With an `author`, a `correct` or a `retire` of a memory that the whole workspace reads is refused with `admission_policy`, unless that memory's `lineage` is `eidnara_memory`; with none it is taken.
 - The `memory` of a `put` or a `correct` holds `category`, `summary`, `rationale`, `source_kind` and `lineage`, each a
   string. The `category` and `lineage` are not blank, and `source_kind` must be `assistant`, `model`,
   `memory_classifier` or `user`. A `correct` repeats the `source_kind` and the `lineage` of its predecessor.
