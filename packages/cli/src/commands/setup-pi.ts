@@ -29,6 +29,7 @@ import {
     PI_MINIMUM_VERSION,
     PI_PACKAGE_NAME,
 } from "../lib/pi-helpers";
+import { offerPi, type RunnerSteps, runnerSteps } from "../lib/pi-runner";
 import type { PromptIO } from "../lib/prompts";
 import { standaloneVersion } from "../lib/semver";
 import {
@@ -57,6 +58,8 @@ export interface SetupEnvironment {
         getPiUserConfigPath: typeof getSharedUserConfigPath;
         getPiUserExtensionsPath: typeof getPiUserExtensionsPath;
     };
+    /** What fetches a Pi for the daemon's own calls. Without it setup asks nothing about one. */
+    runner?: RunnerSteps;
 }
 
 export interface RunSetupOptions {
@@ -77,6 +80,7 @@ const DEFAULT_ENV: SetupEnvironment = {
         getPiUserConfigPath: getSharedUserConfigPath,
         getPiUserExtensionsPath,
     },
+    runner: runnerSteps(),
 };
 
 const versionWarning = (version: string): string =>
@@ -391,6 +395,7 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
     if (projectWarning !== undefined) prompts.log.warn(projectWarning);
 
     let registration: PluginEntryResult | undefined;
+    let settings: Parameters<typeof offerPi>[1] = {};
     try {
         const proposal = proposeEidnaraConfig(configPath, {
             history_summarizerModel,
@@ -407,9 +412,9 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
         });
         const oversize = oversizeOf(configPath, proposal);
         if (oversize !== undefined) throw new Error(`${oversize}. Shorten it, then rerun setup.`);
-        const withoutModel = proposedWithoutModelWarning(
-            loadUserTierConfigText(configPath, proposal),
-        );
+        const proposed = loadUserTierConfigText(configPath, proposal);
+        settings = proposed.config;
+        const withoutModel = proposedWithoutModelWarning(proposed);
         if (withoutModel !== undefined) prompts.log.warn(withoutModel);
         if (dryRun) {
             prompts.log.message(`[dry-run] would write Eidnara config to ${configPath}`);
@@ -473,6 +478,8 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
     const inOpenCode =
         !dryRun && (isFirstChain || isLastChain) ? openCodesCompaction(configPath) : undefined;
     if (inOpenCode !== undefined) prompts.log.warn(inOpenCode);
+    if (configureHost && env.runner !== undefined)
+        await offerPi(prompts, settings, { path: binary.path, version }, env.runner, dryRun);
     // Pi has no `/eidnara-aug` where Eidnara is off, and refuses it for a researcher that is off or kept without a model.
     const canAugment =
         eidnara.enabled &&

@@ -620,6 +620,7 @@ fn a_stored_inventory_reads_back_as_written_and_an_oversized_one_is_marked() {
         project: "9f".repeat(2),
         oversized: false,
         lines: vec![7, u64::MAX],
+        own: Vec::new(),
     };
     let unit = inventory_unit(&inventory);
     assert_eq!(

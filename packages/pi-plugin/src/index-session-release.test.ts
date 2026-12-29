@@ -607,9 +607,11 @@ describe("Pi daemon transport across runtime teardown", () => {
             ) => {
                 const same = (_name: string, text: string) => text;
                 const theme = { fg: same, bold: (text: string) => text };
-                const dialog = open({ requestRender() {} }, theme, undefined, () => {});
+                const tui = { requestRender() {}, terminal: { columns: 200, rows: 200 } };
+                const dialog = open(tui, theme, undefined, () => {});
                 drawn = Bun.stripANSI(dialog.render(200).join(" ")).replace(/[│\s]+/g, " ");
                 dialog.dispose?.();
+                return true;
             };
             const base = captureContext({});
             const ctx = { ...base, cwd, ui: { ...base.ui, custom } };

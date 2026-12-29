@@ -41,12 +41,17 @@ import { isCaptureRow, readObjectRowsChunked } from "../eidnara-search/kernel-me
 import { executeCandidates } from "./candidates";
 import {
     EIDNARA_MEMORY_RESPONSE_BUDGET_BYTES,
+    FINDING_CATEGORY,
     GET_MAX_CLAIMS,
     MERGE_MAX_TARGETS,
 } from "./constants";
 import { executeDispute } from "./dispute";
 import type { EidnaraMemoryAction, EidnaraMemoryArgs } from "./types";
-import { assertEidnaraMemoryFieldTypes, assertEidnaraMemoryWriteShape } from "./write-shape";
+import {
+    assertEidnaraMemoryFieldTypes,
+    assertEidnaraMemoryWriteShape,
+    requireFindingEvidence,
+} from "./write-shape";
 
 /** Every memory the tool writes lives in this kernel domain. */
 export const EIDNARA_MEMORY_DOMAIN_ID = MEMORY_DOMAIN_ID;
@@ -242,18 +247,24 @@ function contentOf(args: EidnaraMemoryArgs): string {
     return content;
 }
 
+/** The store holds one text beside a summary, so evidence stands ahead of a reason. */
+function rationaleOf(args: EidnaraMemoryArgs): string {
+    return args.evidence?.trim() || (args.reason?.trim() ?? "");
+}
+
 function decisionSpec(
     args: EidnaraMemoryArgs,
     category: string,
     identity: RootedWriteIdentity,
     lineage: { sourceId: string; sourceRevision: number },
 ): DecisionSpecInput {
+    requireFindingEvidence(category, args.evidence);
     return {
         decision_id: derivedId("dec", identity, 0),
         object_id: derivedId("mem", identity, 0),
         domain_id: EIDNARA_MEMORY_DOMAIN_ID,
         decision_kind: category,
-        payload: { summary: contentOf(args), rationale: args.reason?.trim() ?? "" },
+        payload: { summary: contentOf(args), rationale: rationaleOf(args) },
         source_id: lineage.sourceId,
         source_revision: lineage.sourceRevision,
     };
@@ -489,7 +500,7 @@ async function readMemoryRowsChunked(
     };
 }
 
-/** An anti-memory predecessor's summary is parsed back into an `antiMemory` payload — never inherited as `content` — because `assertEidnaraMemoryWriteShape` requires the payload arm for the anti-memory category. `null` counts as omitted for every inherited field, matching the shape assertion's admission of null optional strings on the schema-fallback path; a strict `undefined` test would let `reason: null` reach `decisionSpec` as an explicit empty rationale and erase the stored one. */
+/** An anti-memory predecessor's summary is parsed back into an `antiMemory` payload — never inherited as `content` — because `assertEidnaraMemoryWriteShape` requires the payload arm for the anti-memory category. `null` counts as omitted for every inherited field, matching the shape assertion's admission of null optional strings on the schema-fallback path; a strict `undefined` test would let `reason: null` reach `decisionSpec` as an explicit empty rationale and erase the stored one. The stored rationale of a finding is its evidence, which new evidence alone replaces while the memory stays a finding. */
 function revisionArgs(
     args: EidnaraMemoryArgs,
     predecessors: readonly ReadRow[],
@@ -500,6 +511,11 @@ function revisionArgs(
         ...(args.category == null && decision ? { category: decision.decision_kind } : {}),
         ...(args.reason == null && decision?.payload.rationale
             ? { reason: decision.payload.rationale }
+            : {}),
+        ...(decision?.decision_kind === FINDING_CATEGORY &&
+        (args.category == null || args.category.trim() === FINDING_CATEGORY) &&
+        !args.evidence?.trim()
+            ? { evidence: decision.payload.rationale }
             : {}),
     };
     if (args.content != null || args.antiMemory != null || !decision) return merged;
@@ -560,7 +576,7 @@ function replayMatchesRow(args: EidnaraMemoryArgs, row: ReadRow): boolean {
         return false;
     }
     if (decision.decision_kind !== (args.category?.trim() ?? "")) return false;
-    if (decision.payload.rationale !== (args.reason?.trim() ?? "")) return false;
+    if (decision.payload.rationale !== rationaleOf(args)) return false;
     if (args.antiMemory) {
         try {
             const stored = parseAntiMemoryContent(decision.payload.summary);
@@ -580,7 +596,7 @@ function replayMatchesRow(args: EidnaraMemoryArgs, row: ReadRow): boolean {
     return decision.payload.summary === args.content.trim();
 }
 
-/** The revise and merge replay probe compares only the fields this request states: an omitted category, content, or reason inherits from the retired predecessors, which no read serves, so it is consistent with whatever the successor holds, and the daemon's digest probe on the row-rebuilt spec is what proves the identity committed that successor. An explicit field must equal the stored one so a request that names different content keeps the daemon's `operation_key_reused` rejection. A generated anti-memory expiry is the one field a redelivery legitimately drifts on — it is day-aligned at delivery time — so the comparison re-renders under the stored expiry when the stored value could have been generated, mirroring the create probe. */
+/** The revise and merge replay probe compares only the fields this request states: an omitted category, content, or reason inherits from the retired predecessors, which no read serves, so it is consistent with whatever the successor holds, and the daemon's digest probe on the row-rebuilt spec is what proves the identity committed that successor. An explicit field must equal the stored one so a request that names different content keeps the daemon's `operation_key_reused` rejection. A reason beside no evidence is not compared with a finding's rationale, which it did not replace. A generated anti-memory expiry is the one field a redelivery legitimately drifts on — it is day-aligned at delivery time — so the comparison re-renders under the stored expiry when the stored value could have been generated, mirroring the create probe. */
 function replayMatchesSuccessor(
     args: EidnaraMemoryArgs,
     row: ReadRow,
@@ -589,7 +605,10 @@ function replayMatchesSuccessor(
     const decision = row.decision;
     if (!decision) return false;
     if (args.category != null && decision.decision_kind !== args.category.trim()) return false;
-    if (args.reason != null && decision.payload.rationale !== args.reason.trim()) return false;
+    const statesRationale =
+        args.evidence?.trim() ||
+        (args.reason != null && decision.decision_kind !== FINDING_CATEGORY);
+    if (statesRationale && decision.payload.rationale !== rationaleOf(args)) return false;
     if (args.antiMemory) {
         if (!generatedExpiry) {
             return renderAntiMemoryContent(args.antiMemory) === decision.payload.summary;
@@ -810,7 +829,11 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
                     : `${renderCommit(action, result, [])} ${unmatchedWriteText(spec.object_id)}`;
             }
         }
-        return renderCommit(action, result, [], spec.object_id);
+        const answer = renderCommit(action, result, [], spec.object_id);
+        // A create sent again as a new call stores a second memory, so the answer names the one that an earlier delivery would have stored.
+        return stateKey(result.state) === "unavailable:lane_full"
+            ? `${answer} If an earlier delivery of this call was stored, its memory is \`${spec.object_id}\`: read it before you send the call again.`
+            : answer;
     }
 
     if (action === "archive") {
@@ -838,9 +861,10 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             const refusal = isAvailable(probe) ? "available" : stateKey(probe.state);
             if (
                 refusal === "invalid:admission_policy" ||
+                refusal === "unavailable:lane_full" ||
                 refusal === "unavailable:outcome_unknown"
             ) {
-                // A route whose memory is off reads no row and refuses the probe ahead of the receipt ledger, so neither answer tells of the target or of an earlier delivery.
+                // A route whose memory is off reads no row and refuses the probe ahead of the receipt ledger, and a probe that found no place to wait was never sent, so none of these answers tells of the target or of an earlier delivery.
                 return `Error: The daemon did not answer whether ${target} is there or was archived by an earlier delivery of this call (${refusal}).`;
             }
             throw new MemoryInputError(
@@ -969,6 +993,13 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
     }
     const predecessors = requireVisible(read.rows, targets, derivedId("mem", identity, 0));
     const predecessorCategory = requireMergeableCategory(predecessors);
+    // A survivor keeps at most its first target's evidence, so the others' would leave without a word of the caller's.
+    const withEvidence = predecessors.filter((row) => row.decision?.payload.rationale).length;
+    if (predecessorCategory === FINDING_CATEGORY && withEvidence > 1 && !args.evidence?.trim()) {
+        throw new MemoryInputError(
+            "merge of findings that each hold evidence requires 'evidence': state what shows the merged memory; the targets' evidence is not combined automatically",
+        );
+    }
     const merged = revisionArgs(args, predecessors);
     assertEidnaraMemoryWriteShape({ ...merged, action: "revise" });
     const category = merged.category?.trim();
