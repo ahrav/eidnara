@@ -1,0 +1,3 @@
+[{"say":"Always run the linter before a commit in this repository."},
+ {"say":"Deploys go out on Tuesdays only."},
+ {"wait_ms":12000}]

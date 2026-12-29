@@ -1,0 +1,12 @@
+base2: on disk 60, named by live evidence 60, orphans 0, dangling 0
+a3-erase: on disk 60, named by live evidence 60, orphans 0, dangling 0
+a4-delete: on disk 60, named by live evidence 60, orphans 0, dangling 0
+a5-delete-again: on disk 60, named by live evidence 60, orphans 0, dangling 0
+a6-session-delete: on disk 45, named by live evidence 45, orphans 0, dangling 0
+a7-new: on disk 49, named by live evidence 49, orphans 0, dangling 0
+a8-second-life: on disk 55, named by live evidence 55, orphans 0, dangling 0
+p2: on disk 59, named by live evidence 59, orphans 0, dangling 0
+solo: on disk 44, named by live evidence 44, orphans 0, dangling 0
+s-base: on disk 44, named by live evidence 44, orphans 0, dangling 0
+s-erase-pending: on disk 44, named by live evidence 44, orphans 0, dangling 0
+s-delete: on disk 44, named by live evidence 44, orphans 0, dangling 0

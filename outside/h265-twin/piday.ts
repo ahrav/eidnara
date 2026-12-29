@@ -76,7 +76,7 @@ try {
     }
 } finally {
     const last = harness.requests.at(-1);
-    out.push({ requests: harness.requests.length, last_system_prompt_bytes: last?.systemPrompt?.length ?? 0, notices });
+    out.push({ requests: harness.requests.length, last_system_prompt_bytes: last?.systemPrompt?.length ?? 0, notices, prompts: [...new Set(harness.requests.map((request: { systemPrompt?: string }) => (request.systemPrompt ?? "").slice(0, 60)))] });
     writeFileSync(join(work, `${sessionId}.out.json`), `${JSON.stringify(out, null, 1)}\n`);
     writeFileSync(join(work, `${sessionId}.last-request.json`), `${JSON.stringify(last ?? null, null, 1)}\n`);
     await harness.dispose();

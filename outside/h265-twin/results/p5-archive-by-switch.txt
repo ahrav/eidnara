@@ -1,0 +1,37 @@
+== the twin while A's memory is switched off, against the baseline
+gateway-v1-sam.jsonl	equal	18116 bytes
+gateway-v2-pat.jsonl	equal	19343 bytes
+gateway-v2-unmapped.jsonl	equal	16382 bytes
+pi-search.json	equal	16315 bytes
+pi-block.txt	equal	2810 bytes
+pi-m0.txt	equal	36 bytes
+pi-notes.jsonl	equal	501 bytes
+pi-kernel-read.jsonl	equal	64482 bytes
+pi-status-counts.jsonl	equal	222 bytes
+== A switched off, against A at the baseline
+gateway-v1-sam.jsonl	DIFFERENT	44 lines differ
+gateway-v2-pat.jsonl	DIFFERENT	47 lines differ
+gateway-v2-unmapped.jsonl	equal	16382 bytes
+pi-search.json	DIFFERENT	30 lines differ
+pi-block.txt	equal	2810 bytes
+pi-m0.txt	equal	36 bytes
+pi-notes.jsonl	equal	574 bytes
+pi-kernel-read.jsonl	DIFFERENT	98 lines differ
+pi-status-counts.jsonl	equal	222 bytes
+== A switched on again, against A at the baseline
+gateway-v1-sam.jsonl	equal	18116 bytes
+gateway-v2-pat.jsonl	equal	19343 bytes
+gateway-v2-unmapped.jsonl	equal	16382 bytes
+pi-search.json	equal	16315 bytes
+pi-block.txt	equal	2810 bytes
+pi-m0.txt	equal	36 bytes
+pi-notes.jsonl	equal	574 bytes
+pi-kernel-read.jsonl	equal	64460 bytes
+pi-status-counts.jsonl	equal	222 bytes
+== what A is answered while off
+{"request_id":"bind","version":2,"handle":"<handle>","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"acme","principal":"pat"}}
+{"query":"linter commit","request_id":"q01","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"query":"deploys Tuesdays","request_id":"q02","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+Error: Memory is disabled by configuration (memory.enabled = false in the project's file /w/acme/app/.eidnara/eidnara.jsonc). The plugin read this when it was loaded. After a 
+{"content":[{"text":"## Session Notes\n\n- **#1**: Check the harbor schedule before the release.\n\nTo dismiss a stale note: eidnara_note(action=\"dismiss\", note_id=N)","type":"text"}],"isError":fals
+0

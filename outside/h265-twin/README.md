@@ -25,6 +25,7 @@ workspace touched no other.
 | `compare.ts` | two censuses compared; whose rows changed; exit status 1 where a row of the control changed |
 | `owners.ts`, `words.ts`, `showrows.ts` | how the rows of a snapshot name their workspace, table by table; where a workspace's text still stands |
 | `table.sh` | one line a step from a list of snapshots |
+| `objects.sh` | the evidence objects of a stopped root against the evidence rows that name them: orphans and dangling |
 | `fixture/` | the evidence file, the steps of the scripted sessions, the fifteen queries, the words looked for |
 | `run.md` | the commands of the run, in order |
 

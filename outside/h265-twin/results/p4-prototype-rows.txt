@@ -1,0 +1,16 @@
+# the prototype's session deletes on a copy of the root behind A's deletes, against the default branch's same step
+# (rows-summary lines that differ: left the default branch, right the prototype)
+13a14
+> store	facade_mutation_ledger	3	0	0	0	0	0	1	0	0	0
+15c16
+< store	field_scans	129	0	0	0	0	0	38	0	0	0
+---
+> store	field_scans	144	0	5	0	0	0	38	0	0	0
+20,22c21,23
+< store	scan_domain_owners	12	0	0	0	0	0	4	0	0	0
+< store	scan_owner_copies	129	0	0	0	0	0	0	0	38	0
+< store	scan_owner_scopes	3	0	0	0	0	0	1	0	0	0
+---
+> store	scan_domain_owners	15	0	1	0	0	0	4	0	0	0
+> store	scan_owner_copies	153	0	8	0	0	0	0	0	38	0
+> store	scan_owner_scopes	6	0	1	0	0	0	1	0	0	0
