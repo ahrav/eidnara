@@ -24,6 +24,7 @@ import {
 import { TokenCache, type TokenStore } from "./token";
 import {
     type CandidatesPayload,
+    type ChainEnds,
     type CommitPayload,
     type DispositionEvent,
     MAX_COMMIT_OPERATIONS,
@@ -33,6 +34,7 @@ import {
     type Parsed,
     type PreviewPayload,
     parseCandidatesResponse,
+    parseChainEnds,
     parseChainHeads,
     parseCommitResponse,
     parseContestMarks,
@@ -994,6 +996,13 @@ export class KernelClient {
         args: CallOptions & { objectIds: readonly string[] },
     ): Promise<KernelResult<{ heads: ReadonlyMap<string, string> }>> {
         return await this.chain(args, parseChainHeads);
+    }
+
+    /** As `chainHeads`, and with the heads that do not live, for a caller that tells a retired id from one that nothing resolves. */
+    async chainEnds(
+        args: CallOptions & { objectIds: readonly string[] },
+    ): Promise<KernelResult<{ ends: ChainEnds }>> {
+        return await this.chain(args, parseChainEnds);
     }
 
     /** One `kernel.chain` call for `objectIds`. A lookup has no side effects, so an ambiguous transport outcome reissues once. */
