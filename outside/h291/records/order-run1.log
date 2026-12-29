@@ -1,0 +1,23 @@
+   Compiling portable-gateway v0.1.0 (/data/tsw/checkout/crates/portable-gateway)
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 44.07s
+     Running tests/outside_h291_roads.rs (target/debug/deps/outside_h291_roads-9d4698d348f6cd58)
+
+running 1 test
+h291 order by receipts: a `refer`, and the same sent again under its `write_id`: "written", "written"
+h291 order by receipts: revision 8 of a document handed in ("written"), then revision 7 arriving late under a `write_id` of its own: {"key":"doc/h291identp04","outcome":"written","request_id":"w","revision":7}; a Find then names revision 7
+h291 order by receipts: a `retire`, and the same sent again under its `write_id`: "written", "written"
+h291 order by receipts: a `refer` of the retired pair arriving late under a `write_id` of its own: "written"; results of a Find for its title then: 1
+h291 order by receipts: a `refer` of that key at a newer revision, the document having come back: "written"
+h291 order by receipts: behind a `retire` of document 7 and three renewals of the nineteen others (references, receipts, tombstones, bytes of them, entries that hold document 7's key): (19, 84, 0, 11673, 2)
+h291 order by revision: a `refer`, and the same sent again under its `write_id`: "written", "written"
+h291 order by revision: revision 8 of a document handed in ("written"), then revision 7 arriving late under a `write_id` of its own: {"key":"doc/h291identp04","outcome":"changed","request_id":"w","revision":8}; a Find then names revision 8
+h291 order by revision: a `retire`, and the same sent again under its `write_id`: "written", "missing"
+h291 order by revision: a `refer` of the retired pair arriving late under a `write_id` of its own: "missing"; results of a Find for its title then: 0
+h291 order by revision: a `refer` of that key at a newer revision, the document having come back: "written"
+h291 order by revision: behind a `retire` of document 7 and three renewals of the nineteen others (references, receipts, tombstones, bytes of them, entries that hold document 7's key): (19, 0, 1, 3223, 0)
+test the_hosts_revision_orders_the_writes_of_a_reference_where_receipts_do_not ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 3 filtered out; finished in 2.50s
+
+exit 0

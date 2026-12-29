@@ -1,0 +1,61 @@
+== tests of the portable crates
+test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 16.55s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.57s
+test result: ok. 39 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.90s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.84s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 11.77s
+test result: ok. 34 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 10.60s
+test result: ok. 47 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 8.82s
+test result: ok. 40 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.61s
+test result: ok. 46 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 31.67s
+test result: ok. 28 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.90s
+test result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.19s
+test result: ok. 33 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.05s
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.66s
+test result: ok. 49 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.84s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.19s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.01s
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 31 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.79s
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 10.14s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.36s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 40 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.73s
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.33s
+test result: ok. 37 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.51s
+test result: ok. 41 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.37s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+== clippy of the portable crates
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.20s
+== clippy of the seat's test
+    Checking daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.41s
+== fmt
+Diff in /data/tsw/checkout/crates/daemon/tests/outside_h291_roads.rs:987:
+     command.env(KEEPS, "1");
+     let mut tools = GatewayProcess::spawn(command);
+     let offer = json!({"protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": {"name": "h291", "version": "1"}});
+[31m-    let _ = tools.exchange(&json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": offer}));
+[m[32m+    let _ = tools
+[m[32m+        .exchange(&json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": offer}));
+[m     let started = json!({"jsonrpc": "2.0", "method": "notifications/initialized"});
+     tools.send(started.to_string().as_bytes());
+     let arguments = json!({"query": title(3), "sources": ["host_references"], "limit": 8});
+Diff in /data/tsw/checkout/crates/daemon/tests/outside_h291_roads.rs:994:
+     let call = json!({"jsonrpc": "2.0", "id": 2, "method": "tools/call",
+         "params": {"name": "memory_find", "arguments": arguments}});
+[31m-    println!("h291 proto the tool mode's reply to a tool caller's Find of the references: {}", tools.exchange(&call)["result"]);
+[m[32m+    println!(
+[m[32m+        "h291 proto the tool mode's reply to a tool caller's Find of the references: {}",
+[m[32m+        tools.exchange(&call)["result"]
+[m[32m+    );
+[m     logs.push_str(&tools.finish().2);
+ 
+== comment markers
+== done

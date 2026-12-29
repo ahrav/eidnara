@@ -1,0 +1,17 @@
+   Compiling portable-gateway v0.1.0 (/data/tsw/checkout/crates/portable-gateway)
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 33.37s
+     Running tests/outside_h291_roads.rs (target/debug/deps/outside_h291_roads-9d4698d348f6cd58)
+
+running 1 test
+h291 lease of 1500 ms, 64 ms behind the hand-in: probes that name the closed document, of 3: with the lease 3, without 3; results for a readable document's title: with 1, without 1
+h291 lease of 1500 ms, 1800 ms behind the hand-in: probes that name the closed document, of 3: with the lease 0, without 3; results for a readable document's title: with 0, without 1
+h291 lease: the index behind the first hand-in (references, receipts, bytes): (20, 20, 5316)
+h291 lease: the host handed in again the 19 documents that the reader may read; then: probes that name the closed document, of 3: with the lease 0, without 3; results for a readable document's title: with 1, without 1
+h291 lease: what the reader is given for the closed document's title: with the lease [], without ["doc/h291identp06@9 label \"reference\" -> nothing: the host refused the reader"]
+h291 lease: the index behind one renewal (references, receipts, bytes): (20, 39, 7248)
+test a_lease_bounds_how_long_a_find_names_what_the_host_no_longer_shows ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 3.70s
+
+exit 0

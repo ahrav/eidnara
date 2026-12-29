@@ -1,0 +1,90 @@
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.86s
+     Running tests/outside_h291_roads.rs (target/debug/deps/outside_h291_roads-9d4698d348f6cd58)
+
+running 1 test
+h291 road b (20 Binds: workspace of the title, principal of the identifier, host session of the tags): each bound
+h291 the capabilities of a version 2 binding: [{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}]
+h291 road r (a `reach` of 14 aliases): Answer(ReachAnswer { request_id: Some("c22"), body: Answered { outcome: Reached } })
+h291 road q (20 Finds of `memory` whose query holds identifier, title and tags): 0 results
+h291 road c (a Find with 20 candidates): 20 results, the first {"source":"host_records","key":"doc/h291identc00","revision":3}, reports [{"source":"host_records","outcome":"complete","freshness":"current"}]
+h291 road s (20 candidates with a piece of the body): 20 results
+h291 road w (20 `write` puts to `memory`): {"\"denied\""}
+h291 road h (10 puts to `host_records`): {"\"denied\""}
+h291 road h (10 puts to an alias): {"\"denied\""}
+h291 road k (10 `correct` under the host's key): {"\"denied\""}
+h291 road k (10 `retire` under the host's key): {"\"denied\""}
+h291 road p (20 `capture` offers of a tool's part): {"\"denied\""}
+h291 road d (20 seeding puts: title and tags as the summary, identifier@revision as the lineage): each written
+h291 a caution stated on a seeded row through the product's seeding mode: Err(ProviderError("the build serves no caution"))
+h291 road o (a seeding put of the source kind `host_reference`): (1, "", "eidnara-host gateway: seeding rejected (invalid: invalid_input); nothing was written\n")
+h291 a Find for the title's marker of document 7 of road d: [{"source":"memory","key":"mem_af1e8a2be7511de037816991888be3ea","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}], reports [{"source":"memory","outcome":"complete","freshness":"current"}]
+h291 the Read of that pair: {"outcome":"content","revision":1,"content":{"category":"REFERENCE","summary":"h291titled07 harbor ledger of quarter 7 h291tagxd07 finance","rationale":""},"provenance":{"source_kind":"assistant","lineage":"doc/h291identd07@10","label":"inferred","scope":"workspace"}}
+h291 a Find for the identifier's marker of that document: 0 results
+h291 the data root behind the stop: 34 files, 1964160 bytes; the gateways' logs: 11799 bytes
+h291 scan road b ident: UTF-8 0/20, UTF-16LE 0/20, base64 0/20; gateway logs 0/20; files {}
+h291 scan road b title: UTF-8 0/20, UTF-16LE 0/20, base64 0/20; gateway logs 0/20; files {}
+h291 scan road b tagx: UTF-8 0/20, UTF-16LE 0/20, base64 0/20; gateway logs 0/20; files {}
+h291 scan road b bodyz: UTF-8 0/20, UTF-16LE 0/20, base64 0/20; gateway logs 0/20; files {}
+h291 scan road r ident: UTF-8 0/20, UTF-16LE 0/20, base64 0/20; gateway logs 0/20; files {}
+h291 scan road r title: UTF-8 0/20, UTF-16LE 0/20, base64 0/20; gateway logs 0/20; files {}
+h291 scan road r tagx: UTF-8 0/20, UTF-16LE 0/20, base64 0/20; gateway logs 0/20; files {}
+h291 scan road r bodyz: UTF-8 0/20, UTF-16LE 0/20, base64 0/20; gateway logs 0/20; files {}
+h291 scan road q ident: UTF-8 0/20, UTF-16LE 0/20, base64 0/20; gateway logs 0/20; files {}
+h291 scan road q title: UTF-8 0/20, UTF-16LE 0/20, base64 0/20; gateway logs 0/20; files {}
+h291 scan road q tagx: UTF-8 0/20, UTF-16LE 0/20, base64 0/20; gateway logs 0/20; files {}
+h291 scan road q bodyz: UTF-8 0/20, UTF-16LE 0/20, base64 0/20; gateway logs 0/20; files {}
+h291 scan road c ident: UTF-8 0/20, UTF-16LE 0/20, base64 0/20; gateway logs 0/20; files {}
+h291 scan road c title: UTF-8 0/20, UTF-16LE 0/20, base64 0/20; gateway logs 0/20; files {}
+h291 scan road c tagx: UTF-8 0/20, UTF-16LE 0/20, base64 0/20; gateway logs 0/20; files {}
+h291 scan road c bodyz: UTF-8 0/20, UTF-16LE 0/20, base64 0/20; gateway logs 0/20; files {}
+h291 scan road s ident: UTF-8 0/20, UTF-16LE 0/20, base64 0/20; gateway logs 0/20; files {}
+h291 scan road s title: UTF-8 0/20, UTF-16LE 0/20, base64 0/20; gateway logs 0/20; files {}
+h291 scan road s tagx: UTF-8 0/20, UTF-16LE 0/20, base64 0/20; gateway logs 0/20; files {}
+h291 scan road s bodyz: UTF-8 0/20, UTF-16LE 0/20, base64 0/20; gateway logs 0/20; files {}
+h291 scan road w ident: UTF-8 0/20, UTF-16LE 0/20, base64 0/20; gateway logs 0/20; files {}
+h291 scan road w title: UTF-8 0/20, UTF-16LE 0/20, base64 0/20; gateway logs 0/20; files {}
+h291 scan road w tagx: UTF-8 0/20, UTF-16LE 0/20, base64 0/20; gateway logs 0/20; files {}
+h291 scan road w bodyz: UTF-8 0/20, UTF-16LE 0/20, base64 0/20; gateway logs 0/20; files {}
+h291 scan road h ident: UTF-8 0/20, UTF-16LE 0/20, base64 0/20; gateway logs 0/20; files {}
+h291 scan road h title: UTF-8 0/20, UTF-16LE 0/20, base64 0/20; gateway logs 0/20; files {}
+h291 scan road h tagx: UTF-8 0/20, UTF-16LE 0/20, base64 0/20; gateway logs 0/20; files {}
+h291 scan road h bodyz: UTF-8 0/20, UTF-16LE 0/20, base64 0/20; gateway logs 0/20; files {}
+h291 scan road k ident: UTF-8 0/20, UTF-16LE 0/20, base64 0/20; gateway logs 0/20; files {}
+h291 scan road k title: UTF-8 0/20, UTF-16LE 0/20, base64 0/20; gateway logs 0/20; files {}
+h291 scan road k tagx: UTF-8 0/20, UTF-16LE 0/20, base64 0/20; gateway logs 0/20; files {}
+h291 scan road k bodyz: UTF-8 0/20, UTF-16LE 0/20, base64 0/20; gateway logs 0/20; files {}
+h291 scan road p ident: UTF-8 0/20, UTF-16LE 0/20, base64 0/20; gateway logs 0/20; files {}
+h291 scan road p title: UTF-8 0/20, UTF-16LE 0/20, base64 0/20; gateway logs 0/20; files {}
+h291 scan road p tagx: UTF-8 0/20, UTF-16LE 0/20, base64 0/20; gateway logs 0/20; files {}
+h291 scan road p bodyz: UTF-8 0/20, UTF-16LE 0/20, base64 0/20; gateway logs 0/20; files {}
+h291 scan road d ident: UTF-8 20/20, UTF-16LE 0/20, base64 0/20; gateway logs 0/20; files {"eidnara/context/kernel/kernel.sqlite"}
+h291 scan road d title: UTF-8 20/20, UTF-16LE 0/20, base64 0/20; gateway logs 0/20; files {"eidnara/context/kernel/artifacts/objects/*/*", "eidnara/context/kernel/kernel.sqlite"}
+h291 scan road d tagx: UTF-8 20/20, UTF-16LE 0/20, base64 0/20; gateway logs 0/20; files {"eidnara/context/kernel/artifacts/objects/*/*", "eidnara/context/kernel/kernel.sqlite"}
+h291 scan road d bodyz: UTF-8 0/20, UTF-16LE 0/20, base64 0/20; gateway logs 0/20; files {}
+h291 scan road o ident: UTF-8 0/20, UTF-16LE 0/20, base64 0/20; gateway logs 0/20; files {}
+h291 scan road o title: UTF-8 0/20, UTF-16LE 0/20, base64 0/20; gateway logs 0/20; files {}
+h291 scan road o tagx: UTF-8 0/20, UTF-16LE 0/20, base64 0/20; gateway logs 0/20; files {}
+h291 scan road o bodyz: UTF-8 0/20, UTF-16LE 0/20, base64 0/20; gateway logs 0/20; files {}
+h291 place of h291titled07: eidnara/context/kernel/artifacts/objects/a3/e2b9eacd1af8ed62c8ed7d3a38b9c84400de5abbc7624ca85fe228919b2133: bytes: value
+h291 place of h291titled07: eidnara/context/kernel/artifacts/objects/a3/e2b9eacd1af8ed62c8ed7d3a38b9c84400de5abbc7624ca85fe228919b2133: name: hex digest
+h291 place of h291titled07: eidnara/context/kernel/kernel.sqlite: bytes: hex digest
+h291 place of h291titled07: eidnara/context/kernel/kernel.sqlite: bytes: value
+h291 place of h291titled07: eidnara/context/kernel/kernel.sqlite: cell decisions.decision_payload: value
+h291 place of h291titled07: eidnara/context/kernel/kernel.sqlite: cell evidence_meta.artifact_digest: hex digest
+h291 place of h291titled07: eidnara/context/kernel/kernel.sqlite: cell observations.observation_payload: hex digest
+h291 place of h291identd07: eidnara/context/kernel/artifacts/objects/a3/e2b9eacd1af8ed62c8ed7d3a38b9c84400de5abbc7624ca85fe228919b2133: name: hex digest
+h291 place of h291identd07: eidnara/context/kernel/kernel.sqlite: bytes: hex digest
+h291 place of h291identd07: eidnara/context/kernel/kernel.sqlite: bytes: value
+h291 place of h291identd07: eidnara/context/kernel/kernel.sqlite: cell admission_decisions.source_id: value
+h291 place of h291identd07: eidnara/context/kernel/kernel.sqlite: cell change_event.payload: value
+h291 place of h291identd07: eidnara/context/kernel/kernel.sqlite: cell evidence_meta.artifact_digest: hex digest
+h291 place of h291identd07: eidnara/context/kernel/kernel.sqlite: cell object_registry.source_id: value
+h291 place of h291identd07: eidnara/context/kernel/kernel.sqlite: cell observations.observation_payload: hex digest
+h291 place of h291identd07: eidnara/context/kernel/kernel.sqlite: cell outbox.payload: value
+h291 place of h291identd07: eidnara/context/kernel/kernel.sqlite: cell outbox.source_id: value
+test the_roads_of_the_tip_by_what_they_store ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 4.14s
+
+exit 0

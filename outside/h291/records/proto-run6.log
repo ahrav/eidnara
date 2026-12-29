@@ -1,0 +1,64 @@
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.85s
+     Running tests/outside_h291_roads.rs (target/debug/deps/outside_h291_roads-9d4698d348f6cd58)
+
+running 1 test
+h291 proto a gateway without the switch: capabilities [{"operations":["find","read"],"retention":"durable","source":"memory"},{"candidates":true,"operations":["find"],"retention":"transient","source":"host_records"}]; a `refer` answers {"refusal":"malformed_request","request_id":"w"}
+h291 proto capabilities of a version 2 binding of a gateway that keeps references: [{"operations":["find","read"],"retention":"durable","source":"memory"},{"candidates":true,"operations":["find"],"retention":"transient","source":"host_records"},{"operations":["find","write"],"retention":"reference","source":"host_references"}]
+h291 proto 20 references handed in for ada, each a `refer` of key, revision, title and tags: {"\"written\""}
+h291 proto a Find of the references for one title's marker, word for word: {"request_id":"f","results":[{"key":"doc/h291identp03","label":"reference","revision":6,"source":"host_references"}],"sources":[{"freshness":"stale","outcome":"complete","source":"host_references"}]}
+h291 proto a Read of that pair: {"outcome":"denied","request_id":"r"}
+h291 proto the same Find through the contract's client: [FindResult { source: "host_references", key: "doc/h291identp03", revision: 6, label: Some(Reference), provenance: None }], [SourceReport { source: "host_references", coverage: Complete { freshness: Stale } }]
+h291 proto the tool mode's reply to a tool caller's Find of the references: {"content":[{"text":"{\"request_id\":\"call-1\",\"results\":[{\"source\":\"host_references\",\"key\":\"doc/h291identp03\",\"revision\":6,\"label\":\"reference\"}],\"sources\":[{\"source\":\"host_references\",\"outcome\":\"complete\",\"freshness\":\"stale\"}]}","type":"text"},{"text":"Do not resend; the binding does not allow the request.","type":"text"},{"text":"reference: The store holds the record as disputed, or the build could not tell its caution. Treat it with the most caution: rely on it only where another source confirms it, and do not take the word as proof of a dispute.","type":"text"}],"structuredContent":{"request_id":"call-1","results":[{"key":"doc/h291identp03","label":"reference","revision":6,"source":"host_references"}],"sources":[{"freshness":"stale","outcome":"complete","source":"host_references"}]}}
+h291 rank, 20 questions a kind, (first, among 5): over the references by a title's word (20, 20), by a tag's word (20, 20), by a word of the body alone (0, 0); over candidates that carry the body by that word (20, 20)
+h291 case A unchanged: ["doc/h291identp03@6 label \"reference\" -> the body at 6, current (65 bytes)"]
+h291 case B the body changed, the store not told: ["doc/h291identp04@7 label \"reference\" -> the body at 8, the current revision (70 bytes)"]
+h291 report of the references, the store not told, case B: "complete" "stale"
+h291 case B the host tells the store: refer "written"
+h291 case B the body changed, the store told: ["doc/h291identp04@8 label \"reference\" -> the body at 8, current (70 bytes)"]
+h291 case C renamed, not told, asked by the old title's word: ["doc/h291identp05@8 label \"reference\" -> the body at 9, the current revision (60 bytes)"]
+h291 case C renamed, not told, asked by the new title's word: []
+h291 report of the references, the store not told, case C: "complete" "stale"
+h291 case C the host tells the store: refer "written"
+h291 case C renamed, told, asked by the old title's word: []
+h291 case C renamed, told, asked by the new title's word: ["doc/h291identp05@9 label \"reference\" -> the body at 9, current (60 bytes)"]
+h291 case D access ended, the store not told: ["doc/h291identp06@9 label \"reference\" -> nothing: the host refused the reader"]
+h291 case D the probes by which a Find still names the document to that reader: ["h291titlep06", "gantry", "pier 6", "h291tagxp06"] of ["h291titlep06", "gantry", "pier 6", "h291tagxp06", "gimlet", "zebra"]
+h291 report of the references, the store not told, case D: "complete" "stale"
+h291 case D the host tells the store: retire "written"
+h291 case D access ended, the store told: []; probes that name it: []
+h291 case E deleted, the store not told: ["doc/h291identp07@10 label \"reference\" -> nothing: the document is gone"]
+h291 report of the references, the store not told, case E: "complete" "stale"
+h291 case E the host tells the store: retire "written"
+h291 case E deleted, the store told: []
+h291 case F another principal's Find for a title that the first one finds: {"request_id":"f","results":[],"sources":[{"freshness":"stale","outcome":"complete","source":"host_references"}]}
+h291 case G 40 references of one word, 32 ended, limit 32, the store not told: 32 results, 0 bodies given, 8 readable
+h291 report of the references, the store not told, case G: "complete" "stale"
+h291 case G the host's loop with repair (Finds, references retired, bodies given): (2, 32, 8)
+h291 case G the same Find behind the repair: 8 results, 8 bodies given, 8 readable
+h291 case G 108 references of one word, 100 ended, the host's loop with repair (Finds, references retired, bodies given): (5, 100, 8)
+h291 rank on the repository's paraphrase set, 60 memories and 24 questions, limit 10, (first, among 10): over references of the first five words (9, 13); over candidates of the whole text (12, 16)
+h291 case H behind a restart of gateway and daemon: ["doc/h291identp03@6 label \"reference\" -> the body at 6, current (65 bytes)"]
+h291 case H the report of that Find: [{"freshness":"stale","outcome":"complete","source":"host_references"}]
+h291 count: 38 fetches gave a body; of them 0 at a revision that is not the document's current one now
+h291 scan road p ident: UTF-8 20/20, UTF-16LE 0/20, base64 0/20; gateway logs 0/20; files {"eidnara/portable-references/d64408ff043fdcf54b38881b087dacb16afa0c9d5233989749dcd512b892d394.json"}
+h291 scan road p title: UTF-8 17/20, UTF-16LE 0/20, base64 0/20; gateway logs 0/20; files {"eidnara/portable-references/d64408ff043fdcf54b38881b087dacb16afa0c9d5233989749dcd512b892d394.json"}
+h291 scan road p tagx: UTF-8 18/20, UTF-16LE 0/20, base64 0/20; gateway logs 0/20; files {"eidnara/portable-references/d64408ff043fdcf54b38881b087dacb16afa0c9d5233989749dcd512b892d394.json"}
+h291 scan road p bodyz: UTF-8 0/20, UTF-16LE 0/20, base64 0/20; gateway logs 0/20; files {}
+h291 scan: places that hold a body's marker or the SHA-256 of a body, of 7 documents: 0
+h291 index file d64408ff043fdcf54b38881b087dacb16afa0c9d5233989749dcd512b892d394.lock: 0 bytes; 0 references with the members {}; 0 receipts with the members {}
+h291 index file d64408ff043fdcf54b38881b087dacb16afa0c9d5233989749dcd512b892d394.json: 41555 bytes; 94 references with the members {"fields", "key", "principal", "revision"}; 364 receipts with the members {"key", "principal", "retired", "revision", "write_id"}
+h291 index file: 9429 bytes of references, 32100 bytes of receipts; the retired keys of documents 6 and 7 stand in [0, 0] references and in [2, 2] receipts
+h291 rank on the paraphrase set over references of the first 3 words, (first, among 10): (10, 11); 1048 of 4559 bytes of the texts kept
+h291 rank on the paraphrase set over references of the first 5 words, (first, among 10): (9, 13); 1810 of 4559 bytes of the texts kept
+h291 rank on the paraphrase set over references of the first 8 words, (first, among 10): (13, 14); 2948 of 4559 bytes of the texts kept
+h291 rank on the paraphrase set over references of the first 12 words, (first, among 10): (13, 16); 4016 of 4559 bytes of the texts kept
+h291 rank on the paraphrase set over references of the first 1000 words, (first, among 10): (12, 16); 4559 of 4559 bytes of the texts kept
+h291 case I a `refer` whose third field is the body: "written"
+h291 case I places of that body's marker: ["eidnara/portable-references/d64408ff043fdcf54b38881b087dacb16afa0c9d5233989749dcd512b892d394.json: bytes: value"]
+h291 case I a `refer` whose one field holds 4096 bytes: "written"; one byte more: "malformed_request"
+test a_reference_source_and_a_host_that_rechecks ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 8.13s
+
+exit 0

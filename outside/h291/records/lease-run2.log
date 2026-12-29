@@ -1,0 +1,18 @@
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.92s
+     Running tests/outside_h291_roads.rs (target/debug/deps/outside_h291_roads-9d4698d348f6cd58)
+
+running 1 test
+h291 lease of 1500 ms, 69 ms behind the hand-in: probes that name the closed document, of 3: with the lease 3, without 3; results for a readable document's title: with 1, without 1
+h291 lease of 1500 ms, 1800 ms behind the hand-in: probes that name the closed document, of 3: with the lease 0, without 3; results for a readable document's title: with 0, without 1
+h291 lease: the index behind the first hand-in (references, receipts, bytes): (20, 20, 5332)
+h291 lease: the host handed in again the 19 documents that the reader may read; then: probes that name the closed document, of 3: with the lease 0, without 3; results for a readable document's title: with 1, without 1
+h291 lease: what the reader is given for the closed document's title: with the lease [], without ["doc/h291identp06@9 label \"reference\" -> nothing: the host refused the reader"]
+h291 lease: the index behind one renewal (references, receipts, bytes): (20, 39, 7264)
+h291 lease under the order by revision: results for a readable document's title behind the lease 0; a renewal of the same pair answers {"\"written\""}; results behind the renewal 1, and for the closed document 0; the principal's entries (references, receipts, tombstones, bytes, entries of document 7's key): (20, 0, 0, 3244, 1)
+h291 delete-memory of the workspace by a command with the switch: (0, "{\"joined\":[],\"state\":\"done\"}\n", "eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file\n"); the index then (references, receipts, bytes): (0, 0, 0)
+test a_lease_bounds_how_long_a_find_names_what_the_host_no_longer_shows ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 3 filtered out; finished in 5.62s
+
+exit 0
