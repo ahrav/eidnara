@@ -5,15 +5,18 @@
 use std::path::PathBuf;
 
 use portable_conformance::{
-    Case, CaseResult, Needed, ScriptedProvider, Step, StoreState, fixtures_dir, load_cases, run,
-    run_dir,
+    BuildProvider, Case, CaseResult, Memory, Needed, Provider as _, ScriptedProvider, Statement,
+    Step, StoreState, fixtures_dir, load_cases, run, run_dir,
 };
-use portable_contract::{DEADLINE_MS, Operation};
+use portable_contract::{
+    BindBody, BindRequest, Coverage, DEADLINE_MS, FindBody, FindRequest, Freshness, MemoryContent,
+    Operation, ReadBody, ReadOutcome, ReadRequest,
+};
 
 use super::data_files::scan;
 use super::{
     Build, HOST_REVISION, beyond_a_tool_call, cautioned_find, comparison, derived_find, example_of,
-    sequences, through_a_program, through_client,
+    sent, sequences, through_a_program, through_client,
 };
 
 fn shared_cases_dir() -> PathBuf {
@@ -259,4 +262,156 @@ fn the_shared_cases_a_tool_call_carries_give_the_same_results_through_the_tool_m
     println!(
         "{asked} Finds and Reads of three shared cases went through the tool mode as tool calls"
     );
+}
+
+/// Shared case 2 outside a repository for a host that maps its directory, which no case file states at the tip, since
+/// the real-build provider makes a `.git` entry in each directory that a workspace statement names: here the test
+/// makes the directories itself, with no such entry, and states each workspace as one that does not resolve, so the
+/// provider makes nothing. The directory is then its own project. The holder of the first pair reads `changed` behind
+/// a correction; a different user that maps the same directory finds and reads the record, as in a repository; and a
+/// binding one level below, which inside a repository reaches the repository's project, reaches a project of its own:
+/// it finds nothing and reads the held pair as an unwritten key.
+#[test]
+fn a_mapped_directory_with_no_repository_entry_is_a_project_of_its_own() {
+    let build = Build::new();
+    let mut provider = build.provider();
+    let root = provider.open(None).expect("the build starts").root;
+    let plain = format!("{root}/plain");
+    let below = format!("{plain}/below");
+    std::fs::create_dir_all(&below).expect("two directories with no repository entry");
+    for (workspace, directory) in [
+        ("shared-authorized", &plain),
+        ("shared-different", &plain),
+        ("shared-below", &below),
+    ] {
+        let stated = Statement::Workspace {
+            workspace: workspace.to_owned(),
+            directory: Some(directory.clone()),
+            existing_project: true,
+            resolves: false,
+        };
+        provider.seed(&stated).expect("the workspace is stated");
+    }
+    let memory = Memory {
+        content: MemoryContent {
+            category: "DECISION".to_owned(),
+            summary: "Use template A".to_owned(),
+            rationale: "the authorized user recorded the first choice".to_owned(),
+        },
+        writer: "user".to_owned(),
+        lineage: "template".to_owned(),
+        author: None,
+        own: false,
+    };
+    let put = Statement::Put {
+        workspace: "shared-authorized".to_owned(),
+        memory,
+    };
+    let first = (provider.seed(&put).expect("the put is seeded")).expect("a pair");
+    assert!(!std::path::Path::new(&plain).join(".git").exists());
+
+    let mut requests = 0;
+    let mut id = || {
+        requests += 1;
+        format!("shared-{requests}")
+    };
+    let mut bind = |provider: &mut BuildProvider, gateway: &str, workspace: &str, at: &str| {
+        let request = BindRequest {
+            request_id: id(),
+            versions: vec![1],
+            workspace: workspace.to_owned(),
+            principal: format!("{gateway}-user"),
+            host_session: "session".to_owned(),
+            sources: vec!["memory".to_owned()],
+            operations: vec!["find".to_owned(), "read".to_owned()],
+            directory: Some(at.to_owned()),
+            existing_project: true,
+        };
+        match provider.bind(gateway, &sent(request)).expect("a Bind").body {
+            BindBody::Bound { handle, .. } => handle,
+            BindBody::Refused { refusal, .. } => panic!("{gateway} is refused: {refusal:?}"),
+        }
+    };
+    let host = bind(&mut provider, "host", "shared-authorized", &plain);
+    let other = bind(&mut provider, "other", "shared-different", &plain);
+    let lower = bind(&mut provider, "lower", "shared-below", &below);
+    let found = |provider: &mut BuildProvider, gateway: &str, handle: &str| {
+        let request = FindRequest {
+            request_id: format!("find-{gateway}"),
+            handle: handle.to_owned(),
+            query: "template".to_owned(),
+            sources: vec!["memory".to_owned()],
+            limit: 5,
+            deadline_ms: DEADLINE_MS.1,
+            candidates: None,
+        };
+        match provider.find(gateway, &sent(request)).expect("a Find").body {
+            FindBody::Found { results, sources } => {
+                let pairs: Vec<(String, u64)> = (results.into_iter())
+                    .map(|result| (result.key, result.revision))
+                    .collect();
+                (pairs, sources[0].coverage)
+            }
+            FindBody::Refused { refusal } => panic!("{gateway}'s Find is refused: {refusal:?}"),
+        }
+    };
+    let complete = Coverage::Complete {
+        freshness: Freshness::Current,
+    };
+    let held = vec![(first.key.clone(), first.revision)];
+    assert_eq!(
+        found(&mut provider, "host", &host),
+        (held.clone(), complete)
+    );
+    assert_eq!(found(&mut provider, "other", &other), (held, complete));
+    assert_eq!(
+        found(&mut provider, "lower", &lower),
+        (Vec::new(), complete)
+    );
+
+    let correct = Statement::Correct {
+        key: first.key.clone(),
+        revision: first.revision,
+        summary: "Use template B".to_owned(),
+        rationale: "a second harness recorded the correction".to_owned(),
+    };
+    let second = (provider.seed(&correct).expect("the correction is seeded")).expect("a pair");
+    let read = |provider: &mut BuildProvider, gateway: &str, handle: &str, revision: u64| {
+        let request = ReadRequest {
+            request_id: format!("read-{gateway}-{revision}"),
+            handle: handle.to_owned(),
+            source: "memory".to_owned(),
+            key: first.key.clone(),
+            revision,
+            deadline_ms: DEADLINE_MS.1,
+        };
+        match provider.read(gateway, &sent(request)).expect("a Read").body {
+            ReadBody::Answered(outcome) => outcome,
+            ReadBody::Refused { refusal } => panic!("{gateway}'s Read is refused: {refusal:?}"),
+        }
+    };
+    let changed = ReadOutcome::Changed {
+        key: second.key.clone(),
+        revision: second.revision,
+    };
+    assert_eq!(second.key, first.key);
+    assert_eq!(read(&mut provider, "host", &host, first.revision), changed);
+    assert_eq!(
+        read(&mut provider, "other", &other, first.revision),
+        changed
+    );
+    for (gateway, handle) in [("host", &host), ("other", &other)] {
+        match read(&mut provider, gateway, handle, second.revision) {
+            ReadOutcome::Content { content, .. } => assert_eq!(content.summary, "Use template B"),
+            outcome => panic!("{gateway} reads {outcome:?} at the pair that changed names"),
+        }
+    }
+    for revision in [first.revision, second.revision] {
+        let outcome = read(&mut provider, "lower", &lower, revision);
+        assert_eq!(outcome, ReadOutcome::Missing, "one level below");
+    }
+    provider
+        .stop()
+        .expect("the gateways close and the daemon stops");
+    assert_eq!(build.state(), "stopped", "the run left its daemon running");
 }
