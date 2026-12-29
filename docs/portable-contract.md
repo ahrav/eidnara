@@ -1044,8 +1044,9 @@ none.
 
 `by` is the host's statement of who made the part: `user`, `assistant` or `tool`. `user` says that the user typed the
 text; a host that cannot say so does not send `user`. A provider stores a captured statement as the user's own only from
-a part of `user`, and a part of `assistant` or of `tool` gains no such standing whatever its text or the work's output
-says. A provider may keep nothing of a part of `tool`.
+a part of `user`, and only where the work's output gives the words of that part as the user's own; a part of
+`assistant` or of `tool` gains no such standing whatever its text or the work's output says. A provider may keep nothing
+of a part of `tool`.
 
 A part handed in again in the same store and under the same workspace, principal and host session with equal `id`, `by`
 and `text` takes no further effect, from any binding of those three in that store and after a restart of the host, the
@@ -1075,8 +1076,9 @@ nothing of what was stored or of whether the provider could use the output. It a
 no lease that stands for this workspace, principal and host session, whatever the cause: its time ended, the piece was
 leased again, a result was handed back before, the provider restarted, or no such lease was given out. The result then
 takes no effect. So a result handed back twice takes effect at most once, and once a piece is leased again, no result
-under an earlier lease of it takes effect. A `result` sent again behind an `unavailable` answers either word, and
-neither says whether the first one was used.
+under an earlier lease of it takes effect. A `result` sent again behind an `unavailable` answers `taken`, `expired`,
+`denied` or `unavailable` again. `taken` says that the lease still stood, so the first one took no effect; each other
+word leaves open whether it did.
 
 A `work` waits for no model. `idle` and `unavailable` name no cause and hold no count. A host whose parts wait may
 still tell from them that the provider is busy with other leases or parts, of this workspace or, where the provider
