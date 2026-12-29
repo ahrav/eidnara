@@ -1123,21 +1123,26 @@ fn parse_capture_batch(
                 let prose = Prose::of(&message.text);
                 for memory in &mut decision.memories {
                     if !has_standing(message.own_id, &prose, memory) {
-                        // What fails its other checks as well is the target of no correction, and a
-                        // question on the line of the quotation corrects nothing.
-                        let mut checked = memory.clone();
-                        let line = message.text.lines().find(|line| line.contains(&memory.quote));
-                        let line = line.unwrap_or(&memory.quote).trim();
-                        release_unsupported_targets(
-                            std::slice::from_mut(&mut checked),
-                            message,
-                            existing,
-                            &BTreeSet::new(),
-                            &|_| paragraph_reads_as_statement(line),
-                            &mut Vec::new(),
-                        );
-                        let targets = checked.replaces.into_iter().chain(checked.also_replaces);
-                        unlinked.extend(targets.map(|target| (memory.quote.clone(), target)));
+                        // A question corrects nothing, so the quotation is read through to the end of
+                        // its sentence, which it can leave out.
+                        let quote = memory.quote.trim().trim_end_matches(is_terminator);
+                        let behind = message.text.split_once(quote).map_or("", |(_, rest)| rest);
+                        let mut ends = behind.split_inclusive(|ch| ch == '\n' || is_terminator(ch));
+                        let sentence = format!("{quote}{}", ends.next().unwrap_or_default());
+                        if paragraph_reads_as_statement(sentence.trim()) {
+                            // What fails its other checks as well is the target of no correction.
+                            let mut checked = memory.clone();
+                            release_unsupported_targets(
+                                std::slice::from_mut(&mut checked),
+                                message,
+                                existing,
+                                &BTreeSet::new(),
+                                &|_| true,
+                                &mut Vec::new(),
+                            );
+                            let targets = checked.replaces.into_iter().chain(checked.also_replaces);
+                            unlinked.extend(targets.map(|target| (memory.quote.clone(), target)));
+                        }
                         clear_links(memory, existing);
                     }
                 }
@@ -3376,10 +3381,12 @@ impl CaptureWork {
         if !receipt.replayed {
             self.source_capture.record_capture_decisions(&reasons);
         }
-        self.native
-            .lock()
-            .expect("native capture leases mutex")
-            .hold(job, told, &moved, erases);
+        if !(told.is_empty() && moved.is_empty()) {
+            self.native
+                .lock()
+                .expect("native capture leases mutex")
+                .hold(job, told, &moved, erases);
+        }
         if self
             .store
             .complete_memory_capture(job.row(), receipt.commit_seq)

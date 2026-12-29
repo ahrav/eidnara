@@ -561,12 +561,14 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const tellSession = (
         [command, sessionId]: [string, string],
         message: string,
-        elsewhere: Pick<TuiToast, "message" | "duration">,
+        elsewhere: string,
         isHeld: () => boolean,
+        duration?: number,
     ): void => {
         let isShown = false;
         const turn: Turn = { isAhead: false, holds: () => !isShown && isHeld() };
-        const toast = { title: "Eidnara memory", variant: "warning", ...elsewhere } as const;
+        const copy = { title: "Eidnara memory", message: elsewhere, variant: "warning" } as const;
+        const toast = duration === undefined ? copy : { ...copy, duration };
         void inTurn(deps.client, turn, () => {
             // Until a terminal has said that it shows it, it has the screen for that answer alone.
             holdScreen(ANSWER_WAIT_MS);
@@ -614,9 +616,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             tellSession(
                 ["rejected-rule", sessionId],
                 `${rejectedRepeatNotice(memories, starts)}\nYou find this again behind ${list}`,
-                {
-                    message: `You stated a rule that you had taken out of memory, so it stays out. ${list} in that session names it and the way back.`,
-                },
+                `You stated a rule that you had taken out of memory, so it stays out. ${list} in that session names it and the way back.`,
                 () => rejectedRepeats.has(sessionId),
             );
         },
@@ -624,8 +624,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             sessionLog(sessionId, notice);
             const isHeld = () => !deletedSessions.has(sessionId);
             // The notice is its own key, so a later one takes no unseen one's place.
-            const toAll = { message: elsewhere, duration: 20_000 };
-            if (!isAskedUnattended) tellSession([notice, sessionId], notice, toAll, isHeld);
+            if (!isAskedUnattended)
+                tellSession([notice, sessionId], notice, elsewhere, isHeld, 20_000);
         },
         onFailed: (scope, error, isLossTold) => {
             sessionLog.warn(scope.sessionId, "memory capture drain failed:", error);

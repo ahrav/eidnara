@@ -255,18 +255,15 @@ export function answerSession(answer: {
 }
 
 /** Gives a TUI that has just named `sessionId` what waits for it, until `send` says that a frame was dropped. A toast
- * covers the one before it, so the first alone goes, and the next hello brings the next. */
+ * covers the one before it, so the newest alone goes, and the next hello brings the one before it. */
 export function offerWaitingAnswers(
     sessionId: string,
     send: (notification: RpcNotification) => boolean,
 ): void {
-    let hasToast = false;
-    for (const { notification } of waitingAnswers) {
-        const isToast = notification.type === "toast";
-        if (notification.sessionId !== sessionId || (isToast && hasToast)) continue;
-        hasToast ||= isToast;
-        if (!send(notification)) return;
-    }
+    const theirs = waitingAnswers.filter((it) => it.notification.sessionId === sessionId);
+    const newest = theirs.filter(({ notification }) => notification.type === "toast").at(-1);
+    for (const it of theirs)
+        if ((it === newest || it.notification.type !== "toast") && !send(it.notification)) return;
 }
 
 export function dropWaitingAnswers(sessionId: string): void {

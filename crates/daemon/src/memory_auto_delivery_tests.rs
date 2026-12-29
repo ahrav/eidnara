@@ -3514,7 +3514,7 @@ async fn a_correction_whose_approval_is_refused_is_told_by_the_rule_that_stands(
 }
 
 /// A correction in a statement without standing is stored for search and replaces nothing: an item of a list, also of
-/// one line or ahead of another item, a quoted line, and a fragment of a long message. The parse drops its link, and
+/// one line, ahead of another item or of a question on its line, a quoted line, and a fragment of a long message. The parse drops its link, and
 /// the session is told of the rule that still stands in the block. A member for what the commit decides alone would
 /// tell nothing here.
 #[tokio::test]
@@ -3522,11 +3522,13 @@ async fn a_correction_without_standing_is_told_by_the_rule_it_did_not_replace() 
     let fragment = format!("{}:0", "b".repeat(64));
     let first_of_two = format!("{LISTED_ALONE}\n- Logs rotate every night.");
     let quoted = format!("> {TUESDAY}");
+    let asks_too = format!("{LISTED_ALONE} Can you update the calendar?");
     for (id, text) in [
         ("m2", LISTED),
         ("m2", LISTED_ALONE),
         ("m2", &first_of_two),
         ("m2", &quoted),
+        ("m2", &asks_too),
         (&fragment, TUESDAY),
     ] {
         let (handler, _store, _dir, project) = two_sessions().await;
@@ -3623,13 +3625,14 @@ async fn an_item_that_is_not_kept_is_told_of_no_rule() {
 
 /// A turn in which nothing was corrected gains no member: a new rule, a question that contests a stored one, as a
 /// sentence and as an item of a list, where it contests nothing, and a link that fails another check, from a sentence
-/// and from an item.
+/// and from an item. A question corrects nothing either where the row that it names is an assistant's report.
 #[tokio::test]
 async fn a_turn_without_a_correction_is_told_nothing() {
     let question = "Did we move the release cut from Thursday to Tuesday?";
     let nightly = "- Logs rotate at midnight.";
     let listed_question = format!("- {question}");
     let cut_question = "the release cut from Thursday to Tuesday";
+    let echo = "Noted: release branches are cut from main every Thursday.";
     for (text, quote, targets, held) in [
         (TUESDAY, TUESDAY, &[][..], 2),
         (question, question, &[THURSDAY], 2),
@@ -3642,9 +3645,14 @@ async fn a_turn_without_a_correction_is_told_nothing() {
         (nightly, "Logs rotate at midnight.", &[THURSDAY], 2),
         (&listed_question, question, &[THURSDAY], 2),
         (&listed_question, cut_question, &[THURSDAY], 2),
+        (&listed_question, question, &[echo], 3),
     ] {
         let (handler, _store, _dir, project) = two_sessions().await;
         say_whole(&handler, (FIRST, "s1"), "m1", THURSDAY).await;
+        if targets == [echo] {
+            let report = [("m0", "assistant", echo)];
+            capture(&handler, FIRST, "s1", &report, |text, _| vec![fact(text)]).await;
+        }
         correct(&handler, "m2", text, (quote, targets)).await;
         let rows = memory_rows(&handler, &project);
         assert_eq!(rows.len(), held, "{text}");
@@ -3746,10 +3754,32 @@ async fn a_rule_left_standing_is_told_by_the_row_that_a_later_commit_gave_it() {
     correct(&handler, "plain", TUESDAY, (TUESDAY, &[THURSDAY])).await;
     assert_eq!(waits(&handler), 0);
 
+    // A question of a named person contests no rule of the workspace, so the rule stands as it did.
+    let (handler, _store, _dir, project) = two_sessions().await;
+    let first = say_whole(&handler, (FIRST, "s1"), "m1", THURSDAY).await;
+    correct(&handler, "listed", LISTED, (TUESDAY, &[THURSDAY])).await;
+    let binding = SessionBinding {
+        config: capture_config(),
+        principal: Some("alice".to_owned()),
+        ..binding_with_harness(project.to_str().unwrap(), "pi", "hers")
+    };
+    handler.bind_route(test_route(36), binding);
+    let messages = [("asks", "user", question)];
+    capture(&handler, 36, "hers", &messages, |text, existing| {
+        vec![Extracted {
+            contests: ids_of(existing, &[THURSDAY]),
+            ..fact(text)
+        }]
+    })
+    .await;
+    assert_eq!(
+        corrected(&handler, 32, "says").await,
+        [Value::Null, json!([first])]
+    );
+
     // A contest that a restatement settles writes the rule once more.
     let (handler, _store, _dir, project) = two_sessions().await;
     say_whole(&handler, (FIRST, "s1"), "m1", THURSDAY).await;
-    let question = "Did we move the release cut from Thursday to Tuesday?";
     correct(&handler, "asks", question, (question, &[THURSDAY])).await;
     let rule = stated(THURSDAY);
     let contested = memory_id(&handler, &project, &rule);

@@ -1385,15 +1385,14 @@ const CORRECTIONS = {
     ],
 } as const;
 
-/** What `response` tells of corrections, in one notice, since a toast covers the one before it. Each id has a line to
- * itself, to be copied as a word. */
-export function correctionNotice(response: unknown): CorrectionNotice | undefined {
+/** What `response` tells of corrections, empty where it tells of none. It is one notice, since a toast covers the one
+ * before it. Each id has a line to itself, to be copied as a word. */
+export function correctionNotice(response: unknown): CorrectionNotice {
     const told = Object.entries(CORRECTIONS).flatMap(([member, [one, several, elsewhere]]) => {
         const memories = namedMemories(response, member);
         const notice = [memories.length === 1 ? one : several, ...memories].join("\n");
         return memories.length === 0 ? [] : [{ notice, elsewhere }];
     });
-    if (told.length === 0) return undefined;
     return {
         notice: told.map(({ notice }) => notice).join("\n"),
         elsewhere: told.map(({ elsewhere }) => elsewhere).join(" "),
@@ -1517,7 +1516,7 @@ export async function flushMemoryCapture(
             if (repeats.length > 0)
                 onRepeats?.(repeats, answered.isUnattended, repeatStarts(response, repeats));
             const told = correctionNotice(response);
-            if (told) onCorrection?.(told, answered.isUnattended);
+            if (told.notice) onCorrection?.(told, answered.isUnattended);
             return outcome;
         }
         let lease: string;

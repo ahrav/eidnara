@@ -191,7 +191,7 @@ describe.each(HARNESSES)("every notice that comes by itself in %s", (harness) =>
         const off = { history_summarizer: { disable: true } };
         const ids = [`mem_${"0".repeat(32)}`];
         const corrected = capture.correctionNotice({ replaced: ids, not_replaced: ids });
-        expect(corrected).toBeDefined();
+        expect(corrected.notice).toContain("Memory replaced");
         const texts: Record<string, string | undefined> = {
             ...Object.fromEntries(
                 [
@@ -218,8 +218,8 @@ describe.each(HARNESSES)("every notice that comes by itself in %s", (harness) =>
                 ["mem_0"],
                 new Map([["mem_0", "a ".repeat(40)]]),
             ),
-            corrected: corrected?.notice,
-            "corrected elsewhere": corrected?.elsewhere,
+            corrected: corrected.notice,
+            "corrected elsewhere": corrected.elsewhere,
             foreign: capture.foreignSessionNotice("start a new session"),
             "came on": capture.captureCameOnNotice(undefined),
             "came on at a named daemon": capture.captureCameOnNotice("/run/eidnara.json"),
