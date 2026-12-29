@@ -935,20 +935,22 @@ describe("a memory that capture recorded and keeps for search", () => {
 
     /**
      * Three memories of capture's and two of the tool's. `mem_a` holds an agent's words, as an earlier build's rewrite
-     * left it; `my report` was filed under another category, is sensitive, names the person who spoke, and has an id
-     * that the list prints encoded; `mem_paste` is a pasted block. A label of capture's stands ahead of the tool's texts
-     * too, and one of them, `mem_tool`, is served with no label, so neither tells whose memory it is.
+     * left it; `my report` is a pasted block that an earlier build filed under another category, is sensitive, names
+     * the person who spoke, and has an id that the list prints encoded; `mem_paste` is a pasted block by its category,
+     * whose text does not say so. A label of capture's stands ahead of the tool's texts too, and one of them,
+     * `mem_tool`, is served with no label, so neither tells whose memory it is.
      */
     function project() {
         const h = harness();
         const seeds = [
             { object_id: "mem_a", source_revision: 2, summary: "Ferry data is imported by hand." },
-            { object_id: "my report", source_revision: 2, sensitivity: "sensitive" },
             {
-                object_id: "mem_paste",
-                decision_kind: "PASTED_TEXT",
+                object_id: "my report",
+                source_revision: 2,
+                sensitivity: "sensitive",
                 summary: "From a user message: a log.",
             },
+            { object_id: "mem_paste", decision_kind: "PASTED_TEXT" },
             { object_id: "mem_note", source_id: "eidnara_memory" },
             { object_id: "mem_tool", source_id: "eidnara_memory", labeled: false },
         ] as const;
@@ -987,6 +989,9 @@ describe("a memory that capture recorded and keeps for search", () => {
             MERGE("mem_paste and mem_a"),
         ],
         ["merge", { objectIds: ["mem_tool", "my report"], ...ANTI }, MERGE("--id=my%20report")],
+        // A pasted block takes no new category either, so its refusal names none.
+        ["revise", { objectId: "mem_paste", category: "NAMING" }, MERGE("mem_paste")],
+        ["revise", { objectId: "mem_paste", content: TEXT }, MERGE("mem_paste")],
         // These two keep the answers they had: a payload states none of the three texts, and an id that is not served comes first.
         [
             "revise",

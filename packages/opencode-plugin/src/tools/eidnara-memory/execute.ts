@@ -414,7 +414,10 @@ function refusedRewriteText(
     return `Error: ${rests} on the user's own statement or on an approval, and this tool does not change or archive ${them}; nothing was written. Tell the user the two ways, in a session opened at the root of this project: ${ways} If memory was switched off for this session since this call read the memory, that is the cause instead.`;
 }
 
-/** Refuses a rewrite of what capture recorded and keeps for search: a successor keeps its predecessor's lineage, so the model's words would stand as capture's record. It judges what the call states and not what a revise inherits, so a new category alone passes; `null` and a blank `evidence` count as omitted, as `revisionArgs` and `rationaleOf` take them. A call that names a row of capture's served with no label, of whatever sensitivity, passes here: the checks behind this one and the daemon answer it. */
+/** The category of a pasted block of a user message: a copy of `CATEGORY` of the daemon's `pasted_text.rs`, which changes with it. The daemon knows such a block by it and keeps it out of memory review, so under another one the block would lose that. */
+const PASTED_TEXT_CATEGORY = "PASTED_TEXT";
+
+/** Refuses a rewrite of what capture recorded and keeps for search: a successor keeps its predecessor's lineage, so the model's words would stand as capture's record. It judges what the call states and not what a revise inherits, so a new category alone passes, except on a pasted block, which keeps its category; `null` and a blank `evidence` count as omitted, as `revisionArgs` and `rationaleOf` take them. A call that names a row of capture's served with no label, of whatever sensitivity, passes here: the checks behind this one and the daemon answer it. */
 function refuseCapturedRewrite(
     action: "revise" | "merge",
     args: EidnaraMemoryArgs,
@@ -423,15 +426,16 @@ function refuseCapturedRewrite(
     const captured = targetRows.filter(isCaptureRow);
     if (captured.length === 0 || captured.some((row) => !row.labeled)) return;
     const statesText = args.content != null || args.reason != null || args.evidence?.trim();
-    if (action === "revise" && !statesText) return;
+    const mayRefile =
+        action === "revise" && !captured.some((row) => rowCategory(row) === PASTED_TEXT_CATEGORY);
+    if (mayRefile && !statesText) return;
     const ids = captured.map((row) => markableId(row.object.object_id)).join(" and ");
-    const [refused, admitted] =
-        action === "revise"
-            ? [
-                  "rewrite its text or its record",
-                  `${ids}, and, in a session that names no person, a revise that states its category alone`,
-              ]
-            : ["merge or rewrite what capture recorded", "each"];
+    const [refused, admitted] = mayRefile
+        ? [
+              "rewrite its text or its record",
+              `${ids}, and, in a session that names no person, a revise that states its category alone`,
+          ]
+        : ["merge or rewrite what capture recorded", "each"];
     // A note of this tool's is kept for the whole project, so a memory that is kept for one person gets no advice to state it there.
     const advice = captured.some((row) => row.decision?.payload.applies_to !== undefined)
         ? ""
