@@ -10,7 +10,7 @@
  */
 
 import type { MemoryOffSource } from "../../config/project-security";
-import { buildRefusalAdvice } from "../host-lifecycle/unconfirmed-daemon";
+import { buildRefusalAdvice, UNCONFIRMED_CAUSE } from "../host-lifecycle/unconfirmed-daemon";
 
 export const UNAVAILABLE_REASONS = [
     "store_starting",
@@ -69,7 +69,8 @@ export type MemoryState =
     | { kind: "available" }
     | ({ kind: "stale" } & LagFacts)
     | ({ kind: "abstained" } & LagFacts)
-    | { kind: "unavailable"; reason: UnavailableReason }
+    /** `withoutRemedy` goes with a `daemon_unconfirmed` whose advice does not reach the daemon. */
+    | { kind: "unavailable"; reason: UnavailableReason; withoutRemedy?: true }
     | { kind: "conflict"; reason: ConflictReason }
     | { kind: "invalid"; reason: InvalidReason }
     | { kind: "disabled"; sources?: readonly MemoryOffSource[] }
@@ -247,6 +248,7 @@ export const MEMORY_STATE_GUIDANCE = {
 
 export function guidanceFor(state: MemoryState): Guidance {
     if (state.kind === "disabled") return { tool: memoryOffSentence(state.sources) };
+    if (state.kind === "unavailable" && state.withoutRemedy) return { tool: UNCONFIRMED_CAUSE };
     return MEMORY_STATE_GUIDANCE[stateKey(state)];
 }
 

@@ -17,8 +17,12 @@ export const OTHER_INSTALL_REMEDY =
     "it keeps the harness release the daemon was started with. If you updated Pi or OpenCode, or the restart answers `harness_unavailable`, run `eidnara daemon stop` instead. Then open the harness. " +
     "If this comes back and you use two harnesses, install the same release for both.";
 
+/** What is said of a running daemon that is not confirmed as this install's, without a remedy. */
+export const UNCONFIRMED_CAUSE =
+    "The daemon that runs is not confirmed as this install's. It can be from before an upgrade.";
+
 /** The advice on a running daemon, as the start notice, the statuses and a memory read show it. */
-export const UNCONFIRMED_DAEMON = `The daemon that runs is not confirmed as this install's. It can be from before an upgrade. ${OTHER_INSTALL_REMEDY}`;
+export const UNCONFIRMED_DAEMON = `${UNCONFIRMED_CAUSE} ${OTHER_INSTALL_REMEDY}`;
 
 /**
  * What a process is told whose package was replaced behind its first start of the daemon. The TUI knows it by its text, and
@@ -70,17 +74,28 @@ export function unconfirmedDaemonOf(error: unknown): string | undefined {
     return unconfirmedDaemon(caughtField(failure, "state"), caughtField(failure, "code"));
 }
 
+/** Why a call ended with the check of the daemon ahead of its send, as the memory client's state has it. */
+export interface StartRefusal {
+    reason: "daemon_unconfirmed" | "daemon_silent";
+    /** No remedy is known: {@link UNCONFIRMED_CAUSE} alone is said. */
+    withoutRemedy?: true;
+}
+
 /**
- * The memory client's reason for a call that ended with the check of the daemon ahead of its send, on the error or on the
- * failure in `behind`. `daemon_unconfirmed` is what {@link unconfirmedDaemon} has advice on, and a daemon of another
- * build that was met without a `state`. `daemon_silent` is a daemon that holds the data root and gave a start no answer in
- * time. With another state neither code says that a daemon runs.
+ * What the memory client says of a call that ended so, on the error or on the failure in `behind`. `daemon_unconfirmed`
+ * is what {@link unconfirmedDaemon} has advice on, and a daemon of another build that was met without a `state`: it is
+ * mostly one that `host.connection_file` names, which `eidnara daemon restart` and `stop` do not reach. `daemon_silent` is
+ * a daemon that holds the data root and gave a start no answer in time. With another state neither code says that a daemon
+ * runs.
  */
-export function startRefusalOf(error: unknown): "daemon_unconfirmed" | "daemon_silent" | undefined {
+export function startRefusalOf(error: unknown): StartRefusal | undefined {
     const failure = caughtField(error, "behind") ?? error;
     const state = caughtField(failure, "state");
     const code = caughtField(failure, "code");
-    const isOfAnotherBuild = code === "incompatible_daemon" && state === undefined;
-    if (isOfAnotherBuild || unconfirmedDaemon(state, code)) return "daemon_unconfirmed";
-    return code === "startup_timeout" && state === "running" ? "daemon_silent" : undefined;
+    if (unconfirmedDaemon(state, code)) return { reason: "daemon_unconfirmed" };
+    if (code === "incompatible_daemon" && state === undefined)
+        return { reason: "daemon_unconfirmed", withoutRemedy: true };
+    return code === "startup_timeout" && state === "running"
+        ? { reason: "daemon_silent" }
+        : undefined;
 }

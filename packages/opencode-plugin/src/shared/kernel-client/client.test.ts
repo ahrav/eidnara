@@ -18,7 +18,9 @@ import {
     LaneFullError,
     StoreLifecycleError,
 } from "./client";
+import { renderToolStateText } from "./render";
 import { readSearchMemorySnapshot, readStaleMarks } from "./snapshot-read";
+import { stateKey } from "./state";
 import { MAX_COMMIT_OPERATIONS, MAX_COMMIT_TOKENS, MAX_READ_OBJECT_IDS } from "./wire";
 
 const PROJECT = "/repo/project";
@@ -651,13 +653,6 @@ describe("KernelClient transport mapping", () => {
             ["startup_timeout", undefined, internal, "daemon_absent"],
             ["startup_timeout", "wedged", internal, "daemon_absent"],
             ["authentication_failed", "running", internal, "daemon_absent"],
-            // A daemon that was met with no start has no state.
-            [
-                "incompatible_daemon",
-                undefined,
-                unavailable("daemon_unconfirmed"),
-                "daemon_unconfirmed",
-            ],
             ["incompatible_daemon", "stopped", internal, "daemon_absent"],
             ["native_payload_invalid", undefined, internal, "daemon_absent"],
         ] as const) {
@@ -679,6 +674,24 @@ describe("KernelClient transport mapping", () => {
         const answers = new FakeTransport().queue(sent, refusal("startup_timeout", "running"));
         const second = await client(answers).create(spec, intent);
         expect(second.state).toEqual({ kind: "unavailable", reason: "outcome_unknown" });
+    });
+
+    test("a daemon of another build that was met with no state is daemon_unconfirmed, and its text names no command", async () => {
+        const refused = Object.assign(new Error("no route"), { code: "incompatible_daemon" });
+        const pause = Object.assign(new Error("daemon connection backoff active"), {
+            code: "EIDNARA_HOST_CONNECTION_BACKOFF",
+            behind: refused,
+        });
+        for (const error of [refused, pause]) {
+            const read = client(new FakeTransport().queue(error)).read({ surface: "auto_inject" });
+            const write = client(new FakeTransport().queue(error)).create(spec, intent);
+            for (const { state } of [await read, await write]) {
+                expect(stateKey(state)).toBe("unavailable:daemon_unconfirmed");
+                expect(renderToolStateText(state)).toBe(
+                    "The daemon that runs is not confirmed as this install's. It can be from before an upgrade.",
+                );
+            }
+        }
     });
 
     test("a full lane is outcome_unknown for a write behind one that was sent, and lane_full for a read", async () => {

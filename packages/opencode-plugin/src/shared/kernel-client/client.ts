@@ -582,7 +582,7 @@ export class KernelClient {
                     }
                     return failed(this.internal(method, error));
                 }
-                if (refusal) return failed(unavailable(refusal));
+                if (refusal) return failed({ kind: "unavailable", ...refusal });
                 if (isDaemonAbsent(error)) return absent();
                 if (error instanceof StoreLifecycleError) return failed(unavailable(error.reason));
                 if (error instanceof LaneFullError) {
