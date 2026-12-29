@@ -74,9 +74,9 @@ pub const ANOTHER_BUILD: &str =
 ///   `connection_retired`, `connect_failed`, `another_build` or `route_not_opened`; a `reach` names the last, or
 ///   `connection_retired` where the binding's connection had ended.
 ///
-/// Behind the `answered` line of the first Bind that meets a daemon of another build, or of the first Find, Read or `write`
-/// whose request for a page the daemon does not take, `serve` logs one `another_build` event, whose `message` says what to do. It logs
-/// that event once.
+/// Behind the `answered` line of the first Bind that meets a daemon of another build, or of the first Find, Read, or `write`
+/// that reads its pair, whose request for a page the daemon does not take, `serve` logs one `another_build` event, whose
+/// `message` says what to do. It logs that event once.
 ///
 /// A failed write or flush of `log` is ignored; a failed read of `input`, or a failed write or flush of `output`,
 /// ends `serve` with its error, with no `answered` line for that answer and no final event.

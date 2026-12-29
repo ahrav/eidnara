@@ -17,7 +17,7 @@ use tokio::sync::Notify;
 
 use super::label::disposition;
 use super::write_effects::{
-    Pair, WORKSPACE, Writer, correct, named, next, pair_of, put, refused, retire, said,
+    Pair, WORKSPACE, Writer, correct, named, next, pair_of, protect, put, refused, retire, said,
     write_request, writing,
 };
 use super::{
@@ -230,20 +230,38 @@ async fn a_write_that_another_overtakes_at_any_call_takes_no_second_effect() {
 }
 
 /// A mark that hides the record lands between a `correct`'s Read and its commit, which the daemon then refuses as its
-/// policy, as it refuses a protected record's. The record reads as one never written, and so the answer is `missing`.
+/// policy, as it refuses a protected record's. The record reads as one never written, and so the answer is `missing` and
+/// nothing is written. A `retire`'s commit asks for no mark: it takes effect and says so.
 #[tokio::test]
 async fn a_record_hidden_ahead_of_the_commit_is_missing_and_not_protected() {
     let daemon = Daemon::start().await;
     let other = Writer::bound(&daemon, "p-1", "s-other").await;
-    for event in ["explicit_reject", "contradict", "quarantine"] {
-        let first = pair_of(&other.write(event, put("a velvet harbor")).await);
+    let events = ["explicit_reject", "contradict", "quarantine"].map(|event| (event, false));
+    for (event, is_retire) in events.into_iter().chain([("quarantine", true)]) {
+        let first = pair_of(
+            &other
+                .write(&format!("{event} {is_retire}"), put("a velvet harbor"))
+                .await,
+        );
         let hides = vec![disposition(&first.0, event)];
-        let mark = daemon.commit(Path::new(ALPHA_ROOT), event, hides);
-        let id = format!("correct {event}");
-        let form = (&*id, correct(&first, "a velvet quay"));
-        let (answer, marked) = overtaken(&daemon, COMMIT, form, mark).await;
+        let key = format!("{event} {is_retire}");
+        let mark = daemon.commit(Path::new(ALPHA_ROOT), &key, hides);
+        let id = format!("{event} {is_retire}, then a form");
+        let form = if is_retire {
+            retire(&first)
+        } else {
+            correct(&first, "a velvet quay")
+        };
+        let tip = daemon.tip().await;
+        let (answer, marked) = overtaken(&daemon, COMMIT, (&id, form), mark).await;
         assert!(marked.is_some(), "{event}");
-        assert_eq!(answer, said("missing"), "{event}");
+        let (expected, commits) = if is_retire {
+            (named("written", &first), 2)
+        } else {
+            (said("missing"), 1)
+        };
+        assert_eq!(answer, expected, "{event}");
+        assert_eq!(daemon.tip().await, tip + commits, "{event}");
         assert_eq!(other.read(&first).await, said("missing"), "{event}");
     }
     other.gateway.close().await;
@@ -279,11 +297,20 @@ async fn of_two_corrections_at_once_one_is_written() {
     two.gateway.close().await;
 }
 
+/// What a write of the test below finds under its pair.
+#[derive(Debug, Clone, Copy)]
+enum Pairs {
+    Head,
+    Stale,
+    Protected,
+}
+
 /// KTD11, I4: a call of a write that fails, whichever it is and however it ends, answers `unavailable` and ends the write's
 /// calls: a gateway that could not look the earlier write up judges no pair, ahead of the Read as behind it. The same write
 /// sent again from another session, with another deadline, answers `written`, and by then one commit stands, also where the
 /// failed call was the commit and its answer alone was lost; or it answers `changed` where the pair was not the head's
-/// before. A call that lost its connection marks the gateway lost, and no other does.
+/// before, and is refused where the record is protected. A call that lost its connection marks the gateway lost, and no
+/// other does.
 #[tokio::test]
 async fn a_write_whose_call_fails_is_unavailable_and_settled_by_its_resend() {
     let daemon = Daemon::start().await;
@@ -296,27 +323,42 @@ async fn a_write_whose_call_fails_is_unavailable_and_settled_by_its_resend() {
         Act::Answer(json!("no answer of the daemon")),
         Act::Answer(json!({"state": {"kind": "invalid", "reason": "a_later_word"}})),
     ];
-    let sends = [(0, false), (1, false), (2, false), (1, true), (2, true)];
-    for (act, (form, is_stale)) in
-        (0..acts.len()).flat_map(|act| sends.map(move |send| (act, send)))
-    {
+    use Pairs::{Head, Protected, Stale};
+    let sends = [
+        (0, Head),
+        (1, Head),
+        (2, Head),
+        (1, Stale),
+        (2, Stale),
+        (1, Protected),
+    ];
+    for (act, (form, of)) in (0..acts.len()).flat_map(|act| sends.map(move |send| (act, send))) {
         for at in 0.. {
-            let name = format!("{act} {form} {is_stale} {at}");
+            let name = format!("{act} {form} {of:?} {at}");
             let first = pair_of(&other.write(&format!("of {name}"), put(&name)).await);
-            let mut settled = "written";
-            if is_stale {
-                let later = correct(&first, "a paper lantern");
-                pair_of(&other.write(&format!("later {name}"), later).await);
-                settled = "changed";
+            match of {
+                Head => {}
+                Stale => {
+                    let later = correct(&first, "a paper lantern");
+                    pair_of(&other.write(&format!("later {name}"), later).await);
+                }
+                Protected => protect(&daemon, &first.0),
             }
+            let (settled, whole) = match of {
+                Head if form == PUT => ("written", 2),
+                Head => ("written", 5),
+                Stale => ("changed", 5),
+                Protected => ("record_protected", 7),
+            };
+            let word = |answer: &Value| answer.get("outcome").or(answer.get("refusal")).cloned();
             let (sent, _) = forms(&first, "a velvet harbor")[form].clone();
             let (writer, turns) = scripted(&daemon, at, acts[act].clone()).await;
             let tip = daemon.tip().await;
             let answer = writer.write(&name, sent.clone()).await;
             let calls = turns.calls.load(Ordering::SeqCst);
             if calls <= at {
-                assert_eq!(answer["outcome"], settled, "{name}");
-                assert_eq!(calls, if form == PUT { 2 } else { 5 }, "{name}");
+                assert_eq!(word(&answer), Some(json!(settled)), "{name}");
+                assert_eq!(calls, whole, "{name}");
                 break;
             }
             assert_eq!((answer, calls), (said("unavailable"), at + 1), "{name}");
@@ -326,15 +368,16 @@ async fn a_write_whose_call_fails_is_unavailable_and_settled_by_its_resend() {
             );
             assert_eq!(writer.gateway.lost(), is_lost, "{name}");
             let again = other.write_within(&name, sent, 2500).await;
-            assert_eq!(again["outcome"], settled, "{name}");
-            assert_eq!(daemon.tip().await, tip + i64::from(!is_stale), "{name}");
+            assert_eq!(word(&again), Some(json!(settled)), "{name}");
+            let commits = i64::from(settled == "written");
+            assert_eq!(daemon.tip().await, tip + commits, "{name}");
         }
     }
     other.gateway.close().await;
 }
 
-/// A `retire`'s answer names no object that the gateway could hold it to, so nothing but `merged` tells the first of these
-/// from the second: a fold kept another record's content, and an answer that names one is no `written`.
+/// Nothing but `merged` tells the first of these answers to a `retire` from the second: a fold kept another record's
+/// content, and an answer that names one is no `written`.
 #[tokio::test]
 async fn an_answer_that_names_a_fold_is_unavailable() {
     let daemon = Daemon::start().await;
@@ -345,7 +388,7 @@ async fn an_answer_that_names_a_fold_is_unavailable() {
         (json!([]), named("written", &first)),
     ] {
         let answer = json!({"state": {"kind": "available"}, "known_as_of": 9, "merged": merged,
-            "tokens": [{"object_id": "mem_of_another", "known_as_of": 9}],
+            "tokens": [{"object_id": first.0, "known_as_of": 9}],
             "receipt": {"commit_seq": 9, "replayed": false}});
         let (writer, _) = scripted(&daemon, COMMIT, Act::Answer(answer)).await;
         assert_eq!(writer.write("retire", retire(&first)).await, expected);
@@ -446,13 +489,15 @@ async fn a_write_that_its_client_gave_up_makes_no_call() {
 }
 
 /// Each call of a write is given what is left of the write's one budget, and none is made once it is spent: the daemon's
-/// every answer takes 700 ms of the gateway's clock.
+/// every answer takes 700 ms of the gateway's clock. A commit that has begun is taken back by no deadline: its answer comes
+/// too late in the second row, the write is `unavailable`, and sent again it is `written` with no further commit.
 #[tokio::test]
 async fn each_call_of_a_write_is_given_what_is_left_of_its_deadline() {
     let daemon = Daemon::start().await;
     let other = Writer::bound(&daemon, "p-1", "s-other").await;
     for (deadline, outcome, limits) in [
         (5000, "written", &[5000, 4300, 3600, 2900, 2200][..]),
+        (3499, "unavailable", &[3499, 2799, 2099, 1399, 699]),
         (1500, "unavailable", &[1500, 800, 100]),
     ] {
         let first = pair_of(&other.write(&format!("of {deadline}"), put("a kite")).await);
@@ -464,14 +509,17 @@ async fn each_call_of_a_write_is_given_what_is_left_of_its_deadline() {
             handle: writer.handle,
         };
         let form = correct(&first, "a velvet harbor");
-        let answer = writer
-            .write_within(&format!("{deadline}"), form, deadline)
-            .await;
+        let (id, tip) = (format!("{deadline}"), daemon.tip().await);
+        let answer = writer.write_within(&id, form.clone(), deadline).await;
         assert_eq!(answer["outcome"], outcome);
+        let has_committed = limits.len() == 5;
+        assert_eq!(daemon.tip().await, tip + i64::from(has_committed));
         let given: Vec<u128> = (turns.limits.lock().unwrap().iter())
             .map(Duration::as_millis)
             .collect();
         assert_eq!(given, limits);
+        pair_of(&other.write(&id, form).await);
+        assert_eq!(daemon.tip().await, tip + 1);
     }
     other.gateway.close().await;
 }

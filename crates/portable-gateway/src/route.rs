@@ -132,7 +132,7 @@ fn connect_failed(code: &str) -> Unreachable {
     Unreachable::Down(cause)
 }
 
-/// A call that gave no page or chain answer. The variant says what became of the connection, which is what Find
+/// A call that gave no answer. The variant says what became of the connection, which is what Find
 /// needs to know: `RouteEnded` where the route alone ended, as far as the code tells, `Unanswered` where the connection
 /// ended, and any other where both stand.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -365,7 +365,8 @@ pub trait Daemon: Sync {
         limit: Duration,
     ) -> impl Future<Output = Result<Vec<u8>, CallFailed>> + Send;
 
-    /// `kernel.commit` of `commit`, with `limit` as the time the daemon may wait to begin it too. The default, for an
+    /// `kernel.commit` of `commit`, with `limit` as the time the daemon may wait to begin it too. An error leaves open
+    /// whether the commit took effect. The default, for an
     /// implementation whose callers send no `write` that their binding allows, panics.
     fn commit(
         &self,

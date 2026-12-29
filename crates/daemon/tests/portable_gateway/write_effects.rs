@@ -175,6 +175,13 @@ fn plant(daemon: &Daemon, id: &str, [table, column, at]: [&str; 3], value: &str)
     assert_eq!(store(daemon).execute(&update, [value, id]).unwrap(), 1);
 }
 
+/// Protects the record of the object `id` as an accepted statement protects one, by the class of its admission.
+pub(super) fn protect(daemon: &Daemon, id: &str) {
+    let classes = "source_class = 'explicit_user', taint_class";
+    let of_object = ["admission_decisions", classes, "subject_object_id"];
+    plant(daemon, id, of_object, "user_explicit");
+}
+
 /// The object id of the one live memory whose summary is `summary`, whoever may read it.
 pub(super) fn object_of(daemon: &Daemon, summary: &str) -> String {
     let query = "SELECT o.object_id FROM decisions d JOIN object_registry o ON o.object_id = d.object_id \
@@ -365,7 +372,7 @@ async fn restarted(daemon: Daemon) -> Daemon {
 }
 
 /// A write that took effect is answered so also once its record is protected, where a new change of the pair is refused
-/// and commits nothing. The record is protected as an accepted statement protects one, by the class of its admission.
+/// and commits nothing.
 #[tokio::test]
 async fn a_correct_sent_again_is_written_also_once_its_record_is_protected() {
     let daemon = Daemon::start().await;
@@ -374,12 +381,7 @@ async fn a_correct_sent_again_is_written_also_once_its_record_is_protected() {
     let form = correct(&first, "a velvet quay");
     let second = pair_of(&writer.write("correct", form.clone()).await);
     let head = object_of(&daemon, "a velvet quay");
-    let class = [
-        "admission_decisions",
-        "source_class = 'explicit_user', taint_class",
-        "subject_object_id",
-    ];
-    plant(&daemon, &head, class, "user_explicit");
+    protect(&daemon, &head);
     let tip = daemon.tip().await;
     assert_eq!(
         writer.write("correct", form).await,
@@ -709,7 +711,7 @@ async fn a_correct_of_a_marked_record_has_the_label_of_a_new_one() {
 }
 
 /// A principal's name in which the daemon's scan finds a secret writes no revision: the daemon refuses a `put` and a
-/// `correct` with a word that names no cause, and the gateway answers `unavailable`. A `retire`, which stores no name, takes
+/// `correct` with a word that names no cause, and the gateway answers `unavailable`. A `retire`, which writes no revision, takes
 /// effect.
 #[tokio::test]
 async fn a_principal_that_the_scan_flags_puts_and_corrects_nothing() {

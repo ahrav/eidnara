@@ -230,7 +230,7 @@ impl<D: Daemon> Sending<'_, D> {
                         _ => return None,
                     };
                     // Between the Read and the commit another write can take the head, and a person's mark can hide it, which
-                    // the commit refuses as its policy too: the pair is judged again.
+                    // a `correct`'s commit refuses as its policy too: the pair is judged again.
                     outcome = read().await?.0;
                     if is_protected && matches!(outcome, ReadOutcome::Content { .. }) {
                         return Some(refused(Refusal::RecordProtected));
@@ -275,8 +275,9 @@ impl<D: Daemon> Sending<'_, D> {
         let probed = head.is_none().then_some(change.key);
         let id = head.map_or(change.key, |(id, _)| id);
         let Some(content) = change.content else {
+            let known = head.map(|(id, _)| id);
             let operation = json!({"op": "retire_decision", "object_id": id});
-            let commit = self.commit(operation, SOURCE_KIND, None, probed, change.written());
+            let commit = self.commit(operation, SOURCE_KIND, known, probed, change.written());
             return commit.await;
         };
         let mut memory = tool_memory(content);
@@ -295,7 +296,7 @@ impl<D: Daemon> Sending<'_, D> {
 
     /// Sends `operation` alone. `Ok` holds the answer, `written` where the operation took effect, now or when it was first
     /// sent. `Err` is the daemon's other refusal, `<kind>:<reason>`, by which this send wrote nothing.
-    /// `object_id` is the new object that the operation writes.
+    /// `object_id` is the object that the answer has to name, where the caller knows it.
     async fn commit(
         &self,
         operation: Value,
