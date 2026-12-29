@@ -19,6 +19,12 @@
 //! (`"principal": "alice"` in the user's file) got `complete` with no result: `HOST_TASK_PRINCIPAL` is the Bind's
 //! principal in place of `host-task`, and `HOST_TASK_VERSIONS=1,2` offers both versions in place of version 1 alone,
 //! as the README's tool mode section asks of a launch that is to read rules kept under a name.
+//!
+//! A third try came with a rule that the user had marked stale: the Read of the saved pair answers `content` with
+//! the label `outdated`, which the reference client never looks at. The result line now names a label. With
+//! `HOST_TASK_LABELS=follow` the task does what the caller's action for `outdated` asks ("look for the current fact
+//! before relying on it") in the one way the contract leaves it: it finds again with its query, up to eight results,
+//! and reads the first result that carries no label.
 
 use std::ffi::OsString;
 use std::io::Write;
@@ -42,7 +48,7 @@ fn relayed(answer: &impl Serialize) {
 
 /// What a Read of one pair came to, behind at most three follows of `changed`.
 enum Outcome {
-    Content { key: String, revision: u64, summary: String, follows: u32 },
+    Content { key: String, revision: u64, summary: String, follows: u32, label: Option<String> },
     Missing,
     Other(String),
 }
@@ -62,8 +68,9 @@ fn read_pair(client: &mut Client, handle: &str, source: &str, key: &str, revisio
         };
         relayed(&answer);
         match answer.body {
-            ReadBody::Answered(ReadOutcome::Content { revision, content, .. }) => {
-                return Outcome::Content { key: read.key, revision, summary: content.summary, follows };
+            ReadBody::Answered(ReadOutcome::Content { revision, content, provenance }) => {
+                let label = provenance.label.and_then(|l| serde_json::to_value(l).ok()).and_then(|v| v.as_str().map(str::to_owned));
+                return Outcome::Content { key: read.key, revision, summary: content.summary, follows, label };
             }
             ReadBody::Answered(ReadOutcome::Changed { key, revision }) => {
                 (read.key, read.revision) = (key, revision);
@@ -77,12 +84,17 @@ fn read_pair(client: &mut Client, handle: &str, source: &str, key: &str, revisio
 
 /// Finds with the query and reads the first result.
 fn find_and_read(client: &mut Client, handle: &str, query: &str) -> Option<(String, Outcome)> {
+    find_and_read_some(client, handle, query, false)
+}
+
+/// Finds with the query and reads the first result, or with `unlabelled` the first of up to eight that has no label.
+fn find_and_read_some(client: &mut Client, handle: &str, query: &str, unlabelled: bool) -> Option<(String, Outcome)> {
     let find = FindRequest {
         request_id: String::new(),
         handle: handle.to_owned(),
         query: query.to_owned(),
         sources: vec!["memory".to_owned()],
-        limit: 1,
+        limit: if unlabelled { 8 } else { 1 },
         deadline_ms: 5000,
         candidates: None,
     };
@@ -93,7 +105,7 @@ fn find_and_read(client: &mut Client, handle: &str, query: &str) -> Option<(Stri
     let FindBody::Found { results, .. } = found.body else {
         return None;
     };
-    let first = results.into_iter().next()?;
+    let first = results.into_iter().find(|r| !unlabelled || r.label.is_none())?;
     let outcome = read_pair(client, handle, &first.source, &first.key, first.revision);
     Some((first.source, outcome))
 }
@@ -149,6 +161,16 @@ fn task(client: &mut Client, state_file: &str, directory: &str, query: &str) -> 
         saved["summary"].as_str().unwrap_or_default().to_owned(),
     );
     match read_pair(client, &handle, &source, &key, revision) {
+        Outcome::Content { summary, follows: 0, label: Some(label), .. } => {
+            if label == "outdated" && std::env::var("HOST_TASK_LABELS").as_deref() == Ok("follow") {
+                if let Some((_, Outcome::Content { summary: current, label: None, .. })) = find_and_read_some(client, &handle, query, true) {
+                    println!("RESULT: {current} [the Read of the saved pair answered content with the label outdated; found anew with the query, the first result with no label; the task had read: {old}]");
+                    return true;
+                }
+            }
+            println!("RESULT: {summary} [the Read of the saved pair answered content with the label {label}: unchanged since the task read it]");
+            true
+        }
         Outcome::Content { summary, follows: 0, .. } => {
             println!("RESULT: {summary} [the Read of the saved pair answered content: unchanged since the task read it]");
             true

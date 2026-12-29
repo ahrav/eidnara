@@ -29,7 +29,9 @@ else writeFileSync(`${folder}/notes.txt`, "one\n");
 
 const DECISION = decide === "tool" ? "Record this decision with the memory tool: We deploy from the release branch only." : "We deploy from the release branch only.";
 const QUESTION = "Which branch do we deploy from?";
-const CORRECTION = corr === "stale" || corr === "late" ? "We deploy from the main branch only." : "No: we deploy from the main branch only.";
+const isStale = corr === "stale" || corr === "stalenr";
+if (corr === "stalenr") writeFileSync(`${peerDir(lane)}/noreplace`, "1");
+const CORRECTION = isStale || corr === "late" ? "We deploy from the main branch only." : "No: we deploy from the main branch only.";
 
 const out: Record<string, unknown> = { cell, direction, place, kind, build, corr, folder, started: now(), steps: [] as unknown[] };
 const steps = out.steps as Array<Record<string, unknown>>;
@@ -193,7 +195,7 @@ try {
     step("S3 retrieve", `${order[1]}: ${QUESTION}`, "README: a later session of the same project may start with the statement in its block, and eidnara_search finds it", { harness: order[1], openMs: h2.openMs, answer: short(q2, 500), answerHas: has(q2), requests: sent(label), told: [...h2.told] });
     let typedCorrection = `${order[1]}: ${CORRECTION}`;
     let staleSaid = "";
-    if (corr === "stale") {
+    if (isStale) {
         const l = await h2.command("/eidnara-memory-mark list").catch((e) => `FAILED: ${e}`);
         const id = listIds(l)[0] ?? decisionId;
         staleSaid = await h2.command(`/eidnara-memory-mark mark_stale ${id}`).catch((e) => `FAILED: ${e}`);
@@ -206,7 +208,7 @@ try {
     const read2 = await waitFor(() => extractor(label).length > before, corr === "cut" ? 4_000 : 90_000);
     await sleep(corr === "cut" ? 300 : 2_500);
     const list2 = corr === "cut" ? "(the person does not list: the power is cut behind the agent's answer)" : await h2.command("/eidnara-memory-mark list").catch((e) => `FAILED: ${e}`);
-    step("S4 correct", `${typedCorrection} ; /eidnara-memory-mark list`, corr === "stale" ? "README: \"mark the rule that holds it stale and state the new rule without the value\"; a stale rule leaves the block and stays listed" : "README: \"Where memory takes a statement of yours as the correction of a stored rule, it normally replaces that rule and is kept word for word\"", { harness: order[1], answer: short(a2, 300), extractorAsked: read2, extractor: extractor(label).map((x) => short(x, 500)), staleSaid: short(staleSaid, 900), list: short(list2, 900), listHas: has(list2), ids: listIds(list2), told: [...h2.told] });
+    step("S4 correct", `${typedCorrection} ; /eidnara-memory-mark list`, isStale ? "README: \"mark the rule that holds it stale and state the new rule without the value\"; a stale rule leaves the block and stays listed" : "README: \"Where memory takes a statement of yours as the correction of a stored rule, it normally replaces that rule and is kept word for word\"", { harness: order[1], answer: short(a2, 300), extractorAsked: read2, extractor: extractor(label).map((x) => short(x, 500)), staleSaid: short(staleSaid, 900), list: short(list2, 900), listHas: has(list2), ids: listIds(list2), told: [...h2.told] });
 
     if (corr === "late") {
         const again = await hostTask(true);
@@ -269,6 +271,7 @@ try {
     step("FAILED", "", "", { error: String(error).slice(0, 1500) });
 } finally {
     // The telling is over: its daemon is stopped by the product's own command, and what still runs is ended.
+    if (corr === "stalenr") rmSync(`${peerDir(lane)}/noreplace`, { force: true });
     const stopped = daemon("stop");
     await sleep(500);
     const left = killAll();
