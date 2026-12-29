@@ -25,7 +25,7 @@ const NAMES: [&str; 17] = [
 /// session id at one project are one session, which either deletes.
 #[tokio::test]
 async fn case1_two_users() {
-    let site = Site::start().await;
+    let site = Site::start_with_a_user_tier().await;
     let mut table = Table::of("1", "two users", &NAMES);
     let (alice, bob) = (Who::new("acme", "alice"), Who::new("acme", "bob"));
     let (own_alice, own_bob) = (Who::new("acme/alice", "alice"), Who::new("acme/bob", "bob"));
@@ -204,7 +204,7 @@ async fn case1_two_users() {
         "alice's own note for alice alone",
     );
 
-    let own = Site::start().await;
+    let own = Site::start_with_a_user_tier().await;
     plugins_path(&site, &own, &mut table).await;
     one_project_root(&site, &own, &mut table).await;
     table.finish(&NAMES);
@@ -217,17 +217,9 @@ const RULE: &str = "Write my hand-off notes in French and address them to Alice.
 /// harness `pi` at one project, each of which names its person as the principal; in 1.9 and 1.13, the controls, bob's
 /// route names alice.
 ///
-/// The target starts a real build's daemon with no user configuration, so none of them runs there.
+/// Both sites of the case are started with a user tier, so a real build's daemon issues capture work as the fixture
+/// daemon does.
 async fn plugins_path(site: &Site, own: &Site, table: &mut Table) {
-    if real_build() {
-        for name in ["1.8", "1.9", "1.10", "1.11", "1.13"] {
-            table.not_run(
-                name,
-                "it has no user configuration that names a model, so capture issues no lease",
-            );
-        }
-        return;
-    }
     let project = site.project("harbor-app");
     site.name_a_model();
     own.name_a_model();

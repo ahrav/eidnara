@@ -34,10 +34,11 @@ use super::support::gateway_process::{
 const DAEMON_VARIABLE: &str = "PORTABLE_ISOLATION_DAEMON";
 
 /// A daemon of the run's kind, which ends when it is dropped, and its data root. The fixture daemon writes its log
-/// under the data root, as a real build's does.
-fn start_daemon(config_home: &Path) -> (Box<dyn Any>, PathBuf) {
+/// under the data root, as a real build's does. The fixture daemon reads its user tier under `config_home`; a real
+/// build's daemon reads one there where `tiered` says so, and has none otherwise.
+fn start_daemon(config_home: &Path, tiered: bool) -> (Box<dyn Any>, PathBuf) {
     if real_build() {
-        return start_build();
+        return start_build(tiered.then_some(config_home));
     }
     let state = private_dir();
     // The fixture daemon closes its root at its start, so the mode it was made with shows ahead of that alone.
@@ -59,12 +60,24 @@ fn mode_of(directory: &Path) -> u32 {
     metadata.permissions().mode() & 0o777
 }
 
-/// A daemon that `eidnara-host start` started with a development payload.
+/// A daemon that `eidnara-host start` started with a development payload, and with `tier` as the configuration home
+/// that it reads its user tier under, where one is given.
 #[cfg(target_os = "linux")]
-fn start_build() -> (Box<dyn Any>, PathBuf) {
+fn start_build(tier: Option<&Path>) -> (Box<dyn Any>, PathBuf) {
     let scene = super::support::held_calls::Scene::new();
     let root = scene.data_root();
-    let started = scene.start();
+    let started = match tier {
+        None => scene.start(),
+        Some(config_home) => {
+            let payload = scene.scratch.path().join("payload");
+            let payload = payload.to_str().expect("a UTF-8 path");
+            let mut start = scene.command(&["start", "--payload-dir", payload]);
+            start.env("XDG_CONFIG_HOME", config_home);
+            let output = start.stdin(std::process::Stdio::null()).output();
+            let output = output.expect("the command runs");
+            serde_json::from_slice(&output.stdout).unwrap_or(Value::Null)
+        }
+    };
     assert_eq!(
         (&started["ok"], &started["state"]),
         (&json!(true), &json!("running")),
@@ -74,7 +87,7 @@ fn start_build() -> (Box<dyn Any>, PathBuf) {
 }
 
 #[cfg(not(target_os = "linux"))]
-fn start_build() -> (Box<dyn Any>, PathBuf) {
+fn start_build(_: Option<&Path>) -> (Box<dyn Any>, PathBuf) {
     panic!("{DAEMON_VARIABLE}=build serves Linux x64 gnu alone");
 }
 
@@ -266,11 +279,21 @@ pub struct Site {
 
 impl Site {
     pub async fn start() -> Self {
+        Self::started(false).await
+    }
+
+    /// [`Self::start`] of a site whose daemon reads a user tier on either kind of daemon: a real build's is started
+    /// with the site's configuration home in its environment, so that [`Self::name_a_model`] reaches it too.
+    pub async fn start_with_a_user_tier() -> Self {
+        Self::started(true).await
+    }
+
+    async fn started(tiered: bool) -> Self {
         let scratch = private_dir();
         std::fs::create_dir(scratch.path().join("home")).expect("home directory");
         let config_home = scratch.path().join("config-home");
         std::fs::create_dir(&config_home).expect("user tier");
-        let (daemon, root) = start_daemon(&config_home);
+        let (daemon, root) = start_daemon(&config_home, tiered);
         let connection_file = host_runtime::runtime_dir_path(Some(&root))
             .expect("the runtime directory's path")
             .join(host_runtime::CONNECTION_FILE_NAME);
@@ -291,7 +314,8 @@ impl Site {
     }
 
     /// Names a model in the site's user tier. Capture issues no lease and the daemon folds no session without one, and
-    /// nothing the probes send calls it. A real build's daemon does not read the tier.
+    /// nothing the probes send calls it. A real build's daemon reads the tier where the site was started with one
+    /// ([`Self::start_with_a_user_tier`]), and not otherwise.
     pub fn name_a_model(&self) {
         let tier = self.config_home.join("eidnara");
         std::fs::create_dir(&tier).expect("the user tier's directory");
