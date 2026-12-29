@@ -325,17 +325,22 @@ describe("the block", () => {
         expect(await h.block(18)).toBe(
             `${cannot} it was marked stale, and it was replaced by ${id(90)}.`,
         );
-        // Both words on one row are of the person that it was read under, also where the next question opens a route of nobody.
+        // Both words on one row are of the person that it was read under, whether that read or the next question opens a route of nobody.
         const named = h.kernel.reply.bind(h.kernel);
-        h.kernel.reply = (call) => {
-            if (call.method === "kernel.chain") h.transport.person = undefined;
-            return named(call);
-        };
-        const once = await h.show(id(16));
-        expect(once).toContain("stale, not in block, the project's: ");
-        expect(once).toContain(`${cannot} it was marked stale.`);
+        for (const [opens, place, said] of [
+            ["kernel.chain", "stale, not in block, the project's: ", "it was marked stale."],
+            ["kernel.read", "stale, not in block: ", "you marked it stale."],
+        ] as const) {
+            h.transport.person = ALICE;
+            h.kernel.reply = (call) => {
+                if (call.method === opens) h.transport.person = undefined;
+                return named(call);
+            };
+            const once = await h.show(id(16));
+            expect(once, opens).toStartWith(`- ${id(16)}\n  ${place}`);
+            expect(once, opens).toContain(`${cannot} ${said}`);
+        }
         h.kernel.reply = named;
-        h.transport.person = undefined;
         // Without an answer on the marks nobody is said to have made one, and the answer says that they were not read.
         const reply = h.kernel.reply.bind(h.kernel);
         h.kernel.reply = (call) =>

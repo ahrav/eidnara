@@ -195,8 +195,8 @@ which counts what stands in the first request of a Pi session, sees none of the 
 `standing-rules-older-store` has an earlier release read the rule, copies its store behind the stopped daemon, and
 asks this build on the copy. What fails ahead of the tests, in `beforeAll`, was not read and says nothing of a rule.
 The shared part is `src/standing-rules.ts`. `named-session-pi` changes the name in the user file under an open
-session of Pi, and asks its status and the daemon under whose name it goes on, also at a new session, at a reload and
-at a resumed session. It also asks what a session that names a person is given of the rules stated under no name, and
+session of Pi, and asks its status under whose name it goes on, also at a new session, at a reload and at a resumed session,
+and the daemon in the first session and behind the reload. It also asks what a session that names a person is given of the rules stated under no name, and
 what its mark on one of them takes from the others.
 
 `compare-scripted` lives one invented workflow in OpenCode on a fresh and an aged project, with each memory means,
