@@ -145,33 +145,85 @@ describe("Pi /eidnara-status", () => {
         refresh: () => Promise<void>;
         render: (width: number) => string[];
     }
-    function dialogUi(use: (dialog: OpenDialog) => Promise<void> = async () => undefined) {
+    /** As Pi, which shows no dialog that is done ahead of its return. */
+    function dialogUi(
+        use: (dialog: OpenDialog) => Promise<void> = async () => undefined,
+        terminal = { columns: 160, rows: 200 },
+    ) {
         let opened = 0;
         const ui = {
             notify: () => undefined,
             async custom(factory: unknown) {
-                opened += 1;
+                let answered: boolean | undefined;
                 const component = (
                     factory as (
                         tui: unknown,
                         theme: unknown,
                         keybindings: unknown,
-                        done: () => void,
+                        done: (isShown: boolean) => void,
                     ) => OpenDialog
                 )(
-                    { requestRender: () => undefined },
+                    { requestRender: () => undefined, terminal },
                     { fg: (_name: string, text: string) => text, bold: (text: string) => text },
                     undefined,
-                    () => undefined,
+                    (isShown) => (answered = isShown),
                 );
+                if (answered !== undefined) return answered;
+                opened += 1;
                 await use(component);
                 // Disposing clears the dialog's refresh interval so the test process exits cleanly.
                 component.dispose?.();
-                return undefined;
+                return true;
             },
         };
         return { ui, opened: () => opened };
     }
+
+    it("answers with the text where the terminal has too few rows for the dialog", async () => {
+        const model_usage = {
+            since_ms: 1,
+            session: [
+                { kind: "summary", calls: 1, input: 5, output: 7, cache_read: 0, cache_write: 0 },
+            ],
+        };
+        const module = fakeModuleClient(() => ({ result: { ...DAEMON_STATUS, model_usage } }));
+        const timers = spyOn(globalThis, "clearInterval");
+        try {
+            const openAt = async (rows: number, columns = 160) => {
+                let height = 0;
+                const { pi, run } = harness();
+                registerCtxStatusCommand(pi, statusDeps(module.client));
+                const { ui, opened } = dialogUi(
+                    async (dialog) => {
+                        height = dialog.render(Math.min(78, columns)).length;
+                    },
+                    { columns, rows },
+                );
+                const entries = await run("eidnara-status", "", { hasUI: true, ui });
+                return { height, opened: opened(), text: entries.at(-1)?.text };
+            };
+            const { height } = await openAt(200);
+            expect(height).toBeGreaterThan(10);
+            // A narrow terminal wraps the lines, so the same dialog has more of them there.
+            const narrow = await openAt(200, 40);
+            expect(narrow.height).toBeGreaterThan(height);
+            for (const [rows, columns] of [
+                [height, 160],
+                [narrow.height, 40],
+            ] as const) {
+                expect(await openAt(rows, columns)).toMatchObject({ opened: 1, text: undefined });
+                const before = timers.mock.calls.length;
+                const low = await openAt(rows - 1, columns);
+                expect(low.opened).toBe(0);
+                expect(low.text).toStartWith("## Eidnara Status\n");
+                expect(low.text).toContain("### Model calls of Eidnara's daemon since ");
+                // The dialog that nobody saw asks the daemon no more.
+                expect(timers.mock.calls.length).toBeGreaterThan(before);
+            }
+        } finally {
+            timers.mockRestore();
+        }
+    });
 
     it("says in the text why there are no summaries", async () => {
         const { pi, run } = harness();
@@ -190,7 +242,7 @@ describe("Pi /eidnara-status", () => {
         expect((await runOther("eidnara-status")).at(-1)?.text).toContain(
             "Your configuration sends the calls to openai to gateway.example",
         );
-        // A daemon that the user has named is started again where it was started.
+        // A daemon that the user has named is started again with the variable.
         const { pi: third, run: runThird } = harness();
         const bedrock = fakeModuleClient(() => ({
             result: {
@@ -206,7 +258,7 @@ describe("Pi /eidnara-status", () => {
             isNamedDaemon: true,
         });
         const named = (await runThird("eidnara-status")).at(-1)?.text;
-        expect(named).toContain("your host.connection_file names again where it was started");
+        expect(named).toContain("your host.connection_file names again, with the same variable");
         expect(named).not.toContain("daemon stop");
     });
 
@@ -296,13 +348,14 @@ describe("Pi /eidnara-status", () => {
 
     it("counts the stored memories for who has not chosen a model, as the dialog does", async () => {
         const fake = fakeKernelResolver();
-        for (const n of [1, 2, 3])
+        for (const n of [1, 2, 3, 4])
             fake.kernel.seedDecision({
                 object_id: `mem_${String(n).repeat(32)}`,
                 decision_kind: "NAMING",
                 summary: `Memory ${n}.`,
                 projectRoot: CWD_ROOT,
                 labeled: n === 3,
+                disposition: n === 4 ? "stale" : "active",
             });
         const answers = [{ result: DAEMON_STATUS }, { result: DAEMON_STATUS }];
         const module = fakeModuleClient(() => {
@@ -321,12 +374,12 @@ describe("Pi /eidnara-status", () => {
             return entry?.text ?? "";
         };
         expect(await textOf("proj")).toContain(
-            `\n\n### Memory Project\n- ${CWD_ROOT}\n- Memories: 3, 1 by search alone`,
+            `\n\n### Memory Project\n- ${CWD_ROOT}\n- Memories: 4, 1 by search alone (1 marked stale)`,
         );
         // Without a project nothing is counted, and without the daemon nobody can.
         expect(await textOf("")).not.toContain("Memories:");
         expect(await textOf("proj")).not.toContain("Memories:");
-        expect(fake.transport.calls).toHaveLength(1);
+        expect(fake.transport.methods()).toEqual(["kernel.read", "kernel.chain"]);
     });
 
     it("says in the text how many messages wait for a model", async () => {
@@ -338,6 +391,23 @@ describe("Pi /eidnara-status", () => {
         expect(entry?.text).toContain(
             "**Memory:** 2 messages wait to be read for memory, the oldest",
         );
+    });
+
+    it("says in the text what Eidnara's own calls took, where the daemon counts them", async () => {
+        const tokens = { input: 5_000, output: 900, cache_read: 0, cache_write: 0 };
+        const row = { kind: "summary", calls: 2, ...tokens };
+        for (const model_usage of [undefined, { since_ms: 1, session: [row] }]) {
+            const { pi, run } = harness();
+            const module = fakeModuleClient(() => ({ result: { ...DAEMON_STATUS, model_usage } }));
+            registerCtxStatusCommand(pi, statusDeps(module.client));
+            const [entry] = await run("eidnara-status");
+            const says =
+                "\n- Summaries of this session: 2 calls, 5,000 tokens read, 900 output tokens, with the model's reasoning.\n";
+            expect(entry?.text?.includes(says)).toBe(model_usage !== undefined);
+            expect(entry?.text?.includes("Model calls of Eidnara's daemon")).toBe(
+                model_usage !== undefined,
+            );
+        }
     });
 
     it("says in the text that capture is on, ahead of what waits", async () => {

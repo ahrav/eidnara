@@ -2113,6 +2113,7 @@ fn a_replacement_record_of_another_shape_marks_nothing() {
             summary: stated(TUESDAY),
             rationale: rationale.to_string(),
         },
+        attribution: Default::default(),
         created_commit_seq: 9,
         sensitivity: kernel::Sensitivity::Normal,
     };
@@ -8385,7 +8386,7 @@ async fn record_failures(handler: &Handler, project: &Path, session: &str, runs:
 }
 
 /// The memory rows explicit search serves, as the route returns them.
-async fn served_memory_rows(
+pub(super) async fn served_memory_rows(
     handler: &Handler,
     (channel, session): (u16, &str),
     project: &Path,
@@ -9460,6 +9461,32 @@ async fn a_command_that_failed_while_capture_was_off_leaves_no_record() {
     assert!(rows[0].0.contains("1970-01-01T00:00:02.000Z"), "{rows:?}");
     let binding = failure_binding(&project, "pi", "s1");
     assert!(handler.failure_checkpoint(&binding, &window()).is_none());
+}
+
+/// No look met a no, and the user's file was changed at 1,980, which is over by 2,000. A command that was called ahead of
+/// that leaves no record, also where it failed behind it. One that was called and failed behind it leaves one. Where the
+/// call gives no time, the time at which it failed decides alone.
+#[tokio::test]
+async fn a_command_that_was_called_ahead_of_the_files_change_leaves_no_record() {
+    for (called_at, failed_at, records) in [
+        (Some(1_979), 2_001, 0),
+        (Some(2_001), 2_001, 1),
+        (None, 2_001, 1),
+        (None, 2_000, 0),
+    ] {
+        let (handler, _store, _dir, project) = delivery_handler(failure_config()).await;
+        handler.capture_changed_ms.store(1_980, Ordering::SeqCst);
+        let mut rows = command_rows(&[failed_run("call-1", "make lint", failed_at)]);
+        let call = rows[1]["message"].as_object_mut().unwrap();
+        assert_eq!(call["role"], "assistant");
+        match called_at {
+            Some(at) => call["timestamp"] = json!(at),
+            None => assert!(call.remove("timestamp").is_some()),
+        }
+        let window = native_window("s1", rows);
+        let written = record_window(&handler, &project, "s1", &window).await;
+        assert_eq!(written, records, "{called_at:?} {failed_at}");
+    }
 }
 
 /// A pass copies at most 8 MiB of command lines and marked outputs for its
@@ -14838,6 +14865,209 @@ async fn a_contest_shows_the_observation_only_while_the_kernel_serves_it() {
         [stated(LIMIT_300)],
         "the statement keeps its approval"
     );
+}
+
+async fn mark_contesting_observation(handler: &Handler, project: &Path, id: &str, event: &str) {
+    let marked = body(
+        handler
+            .dispatch_value_for_test(
+                test_route(FIRST),
+                kernel_route_fixtures::commit_request(
+                    project,
+                    "s1",
+                    &format!("contest-{event}"),
+                    vec![disposition_of(id, event)],
+                    Vec::new(),
+                ),
+            )
+            .await,
+    );
+    assert_eq!(marked["state"]["kind"], "available", "{marked}");
+    assert_eq!(
+        marked["dispositions"][0]["disposition"],
+        event.strip_prefix("mark_").unwrap(),
+        "{marked}"
+    );
+}
+
+/// A single stale mark removes only that observation's quote from the next block. A second,
+/// active labeled observation still contests its statement, and explicit search keeps the stale row.
+#[tokio::test]
+async fn a_stale_observation_is_not_quoted_but_an_active_labeled_one_is() {
+    const MANAGER_OBSERVED: &str = "The CI log shows this checkout ran npm instead of pnpm.";
+    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    capture(
+        &handler,
+        FIRST,
+        "s1",
+        &[("m1", "user", LIMIT_300), ("m2", "user", PNPM)],
+        |text, _| vec![fact(text)],
+    )
+    .await;
+    capture(
+        &handler,
+        SECOND,
+        "s2",
+        &[
+            ("m3", "assistant", LIMIT_OBSERVED),
+            ("m4", "assistant", MANAGER_OBSERVED),
+        ],
+        |text, existing| {
+            let target = if text == LIMIT_OBSERVED {
+                LIMIT_300
+            } else {
+                PNPM
+            };
+            vec![Extracted {
+                quote: text.to_owned(),
+                contests: ids_containing(existing, &stated(target)),
+                ..Extracted::default()
+            }]
+        },
+    )
+    .await;
+    let report = format!("Assistant reported: {LIMIT_OBSERVED}");
+    let observation = memory_id(&handler, &project, &report);
+    let ids = std::slice::from_ref(&observation);
+    let before = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
+    assert!(line_of(&before, &stated(LIMIT_300)).contains(LIMIT_OBSERVED));
+    assert!(line_of(&before, &stated(PNPM)).contains(MANAGER_OBSERVED));
+    let searched = explicit_search(&handler, (THIRD, "s3"), &project).await;
+    for text in [&report, &format!("Assistant reported: {MANAGER_OBSERVED}")] {
+        assert!(
+            searched
+                .iter()
+                .any(|(summary, visibility)| summary == text && visibility == "labeled"),
+            "both observations are active labeled rows before the mark: {searched:?}"
+        );
+    }
+    let kernel = handler.kernel.kernel_store().unwrap();
+    let before_mark = kernel.tip().unwrap();
+
+    mark_contesting_observation(&handler, &project, &observation, "mark_stale").await;
+    assert!(
+        kernel
+            .contest_marked_ids_as_of(before_mark, ids, None)
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(
+        kernel
+            .contest_marked_ids_as_of(kernel.tip().unwrap(), ids, None)
+            .unwrap()
+            .as_slice(),
+        ids
+    );
+
+    let after = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
+    assert!(
+        !line_of(&after, &stated(LIMIT_300)).contains("contested"),
+        "{after}"
+    );
+    assert!(!after.contains(LIMIT_OBSERVED), "{after}");
+    assert!(
+        line_of(&after, &stated(PNPM)).contains(MANAGER_OBSERVED),
+        "{after}"
+    );
+    let searched = explicit_search(&handler, (THIRD, "s3"), &project).await;
+    assert!(
+        searched.contains(&(report, "labeled".to_string())),
+        "{searched:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_disputed_observation_leaves_its_stored_row_but_not_the_block_quote() {
+    let (handler, _dir, project, _, observation) = contested_limit().await;
+    mark_contesting_observation(&handler, &project, &observation, "mark_disputed").await;
+    let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
+    assert!(
+        !line_of(&block, &stated(LIMIT_300)).contains("contested"),
+        "{block}"
+    );
+    assert!(!block.contains(LIMIT_OBSERVED), "{block}");
+    let stored = explicit_search(&handler, (THIRD, "s3"), &project).await;
+    assert!(
+        stored.contains(&(
+            format!("Assistant reported: {LIMIT_OBSERVED}"),
+            "labeled".into()
+        )),
+        "{stored:?}"
+    );
+}
+
+#[tokio::test]
+async fn reusing_a_marked_observation_does_not_replace_a_stored_contest() {
+    const REPORT: &str = "The deploy log says the gateway admits 400 clients at once.";
+    let (handler, _dir, project, statement, active) = contested_limit().await;
+    capture(
+        &handler,
+        SECOND,
+        "s2",
+        &[("m3", "assistant", REPORT)],
+        |text, _| vec![fact(text)],
+    )
+    .await;
+    let marked = memory_id(&handler, &project, &format!("Assistant reported: {REPORT}"));
+    mark_contesting_observation(&handler, &project, &marked, "mark_stale").await;
+    capture(
+        &handler,
+        SECOND,
+        "s2",
+        &[("m4", "assistant", REPORT)],
+        |_, existing| {
+            let reports = ids_containing(existing, REPORT);
+            let targets = ids_containing(existing, LIMIT_300);
+            assert_eq!((reports.len(), targets.len()), (1, 1), "{existing:?}");
+            vec![Extracted {
+                quote: REPORT.into(),
+                duplicate_of: reports.into_iter().next(),
+                contests: targets,
+                ..Extracted::default()
+            }]
+        },
+    )
+    .await;
+    let prior_contest_stands = || {
+        let stored = memory_rows(&handler, &project);
+        let row = stored
+            .iter()
+            .find(|(id, ..)| id == &statement)
+            .expect("the prior contest row stays live");
+        assert_eq!(row.3["contested_by"]["memory"], active, "{stored:?}");
+    };
+    prior_contest_stands();
+    // Exercise the review writer itself, independently of the review's earlier claim check.
+    let kernel = handler.kernel.kernel_store().unwrap();
+    let bound = kernel_routes::ProjectBinding::new(&project);
+    kernel
+        .commit(
+            kernel_route_fixtures::intent("review-withdrawn-report"),
+            |envelope| {
+                let rows =
+                    envelope.decisions_for_objects_in_commit(std::slice::from_ref(&statement))?;
+                assert_eq!(rows.len(), 1);
+                assert_eq!(
+                    crate::memory_capture::contest_reviewed_statement(
+                        envelope,
+                        &bound,
+                        &rows[0],
+                        &marked,
+                        crate::now_ms()
+                    )?,
+                    None
+                );
+                Ok(String::new())
+            },
+        )
+        .unwrap();
+    prior_contest_stands();
+    let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
+    assert!(
+        line_of(&block, &stated(LIMIT_300)).contains(LIMIT_OBSERVED),
+        "{block}"
+    );
+    assert!(!block.contains(REPORT), "{block}");
 }
 
 /// The user states the contested fact again. The extractor names the

@@ -406,6 +406,7 @@ async fn a_session_known_late_as_a_subagents_loses_no_disordered_ranges() {
         } else {
             // The boundary that the request names is gone with the reset.
             assert_eq!(answer["status"], "boundary_unknown", "{answer}");
+            assert_eq!(answer["committed"], false, "{answer}");
             assert!(durable(&store).2.is_empty());
             assert_eq!(durable(&store).1.revert_epoch, before.1.revert_epoch + 1);
         }

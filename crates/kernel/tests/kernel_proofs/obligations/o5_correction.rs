@@ -130,6 +130,7 @@ fn assert_successor_content(proof: &Proof, kind: Kind, object_id: &str, index: u
                     evidence_id: None,
                     decision_kind: spec.decision_kind,
                     payload: spec.payload,
+                    attribution: Default::default(),
                     created_commit_seq: tip,
                     sensitivity: spec.sensitivity,
                 }

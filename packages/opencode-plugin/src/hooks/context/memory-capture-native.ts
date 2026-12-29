@@ -11,19 +11,25 @@ import {
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { Hooks } from "@opencode-ai/plugin";
+import { literalChainModel } from "../../config/fold-authority";
 import { countsTokens, namesWindow } from "../../features/context/overflow-detection";
+import type { AskedModelsConfig } from "../../shared/asked-models";
 import { log } from "../../shared/logger";
 import { NativeCaptureError, type NativeCaptureExecutor } from "../../shared/memory-capture";
 import { resolvedSdkError } from "../../shared/model-suggestion-retry";
 import { normalizeSDKResponse } from "../../shared/normalize-sdk-response";
 import { getOpenCodeConfigPaths } from "../../shared/opencode-config-dir";
+import { isRecord } from "../../shared/record-type-guard";
 import { readRegularFileSync } from "../../shared/regular-file";
+import { CHOOSE_MODEL_ANSWER } from "../../shared/setup-answers";
 import { withTimeout } from "../../shared/with-timeout";
 import { createChildSession, deleteChildSession } from "./child-session-spawn";
 import type { EidnaraDeps } from "./hook";
 
 const AGENT = "eidnara-memory-capture";
 const CLEANUP_MS = 10_000;
+/** How long a failed reading waits for OpenCode's list of models, which the project has made for the prompt. */
+const LIST_MS = 2_000;
 const MAX_IN_FLIGHT = 16;
 /** `other` and `unknown` indicate an omitted `finish_reason`; the part checks determine
  * whether the response text is usable. */
@@ -338,9 +344,13 @@ async function evictProject(client: EidnaraDeps["client"], project: PrivateProje
             ),
             CLEANUP_MS,
             "capture instance cleanup timed out",
-        ).catch((error) => {
-            failures.push(`dispose: ${describeFailure(error)}`);
-        });
+        )
+            .then((answer) => {
+                if (resolvedSdkError(answer) !== undefined) throw new Error("OpenCode refused it");
+            })
+            .catch((error) => {
+                failures.push(`dispose: ${describeFailure(error)}`);
+            });
     if (failures.length === 0) removeDirectory(project.directory, failures);
     if (failures.length > 0)
         log.warn("[eidnara] native memory capture cleanup incomplete", failures);
@@ -416,6 +426,46 @@ async function refuseSharing(
     throw new NativeCaptureError("provider_unavailable");
 }
 
+/**
+ * What a user is told where OpenCode's list for the private project lacks `model`, for which OpenCode takes no prompt then.
+ * The project has the user's own settings and none of a repository's, and so does this list. One that is empty, late or not
+ * to be had says nothing.
+ */
+async function unlistedReader(
+    client: EidnaraDeps["client"],
+    directory: string,
+    model: string,
+    config: Pick<AskedModelsConfig, "memory">,
+    signal: AbortSignal,
+): Promise<string | undefined> {
+    const [provider = "", ...id] = model.split("/");
+    let providers: unknown;
+    try {
+        const asked = Promise.resolve(client.config.providers({ query: { directory }, signal }));
+        const answer = await withTimeout(asked, LIST_MS, "private project's models timed out");
+        providers = normalizeSDKResponse(answer, null as { providers?: unknown } | null, {
+            preferResponseOnMissingData: true,
+        })?.providers;
+    } catch {
+        return undefined;
+    }
+    if (!Array.isArray(providers) || providers.length === 0) return undefined;
+    const entry = providers.find((listed) => isRecord(listed) && listed.id === provider);
+    const models = entry === undefined ? {} : entry.models;
+    if (!isRecord(models) || Object.hasOwn(models, id.join("/"))) return undefined;
+    const reading = config.memory?.statement_reading;
+    const isStatementReader = reading?.enabled && literalChainModel(reading.model) === model;
+    return (
+        `A message of yours was to be read for memory by ${model}. OpenCode does not list that model, so no memory came of the ` +
+        "message by it. Look at your sign-in, `disabled_providers` and `enabled_providers` in your own OpenCode settings, not a " +
+        `project's: ${provider} then gets these messages. ` +
+        (isStatementReader
+            ? "Or name another model at `memory.statement_reading.model` in your own eidnara.jsonc."
+            : "Or choose another model: outside of a project with OpenCode settings, run `eidnara setup --harness opencode` and " +
+              `answer \`${CHOOSE_MODEL_ANSWER}\`.`)
+    );
+}
+
 /** Where private project roots are allocated; tests point it at a directory that cannot hold one. */
 let privateRootParent: () => string = tmpdir;
 
@@ -453,6 +503,7 @@ export async function disposeNativeCaptureProjects(client: EidnaraDeps["client"]
 export function openCodeMemoryCaptureExecutor(
     client: EidnaraDeps["client"],
     pluginUrl: string | undefined,
+    config: Pick<AskedModelsConfig, "memory"> = {},
 ): NativeCaptureExecutor {
     return async (work, signal) => {
         const separator = work.model.indexOf("/");
@@ -534,7 +585,8 @@ export function openCodeMemoryCaptureExecutor(
             if (typeof created?.id !== "string" || !created.id)
                 throw new NativeCaptureError("provider_unavailable");
             session = created.id;
-            if (signal.aborted) throw new NativeCaptureError("cancelled");
+            // A project that has ended meanwhile goes by a sign-in that its user can have left. The next try takes another.
+            if (signal.aborted || project.retired) throw new NativeCaptureError("cancelled");
             const response = await withTimeout(
                 Promise.resolve(
                     client.session.prompt({
@@ -604,6 +656,12 @@ export function openCodeMemoryCaptureExecutor(
                 : error instanceof NativeCaptureError
                   ? error
                   : new NativeCaptureError("provider_unavailable");
+            // Without a session no prompt was sent, and the project can be gone: a question would start another instance there.
+            if (session && failure.code === "provider_unavailable") {
+                const { model } = work;
+                const obstacle = await unlistedReader(client, directory, model, config, signal);
+                if (obstacle) failure = new NativeCaptureError("provider_unavailable", obstacle);
+            }
         } finally {
             signal.removeEventListener("abort", abort);
             if (session)
@@ -617,7 +675,8 @@ export function openCodeMemoryCaptureExecutor(
             // Cleanup failures never change the capture outcome; the answer is already final.
             if (cleanupFailures.length > 0)
                 log.warn("[eidnara] native memory capture cleanup incomplete", cleanupFailures);
-            if (project.retired && project.inFlight === 0) await evictProject(client, project);
+            // An answer that is there does not wait for it.
+            if (project.retired && project.inFlight === 0) void evictProject(client, project);
         }
         if (failure) throw failure;
         if (!answer) throw new NativeCaptureError("model_failed");

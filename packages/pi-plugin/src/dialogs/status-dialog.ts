@@ -28,12 +28,12 @@ import {
     type KernelClientResolver,
     type KernelMemorySnapshot,
     readSearchMemorySnapshot,
-    type StateKey,
     stateKey,
 } from "@eidnara/opencode/shared/kernel-client";
 import { captureStatusText, memoryStatusText } from "@eidnara/opencode/shared/memory-capture";
 import { blockMemoryCount, countMemories } from "@eidnara/opencode/shared/memory-list";
 import { ownProjectLines, shownRootEnd } from "@eidnara/opencode/shared/memory-project";
+import { modelUsageLines } from "@eidnara/opencode/shared/model-usage";
 import type { UnservedAddresses } from "@eidnara/opencode/shared/moved-address";
 import { formatMemoryStatus, type TailHygieneStatus } from "@eidnara/opencode/shared/rpc-types";
 import {
@@ -90,6 +90,10 @@ export interface StatusDialogDeps {
     memoryOff?: string;
     /** `memoryOff` for the text answer, which the session's entries and the log keep, so it holds no directory. */
     storedMemoryOff?: string;
+    /** What stands while the daemon says that capture is off, where the project's file alone turned it off. */
+    projectCaptureOff?: string;
+    /** `projectCaptureOff` for the text answer, as `storedMemoryOff`. */
+    storedProjectCaptureOff?: string;
     /** The settings of the project of now, whose root can change under an open dialog. Each refresh asks for them. */
     projectSettings?: () => Partial<StatusDialogDeps>;
     memoryNotice?: string;
@@ -106,20 +110,12 @@ export interface StatusDialogDeps {
     isNamedDaemon?: boolean | undefined;
 }
 
-interface StatusDialogDetail {
+interface StatusDialogDetail extends ReturnType<typeof memoryCounts> {
     sessionId: string;
     usagePercentage: number;
     inputTokens: number;
     systemPromptTokens: number | null;
     history_segmentCount: number;
-    /** Rows the kernel serves this project on the `explicit_search` surface. */
-    memoryCount: number;
-    /** True when the read behind `memoryCount` was truncated by the daemon's per-read bounds, making the count a lower bound. */
-    memoryTruncated?: boolean;
-    /** How many of `memoryCount` cannot enter a block: the agent finds them by a search. The room of a block can leave out more. */
-    memoryBySearchAlone?: number;
-    /** The kernel's state for that read, such as `available` or `unavailable:daemon_absent`. */
-    memoryState: StateKey;
     /** The root that the read behind `memoryCount` goes by, and what is said of it; absent for a session without a project. */
     memoryProject?: { root: string; notes: string[] };
     pendingOpsCount: number;
@@ -157,23 +153,31 @@ interface StatusDialogDetail {
     unreadFileNotice?: string | undefined;
     captureStatus?: string;
     memoryOff?: string;
+    /** What the model calls of Eidnara's daemon took, as the text status says it, heading first; empty where the daemon counts none. */
+    modelUsage: string[];
     newWorkTokens: number;
     totalInputTokens: number;
 }
 
+const DIALOG_WIDTH = 78;
+
+/**
+ * Shows the dialog until its user closes it, and answers `true` then. It answers `false` with nothing shown where the
+ * terminal has fewer rows than the dialog: Pi leaves out the lines that find no room, and nothing scrolls to them.
+ */
 export async function showStatusDialog(
     pi: ExtensionAPI,
     ctx: ExtensionCommandContext,
     deps: StatusDialogDeps,
     daemon: DaemonStatusSource | null = null,
-): Promise<void> {
+): Promise<boolean> {
     const sessionId = resolveSessionId(ctx);
     if (!sessionId) throw new Error("No active Pi session is available.");
     const memory = await readStatusMemory(deps, sessionId, ctx.cwd, ctx.signal);
 
-    await ctx.ui.custom<undefined>(
-        (tui, theme, _keybindings, done) =>
-            new StatusDialogComponent({
+    return await ctx.ui.custom<boolean>(
+        (tui, theme, _keybindings, done) => {
+            const dialog = new StatusDialogComponent({
                 pi,
                 ctx,
                 deps,
@@ -183,10 +187,18 @@ export async function showStatusDialog(
                 theme,
                 tui,
                 done,
-            }),
+            });
+            const { columns, rows } = tui.terminal;
+            if (dialog.render(Math.min(DIALOG_WIDTH, columns)).length > rows) {
+                dialog.dispose();
+                // Pi shows no dialog that is done ahead of its return.
+                done(false);
+            }
+            return dialog;
+        },
         {
             overlay: true,
-            overlayOptions: { anchor: "center", width: 78 },
+            overlayOptions: { anchor: "center", width: DIALOG_WIDTH },
         },
     );
 }
@@ -208,7 +220,7 @@ interface StatusDialogProps {
     memory: KernelMemorySnapshot;
     theme: Theme;
     tui: TUI;
-    done: (value: undefined) => void;
+    done: (isShown: boolean) => void;
 }
 
 /**
@@ -235,7 +247,7 @@ function memoryCounts(
     now = Date.now(),
 ) {
     return {
-        ...countMemories(memory.rows, now, beginsWithMemories),
+        ...countMemories(memory, now, beginsWithMemories),
         ...(memory.truncated === true ? { memoryTruncated: true } : {}),
         memoryState: stateKey(memory.state),
     };
@@ -338,7 +350,7 @@ class StatusDialogComponent implements Component {
             clearInterval(this.refreshTimer);
             this.refreshTimer = null;
         }
-        this.props.done(undefined);
+        this.props.done(true);
     }
 
     invalidate(): void {
@@ -484,6 +496,13 @@ function renderInner(s: StatusDialogDetail, theme: Theme, innerWidth: number): s
 
     if (s.lastTransformError) lines.push(theme.fg("error", `⚠ ${s.lastTransformError}`));
 
+    const [heading, ...usage] = s.modelUsage;
+    if (heading !== undefined) {
+        lines.push("", theme.fg("muted", heading.replace(/^#+ /, "")));
+        for (const line of usage)
+            lines.push(...wrapTextWithAnsi(line.replace(/^( *)- /, "$1"), innerWidth));
+    }
+
     lines.push("");
     lines.push(theme.fg("muted", "Press Escape to close"));
     return lines;
@@ -617,7 +636,10 @@ export function buildPiStatusDetail(
             ? Math.floor(contextLimit * (threshold.percentage / 100) * historyBudgetPercentage)
             : null;
     const memoryText =
-        [deps.standingNotice, memoryStatusText(daemonStatus, deps.memoryNotice)]
+        [
+            deps.standingNotice,
+            memoryStatusText(daemonStatus, deps.memoryNotice, deps.projectCaptureOff),
+        ]
             .filter((text) => text !== undefined)
             .join(" ") || undefined;
     const captureText = captureStatusText(daemonStatus, deps.offersCapture === true);
@@ -669,6 +691,7 @@ export function buildPiStatusDetail(
         unreadFileNotice: deps.unreadFileNotice,
         ...(captureText === undefined ? {} : { captureStatus: captureText }),
         memoryOff: deps.memoryOff,
+        modelUsage: modelUsageLines(daemonStatus, true),
         newWorkTokens: 0,
         totalInputTokens: 0,
     };

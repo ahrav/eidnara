@@ -49,12 +49,14 @@
 //! `cause`.
 //!
 //! Refusals: a dispute with neither field, an empty value, a malformed reference, evidence on another
-//! event, a capped or secret-bearing reason, or an inserted row id under a verifier prefix answers
+//! event, a capped or secret-bearing reason, or a reserved id for a new row answers
 //! `invalid_input`; a nonexistent, retired, uncited, or foreign evidence id answers `not_found`; an
 //! asserted class above the derivation answers `class_over_declared`; a Kernel admission refusal, a
 //! reporter taint other than `user_inferred` on a decision the user stated or approved, or a route
 //! of another harness than `cli` whose memory is off answers `admission_policy`; an identity reused
-//! with different bytes answers `operation_key_reused`. Each refusal writes nothing, and a preview
+//! with different bytes answers `operation_key_reused`, and so does, with any bytes, the identity of a
+//! commit that wrote a decision whose text was erased since, because a replay would confirm a guess of
+//! that text. Each refusal writes nothing, and a preview
 //! answers the same name its commit would. The route's refusal comes ahead of the receipt lookup.
 //!
 //! This route is the validator for plugin-written disputes. Other callers of
@@ -1176,11 +1178,12 @@ enum PreviewOutcome {
 }
 
 /// Every operation of a preview must be a disposition; the tokens must be
-/// absent because a preview checks none.
+/// absent because a preview checks none. The identity of a commit that wrote
+/// a since-erased decision is refused as a reused one, as the commit refuses it.
 fn preview(store: &KernelStore, plan: &CommitPlan) -> Result<(i64, PreviewOutcome), CommitFailure> {
     store
         .preview(Instant::now() + plan.deadline, |preview| {
-            if let Some(receipt) = preview.stored_receipt(plan.intent.clone())? {
+            if let Some(receipt) = preview.stored_receipt_unless_remediated(plan.intent.clone())? {
                 return Ok(PreviewOutcome::Replay(receipt));
             }
             let mut run = PreviewRun::new(preview, plan)?;
@@ -1396,6 +1399,7 @@ fn apply(
     serde_json::to_string(&result).map_err(|_| KernelError::InvalidInput)
 }
 
+/// Under the key of a commit that wrote a since-erased decision every digest answers as a reused key. No erase wrote one.
 fn run(
     store: &KernelStore,
     plan: &CommitPlan,
@@ -1408,6 +1412,7 @@ fn run(
         budget.eval(),
         || budget.is_exhausted(),
         plan.intent.clone(),
+        true,
         |envelope| {
             entered = true;
             for token in &plan.tokens {
@@ -1857,9 +1862,10 @@ mod tests {
 // Placed after the test module so the cited lines above keep their numbers.
 #[allow(clippy::items_after_test_module)]
 impl Operation {
-    /// The per-operation checks that run before any transaction: the row ids
-    /// must lie outside the ids the daemon's own writers derive, and a
-    /// disposition's reason must compose.
+    /// The per-operation checks that run before any transaction and before the
+    /// look-up of a receipt: the row ids must lie outside the ids the daemon
+    /// derives for rows of its own, so the answer to one of those ids does not
+    /// say whether a row holds it, and a disposition's reason must compose.
     fn validate(&mut self, reporter_taint: TaintClass) -> Result<(), InvalidReason> {
         if self.names_verifier_ids() {
             return Err(InvalidReason::InvalidInput);
@@ -1867,9 +1873,9 @@ impl Operation {
         self.compose_reason(reporter_taint)
     }
 
-    /// Whether the operation writes a row under an id one of the daemon's own
-    /// writers derives ([`super::is_writer_reserved_id`]). A row a caller
-    /// placed under one would occupy the writer's id for good.
+    /// Whether the operation writes a row under an id the daemon derives for a
+    /// row of its own ([`super::is_writer_reserved_id`]). A row a caller
+    /// placed under one would occupy that id for good.
     fn names_verifier_ids(&self) -> bool {
         let reserved = super::is_writer_reserved_id;
         match self {

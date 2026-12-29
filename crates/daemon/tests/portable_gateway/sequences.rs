@@ -370,6 +370,8 @@ pub fn generate(seed: u64) -> Sequence {
                     summary,
                     rationale: shared(rationale, scan_bound.is_some()),
                     writer: writer.to_owned(),
+                    author: None,
+                    own: false,
                 })
             }
             _ if !lost && roll < 40 && !live.is_empty() => {
@@ -439,6 +441,7 @@ pub fn generate(seed: u64) -> Sequence {
                     expect: BindExpect::Bound {
                         version: None,
                         retention: BTreeMap::new(),
+                        unsupported: Vec::new(),
                     },
                 })
             }
@@ -709,6 +712,8 @@ impl Side<'_> {
                     content,
                     writer: put.writer.clone(),
                     lineage: put.lineage.clone(),
+                    author: put.author.clone(),
+                    own: put.own,
                 };
                 self.stored(&put.memory, &Statement::Put { workspace, memory })
             }
@@ -750,8 +755,8 @@ impl Side<'_> {
                 })
             }
             Step::Hide(_) => unreachable!("the mask holds every hide"),
-            Step::Reach(_) | Step::End(_) => {
-                unreachable!("no sequence draws a `reach` or an `end`")
+            Step::Reach(_) | Step::End(_) | Step::Write(_) => {
+                unreachable!("no sequence draws a `reach`, an `end` or a `write`")
             }
         }
     }
@@ -783,6 +788,7 @@ impl Side<'_> {
                 version,
                 handle,
                 mut capabilities,
+                unsupported,
                 scope,
             } => {
                 // A sequence asks `memory` alone, so the providers are compared in what they list for it.
@@ -795,7 +801,8 @@ impl Side<'_> {
                     )));
                 }
                 self.handles.insert(bind.gateway.clone(), handle);
-                json!({"bound": {"version": version, "capabilities": capabilities, "scope": scope}})
+                json!({"bound": {"version": version, "capabilities": capabilities, "unsupported": unsupported,
+                    "scope": scope}})
             }
             BindBody::Refused { refusal, versions } => {
                 json!({"refused": refusal, "versions": versions})
@@ -835,7 +842,8 @@ impl Side<'_> {
                 let results: Vec<Value> = (results.iter())
                     .map(|result| {
                         json!({"source": result.source, "memory": self.memory(&result.key),
-                            "version": self.version(&result.key, result.revision), "label": result.label})
+                            "version": self.version(&result.key, result.revision), "label": result.label,
+                            "provenance": result.provenance})
                     })
                     .collect();
                 json!({"results": results, "sources": sources})

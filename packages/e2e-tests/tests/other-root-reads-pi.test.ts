@@ -13,7 +13,7 @@
  * method is the check of its unit test `mirror_pull_is_answered_as_an_unknown_method_and_gives_no_note`.
  */
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import { mkdirSync, rmSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 
 import {
@@ -26,6 +26,7 @@ import {
     startFixture,
 } from "../src/pi-runner/rust-fixture";
 import { detectPiPrereqs } from "../src/pi-runner/spawn";
+import { noteFixtureRoot, removeFixtureRoot } from "../src/rust-runner/fixture-root";
 import { detectRustModePrereqs } from "../src/rust-runner/hermetic-host";
 
 const rust = detectRustModePrereqs();
@@ -42,7 +43,7 @@ const roots: string[] = [];
 /** A daemon whose store holds a folded session, that session opened in Pi at the first root, and a note of it. */
 async function firstRootWithNote() {
     const fixture = await startFixture(binaries, [SESSION]);
-    roots.push(fixture.root);
+    roots.push(noteFixtureRoot(fixture.root));
     const rootA = join(fixture.root, "a", "proj");
     const rootB = join(fixture.root, "b", "proj");
     mkdirSync(rootB, { recursive: true });
@@ -83,7 +84,7 @@ describe.skipIf(!active)("a route of one project root and what another root hold
     }, 600_000);
 
     afterAll(() => {
-        for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+        for (const root of roots.splice(0)) removeFixtureRoot(root);
     });
 
     it("is given no history segment of a session whose lineage is on the other root", async () => {

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -15,6 +15,7 @@ import {
     userConfig,
 } from "../src/pi-runner/rust-fixture";
 import { detectPiPrereqs } from "../src/pi-runner/spawn";
+import { noteFixtureRoot, removeFixtureRoot } from "../src/rust-runner/fixture-root";
 import {
     buildDirectHostFixture,
     detectRustModePrereqs,
@@ -55,12 +56,12 @@ describe.skipIf(!active)("pi knowledge delivery under native authority", () => {
     }, 600_000);
 
     afterAll(() => {
-        for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+        for (const root of roots.splice(0)) removeFixtureRoot(root);
     });
 
     it("serves stored project memory once per request across turns and a Pi compaction", async () => {
         const root = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-pi-delivery-")));
-        roots.push(root);
+        roots.push(noteFixtureRoot(root));
         const dataDir = join(root, "data");
         mkdirSync(dataDir, { recursive: true });
         const { agent, extension } = await pluginModules();

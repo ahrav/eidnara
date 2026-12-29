@@ -19,7 +19,7 @@ import { join } from "node:path";
 
 import { parseConfigJsonc } from "../../shared/jsonc-parser";
 import type { ConfigAdmission } from "../fold-authority";
-import type { MemoryOffSource } from "../project-security";
+import type { LoadedOffSources, MemoryOffSource } from "../project-security";
 import { type EidnaraConfig, UnknownConfigKeyError } from "../schema/eidnara";
 
 type FileSpec =
@@ -46,7 +46,7 @@ interface Reading {
 
 /** The part of a plugin loader's result that a reading is taken from. */
 interface Loaded {
-    config: EidnaraConfig & { memoryOffSources?: readonly MemoryOffSource[] };
+    config: EidnaraConfig & LoadedOffSources;
     admission: ConfigAdmission;
 }
 
@@ -235,11 +235,14 @@ function place(dir: string, files: Record<string, FileSpec>): void {
 }
 
 /**
- * The files of the state that turn memory off in a plugin: of each tier the `eidnara.jsonc` where anything stands at that
- * path, else the `eidnara.json`, if it holds a `false` at `memory.enabled` or, as an unread one, gives no object. It opens
- * each file itself.
+ * The files of the state that turn memory, or capture alone, off in a plugin: of each tier the `eidnara.jsonc` where anything
+ * stands at that path, else the `eidnara.json`, if it holds a `false` at `memory.<key>` or, as an unread one, gives no
+ * object. It opens each file itself.
  */
-function filesTurningOff(dirs: Record<MemoryOffSource["tier"], string>): MemoryOffSource[] {
+function filesTurningOff(
+    dirs: Record<MemoryOffSource["tier"], string>,
+    key: "enabled" | "auto_capture",
+): MemoryOffSource[] {
     return (["user", "project"] as const).flatMap((tier): MemoryOffSource[] => {
         const shownPath = ["eidnara.jsonc", "eidnara.json"]
             .map((name) => join(dirs[tier], name))
@@ -249,8 +252,8 @@ function filesTurningOff(dirs: Record<MemoryOffSource["tier"], string>): MemoryO
             const written: unknown = parseConfigJsonc(readFileSync(shownPath, "utf8"));
             if (typeof written !== "object" || written === null || Array.isArray(written))
                 return [{ tier, shownPath, unread: true }];
-            const { memory } = written as { memory?: { enabled?: unknown } };
-            return memory?.enabled === false ? [{ tier, shownPath }] : [];
+            const { memory } = written as { memory?: Record<string, unknown> };
+            return memory?.[key] === false ? [{ tier, shownPath }] : [];
         } catch {
             return [{ tier, shownPath, unread: true }];
         }
@@ -292,19 +295,23 @@ export function misread(load: (project: string) => Loaded) {
             place(join(root, "config", "eidnara"), state.user);
             place(join(project, ".eidnara"), state.project);
             process.env.XDG_CONFIG_HOME = join(root, "config");
-            let named: readonly MemoryOffSource[] | undefined;
+            let named: Array<readonly MemoryOffSource[]> | undefined;
             const reads = readingOf(() => {
                 const loaded = load(project);
-                named = loaded.config.memoryOffSources ?? [];
+                const { memoryOffSources = [], captureOffSources = [] } = loaded.config;
+                named = [memoryOffSources, captureOffSources];
                 return loaded;
             });
             const shouldRead = pluginShouldRead(state.name);
             if (!Bun.deepEquals(reads, shouldRead))
                 misread.push({ name: state.name, reads, shouldRead });
-            const shouldName = filesTurningOff({
+            const dirs = {
                 user: join(root, "config", "eidnara"),
                 project: join(project, ".eidnara"),
-            });
+            };
+            const shouldName = (["enabled", "auto_capture"] as const).map((key) =>
+                filesTurningOff(dirs, key),
+            );
             // A loader that refuses a file for an unknown key returns no configuration.
             if (named !== undefined && !Bun.deepEquals(named, shouldName))
                 misread.push({ name: state.name, named, shouldName });

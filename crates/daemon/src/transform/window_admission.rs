@@ -238,6 +238,7 @@ async fn boundary_presence_head_sequence_and_duplicates_are_invalid_params() {
     ] {
         let asked = call(&handler, case).await;
         assert_eq!(asked["status"], "boundary_unknown", "{name}: {asked}");
+        assert_eq!(asked["committed"], false, "{name}: {asked}");
     }
     assert_eq!(durable(&store), before);
 }
@@ -434,6 +435,7 @@ async fn each_resolution_outcome_runs_through_the_handler_with_its_effects() {
     let before = durable(&store);
     let unknown = call(&handler, body(&["m2", "n3"], anchor("m2", 7))).await;
     assert_eq!(unknown["status"], "boundary_unknown");
+    assert_eq!(unknown["committed"], false);
     assert_eq!(unknown["action"], "BOUNDARY_UNKNOWN");
     assert!(unknown.get("operations").is_none());
     assert!(unknown.get("boundary").is_none());
@@ -482,7 +484,7 @@ async fn a_revert_before_the_first_anchor_resets_and_serves_the_window_as_a_firs
     let served = call(&handler, window).await;
     assert_eq!(served["status"], "ok", "{served}");
     assert_eq!(served["action"], "HARD");
-    assert_eq!(served["boundary"], Value::Null);
+    assert_eq!(served.get("boundary"), Some(&Value::Null));
     assert_eq!(served_mids(&served), ["x1", "x2"]);
     let loaded = store.load(session()).unwrap();
     assert_eq!(loaded.meta.revert_epoch, epoch + 1);
@@ -2046,7 +2048,7 @@ async fn a_session_numbered_without_the_summary_keeps_its_fold_until_a_null_pass
     assert_eq!(native_served(&declared), ["t3", "t4"]);
 
     let reset = call(&handler, native_rows(&host, Value::Null)).await;
-    assert_eq!(reset["boundary"], Value::Null, "{reset}");
+    assert_eq!(reset.get("boundary"), Some(&Value::Null), "{reset}");
     assert_eq!(native_served(&reset), ["c1", "s1", "t1", "t2", "t3", "t4"]);
     assert!(store.load_history_segments(session()).unwrap().is_empty());
 }
@@ -2435,7 +2437,11 @@ fn a_wrapup_counts_no_summary_and_no_blockless_message_as_left() {
         native_user("t1"),
     ]
     .map(Arc::new);
-    let mut messages = crate::codec::opencode::derive_opencode_window(&rows).unwrap();
+    let mut messages = crate::codec::opencode::derive_opencode_window(
+        &rows,
+        crate::transient::TransientTools::none(),
+    )
+    .unwrap();
     for (message, ordinal) in messages.iter_mut().zip(1..) {
         message.ordinal = ordinal;
     }
@@ -2460,4 +2466,135 @@ async fn a_moved_end_in_a_first_window_without_the_summary_loses_no_message() {
         .unwrap();
     let behind = call(&handler, native_rows(&host[4..], Value::Null)).await;
     assert_eq!(native_served(&behind), ["m3", "m4", "m5", "m6", "m7", "m8"]);
+}
+
+/// Where the daemon does not fold, no stored segment is rendered. So a `null` window is not cut, though it shows
+/// the ends of two of them, and one that shows no end resets nothing. The host here applied no answer and
+/// offers no earlier output: it sends its array again, or another one that holds no message of a stored segment.
+#[tokio::test(flavor = "current_thread")]
+async fn a_null_pass_without_fold_authority_is_served_whole_and_keeps_the_stored_segments() {
+    let whole = ["m1", "m2", "m3", "m4", "m5", "m6"];
+    let folds = [segment(1, 1, 2), segment(2, 3, 4)];
+    let compaction_off = DaemonConfig {
+        compaction_enabled: false,
+        ..default_test_config()
+    };
+    for (state, config) in [
+        ("no model", fold_authority_handler_tests::native_config()),
+        ("compaction off", compaction_off),
+    ] {
+        for next in [&whole[..], &["x1", "x2"]] {
+            let (handler, store, dir) = handler_for("no-fold-authority");
+            let mut bound = binding(dir.path().join("project").to_str().unwrap(), session());
+            bound.config = config.clone();
+            bound.config.temporal_awareness = false;
+            bound.config.inject_docs = false;
+            handler.bind_route(test_route(7), bound);
+            store.replace_history_segments(session(), &folds).unwrap();
+            let first = call(&handler, body(&whole, Value::Null)).await;
+            assert_eq!(first["committed"], true, "{state}: {first}");
+            assert!(first["operations"].is_array(), "{state}: {first}");
+            let mut before = durable(&store);
+            assert_eq!(before.1.eidnara_folds, Some(false), "{state}");
+            assert_eq!(before.2, folds, "{state}");
+
+            let mut unapplied = body(next, Value::Null);
+            unapplied["previous_output_revision"] = Value::Null;
+            let sent = unapplied["messages"].as_array().unwrap();
+            let sent: Vec<Value> = sent.iter().map(|message| message["ck"].clone()).collect();
+            for time in ["second", "third"] {
+                let case = format!("{state}, {next:?}, {time} pass");
+                let served = call(&handler, unapplied.clone()).await;
+                assert_eq!(served["status"], "ok", "{case}: {served}");
+                assert_eq!(served.get("boundary"), Some(&Value::Null), "{case}");
+                assert!(previous_keeps(&served).is_empty(), "{case}: {served}");
+                let (own, live) = served["messages"].as_array().unwrap().split_at(2);
+                assert_eq!(live, sent, "{case}");
+                for region in own {
+                    assert_eq!(region["meta"]["synthetic"], true, "{case}");
+                    assert!(!region.to_string().contains("summary"), "{case}: {region}");
+                }
+                let after = durable(&store);
+                assert_eq!(after.2, folds, "{case}");
+                assert_eq!(after.1.revert_epoch, before.1.revert_epoch, "{case}");
+                if time == "third" || next == whole {
+                    assert_eq!(after, before, "{case}: a window sent again");
+                }
+                before = after;
+            }
+        }
+    }
+}
+
+/// Registers an answer that differs from the rule that a declined pass changes no session state
+/// (`docs/host-wire-protocol.md`, Section 7.10.4). A bind takes fold authority away while no other binding is open
+/// and the summarizer is at rest. The first pass behind it resets the session, whatever its window shows, so the
+/// boundary that it declares names nothing any more. The same pass once more changes nothing.
+#[tokio::test(flavor = "current_thread")]
+async fn registers_that_a_declined_pass_which_ends_fold_authority_resets_the_session() {
+    let (handler, store, dir) = folded_as("fold-authority-ends").await;
+    let mut bound = binding(dir.path().join("project").to_str().unwrap(), session());
+    bound.config.compaction_enabled = false;
+    bound.config.temporal_awareness = false;
+    bound.config.inject_docs = false;
+    handler.bind_route(test_route(7), bound);
+    let before = durable(&store);
+    assert_eq!(before.1.eidnara_folds, Some(true));
+    assert_eq!(before.2.len(), 2);
+
+    let declared = body(&["m4", "m5", "m6"], anchor("m4", 2));
+    let resolved = resolution(&store, &declared).resolution;
+    assert_eq!(resolved, Resolution::Normal);
+    let answer = call(&handler, declared.clone()).await;
+    assert_eq!(answer["status"], "boundary_unknown", "{answer}");
+    assert_eq!(answer["committed"], false, "{answer}");
+    assert!(answer.get("operations").is_none(), "{answer}");
+    let after = durable(&store);
+    assert!(after.0 > before.0);
+    assert_eq!(after.1.eidnara_folds, Some(false));
+    assert_eq!(after.1.revert_epoch, before.1.revert_epoch + 1);
+    assert!(after.2.is_empty());
+
+    let again = call(&handler, declared).await;
+    assert_eq!(again["status"], "boundary_unknown", "{again}");
+    assert_eq!(durable(&store), after);
+}
+
+/// Registers another answer that differs from the rule that a declined pass changes no session state
+/// (`docs/host-wire-protocol.md`, Section 7.10.4). A pass under emergency pressure runs again where a segment is
+/// published behind its first run. Where a suffix follows the window and that segment ends behind it, the second
+/// run asks for the whole array, and what the first one stored stays.
+#[tokio::test(flavor = "current_thread")]
+async fn registers_that_a_pass_declined_by_its_second_run_keeps_what_the_first_one_stored() {
+    let (handler, store, _dir) = folded_as("declined-by-second-run").await;
+    let before = durable(&store);
+    let stored_first = Arc::new(Mutex::new(None));
+    let (hook_store, hook_first) = (Arc::clone(&store), Arc::clone(&stored_first));
+    *handler.between_transform_and_prepare.lock().unwrap() = Some(Box::new(move || {
+        let id = "declined-by-second-run";
+        *hook_first.lock().unwrap() = Some(hook_store.load(id).unwrap());
+        let late = [segment(3, 5, 10)];
+        hook_store.append_history_segments(id, &late).unwrap();
+        let mut loaded = hook_store.load(id).unwrap();
+        // A publication moves this floor too, and the pass runs again where it finds it moved.
+        loaded.meta.publication_floor_ordinal = Some(11);
+        hook_store
+            .commit(id, loaded.row_version, &loaded.core, &loaded.meta)
+            .unwrap();
+    }));
+    let mut window = body(&["m4", "m5", "m6", "m7", "m8"], anchor("m4", 2));
+    window["suffix_follows"] = json!(true);
+    window["usage"] =
+        json!({ "current_total_input_tokens": 48_000, "context_limit_tokens": 50_000 });
+    let answer = call(&handler, window).await;
+    assert_eq!(answer["status"], "boundary_unknown", "{answer}");
+    assert_eq!(answer["committed"], false, "{answer}");
+    assert!(answer.get("operations").is_none(), "{answer}");
+    let first = stored_first.lock().unwrap().take().unwrap();
+    assert!(first.row_version > before.0);
+    assert_ne!(first.meta.last_usage, before.1.last_usage);
+    let after = durable(&store);
+    assert_eq!(after.1.last_usage, first.meta.last_usage);
+    assert_eq!(after.2[..2], before.2);
+    assert_eq!(after.1.revert_epoch, before.1.revert_epoch);
 }
