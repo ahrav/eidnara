@@ -385,8 +385,9 @@ and a pass that carries `memory_enabled` as `false` composes no project memory
 and reads no record, as on a route whose memory is off; the wrapup fire reads
 the live effective config.
 Check: `always` - the consent value a pass uses is on exactly when its binding's
-frozen config has memory on and the pass does not carry `memory_enabled` as
-`false`, whatever the live config says.
+frozen config has memory on, its project was not archived as the pass took the
+binding, and the pass does not carry `memory_enabled` as `false`, whatever the live
+config says.
 Fault/timing angle: A config reload between bind and a later pass or wrapup.
 Required faults and enabling state: A route bound with memory on, then a reload
 that turns it off (and the reverse), then a pass and a wrapup; a route bound with
