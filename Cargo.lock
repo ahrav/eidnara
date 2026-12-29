@@ -920,6 +920,7 @@ dependencies = [
  "tokio",
  "tokio-rustls",
  "tokio-util",
+ "unicode-normalization",
  "webpki-roots",
  "zeroize",
 ]

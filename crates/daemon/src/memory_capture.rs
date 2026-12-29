@@ -1526,7 +1526,7 @@ fn is_same_statement(
     content: &str,
     lead: Option<&str>,
 ) -> bool {
-    statement_text(stored) == statement_text(content)
+    statement_key(stored) == statement_key(content)
         && lead.is_none_or(|lead| stored_lead.is_some_and(|stored| is_same_member(stored, lead)))
 }
 
@@ -6803,14 +6803,17 @@ impl ReviewedTexts {
         statement_scan: Duration,
     ) -> Result<Self, kernel::KernelError> {
         let texts: Vec<String> = sentences
-            .map(|text| statement_text(text).to_owned())
+            .map(|text| statement_key(text).into_owned())
             .collect();
         let time = PublicationTime {
             deadline: Instant::now() + COMMIT_WAIT,
             statement_scan,
         };
         let records = {
-            let keys = texts.iter().map(String::as_str).collect();
+            let keys = texts
+                .iter()
+                .map(|text| std::borrow::Cow::Borrowed(text.as_str()))
+                .collect();
             recorded_statements(kernel, project, &keys, time)?
         };
         Ok(Self { texts, records })
@@ -6831,7 +6834,11 @@ impl ReviewedTexts {
             deadline: Instant::now() + COMMIT_WAIT,
             statement_scan: STATEMENT_SCAN,
         };
-        let keys = self.texts.iter().map(String::as_str).collect();
+        let keys = self
+            .texts
+            .iter()
+            .map(|text| std::borrow::Cow::Borrowed(text.as_str()))
+            .collect();
         let reread = self
             .records
             .behind(envelope, kernel, project, &keys, time)?;
@@ -7116,6 +7123,21 @@ pub(super) fn statement_text(text: &str) -> &str {
         .trim_end()
 }
 
+/// [`statement_text`] with its letters composed (Unicode NFC): what two
+/// statements are compared by and the key a statement's record is found by.
+/// A sentence typed again with a letter in its decomposed form, as a paste
+/// from a file name or another keyboard gives it, is the stored statement
+/// and no second one.
+pub(super) fn statement_key(text: &str) -> std::borrow::Cow<'_, str> {
+    use unicode_normalization::{IsNormalized, UnicodeNormalization, is_nfc_quick};
+    let text = statement_text(text);
+    if text.is_ascii() || is_nfc_quick(text.chars()) == IsNormalized::Yes {
+        std::borrow::Cow::Borrowed(text)
+    } else {
+        std::borrow::Cow::Owned(text.nfc().collect())
+    }
+}
+
 /// Whether the Kernel serves live memory `target` as an approved fact, the
 /// state a user's statement record gives it: visible on explicit search,
 /// where an unapproved fact is labeled. A fact reclassified as sensitive
@@ -7207,17 +7229,17 @@ impl PublicationTime {
 }
 
 /// The texts the commit of `output` looks up: each checked statement's
-/// [`statement_text`]. A plan of another version writes nothing and has none.
-fn checked_texts(output: &PreparedCapture) -> HashSet<&str> {
+/// [`statement_key`]. A plan of another version writes nothing and has none.
+fn checked_texts(output: &PreparedCapture) -> HashSet<std::borrow::Cow<'_, str>> {
     output
         .memories
         .iter()
         .filter(|memory| output.version == CAPTURE_PLAN_VERSION && is_checked_statement(memory))
-        .map(|memory| statement_text(&memory.content))
+        .map(|memory| statement_key(&memory.content))
         .collect()
 }
 
-/// `recorded_statements` maps each of `keys`, the [`statement_text`] of a
+/// `recorded_statements` maps each of `keys`, the [`statement_key`] of a
 /// checked statement, to the memory ids of the visible statement records under
 /// the project's [`ProjectBinding::reader_id`] with that text, at the committed
 /// tip. Each id is the record's
@@ -7225,7 +7247,7 @@ fn checked_texts(output: &PreparedCapture) -> HashSet<&str> {
 fn recorded_statements(
     kernel: &kernel::KernelStore,
     project: &ProjectBinding,
-    keys: &HashSet<&str>,
+    keys: &HashSet<std::borrow::Cow<'_, str>>,
     time: PublicationTime,
 ) -> Result<StatementRecords, kernel::KernelError> {
     if keys.is_empty() {
@@ -7249,7 +7271,7 @@ impl StatementRecords {
         as_of: i64,
         kernel: &kernel::KernelStore,
         project: &ProjectBinding,
-        keys: &HashSet<&str>,
+        keys: &HashSet<std::borrow::Cow<'_, str>>,
         time: PublicationTime,
     ) -> Result<Self, kernel::KernelError> {
         let Some((seen, incarnation)) = self.snapshot else {
@@ -7274,7 +7296,7 @@ impl StatementRecords {
         envelope: &kernel::Envelope<'_>,
         kernel: &kernel::KernelStore,
         project: &ProjectBinding,
-        keys: &HashSet<&str>,
+        keys: &HashSet<std::borrow::Cow<'_, str>>,
         time: PublicationTime,
     ) -> Result<Option<Self>, kernel::KernelError> {
         let tip = envelope.commit_seq() - 1;
@@ -7300,7 +7322,7 @@ impl StatementRecords {
         after: i64,
         kernel: &kernel::KernelStore,
         project: &ProjectBinding,
-        keys: &HashSet<&str>,
+        keys: &HashSet<std::borrow::Cow<'_, str>>,
         time: PublicationTime,
     ) -> Result<Self, kernel::KernelError> {
         #[derive(Deserialize)]
@@ -7324,7 +7346,7 @@ impl StatementRecords {
             |payload| {
                 let matched = serde_json::from_slice::<Stored<'_>>(payload)
                     .map_or(true, |stored| {
-                        keys.contains(statement_text(&stored.summary))
+                        keys.contains(statement_key(&stored.summary).as_ref())
                     });
                 matches += usize::from(matched);
                 matched && matches <= MATCHED_RECORDS
@@ -7367,11 +7389,11 @@ impl StatementRecords {
                 let Some(decision) = read.decisions.get(&row.object.object_id) else {
                     continue;
                 };
-                let key = statement_text(&decision.payload.summary);
-                if !keys.contains(key) {
+                let key = statement_key(&decision.payload.summary);
+                if !keys.contains(key.as_ref()) {
                     continue;
                 }
-                let recorded = self.by_key.entry(key.to_owned()).or_default();
+                let recorded = self.by_key.entry(key.into_owned()).or_default();
                 let memory = serde_json::from_str::<Value>(&decision.payload.rationale)
                     .ok()
                     .and_then(|rationale| rationale.get("memory")?.as_str().map(str::to_owned));
@@ -7409,7 +7431,7 @@ fn restated(
     (content, lead): (&str, Option<&str>),
     work: Option<bool>,
 ) -> Result<Option<Restated>, kernel::KernelError> {
-    let recorded = records.by_key.get(statement_text(content));
+    let recorded = records.by_key.get(statement_key(content).as_ref());
     let mut incomplete = recorded.is_some_and(|recorded| recorded.unreadable);
     let mut cut = records.cut;
     let mut rejected = None;
@@ -7435,7 +7457,7 @@ fn restated(
             incomplete = true;
             continue;
         };
-        if statement_text(&decision.payload.summary) != statement_text(content) {
+        if statement_key(&decision.payload.summary) != statement_key(content) {
             continue;
         }
         let (stored_lead, current_work) = if is_capture_memory(&row.object) {
@@ -22949,6 +22971,27 @@ mod tests {
         let withheld = Some("<REDACTED:secret>");
         assert!(is_same_statement((text, withheld), text, Some(&long)));
         assert!(!is_same_statement((text, withheld), text, Some(&lead)));
+    }
+
+    /// A rule said again with a letter in its decomposed form is the rule that the store holds, and is written once,
+    /// as one said again byte for byte is. Another letter is another rule: the word without its accent, and the `fi`
+    /// ligature, which a compatibility fold would make `fi`. A comparison of bytes writes the decomposed one again.
+    #[test]
+    fn a_rule_said_again_in_another_unicode_form_is_written_once() {
+        let records = Records::open();
+        let says = |text: &str| {
+            let said = CapturedMemory {
+                stands_alone: true,
+                ..memory(text)
+            };
+            writes_a_row(&records, said).is_some()
+        };
+        assert!(says("The caf\u{e9} opens at nine."));
+        assert!(!says("The caf\u{e9} opens at nine."), "byte for byte");
+        assert!(!says("The cafe\u{301} opens at nine."), "decomposed");
+        assert!(says("The cafe opens at nine."), "no accent");
+        assert!(says("The \u{fb01}le server opens at nine."));
+        assert!(says("The file server opens at nine."), "no ligature");
     }
 
     #[test]

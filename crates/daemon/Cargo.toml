@@ -72,6 +72,7 @@ thiserror = { workspace = true }
 # Provider context-overflow error patterns and phrase scanning; plain regex, no
 # lookarounds.
 regex = { workspace = true }
+unicode-normalization = { workspace = true }
 aho-corasick = { workspace = true }
 memchr = { workspace = true }
 # `signal` enables the `eidnara-host serve` SIGTERM handler.

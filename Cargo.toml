@@ -87,6 +87,8 @@ memchr = "2"
 memmap2 = "0.9"
 serde_norway = "0.9.42"
 regex-syntax = "0.8"
+# Composes a statement for comparison with a stored one; `gix` brings the crate into the build already.
+unicode-normalization = "0.1.25"
 semver = "1"
 # `default-features = false` keeps credential helpers out of the dependency graph; `status` still pulls gix-filter and gix-command, and gix-protocol pulls gix-transport.
 gix = { version = "0.87", default-features = false, features = ["revision", "status", "sha1", "parallel"] }
