@@ -544,7 +544,7 @@ stood, and its answer may hold records of the source; a line written behind it i
 decides the answer from the binding alone and waits on no call to the daemon for it. As Bind, `end` carries no
 deadline, and the contract promises no bound on the time the line waits ahead of its take-up. A host that cannot wait
 ends the gateway's process, which ends the binding at once; closing the gateway's input does not, since the gateway
-still answers a line it had taken.
+still answers every line written ahead of the close, those it has not yet taken up among them.
 
 The provider releases what the ended source held behind the answer, and the next line can wait for that release. Where
 the provider cannot release an ended source within its own bound, it may end the gateway; the client rule on the end
