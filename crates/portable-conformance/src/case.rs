@@ -289,8 +289,8 @@ pub struct RetireStatement {
 }
 
 /// An operator's erase of one memory, held as its retirement is. It names no principal, so a memory that is a principal's
-/// `own` is refused. A case closes every gateway ahead of it: beside a reader of its store a real build's erase can stay
-/// `pending`.
+/// `own` is refused. The loader takes it beside a bound gateway; a case for a real build closes each one ahead of it, since
+/// beside a reader of its store that build's erase can stay `pending`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct EraseStatement {
@@ -299,7 +299,7 @@ pub struct EraseStatement {
 
 /// An operator's delete of the memory of one workspace, held as the retirement of each live memory put in it, a
 /// principal's `own` and one that a `write` put among them. A workspace stated with an existing project is refused, since
-/// every workspace that maps the project would lose its memory. A case closes every gateway ahead of it, as of an erase.
+/// every workspace that maps the project would lose its memory. Of a bound gateway the same holds as of an erase.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DeleteStatement {
@@ -942,7 +942,8 @@ struct Declared {
     /// The version of that Bind, or version 2 where the case leaves open whether it is.
     first_version: Option<u32>,
     step: usize,
-    /// The step of each correction, retirement, caution and hide, with its memory and what it does to it.
+    /// The step of each correction, retirement, erase, delete, caution and hide, with each memory it takes and what it
+    /// does to it.
     writes: Vec<(usize, String, Write)>,
     /// The case's scan bound, where it states one.
     scan_bound: Option<usize>,
@@ -2198,6 +2199,7 @@ impl Case {
                     })
                     .map(|(memory, _)| memory.clone())
                     .collect();
+                // In the order of their names, since the first write that a check of joined Finds refuses gives its words.
                 taken.sort_unstable();
                 for memory in &taken {
                     declared.retire(memory);

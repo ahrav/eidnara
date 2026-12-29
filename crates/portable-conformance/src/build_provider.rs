@@ -42,7 +42,8 @@ const SEED_UNKNOWN: &str = "seeding outcome unknown (";
 /// The seeding mode prints a withheld reason or code as `reason_withheld` or `unavailable: reason_withheld`, so one
 /// withheld word can stand for different reasons or codes across sends.
 const SEED_WITHHELD: &str = "reason_withheld";
-/// The bound of a lifecycle command, a seed and a status read; `start` bounds its own work at 60 s.
+/// The bound of a lifecycle command, a seed, a status read and one run of an operator's command; `start` bounds its own
+/// work at 60 s.
 const COMMAND_WAIT: Duration = Duration::from_secs(90);
 const READY_WAIT: Duration = Duration::from_secs(60);
 const RESEND_WINDOW: Duration = Duration::from_secs(10);
@@ -51,9 +52,6 @@ const RESEND_PAUSE: Duration = Duration::from_millis(20);
 /// on a real build.
 const PENDING_WINDOW: Duration = Duration::from_secs(60);
 const PENDING_PAUSE: Duration = Duration::from_millis(250);
-/// The causes of a `pending` that a repeat of the same command can clear. `search_projection` asks for a rebuild of the
-/// search first.
-const CLEARING: [&str; 3] = ["claim_artifacts", "write_ahead_log", "records"];
 /// Who orders each erase and each delete, which the build stores with what it takes.
 const OPERATOR: &str = "portable-conformance";
 const CLOSE_WAIT: Duration = Duration::from_secs(10);
@@ -82,8 +80,8 @@ const MAX_UNKNOWN_RESENDS: usize = 8;
 ///   the build's seeding mode.
 /// - `workspace erase-record --workspace <id> --key <key> --operator portable-conformance`, with `--directory <dir>`
 ///   ahead of `--operator` for an existing project: an operator's erase of one record. It prints a JSON object with
-///   `state` `done` and ends with 0. Where it prints `pending` with a `cause` that a repeat can clear and ends with 1, the
-///   provider sends the same command again.
+///   `state` `done` and ends with 0. Where it prints `pending` and ends with 1, the provider sends the same command again,
+///   but at the `cause` `search_projection`.
 /// - `workspace delete-memory --workspace <id> --operator portable-conformance`: an operator's delete of one workspace's
 ///   memory, with the answers of an erase.
 /// - `stop`, at [`BuildProvider::stop`] or else the provider's drop, behind a `start` that failed or whose store did not
@@ -708,8 +706,9 @@ impl BuildProvider {
         answer
     }
 
-    /// Runs the operator's command `workspace` with `act` behind it, again while it answers `pending` for one of
-    /// [`CLEARING`] within [`PENDING_WINDOW`], until it answers `done`. Any other end fails with the last answer.
+    /// Runs the operator's command `workspace` with `act` behind it, again while it answers `pending` within
+    /// [`PENDING_WINDOW`], until it answers `done`. Any other end fails with the last answer, and so does the cause
+    /// `search_projection` at once, which asks for a rebuild of the search ahead of a repeat.
     fn operated(&self, act: &[&str]) -> Result<(), ProviderError> {
         let mut args = vec!["workspace"];
         args.extend(act);
@@ -718,19 +717,18 @@ impl BuildProvider {
         loop {
             let ran = finish(&mut self.command(&args))?;
             let answer: Value = serde_json::from_slice(&ran.stdout).unwrap_or_default();
-            let (state, status) = (answer["state"].as_str(), ran.status);
-            if state == Some("done") && status.success() {
+            let status = ran.status;
+            if answer["state"] == "done" && status.success() {
                 return Ok(());
             }
-            let clears = answer["cause"]
-                .as_str()
-                .is_some_and(|c| CLEARING.contains(&c));
-            let pending = state == Some("pending") && status.code() == Some(1) && clears;
+            let pending = answer["state"] == "pending"
+                && answer["cause"] != "search_projection"
+                && status.code() == Some(1);
             if !pending || Instant::now() >= deadline {
-                let said = String::from_utf8_lossy(&ran.stderr);
-                let (act, said) = (act[0], said.trim());
+                let (name, said) = (act[0], String::from_utf8_lossy(&ran.stderr));
                 return Err(error(format!(
-                    "`workspace {act}` ended with {status}, {answer}: {said}"
+                    "`workspace {name}` ended with {status}, {answer}: {}",
+                    said.trim()
                 )));
             }
             thread::sleep(PENDING_PAUSE);

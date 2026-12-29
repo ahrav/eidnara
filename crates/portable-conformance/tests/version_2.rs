@@ -1823,19 +1823,25 @@ fn the_loader_holds_an_own_memory_to_its_reader() {
     }
 }
 
-/// The loader refuses the erase, and a delete leaves the principal's own Read of her memory `missing`. Rejects a loader or
-/// a scripted provider that takes the memories of the whole workspace alone.
+/// The loader refuses the erase of a principal's own memory, and a delete leaves her own Read of it `missing`, as it does
+/// one of a memory that a `write` put. Rejects a loader or a scripted provider that takes the memories of the whole
+/// workspace alone, and a loader that takes those of its statements alone.
 #[test]
-fn a_delete_takes_a_principal_s_own_memory_which_no_erase_names() {
+fn a_delete_takes_a_principal_s_own_memory_and_one_that_a_write_put() {
     let case = |act: Value| {
         let bind = json!({"bind": {"gateway": "g", "workspace": "a", "principal": "alice", "host_session": "s", "versions": [2],
-            "sources": ["memory"], "operations": ["read"], "expect": {"bound": {}}}});
-        let read = json!({"read": {"gateway": "g", "source": "memory", "key": {"latest": "hers"}, "deadline_ms": 1000,
-            "expect": {"outcome": "missing"}}});
+            "sources": ["memory"], "operations": ["read", "write"], "expect": {"bound": {}}}});
+        let write = json!({"write": {"gateway": "g", "source": "memory", "write_id": "w-1", "deadline_ms": 1000,
+            "form": {"put": {"content": {"category": "DECISION", "summary": "delta", "rationale": ""}}},
+            "expect": {"written": {"memory": "written"}}}});
+        let read = |memory| {
+            json!({"read": {"gateway": "g", "source": "memory", "key": {"latest": memory}, "deadline_ms": 1000,
+                "expect": {"outcome": "missing"}}})
+        };
         let steps = json!([{"workspace": {"name": "a"}},
             {"put": {"memory": "hers", "workspace": "a", "category": "DECISION", "summary": "delta", "rationale": "",
                 "writer": "assistant", "lineage": "hers", "author": "alice", "own": true}},
-            act, bind, read]);
+            bind, write, act, read("hers"), read("written")]);
         serde_json::from_value::<Case>(json!({"name": "t", "steps": steps})).expect("it decodes")
     };
     let erased = case(json!({"erase": {"memory": "hers"}})).check();
@@ -2354,15 +2360,12 @@ impl Provider for Faulty {
     }
 
     fn seed(&mut self, statement: &Statement) -> Result<Option<Stored>, ProviderError> {
-        if self.has(Fault::FindsARetiredRecord)
-            && matches!(
-                statement,
-                Statement::Retire { .. } | Statement::Erase { .. }
-            )
-        {
-            return Ok(None);
-        }
         match statement {
+            Statement::Retire { .. } | Statement::Erase { .. }
+                if self.has(Fault::FindsARetiredRecord) =>
+            {
+                return Ok(None);
+            }
             Statement::Erase { key, .. } if self.has(Fault::RevivesAnErasedRecord) => {
                 self.erased = Some(key.clone());
                 return Ok(None);

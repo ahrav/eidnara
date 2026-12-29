@@ -186,8 +186,8 @@ async fn connected(connection_file: &Path) -> Result<host_runtime::Client, Provi
     answer.map_err(|error| failed("a plugin's connection", error))
 }
 
-/// An operator's `act` once it answers `done`, sent again as [`admitted`] sends a seed again, and while it is `pending`: a
-/// repeat of it is the same request.
+/// An operator's `act`, sent again for up to ten seconds at every answer but `done`, a refusal among them: a repeat of it is
+/// the same request.
 async fn whole(
     act: impl AsyncFnMut() -> Result<Value, String>,
 ) -> Result<Option<Stored>, ProviderError> {

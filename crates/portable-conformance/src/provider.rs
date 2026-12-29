@@ -45,8 +45,8 @@ pub const MAX_ROOT_BYTES: usize = MAX_DIRECTORY_BYTES - 1 - MAX_DIRECTORY_NAME_B
 /// Every source of a provider under test returns a seeded memory under the key its put returned, and a provider
 /// whose sources keep keys of their own maps them to that key in its adapter. Behind the candidates the request
 /// supplied, which a result equal to them in source, key and revision is, and which alone a source that takes
-/// candidates returns, the run fails a result under a key no put returned, and holds a memory the case hid or retired,
-/// one whose head lies past a field's bound, or one of a workspace the binding does not reach, out of every source by
+/// candidates returns, the run fails a result under a key no put returned, and holds a memory the case hid, retired,
+/// erased or deleted, one whose head lies past a field's bound, or one of a workspace the binding does not reach, out of every source by
 /// that key. A memory that one principal wrote for itself is one the binding does not reach, but on a binding of version 2
 /// for that principal. The run requires of each result under version 2 a provenance of the memory's scope, author and
 /// applicability, and none under version 1 or on a candidate; a Read's provenance holds the same three under version 2,
@@ -272,16 +272,16 @@ pub enum StoreState {
     /// `unavailable`, a Bind or a `reach` that passes the checks ahead of the store is refused with `daemon_unreachable`, and a statement that writes a
     /// memory is an error of the provider, which holds no store to write to.
     Unavailable,
-    /// The store stops and comes back in this one step, with every record, pair, caution, hide, retirement and part
-    /// handed in as it stood and each source that was behind still behind. No binding outlives it: the loader refuses the step where a
+    /// The store stops and comes back in this one step, with every record, pair, caution, hide, retirement, erase, delete
+    /// and part handed in as it stood and each source that was behind still behind. No binding outlives it: the loader refuses the step where a
     /// gateway is bound, or was and is not closed, also behind an `end` of its binding, and behind
     /// [`Unavailable`](Self::Unavailable). A gateway that a call started and that holds
     /// no binding may stand across it or end with it, and a later call on its name and its `close` pass either way. The
     /// run does not see whether the store stopped, so a provider holds that by a test of its own.
     Restarted,
     /// The derived state that serves this source is behind its records: from here on the source answers from a
-    /// copy of the records as they stood. A copied record that the binding may no longer see, retired or hidden
-    /// since the copy, is removed before the scan bound, the ranking and the cut, so it takes no place and sets no
+    /// copy of the records as they stood. A copied record that the binding may no longer see, retired, hidden, erased or
+    /// deleted since the copy, is removed before the scan bound, the ranking and the cut, so it takes no place and sets no
     /// gap; Find matches corrected records by their copied text and returns each match with the label the store
     /// assigns at response time. Freshness is a comparison made at each Find whose query holds a term, of keys and
     /// revisions alone: the answer says `stale` where the keys and revisions of the binding's own visible records

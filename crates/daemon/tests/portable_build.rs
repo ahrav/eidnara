@@ -2049,15 +2049,15 @@ fn a_seed_is_sent_again_while_unreachable_or_unknown_and_fails_at_a_repeated_unk
 
 /// An erase and a delete run the build's command with the workspace, the key and one operator's word, and with the directory
 /// for an existing project alone. A `pending` that a repeat can clear sends the same command again until it is `done`,
-/// and the memory then stands under no pair. `search_projection`, which no repeat clears, and a refusal fail the
-/// statement with the command's answer at once. Rejects a provider that takes the first answer, and one that repeats
-/// whatever it reads.
+/// and the memory then stands under no pair, while one of another workspace stands. `search_projection`, which no repeat
+/// clears, and a refusal fail the statement with the command's answer at once. Rejects a provider that takes the first
+/// answer, and one that repeats whatever it reads.
 #[test]
 fn an_operators_act_is_repeated_while_a_repeat_can_clear_its_pending() {
-    let stated = |workspace: &str, directory: Option<&str>| Statement::Workspace {
+    let stated = |workspace: &str| Statement::Workspace {
         workspace: workspace.to_owned(),
-        directory: directory.map(str::to_owned),
-        existing_project: directory.is_some(),
+        directory: Some("/made-up/p".to_owned()),
+        existing_project: workspace == "mapped",
         resolves: false,
     };
     let put = |workspace: &str| Statement::Put {
@@ -2074,10 +2074,11 @@ fn an_operators_act_is_repeated_while_a_repeat_can_clear_its_pending() {
             own: false,
         },
     };
-    let erase = Statement::Erase {
-        key: "o-1".to_owned(),
+    let erased_at = |key: &str| Statement::Erase {
+        key: key.to_owned(),
         revision: 1,
     };
+    let erase = erased_at("o-1");
     let delete = Statement::Delete {
         workspace: "plain".to_owned(),
     };
@@ -2091,16 +2092,16 @@ fn an_operators_act_is_repeated_while_a_repeat_can_clear_its_pending() {
         (
             "plain",
             &erase,
-            "claim_artifacts write_ahead_log done",
+            "claim_artifacts write_ahead_log done done",
             &erased,
             3,
             None,
         ),
-        ("mapped", &erase, "done", &of_project, 1, None),
+        ("mapped", &erase, "done done", &of_project, 1, None),
         (
             "plain",
             &delete,
-            "records claim_artifacts done",
+            "records claim_artifacts done done",
             &deleted,
             3,
             None,
@@ -2123,12 +2124,14 @@ fn an_operators_act_is_repeated_while_a_repeat_can_clear_its_pending() {
         ),
     ] {
         let recorded = Recorded::new();
-        let mut provider = recorded.provider(&[("SEED_ANSWERS", "ok"), ("ACTS", answers)]);
+        let mut provider = recorded.provider(&[("SEED_ANSWERS", "ok o-2/1"), ("ACTS", answers)]);
         provider.open(None).expect("the launcher starts");
         for statement in [
-            stated("plain", None),
-            stated("mapped", Some("/made-up/p")),
+            stated("plain"),
+            stated("mapped"),
+            stated("beside"),
             put(home),
+            put("beside"),
         ] {
             provider.seed(&statement).expect("the memory is stored");
         }
@@ -2143,6 +2146,8 @@ fn an_operators_act_is_repeated_while_a_repeat_can_clear_its_pending() {
                 assert_eq!(acted.expect(answers), None);
                 let again = provider.seed(&erase).expect_err("the memory is gone").0;
                 assert!(again.contains("under that pair"), "{answers}: {again}");
+                let beside = provider.seed(&erased_at("o-2"));
+                beside.expect("the memory of another workspace stands");
             }
             Some(words) => {
                 let error = acted.expect_err(answers);

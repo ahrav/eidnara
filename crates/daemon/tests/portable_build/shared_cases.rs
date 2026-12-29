@@ -32,7 +32,7 @@ fn shared_cases(dir: &Path) -> Vec<(PathBuf, Case)> {
 }
 
 /// Whether the runner of the generated lane and a real build take each step of the case as it stands but for a valid
-/// deadline. The runner sends no `reach`, `end`, `write` or `capture`, refuses a caution, a hide, an erase and a delete, and
+/// deadline. The runner sends no erase, delete, `reach`, `end`, `write` or `capture`, refuses a caution and a hide, and
 /// leaves out a member
 /// that the contract does not define; and the build has no source of derived state to put behind.
 fn carried(case: &Case) -> bool {
