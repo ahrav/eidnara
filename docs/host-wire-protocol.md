@@ -1520,9 +1520,10 @@ wait until every link and class of the extractor's memories of the source is
 final: those memories are widened to whole sentences, joined into runs,
 collapsed, settled within the source and the batch, and given their failure
 lines and, on a source extracted without reference memories, their copies
-among the withheld rows (all below) without them. Then, for each statement
-in the order above, the first of three rules that applies decides. First,
-the statement adds nothing when a memory of the source delivers its words:
+among the withheld rows (all below) without them. Then a read statement adds nothing if a memory of the source kept
+under the rule for a later statement (below) holds its words at every place the message has them. For the remaining
+statements, in the order above and subject to the change reading below, the first of three rules that applies decides.
+First, the statement adds nothing when a memory of the source delivers its words:
 the memory is eligible for approval as the user's statement (the statement
 rule and the lifetime class, below), it holds the words at every place the
 message has them, overlapping places included, read as it is stored with
@@ -1587,19 +1588,18 @@ or to none holds joins nothing, and is speaker evidence in its turn for the
 statements that share words with it. A replacement or contest that a change
 reading named meets the conditions the extractor's links meet (below); a
 change whose replacement is released is stored under the class `request`,
-since its words were a lasting statement only as that replacement. A change
-that names a memory is settled among the extractor's memories of its
-source, and a change whose links were released joins as a read statement
-does (above). Before the three join rules (above), a read statement whose quotation a
+since its words were a lasting statement only as that replacement. A change that still names a memory, or is kept under
+the rule for a later statement (below), is settled among the extractor's memories of its source; a change with no
+remaining link otherwise joins as a read statement does (above).
+Before the three join rules (above), a read statement whose quotation a
 change that still names a memory stores adds nothing. Unless another memory
 of the source delivers those words under the first rule, the change takes
 the statement's `lead`, and its class when the change only contests and the
 statement's holds longer, so the words both readings named are one memory,
 delivered with the link they carry, whatever category each reading gave
-them. With the change reading on, a change that shares its category and
-quotation with a proposal of the extractor freezes with it as one memory
-(below), which keeps the change's judgement and link beside the
-extractor's. A change that replaces a memory is the user's statement, so a
+them. With the change reading on, when a change and a proposal of the extractor freeze as one memory of the same
+category and quotation (below), that memory keeps the change's judgement and the links that survive settlement.
+A change that replaces a memory is the user's statement, so a
 read statement whose words it holds adds nothing under the first rule. A
 change stores the words the reading quoted: it takes no failure line, and
 frames or holds none for the placing of failure lines unless a proposal of
@@ -1906,15 +1906,12 @@ paragraph is on one side of each of its edges. The quotation marks are `"`,
 `❝`, `❞`, `❮`, `❯`, `「`, `」`, `『`, `』`, `〝`, `〞`, `〟`, `＂`, `＇`, `｢`,
 and `｣`; a `'` or `’` between two letters is an apostrophe. Such an
 occurrence yields no sentence, and the quotation's other occurrences are
-judged on their own. A proposal that
-names `replaces`, `also_replaces`, or `contests`, and one whose replacement
-the parser released as a contest, is stored as proposed or, when its
-quotation joins a run (below), with the joined text, so only a
-correction the extractor quoted in whole sentences, or a change a change
-reading named (above), meets the statement rule
-and replaces a fact served on `auto_inject`, and a contest shows the
-quotation the extractor judged: a clause of an assistant source, whole
-sentences of a user source. A widened quotation can name the fact of its own
+judged on their own. A proposal that names `replaces`, `also_replaces`, or `contests`, one whose replacement the parser
+released as a contest, and one already kept under the rule for a later statement (below), is stored as proposed or, when
+its quotation joins a run (below), with the joined text, so only a correction the extractor quoted in whole sentences,
+or a change a change reading named (above), meets the statement rule and replaces a fact served on `auto_inject`, and a
+contest shows the quotation the extractor judged: a clause of an assistant source, whole sentences of a user source.
+A widened quotation can name the fact of its own
 delivery class (below) that holds the widened text word for word, up to its
 attribution label, edge whitespace, and closing end marks (in each comparison
 of two stored texts the whitespace before those marks goes with them). If no
@@ -2631,9 +2628,12 @@ proposal carried one, `stands_alone: true` when a reading judged that its quotat
 `lead` when a statement reading named one that stands in the message before an occurrence of the quotation, is no part
 of the quotation, lies in text the user wrote under the conditions of the statement rule, holds no text a proposal of
 the message attributes to another speaker or to none, and fits 2,048 bytes together with the quotation; any other `lead`
-is dropped. An extractor's answer names neither: a `stands_alone` or `lead` member of an extraction proposal is read as
-absent, whatever value it holds. `typed_before` is the object id of the later statement that the proposal named under
-`replaces`; a record holds it only where that link was released under the rule for a later statement. The rationale's `model` names the model of the extraction that completed the source,
+is dropped. On a fact kept under the rule for a later statement (below), the daemon records under `typed_before` the
+object id of the later statement named under `replaces` for that quotation of the source. In an extractor's answer a
+`stands_alone`, `lead` or `typed_before` member of a proposal is read as absent, whatever value it holds. A plugin that
+shows the member says that the statement was typed before that rule only while the rule is served, is marked neither
+stale nor disputed, was neither replaced nor ended, and holds no `typed_before` itself.
+The rationale's `model` names the model of the extraction that completed the source,
 for a statement a reading named as for any other fact. It is the empty string where that extraction was leased to an observational route (Section 8.2), whose work names no `model`. A `speaker` on a proposal of an assistant source is stored in the
 same way and changes nothing. The attribution is a model's reading and can be wrong in either direction: a quotation of
 the user's own read as `other` stays on explicit search, and words the user passed on read as `user` are approved when
@@ -3182,7 +3182,9 @@ replacement claim: each such target
 named in `replaces` or `also_replaces` becomes a contest candidate, and when the
 `replaces` target is one, every target of the proposal that the request provided does; the contest check (below) decides which candidates are recorded. Targets that become contests are counted after the contests the proposal names, the `replaces` target before the `also_replaces` targets, and a target past the fourth is released under the rule below: that fact stays as it is served and the proposal records no contest on it. A user statement
 whose `replaces` target is released contests that target when the request provided the target and the Kernel
-serves it on `auto_inject`, under the contest checks and the contest rule (below), which decide whether the two values are shown as a disagreement; a target the request did not provide becomes no contest, and neither does a later statement (below). A
+serves it on `auto_inject`, under the contest checks and the contest rule (below), which decide whether the two values are shown as a disagreement;
+a target the request did not provide becomes no contest, and neither does a later statement or any target that the rule
+for a later statement releases (below). A
 user's statement classed `current_work`, `request`, or `status` replaces no fact served
 on `auto_inject` except live work in progress:
 each other such target it names in `replaces` or `also_replaces` becomes a contest
@@ -3248,14 +3250,21 @@ shares no content word with the quotation of a proposal that also names
 `contests`, is released; a `contests`
 target that is unprovided, shares no content word with the quotation, is
 also replaced, is the proposal's `duplicate_of` target, or is past the fourth is released; and the `replaces` and `also_replaces` targets an
-assistant source names become contests under the contest check, counted after the contests it names. A reference memory that capture stored
-under the `User stated: ` label is a later statement for a source when the queue still holds a source under the
-session and message id that the memory's rationale names, and that source entered the queue after the source under
-extraction; the order is the queue's order of arrival and reads no clock. A user's proposal whose `replaces` names a
-later statement with which it shares a content word keeps its fact and loses that link with its `also_replaces` targets: the fact is stored under the
-class `request`, for explicit search alone, and its rationale names the later statement under `typed_before`. A later
-statement named under `also_replaces` is released from that list. No link of a source records a contest on a later
-statement for that source. Where the queue holds no such source, the rules above apply. After
+assistant source names become contests under the contest check, counted after the contests it names. A reference memory
+that capture or the session review stored under the `User stated: ` label is a later statement for a source when one of
+the project's queues for the same principal, or for none where the route names none, of either harness, still holds a
+source, finished or not, under the session and message id that the memory's rationale names, and that source was queued
+after the source under extraction; the order is that of arrival over those queues and reads no clock. The rule for a
+later statement comes after the speaker and place rules (above) and ahead of the other checks of a link: a user's
+proposal or change whose `replaces` still names a later statement with which its quotation shares a content word keeps
+its fact and loses that link with its `also_replaces`, `contests` and `duplicate_of` targets. The fact is stored under
+the class `request`, for explicit search alone under the usual publication checks, and its rationale names the later
+statement under `typed_before`. Every other proposal or change that is settled with it for the source and whose
+quotation, once joined or once widened, is the same words, edge whitespace and one closing end mark with the whitespace
+before it aside, is kept the same way and loses its own links; it neither replaces nor contests a fact that it named.
+All this is settled before memories that share a category and quotation freeze as one. A later statement named under
+`also_replaces` is released from that list. No link of a source records a contest on a later statement for that source.
+Where no such queue holds such a source, the rules above apply. After
 quotations collapse, the facts of one source name each target for one
 purpose: a target one of them replaces or retires is contested by none, a
 fact that only duplicates such a target is dropped, since its text is the
@@ -3477,7 +3486,13 @@ record's `stated_seq` as its own `stated_seq`, so a later contest dates the
 statement from its first commit. A user statement
 of another text can name a word-for-word copy of its own delivery class instead.
 Otherwise, when it names a contested fact under `duplicate_of`, it is stored as
-its own fact and the contest stays. A whole user statement of another text that names an uncontested fact served on `auto_inject` under `duplicate_of` is stored as its own fact too when its `lifetime` is `lasting`, `unsettled`, or absent. The lifetime check applies when the extractor matched the whole quotation. Where only a part was matched, or a statement reading independently named the quotation, the quotation keeps its own lifetime. A statement is not written beside the named fact when a still-queued source of the batch names that fact under `replaces` or `also_replaces`. This check applies to widened, joined and collapsed quotations as well, and a statement reading cannot store the same suppressed quotation under another category. Which of the two the user said later is asked for a contested fact alone: a word-for-word repeat from a source for which that fact is a later statement (above) settles no contest and writes no fact. Otherwise a message that waited is stored beside a newer fact that it names. The frozen plan lists an uncontested fact a new statement is written beside under `beside`; where it moved since the claim read it the commit is a conflict and the source is extracted again. A statement classed `current_work`, `request`, or
+its own fact and the contest stays. A whole user statement of another text that names an uncontested fact served on `auto_inject` under `duplicate_of` is stored as its own fact too when its `lifetime` is `lasting`, `unsettled`, or absent. The lifetime check applies when the extractor matched the whole quotation. Where only a part was matched, or a statement reading independently named the quotation, the quotation keeps its own lifetime. A statement is not written beside the named fact when a still-queued source of the batch names that fact under `replaces` or `also_replaces`.
+This check applies to widened, joined and collapsed quotations, except those kept under the rule for a later statement
+(above), and a statement reading cannot store the same suppressed quotation under another category.
+A word-for-word repeat under `duplicate_of` of a contested fact settles no contest and writes no fact when that fact is
+a later statement (above). A statement of another text may be written beside a later statement under the same duplicate
+rules as any other statement.
+The frozen plan lists an uncontested fact a new statement is written beside under `beside`; where it moved since the claim read it the commit is a conflict and the source is extracted again. A statement classed `current_work`, `request`, or
 `status` settles no contest: its word-for-word repeat that names the contested fact under `duplicate_of` writes no fact while the Kernel serves that fact as approved and otherwise follows the duplicate rule (above), and its
 statement of another text is stored under the class its frozen plan gives it; a `current_work` repeat extracted without reference memories takes that link only to live work in progress of the same words among the reference memories selected for its request (above), and with none there it is stored as its own fact beside a contested fact of another class; the contest stays in either case. A statement of any
 class that ends contested work in progress (above) ends that statement, and
