@@ -23,6 +23,7 @@ use crate::memory_render::{
     SECTIONS_BEFORE_FACTS, also_in_memory_rows, delivers_an_object, is_positive_memory_category,
     keeps_supplied_order, render_memory_line,
 };
+use crate::named_files::changes::PassWait;
 use crate::served_text::{serve, served};
 
 pub(crate) const MEMORY_DOMAIN_ID: &str = "memory";
@@ -538,7 +539,7 @@ pub(crate) fn read_project_memory_with(
             project,
             session_id,
             memory_budget_tokens,
-            true,
+            Some(&PassWait::default()),
             row_handle,
         ),
     )
@@ -567,7 +568,7 @@ pub(crate) fn read_project_facts(
             project,
             session_id,
             memory_budget_tokens,
-            false,
+            None,
             row_handle,
         ),
     )
@@ -660,12 +661,14 @@ fn run_read_cut(point: &'static str) {
     }
 }
 
+/// Reads the memory of a pass at the tip, with the files and the documents where `history_wait` is given: the asks of the
+/// history of both share it, and the second waits only for what the first left.
 fn read_at_tip(
     kernel: &KernelOpenCoordinator,
     project: &ProjectBinding,
     session_id: &str,
     memory_budget_tokens: f64,
-    named_files: bool,
+    history_wait: Option<&PassWait>,
     row_handle: RowHandle,
 ) -> CanonicalMemoryRead {
     let store = match kernel.kernel_store() {
@@ -695,18 +698,15 @@ fn read_at_tip(
         let mut files = Vec::new();
         let mut unlisted = Vec::new();
         let mut statements = Vec::new();
+        let mut unread = Vec::new();
         let lacks_memories = response.truncated;
-        // One history wait for the pass: the named-file ask and the
-        // document listing's ask share it, and the second waits only for
-        // what the first left.
-        let history_wait = crate::named_files::changes::PassWait::default();
-        if named_files {
+        if let Some(history_wait) = history_wait {
             let (lines, others, cut_short) = crate::named_files::delivered(
                 &store,
                 project,
                 session_id,
                 response.known_as_of,
-                &history_wait,
+                history_wait,
             )?;
             // The flag covers both reads the composition selects from.
             response.truncated |= cut_short;
@@ -718,12 +718,9 @@ fn read_at_tip(
             }
             files = lines;
             unlisted = others;
+            unread =
+                crate::unread_docs::lines(&store, project, response.known_as_of, history_wait)?;
         }
-        let unread = if named_files {
-            crate::unread_docs::lines(&store, project, response.known_as_of, &history_wait)?
-        } else {
-            Vec::new()
-        };
         show_contests(&store, project, &mut response, None)?;
         crate::named_files::date_statements(&store, &mut response, &statements)?;
         let marks = crate::block_order::marks(&store, project, response.known_as_of)?;
@@ -937,6 +934,42 @@ pub(crate) fn delivered_rows(
         .iter()
         .filter_map(|row| Some((row.clone(), stored.get(&row.object_id)?.clone())))
         .collect())
+}
+
+/// The ids of the memories that the block of a new session of the project has no room for, in the order in which the block takes them, behind
+/// the snapshot that was read. The read is a pass's own, so the files that the block names take their share, for a session
+/// that has stated none of them: what a session states itself its block leaves out, and the block of the next one does not.
+/// `None` where the store gives no read, where the caps of the read cut its memories or the records of its files short,
+/// where the history of a file or a document gave no answer in time, and where there are more ids than a page has rows.
+pub(crate) fn without_room(
+    kernel: &KernelOpenCoordinator,
+    project: &ProjectBinding,
+    memory_budget_tokens: f64,
+    row_handle: RowHandle,
+) -> Option<(i64, Vec<String>)> {
+    const NO_SESSION: &str = "";
+    let wait = PassWait::default();
+    // The read has ids as handles, which keeps each memory: a numbered block passes over those whose ids go past its bytes.
+    let every = RowHandle::ObjectId;
+    let read = read_at_tip(kernel, project, NO_SESSION, f64::MAX, Some(&wait), every);
+    let CanonicalMemoryRead::Available(mut whole) = read else {
+        return None;
+    };
+    if whole.truncated || wait.lacks_an_answer() {
+        return None;
+    }
+    // The fit has the handle of the block.
+    whole.row_handle = row_handle;
+    let none = CanonicalMemorySnapshot::new(whole.known_as_of, false, Vec::new());
+    let block = whole.with_own(none, memory_budget_tokens);
+    let served: std::collections::HashSet<&str> = block.served_ids().into_iter().collect();
+    let left_out = whole.rows.iter().filter(|row| {
+        let is_memory = row.category != crate::memory_render::NAMED_FILES_SECTION;
+        is_memory && delivers_an_object(&row.category) && !served.contains(row.object_id.as_str())
+    });
+    let ids: Vec<String> = left_out.map(|row| row.object_id.clone()).collect();
+    let (page_rows, _) = read_caps(Capped::Facts, project);
+    (ids.len() <= page_rows).then_some((whole.known_as_of, ids))
 }
 
 /// Every lasting row a new session of the project can receive, with no budget over them, each in the longest form that a

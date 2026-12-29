@@ -1324,19 +1324,43 @@ function rejectedRepeats(response: unknown): string[] {
     return [...new Set<string>(memories)].slice(0, MAX_REJECTED_REPEATS);
 }
 
+/** How the sentence that was kept out starts, by the rejected memory it repeats. It is the user's own text, so no log holds it. */
+export type RepeatStarts = ReadonlyMap<string, string>;
+
+/** At most 80 characters in one line. No control character but a tab reaches a terminal, and no embedding, override or
+ * isolate of the text's direction: the cut can have taken its end, and the rest of the notice would read in that order. */
+const REPEAT_START = /^(?:\t|[^\p{Cc}\p{Cs}\p{Zl}\p{Zp}\u202A-\u202E\u2066-\u2069]){1,80}$/u;
+
+/** The starts that an answer gives for `memories`, those it names. */
+function repeatStarts(response: unknown, memories: readonly string[]): RepeatStarts {
+    const starts = record(record(response)?.rejected_repeat_starts) ?? {};
+    const read = new Map<string, string>();
+    for (const id of memories) {
+        const start = starts[id];
+        if (typeof start === "string" && REPEAT_START.test(start)) read.set(id, start);
+    }
+    return read;
+}
+
 /** What the user is told, in the session where they stated them, of the rules kept out. The command and each id have a
- * line to themselves, since the command takes a word whole, a comma behind an id included. */
-export function rejectedRepeatNotice(memories: readonly string[]): string {
+ * line to themselves, since the command takes a word whole, a comma behind an id included. Without `starts` it is the
+ * text for a log. */
+export function rejectedRepeatNotice(
+    memories: readonly string[],
+    starts: RepeatStarts = new Map(),
+): string {
     const mark = `/${MEMORY_MARK_COMMAND} mark_stale`;
+    const quoted = (id: string, before: string) =>
+        starts.has(id) ? `${before}"${starts.get(id)}…"` : "";
     return memories.length === 1
         ? [
-              "You took this rule out of memory before, so it stays out. To bring it back, try this and then state it again:",
+              `You took this rule out of memory before, so it stays out${quoted(memories[0], ": ")}. To bring it back, try this and then state it again:`,
               `${mark} ${memories[0]}`,
           ].join("\n")
         : [
               "You took these rules out of memory before, so they stay out. To bring one back, try this with its id in place of ID and then state it again:",
               `${mark} ID`,
-              ...memories,
+              ...memories.map((id) => id + quoted(id, "\n  ")),
           ].join("\n");
 }
 
@@ -1354,7 +1378,7 @@ export async function flushMemoryCapture(
     signal?: AbortSignal,
     onUnread?: (unread: UnreadText, isUnattended: boolean) => void,
     onGivenUp?: (loss: GivenUp, isUnattended: boolean) => void,
-    onRepeats?: (memories: string[], isUnattended: boolean) => void,
+    onRepeats?: (memories: string[], isUnattended: boolean, starts: RepeatStarts) => void,
 ): Promise<MemoryCaptureFlushResult> {
     // A toast of OpenCode covers the one before it, so what is lost is told alone, and what waits by a later pass.
     let hasToldOfLoss = false;
@@ -1411,7 +1435,8 @@ export async function flushMemoryCapture(
             // `stale` counts as `pending` for the drain and names no memories.
             const names = state === "ready" || state === "pending";
             const repeats = names ? rejectedRepeats(response) : [];
-            if (repeats.length > 0 && !signal?.aborted) onRepeats?.(repeats, answered.isUnattended);
+            if (repeats.length > 0 && !signal?.aborted)
+                onRepeats?.(repeats, answered.isUnattended, repeatStarts(response, repeats));
             return outcome;
         }
         let lease: string;
@@ -1500,8 +1525,13 @@ export interface MemoryCaptureDrainHooks {
     /** Receives what the daemon gave up, of any project, while the pass still runs, also during a close. Whoever shows it to
      * a user calls {@link noteLossTold}. */
     onGivenUp(scope: MemoryCaptureScope, loss: GivenUp, isUnattended: boolean): void;
-    /** Receives the rejected memories whose rules the user of `scope.sessionId` stated again. */
-    onRepeats?(scope: MemoryCaptureScope, memories: string[], isUnattended: boolean): void;
+    /** Receives the rejected memories whose rules the user of `scope.sessionId` stated again, and how the repeats start. */
+    onRepeats?(
+        scope: MemoryCaptureScope,
+        memories: string[],
+        isUnattended: boolean,
+        starts: RepeatStarts,
+    ): void;
 }
 
 export interface MemoryCaptureDrain {

@@ -96,6 +96,7 @@ describe("createToolRegistry — registered tool set", () => {
                 "objectId",
                 "objectIds",
                 "reason",
+                "evidence",
             ],
         };
 

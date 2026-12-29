@@ -58,9 +58,10 @@ sessions, and a long session keeps working inside its context window.
   green in charts", reaches the block of that project's sessions only. A standing rule stated with a time limit, such as
   "for this week, skip the slow e2e suite" or "until Friday, don't push to main", is kept with those words and no
   expiry, and it stays eligible for the block after the limit passes. `/eidnara-memory-mark list` in the harness shows
-  the memories stored for the project, a few a page: each one's object id, whether it can enter the block, and how its
-  text starts. A rule that a session review (the review of whole sessions) replaced, and that you did not mark stale,
-  is listed with the id of the memory that replaced it.
+  the memories stored for the project, a few a page: each one's object id, whether it can enter the block, whether it
+  finds no room there where that can be told, and how its text starts. A rule that a session review
+  (the review of whole sessions) replaced, and that you did not mark stale, is listed with the id of the memory that
+  replaced it.
   A page number or words to look for may follow `list`. Both cover one read of the newest rows, which the
   daemon bounds: the list says when older rows were not read, and no page and no word reaches those.
   One request of the list reaches past that read: the whole id of an earlier version of a memory shows its newest version. Rejected,
@@ -80,9 +81,11 @@ sessions, and a long session keeps working inside its context window.
   a replaced rule stays in the store. A rule stays in memory where you undo the message in which you typed it, or go
   back ahead of that message in Pi's tree: mark it stale. After `explicit_reject` or `quarantine` no read shows the
   memory. If it is a rule of yours that capture had approved for the block, the same words stated again are normally
-  kept out as well, and that session says so once; a memory stored for search alone is only hidden. To take that back,
-  run the command that the reply to it or that notice names, then state the rule again: it is normally stored as a new
-  memory with its own id. That command is refused if the memory has no valid approval. Another copy of the same words
+  kept out as well, and that session says so once; a memory stored for search alone is only hidden. Where the memory has
+  no valid approval, as such a memory usually has none, the reject cannot be taken back, and the answer says so before
+  you confirm. Otherwise, to take it back, run the command that the reply to it or that notice names, then state the
+  rule again: it is normally stored as a new memory with its own id. Where the daemon could not check this, the question
+  carries no such line, and the command can still be refused. Another copy of the same words
   that you took out can still hold them back. In OpenCode the answers of Eidnara's commands are no part of the
   conversation. In its terminal they open through Eidnara's terminal plugin. An answer that comes while the terminal
   shows another session or an open dialog waits until that is over, and of one command in one session the newest waits
@@ -125,8 +128,10 @@ sessions, and a long session keeps working inside its context window.
   a block leaves out. Where Eidnara folds the session, the tool also searches the summaries of its earlier messages,
   those among them that have left the request. An answer has up to three of them behind the memories, and says that a
   model wrote them and that a later message holds over them. Where memory is off or gives no answer, it says so and has
-  the summaries alone. A rule marked stale leaves the block and the tool's ranked results; for a question of more than
-  16 words, and while ranked search is not available, the tool reads the stored rows and can still return it. A
+  the summaries alone. A rule marked stale leaves the block. On a standard installation, where no search is ranked, the
+  tool reads the stored rows and can still return it, behind the rules that are not stale; a search by words then says
+  that it is stale. Where ranked search is available it leaves the ranked results, and a question of more than 16 words
+  can still return it. A
   statement stored under a name that you set is not in the ranked results, as [Configuration](#configuration) says. The list
   of named files is not searchable. On Pi the tool searches the session's project, the one its block and capture use. On
   OpenCode it searches the project of the Git worktree root that holds the session's directory, or of that directory
@@ -999,7 +1004,7 @@ A seeding statement is one JSON object:
 - In a build from this checkout's source, optionally `author`, the principal in whose name the statement is written,
   and beside it `own`: `true` makes the memory one that this principal alone finds and reads, under version 2 of the
   contract. A `name` then identifies the memory for that author, and an own memory apart from another of the same
-  name. A `correct` of an own memory states both members again, and a `retire` needs the route's principal alone.
+  name. A `correct` of an own memory states both members again, and a `retire` needs the route's principal alone. With an `author`, a `correct` or a `retire` of a memory that the whole workspace reads is refused with `admission_policy`, unless that memory's `lineage` is `eidnara_memory`; with none this rule does not apply.
 - The `memory` of a `put` or a `correct` holds `category`, `summary`, `rationale`, `source_kind` and `lineage`, each a
   string. The `category` and `lineage` are not blank, and `source_kind` must be `assistant`, `model`,
   `memory_classifier` or `user`. A `correct` repeats the `source_kind` and the `lineage` of its predecessor.
@@ -1007,12 +1012,12 @@ A seeding statement is one JSON object:
   or `correct` that last changed that memory printed. A `put` prints the memory's key, which the memory keeps. A
   `correct` prints the id of the new version, which is no key: a Read of that pair answers `changed` and names the key,
   and a Read of the key with the printed revision answers the content. The key with that revision, as Find and Read give
-  them, is refused here with `not_found`. A successful seeding `retire` prints only the `object_id` and `revision` it
+  them, is refused here with `not_found`, or with `admission_policy` where an `author` is refused as above. A successful seeding `retire` prints only the `object_id` and `revision` it
   was given, the same line as the `put` or `correct` that supplied them, and exits 0. Find then omits the record and
   Read of its key answers `missing`; its text stays in the store. A statement sent again to the
   same project in the same store prints what its first send printed, unless the memory it wrote was erased since, and
   names no newer head: any other `retire` or `correct` that names such an older print is refused, with `not_found` or
-  `operation_key_reused`. That holds where one build makes both sends: a `put` that another build sent first can write a
+  `operation_key_reused`, or with `admission_policy` where an `author` is refused as above. That holds where one build makes both sends: a `put` that another build sent first can write a
   second memory, under another `object_id`, and the first then stays as it is. With
   `existing_project` set to `true` the `directory` is resolved at each send: where it has come to resolve to another
   project, a `put` sent again writes a second memory there, under another `object_id`, a `correct` or a `retire` is refused

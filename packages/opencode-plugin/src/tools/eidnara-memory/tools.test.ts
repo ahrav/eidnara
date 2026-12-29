@@ -2165,6 +2165,65 @@ describe("eidnara_memory candidates", () => {
     });
 });
 
+describe("eidnara_memory create of a finding", () => {
+    const finding = {
+        action: "create",
+        category: "FINDING",
+        content: "The nightly import stops at the staging queue.",
+        evidence: "src/queue.rs:41 returns AttemptsExhausted",
+    };
+
+    test("a finding sent twice under one tool call is one memory with its evidence as the rationale", async () => {
+        const tool = harness();
+        // The evidence stands ahead of the reason, and a reduced call carries it as well.
+        const args = { ...finding, reason: "kept for later" };
+        const first = parseJson<CommitJson>(await tool.execute(args, "call-finding"));
+        const second = parseJson<CommitJson>(await tool.execute(reduced(args), "call-finding"));
+        expect(first.outcome).toBe("applied");
+        expect(second).toMatchObject({ outcome: "already applied", objectId: first.objectId });
+        expect(tool.kernel.liveRows().map((row) => row.decision)).toEqual([
+            {
+                decision_kind: "FINDING",
+                payload: { summary: finding.content, rationale: finding.evidence },
+            },
+        ]);
+    });
+
+    test("a finding without evidence is refused by what is missing ahead of every lookup", async () => {
+        const looked: string[] = [];
+        const look = (name: string) => () => {
+            looked.push(name);
+            throw new Error(name);
+        };
+        const definition = createEidnaraMemoryTools({
+            kernelClient: look("client"),
+            resolveProjectPath: look("project"),
+            resolveSessionDirectory: look("session"),
+        }).eidnara_memory;
+        const execute = (args: object) =>
+            definition.execute(
+                args as never,
+                { sessionID: SESSION, directory: ROOT, callID: "call-bare" } as never,
+            );
+        const { evidence: _, ...bare } = finding;
+        const refusal =
+            "Error: a FINDING needs 'evidence'. Say what showed it: a command and its output, a file and its line, or a test.";
+        for (const args of [
+            bare,
+            { ...bare, evidence: " \n" },
+            { ...bare, reason: "kept" },
+            reduced({ ...bare, evidence: null }),
+            // A category that the shape check admits behind a trim asks for evidence as well.
+            { ...bare, category: " FINDING " },
+        ]) {
+            expect(await execute(args)).toBe(refusal);
+        }
+        expect(await execute({ ...bare, evidence: 41 })).toBe("Error: 'evidence' must be a string");
+        expect(looked).toEqual([]);
+        await expect(execute(finding)).rejects.toThrow("session");
+    });
+});
+
 describe("eidnara_memory on what serves a write", () => {
     test("a_write_says_that_it_is_stored_for_search_and_enters_no_block", async () => {
         const tool = harness();
@@ -2347,6 +2406,14 @@ describe("eidnara_memory on a refused rewrite of the user's own rule", () => {
         const text = await refused({ action: "archive", objectId: "mem_other" });
         expect(text).toStartWith("Error: Admission policy rejected the request");
         expect(text).toContain("the likely cause is that mem_other rests on");
+    });
+
+    // The daemon answers this state to the tool of a session that names a principal, where it archives a memory of capture that is kept for the whole project and served with a label.
+    test("a refused archive of a labeled memory of capture names both likely causes", async () => {
+        const { refused } = refusing();
+        expect(await refused({ action: "archive", objectId: "mem_labeled" })).toBe(
+            "Error: Admission policy rejected the request and this delivery wrote nothing: either the policy refuses this content, or the daemon reads memory as off for this session (memory.enabled is false, or it could not read a configuration file whole; its log names the file), and then no retry can succeed. If memory is on for this session, the likely cause is that mem_labeled rests on the user's own statement or approval, which this tool cannot lower, or is a memory kept for the whole project that this tool did not write, which this tool can change in no session that names a principal. Tell the user the two ways, in a session opened at the root of this project: /eidnara-memory-mark mark_stale mem_labeled takes it out of the <project-memory> block, and /eidnara-memory-mark explicit_reject mem_labeled hides it from every list and search. Its text stays in the store either way.",
+        );
     });
 
     test("a row under the id that the call writes under is no target and is not named", async () => {
