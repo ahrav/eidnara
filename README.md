@@ -1408,11 +1408,11 @@ the store holds the same words. With `"state":"pending"` it exits 1:
   it. Run the same command again.
 - The memory's text is replaced in the store, and with the cause `search_projection` a search file that may have been
   built before the erase still stands. Run `eidnara-host search rebuild`, run `eidnara-host search status` until its
-  `record` has the state `current`, and run the same command again. Where the status keeps saying `did not advance`, a
-  search file is gone or damaged, and this release may have no command that ends the `pending`; the memory's text is
-  replaced in the store all the same. The search files are one set for every project on this data root, so the rebuild
-  makes all of them again. Where the rebuild answers `not_current` or `unavailable`, see [Disable and
-  recovery](docs/search-projection.md#disable-and-recovery).
+  `record` has the state `current`, and run the same command again. Where the status keeps saying `did not advance`,
+  it says why; where that names a search file that is gone or damaged, this release may have no command that ends the
+  `pending`. The memory's text is replaced in the store all the same. The search files in use are one set for every
+  project on this data root, so the rebuild makes them again for all of these. Where the rebuild answers `not_current`
+  or `unavailable`, see [Disable and recovery](docs/search-projection.md#disable-and-recovery).
 - The memory's text is replaced in the store, and with the cause `claim_artifacts` the daemon had yet to finish its work
   behind the erase when its wait ended, or a copy made for search may still stand. Run the same command again after a few
   seconds; where it keeps answering so for a minute, `eidnara-host search status` shows whether search is blocked or was
