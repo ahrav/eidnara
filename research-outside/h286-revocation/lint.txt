@@ -1,0 +1,34 @@
+The lint job's commands of .github/workflows/ci.yml, run on this host.
+
+First run, head f41d21674:
+head f41d21674
+clippy workspace exit 101
+doc workspace exit 0
+check no-default-features exit 0
+fmt exit 0
+comment markers exit 0
+
+clippy's one error of that run:
+error: methods `data_root` and `restart_daemon` are never used
+   --> crates/daemon/tests/portable_isolation/harness.rs:309:12
+    |
+267 | impl Site {
+    | --------- methods in this implementation
+...
+309 |     pub fn data_root(&self) -> &Path {
+    |            ^^^^^^^^^
+...
+316 |     pub fn restart_daemon(&self) -> Option<Value> {
+    |            ^^^^^^^^^^^^^^
+    |
+    = note: `-D dead-code` implied by `-D warnings`
+--
+error: could not compile `daemon` (test "portable_isolation") due to 1 previous error
+warning: build failed, waiting for other jobs to finish...
+
+Second run of clippy, with the two accessors allowed to stand unused (commit c889449ff):
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.90s
+exit 0
+
+Ahead of f41d21674, cargo doc -p portable-gateway -p daemon with RUSTDOCFLAGS=-D warnings refused a link to a private item:
+error: public documentation for `serve_ingress` links to private item `INGRESS_LINES`

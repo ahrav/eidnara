@@ -61,3 +61,7 @@ were equal in every run of an arm; the times show a shape and are no release bui
 - `doc-nextest-*.log`: the tests that read the contract's document, on the prototype with its two sentences (603 of
   the three portable crates, 430 of the daemon crate's `portable_isolation`, `release_contract_conformance`,
   `portable_gateway` and `portable_build`).
+- `lint.txt`: the lint job's commands on the head (`cargo clippy --workspace --all-targets --all-features --locked --
+  -D warnings`, `cargo doc --workspace --no-deps --all-features --locked` under `RUSTDOCFLAGS=-D warnings`, `cargo
+  check --workspace --no-default-features --locked`, `cargo fmt --all -- --check`, the comment-marker script), with the
+  two refusals that the first runs gave and their cures. The workspace's whole test set was not run.
