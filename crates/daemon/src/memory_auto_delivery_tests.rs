@@ -3,6 +3,9 @@
 
 use super::*;
 
+#[path = "principal_capture_tests.rs"]
+mod principal_capture_tests;
+
 const FIRST: u16 = 21;
 const SECOND: u16 = 22;
 const THIRD: u16 = 23;
@@ -2110,6 +2113,7 @@ fn a_replacement_record_of_another_shape_marks_nothing() {
             summary: stated(TUESDAY),
             rationale: rationale.to_string(),
         },
+        attribution: Default::default(),
         created_commit_seq: 9,
         sensitivity: kernel::Sensitivity::Normal,
     };
@@ -2658,8 +2662,9 @@ async fn fridays_served(
     )
 }
 
-/// The state that answers a drain of `session` with no work left for it, and the
-/// rejected memories the answer names.
+/// The state that answers a drain of `session` with no work left for it, and each
+/// rejected memory the answer names with how the repeat of it starts. Null where the
+/// answer names none.
 async fn drained(handler: &Handler, channel: u16, session: &str) -> (String, Value) {
     drained_by(handler, channel, session, json!({})).await
 }
@@ -2680,10 +2685,33 @@ async fn drained_by(
             .handle_native_capture_next(test_route(channel), &next)
             .await,
     );
-    (
-        answer["state"].as_str().unwrap().to_owned(),
-        answer["rejected_repeats"].clone(),
-    )
+    let starts = &answer["rejected_repeat_starts"];
+    let is_absent = |member: &str| answer.get(member).is_none();
+    assert!(answer["rejected_repeats"].is_array() || is_absent("rejected_repeats"));
+    assert!(starts.is_object() || is_absent("rejected_repeat_starts"));
+    let told = match answer["rejected_repeats"].as_array() {
+        Some(ids) => {
+            let named = |id: &Value| {
+                (
+                    id.as_str().unwrap().to_owned(),
+                    starts[id.as_str().unwrap()].clone(),
+                )
+            };
+            let told: serde_json::Map<String, Value> = ids.iter().map(named).collect();
+            assert_eq!(told.len(), ids.len(), "{answer}");
+            Value::Object(told)
+        }
+        None => Value::Null,
+    };
+    // A start is a string and stands beside its id alone.
+    let given = starts.as_object().into_iter().flatten();
+    assert!(
+        given
+            .clone()
+            .all(|(id, start)| start.is_string() && told[id] == *start),
+        "{answer}"
+    );
+    (answer["state"].as_str().unwrap().to_owned(), told)
 }
 
 /// States [`FRIDAYS`] in one session, rejects it, and queues it again from the
@@ -2700,9 +2728,9 @@ async fn fridays_repeated(handler: &Handler, project: &Path) -> (String, String)
 }
 
 /// The session where a rejected rule is stated again is told of it once, with the
-/// memory rejected first, when its own drain ends. The session whose drain
+/// memory rejected first and the start of what it said, when its own drain ends. The session whose drain
 /// extracted and committed the repeat is told nothing, and neither is a session with
-/// the same id in another project or in the other harness.
+/// the same id in another project, in the other harness or of a principal.
 #[tokio::test]
 async fn a_rejected_rule_stated_again_is_told_once_where_it_was_said() {
     let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
@@ -2718,19 +2746,21 @@ async fn a_rejected_rule_stated_again_is_told_once_where_it_was_said() {
     );
     let elsewhere = tempfile::tempdir().unwrap();
     bind(&handler, 34, elsewhere.path(), "says", capture_config());
-    let other_harness = binding_with_harness(project.to_str().unwrap(), "opencode", "says");
-    let config = capture_config();
-    handler.bind_route(
-        test_route(35),
-        SessionBinding {
-            config,
-            ..other_harness
-        },
-    );
-    for channel in [34, 35] {
+    for (channel, harness, principal) in [(35, "opencode", None), (36, "pi", Some("alice"))] {
+        let binding = SessionBinding {
+            config: capture_config(),
+            principal: principal.map(str::to_owned),
+            ..binding_with_harness(project.to_str().unwrap(), harness, "says")
+        };
+        handler.bind_route(test_route(channel), binding);
+    }
+    for channel in [34, 35, 36] {
         assert_eq!(drained(&handler, channel, "says").await, ready(Value::Null));
     }
-    assert_eq!(drained(&handler, 32, "says").await, ready(json!([first])));
+    assert_eq!(
+        drained(&handler, 32, "says").await,
+        ready(json!({first.as_str(): FRIDAYS}))
+    );
     assert_eq!(drained(&handler, 32, "says").await, ready(Value::Null));
 }
 
@@ -2745,7 +2775,7 @@ async fn a_repeat_that_an_unattended_run_was_named_waits_on_for_a_terminal() {
     drain(&handler, 33, "works", &repeat, |_, _| vec![fact(FRIDAYS)]).await;
     let ready = |told: Value| ("ready".to_owned(), told);
     let by_a_run = async || drained_by(&handler, 32, "says", json!({ "unattended": true })).await;
-    assert_eq!(by_a_run().await, ready(json!([first])));
+    assert_eq!(by_a_run().await, ready(json!({first.as_str(): FRIDAYS})));
     assert_eq!(by_a_run().await, ready(Value::Null));
 
     let once_more = [("once-more", "user", FRIDAYS)];
@@ -2754,11 +2784,11 @@ async fn a_repeat_that_an_unattended_run_was_named_waits_on_for_a_terminal() {
         vec![fact(FRIDAYS)]
     })
     .await;
-    assert_eq!(by_a_run().await, ready(json!([first])));
+    assert_eq!(by_a_run().await, ready(json!({first.as_str(): FRIDAYS})));
     let attended = json!({ "unattended": false });
     assert_eq!(
         drained_by(&handler, 32, "says", attended).await,
-        ready(json!([first]))
+        ready(json!({first.as_str(): FRIDAYS}))
     );
     assert_eq!(drained(&handler, 32, "says").await, ready(Value::Null));
     assert_eq!(by_a_run().await, ready(Value::Null));
@@ -2771,6 +2801,514 @@ async fn a_repeat_that_an_unattended_run_was_named_waits_on_for_a_terminal() {
         matches!(&refused, PreparedOutcome::Error { code, .. } if code == "invalid_params"),
         "{refused:?}"
     );
+}
+
+/// Captures `text`, the message `id` of `session`, as one memory that quotes it whole. Returns that memory.
+async fn say_whole(
+    handler: &Handler,
+    (channel, session): (u16, &str),
+    id: &str,
+    text: &str,
+) -> String {
+    let messages = [(id, "user", text)];
+    let job = enqueue(handler, channel, session, &messages)
+        .await
+        .remove(0);
+    // The drain takes the message as it was typed alone, so what that holds reaches the record's own mask.
+    drain(handler, channel, session, &messages, |text, _| {
+        let content = Some("A project fact.");
+        vec![Extracted {
+            content,
+            ..fact(text)
+        }]
+    })
+    .await;
+    let digest = kernel_route_fixtures::sha256_hex(format!("{job}:0").as_bytes());
+    format!("mem_{}", &digest[..32])
+}
+
+/// What a session is answered of its sentence is cut from the quotation that the
+/// Kernel stored, so a value that redaction took out of it is in no answer. The start is
+/// at most 80 characters, also where some take several bytes.
+#[tokio::test]
+async fn the_start_of_a_repeat_is_cut_from_the_quotation_that_the_kernel_stored() {
+    // The queue keeps this value ahead of a tab, so the record's mask is the one that takes it out.
+    let value = ["lantern", "4482"].concat();
+    for (sentence, start) in [
+        (
+            "Für jede Änderung an der Größe der Übersicht schreibt Zoë zuerst einen Prüfplan — und erst dann Code."
+                .to_owned(),
+            "Für jede Änderung an der Größe der Übersicht schreibt Zoë zuerst einen Prüfplan ",
+        ),
+        (
+            format!("The staging api_key: {value}\tprod is the one that Zoë rotates every Friday, so nobody pastes it into a chat."),
+            "The staging api_key: <REDACTED:api_key>\tprod is the one that Zoë rotates every F",
+        ),
+        (
+            format!("Before each release Zoë checks that the größere staging host has api_key: {value}\tand says so."),
+            "Before each release Zoë checks that the größere staging host has api_key: <REDAC",
+        ),
+        (
+            "We should never\nuse force push on main.".to_owned(),
+            "We should never",
+        ),
+    ] {
+        let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+        bind(&handler, 31, &project, "states", capture_config());
+        bind(&handler, 32, &project, "says", capture_config());
+        let first = say_whole(&handler, (31, "states"), "first", &sentence).await;
+        mark(&handler, &project, &first, "explicit_reject").await;
+        let repeat = say_whole(&handler, (32, "says"), "again", &sentence).await;
+
+        assert_eq!(
+            drained(&handler, 32, "says").await,
+            ("ready".to_owned(), json!({first.as_str(): start}))
+        );
+        let kernel = handler.kernel.kernel_store().unwrap();
+        let rows = kernel
+            .decisions_for_objects_as_of(&[repeat], kernel.tip().unwrap())
+            .unwrap();
+        let record: Value = serde_json::from_str(&rows[0].payload.rationale).unwrap();
+        assert!(record["quote"].as_str().unwrap().starts_with(start), "{record}");
+    }
+}
+
+/// A repeat whose record the Kernel redacted past parsing has no start. Its session is still told that the rule
+/// was kept out, by the id alone.
+#[tokio::test]
+async fn a_repeat_without_a_start_is_told_by_its_id_alone() {
+    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    bind(&handler, 32, &project, "says", capture_config());
+    let first = state_fridays(&handler, &project, 31, "states").await;
+    mark(&handler, &project, &first, "explicit_reject").await;
+    say_whole(&handler, (32, "says"), "Set API_KEY=", FRIDAYS).await;
+    let next = json!({"method": "memory.capture.next", "session_id": "says"});
+    let answer = body(
+        handler
+            .handle_native_capture_next(test_route(32), &next)
+            .await,
+    );
+    assert_eq!(answer["rejected_repeats"], json!([first]));
+    assert_eq!(answer.get("rejected_repeat_starts"), None, "{answer}");
+}
+
+/// An erase takes the start that the daemon holds of a kept-out sentence along: of the rejected memory, of the row
+/// that holds the sentence, and of the project, also where the session names a principal and the erase none. The session
+/// is told the id alone. The erase of another memory, or of
+/// another project, takes no start.
+#[tokio::test]
+async fn an_erase_takes_the_start_of_a_repeat_that_waits_to_be_told() {
+    for erased in [
+        "rejected",
+        "repeat",
+        "project",
+        "a person's project",
+        "other",
+        "elsewhere",
+    ] {
+        let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+        let principal = (erased == "a person's project").then(|| "alice".to_owned());
+        for (channel, session) in [(SECOND, "s2"), (31, "states"), (32, "says"), (33, "works")] {
+            let binding = SessionBinding {
+                config: capture_config(),
+                principal: principal.clone(),
+                ..binding_with_harness(project.to_str().unwrap(), "pi", session)
+            };
+            handler.bind_route(test_route(channel), binding);
+        }
+        let other = say_whole(&handler, (33, "works"), "other", "Logs rotate every night.").await;
+        let first = say_whole(&handler, (31, "states"), "states", FRIDAYS).await;
+        mark(&handler, &project, &first, "explicit_reject").await;
+        let repeat = say_whole(&handler, (32, "says"), "again", FRIDAYS).await;
+        let mut operation = match erased {
+            "rejected" => json!({"op": "erase_decision", "object_id": first}),
+            "repeat" => json!({"op": "erase_decision", "object_id": repeat}),
+            "other" => json!({"op": "erase_decision", "object_id": other}),
+            _ => json!({"op": "erase_project"}),
+        };
+        operation["operator_id"] = json!("operator");
+        let elsewhere = tempfile::tempdir().unwrap();
+        let root = match erased {
+            "elsewhere" => elsewhere.path(),
+            _ => project.as_path(),
+        };
+        // The operator's route names no principal.
+        bind(&handler, SECOND, root, "s2", capture_config());
+        let answer = commit_operation(&handler, root, "erase", operation).await;
+        assert_eq!(answer["state"]["kind"], "available", "{answer}");
+
+        let start = ["other", "elsewhere"].contains(&erased).then_some(FRIDAYS);
+        let told = |told: Value| ("ready".to_owned(), told);
+        let run = json!({ "unattended": true });
+        for more in [run, json!({})] {
+            assert_eq!(
+                drained_by(&handler, 32, "says", more).await,
+                told(json!({first.as_str(): start})),
+                "{erased}"
+            );
+        }
+        assert_eq!(drained(&handler, 32, "says").await, told(Value::Null));
+    }
+}
+
+/// Has the first of `steps` that is reached send its name, and wait until its sender is dropped. A step that is named
+/// twice stops twice.
+fn stop_at<const N: usize>(
+    handler: &Handler,
+    steps: [&'static str; N],
+) -> (
+    tokio::sync::mpsc::UnboundedReceiver<&'static str>,
+    [std::sync::mpsc::Sender<()>; N],
+) {
+    let (reached, stops) = tokio::sync::mpsc::unbounded_channel();
+    let mut waits = Vec::new();
+    let senders = steps.map(|step| {
+        let (go_on, wait) = std::sync::mpsc::channel();
+        waits.push((step, wait));
+        go_on
+    });
+    let waits = Mutex::new(waits);
+    let stop = move |step: &'static str| {
+        let wait = {
+            let mut waits = waits.lock().unwrap();
+            let at = waits.iter().position(|(named, _)| *named == step);
+            at.map(|at| waits.remove(at).1)
+        };
+        if let Some(wait) = wait {
+            reached.send(step).unwrap();
+            assert!(wait.recv().is_err());
+        }
+    };
+    handler.native_capture.lock().unwrap().step_for_test = Some(Arc::new(stop));
+    (stops, senders)
+}
+
+/// Bounds the steps of a test that parks a thread at a named step, so that a step which is never reached fails the
+/// test and holds no run.
+async fn within<T>(steps: impl Future<Output = T>) -> T {
+    tokio::time::timeout(Duration::from_secs(60), steps)
+        .await
+        .expect("a step of the test was not reached within 60 s")
+}
+
+/// The repeat is committed, and its start is not held yet when an erase overwrites the sentence, or the rejected memory,
+/// and answers. The session is told the id alone.
+#[tokio::test]
+async fn an_erase_ahead_of_the_hold_of_a_committed_repeat_leaves_the_id_alone() {
+    for erased in ["rejected", "repeat", "nothing"] {
+        let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+        bind(&handler, SECOND, &project, "s2", capture_config());
+        bind(&handler, 32, &project, "says", capture_config());
+        let first = state_fridays(&handler, &project, 31, "states").await;
+        mark(&handler, &project, &first, "explicit_reject").await;
+        // The queue knows the message again, so the row of the repeat is known ahead of its commit.
+        let job = enqueue(&handler, 32, "says", &[("again", "user", FRIDAYS)]).await;
+        let digest = kernel_route_fixtures::sha256_hex(format!("{}:0", job[0]).as_bytes());
+        let row = format!("mem_{}", &digest[..32]);
+
+        let (mut stops, [hold]) = stop_at(&handler, ["hold"]);
+        let says = say_whole(&handler, (32, "says"), "again", FRIDAYS);
+        let erases = async {
+            assert_eq!(stops.recv().await, Some("hold"));
+            let target = if erased == "rejected" { &first } else { &row };
+            if erased != "nothing" {
+                let operation =
+                    json!({"op": "erase_decision", "object_id": target, "operator_id": "operator"});
+                let answer = commit_operation(&handler, &project, "erase", operation).await;
+                assert_eq!(answer["state"]["kind"], "available", "{answer}");
+            }
+            drop(hold);
+        };
+        let (repeat, ()) = within(async { tokio::join!(says, erases) }).await;
+        assert_eq!(repeat, row);
+        let start = (erased == "nothing").then_some(FRIDAYS);
+        assert_eq!(
+            drained(&handler, 32, "says").await,
+            ("ready".to_owned(), json!({first.as_str(): start})),
+            "{erased}"
+        );
+    }
+}
+
+/// A project's erase takes the start of a repeat that is committed while it runs, whether that is held ahead of the batch
+/// that overwrites the sentence or behind the erase's answer.
+#[tokio::test]
+async fn a_projects_erase_takes_the_start_of_a_repeat_that_is_committed_ahead_of_a_batch() {
+    for is_held_late in [false, true] {
+        let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+        bind(&handler, SECOND, &project, "s2", capture_config());
+        bind(&handler, 32, &project, "says", capture_config());
+        let first = state_fridays(&handler, &project, 31, "states").await;
+        mark(&handler, &project, &first, "explicit_reject").await;
+
+        let (mut stops, [batch, hold]) = stop_at(&handler, ["batch", "hold"]);
+        let (committed, commits) = tokio::sync::oneshot::channel();
+        let (answered, answers) = tokio::sync::oneshot::channel();
+        let erases = async {
+            let operation = json!({"op": "erase_project", "operator_id": "operator"});
+            let mut request = kernel_route_fixtures::commit_request(
+                &project,
+                "s2",
+                "erase",
+                vec![operation],
+                vec![],
+            );
+            // The erase waits at its first batch while a capture commits, so it names the longest deadline that the
+            // route takes: its default of five seconds would refuse that batch on a slow host.
+            request["deadline_ms"] = json!(30_000);
+            let answer = body(
+                handler
+                    .dispatch_value_for_test(test_route(SECOND), request)
+                    .await,
+            );
+            assert_eq!(answer["state"]["kind"], "available", "{answer}");
+            // Nothing waits for it where the hold came first.
+            let _ = answered.send(());
+        };
+        let says = async {
+            commits.await.unwrap();
+            say_whole(&handler, (32, "says"), "again", FRIDAYS).await
+        };
+        let steps = async {
+            assert_eq!(stops.recv().await, Some("batch"));
+            committed.send(()).unwrap();
+            assert_eq!(stops.recv().await, Some("hold"));
+            if is_held_late {
+                drop(batch);
+                answers.await.unwrap();
+                drop(hold);
+                return;
+            }
+            drop(hold);
+            let held = || {
+                handler
+                    .native_capture
+                    .lock()
+                    .unwrap()
+                    .held_starts_for_test()
+            };
+            while held().is_empty() {
+                tokio::time::sleep(Duration::from_millis(1)).await;
+            }
+            drop(batch);
+        };
+        let ((), repeat, ()) = within(async { tokio::join!(erases, says, steps) }).await;
+        assert!(is_overwritten(&handler, &project, &repeat));
+        assert_eq!(
+            drained(&handler, 32, "says").await,
+            ("ready".to_owned(), json!({first.as_str(): null})),
+            "{is_held_late}"
+        );
+    }
+}
+
+/// A project's erase that a cancel ends behind its first batch has overwritten the sentence, so its start is gone
+/// ahead of the repeat that ends the erase.
+#[tokio::test]
+async fn an_erase_that_ends_behind_a_batch_has_taken_the_start() {
+    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    bind(&handler, SECOND, &project, "s2", capture_config());
+    bind(&handler, 32, &project, "says", capture_config());
+    let first = state_fridays(&handler, &project, 31, "states").await;
+    mark(&handler, &project, &first, "explicit_reject").await;
+    let repeat = say_whole(&handler, (32, "says"), "again", FRIDAYS).await;
+
+    let (mut stops, [one, two]) = stop_at(&handler, ["batch", "batch"]);
+    let operation = json!({"op": "erase_project", "operator_id": "operator"});
+    let mut request =
+        kernel_route_fixtures::commit_request(&project, "s2", "erase", vec![operation], vec![]);
+    // The longest deadline that the route takes, so that its default of five seconds ends no erase on a slow host.
+    request["deadline_ms"] = json!(30_000);
+    let cancel = CancellationToken::new();
+    let erases =
+        handler.dispatch_value_for_test_cancellable(test_route(SECOND), request, cancel.clone());
+    let steps = async {
+        stops.recv().await.unwrap();
+        drop(one);
+        stops.recv().await.unwrap();
+        cancel.cancel();
+        drop(two);
+    };
+    let ((answer, _), ()) = within(async { tokio::join!(erases, steps) }).await;
+    let answer = body(answer);
+    assert_eq!(answer["erase"]["cause"], "records", "{answer}");
+    assert!(is_overwritten(&handler, &project, &repeat));
+    assert_eq!(
+        drained(&handler, 32, "says").await,
+        ("ready".to_owned(), json!({first.as_str(): null}))
+    );
+}
+
+/// Whether an erase overwrote what the row `id` of `project` held.
+fn is_overwritten(handler: &Handler, project: &Path, id: &str) -> bool {
+    let kernel = handler.kernel.kernel_store().unwrap();
+    let project = kernel_routes::ProjectBinding::new(project);
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let (_, rows) = kernel
+        .preview(deadline, |preview| {
+            preview.remediated_decisions(project.scope())
+        })
+        .unwrap();
+    rows.iter().any(|row| row.object_id == id)
+}
+
+/// Two messages state one rejected rule again ahead of one answer. It names the memory
+/// once, with the start of the sentence that was committed last. An erase of that one's row takes the start, and an erase
+/// of the earlier one's row does not.
+#[tokio::test]
+async fn of_two_repeats_of_one_rule_the_later_one_is_quoted() {
+    // A space before the closing mark makes no other statement.
+    let later = "Always deploy on Fridays .";
+    for (erased, start) in [(None, Some(later)), (Some(0), Some(later)), (Some(1), None)] {
+        let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+        bind(&handler, SECOND, &project, "s2", capture_config());
+        bind(&handler, 32, &project, "says", capture_config());
+        let first = state_fridays(&handler, &project, 31, "states").await;
+        mark(&handler, &project, &first, "explicit_reject").await;
+        let mut rows = Vec::new();
+        for (id, sentence) in [("one", FRIDAYS), ("two", later)] {
+            rows.push(say_whole(&handler, (32, "says"), id, sentence).await);
+        }
+        if let Some(row) = erased {
+            let operation =
+                json!({"op": "erase_decision", "object_id": rows[row], "operator_id": "operator"});
+            let answer = commit_operation(&handler, &project, "erase", operation).await;
+            assert_eq!(answer["state"]["kind"], "available", "{answer}");
+        }
+        assert_eq!(
+            drained(&handler, 32, "says").await,
+            ("ready".to_owned(), json!({first.as_str(): start})),
+            "{erased:?}"
+        );
+        assert_eq!(
+            drained(&handler, 32, "says").await,
+            ("ready".to_owned(), Value::Null)
+        );
+    }
+}
+
+/// Two sessions state one rejected rule again, each in words of its own, ahead of either one's answer. Each is quoted
+/// its own.
+#[tokio::test]
+async fn two_sessions_that_repeat_one_rule_are_quoted_their_own_words() {
+    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    bind(&handler, 32, &project, "says", capture_config());
+    bind(&handler, 33, &project, "works", capture_config());
+    let first = state_fridays(&handler, &project, 31, "states").await;
+    mark(&handler, &project, &first, "explicit_reject").await;
+    let sessions = [
+        (32, "says", FRIDAYS),
+        (33, "works", "Always deploy on Fridays ."),
+    ];
+    for (channel, session, sentence) in sessions {
+        say_whole(&handler, (channel, session), session, sentence).await;
+    }
+    for (channel, session, sentence) in sessions {
+        for told in [json!({first.as_str(): sentence}), Value::Null] {
+            assert_eq!(
+                drained(&handler, channel, session).await,
+                ("ready".to_owned(), told),
+                "{session}"
+            );
+        }
+    }
+}
+
+/// The daemon's own log of a sentence that it kept out holds the row and the rejected memory by their ids and no
+/// word of the sentence, also where its session is answered the start. A daemon that writes the start into its line
+/// on the stored row, or reports each repeat that it holds with its start, fails here. The daemon's log is the
+/// standard error of its process, so the lines are read from a child of this test binary, and the line on the stored
+/// row is the control: it shows that the child's log of this repeat was read.
+#[tokio::test]
+async fn the_daemons_log_of_a_kept_out_sentence_holds_its_ids_and_no_word_of_it() {
+    const CHILD: &str = "EIDNARA_TEST_REPEAT_LOG_CHILD";
+    const END: &str = "end of the child's reports:";
+    // No line of the daemon holds one of these words by itself.
+    let sentence = "Zebras count lanterns before each harvest.";
+    if std::env::var_os(CHILD).is_some() {
+        // The bound of the child: its parent reads until the last report below or the end of the child.
+        std::thread::spawn(|| {
+            std::thread::sleep(Duration::from_secs(60));
+            std::process::exit(1);
+        });
+        let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+        bind(&handler, 31, &project, "states", capture_config());
+        bind(&handler, 32, &project, "says", capture_config());
+        let first = say_whole(&handler, (31, "states"), "first", sentence).await;
+        mark(&handler, &project, &first, "explicit_reject").await;
+        let repeat = say_whole(&handler, (32, "says"), "again", sentence).await;
+        // The start is held and answered, to a run and to a terminal.
+        for more in [json!({ "unattended": true }), json!({})] {
+            assert_eq!(
+                drained_by(&handler, 32, "says", more).await,
+                ("ready".to_owned(), json!({first.as_str(): sentence}))
+            );
+        }
+        // An erase of a further repeat's row takes its start along, and its lines hold no word of it either.
+        bind(&handler, SECOND, &project, "s2", capture_config());
+        let erased = say_whole(&handler, (32, "says"), "once more", sentence).await;
+        let operation =
+            json!({"op": "erase_decision", "object_id": erased, "operator_id": "operator"});
+        let answer = commit_operation(&handler, &project, "erase", operation).await;
+        assert_eq!(answer["state"]["kind"], "available", "{answer}");
+        assert_eq!(
+            drained(&handler, 32, "says").await,
+            ("ready".to_owned(), json!({first.as_str(): null}))
+        );
+        // The writer's queue keeps order, so the lines of the repeat stand ahead of this one. The process stays until
+        // the parent has read it: an exit drops what is still queued.
+        host_runtime::reportln!("{END} {repeat} {first}");
+        std::io::stdin().read_line(&mut String::new()).unwrap();
+        return;
+    }
+    // libtest names tests without the crate segment that `module_path!` includes.
+    let (_, module) = module_path!().split_once("::").unwrap();
+    let name = stringify!(the_daemons_log_of_a_kept_out_sentence_holds_its_ids_and_no_word_of_it);
+    let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", &format!("{module}::{name}"), "--nocapture"])
+        .env(CHILD, "1")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut log = std::io::BufReader::new(child.stderr.take().unwrap());
+    let mut logged = String::new();
+    let mut ids = None;
+    while ids.is_none() {
+        let read = logged.len();
+        if std::io::BufRead::read_line(&mut log, &mut logged).unwrap() == 0 {
+            break;
+        }
+        ids = logged[read..]
+            .split_once(END)
+            .map(|(_, ids)| ids.trim().to_owned());
+    }
+    // `wait_with_output` closes the child's standard input first.
+    let child = child.wait_with_output().unwrap();
+    let stdout = String::from_utf8_lossy(&child.stdout);
+    assert!(
+        child.status.success() && stdout.contains("1 passed"),
+        "{stdout}\n{logged}"
+    );
+    let ids = ids.expect("the child's last report");
+    let (repeat, first) = ids.split_once(' ').unwrap();
+    let line = format!(
+        "daemon: memory capture stored {repeat} rejected: it repeats {first}, a memory that was taken out"
+    );
+    let again = format!("rejected: it repeats {first}, a memory that was taken out");
+    let of_the_repeat: Vec<&str> = logged
+        .lines()
+        .filter(|line| line.contains("rejected: it repeats"))
+        .collect();
+    assert!(
+        matches!(of_the_repeat[..], [one, two] if one.ends_with(&line) && two.ends_with(&again)),
+        "{logged}"
+    );
+    let lower = logged.to_lowercase();
+    for word in ["zebras", "lanterns", "harvest"] {
+        assert!(!lower.contains(word), "{logged}");
+    }
 }
 
 /// The commit of a repeat can come after the submission that froze its plan, in a
@@ -2806,8 +3344,13 @@ async fn a_repeat_committed_by_a_later_drain_is_told_where_it_was_said() {
                 .await;
             assert_eq!(body(answer)["ok"], true);
             assert!(held().is_empty());
+            bind(&handler, 34, &project, "says", capture_config());
+            assert_eq!(drained(&handler, 34, "says").await, ready(Value::Null));
         } else {
-            assert_eq!(drained(&handler, 32, "says").await, ready(json!([first])));
+            assert_eq!(
+                drained(&handler, 32, "says").await,
+                ready(json!({first.as_str(): FRIDAYS}))
+            );
         }
     }
 }
@@ -3546,26 +4089,29 @@ async fn a_later_source_is_issued_in_the_next_drain_while_refused_plans_wait() {
         );
     }
 
-    // The refusal on the ninth dispatch abandons the source, the last of 40 plans
+    // The refusal that brings the plan count to nine abandons the source, the last of 40 plans
     // behind more than a window of them whose retry delay runs.
     let last = plans[39].as_str();
-    store
-        .execute_tag_sql_for_test(&format!(
-            "UPDATE memory_capture_jobs SET retry_at_ms=CASE WHEN job_id='{last}' THEN 0 ELSE {} END, attempts=CASE WHEN job_id='{last}' THEN 8 ELSE attempts END WHERE prepared_json IS NOT NULL",
-            now_ms() + 60_000
-        ))
-        .unwrap();
-    handler.native_capture.lock().unwrap().expire_all_for_test();
-    body(
-        handler
-            .handle_native_capture_next(test_route(SECOND), &next)
-            .await,
-    );
+    for _ in 0..8 {
+        store
+            .execute_tag_sql_for_test(&format!(
+                "UPDATE memory_capture_jobs SET retry_at_ms=CASE WHEN job_id='{last}' THEN 0 ELSE {} END WHERE prepared_json IS NOT NULL",
+                now_ms() + 60_000
+            ))
+            .unwrap();
+        assert_eq!(queue_row(&store, last).3, None, "an earlier one keeps it");
+        handler.native_capture.lock().unwrap().expire_all_for_test();
+        body(
+            handler
+                .handle_native_capture_next(test_route(SECOND), &next)
+                .await,
+        );
+    }
     let (attempts, _, error, abandoned, text, frozen) = queue_row(&store, last);
     assert_eq!(attempts, 9);
     assert!(
         abandoned.is_some(),
-        "the ninth dispatch abandons the source"
+        "the refusal that brings the plan count to nine abandons the source"
     );
     assert_eq!(error.as_deref(), Some("invalid_preparation"));
     assert_eq!((text.as_str(), frozen), ("", None));
@@ -3613,21 +4159,17 @@ async fn end_without_answer(
     session: &str,
     work: &Value,
     error: &str,
-) {
+) -> Value {
     let submission = json!({
         "method": "memory.capture.submit",
         "session_id": session,
         "lease": work["lease"],
         "error": error,
     });
-    assert_eq!(
-        body(
-            handler
-                .handle_native_capture_submit(test_route(channel), &submission)
-                .await
-        )["state"],
-        "pending"
-    );
+    let answer = handler.handle_native_capture_submit(test_route(channel), &submission);
+    let answer = body(answer.await);
+    assert_eq!(answer["state"], "pending");
+    answer
 }
 
 /// Answers `work`, whose prompt holds one source, with one fact quoting `quote`.
@@ -8383,7 +8925,7 @@ async fn record_failures(handler: &Handler, project: &Path, session: &str, runs:
 }
 
 /// The memory rows explicit search serves, as the route returns them.
-async fn served_memory_rows(
+pub(super) async fn served_memory_rows(
     handler: &Handler,
     (channel, session): (u16, &str),
     project: &Path,
@@ -9458,6 +10000,32 @@ async fn a_command_that_failed_while_capture_was_off_leaves_no_record() {
     assert!(rows[0].0.contains("1970-01-01T00:00:02.000Z"), "{rows:?}");
     let binding = failure_binding(&project, "pi", "s1");
     assert!(handler.failure_checkpoint(&binding, &window()).is_none());
+}
+
+/// No look met a no, and the user's file was changed at 1,980, which is over by 2,000. A command that was called ahead of
+/// that leaves no record, also where it failed behind it. One that was called and failed behind it leaves one. Where the
+/// call gives no time, the time at which it failed decides alone.
+#[tokio::test]
+async fn a_command_that_was_called_ahead_of_the_files_change_leaves_no_record() {
+    for (called_at, failed_at, records) in [
+        (Some(1_979), 2_001, 0),
+        (Some(2_001), 2_001, 1),
+        (None, 2_001, 1),
+        (None, 2_000, 0),
+    ] {
+        let (handler, _store, _dir, project) = delivery_handler(failure_config()).await;
+        handler.capture_changed_ms.store(1_980, Ordering::SeqCst);
+        let mut rows = command_rows(&[failed_run("call-1", "make lint", failed_at)]);
+        let call = rows[1]["message"].as_object_mut().unwrap();
+        assert_eq!(call["role"], "assistant");
+        match called_at {
+            Some(at) => call["timestamp"] = json!(at),
+            None => assert!(call.remove("timestamp").is_some()),
+        }
+        let window = native_window("s1", rows);
+        let written = record_window(&handler, &project, "s1", &window).await;
+        assert_eq!(written, records, "{called_at:?} {failed_at}");
+    }
 }
 
 /// A pass copies at most 8 MiB of command lines and marked outputs for its
@@ -13263,8 +13831,8 @@ async fn a_plan_of_another_version_is_refused_unless_its_commit_is_already_made(
 
 /// A frozen plan decodes and names a replacement target it was never
 /// offered, which the Kernel refuses as invalid input. Each drain that
-/// commits it records one dispatch and doubles the wait, and the refusal on
-/// the ninth dispatch abandons the source and releases its text and plan.
+/// commits it records one dispatch and doubles the wait, and the refusal that
+/// brings the plan count to nine abandons the source and releases its text and plan.
 #[tokio::test]
 async fn a_plan_the_kernel_refuses_spends_a_dispatch_per_commit_and_is_abandoned_at_the_cap() {
     let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
@@ -13324,15 +13892,19 @@ async fn a_plan_the_kernel_refuses_spends_a_dispatch_per_commit_and_is_abandoned
         "the wait doubles with the dispatch count: {retry_at} from {before}"
     );
 
-    store
-        .execute_tag_sql_for_test("UPDATE memory_capture_jobs SET retry_at_ms=0,attempts=8")
-        .unwrap();
+    let due = "UPDATE memory_capture_jobs SET retry_at_ms=0";
+    for dispatches in 4..=8 {
+        store.execute_tag_sql_for_test(due).unwrap();
+        assert_eq!(drain_once().await["state"], "pending");
+        assert_eq!(queue_row(&store, job).0, dispatches);
+    }
+    store.execute_tag_sql_for_test(due).unwrap();
     assert_eq!(drain_once().await["state"], "ready");
     let (attempts, _, error, abandoned, text, frozen) = queue_row(&store, job);
     assert_eq!(attempts, 9);
     assert!(
         abandoned.is_some(),
-        "the ninth dispatch abandons the source"
+        "the refusal that brings the plan count to nine abandons the source"
     );
     assert_eq!(error.as_deref(), Some("kernel_write_refused"));
     assert_eq!(
@@ -13347,6 +13919,51 @@ async fn a_plan_the_kernel_refuses_spends_a_dispatch_per_commit_and_is_abandoned
             .await
             .is_empty()
     );
+}
+
+/// A plan that is frozen across a restart of the daemon and that the Kernel then refuses is given up by the refusal
+/// that makes nine dispatches of its source. Seven dispatches that nobody reported lie ahead of the one that froze
+/// it, so the first publication behind the restart ends the source: the status counts it as given up, and it holds
+/// the refusal's word. With no restart the same refusal leaves the plan waiting.
+#[tokio::test]
+async fn a_plan_frozen_across_a_restart_is_given_up_by_the_refusal_that_makes_nine_dispatches() {
+    for is_restarted in [false, true] {
+        let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+        let digest = kernel_routes::ProjectBinding::new(&project)
+            .digest()
+            .to_owned();
+        let jobs = enqueue(&handler, FIRST, "s1", &[("m1", "user", THURSDAY)]).await;
+        let job = jobs[0].as_str();
+        let row = store.capture_row_for_test(&digest, job);
+        for _ in 0..8 {
+            assert!(store.begin_memory_capture_attempt(row, 0).unwrap());
+        }
+        let plan = json!({"version": 3, "model": "test/model", "memories": [{
+            "category": "PROJECT_RULES",
+            "content": stated(THURSDAY),
+            "quote": THURSDAY,
+            "speaker": "user",
+            "replaces": "mem_never_offered",
+        }]})
+        .to_string();
+        assert!(store.prepare_memory_capture(row, &plan).unwrap().is_some());
+        if is_restarted {
+            store.restart_memory_capture_for_test();
+        }
+        let next = json!({"method": "memory.capture.next", "session_id": "s1", "model": "custom-native/model"});
+        let answer = handler
+            .handle_native_capture_next(test_route(FIRST), &next)
+            .await;
+        let state = if is_restarted { "ready" } else { "pending" };
+        assert_eq!(body(answer)["state"], state);
+        let (attempts, _, error, abandoned, ..) = queue_row(&store, job);
+        let refused = (9, Some("kernel_write_refused"));
+        assert_eq!((attempts, error.as_deref()), refused);
+        assert_eq!(abandoned.is_some(), is_restarted);
+        handler.sample_capture_queue_for_test().await;
+        let queue = handler.health().await.metrics.unwrap()["memory_capture"].clone();
+        assert_eq!(queue["given_up"], u64::from(is_restarted), "{queue}");
+    }
 }
 
 /// One user message states as many facts as one extraction may return. Each
@@ -14787,6 +15404,209 @@ async fn a_contest_shows_the_observation_only_while_the_kernel_serves_it() {
         [stated(LIMIT_300)],
         "the statement keeps its approval"
     );
+}
+
+async fn mark_contesting_observation(handler: &Handler, project: &Path, id: &str, event: &str) {
+    let marked = body(
+        handler
+            .dispatch_value_for_test(
+                test_route(FIRST),
+                kernel_route_fixtures::commit_request(
+                    project,
+                    "s1",
+                    &format!("contest-{event}"),
+                    vec![disposition_of(id, event)],
+                    Vec::new(),
+                ),
+            )
+            .await,
+    );
+    assert_eq!(marked["state"]["kind"], "available", "{marked}");
+    assert_eq!(
+        marked["dispositions"][0]["disposition"],
+        event.strip_prefix("mark_").unwrap(),
+        "{marked}"
+    );
+}
+
+/// A single stale mark removes only that observation's quote from the next block. A second,
+/// active labeled observation still contests its statement, and explicit search keeps the stale row.
+#[tokio::test]
+async fn a_stale_observation_is_not_quoted_but_an_active_labeled_one_is() {
+    const MANAGER_OBSERVED: &str = "The CI log shows this checkout ran npm instead of pnpm.";
+    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    capture(
+        &handler,
+        FIRST,
+        "s1",
+        &[("m1", "user", LIMIT_300), ("m2", "user", PNPM)],
+        |text, _| vec![fact(text)],
+    )
+    .await;
+    capture(
+        &handler,
+        SECOND,
+        "s2",
+        &[
+            ("m3", "assistant", LIMIT_OBSERVED),
+            ("m4", "assistant", MANAGER_OBSERVED),
+        ],
+        |text, existing| {
+            let target = if text == LIMIT_OBSERVED {
+                LIMIT_300
+            } else {
+                PNPM
+            };
+            vec![Extracted {
+                quote: text.to_owned(),
+                contests: ids_containing(existing, &stated(target)),
+                ..Extracted::default()
+            }]
+        },
+    )
+    .await;
+    let report = format!("Assistant reported: {LIMIT_OBSERVED}");
+    let observation = memory_id(&handler, &project, &report);
+    let ids = std::slice::from_ref(&observation);
+    let before = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
+    assert!(line_of(&before, &stated(LIMIT_300)).contains(LIMIT_OBSERVED));
+    assert!(line_of(&before, &stated(PNPM)).contains(MANAGER_OBSERVED));
+    let searched = explicit_search(&handler, (THIRD, "s3"), &project).await;
+    for text in [&report, &format!("Assistant reported: {MANAGER_OBSERVED}")] {
+        assert!(
+            searched
+                .iter()
+                .any(|(summary, visibility)| summary == text && visibility == "labeled"),
+            "both observations are active labeled rows before the mark: {searched:?}"
+        );
+    }
+    let kernel = handler.kernel.kernel_store().unwrap();
+    let before_mark = kernel.tip().unwrap();
+
+    mark_contesting_observation(&handler, &project, &observation, "mark_stale").await;
+    assert!(
+        kernel
+            .contest_marked_ids_as_of(before_mark, ids, None)
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(
+        kernel
+            .contest_marked_ids_as_of(kernel.tip().unwrap(), ids, None)
+            .unwrap()
+            .as_slice(),
+        ids
+    );
+
+    let after = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
+    assert!(
+        !line_of(&after, &stated(LIMIT_300)).contains("contested"),
+        "{after}"
+    );
+    assert!(!after.contains(LIMIT_OBSERVED), "{after}");
+    assert!(
+        line_of(&after, &stated(PNPM)).contains(MANAGER_OBSERVED),
+        "{after}"
+    );
+    let searched = explicit_search(&handler, (THIRD, "s3"), &project).await;
+    assert!(
+        searched.contains(&(report, "labeled".to_string())),
+        "{searched:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_disputed_observation_leaves_its_stored_row_but_not_the_block_quote() {
+    let (handler, _dir, project, _, observation) = contested_limit().await;
+    mark_contesting_observation(&handler, &project, &observation, "mark_disputed").await;
+    let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
+    assert!(
+        !line_of(&block, &stated(LIMIT_300)).contains("contested"),
+        "{block}"
+    );
+    assert!(!block.contains(LIMIT_OBSERVED), "{block}");
+    let stored = explicit_search(&handler, (THIRD, "s3"), &project).await;
+    assert!(
+        stored.contains(&(
+            format!("Assistant reported: {LIMIT_OBSERVED}"),
+            "labeled".into()
+        )),
+        "{stored:?}"
+    );
+}
+
+#[tokio::test]
+async fn reusing_a_marked_observation_does_not_replace_a_stored_contest() {
+    const REPORT: &str = "The deploy log says the gateway admits 400 clients at once.";
+    let (handler, _dir, project, statement, active) = contested_limit().await;
+    capture(
+        &handler,
+        SECOND,
+        "s2",
+        &[("m3", "assistant", REPORT)],
+        |text, _| vec![fact(text)],
+    )
+    .await;
+    let marked = memory_id(&handler, &project, &format!("Assistant reported: {REPORT}"));
+    mark_contesting_observation(&handler, &project, &marked, "mark_stale").await;
+    capture(
+        &handler,
+        SECOND,
+        "s2",
+        &[("m4", "assistant", REPORT)],
+        |_, existing| {
+            let reports = ids_containing(existing, REPORT);
+            let targets = ids_containing(existing, LIMIT_300);
+            assert_eq!((reports.len(), targets.len()), (1, 1), "{existing:?}");
+            vec![Extracted {
+                quote: REPORT.into(),
+                duplicate_of: reports.into_iter().next(),
+                contests: targets,
+                ..Extracted::default()
+            }]
+        },
+    )
+    .await;
+    let prior_contest_stands = || {
+        let stored = memory_rows(&handler, &project);
+        let row = stored
+            .iter()
+            .find(|(id, ..)| id == &statement)
+            .expect("the prior contest row stays live");
+        assert_eq!(row.3["contested_by"]["memory"], active, "{stored:?}");
+    };
+    prior_contest_stands();
+    // Exercise the review writer itself, independently of the review's earlier claim check.
+    let kernel = handler.kernel.kernel_store().unwrap();
+    let bound = kernel_routes::ProjectBinding::new(&project);
+    kernel
+        .commit(
+            kernel_route_fixtures::intent("review-withdrawn-report"),
+            |envelope| {
+                let rows =
+                    envelope.decisions_for_objects_in_commit(std::slice::from_ref(&statement))?;
+                assert_eq!(rows.len(), 1);
+                assert_eq!(
+                    crate::memory_capture::contest_reviewed_statement(
+                        envelope,
+                        &bound,
+                        &rows[0],
+                        &marked,
+                        crate::now_ms()
+                    )?,
+                    None
+                );
+                Ok(String::new())
+            },
+        )
+        .unwrap();
+    prior_contest_stands();
+    let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
+    assert!(
+        line_of(&block, &stated(LIMIT_300)).contains(LIMIT_OBSERVED),
+        "{block}"
+    );
+    assert!(!block.contains(REPORT), "{block}");
 }
 
 /// The user states the contested fact again. The extractor names the
@@ -21864,11 +22684,11 @@ async fn a_session_with_other_keys_gives_no_text_to_a_model_and_takes_none() {
     }
 }
 
-/// A drain on a route that names a principal lists the project's memories to the extractor and none that the
-/// principal alone reads: an extraction is background work. The page of her own reading lists both (see
+/// A drain on a route that names a principal lists to the extractor the project's memories and those that the
+/// principal alone reads: what it extracts is hers. The page of another reading lists the first alone (see
 /// `the_existing_memories_follow_the_reader_of_the_binding_given`).
 #[tokio::test]
-async fn a_drain_on_a_principals_route_lists_the_projects_memories_alone() {
+async fn a_drain_on_a_principals_route_lists_the_projects_memories_and_hers() {
     let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
     let named = SessionBinding {
         principal: Some("alice".to_owned()),
@@ -21885,7 +22705,7 @@ async fn a_drain_on_a_principals_route_lists_the_projects_memories_alone() {
         Vec::new()
     };
     capture(&handler, FIRST, "s1", &[("m1", "user", THURSDAY)], extract).await;
-    assert_eq!(listed.get(), Some(1));
+    assert_eq!(listed.get(), Some(2));
 }
 
 /// The user names another summarizer model while a session is open that calls one provider elsewhere. The models of the

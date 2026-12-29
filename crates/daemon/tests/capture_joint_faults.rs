@@ -18,7 +18,8 @@
 
 mod support;
 
-use host_runtime::RouteHandle;
+use daemon::kernel_route_fixtures::route_identity;
+use host_runtime::{BindOutcome, CompositeComponent as _, RouteHandle};
 use serde_json::{Value, json};
 use support::kernel_daemon::{KernelDaemon, SESSION, StartOptions};
 
@@ -89,9 +90,7 @@ async fn offer(daemon: &KernelDaemon, id: &str, text: &str) {
 }
 
 async fn next(daemon: &KernelDaemon) -> Value {
-    daemon
-        .call(json!({"method": "memory.capture.next", "session_id": SESSION, "model": MODEL}))
-        .await
+    next_on(daemon, (PI, SESSION)).await
 }
 
 /// A whole answer for every message of `work`'s prompt, each memory quoting its own message, with the members
@@ -138,9 +137,19 @@ async fn report(daemon: &KernelDaemon, work: &Value, word: &str) -> Value {
 
 /// Ends `work` with the model's answer `output`.
 async fn answer(daemon: &KernelDaemon, work: &Value, output: String) -> Value {
+    answer_on(daemon, (PI, SESSION), work, output).await
+}
+
+async fn answer_on(
+    daemon: &KernelDaemon,
+    (route, session): (RouteHandle, &str),
+    work: &Value,
+    output: String,
+) -> Value {
     daemon
-        .call(
-            json!({"method": "memory.capture.submit", "session_id": SESSION, "lease": work["lease"],
+        .call_on(
+            route,
+            json!({"method": "memory.capture.submit", "session_id": session, "lease": work["lease"],
             "model": work["model"], "output": output}),
         )
         .await
@@ -318,6 +327,247 @@ async fn a_sixth_failure_under_a_clock_that_was_ahead_pauses_the_statement() {
     assert!(
         lost.is_empty(),
         "the statement outlives ten minutes of a model at fault behind its sixth failure:\n{}",
+        lost.join("\n")
+    );
+}
+
+const FIRST: &str = "Use port 4321 for the staging server.";
+const CORRECTION: &str = "Use port 5000 for the staging server, not 4321.";
+const OTHER_CORRECTION: &str = "Use port 6000 for the staging server, not 4321.";
+/// A second session of the project, in OpenCode.
+const SECOND: &str = "second-session";
+
+/// Binds the OpenCode session [`SECOND`] of the daemon's project.
+async fn bind_opencode(daemon: &KernelDaemon) -> RouteHandle {
+    let route = RouteHandle {
+        channel: 9,
+        epoch: 1,
+    };
+    let identity = route_identity(daemon.project(), "opencode", SECOND);
+    assert!(matches!(
+        daemon.handler().bind(route, identity).await,
+        BindOutcome::Accept
+    ));
+    route
+}
+
+async fn next_on(daemon: &KernelDaemon, (route, session): (RouteHandle, &str)) -> Value {
+    daemon
+        .call_on(
+            route,
+            json!({"method": "memory.capture.next", "session_id": session, "model": MODEL}),
+        )
+        .await
+}
+
+/// Takes the next extraction work of the session and answers it whole, with the members `links` gives. Returns the
+/// daemon's answer to the submission.
+async fn extract_on(
+    daemon: &KernelDaemon,
+    session: (RouteHandle, &str),
+    links: impl Fn(&str, &Value) -> Value,
+) -> Value {
+    let work = next_on(daemon, session).await;
+    assert_eq!(work["state"], "work", "{work}");
+    answer_on(daemon, session, &work, answer_with(&work, links)).await
+}
+
+/// Names the offered memory that holds [`FIRST`] as the one replaced.
+fn replaces_the_first(_: &str, offered: &Value) -> Value {
+    let first = offered
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["content"].as_str().unwrap().contains(FIRST))
+        .unwrap_or_else(|| panic!("the first statement is offered: {offered}"));
+    json!({"replaces": first["id"]})
+}
+
+/// The end of a call that the harness never reports: its process ended, and the daemon was started while the call
+/// was out.
+const UNREPORTED: &str = "no word";
+
+/// The daemon's reading of the wall clock, the test's steps included, in Unix milliseconds.
+fn now() -> i64 {
+    let since_epoch = std::time::UNIX_EPOCH.elapsed().unwrap();
+    i64::try_from(since_epoch.as_millis()).unwrap() + kernel::wall_clock_step_ms()
+}
+
+/// A statement is stored, and the user types a correction of it in Pi. `outage` calls for the correction's
+/// extraction end as `word`, a call that reached no provider, one the harness cancelled or one it never reported, each
+/// behind the wait of the one before. The next call is answered: the model
+/// names the stored statement as the one the correction replaces. While that call is out, the user corrects the
+/// same statement in an OpenCode session of the project, which OpenCode extracts and stores, so the statement Pi's
+/// answer names has moved when the answer arrives.
+///
+/// Returns the daemon behind that answer, and its clock ahead of the answer and behind it.
+async fn a_target_moved_behind(outage: u32, word: &str) -> (KernelDaemon, [i64; 2]) {
+    let mut daemon = start(None).await;
+    offer(&daemon, "typed-1", FIRST).await;
+    let stored = extract_on(&daemon, (PI, SESSION), |_, _| json!({})).await;
+    assert_eq!(stored["state"], "processed", "{stored}");
+    assert_eq!(stored_of(&daemon, FIRST).await, 1);
+
+    offer(&daemon, "typed-2", CORRECTION).await;
+    for _ in 0..outage {
+        let work = next(&daemon).await;
+        assert_eq!(work["state"], "work", "{work}");
+        if word == UNREPORTED {
+            // Nobody reports the call: the daemon is started while it is out, which drops its lease.
+            daemon = start(Some(daemon.shutdown_keeping_data().await)).await;
+        } else {
+            let failed = report(&daemon, &work, word).await;
+            assert_eq!(failed["state"], "pending", "{failed}");
+        }
+        // Every third call that reaches no provider rests the source for longer than its backoff.
+        kernel::test_clock::step(if word == "provider_unavailable" {
+            PAST_THE_PAUSE_MS
+        } else {
+            PAST_THE_BACKOFF_MS
+        });
+    }
+    let work = next(&daemon).await;
+    assert_eq!(work["state"], "work", "{work}");
+    let named = answer_with(&work, replaces_the_first);
+
+    let opencode = (bind_opencode(&daemon).await, SECOND);
+    let offered = offer_on(&daemon, opencode, "typed-3", OTHER_CORRECTION).await;
+    assert_eq!(
+        offered["jobs"].as_array().map(Vec::len),
+        Some(1),
+        "{offered}"
+    );
+    let moved = extract_on(&daemon, opencode, replaces_the_first).await;
+    assert_eq!(moved["state"], "processed", "{moved}");
+    assert_eq!(
+        (
+            stored_of(&daemon, FIRST).await,
+            stored_of(&daemon, OTHER_CORRECTION).await
+        ),
+        (0, 1),
+        "OpenCode's correction took the first statement's place"
+    );
+
+    let ahead = now();
+    let settled = answer(&daemon, &work, named).await;
+    assert_eq!(settled["state"], "processed", "{settled}");
+    (daemon, [ahead, now()])
+}
+
+/// The queue of [`a_target_moved_behind`] then drains with a model that answers whole.
+///
+/// Returns how many stored memories hold the Pi correction, the calls of the model that showed it, and the queue.
+async fn a_correction_whose_target_moves_behind(outage: u32, word: &str) -> (usize, u32, String) {
+    let (daemon, _) = a_target_moved_behind(outage, word).await;
+    let (_, dispatches, failures, .., error) = queue(&daemon)
+        .into_iter()
+        .find(|row| row.0 == "typed-2")
+        .unwrap();
+    assert_eq!(
+        (dispatches, failures, error.as_deref()),
+        (outage + 1, 0, Some("reconciliation_conflict")),
+        "the answer behind {outage} calls that end as {word} meets a conflict"
+    );
+    let mut calls = outage + 1;
+    let mut trail = format!(
+        "  behind the answer whose target moved:\n{}",
+        table(&daemon)
+    );
+    // The model answers each later call whole, and names no statement.
+    for _ in 0..4 {
+        kernel::test_clock::step(PAST_THE_BACKOFF_MS);
+        let work = next(&daemon).await;
+        if work["state"] != "work" {
+            continue;
+        }
+        calls += 1;
+        answer(&daemon, &work, whole_answer(&work)).await;
+    }
+    trail.push_str(&format!("  behind four more drains:\n{}", table(&daemon)));
+    let stored = stored_of(&daemon, CORRECTION).await;
+    daemon.shutdown().await;
+    (stored, calls, trail)
+}
+
+/// The delay behind a conflict goes by the dispatches. Three calls are cancelled and the fourth is answered with a plan
+/// whose target moved, the first plan of its source: the source waits 16 seconds, the delay of four dispatches, and not
+/// the two of one plan. It is handed out at that deadline and not before.
+#[tokio::test]
+async fn a_conflict_waits_the_delay_of_its_dispatches_and_not_of_its_plans() {
+    if ran_in_a_child("a_conflict_waits_the_delay_of_its_dispatches_and_not_of_its_plans") {
+        return;
+    }
+    let (daemon, [ahead, behind]) = a_target_moved_behind(3, "cancelled").await;
+    let store = daemon.memory_store().unwrap();
+    let (dispatches, error, retry_at): (u32, String, i64) = store
+        .with_conn_for_test(|conn| {
+            conn.query_row(
+                "SELECT attempts,last_error,retry_at_ms FROM memory_capture_jobs WHERE message_id='typed-2'",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+        })
+        .unwrap();
+    assert_eq!((dispatches, error.as_str()), (4, "reconciliation_conflict"));
+    assert!(
+        behind - ahead < 14_000,
+        "the answer took so long that a delay of two seconds would pass for one of 16"
+    );
+    assert!(
+        (ahead + 16_000..=behind + 16_000).contains(&retry_at),
+        "{retry_at} is 16 s behind a clock between {ahead} and {behind}"
+    );
+    let waits_at = |at: i64| {
+        let ripe = store.pending_memory_captures(&daemon.project_digest(), "pi", at);
+        ripe.unwrap().is_empty()
+    };
+    assert_eq!([retry_at - 1, retry_at].map(waits_at), [true, false]);
+
+    // Eight seconds short of the deadline. The clock goes on between a step and the claim behind it, so a claim that
+    // comes eight seconds late finds the source due.
+    kernel::test_clock::step(retry_at - now() - 8_000);
+    let mut work = next(&daemon).await;
+    assert!(work["state"] == "pending" || now() >= retry_at, "{work}");
+    if work["state"] == "pending" {
+        kernel::test_clock::step(retry_at - now());
+        work = next(&daemon).await;
+    }
+    assert_eq!(work["state"], "work", "{work}");
+    drop(store);
+    daemon.shutdown().await;
+}
+
+/// A provider that answers by a status and then well, or calls that are cancelled or that nobody reports, and behind
+/// them an answer that names a statement which moved while the call was out. The conflict releases the plan, and the
+/// source is extracted again, as in the control with no such call ahead. None of these calls counts towards the bound
+/// of a frozen plan, so the first answer of the model is not the last, however many of them lie ahead.
+#[tokio::test]
+async fn a_correction_whose_target_moves_behind_an_outage_is_extracted_again() {
+    if ran_in_a_child("a_correction_whose_target_moves_behind_an_outage_is_extracted_again") {
+        return;
+    }
+    let mut lost = Vec::new();
+    for (outage, word) in [
+        (0, "cancelled"),
+        (7, "cancelled"),
+        (8, "cancelled"),
+        (8, UNREPORTED),
+        // Behind eight such calls the model is shown no stored statement, so that its answer can name none.
+        (9, "provider_unavailable"),
+    ] {
+        let (stored, calls, trail) = a_correction_whose_target_moves_behind(outage, word).await;
+        println!(
+            "{outage} calls end as {word}: the correction is stored {stored} times behind {calls} calls\n{trail}"
+        );
+        if (stored, calls) != (1, outage + 2) {
+            lost.push(format!(
+                "behind {outage} calls that ended as {word}, {calls} calls in all:\n{trail}"
+            ));
+        }
+    }
+    assert!(
+        lost.is_empty(),
+        "the correction, which the model failed at no call, is stored once:\n{}",
         lost.join("\n")
     );
 }

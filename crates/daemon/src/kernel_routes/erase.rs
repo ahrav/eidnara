@@ -5,7 +5,7 @@
 
 use std::collections::{BTreeSet, HashSet};
 use std::path::Path;
-use std::sync::{Arc, TryLockError};
+use std::sync::{Arc, Mutex, PoisonError, TryLockError};
 use std::time::{Duration, Instant};
 
 use kernel::applicability::EvalBudget;
@@ -22,7 +22,7 @@ use super::project::{ProjectBinding, ScopeFilter};
 use super::wait_write_gate;
 use crate::attestation_verifier::attest::Identity;
 use crate::claim_sources::{CLAIM_CONSUMER, PUBLISHED_OBJECTS, published_ids};
-use crate::harness_sources::retire_descriptors;
+use crate::harness_sources::{retire_descriptors, retire_uncited_evidence};
 use crate::memory_capture::{CommitGate, STATEMENT_DOMAIN_ID, approving_statement};
 use crate::request_budget::SharedBudget;
 use crate::search_replacement::selection::residue::built_from;
@@ -158,7 +158,8 @@ impl Record {
                     record.joined.extend(first_id(envelope, filter, other)?);
                 }
             }
-            let mut copies: Vec<_> = approving_statement(envelope, &id)?.into_iter().collect();
+            let statement = approving_statement(envelope, &id)?;
+            let mut copies: Vec<_> = statement.map(|state| state.object).into_iter().collect();
             if let Some(commit) = envelope.anchored_commit(&id)? {
                 let attestation = envelope.object_state(&Identity::of(&id, &commit).object_id)?;
                 copies.extend(attestation.map(|state| state.object));
@@ -211,15 +212,21 @@ pub(super) fn settle(
     store: &KernelStore,
     project: &ProjectBinding,
     (object_id, commit_seq): (&str, i64),
+    waiting: &WaitingMessages,
     data_home: Option<&Path>,
     deadline: Instant,
 ) -> Result<Value, KernelError> {
-    let (_, record) = store.preview(Instant::now() + READ_WAIT, |preview| {
+    let read = store.preview(Instant::now() + READ_WAIT, |preview| {
         Record::read(preview, &mut ScopeFilter::new(project), object_id)
-    })?;
+    });
+    // The erase stands. Where its rows cannot be read, each start of the project goes, and the ids are told alone.
+    let (_, record) = read.inspect_err(|_| waiting.drop_starts(project, |_| true))?;
     let decisions: Vec<_> = (record.revisions.into_iter())
         .chain(record.copies)
         .collect();
+    waiting.drop_starts(project, |id| {
+        decisions.iter().any(|row| row.object_id == id)
+    });
     let until: Until = (deadline, &|| false);
     let cause = left_outside(store, &decisions, false, commit_seq, data_home, until);
     Ok(erase_member(cause, &record.joined))
@@ -277,13 +284,21 @@ fn left_outside(
     }
 }
 
-/// The queue of captured messages that wait to become records, and the gate that its publications take.
+/// The queue of captured messages that wait to become records, the gate that its publications take, and what is held of
+/// the messages for the sessions they came from.
 pub(super) struct WaitingMessages {
     pub(super) store: Option<Arc<MemoryStore>>,
     pub(super) gate: Arc<CommitGate>,
+    pub(super) held: Arc<Mutex<crate::memory_capture::NativeCaptureState>>,
 }
 
 impl WaitingMessages {
+    /// Drops the starts of kept-out sentences that wait to be told, where `is_erased` names their memory or their row.
+    fn drop_starts(&self, project: &ProjectBinding, is_erased: impl Fn(&str) -> bool) {
+        let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
+        held.drop_starts(project.digest(), is_erased);
+    }
+
     /// Abandons each message of `project` that waits and truncates the log that still holds its text. Answers whether it
     /// found one and whether the log was truncated; `None` where the budget ended ahead of either step, the write failed
     /// or no store is open.
@@ -331,14 +346,15 @@ fn take_batch(
     };
     let mut none_left = false;
     let stopped = || budget.is_exhausted();
-    let taken = store.commit_with_cancellable_wait(budget.eval(), stopped, intent, |envelope| {
-        let at = crate::now_ms();
-        none_left = envelope.remediate_project(project.scope(), operator_id, at)? == 0;
-        if none_left {
-            return Err(KernelError::NotFound);
-        }
-        Ok(String::new())
-    });
+    let taken =
+        store.commit_with_cancellable_wait(budget.eval(), stopped, intent, false, |envelope| {
+            let at = crate::now_ms();
+            none_left = envelope.remediate_project(project.scope(), operator_id, at)? == 0;
+            if none_left {
+                return Err(KernelError::NotFound);
+            }
+            Ok(String::new())
+        });
     if none_left {
         return Ok(false);
     }
@@ -363,7 +379,13 @@ pub(super) fn erase_project(
     let abandoned = waiting.abandon(project.digest(), budget);
     loop {
         // Each batch refuses a spent budget ahead of its commit, which is the check between two of them.
-        match take_batch(store, project, by, budget) {
+        #[cfg(test)]
+        crate::memory_capture::step_for_test(&waiting.held, "batch");
+        let taken = take_batch(store, project, by, budget);
+        // Behind each batch and ahead of each way out, since a sentence that was kept out during the batches is erased by
+        // one of them too. The starts of rows that no batch took yet go along, and their ids are told alone.
+        waiting.drop_starts(project, |_| true);
+        match taken {
             Ok(true) => std::thread::sleep(WRITER_TURN),
             Ok(false) => break,
             Err(KernelError::Deadline) => return answer(Some("records")),
@@ -444,12 +466,15 @@ fn clear_claims(
         let (descriptors, evidence) = published_ids(decisions.iter())?;
         store.preview(Instant::now() + READ_WAIT, |preview| {
             for id in &evidence {
-                stands |= preview.evidence_standing(id)?.is_some_and(|standing| {
-                    let live = &standing.live_evidence;
-                    project && live.contains(id)
-                        || held.contains(&standing.artifact_digest)
-                            && live.iter().all(|id| own.contains(id))
-                });
+                let Some(standing) = preview.evidence_standing(id)? else {
+                    continue;
+                };
+                let is_held = held.contains(&standing.artifact_digest);
+                if project || is_held {
+                    let live = preview.live_evidence_of(&standing.artifact_digest)?;
+                    stands |= project && live.contains(id)
+                        || is_held && live.iter().all(|id| own.contains(id));
+                }
             }
             for id in &descriptors {
                 if let Some(state) = preview.object_state(id)? {
@@ -495,15 +520,9 @@ fn retire_claims(
             cause: "erased record retirement".to_owned(),
         };
         let budget = EvalBudget::new(Some(deadline), Arc::default());
-        store.commit_with_cancellable_wait(&budget, stopped, intent, |envelope| {
+        store.commit_with_cancellable_wait(&budget, stopped, intent, false, |envelope| {
             retire_descriptors(envelope, &descriptors)?;
-            for id in &evidence {
-                // Evidence that another live row cites stays, and its artifact with it.
-                let standing = envelope.evidence_standing(id)?;
-                if standing.is_some_and(|standing| standing.retirable) {
-                    envelope.retire_evidence(id)?;
-                }
-            }
+            retire_uncited_evidence(envelope, &evidence)?;
             Ok(String::new())
         })?;
     }
@@ -550,6 +569,7 @@ mod tests {
             let waiting = WaitingMessages {
                 store: store.cloned(),
                 gate: Arc::clone(&gate),
+                held: Arc::default(),
             };
             let by = ("operator", 2);
             let home = Some(dir.path());
@@ -586,5 +606,41 @@ mod tests {
         assert_eq!(found["cause"], "claim_artifacts");
         assert_eq!(asked(Some(&queue), 30_000, false)["state"], "done");
         assert_eq!(pending(), 0);
+    }
+
+    /// Where the record behind a commit cannot be read, no start of the project says whether it was erased, so each goes.
+    /// Those of another project stay. The lock of the held repeats is poisoned here, as a holder that panicked leaves it:
+    /// the erase stands, so its clear goes past that.
+    #[test]
+    fn an_erased_record_that_cannot_be_read_takes_each_start_of_its_project() {
+        let dir = tempfile::tempdir().unwrap();
+        let kernel = KernelStore::open(dir.path().join("kernel")).unwrap();
+        let project = ProjectBinding::new(dir.path());
+        let waiting = WaitingMessages {
+            store: None,
+            gate: Arc::default(),
+            held: Arc::default(),
+        };
+        let other = ProjectBinding::new(&dir.path().join("kernel"));
+        std::thread::scope(|scope| {
+            let holder = scope.spawn(|| {
+                let mut held = waiting.held.lock().unwrap();
+                held.hold_start_for_test(project.digest(), "own");
+                held.hold_start_for_test(&format!("{}:principal:a", project.digest()), "person's");
+                held.hold_start_for_test(other.digest(), "elsewhere");
+                panic!("a holder of the lock panics in this test");
+            });
+            assert!(holder.join().is_err());
+        });
+        assert!(waiting.held.is_poisoned());
+        let deadline = Instant::now() + READ_WAIT;
+        let settled = settle(&kernel, &project, ("absent", 1), &waiting, None, deadline);
+        assert_eq!(settled, Err(KernelError::NotFound));
+        let held = waiting.held.lock().unwrap_or_else(PoisonError::into_inner);
+        assert_eq!(held.held_starts_for_test(), ["elsewhere"]);
+        assert_eq!(
+            held.held_repeats_for_test(),
+            ["own", "person's", "elsewhere"]
+        );
     }
 }

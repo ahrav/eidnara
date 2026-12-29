@@ -25,7 +25,7 @@ use crate::sqlite_runtime::{
 };
 use crate::{CachedSql, current_time_ms, map_sqlite, map_sqlite_to_io};
 
-const BUSY_TIMEOUT_MS: i64 = 5_000;
+const BUSY_TIMEOUT_MS: i64 = 5_000; // No shorter than the daemon's `PREVIEW_WAIT`, which relies on it.
 const PREPARED_STATEMENT_CACHE_CAPACITY: usize = 128;
 const READ_POOL_SIZE: usize = 2;
 /// The bytes of the database file each pooled reader may memory-map (`PRAGMA mmap_size`), so eligibility judgments read the
@@ -33,7 +33,7 @@ const READ_POOL_SIZE: usize = 2;
 /// compile-time limit, which `.cargo/config.toml` sets to the same 16 GiB.
 const READER_MMAP_BYTES: i64 = 0x4_0000_0000;
 const WRITER_ACQUIRE_POLL: std::time::Duration = std::time::Duration::from_millis(1);
-const SQL_BUDGET_PROGRESS_STEPS: i32 = 1_000;
+pub(crate) const SQL_BUDGET_PROGRESS_STEPS: i32 = 1_000;
 const RESTORE_MARKER_SUFFIX: &str = ".restore";
 const SQLITE_HEADER: &[u8; 16] = b"SQLite format 3\0";
 /// The first bytes of a rollback journal, by SQLite's file format.
@@ -159,6 +159,9 @@ pub struct KernelStore {
     pub(super) purge_intent_log: Mutex<File>,
     #[cfg(feature = "test-support")]
     writer_wait_polls: AtomicUsize,
+    /// What [`Self::plain_writer_requests_for_test`] reads.
+    #[cfg(feature = "test-support")]
+    plain_writer_requests: AtomicUsize,
     /// What the writer's slot and each reader's slot remember between hand-outs: `reader_slots[i]` is that of
     /// `readers[i]`.
     writer_slot: Mutex<SlotState>,
@@ -544,6 +547,8 @@ impl KernelStore {
             purge_intent_log: Mutex::new(purge_intent_log),
             #[cfg(feature = "test-support")]
             writer_wait_polls: AtomicUsize::new(0),
+            #[cfg(feature = "test-support")]
+            plain_writer_requests: AtomicUsize::new(0),
             writer_slot: Mutex::default(),
             reader_slots: readers.iter().map(|_| Mutex::default()).collect(),
             store_file: Mutex::new(regular_entry_identity(
@@ -637,6 +642,8 @@ impl KernelStore {
     /// later write. Dropping a rusqlite `Transaction` rolls it back, so the
     /// recovered connection has no in-flight statement.
     pub(super) fn lock_writer(&self) -> Result<PooledConnection<'_>, KernelError> {
+        #[cfg(feature = "test-support")]
+        self.plain_writer_requests.fetch_add(1, Ordering::SeqCst);
         self.hand_out_writer(self.lock_writer_as_it_stands()?, None, None)
     }
 
@@ -676,6 +683,12 @@ impl KernelStore {
     #[cfg(feature = "test-support")]
     pub fn writer_is_free_for_test(&self) -> bool {
         self.writer.try_lock().is_ok()
+    }
+
+    /// Requests so far for the writer through the plain lock, each counted as it is made, ahead of its wait.
+    #[cfg(feature = "test-support")]
+    pub fn plain_writer_requests_for_test(&self) -> usize {
+        self.plain_writer_requests.load(Ordering::SeqCst)
     }
 
     /// Failed acquisitions of the writer mutex or the cancellable SQLite BEGIN, before retrying.
@@ -970,6 +983,9 @@ impl KernelStore {
     }
 
     pub(super) fn lock_reader(&self) -> Result<PooledConnection<'_>, KernelError> {
+        if let Some(limit) = READS_WITHIN.with_borrow(Clone::clone) {
+            return self.lock_reader_within(&limit)?.held_to(limit);
+        }
         if self.poisoned.load(Ordering::Acquire) {
             return Err(KernelError::InvalidRestore);
         }
@@ -2797,6 +2813,27 @@ mod tests {
     }
 }
 
+thread_local! {
+    /// The limit that [`reads_within`] holds this thread's reads to.
+    static READS_WITHIN: std::cell::RefCell<Option<AcquireLimit>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Runs `work` with the reads that it makes on this thread by functions that take no budget held to `budget`: at its
+/// deadline or interrupt the wait for a pooled reader ends with [`KernelError::Deadline`], and a statement that is under
+/// way fails. It is for a read made of many such functions, which end one after the other then. A read under a budget of
+/// its own keeps that one, and a write is not held.
+pub fn reads_within<T>(budget: &crate::applicability::EvalBudget, work: impl FnOnce() -> T) -> T {
+    struct Before(Option<AcquireLimit>);
+    impl Drop for Before {
+        fn drop(&mut self) {
+            READS_WITHIN.set(self.0.take());
+        }
+    }
+    let _before = Before(READS_WITHIN.replace(Some(budget.acquire_limit())));
+    work()
+}
+
 /// When a bounded caller stops waiting for a connection.
 ///
 /// A deadline and a cooperative interrupt are separate mechanisms: a caller can
@@ -2868,7 +2905,11 @@ impl AcquireLimit {
         Ok(ProgressInterrupt { connection })
     }
 
-    fn set_progress_handler(self, connection: &Connection, steps: i32) -> Result<(), KernelError> {
+    pub(crate) fn set_progress_handler(
+        self,
+        connection: &Connection,
+        steps: i32,
+    ) -> Result<(), KernelError> {
         connection
             .progress_handler(steps, Some(move || self.should_stop()))
             .map_err(|_| KernelError::Io)

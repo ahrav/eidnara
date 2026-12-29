@@ -34,8 +34,10 @@ import { HostModuleTransport } from "@eidnara/opencode/hooks/context/module-tran
 import { HostClient } from "@eidnara/opencode/shared/host-client";
 import * as owner from "@eidnara/opencode/shared/host-client/owner";
 import { leaseProcessHostClient } from "@eidnara/opencode/shared/host-client/owner";
-import * as lifecycle from "@eidnara/opencode/shared/host-lifecycle";
+import * as hostLifecycle from "@eidnara/opencode/shared/host-lifecycle";
 import { WaiterDetachedError } from "@eidnara/opencode/shared/host-lifecycle/policy";
+import { UNCONFIRMED_DAEMON_NOTICE } from "@eidnara/opencode/shared/host-lifecycle/start-notice";
+import { setSessionOutdated } from "@eidnara/opencode/shared/host-lifecycle/unconfirmed-daemon";
 import { FakeKernel } from "@eidnara/opencode/shared/kernel-client-testing/fake-kernel";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
 import {
@@ -46,6 +48,9 @@ import {
     piCaptureMessages,
     rejectedRepeatNotice,
 } from "@eidnara/opencode/shared/memory-capture";
+import { CAPTURE_OFF_FILES } from "@eidnara/opencode/testing/capture-off-files";
+import { everyLogCall } from "@eidnara/opencode/testing/every-log-call";
+import { refusingInstall, UPDATED_SENTENCE } from "@eidnara/opencode/testing/updated-package";
 import { daemonBelowTransport } from "./__tests__/daemon-below-transport";
 import { createCountingPi, eventually } from "./__tests__/test-utils";
 import eidnaraPiExtension, { __test } from "./index";
@@ -259,16 +264,18 @@ describe("a memory list under way when Pi leaves its session", () => {
             });
         // The page holds the rule alone, so what contests it takes a read of its own.
         kernel.readRowCap = 1;
-        const reads: string[] = [];
+        const calls: Array<[sessionId: string, method: string]> = [];
         let signal: AbortSignal | undefined;
-        let onRead = async (_sessionId: string): Promise<unknown> => undefined;
+        let onReply = async (_sessionId: string): Promise<void> => undefined;
         const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
             async (request) => {
-                if (request.method !== "kernel.read") return { state: "ready" };
-                reads.push(request.sessionId);
+                if (request.method !== "kernel.read" && request.method !== "kernel.chain") {
+                    return { state: "ready" };
+                }
+                calls.push([request.sessionId, request.method]);
                 signal = request.signal;
                 const reply = kernel.reply(request);
-                await onRead(request.sessionId);
+                await onReply(request.sessionId);
                 return reply;
             },
         );
@@ -278,17 +285,27 @@ describe("a memory list under way when Pi leaves its session", () => {
             cwd: root,
             hasUI: false,
         });
+        const methods = ["kernel.read", "kernel.read", "kernel.chain"];
         try {
             await list("list", contextOf("ses-stays"));
-            expect(reads).toEqual(["ses-stays", "ses-stays"]);
+            expect(calls).toStrictEqual(methods.map((method) => ["ses-stays", method]));
             expect(answered).toHaveBeenCalledTimes(1);
-            onRead = (sessionId) =>
-                Promise.resolve(beforeSwitch({ reason: "resume" }, contextOf(sessionId)));
-            await list("list", contextOf("ses-leaves"));
-            expect(reads).toEqual(["ses-stays", "ses-stays", "ses-leaves"]);
-            expect(answered).toHaveBeenCalledTimes(1);
-            // The runtime goes on, so this is the command's own abort, which reaches the call beside the runtime's signal.
-            expect(signal?.aborted).toBe(true);
+            for (const endsAt of [1, 2, 3]) {
+                const before = calls.length;
+                const session = `ses-leaves-${endsAt}`;
+                onReply = async (sessionId) => {
+                    if (calls.length - before === endsAt) {
+                        await beforeSwitch({ reason: "resume" }, contextOf(sessionId));
+                    }
+                };
+                await list("list", contextOf(session));
+                expect(calls.slice(before)).toStrictEqual(
+                    methods.slice(0, endsAt).map((method) => [session, method]),
+                );
+                expect(answered).toHaveBeenCalledTimes(1);
+                // The runtime goes on; it is the command's signal that ends.
+                expect(signal?.aborted).toBe(true);
+            }
         } finally {
             call.mockRestore();
         }
@@ -538,7 +555,7 @@ describe("Pi daemon transport across runtime teardown", () => {
             expect(texts).toHaveLength(1);
             // The session stores this answer, so the file has no directory in it.
             expect(texts[0]).toContain(
-                `**Memory:** ${saidOf("eidnara.jsonc")} Automatic capture is off`,
+                `**Memory:** ${saidOf("eidnara.jsonc")} Memory is off for this project (eidnara.jsonc). What you say here can still be read`,
             );
             // The command and both tools get the file from the same load.
             const cause = `(memory.enabled = false in the project's file ${file})`;
@@ -558,6 +575,65 @@ describe("Pi daemon transport across runtime teardown", () => {
                     ctx as never,
                 );
                 expect(JSON.stringify(answer?.content)).toContain(cause);
+            }
+            await shutdown({ reason: "quit" }, ctx);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it.each(
+        CAPTURE_OFF_FILES,
+    )("the_status_under_a_projects_no_says_what_can_still_be_read: $name", async (files) => {
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(async () => ({
+            capture: "off",
+        }));
+        try {
+            const { registrations, shutdown } = await registeredHandlers({
+                ...files.beside,
+                memory: files.user,
+                // Without a summarizer Pi has no dialog.
+                history_summarizer: { model: "provider/m" },
+            });
+            const cwd = projectDirectory();
+            const file = join(cwd, ".eidnara", "eidnara.jsonc");
+            writeFileSync(file, JSON.stringify({ memory: files.project }));
+            const texts: string[] = [];
+            Object.assign(registrations.pi, {
+                appendEntry: (_type: string, data: { text: string }) => texts.push(data.text),
+            });
+            let drawn = "";
+            const custom = async (
+                open: (...args: unknown[]) => { render(width: number): string[]; dispose?(): void },
+            ) => {
+                const same = (_name: string, text: string) => text;
+                const theme = { fg: same, bold: (text: string) => text };
+                const tui = { requestRender() {}, terminal: { columns: 200, rows: 200 } };
+                const dialog = open(tui, theme, undefined, () => {});
+                drawn = Bun.stripANSI(dialog.render(200).join(" ")).replace(/[│\s]+/g, " ");
+                dialog.dispose?.();
+                return true;
+            };
+            const base = captureContext({});
+            const ctx = { ...base, cwd, ui: { ...base.ui, custom } };
+            const status = registrations.commandHandlers.get("eidnara-status");
+            await status?.("", { ...ctx, hasUI: false });
+            await status?.("", { ...ctx, hasUI: true });
+            // The session stores the text, so the file has no directory in it. The line on memory that a file turned off stays ahead.
+            expect(texts).toHaveLength(1);
+            expect(texts[0]?.match(/^\*\*Memory:\*\* .*$/m)?.[0]).toEndWith(
+                ` ${files.said("eidnara.jsonc")}`,
+            );
+            expect(drawn).toContain(` ${files.said(file)} `);
+            // In the home directory, which is no project here, nothing is ever taken.
+            const home = projectDirectory();
+            writeFileSync(join(home, ".eidnara", "eidnara.jsonc"), readFileSync(file));
+            __setProjectIdentityTestHooks({ homeDirectory: () => home });
+            await status?.("", { ...ctx, cwd: home, hasUI: false });
+            await status?.("", { ...ctx, cwd: home, hasUI: true });
+            for (const text of [texts[1], drawn]) {
+                expect(text).toContain("Automatic capture is off: it takes nothing");
+                expect(text).not.toContain("is off for this project");
             }
             await shutdown({ reason: "quit" }, ctx);
         } finally {
@@ -1205,8 +1281,12 @@ describe("Pi daemon transport across runtime teardown", () => {
                     .map(([{ body }]) => (body as Record<string, unknown>).unattended === true);
             expect(unattended()).toEqual([true]);
             const ctx = captureContext({ model });
+            const warned = spyOn(loggerModule.log, "warn");
             await agentEnd({}, ctx);
             await __test.settleMemoryCapture();
+            const logged = warned.mock.calls.map(([line]) => String(line));
+            warned.mockRestore();
+            expect(logged).toEqual([expect.stringContaining("Eidnara gave up on 2 messages")]);
             expect(unattended()).toEqual([true, false]);
             expect(ctx.ui.notify.mock.calls as unknown[]).toEqual([
                 [expect.stringContaining("Eidnara gave up on 2 messages"), "warning"],
@@ -1241,14 +1321,22 @@ describe("Pi daemon transport across runtime teardown", () => {
 
     it("tells of a rejected rule stated again in the session where it was stated, and in no other", async () => {
         const memory = `mem_${"c".repeat(32)}`;
+        const start = "Zebras count lanterns";
+        const answer = {
+            state: "ready",
+            rejected_repeats: [memory],
+            rejected_repeat_starts: { [memory]: start },
+        };
         const next = Promise.withResolvers<unknown>();
-        let held = true;
+        // The daemon gives a repeat in one answer, so each entry is a rule that was stated once more.
+        const replies: unknown[] = [next.promise];
         const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
             async (input) => {
                 if (input.method !== "memory.capture.next") return { state: "accepted" };
-                return held ? next.promise : { state: "ready", rejected_repeats: [memory] };
+                return replies.shift() ?? { state: "ready" };
             },
         );
+        const logged = everyLogCall(spyOn);
         try {
             const { agentEnd, registrations } = await agentEndHandler();
             const sessionStart = registrations.handlers.get("session_start") as SessionHandler;
@@ -1258,17 +1346,51 @@ describe("Pi daemon transport across runtime teardown", () => {
             // The context goes on to another session while the first one's drain is out.
             const { getSessionId } = ctx.sessionManager;
             ctx.sessionManager.getSessionId = () => "another-session";
-            next.resolve({ state: "ready", rejected_repeats: [memory] });
+            next.resolve(answer);
             await __test.settleMemoryCapture();
             expect(ctx.ui.notify).not.toHaveBeenCalled();
 
-            held = false;
             ctx.sessionManager.getSessionId = getSessionId;
             await agentEnd({}, ctx);
             await __test.settleMemoryCapture();
+            expect(ctx.ui.notify).not.toHaveBeenCalled();
+            replies.push(answer);
+            await agentEnd({}, ctx);
+            await __test.settleMemoryCapture();
             expect(ctx.ui.notify).toHaveBeenCalledTimes(1);
-            expect(ctx.ui.notify).toHaveBeenCalledWith(rejectedRepeatNotice([memory]), "warning");
+            expect(ctx.ui.notify).toHaveBeenCalledWith(
+                rejectedRepeatNotice([memory], new Map([[memory, start]])),
+                "warning",
+            );
+
+            // Print mode has no UI: the log alone tells of it, by the id. Its standard error is a log too, and the loss that
+            // the same answer names shows that what is printed there is taken.
+            const headless = { ...ctx, hasUI: false, mode: "print" };
+            await sessionStart({ reason: "startup" }, headless);
+            replies.push({ ...answer, given_up: 2 });
+            await agentEnd({}, headless);
+            await __test.settleMemoryCapture();
+            expect(ctx.ui.notify).toHaveBeenCalledTimes(1);
+            const line = [`[eidnara][pi] ${rejectedRepeatNotice([memory])}`];
+            expect(logged.calls.filter(([said]) => said === line[0])).toEqual([line, line, line]);
+            expect(logged.calls).toContainEqual([
+                expect.stringMatching(/^\[eidnara\] Eidnara gave up on 2 messages/),
+            ]);
+            expect(logged.text()).not.toMatch(/zebras|lanterns/i);
+
+            // An answer to a run without a UI is shown by no context with one that the session uses by then: the daemon
+            // tells it to the next terminal.
+            const late = Promise.withResolvers<unknown>();
+            replies.push(late.promise);
+            await agentEnd({}, headless);
+            await sessionStart({ reason: "startup" }, ctx);
+            late.resolve(answer);
+            await __test.settleMemoryCapture();
+            expect(ctx.ui.notify).toHaveBeenCalledTimes(1);
+            expect(logged.calls.filter(([said]) => said === line[0])).toHaveLength(4);
+            expect(logged.text()).not.toMatch(/zebras|lanterns/i);
         } finally {
+            logged.restore();
             call.mockRestore();
         }
     });
@@ -6510,6 +6632,61 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
+    it.each([
+        [
+            "beside a daemon of another build",
+            "running",
+            "incompatible_daemon",
+            false,
+            "unconfirmed",
+            `Eidnara is off in this process (incompatible_daemon). ${UNCONFIRMED_DAEMON_NOTICE}`,
+        ],
+        [
+            "whose package is as it was",
+            "stopped",
+            "native_payload_invalid",
+            false,
+            "unconfirmed",
+            "Eidnara is off in this process: its daemon did not start (native_payload_invalid). " +
+                "Suggested fix: reinstall eidnara. Run `eidnara doctor --harness pi` for details.",
+        ],
+        [
+            "that an update left behind",
+            "stopped",
+            "native_payload_invalid",
+            true,
+            "off, close and open Pi again",
+            `Eidnara is off in this process (native_payload_invalid). ${UPDATED_SENTENCE}`,
+        ],
+    ] as const)("a session %s says why no daemon starts, in its notice and its footer", async (_name, state, reason, isUpdated, footer, notice) => {
+        const root = mkdtempSync(join(tmpdir(), "eidnara-pi-updated-"));
+        tempRoots.push(root);
+        const install = refusingInstall(root);
+        const policy = install.policy();
+        // The process keeps a policy that has a launch target, and later tests share this process.
+        const create = spyOn(hostLifecycle, "createManagedLifecyclePolicy").mockReturnValue({
+            hasLaunchTarget: false,
+            demandStart: policy.demandStart.bind(policy),
+            obstacle: () => undefined,
+        } as unknown as hostLifecycle.HostLifecyclePolicy);
+        try {
+            install.refuse(state, reason);
+            if (isUpdated) install.update();
+            const { agentEnd } = await agentEndHandler();
+            const setStatus = mock(() => undefined);
+            const ctx = captureContext({ model: { provider: "openai", id: "test" }, setStatus });
+            await agentEnd({}, ctx);
+            await __test.settleMemoryCapture();
+            // The checkpoint asks for the start. The drain meets the pause behind it.
+            const said = ["eidnara-capture", `Memory capture: ${footer}`];
+            expect(setStatus.mock.calls.slice(-2) as unknown[]).toEqual([said, said]);
+            expect(ctx.ui.notify.mock.calls as unknown[]).toEqual([[notice, "warning"]]);
+        } finally {
+            create.mockRestore();
+            setSessionOutdated(false);
+        }
+    });
+
     it("drains after a checkpoint the daemon refused, so a full queue can make progress", async () => {
         const methods: string[] = [];
         const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
@@ -6555,10 +6732,62 @@ describe("Pi daemon transport across runtime teardown", () => {
     });
 
     // The transport is the real one here, with its pause of a second behind a start that failed.
+    it("asks for the daemon once more where a start of before the quit fails during it", async () => {
+        const { offered, call } = captureCalls();
+        const accepts = call.getMockImplementation();
+        const endBackoff = spyOn(HostModuleTransport.prototype, "endBackoff").mockImplementation(
+            () => undefined,
+        );
+        const pause = Object.assign(
+            new Error("daemon connection backoff active for another 900 ms"),
+            {
+                code: "EIDNARA_HOST_CONNECTION_BACKOFF",
+            },
+        );
+        const other = Object.assign(new Error("no answer"), { code: "deadline_expired" });
+        try {
+            // What the calls of the quit meet, one behind the other, and how many of them there are.
+            for (const [meets, calls] of [
+                [[pause], 2],
+                [[pause, pause], 2],
+                [[other], 1],
+            ] as const) {
+                const errors: Error[] = [];
+                let asked = 0;
+                call.mockImplementation(async (input) => {
+                    if (input.method !== "memory.capture") return accepts?.(input);
+                    asked += 1;
+                    const error = errors.shift();
+                    if (error) throw error;
+                    return accepts?.(input);
+                });
+                offered.length = 0;
+                const branch: unknown[] = [];
+                const { registrations } = await typingExtension(branch);
+                const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
+                branch.push(userEntry("typed", "Use tabs."));
+                errors.push(pause);
+                await handlerOf(registrations, "agent_end")({}, ctx);
+                // Only the quit asks again.
+                expect(asked).toBe(1);
+                asked = 0;
+                endBackoff.mockClear();
+                errors.push(...meets);
+                await handlerOf(registrations, "session_shutdown")({ reason: "quit" }, ctx);
+                expect(asked).toBe(calls);
+                expect(endBackoff).toHaveBeenCalledTimes(calls);
+                expect(offered.map(({ id }) => id)).toEqual(meets.length < calls ? ["typed"] : []);
+            }
+        } finally {
+            endBackoff.mockRestore();
+            call.mockRestore();
+        }
+    });
+
     it("asks for the daemon once more at a quit behind a failed start, and waits for no start that takes longer", async () => {
         const asked: (AbortSignal | undefined)[] = [];
         const refused = { ok: false, reason: "startup_timeout", state: "stopped", checks: [] };
-        const policy = spyOn(lifecycle, "createManagedLifecyclePolicy").mockReturnValue({
+        const policy = spyOn(hostLifecycle, "createManagedLifecyclePolicy").mockReturnValue({
             hasLaunchTarget: false,
             obstacle: () => undefined,
             demandStart: ({ signal }: { signal?: AbortSignal }) => {

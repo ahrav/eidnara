@@ -24,8 +24,8 @@ use tokio_util::sync::CancellationToken;
 use zeroize::Zeroizing;
 
 use super::backend::{
-    BackendError, BackendEvent, BackendTerminal, EXIT_STATUS_DETAIL, ErrorClass, EventSink,
-    HARNESS_UNAVAILABLE_DETAIL, Harness, SinkStatus, TIMED_OUT_DETAIL,
+    BackendError, BackendEvent, BackendTerminal, ChildRelease, EXIT_STATUS_DETAIL, ErrorClass,
+    EventSink, HARNESS_UNAVAILABLE_DETAIL, Harness, SinkStatus, TIMED_OUT_DETAIL,
 };
 use super::network::NetworkSettings;
 
@@ -395,6 +395,17 @@ pub async fn run(
     cancel: &CancellationToken,
     filter: StdoutFilter,
 ) -> io::Result<SubprocessResult> {
+    run_with_child_release(spec, limits, cancel, filter, None).await
+}
+
+/// Runs a model child and lets the supervisor observe its actual exec-barrier release.
+pub(super) async fn run_with_child_release(
+    spec: SubprocessSpec,
+    limits: &SubprocessLimits,
+    cancel: &CancellationToken,
+    filter: StdoutFilter,
+    child_release: Option<ChildRelease>,
+) -> io::Result<SubprocessResult> {
     let SubprocessSpec {
         executable,
         args,
@@ -618,9 +629,19 @@ pub async fn run(
             // The run gave up during publication; the barrier stays withheld so the child aborts. The published record is returned for the abort path to remove; a dropped run leaves it to a successor's sweep.
             return Some(record);
         }
-        // The already-published record is returned even when this write fails; the caller owns its removal.
+        // The already-published record is returned even when the barrier stays closed; the caller owns its removal.
         if let Some(exec_barrier_write) = take_ends(&registrar_barrier) {
-            let _ = rustix::io::write(&exec_barrier_write, &[1u8]);
+            // This is the only byte written to this empty pipe. Hold the run's terminal lock for
+            // the write and its mark so cancellation cannot settle between them.
+            let mut release = || {
+                !registrar_abort.is_cancelled()
+                    && tokio::time::Instant::now() < run_deadline
+                    && matches!(rustix::io::write(&exec_barrier_write, &[1u8]), Ok(1))
+            };
+            let _ = match child_release {
+                Some(child_release) => child_release(&mut release),
+                None => release(),
+            };
         }
         Some(record)
     });
@@ -2163,7 +2184,7 @@ pub(crate) fn classify_failure_text(text: &str) -> ErrorClass {
         "context size has been exceeded",
     ];
     // Bedrock names: ThrottlingException, ServiceUnavailableException, InternalServerException, ModelErrorException, ModelTimeoutException, ModelNotReadyException.
-    const TRANSIENT: [&str; 16] = [
+    const TRANSIENT: [&str; 28] = [
         "rate limit",
         "rate_limit",
         "overloaded",
@@ -2180,6 +2201,20 @@ pub(crate) fn classify_failure_text(text: &str) -> ErrorClass {
         "bad gateway",
         "modelerrorexception",
         "modelnotreadyexception",
+        "modelstreamerrorexception",
+        // Pi's words for the exception above.
+        "model stream error",
+        // An answer that has begun ends with an error that has no status. These are the words that the providers have for one of their own.
+        "server_error",
+        "the server had an error",
+        "api_error",
+        "internal error",
+        "resourceexhausted",
+        "resource_exhausted",
+        "high demand",
+        "at capacity",
+        "retry your request",
+        "try your request again",
     ];
     const TRANSIENT_CODES: [&str; 3] = ["429", "503", "529"];
     const SERVER_ERROR_CODES: [&str; 3] = ["500", "502", "504"];
@@ -2219,7 +2254,7 @@ pub(crate) fn classify_failure_text(text: &str) -> ErrorClass {
 
 /// Whether a harness's error text tells of a connection to the provider that failed or broke off, which is no refusal by the provider. A part of the answer can have come. It does not change the error's class.
 pub(crate) fn names_lost_connection(text: &str) -> bool {
-    const LOST: [&str; 18] = [
+    const LOST: [&str; 27] = [
         "connection error",
         "connection reset",
         "unable to connect",
@@ -2235,6 +2270,16 @@ pub(crate) fn names_lost_connection(text: &str) -> bool {
         "etimedout",
         "enotfound",
         "eai_again",
+        "connection refused",
+        "connection closed",
+        "connection lost",
+        "epipe",
+        "econnaborted",
+        "stream was interrupted",
+        // Node.js on an HTTP/2 stream that the other side ended, or whose session was gone before the request, and what Bedrock's client makes of it.
+        "stream closed with error code",
+        "pending stream has been canceled",
+        "http2 request did not get a response",
         // Pi's words, for each of its providers, where a stream ends without its last event.
         "stream ended without",
         "stream ended before",
@@ -2245,12 +2290,23 @@ pub(crate) fn names_lost_connection(text: &str) -> bool {
     lower == "terminated" || LOST.iter().any(|needle| lower.contains(needle))
 }
 
-/// The message for an error whose text [`names_lost_connection`].
-pub(crate) fn connection_lost(harness: Harness) -> String {
-    format!(
-        "{} connection to the provider failed or broke off",
-        harness.as_str()
-    )
+/// The message for an error whose `text` [`names_lost_connection`]. One where no connection came to stand is told apart: the provider got no request, so the call cost nothing.
+pub(crate) fn connection_lost(harness: Harness, text: &str) -> String {
+    const UNREACHED: [&str; 6] = [
+        "connection refused",
+        "unable to connect",
+        "econnrefused",
+        "connect etimedout",
+        "enotfound",
+        "eai_again",
+    ];
+    let lower = text.to_ascii_lowercase();
+    let detail = if UNREACHED.iter().any(|needle| lower.contains(needle)) {
+        super::backend::UNREACHED_DETAIL
+    } else {
+        " connection to the provider failed or broke off"
+    };
+    format!("{}{detail}", harness.as_str())
 }
 
 /// A substring match misreads `401` in `req-40123` or `req-x401abc`.
@@ -4723,6 +4779,41 @@ mod tests {
             });
         }
 
+        /// The harness executes only behind the release that its run lets pass, and the run sees that one release. A
+        /// release that the run refuses ends the child ahead of `exec`, as a registration that failed.
+        #[test]
+        fn a_child_runs_only_behind_the_release_that_its_run_lets_pass() {
+            let test = "a_child_runs_only_behind_the_release_that_its_run_lets_pass";
+            in_a_child_of(test, |runtime, data| {
+                let (cancel, limits) = (CancellationToken::new(), SubprocessLimits::default());
+                let seen = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+                let ended = |passes: bool| {
+                    let seen = Arc::clone(&seen);
+                    let release: ChildRelease =
+                        Arc::new(move |release: &mut dyn FnMut() -> bool| {
+                            let released = passes && release();
+                            seen.fetch_add(usize::from(released), Ordering::SeqCst);
+                            released
+                        });
+                    let filter = StdoutFilter::default();
+                    let spec = marking(data, data);
+                    let run = run_with_child_release(spec, &limits, &cancel, filter, Some(release));
+                    let run = async { timeout(PATIENCE, run).await.expect("the run ends") };
+                    runtime.block_on(run)
+                };
+                assert_transient(ended(false));
+                let refused = (executions(data), records(data), seen.load(Ordering::SeqCst));
+                assert_eq!(refused, (0, 0, 0), "a refused release let the harness run");
+                assert_exits(ended(true));
+                let passed = (executions(data), seen.load(Ordering::SeqCst));
+                assert_eq!(
+                    passed,
+                    (1, 1),
+                    "the run did not see its child's one release"
+                );
+            });
+        }
+
         /// The soft core limit in a text of `/proc/<pid>/limits`.
         fn core_limit(limits: &str) -> Option<&str> {
             let core = limits.lines().find(|limit| limit.starts_with("Max core"))?;
@@ -6494,6 +6585,27 @@ mod tests {
                 Transient,
             ),
             ("AI_APICallError: Bad Gateway", Transient),
+            // Within an answer that has begun, as Pi hands them on: OpenAI's, Anthropic's, Bedrock's and Google's.
+            (
+                "server_error: The server had an error while processing your request.",
+                Transient,
+            ),
+            (
+                r#"{"type":"error","error":{"type":"api_error","message":"Unable to complete this request right now."}}"#,
+                Transient,
+            ),
+            (
+                "Model stream error: The model could not go on. Try your request again.",
+                Transient,
+            ),
+            ("Internal error encountered.", Transient),
+            // OpenCode's words for a fault of its own, of which nobody knows whether it passes.
+            ("Unexpected server error", Permanent),
+            // An account that is empty stays so, whatever is asked.
+            (
+                "insufficient_quota: You exceeded your current quota, please check your plan and billing details.",
+                Permanent,
+            ),
             ("provider returned status 500", Transient),
             ("upstream error (502)", Transient),
             ("HTTP 504: gateway request failed", Transient),

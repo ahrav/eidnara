@@ -203,12 +203,14 @@ describe("searchKernelMemoryRows captured failure reports", () => {
         summary: `User stated: ${framing}\nerror[E0425]: cannot find value \`config\` in this scope\n--> src/server.rs:88:17`,
         rationale,
         seq: 1,
+        sourceId: "memory_capture",
     });
     const unrelated = readRow({
         objectId: OBJECT_B,
         decisionKind: "CONFIG_VALUES",
         summary: "User stated: Use port 4321 for staging.",
         seq: 2,
+        sourceId: "memory_capture",
     });
 
     test("a search by the error code or by the change reference finds the one memory", () => {
@@ -233,6 +235,7 @@ describe("searchKernelMemoryRows captured failure reports", () => {
             decisionKind: "CONSTRAINTS",
             summary: `User stated: ${framing}`,
             rationale,
+            sourceId: "memory_capture",
         });
         expect(searchKernelMemoryRows({ rows: [framingOnly], query: "E0425", limit: 5 })).toBe(
             null,
@@ -242,6 +245,292 @@ describe("searchKernelMemoryRows captured failure reports", () => {
                 (hit) => hit.objectId,
             ),
         ).toEqual([OBJECT_A]);
+    });
+});
+
+describe("searchKernelMemoryRows captured rules", () => {
+    const id = (index: number) => `mem_${String(index).padStart(32, "0")}`;
+    const line = (record: Record<string, unknown>) =>
+        JSON.stringify({
+            source: "memory_capture",
+            session: "ses_other",
+            message: "msg_other",
+            model: "amazon-bedrock/anthropic.claude-haiku",
+            speaker: "user",
+            lifetime: "lasting",
+            ...record,
+        });
+    const captured = (
+        index: number,
+        summary: string,
+        rationale: string,
+        decisionKind = "PROJECT_RULES",
+    ) =>
+        readRow({
+            objectId: id(index),
+            decisionKind,
+            summary,
+            rationale,
+            seq: index,
+            sourceId: "memory_capture",
+        });
+    const search = (rows: ReadRow[], query: string, stale?: ReadonlySet<string>) =>
+        (searchKernelMemoryRows({ rows, query, limit: 10, ...(stale ? { stale } : {}) }) ?? []).map(
+            (hit) => [Number(hit.objectId.slice(4)), hit.score, hit.matchType],
+        );
+
+    test("no key and no fixed value of the stored line finds a rule", () => {
+        const rows = Array.from({ length: 20 }, (_, index) => {
+            const quote = `Rule ${index + 1}: run job ${index + 1} at night.`;
+            const lead = `Shall job ${index + 1} run at dusk?`;
+            return captured(index + 1, `User stated: ${quote}`, line({ quote, lead }));
+        });
+        for (const query of [
+            "speaker",
+            "which model is anthropic haiku",
+            "which model do we use for the capture",
+            "source session message quote lead lifetime lasting",
+        ]) {
+            expect({ query, found: search(rows, query) }).toEqual({ query, found: [] });
+        }
+        expect(search(rows, "night")).toHaveLength(10);
+    });
+
+    test("a word of the stored line adds nothing to the score of a rule that matches", () => {
+        const rows = ["Schedule the weekly haiku.", "Schedule it weekly."].map((quote, index) =>
+            captured(index + 1, `User stated: ${quote}`, line({ quote })),
+        );
+        expect(search(rows, "weekly haiku")).toEqual([
+            [1, 1, "lexical"],
+            [2, 0.5, "lexical"],
+        ]);
+    });
+
+    test("a word of the quote or of the lead alone finds its rule", () => {
+        const rows = [
+            captured(1, "User stated: Cut it on Friday.", line({ quote: 'Cut "the" otter.' })),
+            captured(
+                2,
+                "User stated: Yes, do that.",
+                line({ quote: "Yes, pin the walrus.", lead: "Shall the heron job run hourly?" }),
+            ),
+        ];
+        expect(search(rows, "otter")).toEqual([[1, 1, "lexical"]]);
+        expect(search(rows, "heron")).toEqual([[2, 1, "lexical"]]);
+        expect(search(rows, "heron walrus")).toEqual([[2, 1, "lexical"]]);
+    });
+
+    test("the label finds no rule and still opens the content", () => {
+        const own = "Assistant reported: the user stated it in relayed text.";
+        const summaries = [
+            "User stated: Cut releases on Friday.",
+            "Assistant reported: The port is 4321.",
+            "Relayed text: Ship in April.",
+            // A label is cut where it opens the summary, and once.
+            `User stated: ${own}`,
+        ];
+        const speakers = ["user", undefined, "other", "user"];
+        const rows = summaries.map((summary, index) =>
+            captured(index + 1, summary, line({ quote: "Ship it.", speaker: speakers[index] })),
+        );
+        const stored = line({ quote: "Ship it." });
+        // A memory the agent wrote has no label, whatever it opens with.
+        const written = readRow({
+            objectId: id(5),
+            decisionKind: "PROJECT_RULES",
+            summary: "User stated: Assistant reported: Relayed text",
+            rationale: stored,
+            seq: 5,
+        });
+        for (const query of ["stated", "user", "reported", "assistant", "relayed", "text"]) {
+            expect({ query, found: search([...rows, written], query) }).toEqual({
+                query,
+                found: [
+                    [5, 1, "lexical"],
+                    [4, 1, "lexical"],
+                ],
+            });
+        }
+        expect(search(rows, "friday stated")).toEqual([
+            [4, 0.5, "lexical"],
+            [1, 0.5, "lexical"],
+        ]);
+        const otherKind = captured(6, "User stated: Ship it.", stored);
+        otherKind.object.source_kind = "user";
+        expect(search([written, otherKind], "ses_other")).toEqual([
+            [6, 1, "lexical"],
+            [5, 1, "lexical"],
+        ]);
+        expect(searchKernelMemoryRows({ rows, query: "relayed", limit: 10 })).toMatchObject([
+            { objectId: id(4), content: `User stated: ${own}\n${stored}` },
+        ]);
+    });
+
+    describe("a whole id of the stored line", () => {
+        const SESSION = "0c5E1f2a-77b1-4d02-9e3c-5a8f6b7d1e90";
+        const MESSAGE = "msg_01Kx9TqR";
+        const LATER = "ses_later";
+        const later = { memory: id(9), session: LATER };
+        const rows = [
+            captured(
+                1,
+                "User stated: Ship in April.",
+                line({ session: SESSION, message: MESSAGE }),
+            ),
+            captured(
+                2,
+                "User stated: Ship in May.",
+                line({
+                    session: SESSION,
+                    message: MESSAGE,
+                    changed_by: { ...later, effect: "moot", message: LATER },
+                }),
+            ),
+            captured(3, "User stated: Ship in June.", line({ session: SESSION })),
+            captured(
+                4,
+                "User stated: Ship in July.",
+                line({ contested_by: { ...later, stated_seq: 4 } }),
+            ),
+            captured(5, "User stated: Ship in August.", line({ ended_by: later })),
+        ];
+
+        test("finds the rules whose stored line names that session or message, newest first", () => {
+            expect(search(rows, SESSION)).toEqual([
+                [3, 1, "exact"],
+                [2, 1, "exact"],
+                [1, 1, "exact"],
+            ]);
+            const quoting = captured(6, `User stated: Replay ${SESSION}.`, line({}));
+            expect(search([...rows, quoting], SESSION, new Set([id(3)]))).toEqual([
+                [6, 1, "lexical"],
+                [2, 1, "exact"],
+                [1, 1, "exact"],
+                [3, 1, "exact"],
+            ]);
+            const marked = { rows, query: SESSION, limit: 3, stale: new Set([id(3)]) };
+            expect(
+                searchKernelMemoryRows(marked)?.map((hit) => [hit.objectId, hit.policyLabel]),
+            ).toEqual([
+                [id(2), "labeled"],
+                [id(1), "labeled"],
+                [id(3), "stale"],
+            ]);
+            expect(search(rows, ` ${MESSAGE}\n`)).toEqual([
+                [2, 1, "exact"],
+                [1, 1, "exact"],
+            ]);
+        });
+
+        test("half an id, an id in another case and an id of a later message find none", () => {
+            for (const query of [
+                SESSION.slice(0, 18),
+                MESSAGE.slice(0, 8),
+                SESSION.toLowerCase(),
+                `${SESSION} ${MESSAGE}`,
+                LATER,
+            ]) {
+                expect({ query, found: search(rows, query) }).toEqual({ query, found: [] });
+            }
+        });
+
+        test("an id with no term of two characters finds none, and one past the term cap is compared whole", () => {
+            const start = Array.from({ length: 16 }, (_, part) => `part${part}`).join("-");
+            const ids = ["a-b", `${start}-left`, `${start}-right`];
+            const named = ids.map((session, index) =>
+                captured(index + 1, "User stated: Ship it.", line({ session })),
+            );
+            expect(search(named, "a-b")).toEqual([]);
+            expect(search(named, `${start}-left`)).toEqual([[2, 1, "exact"]]);
+        });
+
+        test("finds them over every page the tool reads", async () => {
+            const kernel = new FakeKernel();
+            // A newer row whose longer id starts with this one takes no place on the way.
+            const longer = captured(6, "User stated: Ship it.", line({ session: `${SESSION}-2` }));
+            for (const { object, decision } of [...rows, longer]) {
+                if (!decision) throw new Error("a captured row holds a decision");
+                kernel.seedDecision({
+                    object_id: object.object_id,
+                    decision_kind: decision.decision_kind,
+                    ...decision.payload,
+                    source_id: object.source_id,
+                    labeled: false,
+                });
+            }
+            kernel.readRowCap = 4;
+            const transport = new FakeKernelTransport(kernel);
+            const execution = await executeEidnaraSearch(
+                {
+                    kernelClient: () => clientOver(transport),
+                    resolveProjectPath: () => "git:paged",
+                },
+                { query: SESSION, limit: 3 },
+                { sessionID: "ses-paged", directory: "/tmp/paged" },
+            );
+            if (execution.status !== "complete") throw new Error(execution.text);
+            expect(transport.calls.filter(({ method }) => method === "kernel.read")).toHaveLength(
+                2,
+            );
+            expect(
+                execution.prePack.map((hit) => [hit.objectId, hit.score, hit.matchType]),
+            ).toEqual([
+                [id(3), 1, "exact"],
+                [id(2), 1, "exact"],
+                [id(1), 1, "exact"],
+            ]);
+        });
+    });
+
+    test("each kind of stored line ranks by what it says, and one that is no record of capture ranks whole", () => {
+        const rows = [
+            // A pasted block's line holds no quote and no lead.
+            captured(
+                1,
+                "From a user message: Relayed text: The badger failed.",
+                line({ lifetime: "status", speaker: "other" }),
+                "PASTED_TEXT",
+            ),
+            captured(
+                2,
+                "User stated: Ship in April.",
+                line({
+                    quote: "Ship the lynx.",
+                    model: undefined,
+                    // The session review names itself and no model.
+                    recorded_by: "change_detection",
+                }),
+            ),
+            captured(3, "User stated: Ship in May.", '{"source":"memory_capture","quote":"Ship th'),
+            captured(4, "User stated: Ship in June.", '["memory_capture","walrus"]'),
+            captured(5, "User stated: Ship in July.", line({ quote: ["ibex"], lead: ["okapi"] })),
+            // An agent that revised a captured memory gave an object of its own as the reason.
+            captured(6, "Ship in October.", '{"why":"The numbat moved.","session":"ses_reason"}'),
+            captured(7, "Ship in November.", '{"source":"The dugong moved."}'),
+        ];
+        for (const [query, found] of [
+            ["badger", [1]],
+            ["relayed", [1]],
+            ["user", [1]],
+            ["lynx", [2]],
+            ["recorded_by", []],
+            ["change_detection", []],
+            ["memory_capture", [4, 3]],
+            ["walrus", [4]],
+            ["ibex", []],
+            ["okapi", []],
+            ["numbat", [6]],
+            ["dugong", [7]],
+            ["stated", []],
+        ] as const) {
+            expect({ query, found: search(rows, query).map(([index]) => index) }).toEqual({
+                query,
+                found: [...found],
+            });
+        }
+        expect(search(rows, "june walrus")).toEqual([[4, 1, "lexical"]]);
+        expect(search(rows, "lynx change_detection")).toEqual([[2, 0.5, "lexical"]]);
+        expect(search(rows, "ses_reason")).toEqual([[6, 1, "lexical"]]);
     });
 });
 
@@ -350,11 +639,25 @@ describe("a contested statement in explicit search", () => {
             }),
         };
     };
+    const fromRows = (rows: readonly ReadRow[]) => {
+        const kernel = new FakeKernel();
+        for (const row of rows) {
+            if (row.decision)
+                kernel.seedDecision({
+                    object_id: row.object.object_id,
+                    decision_kind: row.decision.decision_kind,
+                    summary: row.decision.payload.summary,
+                    labeled: row.labeled,
+                });
+        }
+        return client(kernel);
+    };
     const record = { memory: OBJECT_B, stated_seq: 4 };
+    const unchecked = "Memory: The memory that contradicts this could not be checked just now.";
     /** The contest a search shows for `row` when the rows it read are `rows`. */
     const shown = async (row: ReadRow, rows: readonly ReadRow[]) => {
         const result = memoryResultFromRow(row, 1, "exact");
-        const { client: kernelClient, transport } = client();
+        const { client: kernelClient, transport } = fromRows(rows);
         const note = await resolveContests({
             client: kernelClient,
             results: [result],
@@ -379,7 +682,7 @@ describe("a contested statement in explicit search", () => {
         const hits =
             searchKernelMemoryRows({ rows, query: "gateway client limit", limit: 5 }) ?? [];
         expect(hits.map((hit) => hit.objectId).sort()).toEqual([OBJECT_A, OBJECT_B]);
-        await resolveContests({ client: client().client, results: hits, rows, asOf: null });
+        await resolveContests({ client: fromRows(rows).client, results: hits, rows, asOf: null });
         const packed = packSearchResults("gateway client limit", hits, "/repo");
         expect(packed.text).toContain(
             `${statement}\n${rationale}\nContested by ${OBJECT_B}: ${JSON.stringify(observation)}`,
@@ -387,6 +690,114 @@ describe("a contested statement in explicit search", () => {
         expect(packed.text.match(/Contested by /g)).toHaveLength(1);
         expect(rationale).not.toContain("500");
     });
+
+    test("checks the tip for a mark even when the report's text was already read", async () => {
+        for (const disposition of ["active", "stale", "disputed"] as const) {
+            const kernel = new FakeKernel();
+            kernel.seedDecision({
+                object_id: OBJECT_B,
+                decision_kind: "CONFIG_VALUES",
+                summary: observation,
+                disposition,
+            });
+            const { client: kernelClient, transport } = client(kernel);
+            const result = memoryResultFromRow(contested(contestedBy(record)), 1, "exact");
+            if (result.source === "memory")
+                result.contestedBy = { memory: OBJECT_B, excerpt: "cached" };
+            const note = await resolveContests({
+                client: kernelClient,
+                results: [result],
+                rows: [observed()],
+                asOf: 1,
+            });
+            expect(transport.methods()).toStrictEqual(["kernel.chain"]);
+            expect(note).toBeUndefined();
+            expect(result.source === "memory" ? result.contestedBy : undefined).toEqual(
+                disposition === "active"
+                    ? { memory: OBJECT_B, excerpt: JSON.stringify(observation) }
+                    : undefined,
+            );
+        }
+    });
+
+    test("a cached observation whose live head is unknown is named without its text", async () => {
+        const result = memoryResultFromRow(contested(contestedBy(record)), 1, "exact");
+        const note = await resolveContests({
+            client: client().client,
+            results: [result],
+            rows: [observed()],
+            asOf: 1,
+        });
+        expect(note).toBe(unchecked);
+        expect(result.source === "memory" ? result.contestedBy : undefined).toEqual({
+            memory: OBJECT_B,
+        });
+    });
+
+    for (const failure of [
+        "unavailable",
+        "malformed",
+        "late",
+        "aborted",
+        "unresolved",
+        "expired",
+    ] as const) {
+        test(`names only the contest id when the mark check is ${failure}`, async () => {
+            let now = 0;
+            const deadline = Deadline.start(5_000, () => now);
+            const controller = new AbortController();
+            const rows = [observed()];
+            const { client: kernelClient, transport } = fromRows(rows);
+            const call = transport.call.bind(transport);
+            transport.call = async (request) => {
+                const reply = await call(request);
+                switch (failure) {
+                    case "unavailable":
+                        return { state: { kind: "unavailable", reason: "store_unavailable" } };
+                    case "malformed":
+                        return { state: { kind: "available" }, chains: [] };
+                    case "late":
+                        // The tip check has only two of the search's five seconds.
+                        now = 2_000;
+                        break;
+                    case "aborted":
+                        controller.abort();
+                        break;
+                    case "unresolved":
+                        return { state: { kind: "available" }, chains: [{ state: "unresolved" }] };
+                }
+                return reply;
+            };
+            const result = memoryResultFromRow(contested(contestedBy(record)), 1, "exact");
+            if (result.source === "memory")
+                result.contestedBy = { memory: OBJECT_B, excerpt: JSON.stringify(observation) };
+            if (failure === "expired") now = deadline.endMs;
+            const note = await resolveContests({
+                client: kernelClient,
+                results: [result],
+                rows,
+                asOf: 1,
+                deadline,
+                signal: controller.signal,
+            });
+            expect(transport.methods()).toStrictEqual(
+                failure === "expired" ? [] : ["kernel.chain"],
+            );
+            if (failure !== "expired") {
+                const asked = transport.calls[0];
+                expect(asked?.body).toMatchObject({ ids: [OBJECT_B] });
+                expect(asked?.signal).toBe(controller.signal);
+                expect(asked?.timeoutMs ?? Infinity).toBeLessThanOrEqual(2_000);
+            }
+            expect(note).toBe(unchecked);
+            expect(result.source === "memory" ? result.contestedBy : undefined).toStrictEqual({
+                memory: OBJECT_B,
+            });
+            const packed = packSearchResults(OBJECT_A, [result], "/repo");
+            expect(packed.text.endsWith(`\nContested by ${OBJECT_B}`)).toBe(true);
+            expect(packed.text).not.toContain(observation);
+        });
+    }
 
     test("an observation outside the rows already read is read by id at the same store state", async () => {
         const kernel = new FakeKernel();
@@ -456,7 +867,7 @@ describe("a contested statement in explicit search", () => {
             rows: [],
             asOf: null,
         });
-        expect(note).toContain("could not be read");
+        expect(note).toBe(unchecked);
         expect(result.source === "memory" ? result.contestedBy : undefined).toEqual({
             memory: OBJECT_B,
         });
@@ -493,7 +904,7 @@ describe("a contested statement in explicit search", () => {
             rows: [],
             asOf: null,
         });
-        expect(note).toContain("could not be read");
+        expect(note).toBe(unchecked);
         expect(result.source === "memory" ? result.contestedBy : undefined).toEqual({
             memory: OBJECT_B,
         });
@@ -535,7 +946,7 @@ describe("a contested statement in explicit search", () => {
     });
 
     test("a contesting id renders as written only when it is plain, and as one bounded, quoted literal otherwise", async () => {
-        for (const plain of [OBJECT_B, "mem-agent", "Note.v2:7", "a".repeat(CONTEST_ID_CHARS)]) {
+        for (const plain of [OBJECT_B, "mem-agent", "Note.v2:7", "a".repeat(128)]) {
             expect(contestMemoryId(plain)).toBe(plain);
         }
         for (const [id, shown] of [
@@ -558,7 +969,7 @@ describe("a contested statement in explicit search", () => {
         named.object = { ...named.object, object_id: hostile };
         const hit = memoryResultFromRow(row, 1, "exact");
         await resolveContests({
-            client: client().client,
+            client: fromRows([row, named]).client,
             results: [hit],
             rows: [row, named],
             asOf: null,
@@ -581,7 +992,7 @@ describe("a contested statement in explicit search", () => {
         };
         const hit = memoryResultFromRow(row, 1, "exact");
         await resolveContests({
-            client: client().client,
+            client: fromRows([row, control]).client,
             results: [hit],
             rows: [row, control],
             asOf: null,
@@ -833,6 +1244,20 @@ function storeLargerThanOnePage(newer: number): { kernel: FakeKernel; target: st
     return { kernel, target };
 }
 
+/** The result blocks that the tool prints for `query` over `kernel`, in order. */
+async function blocksOf(kernel: FakeKernel, query: string): Promise<string[]> {
+    const execution = await executeEidnaraSearch(
+        {
+            kernelClient: () => clientOver(new FakeKernelTransport(kernel)),
+            resolveProjectPath: () => "git:paged",
+        },
+        { query },
+        { sessionID: "ses-paged", directory: "/tmp/paged" },
+    );
+    if (execution.status !== "complete") throw new Error(execution.text);
+    return execution.text.split("\n\n").filter((block) => block.startsWith("["));
+}
+
 function clientOver(transport: FakeKernelTransport): KernelClient {
     return new KernelClient({
         transport,
@@ -990,6 +1415,13 @@ describe("scanSnapshotForLexicalSearch", () => {
 
     test("reads one page for a query that carries no ranking term", async () => {
         const { kernel } = storeLargerThanOnePage(450);
+        kernel.seedDecision({
+            object_id: OBJECT_A,
+            decision_kind: "PROJECT_RULES",
+            summary: "User stated: Ship it.",
+            rationale: JSON.stringify({ source: "memory_capture", session: "a ?" }),
+            source_id: "memory_capture",
+        });
         kernel.readRowCap = 100;
         const transport = new FakeKernelTransport(kernel);
         const scan = await scanSnapshotForLexicalSearch({
@@ -1543,11 +1975,32 @@ describe("scanSnapshotForLexicalSearch over several pages", () => {
 
         const lineOf = (letter: string) =>
             all.text.split("\n").find((line) => line.includes(`id=${id(letter)} `));
-        for (const live of ["a", "b"]) expect(lineOf(live)).not.toContain("labeled");
-        for (const labeled of ["c", "d", "e", "f"])
+        for (const live of ["a", "b"]) expect(lineOf(live)).toEndWith(" match=lexical");
+        for (const labeled of ["c", "d"])
             expect(lineOf(labeled)).toEndWith(
                 " trust=[labeled] (kept for search; no line of its own in <project-memory>)",
             );
+        for (const stale of ["e", "f"])
+            expect(lineOf(stale)).toEndWith(" trust=[stale] (marked stale: it no longer holds)");
+    });
+
+    test("returns both of two labeled memories of equal text, the one marked stale last and it alone tagged so", async () => {
+        const kernel = new FakeKernel();
+        // The stale one is the newer, so it would stand first without its mark.
+        for (const [object_id, disposition] of [
+            [OBJECT_A, "active"],
+            [OBJECT_B, "stale"],
+        ] as const)
+            kernel.seedDecision({
+                object_id,
+                decision_kind: "PROJECT_RULES",
+                summary: "The backup runs at night.",
+                disposition,
+            });
+        expect(await blocksOf(kernel, "backup")).toEqual([
+            `[1] [memory] score=1.00 id=${OBJECT_A} category=PROJECT_RULES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nThe backup runs at night.`,
+            `[2] [memory] score=1.00 id=${OBJECT_B} category=PROJECT_RULES match=lexical trust=[stale] (marked stale: it no longer holds)\nThe backup runs at night.`,
+        ]);
     });
 
     test("asks about the best 64 labeled memories at once, also where the answer holds fewer", async () => {
@@ -1645,6 +2098,42 @@ describe("scanSnapshotForLexicalSearch over several pages", () => {
             );
             expect(endOf(OBJECT_B)).toBe(" status=active");
         }
+    });
+
+    test("says of a rejected approach marked stale that the rejection has ended, in its tag and in its body", async () => {
+        const kernel = new FakeKernel();
+        const rejected = {
+            trigger: "session caching",
+            rejectedStrategy: "Redis",
+            rejectionReason: "it creates split ownership",
+        };
+        const written = renderAntiMemoryContent({ ...rejected, saferAlternative: "use SQLite" });
+        // The older two are not marked. The text of the first and the third is no payload of a rejected approach.
+        const id = (letter: string) => `mem_${letter.repeat(32)}`;
+        for (const [letter, summary, disposition] of [
+            ["a", "Redis for session caching.", "active"],
+            ["b", written, "active"],
+            ["c", "Redis for session caching.", "stale"],
+            ["d", written, "stale"],
+            ["e", renderAntiMemoryContent(rejected), "stale"],
+        ] as const)
+            kernel.seedDecision({
+                object_id: id(letter),
+                decision_kind: ANTI_MEMORY_CATEGORY,
+                summary,
+                disposition,
+            });
+        const head = (place: number, letter: string) =>
+            `[${place}] [anti-memory warning] score=1.00 id=${id(letter)} match=lexical`;
+        const kept = "status=labeled (kept for search; no line of its own in <project-memory>)";
+        const ended = "status=stale (marked stale: it no longer holds)";
+        expect(await blocksOf(kernel, "session caching")).toEqual([
+            `${head(1, "b")} ${kept}\n⚠ Previously rejected: Redis. Reason: it creates split ownership. Safer alternative: use SQLite. Verify before proceeding: confirm the rejection no longer applies to session caching. (see ${id("b")})`,
+            `${head(2, "a")} ${kept}\n⚠ Previously rejected: Redis for session caching.. Reason: stored anti-memory payload is unparseable; the approach stays rejected. Verify before proceeding: confirm the rejection no longer applies to . (see ${id("a")})`,
+            `${head(3, "e")} ${ended}\n⚠ Previously rejected: Redis. Reason: it creates split ownership. The rejection no longer applies to session caching. (see ${id("e")})`,
+            `${head(4, "d")} ${ended}\n⚠ Previously rejected: Redis. Reason: it creates split ownership. Safer alternative: use SQLite. The rejection no longer applies to session caching. (see ${id("d")})`,
+            `${head(5, "c")} ${ended}\n⚠ Previously rejected: Redis for session caching.. Reason: stored anti-memory payload is unparseable. The rejection no longer applies. (see ${id("c")})`,
+        ]);
     });
 
     test("an expired anti-memory that ranks first takes no slot from an eligible memory", async () => {

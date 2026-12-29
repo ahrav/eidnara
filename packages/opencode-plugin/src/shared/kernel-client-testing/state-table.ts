@@ -38,7 +38,7 @@ export const MEMORY_STATE_TABLE: [StateKey, MemoryState][] = ALL_STATE_KEYS.map(
 /**
  * An `available` read carries `rows` at position 1; an `available` commit
  * reports one applied operation with no tokens. Only the methods the memory
- * surfaces call exist.
+ * surfaces call and the root the tool derives ids from exist.
  */
 export function stubKernelClient(state: MemoryState, rows: ReadRow[] = []): KernelClient {
     const read = async () =>
@@ -50,6 +50,7 @@ export function stubKernelClient(state: MemoryState, rows: ReadRow[] = []): Kern
             ? { state, receipt: { commit_seq: 1, replayed: false }, known_as_of: 1, tokens: [] }
             : { state };
     const stub = {
+        projectRoot: "/stub",
         read,
         commit,
         create: commit,

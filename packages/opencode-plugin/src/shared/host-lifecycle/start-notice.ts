@@ -1,4 +1,5 @@
 import { shownFilePath, shownPlainText } from "../../config/schema/eidnara";
+import type { HarnessId } from "../harness";
 import {
     type AwsProfileSource,
     AwsSourceError,
@@ -6,11 +7,20 @@ import {
     selectAwsSource,
 } from "../host-client/aws-source";
 import { logFact } from "../logger";
+import { REST } from "../notice-limit";
 import { readRegularFileSync } from "../regular-file";
 import { isPersistentStartRefusal, RETRIED_TIMEOUT_REASONS } from "./contract";
-import { OTHER_INSTALL_REMEDY, unconfirmedDaemon } from "./unconfirmed-daemon";
+import {
+    OTHER_INSTALL_REMEDY,
+    SESSION_OUTDATED,
+    STOP_THE_DAEMON,
+    unconfirmedDaemon,
+} from "./unconfirmed-daemon";
 
-export { OTHER_INSTALL_REMEDY, unconfirmedDaemon };
+export { OTHER_INSTALL_REMEDY, SESSION_OUTDATED, STOP_THE_DAEMON, unconfirmedDaemon };
+
+/** What {@link unconfirmedDaemon} says, as a notice that comes by itself has it: a stop serves every update. The log and the statuses have the whole. */
+export const UNCONFIRMED_DAEMON_NOTICE = `The daemon that runs is not confirmed as this install's, as after an update. ${STOP_THE_DAEMON} If this comes back and you use two harnesses, install the same release for both. ${REST}`;
 
 const REPEATED_TIMEOUT_ANNOUNCE_COUNT = 3;
 
@@ -128,6 +138,10 @@ export function adviceBeside<T>(reason: string, advice: T, obstacle?: string): T
 
 export const START_NOTICE_REMEDY = "Run `eidnara doctor` for details.";
 
+/** {@link START_NOTICE_REMEDY} with the harness that the doctor would ask for. */
+export const startNoticeRemedy = (harness: HarnessId): string =>
+    `Run \`eidnara doctor --harness ${harness}\` for details.`;
+
 /** Where the daemon's log is, in a user's own words: the plugin's log has the same name and another directory. */
 const DAEMON_LOG = "~/.local/share/.eidnara-coordination/eidnara.log (or under $XDG_DATA_HOME)";
 
@@ -193,6 +207,7 @@ export function managedStartNotice(
     reason: string,
     remediation: string | null,
     env: Readonly<Record<string, string | undefined>>,
+    harness: HarnessId,
     attempts = 1,
     state?: string,
     obstacle = "",
@@ -212,17 +227,19 @@ export function managedStartNotice(
               ? "The daemon payload has to lie in the node_modules directory that Eidnara is installed in; install the tarballs of the release into one directory, as the README describes."
               : suggested;
     // An obstacle holds paths, which can be long. A toast shows the beginning alone, so the step stands ahead of it.
-    return [lead, hint, obstacle, START_NOTICE_REMEDY].filter(Boolean).join(" ");
+    return [lead, hint, obstacle, startNoticeRemedy(harness)].filter(Boolean).join(" ");
 }
 
 /**
- * Each announcer delivers each persistent refusal reason once, and each retried timeout reason once it
+ * Each announcer delivers each persistent refusal once, by its advice where `unconfirmedDaemon` has one and by its
+ * reason elsewhere, and each retried timeout reason once it
  * has recurred `REPEATED_TIMEOUT_ANNOUNCE_COUNT` times. Refusals received before listener registration
  * are queued for the first listener. A listener takes the notice to show, the one to log, which names no path, and whether
  * it says that this process gets no daemon, as one about a start that only ran out of its time does not.
  */
 export function createStartRefusalAnnouncer(
     env: () => Readonly<Record<string, string | undefined>>,
+    harness: HarnessId,
 ) {
     const announced = new Set<string>();
     const timeouts = new Map<string, number>();
@@ -255,7 +272,8 @@ export function createStartRefusalAnnouncer(
             state?: string,
             obstacle?: string,
         ): void {
-            if (announced.has(unconfirmedDaemon(state, reason) ?? reason)) return;
+            const unconfirmed = unconfirmedDaemon(state, reason);
+            if (announced.has(unconfirmed ?? reason)) return;
             let attempts = 1;
             if (RETRIED_TIMEOUT_REASONS.has(reason)) {
                 if (attempt) {
@@ -268,13 +286,18 @@ export function createStartRefusalAnnouncer(
             } else if (!isPersistentStartRefusal(reason)) {
                 return;
             }
-            announced.add(unconfirmedDaemon(state, reason) ?? reason);
+            announced.add(unconfirmed ?? reason);
             logFact("start_refused", { reason });
             const advice = adviceBeside(reason, remediation, obstacle);
             const notice = (known?: string): string =>
-                managedStartNotice(reason, advice, env(), attempts, state, known);
+                managedStartNotice(reason, advice, env(), harness, attempts, state, known);
             const shown = obstacle && shownPlainText(obstacle, Number.POSITIVE_INFINITY);
-            emit(notice(shown), notice(), isPersistentStartRefusal(reason));
+            const logged = notice();
+            const told =
+                unconfirmed && unconfirmed !== SESSION_OUTDATED
+                    ? logged.replace(unconfirmed, UNCONFIRMED_DAEMON_NOTICE)
+                    : notice(shown);
+            emit(told, logged, isPersistentStartRefusal(reason));
         },
         storageUnavailable: () => once("storage", STORAGE_UNAVAILABLE_NOTICE, true),
         foreignDaemon: () => once("foreign daemon", NAMED_DAEMON_OF_ANOTHER_BUILD_NOTICE, true),

@@ -28,10 +28,10 @@ import {
     constrainProjectTextCompression,
     constrainProjectThresholdOverrides,
     keepMemorySwitchOptOuts,
+    type LoadedOffSources,
     loadBeside,
-    type MemoryOffSource,
+    loadedOffSources,
     type MemoryOptOutTier,
-    memoryOffSources,
     memoryOptOutTier,
     optOutsBeside,
     PROJECT_TIER_IGNORED,
@@ -45,24 +45,29 @@ import {
     type EidnaraConfig,
     type EidnaraConfigParse,
     EidnaraConfigSchema,
+    keepPrincipal,
+    lostPrincipalToken,
     parseEidnaraConfig,
+    RefusedConfigError,
+    refuseUnusablePrincipal,
     shownFilePath,
     UnknownConfigKeyError,
     unknownConfigKeyGroups,
+    writesPrincipal,
 } from "./schema/eidnara";
 import {
     describeRejectedKeyPath,
     redactConfigIssuePath,
     redactConfigValue,
 } from "./schema/issue-path";
+import { takeUnreadTransientTools } from "./transient-tools";
 import { type SubstituteFailure, substituteConfigVariables } from "./variable";
 
 export type { ConfigAdmission } from "./fold-authority";
 export type { LoadOutcome } from "./load-outcome";
 
-export interface EidnaraPluginConfig extends EidnaraConfig {
+export interface EidnaraPluginConfig extends EidnaraConfig, LoadedOffSources {
     disabled_hooks?: string[];
-    memoryOffSources?: readonly MemoryOffSource[];
     command?: Record<
         string,
         {
@@ -108,6 +113,8 @@ interface LoadedConfigFileDetailed extends LoadedConfigFile, ConfigKeySource {
      */
     substitutionFailures: SubstituteFailure[];
     authorityRejections: string[];
+    /** The warning on the user's file where its list of transient tools cannot be read. */
+    unreadTransientTools?: string;
     /** The file whose read failed, where `path` is that of the `eidnara.json` beside it. */
     unreadPath?: string;
 }
@@ -117,6 +124,7 @@ function failedLoad(
     source: "user" | "project",
     warning: string,
     outcome: LoadOutcome,
+    writtenText?: string,
 ): LoadedConfigFileDetailed {
     return {
         path: configPath,
@@ -128,6 +136,7 @@ function failedLoad(
         source,
         substitutionFailures: [],
         authorityRejections: [warning],
+        unreadTransientTools: takeUnreadTransientTools(source, configPath, writtenText, {}),
     };
 }
 
@@ -159,6 +168,7 @@ function loadConfigTextDetailed(
     source: "user" | "project",
     refusals: readonly string[] = [],
 ): LoadedConfigFileDetailed {
+    const readByTheDaemon = refusals.length === 0 ? rawText : undefined;
     try {
         checkNesting(rawText, 1);
         const screen = source === "user" ? screenUserTier(rawText) : screenProjectTier(rawText);
@@ -180,6 +190,7 @@ function loadConfigTextDetailed(
             );
         }
         const config: Record<string, unknown> = parsed;
+        if (source === "user" && lostPrincipalToken(substituted.failures)) config.principal = null;
         const prefix = (warning: string) => `${configPath}: ${warning}`;
         const substitutionWarnings = substituted.warnings.map(prefix);
         const substitutionFailures = substituted.failures.map((failure) => ({
@@ -214,15 +225,24 @@ function loadConfigTextDetailed(
                 ...screen.rejections,
                 ...rejectedAuthorityKeys(rejectedKeyPaths),
             ].map(prefix),
+            unreadTransientTools: takeUnreadTransientTools(
+                source,
+                configPath,
+                readByTheDaemon,
+                config,
+            ),
         };
     } catch (error) {
         const failure = error instanceof Error ? error.message : String(error);
-        return failedLoad(
+        const failed = failedLoad(
             configPath,
             source,
             `${configPath}: failed to load config: ${[...refusals, failure].join("; ")}`,
             "project-file-parse-error",
+            readByTheDaemon,
         );
+        if (source === "user" && writesPrincipal(rawText)) failed.config.principal = null;
+        return failed;
     }
 }
 
@@ -313,6 +333,7 @@ function parsePluginConfig(
 ): EidnaraPluginConfig & { configWarnings?: string[] } {
     const preMigrationWarnings: string[] = dropRemovedConfigKeys(rawConfig);
     const parsed = assertKnownConfigKeys(rawConfig, source ?? undefined);
+    if (source) refuseUnusablePrincipal(parsed, source.path);
     return pluginConfigFromParse(rawConfig, parsed, recoveries, preMigrationWarnings, retryFailure);
 }
 
@@ -456,6 +477,7 @@ function pluginConfigFromParse(
     warnings.push(
         ...keepMemorySwitchOptOuts(defaults, [{ tier: retryFailure.tier, raw: rawConfig }]),
     );
+    keepPrincipal(defaults, rawConfig);
     return {
         ...defaults,
         disabled_hooks: disabledHooks,
@@ -673,7 +695,7 @@ export function inspectPluginConfig(directory: string): LoadResultDetailed {
             }),
         );
     }
-    config.memoryOffSources = memoryOffSources(optOutTiers);
+    Object.assign(config, loadedOffSources(optOutTiers));
 
     const admission = admissionOf(userLoaded, projectLoaded);
     // First, since the start toast and the doctors show a few warnings alone.
@@ -682,6 +704,9 @@ export function inspectPluginConfig(directory: string): LoadResultDetailed {
         ...keepMemorySwitchOptOuts(config, optOutTiers),
     ];
     allWarnings.unshift(...settled.map((w) => `[config] ${w}`));
+
+    const unread = userLoaded?.unreadTransientTools;
+    if (unread !== undefined) allWarnings.unshift(`[user config] ${unread}`);
 
     if (allWarnings.length > 0) {
         config.configWarnings = allWarnings;
@@ -798,7 +823,7 @@ export function loadProjectTierAdmission(directory: string): ConfigAdmission {
         return {
             status: "unresolved",
             reason:
-                error instanceof UnknownConfigKeyError
+                error instanceof RefusedConfigError
                     ? error.message
                     : `${shownFilePath(path)}: ${error instanceof Error ? error.message : String(error)}`,
         };

@@ -36,6 +36,7 @@ use host_runtime::model_execution::backend::{
     LlmExecutionBackend, SinkStatus,
 };
 use host_runtime::model_execution::bedrock::{BedrockEndpoint, BedrockSettings};
+use host_runtime::model_execution::config::ModelExecutionLimits;
 use host_runtime::model_execution::network::NetworkSettings;
 use host_runtime::model_execution::opencode::{
     EIDNARA_MODEL_EXECUTION_CHILD_ENV, OPENCODE_MODEL_EXECUTION_AGENT, OpenCodeBackend,
@@ -57,6 +58,7 @@ use host_runtime::model_execution::subprocess::{
     SubprocessSpec, merge_cleanup,
 };
 use host_runtime::model_execution::supervisor::{SessionKey, Supervisor};
+use host_runtime::model_execution::usage::{RunObservation, TokenUsage};
 use host_runtime::{CancellationToken, CompositeComponent};
 use sha2::{Digest, Sha256};
 
@@ -264,6 +266,10 @@ fn main() {
             an_error_before_exit_1_is_the_runs_end,
         ),
         (
+            "opencode_filter_passes_only_its_tally",
+            opencode_filter_passes_only_its_tally,
+        ),
+        (
             "opencode_oversized_inline_config_rejected_before_spawn",
             opencode_oversized_inline_config_rejected_before_spawn,
         ),
@@ -327,6 +333,14 @@ fn main() {
         (
             "sigkill_escalation_when_term_ignored",
             sigkill_escalation_when_term_ignored,
+        ),
+        (
+            "parsed_usage_survives_each_replay_limit",
+            parsed_usage_survives_each_replay_limit,
+        ),
+        (
+            "only_a_child_that_was_let_go_makes_a_run_a_call",
+            only_a_child_that_was_let_go_makes_a_run_a_call,
         ),
         (
             "supervisor_delete_reaps_group",
@@ -3941,6 +3955,59 @@ fn provider_error_metadata_preserved() {
     assert_eq!(failed(&terminal).class, ErrorClass::Transient);
 }
 
+fn opencode_filter_passes_only_its_tally() {
+    use host_runtime::model_execution::backend::is_content_filter;
+    use serde_json::json;
+
+    const UNKEPT: &str = "unkept text";
+    let tally = TokenUsage::from_wire(&json!({
+        "input": 10, "output": 10, "cache_read": 0, "cache_write": 0
+    }))
+    .unwrap();
+    for (exit, has_text, written, lost, expected) in [
+        ("1", true, 10, false, Some(tally)),
+        ("1", false, 10, false, Some(tally)),
+        ("0", true, 10, false, Some(tally)),
+        ("1", true, 0, false, None),
+        ("1", true, 10, true, None),
+    ] {
+        let mut lines = opencode_success_lines(UNKEPT);
+        lines[2]["part"]["reason"] = json!("content-filter");
+        lines[2]["part"]["tokens"] = json!({
+            "input": 10, "output": written, "reasoning": if written == 0 { 2 } else { 0 },
+            "cache": {"read": 0, "write": 0}
+        });
+        if !has_text {
+            lines.remove(1);
+        }
+        lines.push(if lost {
+            json!({"type": "error", "error": {"name": "UnknownError", "data": {"message": "read ECONNRESET"}}})
+        } else {
+            json!({"type": "error", "error": {"name": "ContentFilterError", "data": {"message": "blocked"}}})
+        });
+        let (terminal, events) = run_opencode_exiting(&lines, exit);
+        let error = failed(&terminal);
+        if lost {
+            assert!(error.message.contains("connection"), "{error:?}");
+        } else {
+            assert!(is_content_filter(&error.message), "{error:?}");
+        }
+        assert!(!error.message.contains(UNKEPT));
+        assert_eq!(
+            error.message.ends_with(" before it exited with status 1"),
+            exit == "1"
+        );
+        let mut expected_events = vec![BackendEvent::HarnessDispatch {
+            harness: Harness::OpenCode,
+        }];
+        expected_events.extend(expected.map(BackendEvent::ReportedUsage));
+        assert_eq!(
+            events, expected_events,
+            "exit {exit}, written {written}, lost {lost}"
+        );
+    }
+}
+
 /// The error of a run that exits with 1 is taken where the whole output is well formed and the whole prompt went in, and never with a part of an answer.
 fn an_error_before_exit_1_is_the_runs_end() {
     let error = |message: &str, status: u64| {
@@ -4765,6 +4832,15 @@ fn pi_alias_credential_failure_retries_canonical_provider() {
     assert!(events.iter().any(
         |event| matches!(event, BackendEvent::AssistantText { text, .. } if text == "canonical answer")
     ));
+    let replacement = events
+        .iter()
+        .position(|event| matches!(event, BackendEvent::AttemptReplaced))
+        .unwrap();
+    let answer = events.iter().position(|event| matches!(event, BackendEvent::AssistantText { text, .. } if text == "canonical answer")).unwrap();
+    assert!(
+        replacement < answer,
+        "clear the old tally before the replacement answers"
+    );
     // The retry's argv contains the canonical reference, not the alias.
     let args = setup.argv();
     assert!(args.iter().any(|arg| arg == "openai/m"), "{args:?}");
@@ -5046,6 +5122,171 @@ fn model_execution_send_request() -> (SendRequest, Vec<u8>) {
         },
         b"frozen-send-bytes".to_vec(),
     )
+}
+
+fn parsed_usage_survives_each_replay_limit() {
+    let answer = "a".repeat(24 * 1024);
+    let usage = serde_json::json!({"input": 12, "output": 7, "cache_read": 4, "cache_write": 0});
+    let observation = RunObservation::Observed(Some(TokenUsage::from_wire(&usage).unwrap()));
+    let runtime = rt();
+    for harness in [Harness::OpenCode, Harness::Pi] {
+        let setup = RunSetup::new();
+        let lines = match harness {
+            Harness::OpenCode => {
+                let mut lines = opencode_success_lines(&answer);
+                lines[2]["part"]["tokens"] = serde_json::json!({
+                    "input": 12, "output": 5, "reasoning": 2, "cache": {"read": 4, "write": 0}
+                });
+                lines
+            }
+            Harness::Pi => {
+                let mut lines = pi_success_lines(&answer, "stop");
+                lines[4]["message"]["usage"] = serde_json::json!({
+                    "input": 12, "output": 7, "reasoning": 2, "cacheRead": 4, "cacheWrite": 0
+                });
+                lines
+            }
+        };
+        let file = write_transcript(setup.scratch.path(), "usage.ndjson", &lines);
+        let path = file.to_string_lossy();
+        let extra = [(TRANSCRIPT_FILE_ENV, path.as_ref())];
+        let backend: Arc<dyn LlmExecutionBackend> = match harness {
+            Harness::OpenCode => Arc::new(opencode_backend(&setup, &extra)),
+            Harness::Pi => Arc::new(pi_backend(&setup, &extra, Vec::new(), None)),
+        };
+        let key = SessionKey {
+            project_root: setup.project.path().to_path_buf(),
+            harness,
+            session: "usage-after-parse".to_owned(),
+        };
+        for (limits, bound) in [
+            (ModelExecutionLimits::default(), None),
+            (
+                ModelExecutionLimits {
+                    max_run_replay_bytes: 12 * 1024,
+                    ..ModelExecutionLimits::default()
+                },
+                Some("replay exceeded the per-run retained cap"),
+            ),
+            (
+                ModelExecutionLimits {
+                    max_retained_bytes: 20 * 1024,
+                    ..ModelExecutionLimits::default()
+                },
+                Some("aggregate retained budget is exhausted"),
+            ),
+        ] {
+            let supervisor = Supervisor::with_limits(Arc::clone(&backend), limits);
+            runtime.block_on(async {
+                let (send, body) = model_execution_send_request();
+                let run = supervisor.send(&key, send, &body).unwrap();
+                let mut stream = supervisor.subscribe(&key).unwrap();
+                let mut replay = Vec::new();
+                tokio::time::timeout(Duration::from_secs(30), async {
+                    while let Some(frame) = stream.next().await {
+                        replay.push(serde_json::from_slice::<serde_json::Value>(&frame).unwrap());
+                    }
+                })
+                .await
+                .expect("the replay closes after the terminal");
+                let terminal = &replay.last().unwrap()["unit"];
+                assert_eq!(terminal["run_id"], run, "{harness:?}, {bound:?}");
+                assert_eq!(terminal["usage"], usage, "{harness:?}, {bound:?}");
+                let mut text = replay
+                    .iter()
+                    .filter(|event| event["unit"]["type"] == "assistant_message");
+                match bound {
+                    Some(message) => {
+                        assert_eq!(terminal["type"], "error", "{harness:?}");
+                        assert_eq!(terminal["error"]["message"], message, "{harness:?}");
+                    }
+                    None => {
+                        assert_eq!(terminal["type"], "run_finished", "{harness:?}");
+                        let unit = text.next().expect("the roomy run publishes the answer");
+                        let shown = unit
+                            .pointer("/unit/message/content/0/text")
+                            .and_then(serde_json::Value::as_str);
+                        assert_eq!(shown, Some(answer.as_str()), "{harness:?}");
+                    }
+                }
+                assert!(text.next().is_none(), "{harness:?}, {bound:?}");
+                let receipt = supervisor.claim_usage(&key, &run).unwrap();
+                assert!(supervisor.claim_usage(&key, &run).is_none());
+                supervisor.delete(&key).await.unwrap();
+                assert_eq!(
+                    receipt.observation(),
+                    Some(observation),
+                    "{harness:?}, {bound:?}"
+                );
+            });
+        }
+    }
+}
+
+/// A run that the adapter refuses ahead of its fork let no child go, so its receipt is unsent though the run had
+/// started. A child that was let go and answered without a report is a call without one.
+fn only_a_child_that_was_let_go_makes_a_run_a_call() {
+    let runtime = rt();
+    for harness in [Harness::OpenCode, Harness::Pi] {
+        for (run_timeout, observation) in [
+            (Duration::MAX, RunObservation::Unsent),
+            (quick_limits().run_timeout, RunObservation::Observed(None)),
+        ] {
+            let setup = RunSetup::new();
+            let lines = match harness {
+                Harness::OpenCode => opencode_success_lines("ok"),
+                Harness::Pi => pi_success_lines("ok", "stop"),
+            };
+            let file = write_transcript(setup.scratch.path(), "plain.ndjson", &lines);
+            let path = file.to_string_lossy();
+            let extra = [(TRANSCRIPT_FILE_ENV, path.as_ref())];
+            let limits = SubprocessLimits {
+                run_timeout,
+                ..quick_limits()
+            };
+            let backend: Arc<dyn LlmExecutionBackend> = match harness {
+                Harness::OpenCode => Arc::new(opencode_backend_with_limits(&setup, &extra, limits)),
+                Harness::Pi => Arc::new(pi_backend_with_limits(
+                    &setup,
+                    &extra,
+                    Vec::new(),
+                    None,
+                    limits,
+                )),
+            };
+            let key = SessionKey {
+                project_root: setup.project.path().to_path_buf(),
+                harness,
+                session: "let-go".to_owned(),
+            };
+            let supervisor = Supervisor::new(backend);
+            runtime.block_on(async {
+                let (send, body) = model_execution_send_request();
+                let run = supervisor.send(&key, send, &body).unwrap();
+                let mut stream = supervisor.subscribe(&key).unwrap();
+                let mut replay = Vec::new();
+                tokio::time::timeout(Duration::from_secs(30), async {
+                    while let Some(frame) = stream.next().await {
+                        replay.push(serde_json::from_slice::<serde_json::Value>(&frame).unwrap());
+                    }
+                })
+                .await
+                .expect("the replay closes after the terminal");
+                let sent = observation != RunObservation::Unsent;
+                assert_eq!(replay[0]["unit"]["type"], "run_started", "{harness:?}");
+                let terminal = &replay.last().unwrap()["unit"];
+                assert_eq!(terminal["run_id"], run, "{harness:?}, {sent}");
+                let kind = if sent { "run_finished" } else { "error" };
+                assert_eq!(terminal["type"], kind, "{harness:?}");
+                assert!(terminal.get("usage").is_none(), "{harness:?}, {sent}");
+                let executed = setup.out.path().join("argv.json").exists();
+                assert_eq!(executed, sent, "{harness:?}");
+                let receipt = supervisor.claim_usage(&key, &run).unwrap();
+                assert_eq!(receipt.observation(), Some(observation), "{harness:?}");
+                supervisor.delete(&key).await.unwrap();
+            });
+        }
+    }
 }
 
 fn supervisor_delete_reaps_group() {
@@ -5564,7 +5805,10 @@ fn pi_auto_retry_supersedes_the_failed_attempts_terminal() {
         .iter()
         .filter_map(|event| match event {
             BackendEvent::AssistantText { text, .. } => Some(text.as_str()),
-            BackendEvent::HarnessDispatch { .. } | BackendEvent::AnsweringModel { .. } => None,
+            BackendEvent::HarnessDispatch { .. }
+            | BackendEvent::AnsweringModel { .. }
+            | BackendEvent::ReportedUsage(_)
+            | BackendEvent::AttemptReplaced => None,
         })
         .collect();
     assert_eq!(
