@@ -1,0 +1,38 @@
+{
+  "name": "shared case 2, a delayed search: a source served from derived state that is behind answers the record as it stood ahead of the correction, beside stale, also behind a restart; a Read of the pair held from then answers changed, and the pair it names reads the corrected text",
+  "capability": {"source": "derived", "operation": "find"},
+  "steps": [
+    {"workspace": {"name": "authorized"}},
+    {"put": {"memory": "template", "workspace": "authorized", "category": "DECISION", "summary": "Use template A", "rationale": "the authorized user recorded the first choice", "writer": "user", "lineage": "template"}},
+    {"bind": {"gateway": "host", "workspace": "authorized", "principal": "alice", "host_session": "session", "versions": [1], "sources": ["memory", "derived"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "host", "query": "template", "sources": ["derived"], "limit": 5, "deadline_ms": 1000, "expect": {
+      "count": 1,
+      "sources": [{"source": "derived", "outcome": "complete", "freshness": "current"}]
+    }}},
+    {"read": {"gateway": "host", "source": "memory", "key": {"first": "template"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "template"}}},
+    {"store": {"behind": {"source": "derived"}}},
+    {"correct": {"memory": "template", "summary": "Use template B", "rationale": "a second harness recorded the correction"}},
+    {"close": {"gateway": "host"}},
+    {"store": "restarted"},
+    {"bind": {"gateway": "host", "workspace": "authorized", "principal": "alice", "host_session": "session", "versions": [1], "sources": ["memory", "derived"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "host", "query": "template", "sources": ["derived"], "limit": 5, "deadline_ms": 1000, "expect": {
+      "count": 1,
+      "sources": [{"source": "derived", "outcome": "complete", "freshness": "stale"}]
+    }}},
+    {"find": {"gateway": "host", "query": "first", "sources": ["derived"], "limit": 5, "deadline_ms": 1000, "expect": {
+      "count": 1,
+      "sources": [{"source": "derived", "outcome": "complete", "freshness": "stale"}]
+    }}},
+    {"find": {"gateway": "host", "query": "correction", "sources": ["derived"], "limit": 5, "deadline_ms": 1000, "expect": {
+      "count": 0,
+      "sources": [{"source": "derived", "outcome": "complete", "freshness": "stale"}]
+    }}},
+    {"read": {"gateway": "host", "source": "memory", "key": {"first": "template"}, "deadline_ms": 1000, "expect": {"outcome": "changed", "memory": "template"}}},
+    {"read": {"gateway": "host", "source": "memory", "key": {"latest": "template"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "template"}}},
+    {"find": {"gateway": "host", "query": "correction", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {
+      "count": 1,
+      "includes": ["template"],
+      "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]
+    }}}
+  ]
+}

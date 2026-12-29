@@ -30,6 +30,8 @@ mod gateway_process;
 mod host_records;
 #[path = "portable_gateway/sequences.rs"]
 mod sequences;
+#[path = "portable_build/shared_cases.rs"]
+mod shared_cases;
 
 use std::collections::HashSet;
 use std::io::Write as _;

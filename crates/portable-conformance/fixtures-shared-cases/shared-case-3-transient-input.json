@@ -1,0 +1,42 @@
+{
+  "name": "shared case 3, a transient input: Bind names the class of the host's own records as transient; a candidate is ranked from its request alone and answered under the host's own key and revision, and a later revision of it as sent; no Read serves the source; and behind a close and a restart of the store a Find answers nothing of an earlier request's candidate",
+  "capability": {"source": "host_records", "operation": "find"},
+  "steps": [
+    {"workspace": {"name": "authorized"}},
+    {"put": {"memory": "kept", "workspace": "authorized", "category": "DECISION", "summary": "The durable note names a quillwort", "rationale": "a memory beside the host's own records, which the store keeps", "writer": "assistant", "lineage": "kept"}},
+    {"bind": {"gateway": "run", "workspace": "authorized", "principal": "alice", "host_session": "permitted-run", "versions": [2], "sources": ["memory", "host_records"], "operations": ["find", "read"], "expect": {"bound": {"version": 2, "retention": {"memory": "durable", "host_records": "transient"}}}}},
+    {"find": {"gateway": "run", "name": "used", "query": "template heliograph", "sources": ["host_records"], "limit": 5, "deadline_ms": 1000, "candidates": [
+      {"source": "host_records", "key": "template", "revision": 1, "fields": ["Use template A", "a restricted heliograph ledger"]}
+    ], "expect": {
+      "count": 1,
+      "sources": [{"source": "host_records", "outcome": "complete", "freshness": "current"}]
+    }}},
+    {"find": {"gateway": "run", "query": "template heliograph quillwort", "sources": ["memory", "host_records"], "limit": 5, "deadline_ms": 1000, "candidates": [
+      {"source": "host_records", "key": "template", "revision": 2, "fields": ["Use template B", "a restricted heliograph ledger"]}
+    ], "expect": {
+      "count": 2,
+      "includes": ["kept"],
+      "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}, {"source": "host_records", "outcome": "complete", "freshness": "current"}]
+    }}},
+    {"find": {"gateway": "run", "name": "nothing-held", "query": "template heliograph", "sources": ["host_records"], "limit": 5, "deadline_ms": 1000, "expect": {
+      "count": 0,
+      "sources": [{"source": "host_records", "outcome": "complete", "freshness": "current"}]
+    }}},
+    {"find": {"gateway": "run", "query": "template heliograph", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {
+      "count": 0,
+      "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]
+    }}},
+    {"read": {"gateway": "run", "source": "host_records", "key": "unwritten", "deadline_ms": 1000, "expect": {"outcome": "denied"}}},
+    {"close": {"gateway": "run"}},
+    {"store": "restarted"},
+    {"bind": {"gateway": "fresh", "workspace": "authorized", "principal": "alice", "host_session": "fresh-run", "versions": [2], "sources": ["memory", "host_records"], "operations": ["find", "read"], "expect": {"bound": {"version": 2, "retention": {"memory": "durable", "host_records": "transient"}}}}},
+    {"find": {"gateway": "fresh", "query": "template heliograph", "sources": ["host_records"], "limit": 5, "deadline_ms": 1000, "expect": {"equal_to": "nothing-held"}}},
+    {"find": {"gateway": "fresh", "query": "template heliograph", "sources": ["memory", "host_records"], "limit": 5, "deadline_ms": 1000, "expect": {
+      "count": 0,
+      "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}, {"source": "host_records", "outcome": "complete", "freshness": "current"}]
+    }}},
+    {"find": {"gateway": "fresh", "query": "template heliograph", "sources": ["host_records"], "limit": 5, "deadline_ms": 1000, "candidates": [
+      {"source": "host_records", "key": "template", "revision": 1, "fields": ["Use template A", "a restricted heliograph ledger"]}
+    ], "expect": {"count": 1, "equal_to": "used"}}}
+  ]
+}

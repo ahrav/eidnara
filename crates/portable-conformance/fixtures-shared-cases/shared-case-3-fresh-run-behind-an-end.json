@@ -1,0 +1,38 @@
+{
+  "name": "shared case 3, a fresh run behind a restriction of the grant: once the host has ended the alias through which a run read the record, that binding finds and reads nothing of it, a fresh binding that is granted no reach answers denied alike, and a binding that still holds the grant reads the corrected text",
+  "steps": [
+    {"workspace": {"name": "own"}},
+    {"workspace": {"name": "team"}},
+    {"put": {"memory": "template", "workspace": "team", "category": "DECISION", "summary": "Use template A", "rationale": "the authorized user recorded the first choice", "writer": "user", "lineage": "template", "author": "alice"}},
+    {"bind": {"gateway": "run", "workspace": "own", "principal": "bob", "host_session": "permitted-run", "versions": [2], "sources": ["memory", "shared"], "operations": ["find", "read", "reach", "end"], "expect": {"bound": {}}}},
+    {"reach": {"gateway": "run", "sources": [{"source": "shared", "workspace": "team"}], "expect": "reached"}},
+    {"find": {"gateway": "run", "query": "template", "sources": ["shared"], "limit": 5, "deadline_ms": 1000, "expect": {
+      "count": 1,
+      "includes": ["template"],
+      "sources": [{"source": "shared", "outcome": "complete", "freshness": "current"}]
+    }}},
+    {"read": {"gateway": "run", "source": "shared", "key": {"first": "template"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "template"}}},
+    {"correct": {"memory": "template", "summary": "Use template B", "rationale": "a second harness recorded the correction"}},
+    {"end": {"gateway": "run", "source": "shared", "expect": "ended"}},
+    {"find": {"gateway": "run", "name": "restricted", "query": "template", "sources": ["shared"], "limit": 5, "deadline_ms": 1000, "expect": {
+      "count": 0,
+      "sources": [{"source": "shared", "outcome": "denied"}]
+    }}},
+    {"read": {"gateway": "run", "name": "denied", "source": "shared", "key": "unwritten", "deadline_ms": 1000, "expect": {"outcome": "denied"}}},
+    {"read": {"gateway": "run", "source": "shared", "key": {"first": "template"}, "deadline_ms": 1000, "expect": {"outcome": "denied", "equal_to": "denied"}}},
+    {"read": {"gateway": "run", "source": "shared", "key": {"latest": "template"}, "deadline_ms": 1000, "expect": {"outcome": "denied", "equal_to": "denied"}}},
+    {"read": {"gateway": "run", "name": "missing", "source": "memory", "key": "unwritten", "deadline_ms": 1000, "expect": {"outcome": "missing"}}},
+    {"read": {"gateway": "run", "source": "memory", "key": {"latest": "template"}, "deadline_ms": 1000, "expect": {"outcome": "missing", "equal_to": "missing"}}},
+    {"reach": {"gateway": "run", "sources": [{"source": "shared", "workspace": "team"}], "expect": "denied"}},
+    {"bind": {"gateway": "fresh", "workspace": "own", "principal": "bob", "host_session": "fresh-run", "versions": [2], "sources": ["memory", "shared"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "fresh", "query": "template", "sources": ["shared"], "limit": 5, "deadline_ms": 1000, "expect": {
+      "count": 0,
+      "sources": [{"source": "shared", "outcome": "denied"}]
+    }}},
+    {"read": {"gateway": "fresh", "source": "shared", "key": {"latest": "template"}, "deadline_ms": 1000, "expect": {"outcome": "denied"}}},
+    {"read": {"gateway": "fresh", "source": "memory", "key": {"latest": "template"}, "deadline_ms": 1000, "expect": {"outcome": "missing"}}},
+    {"bind": {"gateway": "granted", "workspace": "team", "principal": "alice", "host_session": "fresh-run", "versions": [2], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"read": {"gateway": "granted", "source": "memory", "key": {"first": "template"}, "deadline_ms": 1000, "expect": {"outcome": "changed", "memory": "template"}}},
+    {"read": {"gateway": "granted", "source": "memory", "key": {"latest": "template"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "template"}}}
+  ]
+}
