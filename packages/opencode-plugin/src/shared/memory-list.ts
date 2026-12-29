@@ -46,7 +46,7 @@ export const MEMORY_LIST_TITLE = "Eidnara Memory";
 export const MEMORY_LIST_UNAVAILABLE_TITLE = `${MEMORY_LIST_TITLE}: Unavailable`;
 
 const DAEMON_MAY_READ_OFF =
-    "The daemon may read memory as off for this project. Its log names your own configuration file at its start and at each change of whether that file turns memory off, and warns of a file that it could not read whole.";
+    "The daemon may read memory as off for this project. Its operator may have archived it. Its log names your own configuration file at its start and at each change of whether that file turns memory off, and warns of a file that it could not read whole.";
 /** Why a row that the memory tool wrote for the search is not in the block. */
 export const KEPT_FOR_SEARCH = "written with the memory tool; a search finds it";
 /** What follows "it can enter the block" where the plugin loaded `memory.auto_inject.enabled` as off. */
