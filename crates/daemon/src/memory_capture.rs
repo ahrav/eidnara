@@ -3536,7 +3536,7 @@ pub(crate) fn is_capture_memory(object: &kernel::ObjectRow) -> bool {
 }
 
 /// The source id of the memories the agent writes with the host memory tool.
-const AGENT_MEMORY_SOURCE_ID: &str = "eidnara_memory";
+pub(crate) const AGENT_MEMORY_SOURCE_ID: &str = "eidnara_memory";
 
 /// Whether a user correction may replace `object`: a capture decision,
 /// whichever role it quotes, or a memory decision the agent wrote with the

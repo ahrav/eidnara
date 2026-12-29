@@ -367,7 +367,7 @@ Managed callers may also include `identity.provider_addresses`, a map from a pro
 
 Optional `identity.principal` names the principal on whose behalf the route is opened. A client writes the member only where it names a principal, so the compact canonical request above, which names none, stays 167 UTF-8 bytes. The member is a claim that any holder of the connection key may make with any value; it is not the local security principal of Section 2, and it grants nothing. It selects which records the route serves: a record that the daemon keeps for one principal alone is served only on a route of the record's project that names that principal, and on a route that names another principal or none it is treated as a record of another project is. An `erase_project` includes such a record even on a route of the project that names another principal or none (Section 7.17).
 
-The daemon keeps a record for one principal alone under a scope of two terms: the project's term and one exact `entity` term. The `entity` value is `principal:` followed by the 64 lowercase hexadecimal digits of the SHA-256 digest of the concatenation of the ASCII bytes `eidnara.principal.v1`, the decoded principal's UTF-8 byte length as an unsigned eight-byte big-endian integer, and those UTF-8 bytes unchanged. For `alice`, the 33 input bytes are the 20 ASCII bytes of `eidnara.principal.v1`, then `00 00 00 00 00 00 00 05`, then `61 6c 69 63 65`; the `entity` value is `principal:87e9eb5ef64cbb861e3b6fdc4ccbc203a68960f1c4335dc2bbbed534c7a63fc5`.
+The daemon keeps a record for one principal alone under a scope of two terms: the project's term and one exact `entity` term. The `entity` value is `principal:` followed by the 64 lowercase hexadecimal digits of the SHA-256 digest of the concatenation of the ASCII bytes `eidnara.principal.v1`, the decoded principal's UTF-8 byte length as an unsigned eight-byte big-endian integer, and those UTF-8 bytes unchanged. For `alice`, the 33 input bytes are the 20 ASCII bytes of `eidnara.principal.v1`, then `00 00 00 00 00 00 00 05`, then `61 6c 69 63 65`; the `entity` value is `principal:87e9eb5ef64cbb861e3b6fdc4ccbc203a68960f1c4335dc2bbbed534c7a63fc5`. A row of a `kernel.read` page carries its scope as `scope_id`: `project:` and the 64 lowercase hexadecimal digits of the project's digest for a record kept for the project, and that string, a colon and the `entity` value above for one kept for one principal alone. A client tells the two apart by the term `:principal:` and reads nothing else from it; a row whose `scope_id` is `null` or of another form is neither.
 
 The response may carry `harness_unavailable`, a string of the form `^[a-z][a-z_]{0,63}$`. The host then has no runner for the request's harness at this moment and refuses every model call of that harness with the code `harness_unavailable`; the string is the subreason, such as `descriptor_absent`. The host opens and hashes no runner for this answer. Where it cannot tell within 250 ms, it opens the route with what it last found for that harness since its start: with the subreason of that time, and without the member where it had found a runner or nothing yet. So an absent member does not say that a call would run: a call can find the runner broken, the host may not have known in time, and a host that does not know the harness, or that is older than the member, sends none. The member is diagnostic, as `credential_differences` is: the route binds whatever it says. A client takes a subreason that it does not know as it takes one that it knows, and reads a value of another form as an absent member.
 
@@ -3119,9 +3119,10 @@ target or one of its `also_replaces` targets, names a memory under `restates`, t
 live, belongs to the project, was written by capture or the host memory tool, is not served as approved on
 `explicit_search`, has no current `rejected` or `quarantined` mark of its own, and states the replaced fact: each of the
 two holds at least half of the other's distinct content words. A memory that holds the fact among several others is
-kept, and one with a few more words is retired whole. On a route that names a principal, no correction, ending or contest
-changes a memory that stands under the project alone: what capture writes stands under the principal beside it. The
-extractor is offered at most 64 reference memories. In this
+kept, and one with a few more words is retired whole.
+On a route that names a principal, no correction, ending or contest that capture makes changes a memory that stands under the project alone: what capture writes stands under the principal beside it.
+On such a route a `supersede_decision` or a `retire_decision` of `kernel.commit` that names a memory standing under the project alone answers `invalid:admission_policy`, unless that memory's `source_id` is `eidnara_memory`, the host memory tool's lineage, and so does a `disposition` on a memory standing under the project alone whose resolved taint class is not `user_inferred` (below). An operation of the three that is applied changes the memory for every route of the project, whatever principal the route names, or none. An `erase_decision` and a `review.accept` (Section 7.8) are not held to this rule. The `source_id` and the source kind are a caller's words, so the rule keeps an agent from changing the project's memory by mistake and is no boundary.
+The extractor is offered at most 64 reference memories. In this
 comparison build, the private daemon constant `COMPACT_CAPTURE_REFERENCES` is true. No runtime setting or Cargo feature
 selects the encoding. The daemon selects and trims the same reference set as the canonical build and may send `m1`,
 `m2`, and so on as the reference memories' `id` strings instead of their object ids. A model names those ids in
@@ -3924,13 +3925,15 @@ every other id. So a fact that an earlier build stored with a longer
 `source_id` takes no successor of its own, though it can fold into a live
 fact of its lineage when the request's `source_id` is within the bound, and
 none folds into a fact stored with a longer `object_id`; retiring either
-stays open. A
+stays open, and the fold and the retirement are both subject to what a route
+that names a principal is refused (above). A
 `supersede_decision` that the Kernel answers from no receipt, and whose
 domain and project scope the route accepts as for any `source_id`, reaches
 these checks in this order. A replaced fact that is missing or stands in
 another project answers `invalid:not_found`, as on any `source_id`. After the
-check of the replaced fact's user authority, a replaced fact on a reserved
-`source_id`, and a request that names one for its successor, answer
+check of the replaced fact's user authority and, on a route that names a
+principal, of whether the fact stands under the project alone (above), a
+replaced fact on a reserved `source_id`, and a request that names one for its successor, answer
 `invalid:admission_policy`. Then the fact to fold into is looked up: one that
 stands in another project answers `invalid:not_found`, live or retired, and a
 live one of the bound project on a reserved `source_id` answers
@@ -3939,7 +3942,8 @@ live one of the bound project on a reserved `source_id` answers
 `provider_egress`, and size the route accepts as for any `source_id`, and
 whose `source_id` is one, answers `invalid:invalid_input`, ahead of the check
 of its operation key. The MemoryReviewer forms no proposal that targets a
-fact on one. Retiring a fact and recording a disposition on it stay open.
+fact on one. Retiring a fact and recording a disposition on it stay open, but
+for what a route that names a principal is refused (above).
 
 A `kernel.commit` that passes its earlier checks refuses, before looking for a
 receipt, an `insert_decision` or `supersede_decision` whose spec has a
@@ -4308,7 +4312,7 @@ answers `available` with `retracted` for each candidate, its `known_as_of` and
 `invalid` with `admission_policy` once the `project_root` has passed, ahead of
 the body, and keep nothing.
 
-A repeated `kernel.commit` is answered from its receipt only on a route of the same project that names the same principal as the route it was applied on, or none if that route named none. The `spec` of an `insert_decision` or a `supersede_decision` of `kernel.commit` may carry the optional boolean `principal_only`; absent, it is `false`. `true` makes the new row a record that the daemon keeps for the route's principal alone (Section 7.2), and on a route that names no principal the operation answers `invalid` with `invalid_input` and the commit writes nothing. `false` makes it a record of the project, which is served whatever principal a route of the project names, or none, also where the route that writes it names one. A successor carries the value that its predecessor was written with, also where it folds into a live fact, and that live fact was written with the same value; any other value of either answers `invalid` with `invalid_input`, and the commit writes nothing. A row that either operation writes on a route that names a principal stores that name as its `author`, and with `principal_only: true` as its `applies_to` too; no member of the `spec` sets either, and a fold keeps the names of the live fact. On a route in whose principal the secret scanner of the running build finds a secret, each `insert_decision` and each `supersede_decision` is therefore refused, whatever its `principal_only`: where no other refusal and no stored receipt answers first, it answers `invalid` with `invalid_input`, and the commit writes nothing. Such a route opens and its reads are answered as on any other. The word does not tell this cause from another, and the same commit is refused again; a peer that is to write opens a route whose principal holds no secret, which is another principal (Section 7.2).
+A repeated `kernel.commit` is answered from its receipt only on a route of the same project that names the same principal as the route it was applied on, or none if that route named none. The `spec` of an `insert_decision` or a `supersede_decision` of `kernel.commit` may carry the optional boolean `principal_only`; absent, it is `false`. `true` makes the new row a record that the daemon keeps for the route's principal alone (Section 7.2), and on a route that names no principal the operation answers `invalid` with `invalid_input` and the commit writes nothing. `false` makes it a record of the project, which is served whatever principal a route of the project names, or none, also where the route that writes it names one. A successor carries the value that its predecessor was written with, also where it folds into a live fact, and that live fact was written with the same value; any other value of either answers `invalid` with `invalid_input`, unless a check that comes first refuses the commit with another answer, as the admission policy can for the decision that the commit replaces. In either case the commit writes nothing. A row that either operation writes on a route that names a principal stores that name as its `author`, and with `principal_only: true` as its `applies_to` too; no member of the `spec` sets either, and a fold keeps the names of the live fact. On a route in whose principal the secret scanner of the running build finds a secret, each `insert_decision` and each `supersede_decision` is therefore refused, whatever its `principal_only`: where no other refusal and no stored receipt answers first, it answers `invalid` with `invalid_input`, and the commit writes nothing. Such a route opens and its reads are answered as on any other. The word does not tell this cause from another, and the same commit is refused again; a peer that is to write opens a route whose principal holds no secret, which is another principal (Section 7.2).
 
 An available Kernel answers `chains`, one entry for each position of `ids` in
 request order, so a repeated id is answered at each of its positions. For the
