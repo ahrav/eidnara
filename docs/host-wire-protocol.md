@@ -2201,7 +2201,7 @@ source of that queue was answered since the first such end of the
 source, or since the daemon started, the hold is half an hour at first and twice
 as long each time, up to six hours. The next extraction that is answered for
 another source ends it and gives the source the place back that such holds have
-cost it. An answer that nothing can be read from ends none. A daemon start ends
+cost it. An answer that nothing can be read from ends none. On an observational route (Section 8.2) the other source is one of the route's own session: each session of such a queue has a host of its own, so an answer for a source of another session neither ends such a hold nor makes a later one six hours. A daemon start ends
 the hold. Behind it the dispatches of a source whose last extraction ended so
 stand for these ends, but for those of its recorded failures, which count towards
 a hold as above. The store does not keep their order, so the source can go behind
