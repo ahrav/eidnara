@@ -621,6 +621,9 @@ pub struct ProducerContext<'a> {
     pub memory_reader: Option<String>,
     /// Route binding freezes the smart-drop selector gate.
     pub smart_drops: bool,
+    /// [`crate::config::DaemonConfig::edits_alone`]: nobody summarizes what a pass takes, so it takes the agent's
+    /// own drops and leaves the age batch, the emergency eviction and supersession out.
+    pub agent_drops_alone: bool,
     /// `FOLDING_EPOCH_HOLD`, and a field so that a test can set it.
     pub folding_epoch_hold: bool,
     /// The host-side idle predicate uses this effective cache TTL.
@@ -5408,7 +5411,12 @@ fn apply_once(
             &tail_for_selection,
             &frozen,
             &SelectionContext {
-                pass_class: selection_class,
+                pass_class: if ctx.agent_drops_alone && selection_class == PassClass::EmergencyForce
+                {
+                    PassClass::Execute
+                } else {
+                    selection_class
+                },
                 current_total_input_tokens: usage_input_tokens,
                 ceiling_tokens,
                 protected_cutoff_ordinal: protected_tail_cutoff_ordinal(
@@ -5420,7 +5428,8 @@ fn apply_once(
                 } else {
                     loaded.meta.last_execute_ordinal
                 },
-                scheduler_pressure_execute: scheduler_outcome.pressure_execute,
+                scheduler_pressure_execute: scheduler_outcome.pressure_execute
+                    && !ctx.agent_drops_alone,
                 prior_input_sample: loaded.meta.last_emergency_input_sample,
                 has_prior_drop: loaded.meta.has_prior_emergency_drop,
                 prior_ceiling_tokens: loaded.meta.last_emergency_ceiling_tokens,
@@ -5433,7 +5442,7 @@ fn apply_once(
                 exempt_message_protected_block_ids,
             },
             &SelectionConfig {
-                smart_drops: ctx.smart_drops,
+                smart_drops: ctx.smart_drops && !ctx.agent_drops_alone,
             },
         )
     } else {
@@ -16372,6 +16381,7 @@ pub(crate) mod tests {
             memory_project: PROJECT_DIGEST,
             memory_reader: None,
             smart_drops: false,
+            agent_drops_alone: false,
             folding_epoch_hold: FOLDING_EPOCH_HOLD,
             cache_ttl: "5m".to_string(),
             cache_ttl_provenance: CacheTtlProvenance::Default,

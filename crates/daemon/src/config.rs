@@ -573,6 +573,12 @@ impl DaemonConfig {
             && ((self.compaction_enabled && !self.model_chain.is_empty()) || self.compaction_edits)
     }
 
+    /// Whether the fold engine serves a session that Eidnara does not summarize: `compaction.edits` with no
+    /// summarizer. There a pass serves the agent's own drops and selects no output by itself.
+    pub fn edits_alone(&self) -> bool {
+        self.compaction_edits && !(self.compaction_enabled && !self.model_chain.is_empty())
+    }
+
     /// The resolver preserves whether the model walk matched an entry while resolving the effective cache TTL.
     ///
     /// The default TTL schedules host-side expiry but does not set provider cache markers.
