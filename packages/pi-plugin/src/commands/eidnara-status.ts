@@ -137,6 +137,7 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                             const answer = await readDaemonStatus(false);
                             const isAnother = deps.moduleClient.generation?.() !== connection;
                             if (isAnother || answer.capture !== undefined) found = {};
+                            // A daemon that is slow with this holds the dialog's other figures back for half of a refresh at most.
                             queue = await deps.moduleClient.captureQueue?.(500);
                             return { ...found, ...answer };
                         },

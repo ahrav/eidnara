@@ -370,11 +370,12 @@ describe("Pi /eidnara-status", () => {
             return { text: entry?.text, drawn };
         };
         const today = await told(undefined);
-        let reads = 0;
-        const resting = await told(async () => {
-            reads += 1;
-            return { ...CAPTURE_QUEUE, paused: reads < 3 ? 1 : 0 };
+        const bounds: unknown[] = [];
+        const resting = await told(async (timeoutMs) => {
+            bounds.push(timeoutMs);
+            return { ...CAPTURE_QUEUE, paused: bounds.length < 3 ? 1 : 0 };
         });
+        expect(bounds).toEqual([undefined, undefined, 500, 500]);
         expect(resting.text).toBe(`${today.text} ${rests}`);
         const said = ` ${rests.replace(/\s+/g, " ")}`;
         expect(resting.drawn.map((drawn) => drawn.includes(said))).toEqual([true, false, false]);

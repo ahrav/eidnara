@@ -425,10 +425,13 @@ describe("Pi doctor", () => {
                 .flatMap((line) => line.split(/INFO (?=A store from)/)[1] ?? []);
         };
         await expectStoreFromBefore(process.env.XDG_DATA_HOME ?? "", run);
-        const refusing = storageResult("fail", "storage_unavailable", "inspect_storage");
-        expect(await run({ daemonStorage: observeDaemonStorage(async () => refusing) })).toEqual(
-            [],
-        );
+        const told = (status: string) => ({
+            daemonStorage: observeDaemonStorage(async () =>
+                storageResult(status, "storage_unavailable", "inspect_storage"),
+            ),
+        });
+        expect(await run(told("warn"))).toHaveLength(1);
+        expect(await run(told("fail"))).toEqual([]);
         expect(output).toContain(FAILING_STORAGE_LINE);
         const user = join(process.env.XDG_CONFIG_HOME ?? "", "eidnara", "eidnara.jsonc");
         writeFileSync(

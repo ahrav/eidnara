@@ -1139,11 +1139,14 @@ describe("doctor OpenCode read-only checks", () => {
             }
         };
         await expectStoreFromBefore(process.env.XDG_DATA_HOME ?? "", run);
-        const id = "readiness.storage";
-        const reason = "storage_unavailable";
-        const checks = [{ id, status: "fail", reason, remediation: "inspect_storage" }];
-        const daemon = { state: "running", checks } as never;
-        expect(await run(observeDaemonStorage(async () => daemon))).toEqual([]);
+        const told = (status: string) => {
+            const reason = "storage_unavailable";
+            const id = "readiness.storage";
+            const checks = [{ id, status, reason, remediation: "inspect_storage" }];
+            return observeDaemonStorage(async () => ({ state: "running", checks }) as never);
+        };
+        expect(await run(told("warn"))).toHaveLength(1);
+        expect(await run(told("fail"))).toEqual([]);
         expect(refused).toEqual([
             "Daemon check readiness.storage: fail (storage_unavailable) remediation=inspect_storage",
         ]);
