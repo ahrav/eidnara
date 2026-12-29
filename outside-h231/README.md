@@ -2,7 +2,7 @@
 
 This directory stands on the seat's own branch alone, for no pull request. It holds the programs and the logs behind
 the requests `OUTSIDE-explore-*` of 29 December 2026. The prototypes are two commits of this branch
-(`Rank a Find's memories by the place of their source ahead of their age` and `Say in the block's line that a record is kept for the session's user alone`).
+(`Rank a Find's memories by the place of their source ahead of their age` and `Say in the block's line that a record is kept for the session's user alone`). A third commit, `Show that a route already reads a memory of a set of principals`, holds two tests of no change.
 
 The runs: a release build of `main` at `491158677` (`run1` to `run11`) and of the prototypes (`run12` to `run17`), on
 x86_64 Linux, one daemon under a data root of its own, made-up text, no model.
