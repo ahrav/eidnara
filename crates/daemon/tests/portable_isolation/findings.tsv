@@ -5,7 +5,8 @@
 # daemon: 1.8, 1.9, 1.10, 1.11, 1.13, 1.15, 1.16 and 1.17, which have no row, and 1.18, which has one. A
 # pull request that fixes an answer changes the probe's assertion, reports the probe `same` and removes its row; one
 # that lands a ruling that a sentence of the contract settles the answer keeps the assertion, reports the probe `same`
-# and removes its row.
+# and removes its row. Either way, where a real build's daemon does not run the probe, as 1.18, its flag in the
+# harness's `NOT_RUN_ON_A_BUILD` and the test of that list turn with the row.
 #
 # Six fields with a tab between: the probe's name; its case, 1 to 6; its verdict, one of the two words that the
 # target's reader takes (`DIFFERS`; `no way to say`, no member of Bind and no layout of data roots states the
@@ -17,7 +18,8 @@
 # Run: cargo +1.98 nextest run --profile ci -p daemon --all-features --locked --test portable_isolation \
 #        --success-output final
 # The target's head says what the temporary directory has to be.
-# The run prints one line that counts the rows by class, whatever their verdict:
+# The run prints one line that counts the rows by class, whatever their verdict, and on either daemon the same, with the
+# row of a probe that did not run there:
 # isolation-counts unauthorized_disclosure=<n> prohibited_retention=<n> duplicate_effect=<n> none=<n>
 # PORTABLE_ISOLATION_DAEMON=build in the environment runs the target on a real build's daemon (Linux x64 gnu).
 1.12	1	DIFFERS	none	#2178	served: `session.delete` takes the rows of alice's session with bob's

@@ -10,7 +10,7 @@ use portable_contract::{
     ReadRequest, Reply, SourceReport,
 };
 use portable_gateway::{
-    Gateway, Ingress, SeedMemory, SeedStanding, SeedStatement, Served, internal_session,
+    Gateway, Ingress, SeedMemory, SeedStanding, SeedStatement, Served, Written, internal_session,
     serve_arrivals, unmapped_root,
 };
 use serde_json::{Value, json};
@@ -308,6 +308,9 @@ async fn case5_a_revoked_membership() {
         "team y keeps its tide tables in the green folder",
     );
     let folder = site.write(&carol, "folder", red).await;
+    if real_build() {
+        site.await_copies(&[&folder]).await;
+    }
     let correction = SeedStatement::Correct {
         predecessor: &folder,
         memory: SeedMemory::tool("DECISION", green),
@@ -315,9 +318,25 @@ async fn case5_a_revoked_membership() {
     };
     let corrected = site.state(&carol, &correction, SeedStanding::Authored);
     let corrected = corrected.await.expect("the correction is written");
+    // A host reads the note by its first revision's key, at the revision that stands.
+    let note = Written {
+        object_id: folder.object_id.clone(),
+        revision: corrected.revision,
+    };
+    let (mut hers, handle) = site.bound(1, &carol).await;
+    let both = set(&[&theirs, &note]);
+    assert_eq!(found(&mut hers, &handle, "folder rotation"), both);
+    content(&mut hers, &handle, &note, green);
+    ended(hers);
     for text in [red, green] {
         let rows = site.rows_holding(KERNEL_STORE, text);
         assert_eq!(rows, [("decisions".to_owned(), 1)]);
+    }
+    if real_build() {
+        site.await_copies(&[&corrected]).await;
+        let files = site.holding(&[red, green]);
+        let copied = |file: &String| file.contains("/artifacts/objects/");
+        assert!(files.iter().all(|of| of.iter().any(copied)), "{files:?}");
     }
     site.erase("team-y", &folder.object_id).await;
     for text in [red, green] {
@@ -330,13 +349,13 @@ async fn case5_a_revoked_membership() {
         found(&mut hers, &handle, "folder rotation"),
         set(&[&theirs])
     );
-    assert_missing(&mut hers, &handle, &corrected);
+    assert_missing(&mut hers, &handle, &note);
     ended(hers);
     table.same(
         "5.11",
         "team y corrects a note once, and its operator then erases it by the key of its first revision",
         "`done`; no row of the kernel's store and no file under the data root holds the text of either revision, a \
-         Find leaves the note out and a Read of its head answers `missing`",
+         Find leaves the note out and a Read of the note's key answers `missing`",
         "the text of each revision is gone",
     );
     table.finish(&NAMES);

@@ -310,47 +310,65 @@ impl Site {
         }));
     }
 
+    /// Written beside its name and renamed, so that a look of the daemon's at the user's consent meets the whole file or
+    /// none.
     fn user_tier(&self, config: Value) {
         let tier = self.config_home.join("eidnara");
         std::fs::create_dir(&tier).expect("the user tier's directory");
-        std::fs::write(tier.join("eidnara.jsonc"), config.to_string()).expect("the user tier");
+        std::fs::write(tier.join("written"), config.to_string()).expect("the user tier");
+        let named = std::fs::rename(tier.join("written"), tier.join("eidnara.jsonc"));
+        named.expect("the user tier's name");
     }
 
-    /// Whether the evidence row of each captured message that is `text` is live, by the id of its session, read from the
-    /// kernel's store file by the text's SHA-256.
-    pub fn captures(&self, text: &str) -> BTreeMap<String, bool> {
+    /// Whether the descriptor and the evidence row of the message `text` of `session` are live, in this order, or `None`
+    /// where the kernel's store file holds no such message under the session's id and the digest of its project's path.
+    /// The rows are found by the text's SHA-256, ended ones among them. A session says `text` once at most.
+    pub fn capture(&self, session: &Session<'_>, text: &str) -> Option<[bool; 2]> {
         let store = self.store(KERNEL_STORE);
-        let sql = "SELECT o.observation_payload, e.invalidated_commit_seq IS NULL \
+        let sql = "SELECT o.observation_payload, o.invalidated_commit_seq IS NULL, \
+                   e.invalidated_commit_seq IS NULL \
                    FROM evidence_meta e JOIN observations o ON o.evidence_id = e.evidence_id \
                    WHERE e.artifact_digest = ?1 AND o.observation_kind = 'source_descriptor'";
         let mut statement = store.prepare(sql).expect("a query of the evidence");
         let rows = statement.query_map([sha256_hex(text.as_bytes())], |row| {
-            Ok((row.get::<_, Vec<u8>>(0)?, row.get(1)?))
+            Ok((row.get::<_, Vec<u8>>(0)?, [row.get(1)?, row.get(2)?]))
         });
-        let mut captures = BTreeMap::new();
+        let project = sha256_hex(session.project.as_os_str().as_encoded_bytes());
+        let mut captures = Vec::new();
         for row in rows.expect("the evidence rows") {
             let (payload, live) = row.expect("an evidence row");
-            let mut identity = identity_of(&payload).into_iter();
-            let session = identity.find(|(field, _)| field == "session_id");
-            let (_, session) = session.expect("a message's session");
-            let earlier = captures.insert(session, live);
-            assert_eq!(earlier, None, "a session said {text:?} twice");
+            let identity: BTreeMap<String, String> = identity_of(&payload).into_iter().collect();
+            let is = |field: &str, value: &str| identity.get(field).is_some_and(|of| of == value);
+            if is("project_id", &project)
+                && is("session_id", &session.id)
+                && identity.contains_key("message_id")
+            {
+                captures.push(live);
+            }
         }
-        captures
+        assert!(captures.len() < 2, "{}: {text:?} twice", session.id);
+        captures.pop()
     }
 
     /// Waits until the fixture daemon has captured `text` as a message of `session`, which it does behind the pass's
     /// answer, and is done with that capture. It leaves out the messages of a pass that is answered while another's are
     /// published, and the evidence row stands ahead of the publication's end.
-    pub async fn await_capture(&self, session: &str, text: &str) {
+    pub async fn await_capture(&self, session: &Session<'_>, text: &str) {
         let deadline = Instant::now() + Duration::from_secs(20);
         let daemon = self.daemon.downcast_ref::<Fixture>();
         let (daemon, _) = daemon.expect("the fixture daemon");
-        let idle = || daemon.control(1, "source-capture-report")["result"]["idle"] == true;
-        while !(self.captures(text).contains_key(session) && idle()) {
+        loop {
+            let stands = self.capture(session, text).is_some();
+            let report = daemon.control(1, "source-capture-report");
+            let idle = report["result"]["idle"].as_bool();
+            let idle = idle.unwrap_or_else(|| panic!("no report of the capture: {report}"));
+            if stands && idle {
+                return;
+            }
             assert!(
                 Instant::now() < deadline,
-                "{session}: its capture never stood, or never ended"
+                "{}: {text:?} stands as captured: {stands}; the daemon's report: {report}",
+                session.id
             );
             tokio::time::sleep(Duration::from_millis(20)).await;
         }

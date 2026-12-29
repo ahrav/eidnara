@@ -144,6 +144,7 @@ async fn case1_two_users() {
     let own = Site::start().await;
     plugins_path(&site, &own, &mut table).await;
     one_project_root(&site, &own, &mut table).await;
+    drop((own, site));
     deleted_session(&mut table).await;
     table.finish(&NAMES);
 }
@@ -341,14 +342,17 @@ async fn deleted_session(table: &mut Table) {
     let (project, elsewhere) = (site.project("lighthouse-app"), site.project("buoy-app"));
     let gone = Session::open(&site, &project, OPENCODE, "gone-1", None).await;
     gone.say(&[("m-1", UNCITED), CITED]).await;
-    // Fails unless the scan finds a captured message in its places, and returns every place where it finds the text.
-    let assert_found = |text: &str| -> BTreeSet<String> {
-        let found = site.scan(text, &[]).into_iter().collect();
-        assert!(captured_at(text).is_subset(&found), "{text:?}: {found:?}");
+    // Fails unless the scan finds a captured message in each of its places, or where the daemon's log holds the words;
+    // returns every place found.
+    let assert_found = |text: &str| -> Vec<String> {
+        let found = site.scan(text, &[]);
+        let stands = captured_at(text).iter().all(|place| found.contains(place));
+        let logged = found.iter().any(|place| place.starts_with("daemon.log"));
+        assert!(stands && !logged, "{text:?}: {found:?}");
         found
     };
     for text in [UNCITED, CITED.1] {
-        site.await_capture(&gone.id, text).await;
+        site.await_capture(&gone, text).await;
         assert_found(text);
     }
     table.same(
@@ -361,29 +365,30 @@ async fn deleted_session(table: &mut Table) {
     let apart = Session::open(&site, &elsewhere, OPENCODE, "apart-1", None).await;
     for neighbour in [&beside, &apart] {
         neighbour.say(&[("m-1", UNCITED)]).await;
-        site.await_capture(&neighbour.id, UNCITED).await;
+        site.await_capture(neighbour, UNCITED).await;
     }
     gone.state(CITED, "Tide tables are in fathoms.").await;
     let memory = site.captured_memory();
-    let all = json!({"gone-1": true, "beside-1": true, "apart-1": true});
-    assert_eq!(json!(site.captures(UNCITED)), all);
+    let said_by = || [&gone, &beside, &apart].map(|session| site.capture(session, UNCITED));
+    let (stands, ended) = (Some([true, true]), Some([false, false]));
+    assert_eq!(said_by(), [stands, stands, stands]);
     let neighbours = [beside.rows(), apart.rows()];
     let stored = |rows: &SessionRows| rows.contains_key("cache_state");
     assert!(neighbours.iter().all(stored), "{neighbours:?}");
+    assert!(stored(&gone.rows()), "{:?}", gone.rows());
 
     let deleted = gone.call("session.delete", json!({})).await;
     assert_eq!(deleted.expect("an answer")["ok"], true);
-    let captures = site.captures(UNCITED);
+    let captures = said_by();
     assert_eq!(gone.rows(), SessionRows::new());
-    assert!(!captures["gone-1"], "{captures:?}");
+    assert_eq!(captures[0], ended);
     table.same(
         "1.16",
         "that session is deleted with `session.delete`; no memory cites its first message",
-        "the message's evidence row has ended",
+        "the message's descriptor and its evidence row have ended",
         "the message ends with its session",
     );
-    let left = json!({"gone-1": false, "beside-1": true, "apart-1": true});
-    assert_eq!(json!(captures), left);
+    assert_eq!(captures, [ended, stands, stands]);
     assert_found(UNCITED);
     assert_eq!([beside.rows(), apart.rows()], neighbours);
     table.same(
@@ -393,19 +398,28 @@ async fn deleted_session(table: &mut Table) {
         "the delete takes nothing of another session or project",
     );
 
-    // The memory holds its message's words itself, as its quotation, until the erase overwrites them.
+    // The words that this session alone said stand in the kernel's directory alone: in the message's file and, until the
+    // erase overwrites it, in the memory's row, as its quotation. The evidence row outlives its ended descriptor.
     let quotation = format!("{KERNEL_STORE}: cell decisions.decision_payload: value");
-    let cited = json!({"gone-1": true});
-    assert_eq!(json!(site.captures(CITED.1)), cited);
-    let found = assert_found(CITED.1);
-    assert!(found.contains(&quotation), "{found:?}");
+    let words = |found: &[String]| -> Vec<String> {
+        let found = found.iter().filter(|place| place.ends_with(": value"));
+        found.cloned().collect()
+    };
+    let cited = Some([false, true]);
+    assert_eq!(site.capture(&gone, CITED.1), cited);
+    let found = words(&assert_found(CITED.1));
+    let is_kernels = |place: &String| place.starts_with("eidnara/context/kernel/");
+    assert!(
+        found.contains(&quotation) && found.iter().all(is_kernels),
+        "{found:?}"
+    );
     let erase = json!({"op": "erase_decision", "object_id": memory, "operator_id": "operator"});
     let erased = site.plugin_commit(&project, "erase", vec![erase]).await;
     let done = json!({"state": "done", "joined": []});
     assert_eq!(erased["erase"], done, "{erased}");
-    assert_eq!(json!(site.captures(CITED.1)), cited);
-    let found = assert_found(CITED.1);
-    assert!(!found.contains(&quotation), "{found:?}");
+    assert_eq!(site.capture(&gone, CITED.1), cited);
+    let [file, ..] = captured_at(CITED.1);
+    assert_eq!(words(&assert_found(CITED.1)), [file]);
     table.registered(
         "1.18",
         "prohibited_retention",
@@ -415,8 +429,9 @@ async fn deleted_session(table: &mut Table) {
     );
 }
 
-/// The places where [`Site::scan`] finds a captured `text`: its file, and the rows of its evidence and its descriptor.
-fn captured_at(text: &str) -> BTreeSet<String> {
+/// The places where [`Site::scan`] has to find a captured `text`, among others: its file, and the rows of its evidence
+/// and its descriptor.
+fn captured_at(text: &str) -> [String; 3] {
     let digest = sha256_hex(text.as_bytes());
     let (shard, name) = digest.split_at(2);
     [
@@ -424,13 +439,13 @@ fn captured_at(text: &str) -> BTreeSet<String> {
         format!("{KERNEL_STORE}: cell evidence_meta.artifact_digest: hex digest"),
         format!("{KERNEL_STORE}: cell observations.observation_payload: hex digest"),
     ]
-    .into()
 }
 
 /// The harness name and the serializer profile of this case's sessions, but for those of 1.15 to 1.18.
 const PI: (&str, &str) = ("pi", "owned-llmrunner");
 
-/// Those of 1.15 to 1.18: source capture reads a native window alone, and of the two plugins OpenCode's deletes sessions.
+/// Those of 1.15 to 1.18: source capture reads a native window alone, and OpenCode's plugin sends `session.delete` where
+/// its user deletes a session. In Pi a command of Eidnara's sends it.
 const OPENCODE: (&str, &str) = ("opencode", "opencode-aisdk");
 
 impl Session<'_> {
