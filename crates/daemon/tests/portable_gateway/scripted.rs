@@ -5383,7 +5383,75 @@ async fn a_read_that_cannot_answer_is_unavailable() {
     assert_eq!(fixture.calls(), [], "no call is sent with no time left");
 }
 
-/// The label is the word the chain lookup gave the head, whatever mark the scanned row carries: a row scanned with
+/// O3.1: a head that its lookup gives `inferred` is found and read `outdated` where its row carries the labeled mark and
+/// its stored rationale is capture's record of work in progress with an end, a string `memory` and a string `session`:
+/// the record that the plugins' tests of an ended row plant. Every other head keeps the lookup's word, and no rationale
+/// fails a call. Such a record keeps it where the head is disputed, has no caution or is served with no labeled mark,
+/// also where the scan read its row with that mark.
+/// It rejects a gateway that labels every labeled head `outdated`, one that goes by the words of the stored text, and
+/// one that puts the end ahead of a dispute.
+#[tokio::test]
+async fn a_head_whose_record_holds_the_end_of_work_is_outdated() {
+    let end = json!({"memory": "mem_00000000000000000000000000000001", "session": "s2"});
+    let record = |lifetime: &str, ended_by: &Value| {
+        json!({"source": "memory_capture", "lifetime": lifetime, "ended_by": ended_by}).to_string()
+    };
+    let ended = record("current_work", &end);
+    let inferred = Some("inferred");
+    let kept = [
+        json!({"source": "memory_capture", "lifetime": "current_work"}).to_string(),
+        json!({"source": "memory_capture", "ended_by": end}).to_string(),
+        record("request", &end),
+        record("current_work", &json!({"memory": "mem_1"})),
+        record("current_work", &json!({"session": "s2"})),
+        record("current_work", &json!({"memory": 1, "session": "s2"})),
+        record("current_work", &json!({"memory": "mem_1", "session": 2})),
+        record("current_work", &json!(["mem_1", "s2"])),
+        ended.replace("memory_capture", "handbook"),
+        format!("{ended} and a note behind it"),
+        "The plan ended.".to_owned(),
+    ];
+    let mut cases = vec![
+        (ended.clone(), true, inferred, Some("outdated")),
+        (ended.clone(), true, Some("disputed"), Some("disputed")),
+        (ended.clone(), false, inferred, inferred),
+        (ended, false, None, None),
+    ];
+    cases.extend(kept.map(|rationale| (rationale, true, inferred, inferred)));
+    let (fixture, handle) = Fixture::bound(usize::MAX).await;
+    for (rationale, is_labeled, caution, label) in cases {
+        let marked = |row: Value| {
+            let row = with_rationale(row, &rationale);
+            if is_labeled { row } else { unlabeled(row) }
+        };
+        fixture.script(vec![
+            read(
+                0,
+                page(
+                    vec![with_rationale(memory(1, "m-1", "alpha"), &rationale)],
+                    false,
+                ),
+            ),
+            with_caution(lookup(0, &["m-1"]), 0, caution),
+            head_rows(vec![marked(memory(SCANNED, "m-1", "alpha"))]),
+        ]);
+        let found = fixture.find(&find_request(&handle, "alpha", 1, 1000)).await;
+        fixture.script(vec![
+            with_caution(chain(0, chain_to("h-1", "k", 7, true)), 0, caution),
+            head_rows(vec![marked(head("h-1", 7))]),
+        ]);
+        let read = fixture.read(&read_request(&handle, "k", 7, 1000)).await;
+        assert_eq!(found["results"][0]["key"], "first-m-1", "{rationale}");
+        assert_eq!(read["outcome"], "content", "{rationale}");
+        for of in [&found["results"][0], &read["provenance"]] {
+            let of_answer = of.get("label").and_then(Value::as_str);
+            assert_eq!(of_answer, label, "{caution:?}, {rationale}: {of}");
+        }
+    }
+}
+
+/// But for ended work, the label is the word the chain lookup gave the head, whatever mark the scanned row carries:
+/// a row scanned with
 /// the labeled mark whose lookup gives no caution, and whose head the tip serves with no labeled mark, has no label,
 /// and a head served with no labeled mark is labeled `disputed` or `outdated` as its lookup says. A caution word the
 /// gateway does not know decodes as `disputed`, as the contract crate decodes an unknown label. Read labels its

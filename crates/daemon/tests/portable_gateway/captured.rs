@@ -1,8 +1,9 @@
 //! What Find and Read serve of a memory whose stored rationale is the capture's own record: the words that were
-//! said, and nothing else the record holds. The rows of the first test are written by the daemon's capture, whose
-//! model the test plays over `memory.capture.next` and `memory.capture.submit`, as a harness does; the others are
+//! said, and nothing else the record holds. The rows of the first two tests are written by the daemon's capture, whose
+//! model the tests play over `memory.capture.next` and `memory.capture.submit`, as a harness does; the others are
 //! seeded.
 
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use daemon::kernel_route_fixtures::read_request as kernel_read;
@@ -12,7 +13,7 @@ use serde_json::{Value, json};
 use super::find::find_request;
 use super::label::{bound_on, read, read_request};
 use super::support::direct_host::request_json;
-use super::{ALPHA_ROOT, Daemon, decoded, find, seeded};
+use super::{ALPHA_ROOT, Daemon, bind_request, decoded, find, handle_of, seeded, start, tools};
 
 /// The keys of a `complete` Find for `query`, in rank order.
 async fn found(gateway: &Gateway, handle: &str, query: &str) -> Vec<String> {
@@ -39,28 +40,27 @@ const STATED: &str = "Rotate the signing key every ninety days.";
 const REPORTED: &str = "The gateway listens on port 4321.";
 const LEDGER: &str = "Ledger rules:\n\u{3a3}5 sums the ledger.\n- never post a ledger twice";
 
-/// Has the daemon capture the four messages at `ws-alpha`'s root, as Pi's plugin offers them, with [`extracted`] in
+/// Has the daemon capture `messages` of `session` at `ws-alpha`'s root, as Pi's plugin offers them, with `answer` in
 /// the model's place. Only a statement reading names a lead, so the user tier turns it on.
-async fn capture(daemon: &Daemon) {
+async fn capture(
+    daemon: &Daemon,
+    session: &str,
+    messages: Value,
+    answer: impl Fn(&Value) -> Value,
+) {
     let tier = daemon.scratch.path().join("config-home/eidnara");
-    std::fs::create_dir(&tier).expect("the user tier's directory");
+    std::fs::create_dir_all(&tier).expect("the user tier's directory");
     let settings = json!({
         "history_summarizer": {"model": MODEL},
         "memory": {"statement_reading": {"enabled": true}},
     });
     std::fs::write(tier.join("eidnara.jsonc"), settings.to_string()).expect("the user tier");
-    let route = daemon.route(Path::new(ALPHA_ROOT), "pi", SESSION).await;
+    let route = daemon.route(Path::new(ALPHA_ROOT), "pi", session).await;
     let call = |method: &str, mut body: Value| {
         body["method"] = json!(method);
-        body["session_id"] = json!(SESSION);
+        body["session_id"] = json!(session);
         request_json(&daemon.client, route, body)
     };
-    let messages = json!([
-        {"id": "amberfinch-1", "role": "user", "text": STATED},
-        {"id": "amberfinch-2", "role": "user", "text": LISTED},
-        {"id": "cobaltreed-3", "role": "assistant", "text": REPORTED},
-        {"id": "amberfinch-4", "role": "user", "text": LEDGER},
-    ]);
     let taken = call("memory.capture", json!({"messages": messages})).await;
     assert_eq!(taken["state"], "accepted", "{taken}");
     for _ in 0..16 {
@@ -73,7 +73,7 @@ async fn capture(daemon: &Daemon) {
         let submission = json!({
             "lease": work["lease"],
             "model": work["model"],
-            "output": extracted(&prompt).to_string(),
+            "output": answer(&prompt).to_string(),
         });
         let submitted = call("memory.capture.submit", submission).await;
         assert_eq!(submitted["state"], "processed", "{submitted}");
@@ -136,7 +136,13 @@ fn extracted(prompt: &Value) -> Value {
 #[tokio::test]
 async fn a_captured_statement_reads_as_its_quotation_and_no_word_of_its_record_finds_it() {
     let daemon = Daemon::start().await;
-    capture(&daemon).await;
+    let messages = json!([
+        {"id": "amberfinch-1", "role": "user", "text": STATED},
+        {"id": "amberfinch-2", "role": "user", "text": LISTED},
+        {"id": "cobaltreed-3", "role": "assistant", "text": REPORTED},
+        {"id": "amberfinch-4", "role": "user", "text": LEDGER},
+    ]);
+    capture(&daemon, SESSION, messages, extracted).await;
     let stored = daemon.read(Path::new(ALPHA_ROOT), None).await;
     let rows: Vec<&Value> = stored["rows"]
         .as_array()
@@ -218,6 +224,129 @@ async fn a_captured_statement_reads_as_its_quotation_and_no_word_of_its_record_f
     let stopped = json!([{"source": "memory", "outcome": "partial", "gap": "scan_bound", "freshness": "current"}]);
     assert_eq!(bounded["sources"], stopped);
     gateway.close().await;
+}
+
+/// Two plans of the user's, and what a later session of theirs says of each: that it is finished, and that it is off.
+const PLANS: [&str; 2] = [
+    "Next, move the parcel labels to the quay printer.",
+    "Later, paint the parcel shed green.",
+];
+const ENDINGS: [&str; 2] = [
+    "The parcel labels are on the quay printer now.",
+    "Drop the painting of the parcel shed.",
+];
+
+/// The scripted model's answer to `prompt` over those four: a plan is work in progress, and what ends one is a
+/// statement of another class that names the plan under `replaces`.
+fn planned(prompt: &Value) -> Value {
+    if prompt.get("message").is_some() {
+        return json!({"statements": []});
+    }
+    let listed = |member: &str| prompt[member].as_array().expect("a list of the prompt");
+    let decision = |message: &Value| {
+        let text = &message["text"];
+        let mut memory = json!({
+            "category": "CONSTRAINTS", "content": text, "quote": text, "speaker": "user",
+            "lifetime": "current_work",
+        });
+        if let Some(at) = ENDINGS.iter().position(|ending| text == ending) {
+            let plan = format!("User stated: {}", PLANS[at]);
+            let mut offered = listed("existing_memories").iter();
+            let plan = offered.find(|memory| memory["content"] == plan);
+            memory["replaces"] = plan.expect("the plan is offered")["id"].clone();
+            memory["lifetime"] = json!(["status", "request"][at]);
+        }
+        json!({"message_id": message["id"], "memories": [memory]})
+    };
+    let decisions: Vec<Value> = listed("messages").iter().map(decision).collect();
+    json!({"version": 1, "decisions": decisions})
+}
+
+/// O3.1: work in progress that the daemon's capture stored, and that a later statement of the user's ended, is found
+/// and read `outdated` under both versions, by the key that the live plan had, and the statement that ended it is
+/// `inferred`. It rejects a gateway that answers the lookup's caution as it stands, which labels all four `inferred`,
+/// and one that labels every row of a capture without approval `outdated`. Tool mode's Read of an ended plan names
+/// no key and no session of what ended it, which the stored row holds, nor its text, and carries the label's line and a
+/// sentence that does not call the content current.
+#[tokio::test]
+async fn an_ended_plan_is_found_and_read_outdated() {
+    let daemon = Daemon::start().await;
+    let messages = |texts: [&str; 2]| {
+        let [one, two] = texts;
+        json!([{"id": "m-1", "role": "user", "text": one}, {"id": "m-2", "role": "user", "text": two}])
+    };
+    capture(&daemon, "planning", messages(PLANS), planned).await;
+    let stored = daemon.read(Path::new(ALPHA_ROOT), None).await;
+    let rows = stored["rows"].as_array().expect("rows");
+    let live: BTreeMap<&str, &str> = rows
+        .iter()
+        .filter(|row| row["object"]["domain_id"] == "memory")
+        .map(|row| {
+            assert_eq!(row["labeled"], false, "a live plan: {row}");
+            let said = &row["decision"]["payload"]["summary"];
+            let key = &row["object"]["object_id"];
+            (said.as_str().unwrap(), key.as_str().unwrap())
+        })
+        .collect();
+    assert_eq!(live.len(), 2, "{stored}");
+    capture(&daemon, "reporting", messages(ENDINGS), planned).await;
+
+    let stated = |text: &str| format!("User stated: {text}");
+    let stored = daemon.read(Path::new(ALPHA_ROOT), None).await;
+    let mut rows = stored["rows"].as_array().expect("rows").iter();
+    let row = rows.find(|row| row["decision"]["payload"]["summary"] == stated(PLANS[0]));
+    let record = row.expect("the ended plan's row")["decision"]["payload"]["rationale"].to_string();
+    let labels = |texts: [&str; 2], label: &str| texts.map(|text| (stated(text), label.to_owned()));
+    let expected =
+        BTreeMap::from_iter([labels(PLANS, "outdated"), labels(ENDINGS, "inferred")].concat());
+    let mut endings = ["reporting", ENDINGS[0]].map(str::to_owned).to_vec();
+    for version in [1, 2] {
+        let mut gateway = daemon.gateway().with_clock(start);
+        let request = bind_request("b-1", &[version], "ws-alpha", "p-1");
+        let handle = handle_of(&gateway.bind(&request).await);
+        let found = decoded(&find(&gateway, &find_request(&handle, "parcel", 8)).await);
+        let mut labeled = BTreeMap::new();
+        for result in found["results"].as_array().expect("a Find's results") {
+            let key = result["key"].as_str().expect("a key");
+            let revision = result["revision"].as_u64().expect("a revision");
+            let read = decoded(&read(&gateway, &read_request(&handle, key, revision)).await);
+            assert_eq!(read["provenance"]["label"], result["label"], "{read}");
+            let said = read["content"]["summary"].as_str().expect("a summary");
+            match live.get(said) {
+                Some(kept) => assert_eq!(*kept, key, "{result}"),
+                None => endings.push(key.to_owned()),
+            }
+            let label = result["label"].as_str().expect("a label").to_owned();
+            labeled.insert(said.to_owned(), label);
+        }
+        assert_eq!(labeled, expected, "version {version}: {found}");
+        gateway.close().await;
+    }
+
+    let mut server = tools::server(&daemon, "ws-alpha").await;
+    let key = json!(live[stated(PLANS[0]).as_str()]);
+    let read = tools::result(&mut server, &tools::read_call(1, &key, 2));
+    let answer = &read["structuredContent"];
+    let content =
+        json!({"category": "CONSTRAINTS", "summary": stated(PLANS[0]), "rationale": PLANS[0]});
+    let provenance = json!({"source_kind": "assistant", "lineage": "memory_capture", "label": "outdated", "scope": "workspace"});
+    assert_eq!(
+        [&answer["content"], &answer["provenance"]],
+        [&content, &provenance]
+    );
+    let asked = "Use the content as the label's line below says; it is the record at the revision asked for.";
+    assert_eq!(read["content"][1]["text"], asked);
+    let of_label = read["content"][2]["text"].as_str().expect("a label's line");
+    assert!(of_label.starts_with("outdated: "), "{of_label}");
+    let is_stored = |ending: &String| record.contains(ending);
+    assert!(
+        is_stored(&endings[0]) && endings[2..].iter().any(is_stored),
+        "{record}"
+    );
+    for ending in &endings {
+        assert!(!read.to_string().contains(ending), "{ending}: {read}");
+    }
+    assert_eq!(server.finish().0, 0);
 }
 
 /// Seeds a memory in `ws-alpha` with the source kind, the lineage and the texts given, and answers its key. The row

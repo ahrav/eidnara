@@ -30,7 +30,7 @@ fn launch(workspace: &str) -> String {
 }
 
 /// A tool server on `daemon` bound to `workspace`, started once only the test's own connection is held.
-async fn server(daemon: &Daemon, workspace: &str) -> Process {
+pub(super) async fn server(daemon: &Daemon, workspace: &str) -> Process {
     started(daemon, &["--tools", &launch(workspace)]).await
 }
 
@@ -50,7 +50,7 @@ fn find_call(id: u64, query: &str) -> String {
     call(id, "memory_find", &arguments.to_string())
 }
 
-fn read_call(id: u64, key: &Value, revision: u64) -> String {
+pub(super) fn read_call(id: u64, key: &Value, revision: u64) -> String {
     let arguments = json!({"source": "memory", "key": key, "revision": revision});
     call(id, "memory_read", &arguments.to_string())
 }
@@ -69,7 +69,7 @@ fn called(id: u64, asked: &Value) -> String {
 }
 
 /// Sends `line` and returns the reply's result.
-fn result(server: &mut Process, line: &str) -> Value {
+pub(super) fn result(server: &mut Process, line: &str) -> Value {
     server.send(line.as_bytes());
     let mut reply = server.answer();
     assert!(reply["error"].is_null(), "{reply}");
@@ -105,7 +105,8 @@ fn session(mut server: Process, lines: &[String]) -> (Vec<String>, String) {
 /// `tools/list` is the listing that `README.md` holds, member for member, and each bound a description states is the
 /// contract crate's constant. What a label asks stands in each description in short, and in full in the label's own row
 /// of the contract. A third tool, a drifted schema, a bound written by hand that the constant left behind or two
-/// labels' words exchanged in both copies fails.
+/// labels' words exchanged in both copies fails, and so does a description that names `outdated` for the stale mark alone
+/// or that leaves out what a result with no label holds over.
 #[tokio::test]
 async fn the_listing_is_the_readmes_and_states_the_contracts_bounds() {
     let (_, listing) = tool_mode_section()
@@ -130,9 +131,12 @@ async fn the_listing_is_the_readmes_and_states_the_contracts_bounds() {
                        no speaker and is no sign of the user's own word. An opening such as `User stated:` is the \
                        writer's text too, and can stand beside `assistant`.";
     assert!(reads.is_some_and(|text| text.contains(source_kind)));
+    let unlabeled = "a result without one is served with no caution and holds over a labeled one, whatever their \
+                     order.";
     for tool in [0, 1] {
         let described = listed["tools"][tool]["description"].as_str();
         let described = described.expect("a description");
+        assert!(described.contains(unlabeled), "{described}");
         for (label, opening, of_row) in [
             (
                 "inferred",
@@ -141,8 +145,8 @@ async fn the_listing_is_the_readmes_and_states_the_contracts_bounds() {
             ),
             (
                 "outdated",
-                "the store holds it as stale, as after the user's `mark_stale`: use it as history and look for the \
-                 current fact",
+                "the store holds it as stale, as after the user's `mark_stale`, or as work that the user reported \
+                 finished or cancelled: use it as history and look for the current fact",
                 "Use it as history, and look for the current fact",
             ),
             (

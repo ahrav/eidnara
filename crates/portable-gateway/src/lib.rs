@@ -56,7 +56,9 @@
 //! read goes through the project terms of every scope of the store), that call can fail, and Read then answers
 //! `unavailable`; one whose record moves twice to another live head while one Read works can answer `unavailable`. A
 //! memory of the class `sensitive` is read as any other memory of the workspace, as the plugins' explicit search serves
-//! it: the provenance's label is the caution the lookup that resolved the key read for its head, the class adds none of
+//! it: the provenance's label is the caution the lookup that resolved the key read for its head, but for `outdated` in
+//! the place of `inferred` where the head's row carries the labeled mark and its stored rationale is capture's record of
+//! work in progress that ended, as in a Find's result; the class adds none of
 //! its own, and the provenance holds no member for it. The surface hides the class `secret` and a memory the store
 //! marks `rejected`, `contradicted` or `quarantined`.
 //!
@@ -947,7 +949,8 @@ impl<D: Daemon> Gateway<D> {
     /// once it holds `limit` rows that each hold every one of the terms, in those two texts together, and the
     /// position to read on from is of an
     /// older commit than each of them, takes each result's
-    /// key and label from a chain lookup, which on version 2 also names the equal memories of the last one's source just
+    /// key and its head's caution, of which that section makes the label, from a chain lookup, which on version 2 also
+    /// names the equal memories of the last one's source just
     /// behind the limit, so that their keys tell which are within it, asking again for the ids of the results alone that a
     /// lookup leaves `unresolved` behind its first id,
     /// leaves out on version 2 every one of those equal memories where their keys do not tell which are within the limit,
@@ -1031,8 +1034,8 @@ impl<D: Daemon> Gateway<D> {
     /// revision than the
     /// head's, answers `changed` with the current key and revision; the current key at an equal revision answers
     /// the head's content, its rationale as the section "What Read serves" gives it, and provenance from that same
-    /// read, with the label the lookup that resolved the key gave
-    /// the head. The Read has one budget, `deadline_ms` from
+    /// read, with the label that the section "What Read serves" makes of the caution that the lookup which resolved the
+    /// key gave the head. The Read has one budget, `deadline_ms` from
     /// `received`; a spent budget, a daemon lost at any call, the end of the source's own route,
     /// a call the daemon answers with an error, an answer
     /// that holds no page or chain, a head's page that is truncated and holds no row or that holds a row of another
