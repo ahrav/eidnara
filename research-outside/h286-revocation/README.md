@@ -54,3 +54,5 @@ were equal in every run of an arm; the times show a shape and are no release bui
 - `in-work/`: one Find in work at the host's write of the `end` (`h286_m`), 40 repetitions a wait, three runs an arm.
 - `nextest-daemon-gateway-process.log`, `head-checks-2.txt`: the daemon crate's fifteen further targets that drive an
   `eidnara-host gateway` process, on the prototype (146 passed, 19 skipped).
+- `last/`: one whole run an arm under the rig's last form (133 rows, `h286_a` to `h286_n`; `h286_m` with ten
+  repetitions a wait), and the Find pending in the contract's client (`h286_n`), three runs an arm.
