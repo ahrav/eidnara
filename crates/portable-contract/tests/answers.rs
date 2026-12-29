@@ -1858,6 +1858,16 @@ fn an_unknown_reason_keeps_its_entry_and_an_ill_formed_entry_is_dropped_alone() 
     ] {
         assert_eq!(unsupported(2, &written), None, "{written}");
     }
+    // The derive, which is no step of the decoder, reads the member under every version and by the same rule.
+    let line = bound_line(1, &["capture"], &format!(r#","unsupported":[7,{known}]"#));
+    let BindBody::Bound {
+        unsupported: derived,
+        ..
+    } = serde_json::from_str::<BindAnswer>(&line).unwrap().body
+    else {
+        panic!("{line} is bound")
+    };
+    assert_eq!(derived, [capture]);
     // On a line of version 1 what stands inside the member is passed over, as an unknown member's value is.
     for inside in [r#""operation":"\ud800""#, r#""reason":1,"reason":2"#] {
         assert_eq!(
@@ -1865,6 +1875,18 @@ fn an_unknown_reason_keeps_its_entry_and_an_ill_formed_entry_is_dropped_alone() 
             Some(vec![]),
             "{inside}"
         );
+    }
+    // A repeat is one of a defined member under version 2 alone, on whichever side of the version it stands.
+    let twice = format!(r#","unsupported":[{known}],"unsupported":[{known}]"#);
+    for version in [1, 2, 3] {
+        let ahead = bound_line(version, &["capture"], &twice);
+        let behind = bound_line(version, &["capture"], "")
+            .replace(r#","scope""#, &format!(r#"{twice},"scope""#));
+        for line in [ahead, behind] {
+            let plain = decode_answer(bound_line(version, &["capture"], "").as_bytes());
+            let expected: Option<BindAnswer> = plain.filter(|_| version != 2);
+            assert_eq!(decode_answer(line.as_bytes()), expected, "{line}");
+        }
     }
     let last = bound_line(2, &["capture"], "").replace(
         r#","scope""#,

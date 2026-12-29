@@ -707,7 +707,9 @@ fn unknown_repeated_missing_and_misshapen_fields_are_refused() {
     ));
     // Of these the first five are words of Bind's `operations` that no request stands behind.
     for word in ["capture", "select", "summarize", "edit", "infer", "erase"] {
-        refused_with_id(&format!(r#"{{"{word}":{{"request_id":"r-1"}}}}"#));
+        let line = format!(r#"{{"{word}":{{"request_id":"r-1"}}}}"#);
+        refused_with_id(&line);
+        faults(&line, "no_operation", None);
     }
     refused_with_id(r#"{"later_operation":{"x":[1],"request_id":"r-1"}}"#);
     refused_without_id(r#"{"later":{"request_id":"r-1"},"later":{"request_id":"r-2"}}"#);

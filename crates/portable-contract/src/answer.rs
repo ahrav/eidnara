@@ -41,7 +41,8 @@ use crate::{
 /// defined member under version 2 alone, and an unknown one in an answer of another version. An entry of a bound
 /// answer's `unsupported` that is no object, that names no operation this crate knows, `infer` among the words it does
 /// not, or that holds no string as its `reason` is dropped in the same way. That member is read under version 2 alone,
-/// and one that is no list reads as absent.
+/// and one that is no list reads as absent. The decoder compares an entry with neither the Bind nor `capabilities`: a
+/// client that is to know what a binding serves reads the three together.
 /// A defined string or a read member name that is no Unicode text, a defined member that appears twice, and a
 /// present `request_id` or `refusal` that is not a string make the line undecodable, and so does a line that
 /// holds neither. A line that holds `refusal` is read from `request_id`, `refusal` and `versions` alone: these are
@@ -57,7 +58,8 @@ use crate::{
 /// grows, with each entry's strings, so the entries read before a line turns out to hold `refusal`, to lack a
 /// member or to be no JSON are allocated and dropped; a list whose every entry is required ends at the first
 /// entry that is none. A line that holds `refusal`, and one that does not decode as the type's body, is read a
-/// second time, and so are the lists of `capabilities` and `unsupported`, once `version` is known.
+/// second time, and so is the list of `capabilities`, once `version` is known, and the whole of a bound answer of version
+/// 2, for its `unsupported`.
 ///
 /// [`MAX_LINE_BYTES`]: crate::MAX_LINE_BYTES
 /// [`MAX_LIST_ENTRIES`]: crate::MAX_LIST_ENTRIES
@@ -234,13 +236,13 @@ fn revision(line: &mut Reader) -> Option<Option<u64>> {
 impl Sealed for BindAnswer {
     fn body(line: &mut Reader, _: &mut u32) -> Option<Self> {
         let (mut request_id, mut version, mut handle) = (None, None, None);
-        let (mut capabilities, mut unsupported, mut scope) = (None, None, [None; 2]);
+        let (mut capabilities, mut scope) = (None, [None; 2]);
+        let mut whole = line.clone();
         let members = [
             "request_id",
             "version",
             "handle",
             "capabilities",
-            "unsupported",
             "scope",
             "refusal",
         ];
@@ -250,8 +252,7 @@ impl Sealed for BindAnswer {
                 1 => version = line.raw()?.parse().ok(),
                 2 => handle = line.string()?.filter(|handle| handle.within(HANDLE_BYTES)),
                 3 => capabilities = Some(line.raw()?),
-                4 => unsupported = Some(line.raw()?),
-                5 => scope = strings(line, ["workspace", "principal"], [NAME_BYTES; 2])?,
+                4 => scope = strings(line, ["workspace", "principal"], [NAME_BYTES; 2])?,
                 _ => return None,
             }
             Some(())
@@ -261,16 +262,20 @@ impl Sealed for BindAnswer {
         };
         let (request_id, version, handle) = (request_id?, version?, handle?);
         line.ended().then_some(())?;
-        // `version`, which says whether an entry's `retention` and `unsupported` are defined, may stand behind them.
+        // `version`, which says whether an entry's `retention` is defined, may stand behind the list.
         let classed = version == CONTRACT_VERSION_2;
         let mut list = Reader::new(capabilities?);
         let capabilities = entries(&mut list, false, |entry| capability(entry, classed))??;
-        let unsupported = match unsupported {
-            Some(list) if classed => {
-                entries(&mut Reader::new(list), false, self::unsupported)?.unwrap_or_default()
-            }
-            _ => Vec::new(),
-        };
+        // `unsupported` is a member under version 2 alone, so it is read in a pass of its own once the version is known,
+        // and a line of another version may hold anything there.
+        let mut unsupported = None;
+        if classed {
+            whole.object(&["unsupported"], |line, _| {
+                unsupported = entries(line, false, self::unsupported)?;
+                Some(())
+            })?;
+        }
+        let unsupported = unsupported.unwrap_or_default();
         Some(Self {
             request_id: Some(request_id.into_string()),
             body: BindBody::Bound {
@@ -830,12 +835,14 @@ pub enum Retention {
 /// An operation that a binding of version 2 does not serve though the build lists it, and why.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Unsupported {
+    /// One of the words of Bind's `operations`. An entry of the line with a word this crate does not know is left out.
     #[serde(deserialize_with = "word")]
     pub operation: Operation,
     #[serde(deserialize_with = "word")]
     pub reason: UnsupportedReason,
 }
 
+/// Why a binding does not serve an operation that its build lists. A client reads every reason as not served.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[non_exhaustive]

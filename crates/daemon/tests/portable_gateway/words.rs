@@ -54,6 +54,10 @@ async fn a_line_named_for_a_word_is_refused_under_its_id_with_no_call() {
     let refused = |word| json!({"request_id": word, "refusal": "malformed_request"});
     assert_eq!(json_lines(output), WORDS.map(refused));
     assert_eq!(double.store().seam_calls, before);
+    // A line that named a request and lacked a member of it would be refused with another fault.
+    for line in &json_lines(log)[..WORDS.len()] {
+        assert_eq!(line["fault"], json!({"what": "no_operation"}), "{line}");
+    }
     // The control: a Find of the same binding calls the daemon and finds the memory.
     let found = bound.find(&["memory"], "alpha", 5).await;
     assert_eq!(found["results"][0]["key"], "own", "{found}");

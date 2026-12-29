@@ -387,6 +387,16 @@ fn an_operation_or_retention_word_this_crate_does_not_know_costs_nothing() {
         assert_eq!(capabilities[0].retention, Some(class), "{word}");
         assert_eq!(bytes, plain_bytes, "{word}");
     }
+    // Nor does an entry of `unsupported` that is left out.
+    let lacking = |entries: &str| {
+        let member = format!(r#""version":2,"unsupported":[{entries}]"#);
+        let line = known.replace(r#""version":1"#, &member);
+        asked(|| decode_answer::<BindAnswer>(line.as_bytes()))
+    };
+    let entry = r#"{"operation":"infer","reason":"needs_inference"}"#;
+    let plain = lacking("");
+    assert!(plain.0.is_some());
+    assert_eq!(lacking(&[entry; 1000].join(",")), plain);
     // An escaped word reads as its plain spelling and costs what the plain line costs, a word known or not.
     let refusal = |word: &str| format!(r#"{{"request_id":"b-1","refusal":"{word}"}}"#);
     let spelled: String = "malformed_request"
