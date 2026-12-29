@@ -2,6 +2,7 @@ import { describe, expect, mock, spyOn, test } from "bun:test";
 import { mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { configurePrincipal } from "../hooks/context/module-transport";
 import {
     checkoutTree,
     OWN_PROJECT_SENTENCE,
@@ -1488,5 +1489,44 @@ describe("a rule marked stale", () => {
         expect(page).not.toContain("stale,");
         expect(page).not.toContain(LEGEND);
         expect(await listedMemory(h.client, id(1))).toBe(`- ${id(1)}\n  not in block: ${RULE}`);
+    });
+});
+
+describe("the list's line of a row written in a person's name", () => {
+    const NOTE = "I prefer tabs over spaces in the files I touch.";
+    /** One note of the memory tool that the store holds as written in ana's name. */
+    function notedByAna() {
+        const h = harness();
+        const row = h.kernel.seedDecision({
+            object_id: id(1),
+            projectRoot: PROJECT,
+            decision_kind: "PROJECT_RULES",
+            summary: NOTE,
+        });
+        Object.assign(row.decision?.payload ?? {}, { author: "ana" });
+        return h;
+    }
+    const base = `- ${id(1)}\n  not in block (written with the memory tool; a search finds it)`;
+
+    test("names that person where the session names another person or nobody", async () => {
+        for (const reader of [undefined, "ben"]) {
+            configurePrincipal(reader);
+            try {
+                expect(await listedMemory(notedByAna().client, id(1))).toBe(
+                    `${base}, written in a session of ana: ${NOTE}`,
+                );
+            } finally {
+                configurePrincipal(undefined);
+            }
+        }
+    });
+
+    test("says nothing more in a session of that person", async () => {
+        configurePrincipal("ana");
+        try {
+            expect(await listedMemory(notedByAna().client, id(1))).toBe(`${base}: ${NOTE}`);
+        } finally {
+            configurePrincipal(undefined);
+        }
     });
 });

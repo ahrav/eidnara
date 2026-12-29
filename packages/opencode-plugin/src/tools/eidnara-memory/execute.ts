@@ -85,6 +85,8 @@ function memoryView(row: ReadRow): Record<string, unknown> {
         content,
         ...(antiMemory ? { antiMemory } : {}),
         ...(decision?.payload.rationale ? { rationale: decision.payload.rationale } : {}),
+        // The person in whose name the row was written, where the store names one.
+        ...(decision?.payload.author === undefined ? {} : { author: decision.payload.author }),
         labeled: row.labeled,
         sensitivity: row.object.sensitivity,
         knownAsOf: row.token.known_as_of,

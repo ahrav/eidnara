@@ -1283,7 +1283,7 @@ describe("a note on a route that names a person", () => {
             };
             return { reply: JSON.parse(text) as Record<string, unknown>, spec };
         };
-        return { transport, note };
+        return { transport, note, client };
     }
 
     // The statement holds seven words of three letters or more (prefer, tabs, over, spaces, the, files, touch). The
@@ -1311,6 +1311,25 @@ describe("a note on a route that names a person", () => {
         );
         expect(fact.spec.principal_only).toBeUndefined();
         expect(fact.reply.keptFor).toBeUndefined();
+    });
+
+    test("a get says in whose name a row was written, and nothing of a row that names nobody", async () => {
+        const { client, transport } = anasRoute();
+        transport.kernel.seedDecision({
+            object_id: "mem_b0000000000000000000000000000002",
+            decision_kind: "NAMING",
+            summary: "The service is named harbor.",
+        });
+        const text = await run(
+            client,
+            "get",
+            { objectIds: [STATEMENT, "mem_b0000000000000000000000000000002"] },
+            "call-get-author",
+        );
+        const { memories } = JSON.parse(text) as { memories: Record<string, unknown>[] };
+        const byId = new Map(memories.map((view) => [view.objectId, view]));
+        expect(byId.get(STATEMENT)?.author).toBe("ana");
+        expect("author" in (byId.get("mem_b0000000000000000000000000000002") ?? {})).toBe(false);
     });
 
     test("a route that names nobody reads nothing more for a note and writes it as before", async () => {

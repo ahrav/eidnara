@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import { configurePrincipal } from "../../hooks/context/module-transport";
 import { estimateTokens } from "../../shared/token-estimator";
 import { boundDynamicField, MAX_RENDER_FIELD_BYTES, MAX_RENDERED_RESULT_TOKENS } from "./bounds";
 import type {
@@ -245,5 +246,41 @@ describe("packSearchResults", () => {
         );
         expect(packed.tokenCount).toBe(estimateTokens(packed.text));
         expect(packed.reason).toBe("empty-results");
+    });
+});
+
+describe("a result written in a person's name", () => {
+    const hers: MemorySearchResult = {
+        ...memoryResult(7, "I prefer tabs over spaces in the files I touch."),
+        category: "PROJECT_RULES",
+        matchType: "lexical",
+        policyLabel: "labeled",
+        author: "ana",
+    };
+    const header = (text: string) => text.split("\n").find((line) => line.startsWith("[1] "));
+
+    it("names that person where the session names another person or nobody", () => {
+        for (const reader of [undefined, "ben"]) {
+            configurePrincipal(reader);
+            try {
+                expect(header(formatSearchResults("tabs", [hers]))).toBe(
+                    `[1] [memory] score=0.90 id=${hers.objectId} category=PROJECT_RULES match=lexical trust=[labeled] author=ana (the person whose session wrote it) (kept for search; no line of its own in <project-memory>)`,
+                );
+            } finally {
+                configurePrincipal(undefined);
+            }
+        }
+    });
+
+    it("says nothing more of a row in the session's own name, or of one that names nobody", () => {
+        const plain = `[1] [memory] score=0.90 id=${hers.objectId} category=PROJECT_RULES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)`;
+        configurePrincipal("ana");
+        try {
+            expect(header(formatSearchResults("tabs", [hers]))).toBe(plain);
+        } finally {
+            configurePrincipal(undefined);
+        }
+        const { author: _, ...nameless } = hers;
+        expect(header(formatSearchResults("tabs", [nameless]))).toBe(plain);
     });
 });

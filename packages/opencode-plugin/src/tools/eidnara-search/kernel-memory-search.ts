@@ -53,6 +53,8 @@ export interface MemorySearchResult {
     lanes?: readonly string[];
     sourceName?: string;
     policyLabel?: "labeled" | "stale";
+    /** The person in whose name the row was written, where the store names one. */
+    author?: string;
     /** The causal class the daemon's route validated a `fused` result's claim under: `direct_observation`, `derived_reinjection`, or `unknown`. */
     provenance?: RouteCausality;
     /** Exact SHA-256 digest of the served revision's content bytes. */
@@ -515,6 +517,7 @@ export function memoryResultFromRow(
         category: decision?.decision_kind ?? row.object.object_kind,
         matchType,
         ...(policyLabel ? { policyLabel } : {}),
+        ...(decision?.payload.author === undefined ? {} : { author: decision.payload.author }),
         ...(contestingMemoryId === undefined ? {} : { contestingMemoryId }),
         ...(work === undefined ? {} : { work }),
         ...(changedBy === undefined ? {} : { changedBy }),

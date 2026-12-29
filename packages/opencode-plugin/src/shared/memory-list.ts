@@ -5,6 +5,7 @@
  */
 
 import { shownFilePath, shownPlainText } from "../config/schema/eidnara";
+import { configuredPrincipalName } from "../hooks/context/module-transport";
 import { EIDNARA_MEMORY_SOURCE_ID } from "../tools/eidnara-memory/execute";
 import {
     isPlainContestId,
@@ -207,6 +208,11 @@ function listedRow(
 ): string {
     const place = placeOf(row, withoutRoom);
     const state = [keptForSearch.has(row) ? `${place} (${KEPT_FOR_SEARCH})` : place];
+    // A row written in another person's name says so.
+    const author = row.decision?.payload.author;
+    if (author !== undefined && author !== configuredPrincipalName()) {
+        state.push(`written in a session of ${shownPlainText(author, 64)}`);
+    }
     if (isStale) state.unshift("stale");
     else if (result.source !== "anti_memory") {
         if (result.work?.state === "live") state.push("open work");
