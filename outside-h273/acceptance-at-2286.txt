@@ -1,0 +1,11 @@
+# holders::acceptance --ignored at the head of eid/eid-1/2286-erase-ends-cited-capture (f34adf3f4) with the module holders.rs of 171799dd8 laid over it (exit 101):
+test holders::acceptance_a_deleted_sessions_file_goes_once_the_projection_is_rebuilt ... FAILED
+test holders::acceptance_a_correction_leaves_no_evidence_without_an_owner ... FAILED
+test holders::acceptance_a_delete_and_an_erase_take_the_cited_message_in_either_order ... FAILED
+the file stands behind the daemon's own pass: sweep retired 0 kept 0, healthy true
+assertion `left == right` failed: 1 live evidence rows that nothing owns or cites, 107 bytes
+  left: (1, true)
+ right: (0, false)
+    "[(0, SessionDelete), (1, Correct)]: the file stands: true; the evidence read answers the text: yes",
+    "[(0, SessionDelete), (1, Retire)]: the file stands: true; the evidence read answers the text: yes",
+test result: FAILED. 0 passed; 3 failed; 0 ignored; 0 measured; 97 filtered out; finished in 1.94s
