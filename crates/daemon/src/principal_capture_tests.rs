@@ -396,6 +396,82 @@ async fn a_block_marks_the_lines_that_are_kept_for_its_own_reader_and_no_others(
     }
 }
 
+/// Work in progress that is kept for one person and contested: the mark stands behind the handle, the id or the number, and
+/// the words that say whom the line is for stand at the head of the text. An excerpt that would mask the text is left out,
+/// and the text stands whole.
+#[tokio::test]
+async fn contested_work_of_one_person_has_its_mark_ahead_of_whom_it_is_for() {
+    const WORK: &str = "I am moving \"main\" to the new parser.";
+    for (report, quote) in [
+        ("The parser is in place.", ": \"The parser is in place.\""),
+        ("The parser reads API_KEY=", ""),
+    ] {
+        for memory_numbered_block in [false, true] {
+            let rig = Rig::new().await;
+            let config = DaemonConfig {
+                memory_numbered_block,
+                ..capture_config()
+            };
+            rig.open_with(ALICE_LATER, config);
+            let reader = rig.reader(ALICE);
+            let kernel = rig.handler.kernel.kernel_store().unwrap();
+            let intent = kernel_route_fixtures::intent("work");
+            let written = kernel.commit(intent, |envelope| {
+                kernel_route_fixtures::ensure_domain(envelope, "memory")?;
+                let (mut ready, mut domains, mut refusal) = (false, HashSet::new(), None);
+                kernel_routes::commit::ensure_scope(
+                    envelope,
+                    &reader,
+                    &mut ready,
+                    &mut domains,
+                    &mut refusal,
+                )?;
+                let spec = kernel_route_fixtures::memory_decision_spec;
+                let scope = reader.scope_id();
+                envelope.insert_decision(spec("mem-report", &scope, "PROJECT_RULES", report))?;
+                let classes = (
+                    kernel::SourceClass::TrustedLocalCode,
+                    kernel::TaintClass::CurrentCode,
+                );
+                let labeled = kernel::EventKind::Other;
+                let labeled =
+                    kernel_route_fixtures::admission("mem-report", labeled, None, classes);
+                envelope.record_admission(labeled)?;
+                let mut work = pi_native_serving_tests::statement(&scope, "mem-work", 1);
+                work.payload.summary = stated(WORK);
+                work.payload.rationale = json!({
+                    "session": "alice-1",
+                    "lifetime": "current_work",
+                    "contested_by": { "memory": "mem-report", "stated_seq": 1 },
+                })
+                .to_string();
+                envelope.insert_attributed_decision(work, by("alice"))?;
+                let lineage = ("assistant", memory_capture::CAPTURE_SOURCE_ID, 1);
+                pi_native_serving_tests::verify_on(envelope, "mem-work", lineage)?;
+                Ok(String::new())
+            });
+            written.unwrap();
+            let day = |seq: i64| commit_day(&rig.handler, seq);
+            let (stated_day, contested_day) = (day(1), day(kernel.tip().unwrap()));
+            let block = rig.block(ALICE_LATER).await.expect("a block");
+            let handle = if memory_numbered_block {
+                "1"
+            } else {
+                "mem-work"
+            };
+            let work = block_element(&block, "CURRENT_WORK").expect("the section");
+            assert_eq!(
+                work.lines().skip(1).collect::<Vec<_>>(),
+                [format!(
+                    "{handle} (stated {stated_day}; contested {contested_day} by mem-report{quote}): (for this user alone) {}",
+                    stated(WORK)
+                )],
+                "{block}"
+            );
+        }
+    }
+}
+
 /// A person's own statements and the project's stand in one order, the newest first: with room for one of two, her block
 /// holds the one that was stated last, whosever it is.
 #[tokio::test]

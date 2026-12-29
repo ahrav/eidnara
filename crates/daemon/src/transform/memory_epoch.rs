@@ -532,6 +532,62 @@ fn an_m0_from_before_the_mark_moved_is_held_natively_and_rebuilds_once_elsewhere
     }
 }
 
+/// A session whose m0 an earlier build composed with the excerpt of a contest that this build leaves out, beside a contest
+/// that keeps its quotation. The line without its excerpt is another line, so m0 is rebuilt once on every profile, and the
+/// pass behind it changes nothing.
+#[test]
+fn an_m0_with_an_excerpt_that_is_now_left_out_rebuilds_once() {
+    let of = |lines: [(&str, &str, String); 2]| {
+        let rows = lines.map(|(id, mark, content)| CanonicalMemory {
+            object_id: id.to_owned(),
+            category: "PROJECT_RULES".to_owned(),
+            mark: mark.to_owned(),
+            content,
+        });
+        let read = crate::canonical_memory::CanonicalMemorySnapshot::new(5, false, rows.to_vec());
+        Some(CanonicalMemoryRead::Available(read.showing_its_rows()))
+    };
+    let dates = " (stated 2026-03-01; contested 2026-04-09 by mem_b";
+    let quoting = format!("{dates}: \"500.\")");
+    let named = format!("{dates})");
+    let others = ["claude-code-anthropic", "owned-llmrunner"];
+    for (profile, folds) in NATIVE
+        .into_iter()
+        .flat_map(|profile| [(profile, false), (profile, true)])
+        .chain(others.map(|profile| (profile, false)))
+    {
+        let case = format!("{profile}, folds {folds}");
+        let earlier = of([
+            (FIRST.0, "", format!("{}{dates}: \"API_KEY=\")", FIRST.2)),
+            (SECOND.0, "", format!("{}{quoting}", SECOND.2)),
+        ]);
+        let mut s = Session::first_read(profile, folds, earlier);
+        assert!(served(&s.first).contains("API_KEY"), "{case}");
+
+        s.ctx.project_memory = of([
+            (FIRST.0, &named, FIRST.2.to_owned()),
+            (SECOND.0, &quoting, SECOND.2.to_owned()),
+        ]);
+        let rebuilt = s.pass(1_000);
+        assert_eq!(outcome(&rebuilt), HARD_EPOCH, "{case}");
+        let bytes = served(&rebuilt).replace(['"', '\\'], "");
+        assert!(!bytes.contains("API_KEY"), "{case}");
+        assert!(
+            bytes.contains(&format!("mem_first{named}: {}", FIRST.2)),
+            "{case}"
+        );
+        let kept = format!("mem_second{quoting}: {}", SECOND.2).replace('"', "");
+        assert!(bytes.contains(&kept), "{case}");
+        let steady = s.pass(1_000);
+        assert_eq!(
+            (outcome(&steady), steady.committed),
+            (STEADY, false),
+            "{case}"
+        );
+        assert_eq!(served(&steady), served(&rebuilt), "{case}");
+    }
+}
+
 #[test]
 fn a_withheld_read_rebuilds_an_m0_of_kernel_memory_once_and_keeps_a_pending_epoch() {
     for profile in NATIVE {

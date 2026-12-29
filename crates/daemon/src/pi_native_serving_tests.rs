@@ -1573,6 +1573,80 @@ async fn a_contest_whose_quote_would_mask_its_statement_names_its_memory_alone()
     }
 }
 
+/// A statement that is shown with what its sentence answers is one text of two spans. The one mark of its line, of a contest
+/// or of the minute at which it was recorded, stands ahead of the colon and both spans behind it, under the id and under the
+/// number.
+#[tokio::test(flavor = "current_thread")]
+async fn a_statement_with_a_lead_takes_one_mark_ahead_of_both_of_its_spans() {
+    for memory_numbered_block in [false, true] {
+        let config = DaemonConfig {
+            memory_numbered_block,
+            ..native_config_with_a_live_chain()
+        };
+        let s = NativeMemory::new(config.clone()).await;
+        let root = s.bound.kernel_project.root().to_str().unwrap();
+        let binding = binding_with_harness(root, "pi", "ses");
+        let binding = SessionBinding { config, ..binding };
+        s.handler.bind_route(test_route(7), binding);
+        let scope = s.bound.kernel_project.scope_id();
+        let contested_by = json!({ "memory": "mem-report", "stated_seq": 1 });
+        s.change("led", |envelope| {
+            insert_statement_and_report(envelope, &scope, REPORT, false)?;
+            label_report(envelope)?;
+            for (id, revision, text, rationale) in [
+                (
+                    "mem-dated",
+                    2,
+                    "Yes, always.",
+                    json!({ "lead": "Asked about tags" }),
+                ),
+                (
+                    "mem-contested",
+                    3,
+                    "At most 300.",
+                    json!({ "lead": "Asked about the limit", "contested_by": contested_by }),
+                ),
+            ] {
+                let mut spec = statement(&scope, id, revision);
+                spec.payload.summary = format!("User stated: {text}");
+                spec.payload.rationale = rationale.to_string();
+                envelope.insert_decision(spec)?;
+                verify_on(envelope, id, ("assistant", "memory_capture", revision))?;
+            }
+            Ok(())
+        });
+        let at = |seq: i64| {
+            let at = s.kernel.commit_recorded_at(seq).unwrap().unwrap();
+            chrono::DateTime::from_timestamp_millis(at).unwrap()
+        };
+        let written = at(s.kernel.tip().unwrap());
+        s.use_file("writer", "docs/release-notes.md", 1_000);
+        let (_, m0) = s.m0().await;
+        for (id, number, mark, spans) in [
+            (
+                "mem-dated",
+                "2",
+                format!(" [{}]", written.format("%Y-%m-%dT%H:%MZ")),
+                "Asked about tags […] Yes, always.",
+            ),
+            (
+                "mem-contested",
+                "1",
+                format!(
+                    " (stated {}; contested {} by mem-report: \"{REPORT}\")",
+                    at(1).format("%Y-%m-%d"),
+                    written.format("%Y-%m-%d")
+                ),
+                "Asked about the limit […] At most 300.",
+            ),
+        ] {
+            let handle = if memory_numbered_block { number } else { id };
+            let shown: Vec<&str> = m0.lines().filter(|line| line.contains(spans)).collect();
+            assert_eq!(shown, [format!("{handle}{mark}: User stated: {spans}")]);
+        }
+    }
+}
+
 /// A capture statement `id` at revision `revision` of the capture lineage.
 pub(crate) fn statement(scope: &str, id: &str, revision: i64) -> kernel::DecisionSpec {
     let mut spec = kernel_route_fixtures::memory_decision_spec(
@@ -2792,6 +2866,33 @@ async fn a_statement_is_left_out_until_a_fold_finds_its_message_gone() {
     let back = s.turn(8, false).await;
     assert_eq!(OwnSession::shown(&back, 1), IN_MESSAGE);
     assert_eq!(OwnSession::shown(&back, 5), NOWHERE);
+}
+
+/// A block that lists a file gives the minute of another session's statement and none to the session's own statement that a
+/// fold brought in: the session knows when it was made.
+#[tokio::test(flavor = "current_thread")]
+async fn an_own_statement_in_the_block_takes_no_minute_where_a_listed_file_dates_the_others() {
+    let mut s = OwnSession::new().await;
+    s.state(99, json!({ "session": "another", "message": "m1" }));
+    s.0.use_file("another", "docs/release-notes.md", 1_000);
+    for turn in 1..=4 {
+        s.turn(turn, turn == 1).await;
+    }
+    s.summarize(1, (1, 4));
+    let folded = s.flushed().await;
+    let [lead, _] = OwnSession::parts(&folded);
+    assert!(lead.contains("docs/release-notes.md"), "{lead}");
+    let of = |turn: usize| {
+        let text = format!(": User stated: {}", OwnSession::rule(turn));
+        let mut lines = lead.lines().filter_map(|line| line.strip_suffix(&text));
+        lines.next().unwrap().to_owned()
+    };
+    assert_eq!(of(1), OwnSession::id(1));
+    let opens = format!("{} [", OwnSession::id(99));
+    assert!(
+        of(99).starts_with(&opens) && of(99).ends_with("Z]"),
+        "{lead}"
+    );
 }
 
 /// A statement in the block is read as any other from then on: withdrawn, it goes with the next pass and by one more m0.

@@ -2255,6 +2255,62 @@ async fn a_statement_is_dated_by_the_commit_that_first_recorded_it() {
     assert_eq!(shown(&response), expected);
 }
 
+/// The read that finds a file dates the statements, also where the budget then admits no line of the file. A statement
+/// whose first commit has no time in the log takes no mark, and one with a lead stands with both of its spans.
+#[tokio::test]
+async fn a_statement_keeps_its_minute_where_the_budget_admits_no_file_and_none_without_a_time() {
+    let (handler, _dir, project) = project_with(&[(NOTES, BODY)]).await;
+    let tabs_seq = store_statement(
+        &handler,
+        &project,
+        ("mem-tabs", "s1", "Indent with tabs."),
+        true,
+    );
+    let rationale = json!({
+        "source": "memory_capture", "session": "s2", "lead": "Asked about tags", "stated_seq": 0
+    });
+    let store = handler.kernel.kernel_store().unwrap();
+    assert_eq!(store.commit_recorded_at(0).unwrap(), None);
+    store_row(
+        &handler,
+        &project,
+        ("mem-led", "Yes, always."),
+        Some(rationale),
+    );
+    record_use(&handler, &project, "s1", NOTES);
+
+    let budget = 200.0;
+    let named = delivered_lines(&handler, &project, "reader");
+    assert_eq!(named.len(), 1, "{named:?}");
+    let within = delivered_lines_within(&handler, &project, "reader", budget);
+    assert_eq!(within, Vec::<String>::new());
+    let binding = session_binding(&project, "reader");
+    let read = canonical_memory::read_project_memory(
+        &handler.kernel,
+        &binding.kernel_project,
+        "reader",
+        budget,
+    );
+    let facts = read
+        .rows()
+        .iter()
+        .filter(|row| row.category == "PROJECT_RULES");
+    let mut lines: Vec<String> = facts.map(memory_render::render_memory_line).collect();
+    lines.sort();
+    let at = store.commit_recorded_at(tabs_seq).unwrap().unwrap();
+    let at = chrono::DateTime::from_timestamp_millis(at).unwrap();
+    assert_eq!(
+        lines,
+        [
+            "mem-led: User stated: Asked about tags […] Yes, always.".to_owned(),
+            format!(
+                "mem-tabs [{}]: User stated: Indent with tabs.",
+                at.format("%Y-%m-%dT%H:%MZ")
+            ),
+        ]
+    );
+}
+
 /// The registry row under `id`, as its kind and its domain, when the registry holds one.
 fn registered(handler: &Handler, id: &str) -> Option<(String, String)> {
     let store = handler.kernel.kernel_store().unwrap();
