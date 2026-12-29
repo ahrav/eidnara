@@ -191,6 +191,7 @@ mod erase;
 mod find;
 mod identity;
 mod read;
+mod references;
 mod route;
 mod seed;
 mod serve;
@@ -203,11 +204,11 @@ use std::sync::atomic::Ordering;
 
 use portable_contract::{
     BindAnswer, BindBody, BindRequest, BindingScope, CONTRACT_VERSION, CONTRACT_VERSION_2,
-    Capability, Coverage, EndAnswer, EndBody, EndOutcome, EndRequest, FindAnswer, FindBody,
-    FindRequest, HOST_RECORDS_SOURCE, Malformed, Operation, ReachAnswer, ReachBody, ReachOutcome,
-    ReachRequest, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Request, Retention,
-    SERVED_VERSIONS, SourceReport, WriteAnswer, WriteBody, WriteOutcome, WriteRequest,
-    choose_version,
+    Candidate, Capability, Coverage, EndAnswer, EndBody, EndOutcome, EndRequest, FindAnswer,
+    FindBody, FindRequest, HOST_RECORDS_SOURCE, HOST_REFERENCES_SOURCE, Malformed, Operation,
+    ReachAnswer, ReachBody, ReachOutcome, ReachRequest, ReadAnswer, ReadBody, ReadOutcome,
+    ReadRequest, Refusal, Request, Retention, SERVED_VERSIONS, SourceReport, WriteAnswer,
+    WriteBody, WriteOutcome, WriteRequest, choose_version,
 };
 use subtle::ConstantTimeEq as _;
 
@@ -376,6 +377,8 @@ pub struct Binding<D: Daemon = Wire> {
     lists_reach: bool,
     /// Whether Bind's `operations` listed `end`.
     lists_end: bool,
+    /// Whether Bind's `operations` listed `write`, which the prototype of the references serves.
+    lists_write: bool,
     project_root: PathBuf,
     memory: Reached<D::Route>,
     /// Each alias that the binding's one `reach` mapped and no `end` named, with what it reaches; `None` until a `reach`
@@ -543,6 +546,8 @@ pub struct Gateway<D: Daemon = Wire> {
     met: Met,
     /// The gateway's log has named the daemon's other build, which it does once.
     named_another_build: bool,
+    /// The directory of the gateway's own index of references, where its launch asks for the prototype of them.
+    references: Option<PathBuf>,
 }
 
 impl<D: Daemon> fmt::Debug for Gateway<D> {
@@ -587,7 +592,43 @@ impl<D: Daemon> Gateway<D> {
             ended: Vec::new(),
             met: Met::default(),
             named_another_build: false,
+            references: None,
         }
+    }
+
+    /// The same gateway, which keeps references to records that a host owns in an index of its own under `directory`. A
+    /// prototype of the outside seat h224: a binding of version 2 is listed [`HOST_REFERENCES_SOURCE`] with Find, Read
+    /// and `write` and the retention class `reference`. A `write` of the form `refer` hands a reference in and one of
+    /// the form `retire` takes it back, a Find ranks the references of the binding's principal as it ranks candidates
+    /// and answers each under the host's key and revision as stored, and a Read of the stored pair answers `reference`
+    /// and no content. An alias that a `reach` mapped under the source's name stays an alias.
+    pub fn with_references(self, directory: impl Into<PathBuf>) -> Self {
+        Self {
+            references: Some(directory.into()),
+            ..self
+        }
+    }
+
+    /// The index of the binding's references, where the gateway keeps references and the binding serves `operation`
+    /// on them under `source`.
+    fn references_of(
+        &self,
+        binding: &Binding<D>,
+        source: &str,
+        operation: Operation,
+    ) -> Option<PathBuf> {
+        let directory = self.references.as_ref()?;
+        let mut aliases = binding.reached.iter().flatten();
+        let allowed = match operation {
+            Operation::Write => binding.lists_write,
+            _ => binding.served.contains(&operation),
+        };
+        let serves = source == HOST_REFERENCES_SOURCE
+            && binding.version == CONTRACT_VERSION_2
+            && binding.lists(source)
+            && !aliases.any(|(alias, _)| alias == source)
+            && allowed;
+        serves.then(|| references::index_of(directory, &binding.project_root))
     }
 
     /// An unbound gateway that reaches the daemon through `daemon`, so a test can script the daemon's answers.
@@ -703,17 +744,27 @@ impl<D: Daemon> Gateway<D> {
             served,
             lists_reach: request.operations.iter().any(|word| word == REACH),
             lists_end: request.operations.iter().any(|word| word == END),
+            lists_write: request.allows(Operation::Write),
             memory: Reached::of(route, &project_root, &identity),
             project_root,
             reached: None,
             opening: Vec::new(),
         });
+        let mut listed = capabilities(version);
+        if self.references.is_some() && version == CONTRACT_VERSION_2 {
+            listed.push(Capability {
+                source: HOST_REFERENCES_SOURCE.to_owned(),
+                operations: vec![Operation::Find, Operation::Read, Operation::Write],
+                candidates: false,
+                retention: Some(Retention::Reference),
+            });
+        }
         BindAnswer {
             request_id: Some(request.request_id.clone()),
             body: BindBody::Bound {
                 version,
                 handle,
-                capabilities: capabilities(version),
+                capabilities: listed,
                 scope,
             },
         }
@@ -853,9 +904,15 @@ impl<D: Daemon> Gateway<D> {
     /// request is kept but its id in the answer.
     #[must_use = "the answer is the only output of a `write`"]
     pub fn write(&self, request: &WriteRequest) -> WriteAnswer {
+        // The prototype of the references: a `refer` or a `retire` on them, under the binding's principal.
+        let kept = (self.binding(&request.handle).ok()).and_then(|binding| {
+            let index = self.references_of(binding, &request.source, Operation::Write)?;
+            let principal = &binding.scope.principal;
+            Some(references::write(&index, principal, request))
+        });
         WriteAnswer {
             request_id: Some(request.request_id.clone()),
-            body: WriteBody::Answered(WriteOutcome::Denied),
+            body: kept.unwrap_or(WriteBody::Answered(WriteOutcome::Denied)),
         }
     }
 
@@ -971,24 +1028,59 @@ impl<D: Daemon> Gateway<D> {
             .collect();
         let has_candidates = request.sources.iter().any(|it| it == HOST_RECORDS_SOURCE)
             && binding.is_some_and(|it| it.allows(HOST_RECORDS_SOURCE, Operation::Find));
+        // The prototype of the references: those of the binding's principal are ranked as candidates are, under their
+        // own source. The outer `None` is a Find that does not search them, and the inner one an index that did not
+        // read.
+        let references = binding.and_then(|binding| {
+            let index = (request.sources.iter())
+                .find_map(|source| self.references_of(binding, source, Operation::Find))?;
+            Some(references::held(&index, &binding.scope.principal))
+        });
+        let extended;
+        let (ranked, has_listed) = match &references {
+            Some(Some(held)) => {
+                let sent = (request.candidates.iter().flatten()).filter(|_| has_candidates);
+                let kept = held.iter().map(|held| Candidate {
+                    source: HOST_REFERENCES_SOURCE.to_owned(),
+                    key: held.key.clone(),
+                    revision: held.revision,
+                    fields: held.fields.clone(),
+                });
+                extended = FindRequest {
+                    candidates: Some(sent.cloned().chain(kept).collect()),
+                    ..request.clone()
+                };
+                (&extended, true)
+            }
+            _ => (request, has_candidates),
+        };
         let orders_by_key = binding.is_some_and(|it| it.version == CONTRACT_VERSION_2);
         let searched = find::search(
             &self.daemon,
             &memories,
-            has_candidates,
+            has_listed,
             &self.clock,
             &self.met,
-            &find::Query::new(request, received, orders_by_key),
+            &find::Query::new(ranked, received, orders_by_key),
             self.scan_bound,
         )
         .await;
+        let of_references = match &references {
+            Some(Some(_)) => searched.of_candidates,
+            Some(None) => Some(Coverage::Unavailable),
+            None => None,
+        };
         let reports = (request.sources.iter()).map(|source| {
             let position = memories.iter().position(|memory| memory.name == source);
             let coverage = match position {
                 Some(position) => searched.coverages[position],
-                None => (searched.of_candidates)
-                    .filter(|_| source == HOST_RECORDS_SOURCE)
+                None if source == HOST_RECORDS_SOURCE => (searched.of_candidates)
+                    .filter(|_| has_candidates)
                     .unwrap_or(Coverage::Denied),
+                None if source == HOST_REFERENCES_SOURCE => {
+                    of_references.unwrap_or(Coverage::Denied)
+                }
+                None => Coverage::Denied,
             };
             let source = source.clone();
             SourceReport { source, coverage }
@@ -1034,6 +1126,23 @@ impl<D: Daemon> Gateway<D> {
     /// panics outside a Tokio runtime with its time driver enabled, as the crate's runtime section says for Find.
     #[must_use = "the answer is Read's only output"]
     pub async fn read(&self, request: &ReadRequest, received: std::time::Instant) -> ReadAnswer {
+        // The prototype of the references: a Read of them reads the gateway's index and no record of the daemon's.
+        let kept = (self.binding(&request.handle).ok()).and_then(|binding| {
+            let index = self.references_of(binding, &request.source, Operation::Read)?;
+            let principal = &binding.scope.principal;
+            Some(references::read(
+                &index,
+                principal,
+                &request.key,
+                request.revision,
+            ))
+        });
+        if let Some(outcome) = kept {
+            return ReadAnswer {
+                request_id: Some(request.request_id.clone()),
+                body: ReadBody::Answered(outcome),
+            };
+        }
         let source = (self.binding(&request.handle).ok())
             .and_then(|binding| binding.source(&request.source, Operation::Read));
         let outcome = match source {
