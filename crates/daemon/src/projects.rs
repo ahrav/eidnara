@@ -28,15 +28,16 @@ impl HandlerCore {
     pub(crate) async fn stored_projects(&self, deadline: Instant) -> Option<ProjectList> {
         let turn = TURN.lock().await;
         let (kernel, memory) = (self.kernel.kernel_store().ok()?, self.store()?);
-        let read = blocking(move || read_stores(&kernel, &memory, deadline)).await;
-        let mut list = (read.ok()?)
-            .map_err(|error| reportln!("daemon: the data root's projects were not read: {error}"))
-            .ok()?;
+        // The line is written on the job's own thread: this future can be gone by the end of the read.
+        let failed = |error| reportln!("daemon: the data root's projects were not read: {error}");
+        let read = move || read_stores(&kernel, &memory, deadline).map_err(failed);
+        let mut list = blocking(read).await.ok()?.ok()?;
         // No store is held here: a stop waits for every job that holds one.
         let look = tokio::task::spawn_blocking(move || {
             let _turn = turn;
             for project in &mut list.projects {
                 if Instant::now() >= deadline {
+                    reportln!("daemon: the directories of the projects answer too slowly");
                     return None;
                 }
                 let Some(path) = &project.path else { continue };

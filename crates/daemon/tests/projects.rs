@@ -384,6 +384,9 @@ async fn the_read_writes_to_no_store() {
     daemon.shutdown().await;
 }
 
+/// Holds a store until what it is given returns.
+type Hold<'a> = &'a (dyn Fn(&dyn Fn()) + Sync);
+
 /// No list, and so no count that a person could take for the whole: where either store's read is held past the deadline,
 /// where a scope of the Kernel's store is damaged, and with the stores closed. That one closed store is enough stands in
 /// `a_kernel_file_this_build_cannot_read_leaves_the_kernel_unavailable` of `kernel_routes.rs`.
@@ -405,7 +408,7 @@ async fn there_is_no_list_where_a_store_cannot_be_read_in_time() {
         });
         held.unwrap();
     };
-    let holds: [&(dyn Fn(&dyn Fn()) + Sync); 2] = [&hold_kernel, &hold_memory];
+    let holds: [Hold; 2] = [&hold_kernel, &hold_memory];
     for hold in holds {
         let (held, release) = (std::sync::Barrier::new(2), std::sync::Barrier::new(2));
         std::thread::scope(|scope| {

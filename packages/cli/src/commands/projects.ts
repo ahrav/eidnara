@@ -29,7 +29,7 @@ const HARNESSES = new Map([
     ["opencode", "OpenCode"],
 ]);
 const GONE =
-    "An empty directory at that path reaches these memories again. Making it can need rights that you do not have, as under another person's home.";
+    "An empty directory at that path, with no link on the way to it, reaches these memories again. Making it can need rights that you do not have, as under another person's home.";
 const GONE_WAITING =
     "While that directory is gone, no session that you open elsewhere on this machine sends what waits here. `/eidnara-memory-mark drop-waiting all`, typed in a session of the harness named, drops what no model has read yet in every project of that harness under the same `principal`, or none.";
 
@@ -78,7 +78,7 @@ async function answerOf(
     const answer = await connection.hostProjects({ expectedDaemonId });
     if (answer.state === "unavailable") {
         const text =
-            "The daemon could not list the projects within one second. Run the command again.";
+            "The daemon could not list the projects: its read failed or took more than one second. Run the command again; where it fails again, the daemon's log names the cause.";
         return { ok: false, body: { kind: "unavailable" }, text };
     }
     const { projects, more } = answer;
