@@ -40,6 +40,7 @@ import {
     CAPTURE_MAX_AGE_MS,
     type CaptureMessage,
     type CaptureOffer,
+    captureNoStands,
     createMemoryCaptureCheckpoint,
     createMemoryCaptureDrain,
     FOREIGN_SESSION_ELSEWHERE_NOTICE,
@@ -52,7 +53,6 @@ import {
     type MemoryCaptureScope,
     markEditorAttachments,
     markOpenCodeUntypedParts,
-    memoryAutoCaptureEnabled,
     memoryExtractionNotice,
     NativeCaptureError,
     noticeUnreadText,
@@ -703,8 +703,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
      * whole transcript, with no message named, behind the answers of several. Each such answer makes a
      * new entry, so an accepted checkpoint takes out only the one it began with. */
     const readAgainFrom = new BoundedSessionMap<{ messageId?: string }>(MAX_LIVE_USAGE_SESSIONS);
-    const captureDisabled = (): boolean =>
-        !memoryAutoCaptureEnabled(deps.config) ||
+    const captureDisabled = (sessionId: string): boolean =>
+        captureNoStands(deps.config, deps.directory, namedDirectoryBySession.get(sessionId)) ||
         // The private capture project is configured through its own `opencode.json`; without
         // project config layers the capture agent does not exist, so nothing is queued for it.
         projectConfigDisabled();
@@ -863,7 +863,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
      * the daemon's yes: as lost where the daemon cannot hold it, as unconfirmed where it may.
      */
     const offerCommandLine = (sessionId: string, line: string): void => {
-        if (captureDisabled() || untypedRun || excludedFromCapture(sessionId)) return;
+        if (untypedRun || excludedFromCapture(sessionId) || captureDisabled(sessionId)) return;
         const offer: CaptureOffer = { handed: false, maybeStored: false };
         let told = false;
         const tell = (reason: string, cause?: unknown): void => {
@@ -924,7 +924,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             });
     };
     const checkpointUser = (sessionId: string, output: unknown): void => {
-        if (isCaptureClosing || captureDisabled()) return;
+        if (isCaptureClosing || captureDisabled(sessionId)) return;
         try {
             const messages = [
                 ...openCodeCaptureMessages(
@@ -950,7 +950,6 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     /** Offers what the user typed in answer to OpenCode's `question` tool as its call completes,
      * ahead of the prompt they send behind it. `part` is the stored tool part. */
     const checkpointAnswers = (part: unknown): void => {
-        if (isCaptureClosing || captureDisabled()) return;
         const {
             sessionID: sessionId,
             messageID: messageId,
@@ -961,6 +960,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             state?: { time?: { end?: number } };
         };
         if (typeof sessionId !== "string" || typeof messageId !== "string") return;
+        if (isCaptureClosing || captureDisabled(sessionId)) return;
         const messages = openCodeQuestionAnswers(part, sessionId, {
             notBefore: Date.now() - CAPTURE_MAX_AGE_MS,
         });
@@ -1022,7 +1022,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const checkpointMemory = async (sessionId: string, isFurther = false) => {
         // A close makes attempts of its own, which are further checkpoints.
         if (captureClosed || (isCaptureClosing && !isFurther)) return;
-        if (captureDisabled() || excludedFromCapture(sessionId)) return;
+        if (excludedFromCapture(sessionId) || captureDisabled(sessionId)) return;
         const failureBefore = waitingSessions.peek(sessionId);
         const until = Date.now() + nameWait.forMs;
         const guard = guardCheckpoint(sessionId);
@@ -1116,7 +1116,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                         unknownCommand ??= id;
                     },
                 }),
-                stop: () => guard.stop() || captureDisabled(),
+                stop: () => guard.stop() || captureDisabled(sessionId),
                 signal: captureStop.signal,
             });
             // A disabled daemon wrote nothing and a stopped checkpoint left batches unsent; those
@@ -1210,7 +1210,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 if (!waitingSessions.has(id) || readingSessions.has(id)) continue;
                 round.sessionId = id;
                 const outcome = await checkpointMemory(id, true);
-                if (captureDisabled() || excludedFromCapture(id)) waitingSessions.delete(id);
+                if (excludedFromCapture(id) || captureDisabled(id)) waitingSessions.delete(id);
                 if (byAnswer && waitingSessions.has(id)) answersFrom = performance.now() + HOLD_MS;
                 if (outcome !== "no_daemon") continue;
                 // Where a route stands, the connection does too, and the failure is this session's own.
@@ -1758,7 +1758,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             ? storedMemoryOffNotice(deps.config)
             : undefined,
         autoInject: deps.config.memory?.auto_inject?.enabled,
-        offersCapture: () => !captureDisabled(),
+        offersCapture: (sessionId) => !captureDisabled(sessionId),
         standingNotice: (sessionId) => standingNotices.get(sessionId),
         keepsOldBlock: (sessionId) => {
             const last = declined.peek(sessionId);

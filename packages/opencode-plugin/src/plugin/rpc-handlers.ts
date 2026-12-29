@@ -65,9 +65,10 @@ import {
 } from "../shared/kernel-client";
 import { getLoggerDiagnostics, sessionLog } from "../shared/logger";
 import {
+    captureNoStands,
+    captureNotOfferedText,
     captureStatusText,
     isMemoryOffUnread,
-    memoryAutoCaptureEnabled,
     memoryExtractionNotice,
     memoryOffNotice,
     memoryStatusText,
@@ -140,8 +141,8 @@ interface SessionOwner {
     projectCaptureOff: string | undefined;
     /** That memory is off since a settings file could not be read. Where somebody wrote a `false`, this is absent. */
     memoryOffUnread: string | undefined;
-    /** Whether this instance hands in what is said in its sessions, its subagents aside. */
-    offersCapture: boolean;
+    /** Whether this instance hands in what is said in a session that it runs, its subagents aside, as the files stand now. */
+    offersCapture: () => boolean;
     ownership: CompactionOwnership;
     foldAuthority?: PluginFoldAuthority;
     /** What the daemon of this instance says of the session; it throws where the daemon does not answer. */
@@ -938,7 +939,9 @@ export function registerRpcHandlers(
         },
         projectCaptureOff: projectCaptureOffText(config),
         memoryOffUnread: isMemoryOffUnread(config) ? memoryOffNotice(config) : undefined,
-        offersCapture: memoryAutoCaptureEnabled(config) && !projectConfigDisabled(),
+        // A session has this owner only where OpenCode named this very directory for it.
+        offersCapture: () =>
+            !captureNoStands(config, directory, directory) && !projectConfigDisabled(),
         ownership: {
             enabled: isCompactionEnabled(config),
             nativeActive: args.nativeCompaction?.auto,
@@ -1086,14 +1089,15 @@ export function registerRpcHandlers(
         if (compactionOff) detail.foldAuthorityLines?.push(`- ${compactionOff}`);
         // What is said in a subagent's session is never taken, whatever a file says.
         const projectOff = detail.isSubagent ? undefined : owner?.projectCaptureOff;
+        const offers = detail.isSubagent ? undefined : owner?.offersCapture();
         const memory = [
             owner?.memoryOffUnread,
             standing,
+            captureNotOfferedText(inputs.moduleStatus, offers),
             memoryStatusText(inputs.moduleStatus, owner?.memoryNotice, projectOff),
         ].filter((text) => text !== undefined);
         if (memory.length > 0) detail.memoryNotice = memory.join(" ");
-        const offers = owner?.offersCapture === true && !detail.isSubagent;
-        const capture = captureStatusText(inputs.moduleStatus, offers);
+        const capture = captureStatusText(inputs.moduleStatus, offers === true);
         if (capture !== undefined) detail.captureStatus = capture;
         // SAFETY: same JSON-serializable status-detail record as the snapshot above.
         return detail as unknown as Record<string, unknown>;

@@ -418,7 +418,88 @@ describe("registerRpcHandlers", () => {
                 sessionId: `ses-handler-capture-${auto_capture}`,
             })) as unknown as StatusDetail;
             expect(detail.captureStatus?.startsWith("Capture is on: ") === true).toBe(auto_capture);
-            expect(detail.memoryNotice).toBeUndefined();
+            expect(detail.memoryNotice).toBe(
+                auto_capture
+                    ? undefined
+                    : "Automatic capture is off: it takes nothing from what you say in this session now.",
+            );
+        }
+    });
+
+    test.each<[string, string | undefined, string | undefined, string | undefined]>([
+        // The daemon's answer, and what the dialog says while the project's line stands and once it is out.
+        [
+            "the user's own",
+            "on",
+            "Automatic capture is off: it takes nothing from ",
+            "Capture is on: ",
+        ],
+        [
+            "the user's own",
+            "unanswered",
+            "Automatic capture is off: it takes nothing from ",
+            "Eidnara cannot tell now whether capture is on, ",
+        ],
+        [
+            "the user's own",
+            "off",
+            "Automatic capture is off for this project (",
+            "Automatic capture is off for this project (",
+        ],
+        ["the user's own", undefined, undefined, undefined],
+        ["a subagent's", "on", undefined, undefined],
+        ["a subagent's", "unanswered", undefined, undefined],
+    ])("status-detail in a session of %s where the daemon says %s, as the project's file stands", async (whose, capture, under, out) => {
+        const root = mkdtempSync(join(tmpdir(), "eidnara-status-capture-switch-"));
+        const hostFlag = process.env.OPENCODE_DISABLE_PROJECT_CONFIG;
+        const configHome = process.env.XDG_CONFIG_HOME;
+        process.env.XDG_CONFIG_HOME = join(root, "config");
+        try {
+            const chain = { history_summarizer: { model: "provider/summarizer" } };
+            const off = { project: { auto_capture: false } };
+            const directory = join(root, "project");
+            const file = writeCaptureOffFiles(
+                { name: "", beside: chain, ...off, said: () => "" },
+                process.env.XDG_CONFIG_HOME,
+                directory,
+            );
+            const { memory, memoryOffSources, captureOffSources, isOffByUser } =
+                inspectPluginConfig(directory).config;
+            const sessionId = `ses-handler-switch-${whose}-${capture}`;
+            const live = createLiveSessionState();
+            if (whose === "a subagent's") live.subagentSessions.add(sessionId);
+            const { handlers } = register(
+                { memory, ...chain },
+                { ...DAEMON_STATUS, capture },
+                live,
+                undefined,
+                undefined,
+                directory,
+                undefined,
+                undefined,
+                { memoryOffSources, captureOffSources, isOffByUser },
+            );
+            const said = async () => {
+                const answer = await handlers.get("status-detail")?.({ sessionId });
+                const detail = answer as unknown as StatusDetail;
+                return [detail.captureStatus, detail.memoryNotice].filter(
+                    (text) => text !== undefined,
+                );
+            };
+            const starting = (text: string | undefined) =>
+                text === undefined ? [] : [expect.stringContaining(text)];
+            expect(await said()).toEqual(starting(under));
+            rmSync(file);
+            expect(await said()).toEqual(starting(out));
+            // Under the host's flag the plugin hands nothing in, whatever the files say.
+            process.env.OPENCODE_DISABLE_PROJECT_CONFIG = "1";
+            expect(await said()).toEqual(starting(under));
+        } finally {
+            if (hostFlag === undefined) delete process.env.OPENCODE_DISABLE_PROJECT_CONFIG;
+            else process.env.OPENCODE_DISABLE_PROJECT_CONFIG = hostFlag;
+            if (configHome === undefined) delete process.env.XDG_CONFIG_HOME;
+            else process.env.XDG_CONFIG_HOME = configHome;
+            rmSync(root, { recursive: true, force: true });
         }
     });
 

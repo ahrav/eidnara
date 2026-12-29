@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, jest, mock, spyOn } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { inspectPluginConfig } from "../../config";
 import { SUMMARIZER_DISABLED_NOTICE } from "../../config/fold-authority";
 import {
@@ -1944,6 +1944,233 @@ describe("eidnara hook", () => {
                 `(memory.enabled = false in the project's file ${file})`,
             );
         }
+    });
+
+    describe("a project's capture switch while the server runs", () => {
+        const SESSION = "capture-switch";
+        const LINE = { memory: { auto_capture: false } };
+        const ON = "Capture is on: Eidnara takes in what you say in this session for memory.";
+        const OFF =
+            "Automatic capture is off: it takes nothing from what you say in this session now.";
+        const configHome = process.env.XDG_CONFIG_HOME;
+        const hostFlag = process.env.OPENCODE_DISABLE_PROJECT_CONFIG;
+        afterEach(() => {
+            if (hostFlag === undefined) delete process.env.OPENCODE_DISABLE_PROJECT_CONFIG;
+            else process.env.OPENCODE_DISABLE_PROJECT_CONFIG = hostFlag;
+            if (configHome === undefined) delete process.env.XDG_CONFIG_HOME;
+            else process.env.XDG_CONFIG_HOME = configHome;
+        });
+
+        /** The hook as the plugin loads it over a project's file and the `memory` of the user's own. `named` is the folder
+         * that OpenCode names for the session, `null` for none, and `answer.capture` what the daemon's status says. */
+        function loadedOver(
+            project: unknown,
+            options: { user?: unknown; named?: "project" | "other" | null; parentID?: string } = {},
+        ) {
+            const { user = {}, named = "project", parentID } = options;
+            const root = useTempDataHome("hook-capture-switch-");
+            process.env.XDG_CONFIG_HOME = join(root, "config");
+            const directory = join(root, "project");
+            for (const made of [directory, join(root, "other")]) mkdirSync(made);
+            /** Leaves the file with `settings`, a string as it stands, or takes it out where there are none. */
+            const write = (file: string, settings: unknown) => {
+                rmSync(file, { force: true });
+                if (settings === undefined) return;
+                mkdirSync(dirname(file), { recursive: true });
+                const text = typeof settings === "string" ? settings : JSON.stringify(settings);
+                writeFileSync(file, text);
+            };
+            const writeProject = (settings: unknown) =>
+                write(join(directory, ".eidnara", "eidnara.jsonc"), settings);
+            const writeUser = (memory: unknown) =>
+                write(join(root, "config", "eidnara", "eidnara.jsonc"), {
+                    history_summarizer: { model: "provider/summarizer" },
+                    memory,
+                });
+            writeUser(user);
+            writeProject(project);
+            const answer: { capture?: string } = { capture: "on" };
+            const fake = createFakeModuleClient(({ method }) => {
+                if (method === "session.status") return { result: { ...answer } };
+                return { state: method === "memory.capture" ? "accepted" : "ready" };
+            });
+            const client = createClientMock();
+            const session = hostSession(SESSION, join(root, named ?? ""), { parentID });
+            client.session.get = mock(async () => {
+                if (named === null) throw new Error("the session is not named");
+                return { data: session };
+            }) as never;
+            const transcript: unknown[] = [];
+            client.session.messages = mock(async () => ({ data: [...transcript] })) as never;
+            Object.assign(client, { command: { list: mock(async () => ({ data: [] })) } });
+            const config = buildEidnaraHookConfig(inspectPluginConfig(directory).config);
+            const launch = { client, config, directory, rustModeModuleClient: fake.client };
+            const hook = requireHook(createEidnaraHook(createDeps(launch)));
+            const event = (type: string, properties: Record<string, unknown>) =>
+                hook.event({ event: { type, properties } });
+            /** What OpenCode sends as it creates the session, ahead of its first message. */
+            const start = () => event("session.created", { sessionID: SESSION, info: session });
+            /** A message in the store, with no hook ahead of it. */
+            const stored = (id: string, created = Date.now()) => {
+                const parts = [{ type: "text", text: "Always indent with tabs." }];
+                const info = { id, role: "user", sessionID: SESSION, time: { created } };
+                transcript.push({ info, parts });
+                return { message: { id, role: "user" }, parts };
+            };
+            const say = async (id: string) => {
+                await hook["chat.message"]({ sessionID: SESSION }, stored(id));
+                for (let turn = 0; turn < 10; turn++) await Bun.sleep(0);
+            };
+            const endTurn = async () => {
+                await event("session.idle", { sessionID: SESSION });
+                await hook.memoryCaptureDrain.settle();
+            };
+            const offered = () =>
+                fake.calls
+                    .filter(({ method }) => method === "memory.capture")
+                    .flatMap(({ body }) => (body as { messages: CaptureMessage[] }).messages)
+                    .map(({ id }) => id);
+            /** What `/eidnara-status` says of memory. */
+            const status = async () => {
+                const input = { command: "eidnara-status", sessionID: SESSION, arguments: "" };
+                const parts = [{ type: "text", text: "" }];
+                const text = await answerOf(hook["command.execute.before"](input, { parts }));
+                return text.match(/^\*\*Memory:\*\* (.*)$/m)?.[1];
+            };
+            /** A session's first message and the end of its turn: what was offered, and what the status says. */
+            const firstTurn = async () => {
+                if (named !== null) await start();
+                await say("native-one");
+                await endTurn();
+                return { offered: offered(), memory: await status() };
+            };
+            const files = { writeProject, writeUser };
+            return { ...files, start, stored, say, endTurn, offered, status, firstTurn, answer };
+        }
+
+        it.each([
+            ["is gone", undefined],
+            ["holds no such line", { memory: {} }],
+        ])("captures a session that starts once the project's file %s", async (_, file) => {
+            const { writeProject, start, say, offered, status } = loadedOver(LINE);
+            writeProject(file);
+            await start();
+            await say("native-one");
+            const memory = await status();
+            expect({ offered: offered(), memory }).toEqual({ offered: ["native-one"], memory: ON });
+            // The files are read at each offer, so the line that stands again keeps the next message out.
+            writeProject(LINE);
+            await say("native-two");
+            expect([offered(), await status()]).toEqual([["native-one"], OFF]);
+        });
+
+        it("offers the message of a session that is named behind it at the end of the turn", async () => {
+            const { writeProject, start, say, endTurn, offered } = loadedOver(LINE);
+            writeProject(undefined);
+            await say("native-one");
+            expect(offered()).toEqual([]);
+            await start();
+            await endTurn();
+            expect(offered()).toEqual(["native-one"]);
+        });
+
+        for (const key of ["auto_capture", "auto_promote", "enabled"])
+            it.each([
+                ["as the server starts, with the project's line there", true, true, LINE],
+                ["as the server starts, with the project's line out", true, true, undefined],
+                ["as the server starts, with both out since", true, false, undefined],
+                ["later, with the project's line there", false, true, LINE],
+                ["later, with the project's line out", false, true, undefined],
+            ])(`keeps the user's own no to memory.${key}, written %s`, async (_, atLoad, now, file) => {
+                const no = { [key]: false };
+                const loaded = loadedOver(LINE, { user: atLoad ? no : {} });
+                loaded.writeUser(now ? no : {});
+                loaded.writeProject(file);
+                expect(await loaded.firstTurn()).toEqual({ offered: [], memory: OFF });
+            });
+
+        it("stops no open session for a line that is written once the server runs", async () => {
+            const { writeProject, start, say, offered, status } = loadedOver(undefined);
+            await start();
+            await say("native-one");
+            writeProject(LINE);
+            await say("native-two");
+            expect(offered()).toEqual(["native-one", "native-two"]);
+            expect(await status()).toBe(ON);
+        });
+
+        const BOTH = { memory: { auto_capture: false, auto_promote: false } };
+        const WRONG_ENABLED = { memory: { auto_capture: false, enabled: "no" } };
+        it.each<[string, "project" | "other" | null, unknown, unknown]>([
+            ["the file gives no object", "project", LINE, "[]"],
+            ["the file holds an unknown key", "project", LINE, { no_such_key: 1 }],
+            ["the session is of another root", "other", LINE, undefined],
+            ["OpenCode names no folder for the session", null, LINE, undefined],
+            ["the load's no was memory.enabled", "project", { memory: { enabled: false } }, {}],
+            ["the load could not read the file", "project", "[]", undefined],
+            [
+                "auto_capture alone is taken out from beside auto_promote",
+                "project",
+                BOTH,
+                { memory: { auto_promote: false } },
+            ],
+            ["auto_promote was the load's no too, and both are out", "project", BOTH, undefined],
+            [
+                "memory.enabled was a no in a wrong form too, and both are out",
+                "project",
+                WRONG_ENABLED,
+                undefined,
+            ],
+            ["the line was in a wrong form", "project", { memory: { auto_capture: "off" } }, {}],
+        ])("keeps the no where %s", async (_, named, before, after) => {
+            const loaded = loadedOver(before, { named });
+            loaded.writeProject(after);
+            const { offered, memory } = await loaded.firstTurn();
+            expect(offered).toEqual([]);
+            // A file that the load could not read has a sentence of its own ahead.
+            expect(memory).toEndWith(OFF);
+        });
+
+        const UNANSWERED =
+            "Eidnara cannot tell now whether capture is on, since your settings file gave no answer in time.";
+        const PROJECT_OFF =
+            "Automatic capture is off for this project (eidnara.jsonc). What you say here can still be read into memory later, once that line is taken out of the file; a no in your own file keeps it out.";
+        it.each<[string, string | undefined, string | undefined, string | undefined]>([
+            // The daemon's answer, and the status where the plugin hands in and where it does not.
+            ["the user's own", "on", ON, OFF],
+            ["the user's own", "unanswered", UNANSWERED, OFF],
+            ["the user's own", "off", PROJECT_OFF, PROJECT_OFF],
+            ["the user's own", undefined, undefined, undefined],
+            ["a subagent's", "on", undefined, undefined],
+            ["a subagent's", "unanswered", undefined, undefined],
+        ])("/eidnara-status in a session of %s where the daemon says %s", async (whose, capture, on, off) => {
+            const parentID = whose === "a subagent's" ? "ses-parent" : undefined;
+            const { writeProject, start, say, offered, status, answer } = loadedOver(LINE, {
+                parentID,
+            });
+            answer.capture = capture;
+            await start();
+            expect(await status()).toBe(off);
+            writeProject(undefined);
+            expect(await status()).toBe(on);
+            // Under the host's flag the plugin hands nothing in, whatever the files say.
+            process.env.OPENCODE_DISABLE_PROJECT_CONFIG = "1";
+            await say("native-one");
+            expect([offered(), await status()]).toEqual([[], off]);
+        });
+
+        it("offers what was said under the line once it is out and the session goes on, of the last 48 hours", async () => {
+            const { writeProject, start, stored, say, endTurn, offered } = loadedOver(LINE);
+            await start();
+            stored("native-old", Date.now() - CAPTURE_MAX_AGE_MS - 1);
+            await say("native-under");
+            await endTurn();
+            expect(offered()).toEqual([]);
+            writeProject(undefined);
+            await say("native-next");
+            await endTurn();
+            expect(offered().sort()).toEqual(["native-next", "native-under"]);
+        });
     });
 
     describe("answers to OpenCode's question tool", () => {

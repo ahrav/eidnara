@@ -21,6 +21,7 @@ import {
 } from "../../shared/fold-authority-status";
 import { type KernelClientResolver, renderToolStateText } from "../../shared/kernel-client";
 import {
+    captureNotOfferedText,
     captureStatusText,
     editorPromptMark,
     markOpenCodeCommandParts,
@@ -652,8 +653,8 @@ interface CommandHandlerDeps extends ReplyDeps {
     standingNotice?: (sessionId: string) => string | undefined;
     /** Whether the session's requests are refused and go out with the block of memories that was served last. */
     keepsOldBlock?: (sessionId: string) => boolean;
-    /** Whether this instance hands in what is said in its sessions, its subagents aside. */
-    offersCapture?: () => boolean;
+    /** Whether this instance hands in what is said in the session, its subagents aside. */
+    offersCapture?: (sessionId: string) => boolean;
     /** The rejected memories whose rules the session's user stated again. */
     rejectedRepeats?: (sessionId: string) => readonly string[] | undefined;
     /** The `session.wrapup` request carries no subagent flag, so the handler gates `/eidnara-wrapup` on this predicate. */
@@ -929,13 +930,14 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                 }
                 lines.push("", ...statusProjectLines(projectRoot));
                 const isSubagent = await deps.isSubagentSession(sessionId);
-                const offers = deps.offersCapture?.() === true && !isSubagent;
+                const offers = isSubagent ? undefined : deps.offersCapture?.(sessionId);
                 // What is said in a subagent's session is never taken, whatever a file says.
                 const projectOff = isSubagent ? undefined : deps.projectCaptureOff?.(sessionId);
                 const memory = [
                     deps.memoryOffUnread,
                     deps.standingNotice?.(sessionId),
-                    captureStatusText(rustStatus, offers),
+                    captureStatusText(rustStatus, offers === true),
+                    captureNotOfferedText(rustStatus, offers),
                     memoryStatusText(rustStatus, deps.memoryNotice, projectOff),
                 ].filter((text) => text !== undefined);
                 if (memory.length > 0) lines.push("", `**Memory:** ${memory.join(" ")}`);

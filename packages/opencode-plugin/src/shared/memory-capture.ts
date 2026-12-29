@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { basename } from "node:path";
-import { unknownUserKeyRefusal } from "../config";
+import { inspectPluginConfig, sessionConfigRoot, unknownUserKeyRefusal } from "../config";
 import { resolveEidnaraUserConfigPath } from "../config/config-paths";
 import {
     type ConfigAdmission,
@@ -309,6 +309,48 @@ export function projectCaptureOffText(
 }
 
 /**
+ * Whether the no to capture that `config`, the load of `directory`, holds still stands for a session, whose directory is
+ * `named` as OpenCode gave it. A load that said yes adds no no. A no stands until a new start, but where the project's
+ * `memory.auto_capture` alone was the load's: that one stands for as long as the files say no, which are read at each call.
+ * It stands as well for a session of another project or of none that is named, and where a file is refused.
+ */
+export function captureNoStands(
+    config: Parameters<typeof memoryAutoCaptureEnabled>[0] & LoadedOffSources,
+    directory: string,
+    named: string | undefined,
+): boolean {
+    if (memoryAutoCaptureEnabled(config)) return false;
+    const { memory, captureOffSources, isOffByUser } = config;
+    const isOtherNo = isOffByUser || memory?.enabled === false || memory?.auto_promote === false;
+    // A no in a wrong form names no file.
+    if (isOtherNo || captureOffSources === undefined || named === undefined) return true;
+    const root = sessionConfigRoot(directory);
+    if (sessionConfigRoot(named) !== root) return true;
+    try {
+        return !memoryAutoCaptureEnabled(inspectPluginConfig(root).config);
+    } catch {
+        return true;
+    }
+}
+
+const CAPTURE_IS_OFF =
+    "Automatic capture is off: it takes nothing from what you say in this session now.";
+
+/**
+ * What a status says of capture where the daemon would take what is said and this process hands nothing in: `offers` is
+ * `false`. `undefined` where nobody knows whether it does, and where {@link memoryStatusText} or
+ * {@link captureStatusText} says it.
+ */
+export function captureNotOfferedText(
+    status: unknown,
+    offers: boolean | undefined,
+): string | undefined {
+    const capture = record(status)?.capture;
+    const isDaemonOff = capture !== "on" && capture !== "unanswered";
+    return offers !== false || isDaemonOff ? undefined : CAPTURE_IS_OFF;
+}
+
+/**
  * What a status says of memory. Where messages wait: how many and since when, by `waiting_messages` of `session.status`,
  * how many of them this session does not get, and then `notice` or, where none is handed in, when the store can drop one.
  * Where none waits: `notice` alone, or `undefined`. While capture is off, by `capture`, it says so and neither `notice` nor
@@ -323,9 +365,7 @@ export function memoryStatusText(
     projectOff?: string,
 ): string | undefined {
     const isOff = record(status)?.capture === "off";
-    const off =
-        projectOff ??
-        "Automatic capture is off: it takes nothing from what you say in this session now.";
+    const off = projectOff ?? CAPTURE_IS_OFF;
     const waits = waitingIn(status);
     if (waits === undefined) return isOff ? off : notice;
     const { count, since, others } = waits;
