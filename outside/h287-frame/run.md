@@ -60,3 +60,19 @@ $T/objects.sh $S/snap/<snapshot>
 ```
 
 The control pair of finding 1 (a deleted session's id): `results/f1-deleted-session-id.txt` gives its commands.
+
+## The prototype of one operation (a version 2 Find of a principal with a record of its own)
+
+The branch's commit "Prototype: a matching walk reads two admitted scopes by their own rows" changes
+`crates/kernel/src/admission.rs`. Its build is staged beside the tip's and started on copies of the tip's snapshots:
+
+```bash
+(cd $R && cargo build --release -p daemon --bin eidnara-host --locked && bun $T/stage-payload.ts $R target/release/eidnara-host $S/../pp/build)
+PD=<sha256 of $S/../pp/build/payload-manifest.json without the last byte>
+export EHOST=$S/../pp/build/payload/bin/eidnara-host H287_START_ARGS="--payload-dir $S/../pp/build --payload-manifest-digest $PD" H287_WAIT=10
+$T/asksnap.sh o4-03-bulkbig zeta $S/w/zeta/app tenant-zeta q1        # and o4-01-idle three times, o5-02-bulkbig, o4-04-delete, b1
+# the differential: a root with pat's own records written in turn with shared ones (results/prototype-differential.txt)
+$T/diffprobe.sh d0 $S/diff-tip; $T/diffprobe.sh d0 $S/diff-proto --payload-dir $S/../pp/build --payload-manifest-digest $PD
+cargo test -p kernel --test kernel_matching --locked; cargo test -p kernel --lib --locked; cargo test -p daemon --test kernel_routes --locked
+cargo clippy -p kernel --all-targets --all-features --locked -- -D warnings; cargo fmt -p kernel -- --check
+```

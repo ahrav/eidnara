@@ -17,7 +17,8 @@ q="q-$name-$label-$run"; queries="$SCR/fx/queries50.json"
 export H287_PIDAY="$TOOLS/piday-extract.ts"
 rm -rf "$SCR/$q" "$out"; mkdir -p "$out"
 cp -a "$snap/root" "$SCR/$q"
-host "$q" start < /dev/null > "$out/start.json" 2>"$out/start.err" || echo "asksnap: no start: $(cat "$out/start.json" "$out/start.err" | cut -c1-300)" >&2
+# H287_START_ARGS: the payload of another build of the same wire, started on the copy (a prototype under test)
+host "$q" start ${H287_START_ARGS:-} < /dev/null > "$out/start.json" 2>"$out/start.err" || echo "asksnap: no start: $(cat "$out/start.json" "$out/start.err" | cut -c1-300)" >&2
 bind() { jq -cn --arg w "$1" --arg p "$2" --argjson v "$3" --arg d "$4" '{versions:$v,workspace:$w,principal:$p,host_session:"census",sources:["memory"],operations:["find","read"]} + (if $d != "" then {directory:$d,existing_project:true} else {} end)'; }
 ask() { local file="$1" bindjson="$2"; shift 2; HOME="${H287_HOME:-$SCR/home}" XDG_CONFIG_HOME="${H287_HOME:-$SCR/home}/.config" XDG_DATA_HOME="$SCR/$q" bun "$TOOLS/ask.ts" "$EHOST" "$bindjson" "$queries" "$out/$file.times.tsv" "$@" > "$out/$file.jsonl" 2>>"$out/ask.err"; }
 wire() { local from to; from="$(date +%s%N)"; ( cd "$H287_REPO" && HOME="${H287_HOME:-$SCR/home}" bun "$TOOLS/wire.ts" "$SCR/$q/eidnara/run/connection.json" "$dir" pi "$1" "$2" ) 2>>"$out/wire.err"; to="$(date +%s%N)"; printf '%s\t%s\t%s\n' "$1" "$(printf '%s' "$2" | cut -c1-40)" "$(( (to - from) / 1000000 ))" >> "$out/wire.times.tsv"; }

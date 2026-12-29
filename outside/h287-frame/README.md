@@ -29,7 +29,8 @@ archive, restore, transfer and bulk steps and the driver (`walk.sh`), the census
 | `compare.ts`, `filecmp.ts`, `phys.ts`, `physcmp.ts` | two snapshots compared by row, by file (content, inode, time), and below the row (pages; cells moved, changed, gone, new) |
 | `analyze.sh`, `table.sh`, `tables.sh`, `show.sh`, `mdtable.sh` | one line a step; one table an order; the tables cut for reading and as Markdown |
 | `ask.ts`, `asksnap.sh`, `askall.sh`, `anscmp.sh`, `times.ts` | B's fifty questions on each road, asked of a copy of a snapshot under a daemon of its own; the ten answer files compared; the medians |
-| `startprobe.sh` | how long B waits for its first complete Find behind a start |
+| `startprobe.sh` | how long B waits for its first complete Find behind a start of a fresh copy |
+| `diffprobe.sh` | B's sixty questions under four bindings and three scan bounds, for a comparison of two builds answer by answer |
 | `objects.sh` | the artifact objects of a stopped root against the evidence rows that name them |
 | `fixture/` | the evidence file, the steps of the scripted sessions, the fifty queries |
 | `run.md` | the commands of the run, in order |

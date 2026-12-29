@@ -1,0 +1,15 @@
+# The differential of the prototype against the tip: the snapshot d0 (B alone; its mapped workspace holds 30 further shared
+# records, 30 of pat's own with one corrected and one retired, and 10 of quinn's own, written in turn), sixty queries, each
+# Find with its Reads, under four bindings and three scan bounds (diffprobe.sh); the two builds' answers compared as bytes.
+pat-v1-16.jsonl: equal, 367 lines, results 305, gaps:  14 "gap":"scan_bound" 
+pat-v1-5.jsonl: equal, 211 lines, results 149, gaps:  15 "gap":"scan_bound" 
+pat-v1-default.jsonl: equal, 577 lines, results 515, gaps: 
+pat-v12-16.jsonl: equal, 415 lines, results 353, gaps:  17 "gap":"scan_bound" 
+pat-v12-5.jsonl: equal, 226 lines, results 164, gaps:  18 "gap":"scan_bound" 
+pat-v12-default.jsonl: equal, 678 lines, results 616, gaps: 
+quinn-v12-16.jsonl: equal, 367 lines, results 305, gaps:  14 "gap":"scan_bound" 
+quinn-v12-5.jsonl: equal, 211 lines, results 149, gaps:  15 "gap":"scan_bound" 
+quinn-v12-default.jsonl: equal, 590 lines, results 528, gaps: 
+sam-v12-16.jsonl: equal, 367 lines, results 305, gaps:  14 "gap":"scan_bound" 
+sam-v12-5.jsonl: equal, 211 lines, results 149, gaps:  15 "gap":"scan_bound" 
+sam-v12-default.jsonl: equal, 576 lines, results 515, gaps: 
