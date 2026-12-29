@@ -1,5 +1,7 @@
 # kd-e05-native-memory-epoch-hold
 
+<!-- line anchors: pinned -->
+
 ## Discovery trigger
 
 The maintainer's ruling on E3 PR B, round 1 (decision 1 and its B1 table),
@@ -10,8 +12,8 @@ project-memory epoch; the change that adds this record proves that hold from
 the pass's own read by the digest of each line, with no second kernel read
 and no kernel-history stamp. Surface: daemon and store.
 
-Every reference below is verified at the head of the change that adds this
-record.
+Every line reference below is verified at the head of the change that adds
+this record. A reference by name holds at the current head.
 
 ## Evidence trail
 
@@ -27,8 +29,10 @@ record.
   the length-framed category, object id and text; a `NAMED_FILES` line's is
   its path under a tag of its own (`canonical_memory.rs:66-92`). The text
   is the line as the read hands it to the trim, with every lead, contest,
-  quoted report, replacement and day in it, less each trailing
-  ` [<minute>]` of a user statement (`proven_content`, `:99`;
+  quoted report, replacement and day in it and the mark of a record kept for
+  one principal (`crates/daemon/src/canonical_memory.rs#PRINCIPAL_MARK`, since
+  #2277), less each trailing ` [<minute>]` of a user statement, behind that
+  mark or without it (`proven_content`, `:99`;
   `named_files::is_recorded_minute`, `crates/daemon/src/named_files.rs:1053`).
 - `injectable_snapshot_with` records the digest of each line it hands the
   trim (`canonical_memory.rs:1454-1455`), and `read_at_tip` adds the path of

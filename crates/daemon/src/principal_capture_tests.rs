@@ -346,6 +346,56 @@ async fn a_persons_statement_is_leased_by_and_delivered_to_that_persons_routes_a
     }
 }
 
+/// In a person's block each line of a record that is kept for that person alone says so, and no line of the project's,
+/// one that names the same person as its author among them. The block of another named person and of a route that names
+/// nobody holds the project's lines alone, and no mark.
+#[tokio::test]
+async fn a_block_marks_the_lines_that_are_kept_for_its_own_reader_and_no_others() {
+    const NOTE: &str = "The docs site is built with Hugo.";
+    let rig = Rig::new().await;
+    rig.state(NOBODY, ("m1", "user", PNPM), |_| classed(PNPM, "lasting"))
+        .await;
+    // A record of the project that alice wrote.
+    let kernel = rig.handler.kernel.kernel_store().unwrap();
+    let scope = rig.reader(NOBODY).scope_id();
+    let written = kernel.commit(kernel_route_fixtures::intent("note"), |envelope| {
+        let spec = kernel_route_fixtures::memory_decision_spec;
+        let note = spec("mem_note", &scope, "PROJECT_RULES", NOTE);
+        let author = Some("alice".to_owned());
+        let applies_to = None;
+        envelope.insert_attributed_decision(note, DecisionAttribution { author, applies_to })?;
+        kernel_route_fixtures::verify_decision(envelope, "mem_note")?;
+        Ok(String::new())
+    });
+    written.unwrap();
+    for (id, text) in [("m1", RULE), ("m2", THURSDAY), ("m3", TUESDAY)] {
+        rig.state(ALICE, (id, "user", text), |_| classed(text, "lasting"))
+            .await;
+    }
+
+    // The text of each line of a memory, behind its id.
+    let texts = async |route| {
+        let block = rig.block(route).await.expect("a block");
+        let lines = block.lines().filter(|line| line.starts_with("mem"));
+        let mut texts: Vec<String> = lines
+            .map(|line| line.split_once(": ").unwrap().1.to_owned())
+            .collect();
+        texts.sort();
+        texts
+    };
+    let shared = [NOTE.to_owned(), stated(PNPM)];
+    let own =
+        [RULE, THURSDAY, TUESDAY].map(|text| format!("(for this user alone) {}", stated(text)));
+    let mut both = [&own[..], &shared].concat();
+    both.sort();
+    assert_eq!(texts(ALICE_LATER).await, both);
+    for other in [BOB, NOBODY_LATER] {
+        assert_eq!(texts(other).await, shared, "{other:?}");
+        let block = rig.block(other).await.unwrap();
+        assert!(!block.contains("for this user alone"), "{other:?}: {block}");
+    }
+}
+
 /// The page that the search tool reads for a question of more than 16 words serves a named statement on a route of its
 /// name alone. The ranked search behind a shorter question is held by
 /// `the_ranked_search_returns_no_record_of_one_principal` in `tests/principal_records.rs`.
