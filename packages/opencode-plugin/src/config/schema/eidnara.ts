@@ -1249,12 +1249,12 @@ function sentencePieces(text: string): string[] {
 
 /**
  * The display form of a sentence, in which joiners and variation selectors shape emoji and letters.
- * On overflow the result is the longest prefix of whole grapheme clusters that fits within `limit`
- * UTF-16 units and does not end in a literal joiner, followed by `…`. A path takes `shownFilePath`,
- * since a joiner can hide a name.
+ * On overflow the result is the longest prefix of whole grapheme clusters of `text` that fits within
+ * `limit` UTF-16 units as shown and does not end in a literal joiner, followed by `…`, which stands alone
+ * where the first cluster does not fit. A path takes `shownFilePath`, since a joiner can hide a name.
  */
 export function shownSentence(text: string, limit: number): string {
-    // No code point is shown shorter than it is, so these units decide the cut. A cluster that the slice splits is past `limit`.
+    // No code point is shown shorter than it is, so these units decide the cut. The code point behind `limit` can take both of the two more units and belong to the cluster ahead of it; half of its pair would be a cluster of its own.
     const near = text.slice(0, limit + 2);
     const pieces = sentencePieces(near);
     let at = 0;

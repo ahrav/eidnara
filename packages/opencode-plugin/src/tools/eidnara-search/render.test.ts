@@ -6,6 +6,7 @@ import {
 } from "../../shared/kernel-client/anti-memory";
 import { FakeKernel, FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
 import { estimateTokens } from "../../shared/token-estimator";
+import { EIDNARA_MEMORY_RESPONSE_BUDGET_BYTES } from "../eidnara-memory/constants";
 import { EIDNARA_MEMORY_ACTOR, executeEidnaraMemory } from "../eidnara-memory/execute";
 import { boundDynamicField, MAX_RENDER_FIELD_BYTES, MAX_RENDERED_RESULT_TOKENS } from "./bounds";
 import {
@@ -54,8 +55,9 @@ const tooLong = (letter: string, pad = "") => `${letter}${pad}${"é".repeat(1000
 const cut = (letter: string, pad = "") => `${letter}${pad}${"é".repeat(511)}`;
 
 const MARKER = "… [truncated]";
-/** The ruled end of a stored text that was cut. */
-const endFor = (id: string) => `${MARKER} (eidnara_memory get ${id} reads up to 16 KiB of it)`;
+/** The ruled end of a stored text that was cut. `tools.test.ts` holds it as one literal; here its number is that of `get`. */
+const endFor = (id: string) =>
+    `${MARKER} (eidnara_memory get ${id} reads up to ${EIDNARA_MEMORY_RESPONSE_BUDGET_BYTES / 1024} KiB of it)`;
 /** The cut of a stored text, whose end stands inside the bound. */
 const cutStored = (id: string, letter: string, pad: string) => {
     const room = 1024 - Buffer.byteLength(endFor(id)) - letter.length - pad.length;
@@ -131,7 +133,7 @@ describe("packed search text rendering", () => {
         const finding = {
             ...memoryResult(1, "The nightly import stops at the staging queue."),
             category: "FINDING",
-            evidence: "src/queue.rs:41 returns AttemptsExhausted",
+            rationale: "src/queue.rs:41 returns AttemptsExhausted",
             changedBy: { effect: "moot" as const },
         };
         const header = `[1] [memory] score=0.90 id=${finding.objectId} category=FINDING match=exact`;
@@ -142,7 +144,7 @@ describe("packed search text rendering", () => {
             "Changed (moot)",
         ]);
         for (const pad of ["", "x"]) {
-            const long = { ...finding, content: tooLong("c", pad), evidence: tooLong("e", pad) };
+            const long = { ...finding, content: tooLong("c", pad), rationale: tooLong("e", pad) };
             expect(formatSearchResults("import", [long]).split("\n").slice(2, 5)).toEqual([
                 header,
                 cutStored(finding.objectId, "c", pad),
@@ -329,6 +331,39 @@ describe("a stored text that is longer than its field", () => {
         expect(await namedRead(kernel, text)).toMatchObject({ objectId: ID, rationale: LONG });
     });
 
+    // Rejects a mark that goes by the finding's text alone, which fits here.
+    it("a finding's cut evidence names the read that returns all of it", async () => {
+        const kernel = new FakeKernel();
+        const summary = "The nightly import stops at the staging queue.";
+        kernel.seedDecision({
+            object_id: ID,
+            decision_kind: "FINDING",
+            summary,
+            rationale: LONG,
+        });
+        const text = searched(kernel, "zebrafish");
+        const kept = LONG.slice(0, 1024 - Buffer.byteLength(endFor(ID)));
+        expect(text).toEndWith(`\n${summary}\nEvidence: ${kept}${endFor(ID)}`);
+        expect(await namedRead(kernel, text)).toMatchObject({ objectId: ID, rationale: LONG });
+    });
+
+    // `get` trims an id. Rejects words whose read finds the memory with the trimmed id, and a mark without words behind that one.
+    it("names no read for an id that begins or ends with white space", async () => {
+        const kernel = new FakeKernel();
+        for (const object_id of [ID, `${ID} `, ` ${ID}`]) {
+            const summary = `${object_id}|${LONG}`;
+            kernel.seedDecision({ object_id, decision_kind: "PROJECT_RULES", summary });
+        }
+        const text = searched(kernel, "zebrafish");
+        const field = (id: string, end: string) =>
+            `\n${`${id}|${LONG}`.slice(0, 1024 - Buffer.byteLength(end))}${end}`;
+        expect(text).toContain(field(`${ID} `, MARKER));
+        expect(text).toContain(field(` ${ID}`, MARKER));
+        expect(text).toContain(field(ID, endFor(ID)));
+        expect(text.split("eidnara_memory get")).toHaveLength(2);
+        expect(await namedRead(kernel, text)).toMatchObject({ content: `${ID}|${LONG}` });
+    });
+
     // Rejects a marker behind 1,024 bytes of text, a length counted in UTF-16 units, and a rationale in the bytes that the last whole character leaves.
     it("cuts between two characters, and the marker stands inside the bound", () => {
         const memory = { ...memoryResult(5, "か".repeat(700)), rationale: "stated in a review" };
@@ -346,6 +381,11 @@ describe("a stored text that is longer than its field", () => {
         const lines = `${"a".repeat(room - 6)}\n\n    ${"b".repeat(500)}`;
         expect(formatSearchResults("q", [memoryResult(5, lines)])).toEndWith(
             `\n${"a".repeat(room - 6)}${end}`,
+        );
+        // U+0085 is a line end that takes two bytes and that `trimEnd` leaves.
+        const nextLine = `${"a".repeat(room - 3)}\n\u0085${"b".repeat(500)}`;
+        expect(formatSearchResults("q", [memoryResult(5, nextLine)])).toEndWith(
+            `\n${"a".repeat(room - 3)}${end}`,
         );
         const quoting = `The review said: "${"keep this rule. ".repeat(100)}"`;
         expect(formatSearchResults("q", [memoryResult(5, quoting)])).toEndWith(

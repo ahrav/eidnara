@@ -1163,6 +1163,8 @@ describe("renderMemoryList", () => {
             "Mark it \u2764\uFE0F\u200D\u{1F525} when done.",
             // A Han character with the selector of its written form, which lies above U+FFFF.
             "Spell it \u845B\u{E0100} here.",
+            // The joiner passes over a selector above U+FFFF as well.
+            "Mark \u845B\u{E0100}\u200D\u{1F525} it.",
         ]) {
             expect(await shownOf(text)).toBe(text);
         }
@@ -1180,6 +1182,15 @@ describe("renderMemoryList", () => {
         expect(await shownOf(`${letters(88)}\u06CC\u200C\u062E`)).toBe(`${letters(88)}…`);
         expect(await shownOf(`${letters(88)}\u202Eb`)).toBe(`${letters(88)}…`);
         expect(await shownOf(`${letters(84)}\u202Eb`)).toBe(`${letters(84)}\\u202e…`);
+        // A first cluster that is longer than the row is left out whole.
+        expect(await shownOf(`a${"\u0301".repeat(90)} b`)).toBe("…");
+        // The tags of a flag are escaped, so it takes 56 units. It fits behind 76 letters as written, and behind 86 its base alone fits.
+        const flag = "\u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}";
+        const tags = "\\u{e0067}\\u{e0062}\\u{e0065}\\u{e006e}\\u{e0067}\\u{e007f}";
+        expect(await shownOf(flag)).toBe(`\u{1F3F4}${tags}`);
+        for (const count of [76, 86]) {
+            expect(await shownOf(`${letters(count)}${flag}`)).toBe(`${letters(count)}…`);
+        }
     });
 
     // Rejects a list that lets the whole class through, or every joiner and selector.
@@ -1190,6 +1201,8 @@ describe("renderMemoryList", () => {
             ["a\u200Fb", "a\\u200fb"],
             ["a\u200Bb", "a\\u200bb"],
             ["a \u200D b", "a \\u200d b"],
+            ["a\u200C b", "a\\u200c b"],
+            ["a \u200Cb", "a \\u200cb"],
             ["\u200Dab", "\\u200dab"],
             ["ab\u200D", "ab\\u200d"],
             ["a\u200D\u200Db", "a\\u200d\\u200db"],

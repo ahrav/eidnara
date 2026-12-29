@@ -1,17 +1,19 @@
 /**
  * This module renders explicit `eidnara_search` output under a token budget.
  *
- * The renderer bounds each dynamic result field to `MAX_DYNAMIC_FIELD_BYTES` of valid UTF-8 before tokenization.
+ * A result's texts are cut at `MAX_RENDER_FIELD_BYTES` of valid UTF-8 before tokenization; its object id is printed whole.
  * Packing retains a ranked prefix of complete result blocks under `MAX_RENDERED_RESULT_TOKENS`.
  */
 
 import { shownFilePath } from "../../config/schema/eidnara";
 import { estimateTokens } from "../../shared/token-estimator";
+import { FINDING_CATEGORY } from "../eidnara-memory/constants";
 import {
     binarySearchLargestFit,
     boundDynamicField,
     boundStoredText,
     isWellFormed,
+    MAX_RENDER_FIELD_BYTES,
     MAX_RENDERED_RESULT_TOKENS,
     renderAntiMemoryWarningLine,
 } from "./bounds";
@@ -56,10 +58,11 @@ function formatResult(result: KernelMemorySearchResult, index: number): string {
         return `[${index}] [anti-memory warning] score=${result.score.toFixed(2)} id=${result.objectId} match=${result.matchType}${routeFieldsOf(result)}${policy}${labeled}\n${renderAntiMemoryWarning(result)}${rationale}`;
     }
     // A cut of the rationale behind a stored text that fits stays unmarked, so a pasted block that fills the field keeps its closing fence.
+    const isFinding = result.category === FINDING_CATEGORY;
     const stored = boundStoredText(result.content, result.objectId);
     const content =
-        stored === result.content && result.rationale
-            ? boundDynamicField(`${stored}\n${result.rationale}`)
+        stored === result.content && result.rationale && !isFinding
+            ? boundDynamicField(`${stored}\n${result.rationale.slice(0, MAX_RENDER_FIELD_BYTES)}`)
             : stored;
     const source = result.sourceName ? ` source=${boundDynamicField(result.sourceName)}` : "";
     const policy = result.policyLabel ? ` trust=[${boundDynamicField(result.policyLabel)}]` : "";
@@ -67,9 +70,10 @@ function formatResult(result: KernelMemorySearchResult, index: number): string {
     const contest = result.contestedBy
         ? `\nContested by ${contestMemoryId(result.contestedBy.memory)}${result.contestedBy.excerpt === undefined ? "" : `: ${result.contestedBy.excerpt}`}`
         : "";
-    const evidence = result.evidence
-        ? `\nEvidence: ${boundStoredText(result.evidence, result.objectId)}`
-        : "";
+    const evidence =
+        isFinding && result.rationale
+            ? `\nEvidence: ${boundStoredText(result.rationale, result.objectId)}`
+            : "";
     const state = result.work?.state ? ` state=${result.work.state}` : "";
     const work = result.work ? ` lifetime=current_work${state}` : "";
     const ended =
