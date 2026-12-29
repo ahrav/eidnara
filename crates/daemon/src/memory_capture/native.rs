@@ -50,7 +50,9 @@ pub(crate) struct NativeCaptureState {
 
 #[cfg(test)]
 pub(crate) fn step_for_test(state: &Mutex<NativeCaptureState>, step: &'static str) {
-    let run = state.lock().unwrap().step_for_test.clone();
+    let run = (state.lock().unwrap_or_else(PoisonError::into_inner))
+        .step_for_test
+        .clone();
     if let Some(run) = run {
         run(step);
     }

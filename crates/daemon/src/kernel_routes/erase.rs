@@ -609,7 +609,8 @@ mod tests {
     }
 
     /// Where the record behind a commit cannot be read, no start of the project says whether it was erased, so each goes.
-    /// Those of another project stay.
+    /// Those of another project stay. The lock of the held repeats is poisoned here, as a holder that panicked leaves it:
+    /// the erase stands, so its clear goes past that.
     #[test]
     fn an_erased_record_that_cannot_be_read_takes_each_start_of_its_project() {
         let dir = tempfile::tempdir().unwrap();
@@ -621,16 +622,21 @@ mod tests {
             held: Arc::default(),
         };
         let other = ProjectBinding::new(&dir.path().join("kernel"));
-        {
-            let mut held = waiting.held.lock().unwrap();
-            held.hold_start_for_test(project.digest(), "own");
-            held.hold_start_for_test(&format!("{}:principal:a", project.digest()), "person's");
-            held.hold_start_for_test(other.digest(), "elsewhere");
-        }
+        std::thread::scope(|scope| {
+            let holder = scope.spawn(|| {
+                let mut held = waiting.held.lock().unwrap();
+                held.hold_start_for_test(project.digest(), "own");
+                held.hold_start_for_test(&format!("{}:principal:a", project.digest()), "person's");
+                held.hold_start_for_test(other.digest(), "elsewhere");
+                panic!("a holder of the lock panics in this test");
+            });
+            assert!(holder.join().is_err());
+        });
+        assert!(waiting.held.is_poisoned());
         let deadline = Instant::now() + READ_WAIT;
         let settled = settle(&kernel, &project, ("absent", 1), &waiting, None, deadline);
         assert_eq!(settled, Err(KernelError::NotFound));
-        let held = waiting.held.lock().unwrap();
+        let held = waiting.held.lock().unwrap_or_else(PoisonError::into_inner);
         assert_eq!(held.held_starts_for_test(), ["elsewhere"]);
         assert_eq!(
             held.held_repeats_for_test(),
