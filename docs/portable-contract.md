@@ -1955,7 +1955,8 @@ says so.
   its usual Find and Read rules. Neither is an operation of this contract. A transfer is the host's change of who
   reaches the id, or a whole data root moved to another place while its daemon is stopped. In both, keys and revisions
   are unchanged, and a mapped workspace is reached only while its project keeps its path. After a transfer, a record of
-  scope `principal` is served only to a version 2 binding of the same workspace and principal.
+  scope `principal` is served only to a version 2 binding of the same principal that reaches the workspace, as its own
+  or by an alias.
 - A data root, with the daemon that serves it and that daemon's key, belongs to one organization: within one data root
   the contract keeps workspaces apart and knows no organization, so a host that serves two organizations gives each a
   data root of its own, served by a daemon that runs as a user of that organization alone.
