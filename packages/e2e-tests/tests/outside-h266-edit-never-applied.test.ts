@@ -2667,4 +2667,60 @@ describe.skipIf(!active)("outside h266: the edit that was never applied", () => 
             });
         }
     }
+
+    // What a person meets where the request of one of two processes reaches the model's window: the first process
+    // takes long prompts in a window of 100,000 tokens, alone and with a second process that takes a turn before each.
+    for (const two of [false, true]) {
+        cell(`pi w4 at the window ${two ? "two processes" : "one process"}`, async () => {
+            const session = `pi-window-${two ? 2 : 1}`;
+            const { root, stack } = await start(session);
+            const options = { met: 50, settings: EVICTING, isFull: true, window: SHORT_WINDOW.pi };
+            const first = await piTalk(stack, session, root, "plain", options);
+            const second = two
+                ? await piTalk(stack, session, root, "plain", {
+                      ...options,
+                      existing: true,
+                      from: 1050,
+                  })
+                : undefined;
+            const turns: string[] = [];
+            try {
+                const before = await stack.backendCounters();
+                for (let round = 0; round < 14; round += 1) {
+                    await second?.turn();
+                    const started = Date.now();
+                    let failed = "";
+                    await first.turn(true).catch((error) => {
+                        failed = ` failed: ${String(error).slice(0, 160)}`;
+                    });
+                    const row = first.seen.rows.at(-1);
+                    turns.push(
+                        `${round + 1}: ${row?.applied ? "A" : "-"}${row?.folded ? "F" : "-"}${row?.bare ? "B" : "-"} ${row?.tokens}t raw[${row?.raw}] shown[${row?.shown}] stored ${(await storedSegments(stack, first.identity)).length} in ${Date.now() - started} ms${failed}`,
+                    );
+                    if (failed) break;
+                }
+                const after = await stack.backendCounters();
+                console.log(
+                    `[h266] pi w4 at the window, ${two ? "two processes" : "one process"}\n    ${turns.join("\n    ")}`,
+                );
+                await piEnd(
+                    `w4 at a window of 100,000 tokens, fourteen long prompts, ${two ? "with a second process that takes a turn before each" : "alone"}`,
+                    two ? 2 : 1,
+                    first,
+                    stack,
+                    {
+                        turns,
+                        summarizerRuns: after.started - before.started,
+                        firstWaits: first.seen.waits,
+                        secondNotices: second?.seen.notices,
+                        secondWaits: second?.seen.waits,
+                    },
+                );
+            } finally {
+                await second?.close();
+                await first.close();
+                await stack.stop();
+            }
+        });
+    }
 });
