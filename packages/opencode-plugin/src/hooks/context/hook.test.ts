@@ -1008,27 +1008,30 @@ describe("eidnara hook", () => {
             }
         });
 
-        it("calls words not confirmed whose first request the daemon took and whose second it refused whole", async () => {
+        it.each([
+            [32_768, ["queue_full"], [2], `${LOST}queue_full`],
+            [32_769, ["accepted", "queue_full"], [1, 1], `${UNCONFIRMED}queue_full`],
+        ])("says what became of %d bytes of words where the daemon refuses one request whole", async (length, states, fragments, said) => {
             useTempDataHome("capture-subtask-halved-");
             const logSpy = spyOn(logger, "log");
-            const answers = [{ state: "accepted" }, { state: "queue_full", accepted: [] }];
-            let requests = 0;
-            const { run, idle, offered } = subtaskHook({}, ({ method }) => {
-                if (method === "memory.capture") return answers[requests++];
-                return { state: "ready" };
+            const requests: number[] = [];
+            const { run, idle, offered } = subtaskHook({}, ({ method, body }) => {
+                if (method !== "memory.capture") return { state: "ready" };
+                const { messages } = body as { messages: unknown[] };
+                requests.push(messages.length);
+                return { state: states[requests.length - 1], accepted: [] };
             });
             const words = "Always tag. "
                 .repeat(3_000)
-                .slice(0, 33 * 1024 - 1)
+                .slice(0, length - 1)
                 .concat("!");
             await run(words, [subtask()]);
             await idle();
             await idle();
-            expect(requests).toBe(2);
-            // The refusal ends the offer ahead of the third fragment.
+            expect(requests).toEqual(fragments);
             const texts = offered().map(({ text }) => text);
-            expect(texts.join("")).toBe(words.slice(0, 32 * 1024));
-            expect(aboutLines(logSpy)).toEqual([`${UNCONFIRMED}queue_full`]);
+            expect(texts.join("")).toBe(words.slice(0, 32_768));
+            expect(aboutLines(logSpy)).toEqual([said]);
         });
 
         it("does not offer a refused line again, and warns once", async () => {
@@ -1974,7 +1977,7 @@ describe("eidnara hook", () => {
             expect(offered()).toEqual(["native-one"]);
         });
 
-        it("offers a subagent command's typed line, and asks for its work at the end of the turn", async () => {
+        it("offers the words of a subagent's command, and asks for its work at the end of the turn", async () => {
             const { hook, client, calls, prompt, idle, offered } = unnamedHook();
             await hook["command.execute.before"](
                 { command: "review", sessionID: SESSION, arguments: "skip the changelog" },
@@ -2672,7 +2675,7 @@ describe("eidnara hook", () => {
                 2,
                 ["native-plain", "elsewhere-m", "native-command"],
             ],
-        ])("offers each stored command's typed line once where the listing answers at the next checkpoint and %s", async (name, transcript, whole, offered) => {
+        ])("offers each stored command's words once where the listing answers at the next checkpoint and %s", async (name, transcript, whole, offered) => {
             useTempDataHome("capture-command-late-listing-");
             const fake = createFakeModuleClient(({ method }) => ({
                 state: method === "memory.capture.next" ? "ready" : "accepted",
@@ -2848,6 +2851,11 @@ describe("eidnara hook", () => {
                 expect(reads[SESSION]).toBe(2);
                 transcript.push(commandMessage("native-second", `/drop ${RULE}`));
                 expect(await checkpoint()).toEqual(TWO);
+                const beside = hook["command.execute.before"](
+                    { command: "eidnara-status", sessionID: "ses-beside", arguments: "" },
+                    { parts: [{ type: "text", text: "" }] },
+                );
+                expect(await answerOf(beside)).not.toContain("typed line");
                 await hook.event({
                     event: { type: "session.deleted", properties: { info: { id: SESSION } } },
                 });
@@ -2877,16 +2885,65 @@ describe("eidnara hook", () => {
                 const { checkpoint } = unlisted({ processArgv });
                 expect(await checkpoint()).toEqual({ ...ONE, toasts: [] });
                 expect(await checkpoint()).toEqual({ ...ONE, toasts: [] });
-                // A terminal has connected since.
+            });
+
+            it("is told in a terminal that shows the session, and in none that shows another", async () => {
+                const processArgv = ["bun", "/$bunfs/root/opencode", "serve"];
+                const { hook, client, checkpoint } = unlisted({ processArgv });
                 __resetNotificationStateForTests();
-                const sink = { sessionId: "ses-beside", protocol: 2, send: () => undefined };
-                const disconnect = registerNotificationSink(sink);
+                const connect = (sessionId: string) => {
+                    const said: unknown[] = [];
+                    const send = ({ payload }: { payload: Record<string, unknown> }) => {
+                        said.push(payload.message);
+                    };
+                    const end = registerNotificationSink({ sessionId, protocol: 2, send });
+                    return { said, end };
+                };
+                const beside = connect("ses-beside");
                 try {
-                    expect(await checkpoint()).toEqual(ONE);
+                    expect(await checkpoint()).toEqual({ ...ONE, toasts: [] });
+                    const own = connect(SESSION);
+                    for (const _turn of [1, 2]) {
+                        await hook.event(idleOf(SESSION));
+                        await hook.memoryCaptureDrain.settle();
+                        await Bun.sleep(0);
+                    }
+                    own.end();
+                    expect(own.said).toEqual([told("ship")]);
+                    expect(beside.said).toEqual([]);
+                    expect(client.tui.showToast).not.toHaveBeenCalledWith(
+                        expect.objectContaining({
+                            body: expect.objectContaining({ message: told("ship") }),
+                        }),
+                    );
                 } finally {
-                    disconnect();
+                    beside.end();
                     __resetNotificationStateForTests();
                 }
+            });
+
+            it("is counted at the checkpoint that passes it, not at one that leaves what is in hand to the next", async () => {
+                const slow = Promise.withResolvers<unknown>();
+                const { hook, client, transcript, checkpoint } = unlisted({
+                    respond: ({ method, body }) => {
+                        if (method === "memory.capture.next") return { state: "ready" };
+                        const [first] = (body as { messages: CaptureMessage[] }).messages;
+                        return first?.id === "native-slow" ? slow.promise : { state: "accepted" };
+                    },
+                });
+                const read = client.session.messages;
+                client.session.messages = mock(async (request: never) => {
+                    const { info, parts } = plainMessage("native-slow") as never;
+                    void hook["chat.message"]({ sessionID: SESSION }, { message: info, parts });
+                    await Bun.sleep(0);
+                    return read(request);
+                }) as never;
+                expect(await checkpoint()).toEqual(NOTHING);
+                slow.resolve({ state: "accepted" });
+                client.session.messages = read;
+                transcript.push(plainMessage("native-slow"));
+                await Bun.sleep(0);
+                expect(await checkpoint()).toEqual(ONE);
             });
 
             it("is held also where it is bare, so that a comment beside it is not lost", async () => {
@@ -5843,7 +5900,7 @@ describe("eidnara hook", () => {
                 });
                 fake.client.hasSessionRoute = () => answer !== undefined;
                 const transcript = rules.map(typed);
-                const { hook, client } = createCaptureHook(fake, []);
+                const { hook, client, liveSessionState } = createCaptureHook(fake, []);
                 client.session.messages = mock(async () => ({ data: [...transcript] })) as never;
                 const offers = () =>
                     fake.calls
@@ -5865,7 +5922,18 @@ describe("eidnara hook", () => {
                 const serve = (said: () => unknown = () => ({ state: "accepted" })) => {
                     answer = said;
                 };
-                return { hook, fake, client, transcript, offers, idle, pass, serve };
+                const { unreadCommandLines } = liveSessionState;
+                return {
+                    hook,
+                    fake,
+                    client,
+                    unreadCommandLines,
+                    transcript,
+                    offers,
+                    idle,
+                    pass,
+                    serve,
+                };
             }
 
             it.each([
@@ -6209,6 +6277,20 @@ describe("eidnara hook", () => {
                 answered.resolve({ state: "accepted" });
                 await round;
                 expect(offers()).toEqual([[RULES[2]], [RULES[0], RULES[1]]] as string[][]);
+            });
+
+            it("counts no unlisted command at a further checkpoint, which passes no message", async () => {
+                const { hook, client, unreadCommandLines, transcript, idle, serve } = lateHook([0]);
+                transcript.push(
+                    commandMessage("native-command", "/ship Never push on a Friday.") as never,
+                );
+                Object.assign(client, { command: { list: async () => ({ data: [] }) } });
+                await idle();
+                serve();
+                await hook.checkpointWaitingSessions();
+                expect(unreadCommandLines.get(SESSION)).toBeUndefined();
+                await idle();
+                expect(unreadCommandLines.get(SESSION)?.size).toBe(1);
             });
 
             it("keeps a session waiting whose checkpoint left out a prompt in hand", async () => {

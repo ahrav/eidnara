@@ -48,6 +48,7 @@ import {
     MEMORY_EXTRACTION_WAITS_NOTICE,
     MEMORY_EXTRACTION_WAITS_STATUS,
     piCaptureMessages,
+    piTypedWords,
     rejectedRepeatNotice,
 } from "@eidnara/opencode/shared/memory-capture";
 import * as regularFile from "@eidnara/opencode/shared/regular-file";
@@ -2209,15 +2210,29 @@ describe("Pi daemon transport across runtime teardown", () => {
             `${SENTENCE}\n/keep this. `,
         ],
         ["a name with a slash", `/git/release ${SENTENCE}`, SENTENCE],
-        ["a name with a space", `/cut release ${SENTENCE}`, SENTENCE],
+        ["a template's name with a space", `/cut release ${SENTENCE}`, `/cut release ${SENTENCE}`],
+        [
+            "a line feed behind a skill's name",
+            `/skill:review\n${SENTENCE}`,
+            `/skill:review\n${SENTENCE}`,
+        ],
+        ["a tab behind a skill's name", `/skill:review\t${SENTENCE}`, `/skill:review\t${SENTENCE}`],
         ["a skill, with the blanks at its ends off", `/skill:review  ${SENTENCE} \n`, SENTENCE],
         ["a bare template", "/release", null],
         ["a bare skill and a blank", "/skill:review ", null],
         ["a command that is neither", `/plan ${SENTENCE}`, `/plan ${SENTENCE}`],
         ["a longer name than a listed one", `/releases ${SENTENCE}`, `/releases ${SENTENCE}`],
         ["a skill's name without its kind", `/review ${SENTENCE}`, `/review ${SENTENCE}`],
-        ["two names that fit, the longer listed first", `/ship now ${SENTENCE}`, `now ${SENTENCE}`],
-        ["two names that fit, the shorter listed first", `/tag all ${SENTENCE}`, `all ${SENTENCE}`],
+        [
+            "a listed name of two words, behind the shorter one",
+            `/ship now ${SENTENCE}`,
+            `now ${SENTENCE}`,
+        ],
+        [
+            "a listed name of two words, ahead of the shorter one",
+            `/tag all ${SENTENCE}`,
+            `all ${SENTENCE}`,
+        ],
         ["no slash at the start", `See /release ${SENTENCE}`, `See /release ${SENTENCE}`],
     ])("offers the words behind a name that Pi lists, and the line where it gives no list: %s", async (_, line, words) => {
         for (const [getCommands, offer] of [
@@ -2245,6 +2260,16 @@ describe("Pi daemon transport across runtime teardown", () => {
                 call.mockRestore();
             }
         }
+    });
+
+    it.each([
+        ...["run --password", "run --token", "run --api-key", "<add key=", "<ADD KEY="],
+        ...["use <add key=", "use <ADD KEY=", "--password", "key=", "token:", "set-password"],
+    ])("offers the line whole where the end of the name %j labels a value", (name) => {
+        const commands = [{ name, source: "prompt" }];
+        const words = "made-up-value is for staging.";
+        const offer = name === "set-password" ? words : `/${name} ${words}`;
+        expect(piTypedWords(`/${name} ${words}`, commands)).toBe(offer);
     });
 
     it.each([
@@ -2283,6 +2308,30 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
+    it.each([
+        ["interactive", [{ id: "expanded", role: "user", text: `/release ${SENTENCE}` }]],
+        ["extension", []],
+    ])("keeps an input of the source %s where Pi fails to list its commands", async (source, expected) => {
+        const { offered, call } = captureCalls();
+        try {
+            const branch: unknown[] = [];
+            const { registrations } = await typingExtension(branch);
+            const getCommands = () => {
+                throw new Error("the commands are being read");
+            };
+            Object.assign(registrations.pi, { getCommands });
+            const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
+            const event = { type: "input", text: `/release ${SENTENCE}`, source };
+            await handlerOf(registrations, "input")(event, ctx);
+            branch.push(userEntry("expanded", "What the name stands for."));
+            await handlerOf(registrations, "agent_end")({}, ctx);
+            await __test.settleMemoryCapture();
+            expect(offered).toEqual(expected);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
     it("pairs an entry by the line as Pi gave it, and says on its row which words of a body the user typed", async () => {
         const { offered, call } = captureCalls();
         const rows: Array<Record<string, unknown>> = [];
@@ -2303,6 +2352,12 @@ describe("Pi daemon transport across runtime teardown", () => {
                     { type: "input", text, source: "interactive" },
                     ctx,
                 );
+            // Pi runs neither, so it stores the line, which is the person's own.
+            const asTyped = [`/skill:review\n${SENTENCE}`, `/cut release ${SENTENCE}`];
+            for (const [index, line] of asTyped.entries()) {
+                await type(line);
+                branch.push(userEntry(`typed-${index}`, line));
+            }
             // The body of this template opens with its arguments.
             await type(`/release ${SENTENCE}`);
             branch.push(userEntry("opens", `${SENTENCE}\n\nThen list what is open.`));
@@ -2323,8 +2378,15 @@ describe("Pi daemon transport across runtime teardown", () => {
             branch.push(userEntry("unread", line));
             await handlerOf(registrations, "agent_end")({}, ctx);
             await __test.settleMemoryCapture();
-            expect(rows).toMatchObject([{ id: "opens", userTyped: false, typedLine: SENTENCE }]);
+            const lines = asTyped.map((text, index) => ({ id: `typed-${index}`, text }));
+            expect(
+                rows.map(({ id, userTyped, typedLine }) => ({ id, userTyped, typedLine })),
+            ).toEqual([
+                ...lines.map(({ id }) => ({ id, userTyped: undefined, typedLine: undefined })),
+                { id: "opens", userTyped: false, typedLine: SENTENCE },
+            ]);
             expect(offered).toEqual([
+                ...lines.map((line) => ({ ...line, role: "user" })),
                 { id: "opens", role: "user", text: SENTENCE },
                 { id: "unread", role: "user", text: SENTENCE },
             ]);

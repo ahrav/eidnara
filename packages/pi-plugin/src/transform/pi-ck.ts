@@ -36,7 +36,7 @@ interface PiEntryRow {
 interface PiMarkedRow extends PiEntryRow {
     /**
      * `false` on the row of a user message entry whose offer, as memory capture reads it, is not
-     * the stored text: a typed line that differs, or nothing. Nothing covers text the user did
+     * the stored text: typed text that differs, or nothing. Nothing covers text the user did
      * not type and also text the user typed unchanged whose entry the plugin could not pair with
      * its typing event, so `false` says that the plugin does not offer the stored text as typed,
      * not that the user did not type it. Absent where the plugin holds no such record.

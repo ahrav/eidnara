@@ -1605,6 +1605,26 @@ describe("capture native source adapters", () => {
             expect(read(name, args, known)).toEqual({ offered, unlisted: [] });
         });
 
+        it.each([
+            // The names in which the daemon's scan masks a value only behind the name, of 805 that were tried.
+            ["run --password", true],
+            ["run --token", true],
+            ["run --api-key", true],
+            ["<add key=", true],
+            ["<ADD KEY=", true],
+            ["use <add key=", true],
+            ["use <ADD KEY=", true],
+            ["set token:", true],
+            ["run --password now", false],
+            ["set-password", false],
+        ])("are offered with the name %j where its end labels a value: %p", (name, isWhole) => {
+            const words = "made-up-value is for staging.";
+            const offer = isWhole ? `/${name} ${words}` : words;
+            expect(read(name, words, [name])).toEqual({ offered: [offer], unlisted: [] });
+            expect(markOpenCodeCommandParts(name, words, [{ type: "subtask" }])).toBe(offer);
+            expect(read(name, "", [name])).toEqual({ offered: [], unlisted: [] });
+        });
+
         it("are no part of a line that OpenCode ran as no command, which stays as typed", () => {
             const line = `/unknown ${RULE}`;
             const message = {

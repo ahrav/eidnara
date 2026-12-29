@@ -1473,6 +1473,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         isAhead: boolean,
         /** Beside that it is noted, which ends with the session. */
         holds: () => boolean,
+        /** Whether it is of this session alone, so that a terminal that shows another one does not take it. */
+        isOfSession = false,
     ): void => {
         if (subagentSessions.has(sessionId) || noticed.has(sessionId)) return;
         const isNoted = note(noticed, sessionId);
@@ -1484,7 +1486,12 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             duration: 20_000,
         };
         const turn: Turn = { isAhead, holds: () => isNoted() && holds() };
-        const shown = showHostToast(deps.client, toast, turn);
+        const shown = inTurn(deps.client, turn, () => {
+            if (isOfSession && notifySession("toast", { ...toast }, sessionId))
+                return holdScreen(toast.duration);
+            // A terminal without Eidnara's part names no session, and OpenCode's own toast reaches it.
+            return !(isOfSession && isTuiConnected()) && showHostToast(deps.client, toast);
+        });
         // A notice that OpenCode did not take is tried again at the next such request.
         void shown.then((taken) => {
             if (!taken && isNoted()) noticed.delete(sessionId);
@@ -1505,7 +1512,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         unreadCommandLines.set(sessionId, counted);
         const notice = unlistedCommandNotice(first);
         if (isUntold) sessionLog(sessionId, notice);
-        noticeOnce(unlistedNoticed, sessionId, notice, false, () => !isUnattended());
+        noticeOnce(unlistedNoticed, sessionId, notice, false, () => !isUnattended(), true);
     };
     /** Tells the terminals that show the session `here`, once, or all others `elsewhere` where none does. What it says
      * `here` is asked at its turn, and so is whether it `holds`. One that does not stays untold. */

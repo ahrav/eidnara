@@ -981,7 +981,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
          * whose candidates each came behind those of every taker of a kept event of its text. The
          * count's known limit: an entry that counts and owns none of the marked events can let the
          * event of a template still in its handlers go, and that template, where a later read
-         * finds its entry, is then offered its body, or the line of a lone event that waits.
+         * finds its entry, is then offered its body, or what a lone event that waits offers.
          */
         silenced: number;
         /**
@@ -1452,10 +1452,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         typing.runStartSeq = undefined;
         // A settle with no start known, or with a message in Pi's queue, drops and clears nothing.
         // A prompt whose handlers outlast a whole run of a later prompt loses its event here and
-        // is offered its stored text, or the line of a lone event that waits when its entry is
+        // is offered its stored text, or what a lone event that waits offers when its entry is
         // read, or nothing while an input typed between its message's stamp and its entry waits.
         // The lone event's own entry is then offered nothing where no event waits when it is
-        // read, and where one waits, the waiting event's line: the stated limit of #1477, since
+        // read, and where one waits, what that event offers: the stated limit of #1477, since
         // a mark at every drop would silence each run behind an input another handler consumed.
         if (started === undefined || ctx.hasPendingMessages()) return;
         dropWaiting(typing, (input) => input.seq < started);
@@ -1673,10 +1673,14 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             // a dialog can be answered, and no session without one counts as typed.
             const source =
                 event.source === "interactive" || event.source === "rpc" || own !== undefined;
+            // A Pi that gives no list, or fails to, keeps every line as typed, and the event is kept in any case.
+            let words: string | null = event.text;
+            try {
+                words = piTypedWords(event.text, pi.getCommands?.() ?? []);
+            } catch {}
             typing.waiting.push({
                 text: event.text,
-                // A Pi that gives no list keeps every line as typed.
-                words: piTypedWords(event.text, pi.getCommands?.() ?? []),
+                words,
                 given: own?.given,
                 typed: ctx.hasUI === true && source,
                 at: Date.now(),

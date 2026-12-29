@@ -210,27 +210,36 @@ export function piUserOffer(
 }
 
 /**
+ * A command's name whose end labels the value behind it for the daemon's scan for secrets (`magic-value-option`,
+ * `magic-value-client-option` and the fields of `crates/secret-scanner`): an option as its last word, or `=` or `:` at its
+ * end. Without the name the scan would leave that value unmasked, so such a line is offered whole.
+ */
+const LABELS_A_VALUE = /(?:^|\s)-\S*$|[=:]$/;
+
+/** What is offered of the line of the known command `name` with `words` behind it. */
+function offeredBehind(name: string, words: string, line: string): string {
+    return LABELS_A_VALUE.test(name) && words.trim() ? line : words;
+}
+
+/**
  * What counts as typed in an input line of Pi's: the words behind the name where the line names a prompt template or a
- * skill of `commands`, Pi's own list, `null` where no word stands there, and else the line. The words of a skill go
- * without the blanks at their ends, as Pi hands them on.
+ * skill of `commands`, Pi's own list, `null` where no word stands there, and else the line. It reads the name as Pi
+ * 1.10.0 does, a skill's up to the first space and a template's up to the first white space, so it finds none that Pi does
+ * not run. The words of a skill go without the blanks at their ends, as Pi hands them on.
  */
 export function piTypedWords(
     line: string,
     commands: Iterable<{ name: string; source: string }>,
 ): string | null {
-    let words: string | undefined;
+    const [, skill, args = ""] = /^\/([^ ]+)(?: ([\s\S]*))?$/.exec(line) ?? [];
+    const [, template, rest = ""] = /^\/(\S+)(?:\s+([\s\S]*))?$/.exec(line) ?? [];
     for (const { name, source } of commands) {
-        if ((source !== "prompt" && source !== "skill") || !line.startsWith(`/${name}`)) continue;
-        const behind = line.slice(name.length + 1);
-        if (/^\S/.test(behind)) continue;
-        words = longer(words, source === "skill" ? behind.trim() : behind.trimStart());
+        if (source === "skill" && name === skill)
+            return typedText(offeredBehind(name, args.trim(), line));
+        if (source === "prompt" && name === template)
+            return typedText(offeredBehind(name, rest, line));
     }
-    return words === undefined ? line : typedText(words);
-}
-
-/** Of the words behind two known names that both fit a line, those behind the shorter name: no word that was typed is lost. */
-function longer(words: string | undefined, other: string): string {
-    return words !== undefined && words.length >= other.length ? words : other;
+    return line;
 }
 
 /** Absent flags enable capture; only an explicit `false` disables it. */
@@ -608,7 +617,7 @@ export function piMessageText(message: { content?: unknown }): string {
 
 /**
  * Native text only: no tool results, reasoning, synthetic summaries, or failed responses. A user
- * entry offers what counts as typed, as Pi's `input` event gave it or, for a message
+ * entry offers what counts as typed, as Pi's `input` event gave it ({@link piTypedWords}) or, for a message
  * `/eidnara-aug` sent, the prompt given to the command: the pairing `typed` kept in this
  * process, else the latest record among `entries` that names the entry with another text than the
  * stored one ({@link piUserOffer}), else the stored text.
@@ -728,7 +737,7 @@ function* openCodeOwnMessages(
               )
             : [];
     // One part's `false`, or line of an unknown command, offers nothing, whatever the other
-    // parts hold; only the second may offer the typed line once a listing names the command.
+    // parts hold; only the second may offer the typed words once a listing names the command.
     if (marks.includes(false)) return;
     const unlisted = marks.find((mark) => typeof mark === "object");
     if (unlisted) {
@@ -920,7 +929,7 @@ const COMMAND_LINE = /^\/\S/;
  * What a part's mark says. The server takes a posted part's metadata as it stands, so a mark
  * counts only where it is `false`, which says nobody typed the message, or a command line:
  * - of the line of a known command, `/<name>` and, after a space, its arguments, the arguments are
- *   the typed text, empty where there are none;
+ *   the typed text ({@link offeredBehind}), empty where there are none;
  * - `false` is `false`, and a line of that shape that names no known command (one this instance
  *   may not know) gives that name, `undefined` where no word stands behind it; each offers nothing
  *   for the message;
@@ -934,9 +943,12 @@ function typedMark(
     if (typeof value !== "string") return undefined;
     // OpenCode names a command in a subdirectory with a slash, so the line is matched by its name.
     let words: string | undefined;
-    for (const name of commands ?? [])
-        if (value === `/${name}` || value.startsWith(`/${name} `))
-            words = longer(words, value.slice(name.length + 2));
+    for (const name of commands ?? []) {
+        if (value !== `/${name}` && !value.startsWith(`/${name} `)) continue;
+        const behind = offeredBehind(name, value.slice(name.length + 2), value);
+        // Where two known names fit, the longer rest leaves every word that can have been typed.
+        if (words === undefined || behind.length > words.length) words = behind;
+    }
     if (words !== undefined || !COMMAND_LINE.test(value)) return words;
     return { name: /\s\S/.test(value) ? /^\/([^\s\p{Cc}]*)/u.exec(value)?.[1] : undefined };
 }
@@ -967,7 +979,8 @@ export function markOpenCodeCommandParts(
     const line = `/${command}${typed}`;
     const marked = markOpenCodeParts(COMMAND_LINE.test(line) ? line : false, parts);
     const subtask = parts.some((part) => record(part)?.type === "subtask");
-    return COMMAND_LINE.test(line) && subtask && typed && !marked ? words : undefined;
+    if (!COMMAND_LINE.test(line) || !subtask || !words?.trim() || marked) return undefined;
+    return offeredBehind(command, words, line);
 }
 
 /**
