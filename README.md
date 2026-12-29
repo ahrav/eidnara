@@ -62,11 +62,12 @@ sessions, and a long session keeps working inside its context window.
   answer gives, which ends in `--yes`. With `opencode run --command`, put `--` after the command name and before its
   arguments if they include a flag such as `--yes`, `--evidence` or `--path`:
   `opencode run --command eidnara-memory-mark -- mark_stale <object_id> --yes`.
-  A stale rule leaves the block and stays listed, and stating it again can store it as a new rule. The list and the
-  status dialog name it stale. Where memory takes a statement of yours as the correction of a stored rule, it normally replaces that
+  A stale rule leaves the block and stays listed, and stating it again can store it as a new rule. Its text stays in the
+  store and is still shown to the model that reads your messages for memory; rejecting the rule stops that, and
+  [erasing it](#erasing-one-memory) takes the text out. The list and the status dialog name it stale. Where memory takes a statement of yours as the correction of a stored rule, it normally replaces that
   rule and is kept word for word, with the old value where you name it, so later blocks can hold that value again. To
-  have a value out of the block, mark the rule that holds it stale and state the new rule without the value.
-  A rule
+  have a value out of the block, mark the rule that holds it stale and state the new rule without the value. Where the
+  value is one that must not be sent again, reject or erase the rule that holds it and do not mark it stale. A rule
   whose value has a secret's form is stored with a mark in the value's place. State such a rule without the value, by
   the name of the variable or the file that holds it, in words, or as `${NAME}` behind an equals sign. The text of
   a replaced rule stays in the store. A rule stays in memory where you undo the message in which you typed it, or go
@@ -1306,6 +1307,10 @@ Where the command prints nothing on standard output, standard error says why. A 
 is a refusal of this run, and settles nothing of an earlier run whose outcome was unknown. A line that says that the
 erase was applied and not printed, or `outcome unknown`, asks for the same command again. Status 2 is for arguments
 that the command does not take.
+
+First end every session that typed the text or was shown it: a session that is still open sends what it holds again with
+its next turn. Erase a memory before you reject it, since a rejected memory is no longer listed and the erase needs its
+id. Erasing a correction does not bring back the rule that it replaced; state that rule again.
 
 An erase does not reach the stored history and prompt text of the sessions that were shown the memory, a source
 message that the memory cites, which is stored only where source capture or memory review was turned on, or a page

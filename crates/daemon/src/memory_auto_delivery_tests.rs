@@ -22699,3 +22699,77 @@ async fn a_sentence_beside_a_rule_that_moved_while_its_answer_was_out_is_judged_
     both.sort();
     assert_eq!(rows, both);
 }
+
+/// A rule of the user with a made-up key of a form that the scan does not know, joined at run time.
+fn rule_with_a_pasted_key() -> String {
+    let key = ["gsk_", &"0a1b2c3d4e5f6071".repeat(4)].concat();
+    format!("The upload job always signs in with {key}.")
+}
+
+async fn erase(handler: &Handler, project: &Path, id: &str) {
+    let erase = json!({"op": "erase_decision", "object_id": id, "operator_id": "operator"});
+    let erased = commit_operation(handler, project, "erase", erase).await;
+    assert_eq!(erased["state"]["kind"], "available", "{erased}");
+}
+
+/// A key that the scan does not know reaches the next session's block, and so does a rule that names a variable and a file
+/// in words. Behind the stale mark on a rule the request of a later extraction still holds its text. Behind a reject of
+/// the stale rule or an erase of it no request does.
+#[tokio::test]
+async fn a_stale_rules_text_is_given_to_the_extracting_model_until_it_is_rejected_or_erased() {
+    const NAMED: &str = "The upload job always reads its key from UPLOAD_VAR in config/upload.env.";
+    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    let pasted = rule_with_a_pasted_key();
+    let typed = [("m1", "user", pasted.as_str()), ("m2", "user", NAMED)];
+    capture(&handler, FIRST, "s1", &typed, |text, _| vec![fact(text)]).await;
+    let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
+    // Whether the request of one more extraction holds the pasted rule, and the other one.
+    let given = async |message: &str| {
+        enqueue(&handler, SECOND, "s2", &[(message, "user", message)]).await;
+        let (work, _) = issue(&handler, SECOND, "s2").await;
+        answer_alone(&handler, SECOND, "s2", &work, message).await;
+        [&pasted, NAMED].map(|rule| work.to_string().contains(rule))
+    };
+    let marked = async |id: &str, event: &str| mark(&handler, &project, id, event).await.1;
+    let ids = [&pasted, NAMED].map(|rule| {
+        assert!(block.contains(&stated(rule)), "{rule}: {block}");
+        memory_id(&handler, &project, &stated(rule))
+    });
+    for id in &ids {
+        assert_eq!(marked(id, "mark_stale").await, "stale");
+    }
+    assert_eq!(given("Dana owns the runbook.").await, [true, true]);
+    assert_eq!(marked(&ids[1], "explicit_reject").await, "rejected");
+    assert_eq!(given("Ivan owns the changelog.").await, [true, false]);
+    erase(&handler, &project, &ids[0]).await;
+    assert_eq!(given("Mira owns the glossary.").await, [false, false]);
+}
+
+/// Behind an erase the next pass of an open session that typed the rule, and of one whose agent was shown it and said it,
+/// still carries the words. The rule stated again is stored.
+#[tokio::test]
+async fn a_session_left_open_behind_an_erase_sends_the_rule_that_it_holds() {
+    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    let pasted = rule_with_a_pasted_key();
+    let typed = [("m1", "user", pasted.as_str())];
+    capture(&handler, FIRST, "s1", &typed, |text, _| vec![fact(text)]).await;
+    let sent = async |channel: u16, session: &str, role: &str, turns: u64| {
+        let mut messages = vec![wire_with_role("00000001", 1, role, &pasted)];
+        messages.extend((2..=turns).map(|turn| ck(&format!("0000000{turn}"), turn, "Go on.")));
+        let mut request = request_with_usage(messages, 1_000, 200_000);
+        request["session_id"] = json!(session);
+        let answer = call_transform_request_on_channel(&handler, channel, request).await;
+        answer["messages"].to_string().matches(&pasted).count()
+    };
+    assert_eq!(sent(FIRST, "s1", "user", 2).await, 1, "typed in it");
+    assert_eq!(sent(THIRD, "s3", "assistant", 2).await, 2, "and its block");
+    let id = memory_id(&handler, &project, &stated(&pasted));
+    erase(&handler, &project, &id).await;
+    let listed = explicit_search(&handler, (SECOND, "s2"), &project).await;
+    assert_eq!(listed, []);
+    assert_eq!(sent(FIRST, "s1", "user", 3).await, 1);
+    assert_eq!(sent(THIRD, "s3", "assistant", 3).await, 1);
+    capture(&handler, SECOND, "s2", &typed, |text, _| vec![fact(text)]).await;
+    let listed = explicit_search(&handler, (SECOND, "s2"), &project).await;
+    assert_eq!(listed, [(stated(&pasted), "visible".to_owned())]);
+}

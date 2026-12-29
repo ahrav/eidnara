@@ -332,10 +332,18 @@ async fn a_captured_statement_and_its_correction_are_erased_by_the_id_of_either(
             "two memories, two statement records"
         );
 
+        // The read that the list of memories makes.
+        let listed = async || {
+            let request = read_request(&project, "operator", "explicit_search", None);
+            send(&daemon, &project, request).await["rows"].to_string()
+        };
+        assert!(listed().await.contains(CORRECTED));
+
         let workspace = ["--workspace", "workspace-a"];
         let answer = erase_in(&root, &workspace, &ids[erased].0);
         assert_eq!(answer, applied(0, done()));
         assert_eq!(rows_holding(&kernel(&root), "4321zq"), []);
+        assert_eq!(listed().await, "[]", "no rule comes back");
         daemon.shutdown();
     }
 }
