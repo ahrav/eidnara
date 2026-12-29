@@ -653,12 +653,28 @@ impl Provider for BobAsAlice {
     }
 }
 
+/// `sequence` under a scan bound of `rows`, as the lane's runner asks of a bounded sequence: each Find asks for five
+/// results, more than the bound, and its query holds the word of every summary.
+fn under_a_scan_bound(mut sequence: sequences::Sequence, rows: u32) -> sequences::Sequence {
+    sequence.scan_bound = Some(rows);
+    for step in &mut sequence.steps {
+        if let Step::Find(find) = step {
+            find.limit = 5;
+            if !find.query.contains("template") {
+                find.query = format!("template {}", find.query);
+            }
+        }
+    }
+    sequence
+}
+
 /// What the generated lane holds the two providers to, for what it does not draw: an author and a principal's own
 /// note. Each of [`OWN_NOTE_SEQUENCES`] sequences of [`own_note_sequence`] is answered alike, step for step, by the
-/// scripted provider and a real build, the scope, the author and the applicability of each result among the answers.
-/// The control runs the same sequences in memory against a scripted provider that serves `alice`'s own notes to
-/// `bob`: the lane sees that provider differ in 18 of the 24, each one in which `bob` reaches a note of `alice`'s own,
-/// and the test asks for at least half.
+/// scripted provider and a real build, the scope, the author and the applicability of each result among the answers,
+/// and every second one once more under a scan bound of one to three records, where a build's scan reads the shared
+/// records and the principal's own as one order. The control runs the sequences in memory against a scripted provider
+/// that serves `alice`'s own notes to `bob`: the lane sees that provider differ in 18 of the 24, each one in which
+/// `bob` reaches a note of `alice`'s own, and the test asks for at least half.
 #[test]
 fn sequences_that_draw_an_own_note_answer_alike_on_the_scripted_provider_and_a_real_build() {
     let caught = (0..OWN_NOTE_SEQUENCES)
@@ -675,20 +691,26 @@ fn sequences_that_draw_an_own_note_answer_alike_on_the_scripted_provider_and_a_r
     );
     let build = Build::new();
     let mut real = build.provider();
-    let mut steps = 0;
+    let (mut runs, mut steps) = (0, 0);
     for seed in 0..OWN_NOTE_SEQUENCES {
-        let mut scripted = ScriptedProvider::both_versions();
-        let sequence = own_note_sequence(seed);
-        match sequences::run(2_000_000 + seed, &sequence, &mut scripted, &mut real) {
-            Ok((agreed, _)) => steps += agreed.len(),
-            Err(difference) => panic!("{difference}"),
+        let drawn = own_note_sequence(seed);
+        let bounded =
+            (seed % 2 == 0).then(|| under_a_scan_bound(drawn.clone(), 1 + (seed % 3) as u32));
+        for (at, sequence) in std::iter::once(drawn).chain(bounded).enumerate() {
+            let mut scripted = ScriptedProvider::both_versions();
+            let id = 2_000_000 + 2 * seed + at as u64;
+            match sequences::run(id, &sequence, &mut scripted, &mut real) {
+                Ok((agreed, _)) => steps += agreed.len(),
+                Err(difference) => panic!("{difference}"),
+            }
+            runs += 1;
         }
     }
     real.stop()
         .expect("the last sequence's gateways close and the daemon stops");
     assert_eq!(build.state(), "stopped", "the lane left its daemon running");
     println!(
-        "{OWN_NOTE_SEQUENCES} sequences that draw an own note, {steps} steps, answered alike; the planted provider \
-         differs in {caught}"
+        "{runs} runs of {OWN_NOTE_SEQUENCES} sequences that draw an own note, {steps} steps, answered alike; the \
+         planted provider differs in {caught}"
     );
 }
