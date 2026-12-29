@@ -179,6 +179,7 @@ pub fn fail_log_syncs(directory: &Path, count: usize) -> LogSyncFault {
 
 /// Fails syncs as [`fail_log_syncs`] does, behind the next `passing` syncs of those logs, which pass. A commit that
 /// restarts the log syncs its header first and its frames last: one that passes leaves the frames under a synced header.
+/// While syncs are left to pass, a fault armed later for the same log fails none.
 ///
 /// # Panics
 ///
@@ -251,7 +252,7 @@ impl Drop for LogSyncFault {
 }
 
 /// Takes one failure of `call` from the first armed directory that holds the log `name`, if any has one left, and
-/// answers its code.
+/// answers its code. A call that such a directory still lets pass takes none.
 fn take_failure(call: Call, name: &CStr) -> Option<c_int> {
     let path = Path::new(OsStr::from_bytes(name.to_bytes()));
     let mut armed = armed();

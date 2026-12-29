@@ -533,7 +533,8 @@ fn references_and_reservations(files: &Files) -> (i64, i64) {
 /// limit, answers the retriable `StorageExhausted`. A cure that counts either refused commit as exhausted storage
 /// whatever the engine's error fails the first, and one that knows the limit alone fails the second. Behind the
 /// reservation three calls meet the fault: the reference's commit, its settling write and the release of the
-/// reservation, and an ingest that asks for no release meets two. Behind the fault the same request is
+/// reservation, and an ingest that asks for no release meets two. The bytes of the refused reference stay, for a full
+/// device as for a failed sync. Behind the fault the same request is
 /// stored, and the reservation that the refused release left is gone.
 #[test]
 fn an_ingest_is_retriable_behind_a_full_device_and_not_behind_a_failed_log_sync() {
@@ -578,6 +579,8 @@ fn an_ingest_is_retriable_behind_a_full_device_and_not_behind_a_failed_log_sync(
             let files = Files::of(&store);
             let left = i64::from(behind_the_reservation);
             assert_eq!(references_and_reservations(&files), (0, left));
+            let kept = usize::from(behind_the_reservation);
+            assert_eq!(objects(directory.path()), kept, "{cause:?}");
             store.ingest_artifact(artifact("sent")).unwrap();
             assert_eq!(references_and_reservations(&files), (1, 0));
         }
@@ -815,8 +818,9 @@ fn a_candidate_behind_a_refused_owed_removal_is_not_reclaimed() {
     assert_eq!(references_and_reservations(&files), (0, 0));
 }
 
-/// An ingest that restores the missing bytes of an artifact a reference names, and whose reference and cleanup a full
-/// device refuses, keeps the bytes for that reference and owes its reservation: the same ingest sent again is stored,
+/// An ingest that restores the missing bytes of an artifact a reference names, whose directory's sync a full device
+/// refuses and whose cleanup's commit it refuses too, keeps the bytes for that reference and owes its reservation: the
+/// same ingest sent again is stored,
 /// and the reservation is gone behind it. A cleanup that forgets the reservation where its commit is refused leaves
 /// the row to its lease.
 #[test]
@@ -837,13 +841,18 @@ fn a_refused_cleanup_of_restored_bytes_owes_its_reservation() {
         payload: artifact("kept").payload,
         ..artifact("again")
     };
+    let publish_sync = |errno: Option<i32>| {
+        store.on_storage_step_for_test(ArtifactStorageStep::PublishSync, move || errno);
+    };
+    publish_sync(Some(rustix::io::Errno::NOSPC.raw_os_error()));
     let mut fault = None;
     let refused = store.ingest_artifact_with_protocol_hook_for_test(again(), None, |at| {
         if at == ArtifactIngestHook::AfterReservation {
             fault = Some(fail_log_writes(directory.path(), usize::MAX));
         }
     });
-    drop(fault);
+    assert_eq!(fault.expect("an armed fault").failed(), 1, "the cleanup's");
+    publish_sync(None);
     let kind = refused.unwrap_err().kind();
     assert_eq!(kind, ArtifactErrorKind::StorageExhausted);
     assert!(object.exists());
@@ -879,8 +888,8 @@ fn a_corrupt_page_at_the_commit_of_a_reservation_or_of_an_owed_removal_replaces_
     }
 }
 
-/// Sends `artifact(key)` for each of its keys and answers whether it was refused.
-type Send = fn(&KernelStore, Vec<ArtifactIngestRequest>) -> bool;
+/// Sends the requests in one call and answers whether it was refused for storage.
+type Refusal = fn(&KernelStore, Vec<ArtifactIngestRequest>) -> bool;
 
 fn refuses_a_batch(store: &KernelStore, requests: Vec<ArtifactIngestRequest>) -> bool {
     let batch = |_: &mut Envelope<'_>, _: &[ArtifactHandle]| Ok(String::new());
@@ -900,7 +909,7 @@ fn refuses_a_single_ingest(store: &KernelStore, requests: Vec<ArtifactIngestRequ
 /// Behind the reservation another opener's checkpoint moves the whole log, so the commit restarts the log: its header's
 /// sync passes, and its frames stand behind the header. The settling write and each cleanup's commit end at the sync
 /// of the header that they write, so none of their frames replaces a refused one.
-fn exit_behind_a_refused_commit(keys: &[&str], send: Send) -> (tempfile::TempDir, i64) {
+fn exit_behind_a_refused_commit(keys: &[&str], send: Refusal) -> (tempfile::TempDir, i64) {
     install_faults();
     let directory = tempfile::tempdir().unwrap();
     let store = KernelStore::open(directory.path()).unwrap();
@@ -933,7 +942,7 @@ fn exit_behind_a_refused_commit(keys: &[&str], send: Send) -> (tempfile::TempDir
 
 /// The reopened store holds the refused commit and reads the bytes that its references name. A cleanup that unlinks
 /// them ahead of its own commit, which was refused as well, leaves a store that answers `MissingObject`.
-fn a_refused_commit_that_a_reopen_recovers_reads_its_bytes(keys: &[&str], send: Send) {
+fn a_refused_commit_that_a_reopen_recovers_reads_its_bytes(keys: &[&str], send: Refusal) {
     let (directory, tip) = exit_behind_a_refused_commit(keys, send);
     let store = KernelStore::open(directory.path()).unwrap();
     assert_eq!(store.tip().unwrap(), tip + 1, "the refused commit stands");
@@ -978,8 +987,8 @@ fn objects(root: &Path) -> usize {
 /// recovery takes both away.
 #[test]
 fn the_bytes_of_a_refused_commit_that_no_reopen_recovers_go_with_their_reservation() {
-    let batch: (&[&str], Send) = (&["one", "two"], refuses_a_batch);
-    let single: (&[&str], Send) = (&["one"], refuses_a_single_ingest);
+    let batch: (&[&str], Refusal) = (&["one", "two"], refuses_a_batch);
+    let single: (&[&str], Refusal) = (&["one"], refuses_a_single_ingest);
     for (keys, send) in [batch, single] {
         let (directory, tip) = exit_behind_a_refused_commit(keys, send);
         let root = directory.path();
