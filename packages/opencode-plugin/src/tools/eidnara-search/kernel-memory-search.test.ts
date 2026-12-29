@@ -408,6 +408,12 @@ describe("searchKernelMemoryRows captured rules", () => {
                 [1, 1, "exact"],
                 [3, 1, "exact"],
             ]);
+            const marked = { rows, query: SESSION, limit: 3, stale: new Set([id(3)]) };
+            expect(searchKernelMemoryRows(marked)?.at(-1)).toMatchObject({
+                objectId: id(3),
+                matchType: "exact",
+                policyLabel: "stale",
+            });
             expect(search(rows, ` ${MESSAGE}\n`)).toEqual([
                 [2, 1, "exact"],
                 [1, 1, "exact"],
