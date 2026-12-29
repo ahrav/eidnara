@@ -181,6 +181,22 @@ describe("Pi factory with a config file that holds an unknown key", () => {
         ]);
     });
 
+    it("names a name file that is not UTF-8 as the cause", async () => {
+        const configPath = writeConfig(userConfigPath(isolateXdgEnv()), {
+            principal: "{file:./name}",
+        });
+        writeFileSync(join(dirname(configPath), "name"), Buffer.from("Jos\u{e9}", "latin1"));
+        const refused = await refusedFactory();
+        expect(sessionStart(refused.handlers, UI)).toEqual([
+            [
+                `Eidnara is off: The "principal" in ${configPath} names a file that is not UTF-8, so its name cannot be read. ` +
+                    "Without the name, your statements would be stored as the project's. " +
+                    `Correct the file, or take the name out. ${RELOAD}`,
+                "warning",
+            ],
+        ]);
+    });
+
     it("reports each refused run's own notice when the later run starts its UI first", async () => {
         const root = isolateXdgEnv();
         const configPath = writeConfig(userConfigPath(root), { first_typo: true });

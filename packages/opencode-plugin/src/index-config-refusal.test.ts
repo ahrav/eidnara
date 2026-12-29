@@ -156,6 +156,32 @@ describe("plugin factory with a config file that holds an unknown key", () => {
         }
     });
 
+    test("a name file that is not UTF-8 is named as the cause of the refusal, and no other cause is", async () => {
+        const server = await freshPluginServer();
+        const file = join(configHome, "eidnara", "eidnara.jsonc");
+        const today =
+            "cannot be read as a name of 1 to 256 bytes, or a {env:} or {file:} in it gave no value, or the file does not parse.";
+        for (const [user, cause] of [
+            [
+                { principal: "{file:./name}" },
+                "names a file that is not UTF-8, so its name cannot be read.",
+            ],
+            [{ principal: 7, language: "{file:./name}" }, today],
+            // A directory, which is no file to read either.
+            [{ principal: "{file:.}" }, today],
+        ] as const) {
+            const configPath = writeConfig(file, user);
+            const name = Buffer.from("Jos\u{e9}", "latin1");
+            writeFileSync(join(configHome, "eidnara", "name"), name);
+            expect(await server({ directory, client: fakeClient().client })).toEqual({});
+            expect(refusalLogLines().at(-1)).toBe(
+                `[eidnara] Eidnara is off: The "principal" in ${configPath} ${cause} ` +
+                    "Without the name, your statements would be stored as the project's. " +
+                    "Correct the file, or take the name out. Restart OpenCode after fixing the file.",
+            );
+        }
+    });
+
     test("a user config key gives empty hooks and an error log line, and the same server activates after repair", async () => {
         const configPath = writeConfig(join(configHome, "eidnara", "eidnara.jsonc"), {
             future_feature_flag: true,

@@ -334,7 +334,7 @@ function parsePluginConfig(
 ): EidnaraPluginConfig & { configWarnings?: string[] } {
     const preMigrationWarnings: string[] = dropRemovedConfigKeys(rawConfig);
     const parsed = assertKnownConfigKeys(rawConfig, source ?? undefined);
-    if (source) refuseUnusablePrincipal(parsed, source.path);
+    if (source) refuseUnusablePrincipal(parsed, source);
     return pluginConfigFromParse(rawConfig, parsed, recoveries, preMigrationWarnings, retryFailure);
 }
 

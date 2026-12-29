@@ -57,6 +57,8 @@ export interface SubstituteFailure {
      * token was replaced, a file token in a key masked. `undefined` when the failure is not tied to one token.
      */
     path: JSONPath | undefined;
+    /** Whether the token's file was refused since its bytes are not UTF-8. */
+    isNotUtf8?: boolean;
 }
 
 export interface SubstituteResult {
@@ -131,9 +133,9 @@ export function substituteConfigVariables(input: SubstituteInput): SubstituteRes
     // A token's path is read from the text being scanned, a file token's with no file token's braces in it; placeholders from an
     // earlier pass are ordinary string tokens, so the structure is unchanged.
     let tokenPath: JSONPath | undefined;
-    const fail = (message: string): void => {
+    const fail = (message: string, isNotUtf8?: boolean): void => {
         warnings.push(message);
-        failures.push({ message, path: tokenPath });
+        failures.push({ message, path: tokenPath, isNotUtf8 });
     };
     let text = input.text;
 
@@ -247,14 +249,15 @@ export function substituteConfigVariables(input: SubstituteInput): SubstituteRes
             }
 
             let contents: string;
+            let isNotUtf8: boolean | undefined;
             try {
                 const bytes = readRegularFileBytesSync(filePath, MAX_CONFIG_TIER_BYTES);
                 // A byte that is not UTF-8 would read as U+FFFD, and two names that differ in such bytes as one. A daemon, a
                 // `model` or an `agent` that is named so keeps the text: with none, the user's messages would go to another.
                 const isAddress =
                     tokenPath[0] === "host" || /^(model|agent)$/.test(`${tokenPath.at(-1)}`);
-                if (!isAddress && !isUtf8(bytes))
-                    throw new Error(`the file is not UTF-8: ${filePath}`);
+                isNotUtf8 = !isAddress && !isUtf8(bytes);
+                if (isNotUtf8) throw new Error(`the file is not UTF-8: ${filePath}`);
                 contents = bytes.toString("utf8").trim();
             } catch (error) {
                 const { code, message } = error as NodeJS.ErrnoException;
@@ -267,6 +270,7 @@ export function substituteConfigVariables(input: SubstituteInput): SubstituteRes
                       : message;
                 fail(
                     `Failed to read file for ${token} (${shownPath}): ${reason}; using empty string`,
+                    isNotUtf8,
                 );
                 // Outside a string nothing would stand in the token's place, and the whole tier would be refused as no JSONC. A
                 // string ends on its line, so an odd number of quotes ahead of the token there says that it stands in one.

@@ -502,7 +502,7 @@ describe("substituteConfigVariables", () => {
                 expect(substituteConfigVariables({ text: `{"principal":"${token}"}` })).toEqual({
                     text: '{"principal":""}',
                     warnings: [message],
-                    failures: [{ message, path: ["principal"] }],
+                    failures: [{ message, path: ["principal"], isNotUtf8: true }],
                 });
             }
         });
