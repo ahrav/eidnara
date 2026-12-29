@@ -465,6 +465,20 @@ function upkeepOf(arm: Arm, modelCalls: readonly ModelCall[]): RecordRow["upkeep
     };
 }
 
+/** Throws where the first request of the agent under the turn `id` offered other tools than the inputs state for the arm's means. */
+function checkOffered(
+    arm: Arm,
+    id: string,
+    { tools }: GivenInputs["permissions"],
+    harness: string,
+): void {
+    const offered = arm.main.mainTurn(id)?.offered.sort().join();
+    const stated = [...(tools[harness]?.[arm.spec.memory] ?? [])].sort().join();
+    if (offered !== undefined && offered !== stated) {
+        throw new Error(`turn ${id} offered ${offered} and the inputs state ${stated}`);
+    }
+}
+
 /**
  * Asks one task and reads its row, the stages before a keyed log takes the turn and the upkeep behind it, and how many
  * distinct texts Eidnara's statements hold.
@@ -487,14 +501,11 @@ async function taskRow(
         factIds: [],
     };
     const { answer, error, ms, timedOut } = await live(living, at.id, turn, time.task_deadline_ms);
-    const offered = main.mainTurn(at.id)?.offered.sort().join();
+    const offered = main.mainTurn(at.id)?.offered;
     // Pi and OpenCode can cut the prompt from a turn's first request by a compaction, and it is a request all the same.
     if (spec.harness === "command" && error === undefined && offered === undefined)
         throw new Error(`turn ${at.id} was answered and reached no request of the agent`);
-    const stated = [...(permissions.tools[harness]?.[spec.memory] ?? [])].sort().join();
-    if (offered !== undefined && offered !== stated) {
-        throw new Error(`turn ${at.id} offered ${offered} and the inputs state ${stated}`);
-    }
+    checkOffered(arm, at.id, permissions, harness);
     const { stored, ...stages } = await memoryStages(arm, at.id, before);
     const isAnswered = error === undefined && answer !== "";
     arm.logTurn({ ...at, user: task.prompt, answer: isAnswered ? answer : "" });
@@ -618,6 +629,8 @@ async function livedSessions(
                 fusedSearches.push(...fusedOf(arm.main.mainTurn(at.id)?.exchanges ?? []));
             } else {
                 workTurns.push(await workTurn(living, at, turn, time.history_deadline_ms));
+                // A turn of history is lived with the tools of its means too, and not a task alone.
+                checkOffered(arm, at.id, inputs.permissions, harness.name);
             }
             await Bun.sleep(time.pace_ms);
         }
