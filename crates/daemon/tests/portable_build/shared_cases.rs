@@ -279,12 +279,20 @@ fn the_shared_cases_a_tool_call_carries_give_the_same_results_through_the_tool_m
 /// provider makes nothing. The directory is then its own project. The holder of the first pair reads `changed` behind
 /// a correction; a different user that maps the same directory finds and reads the record, as in a repository; and a
 /// binding one level below, which inside a repository reaches the repository's project, reaches a project of its own:
-/// it finds nothing and reads the held pair as an unwritten key.
+/// it finds nothing and reads the held pair as an unwritten key. The test's premise is this host's: where a directory
+/// above the provider's root holds a `.git` entry, nothing under that root is outside a repository, and the test says
+/// so and fails ahead of its first Bind.
 #[test]
 fn a_mapped_directory_with_no_repository_entry_is_a_project_of_its_own() {
     let build = Build::new();
     let mut provider = build.provider();
     let root = provider.open(None).expect("the build starts").root;
+    let above =
+        (std::path::Path::new(&root).ancestors()).find(|directory| directory.join(".git").exists());
+    assert_eq!(
+        above, None,
+        "a directory above the provider's root holds a `.git` entry"
+    );
     let plain = format!("{root}/plain");
     let below = format!("{plain}/below");
     std::fs::create_dir_all(&below).expect("two directories with no repository entry");
