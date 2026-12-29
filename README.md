@@ -1798,7 +1798,8 @@ in missing token counts with zeros. Check your provider's usage or billing recor
 In OpenCode each extraction runs in a session of its own, without your standing instructions and your MCP servers; a
 server that another plugin adds can still start. OpenCode before 1.19.1 can publish a session by itself
 (`"share": "auto"`). Eidnara turns that off for these sessions, and extracts nothing where another plugin turns it on
-again.
+again. Where OpenCode ends during an extraction, that session can stay in OpenCode's store with the text it was reading.
+The first extraction of an OpenCode that starts ten minutes later or more removes it.
 
 ## What the measurements say
 
