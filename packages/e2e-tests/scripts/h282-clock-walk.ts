@@ -22,7 +22,6 @@ import {
     mkdirSync,
     openSync,
     rmSync,
-    utimesSync,
     writeFileSync,
     writeSync,
 } from "node:fs";
@@ -188,6 +187,27 @@ export const gate = {
     },
 };
 
+/** Runs `start`, which spawns the daemon from this process's environment, with the daemon's clock in it. */
+async function underDaemonClock<T>(tz: string | undefined, start: () => Promise<T>): Promise<T> {
+    const saved = { ...process.env };
+    Object.assign(process.env, clocks.daemon.env(tz));
+    try {
+        return await start();
+    } finally {
+        for (const key of ["LD_PRELOAD", "H282_CLOCK_FILE", "TZ"]) {
+            if (saved[key] === undefined) delete process.env[key];
+            else process.env[key] = saved[key];
+        }
+    }
+}
+
+/** Ends the daemon and starts it anew on the same data root, under its clock as it reads now. */
+export async function restartDaemon(world: World): Promise<void> {
+    await underDaemonClock(undefined, () => world.host.restartHost());
+    world.logAt = 0;
+    note({ act: "daemon-restarted", daemon_clock_ms: clocks.daemon.ms });
+}
+
 export async function startWorld(tz?: string): Promise<World> {
     const product = await startBedrockProduct();
     product.peers.live.holds = (captured: CapturedBedrockRequest) =>
@@ -203,17 +223,8 @@ export async function startWorld(tz?: string): Promise<World> {
     // `standing-rules-opencode` has it, and Pi works in OpenCode's working directory, as `pair-memory` has it.
     const ocEnv = createIsolatedEnv();
     const dataDir = ocEnv.dataDir;
-    const saved = { ...process.env };
-    Object.assign(process.env, clocks.daemon.env(tz));
-    let host: HermeticHostStack;
-    try {
-        host = await product.startHost(dataDir, await buildDirectHostFixture());
-    } finally {
-        for (const key of ["LD_PRELOAD", "H282_CLOCK_FILE", "TZ"]) {
-            if (saved[key] === undefined) delete process.env[key];
-            else process.env[key] = saved[key];
-        }
-    }
+    const fixture = await buildDirectHostFixture();
+    const host = await underDaemonClock(tz, () => product.startHost(dataDir, fixture));
     return {
         product,
         host,
@@ -632,10 +643,10 @@ export const CASES: Record<string, Case> = {
     back1d: (world) => walk(world, { move: -DAY, returns: true }),
     back1y: (world) => walk(world, { move: -365 * DAY, returns: true }),
     fwd40d: (world) => walk(world, { move: 40 * DAY, returns: true }),
-    /** The settings file was last changed three days before the clock is set back by one. */
-    "back1d-oldfile": (world) => walk(world, { move: -DAY, returns: true, fileAgeMs: 3 * DAY }),
-    "back1y-oldfile": (world) =>
-        walk(world, { move: -365 * DAY, returns: true, fileAgeMs: 3 * DAY }),
+    /** The daemon is started anew behind the move, under the moved clock. */
+    "back1d-restart": (world) => walk(world, { move: -DAY, returns: true, restarts: true }),
+    "q-fwd40d-restart": (world) =>
+        queueWalk(world, { move: 40 * DAY, returns: true, restarts: true }),
     /** OpenCode is started under a clock an hour ahead of the daemon and Pi, or an hour behind them. */
     "oc-ahead-1h": (world) => walk(world, { ocOffset: HOUR }),
     "oc-behind-1h": (world) => walk(world, { ocOffset: -HOUR }),
@@ -644,6 +655,10 @@ export const CASES: Record<string, Case> = {
     "q-sleep8d": (world) => queueWalk(world, { move: 8 * DAY }),
     "q-fwd40d": (world) => queueWalk(world, { move: 40 * DAY, returns: true }),
     "q-fwd8d": (world) => queueWalk(world, { move: 8 * DAY, returns: true }),
+    /** Capture turned off in the user's file, a line typed, capture turned on, a line typed. */
+    "off-control": (world) => offWalk(world, 0),
+    /** The same, and the clock set back a day once capture is on again. */
+    "off-then-back1d": (world) => offWalk(world, -DAY),
     "offer-control": (world) => offerWalk(world, {}),
     /** Three days pass between the typing and the session's next start: a sleep. */
     "offer-sleep3d": (world) => offerWalk(world, { between: 3 * DAY }),
@@ -681,19 +696,13 @@ interface Walk {
     returns?: boolean;
     ocOffset?: number;
     piOffset?: number;
-    /** The age that the stamp of the user's settings file is given before anything is typed. */
-    fileAgeMs?: number;
+    /** Whether the daemon is started anew behind the move. */
+    restarts?: boolean;
 }
 
 /** One made-up day of use, a move of the clock, and a day of use behind it. Every act is the same for every move. */
 async function walk(world: World, plan: Walk): Promise<void> {
     note({ act: "plan", plan });
-    if (plan.fileAgeMs !== undefined) {
-        const file = join(world.dataDir, "fixture-config", "eidnara", "eidnara.jsonc");
-        const at = new Date(Date.now() - plan.fileAgeMs);
-        utimesSync(file, at, at);
-        note({ act: "settings-file-stamped", file, at: at.toISOString() });
-    }
     clocks.oc.add(plan.ocOffset ?? 0);
     clocks.pi.add(plan.piOffset ?? 0);
     // Day A.
@@ -710,6 +719,7 @@ async function walk(world: World, plan: Walk): Promise<void> {
     await observe(world, "A2 w1 typed in Pi while the provider gives no answer");
     // The move.
     stepAll(plan.move ?? 0);
+    if (plan.restarts) await restartDaemon(world);
     if (plan.zones) {
         await openPi(world, { file: world.piSession?.file, tz: plan.zones[1] });
         await sayPi(world, "Back at the desk.");
@@ -774,6 +784,7 @@ async function queueWalk(world: World, plan: Walk): Promise<void> {
     await Bun.sleep(95_000);
     await observe(world, "A2 w1 typed; the provider gave the extractor no answer for 90 s");
     stepAll(plan.move ?? 0);
+    if (plan.restarts) await restartDaemon(world);
     await pass();
     await observe(world, "B0 the move, and the daemon's first pass behind it");
     await sayPi(world, TEXTS.c1);
@@ -895,6 +906,54 @@ async function offerWalk(
     }
     await block(world, "O4", "pi");
     await observe(world, "O5 end");
+}
+
+/**
+ * What is said while capture is off is not read later either. The user's file of the daemon turns capture off, w2 is typed
+ * under the no, the file turns it on again, the clock moves, and w3 is typed under the yes.
+ */
+async function offWalk(world: World, moveBehindTheYes: number): Promise<void> {
+    note({ act: "plan", plan: { moveBehindTheYes } });
+    const file = join(world.dataDir, "fixture-config", "eidnara", "eidnara.jsonc");
+    const configure = async (isOn: boolean): Promise<void> => {
+        const config = {
+            history_summarizer: { module_model: MODEL_REF },
+            memory: { auto_capture: isOn },
+        };
+        writeFileSync(file, JSON.stringify(config));
+        // A line typed up to a second behind the file's change counts as typed ahead of it.
+        await Bun.sleep(1_500);
+        note({ act: "settings", auto_capture: isOn });
+    };
+    await openPi(world);
+    await sayPi(world, TEXTS.a1);
+    say(`settled: ${await settle(world)}`);
+    await configure(false);
+    await sayPi(world, TEXTS.w2);
+    await Bun.sleep(1_500);
+    await observe(
+        world,
+        "N1 a1 read; capture turned off in the user's file; w2 typed under the no",
+    );
+    await configure(true);
+    stepAll(moveBehindTheYes);
+    await sayPi(world, TEXTS.w3);
+    say(`settled: ${await settle(world, 60_000)}`);
+    await sayPi(world, "Go on with the task.");
+    say(`settled: ${await settle(world, 60_000)}`);
+    await observe(
+        world,
+        "N2 capture turned on again, the move, w3 typed under the yes, and a further turn",
+    );
+    await openPi(world, { file: world.piSession?.file });
+    await sayPi(world, "Go on with the next step.");
+    say(`settled: ${await settle(world, 60_000)}`);
+    await observe(
+        world,
+        "N3 the session opened again, which offers what the daemon did not take, and a turn",
+    );
+    await block(world, "N4", "pi");
+    await observe(world, "N5 end");
 }
 
 if (import.meta.main) {
