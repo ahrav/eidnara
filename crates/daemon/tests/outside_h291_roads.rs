@@ -980,6 +980,26 @@ fn a_reference_source_and_a_host_that_rechecks() {
     let _ = typed.close(WAIT);
     logs.push_str(&std::fs::read_to_string(&log).expect("a log in UTF-8"));
 
+    // The tool mode of the same build: a tool caller's Find of the references, and what the mode says beside it.
+    let launch = json!({"request_id": "launch", "versions": [2], "workspace": WORKSPACE, "principal": reader,
+        "host_session": "ada-tools", "sources": ["memory", "host_references"], "operations": ["find", "read"]});
+    let mut command = gateway_process::gateway_command(&root, &["--tools", &launch.to_string()]);
+    command.env(KEEPS, "1");
+    let mut tools = GatewayProcess::spawn(command);
+    let offer = json!({"protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": {"name": "h291", "version": "1"}});
+    let _ = tools
+        .exchange(&json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": offer}));
+    let started = json!({"jsonrpc": "2.0", "method": "notifications/initialized"});
+    tools.send(started.to_string().as_bytes());
+    let arguments = json!({"query": title(3), "sources": ["host_references"], "limit": 8});
+    let call = json!({"jsonrpc": "2.0", "id": 2, "method": "tools/call",
+        "params": {"name": "memory_find", "arguments": arguments}});
+    println!(
+        "h291 proto the tool mode's reply to a tool caller's Find of the references: {}",
+        tools.exchange(&call)["result"]
+    );
+    logs.push_str(&tools.finish().2);
+
     // What the ranked search can do with metadata alone: twenty questions of each kind, five results each.
     let keyed = |results: Vec<Value>, number: usize| (results, Desk::key(number));
     let by_title: Vec<_> = (0..20)
