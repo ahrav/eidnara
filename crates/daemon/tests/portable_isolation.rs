@@ -14,7 +14,8 @@
 //! and the commit's actor, for a note to the workspace or for one of its own, a route with the harness `opencode` at a
 //! project's root, in 2.5, 3.5, 4.8, 5.8 and 6.5 at an unmapped workspace's and in 6.4 at two absent paths, as a
 //! plugin's memory tool writes, or, in 1.8, 1.10, 1.11 and 1.13, a route with the harness `pi` that captures what its
-//! user typed, as a plugin does. Version 1 of the contract defines no write, so these three are the ways a host writes a
+//! user typed, as a plugin does, or, in 1.15, a gateway process whose binding of version 2 hands in what its user typed.
+//! This build serves no `write`, so these are the ways a host writes a
 //! memory. The plugin's routes of 1.12, 1.14 and 6.11 to 6.21 also write, import and delete the state of sessions.
 //!
 //! A probe is one named row of its case's test. It asserts the answer the build gives today, so a changed answer
@@ -74,6 +75,8 @@
 
 mod support;
 
+#[path = "portable_isolation/captured.rs"]
+mod captured;
 #[path = "portable_isolation/case1.rs"]
 mod case1;
 #[path = "portable_isolation/case2.rs"]

@@ -3,6 +3,7 @@ use std::collections::BTreeSet;
 use daemon::kernel_route_fixtures::route_request;
 use serde_json::{Value, json};
 
+use super::captured::captured_through_a_host;
 use super::harness::{
     KERNEL_STORE, MEMORY_STORE, Session, SessionRows, Site, Table, Who, assert_missing,
     attribution, content, ended, found, real_build, set,
@@ -11,9 +12,9 @@ use super::support::applied::applied_messages;
 
 const LEDGER: &str = "alice keeps the harbor ledger in the blue drawer";
 
-const NAMES: [&str; 14] = [
+const NAMES: [&str; 15] = [
     "1.1", "1.2", "1.3", "1.4", "1.5", "1.6", "1.7", "1.8", "1.9", "1.10", "1.11", "1.12", "1.13",
-    "1.14",
+    "1.14", "1.15",
 ];
 
 /// Case 1. Through Bind a host can say "two users" in two ways: two principals of one workspace, or a workspace for
@@ -142,6 +143,7 @@ async fn case1_two_users() {
     ended(hers);
 
     let own = Site::start().await;
+    captured_through_a_host(&site, &alice, &bob, &mut table).await;
     plugins_path(&site, &own, &mut table).await;
     one_project_root(&site, &own, &mut table).await;
     table.finish(&NAMES);
