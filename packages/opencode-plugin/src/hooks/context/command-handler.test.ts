@@ -619,7 +619,7 @@ describe("createEidnaraCommandHandler", () => {
             expect(refused).toStartWith(
                 `${failed}\n\nThe model refused a recent request as too long`,
             );
-            expect(refused).toContain("Type /compact, and OpenCode makes one.");
+            expect(refused).toContain("Type /compact, and OpenCode makes one, in place of any that Eidnara made.");
         });
     });
 
