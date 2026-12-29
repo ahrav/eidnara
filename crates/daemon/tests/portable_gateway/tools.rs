@@ -1453,10 +1453,12 @@ fn nothing_found() -> Value {
 /// is searched; and under a binding of version 2 a record that is another principal's own and a record of the word in
 /// another workspace alone. Each is the first call of a server of its own. The controls are a Find that the hidden record
 /// was a result of ahead of its rejection, one that the visible record is a result of, one in the other workspace that
-/// its record is a result of, one under version 2 that finds the principal's own, one under version 2 by the other
-/// principal, which finds that one's own, and the two Reads; each control Find has the sentence of a Find with a result,
-/// under version 2 as under version 1. A sentence that tells one cause from another fails, and so does one that a
-/// binding of version 2 alone gets, with a result or with none.
+/// its record is a result of, one under version 2 by the other principal, which finds that one's own, each with the
+/// sentence of a Find with a result, two of one server under version 2, which find the principal's own record and one
+/// of the workspace's scope, and whose results are the plain gateway's lines of version 2, that sentence and the label's
+/// block and nothing else, as [`compared`] has it, and the two Reads. A sentence that tells one cause from another
+/// fails, and so does one that a binding of version 2 alone gets, with a result or with none, and a block that a result
+/// of version 2 alone gains, of either scope.
 /// `a_server_keeps_the_memory_switch_its_launch_found` has a launch whose memory is off.
 #[tokio::test]
 async fn an_empty_find_reads_the_same_for_every_cause() {
@@ -1488,7 +1490,6 @@ async fn an_empty_find_reads_the_same_for_every_cause() {
         (launch("ws-alpha"), "lantern", hidden.object_id.clone()),
         (launch("ws-common"), "ferry", key(&common)),
         (launch("ws-theirs"), "harbor", key(&theirs)),
-        (version_2.clone(), "beacon", key(&own)),
         (of_the_other, "anchor", key(&others)),
     ] {
         let shown = ask(launch, query).await;
@@ -1496,6 +1497,29 @@ async fn an_empty_find_reads_the_same_for_every_cause() {
         assert_eq!(results[0]["key"].as_str(), Some(key.as_str()), "{shown}");
         assert_eq!(shown["content"][1]["text"], WITH_RESULTS, "{shown}");
     }
+    let mut bound = bind("b-1", "ws-common");
+    bound["bind"]["versions"] = json!([1, 2]);
+    let mut plain = started(&daemon, &[]).await;
+    let handle = handle_of(&plain.exchange(&bound), "b-1");
+    let mut tools = Process::start(daemon.fixture.root(), &["--tools", &version_2]);
+    let behind = [WITH_RESULTS.to_owned(), label_block("inferred")];
+    for (id, query, written, scope) in [
+        (1, "beacon", &own, "principal"),
+        (2, "ferry", &common, "workspace"),
+    ] {
+        let line = compared(
+            &mut plain,
+            &mut tools,
+            id,
+            find("r", &handle, query),
+            &behind,
+        );
+        let answer: Value = serde_json::from_str(&line).expect("an answer");
+        let found = &answer["results"][0];
+        assert_eq!(found["key"], written["object_id"], "{line}");
+        assert_eq!(found["provenance"]["scope"], scope, "{line}");
+    }
+    assert_eq!((tools.finish().0, plain.finish().0), (0, 0));
     let mut reader = server(&daemon, "ws-common").await;
     for (written, word) in [(&expired, "meadow"), (&sigma, "ΟΔΟΣ")] {
         let read = result(&mut reader, &read_call(1, &json!(key(written)), 1));
