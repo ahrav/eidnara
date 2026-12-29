@@ -1063,10 +1063,9 @@ describe("eidnara_memory anti-memory", () => {
         const ninetyDays = 90 * 24 * 60 * 60 * 1_000;
         const day = 24 * 60 * 60 * 1_000;
         const tool = harness();
-        // Two triggers, since a second create of one payload is answered with the first's memory.
         for (const [callId, antiMemory] of [
             ["call-anti-ttl", payload],
-            ["call-anti-null-ttl", { ...payload, trigger: "Choosing a queue", expiresAt: null }],
+            ["call-anti-null-ttl", { ...payload, expiresAt: null }],
         ] as const) {
             const created = parseJson<CommitJson>(
                 await tool.execute(

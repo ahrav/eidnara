@@ -113,71 +113,236 @@ function sentCommits(transport: FakeKernelTransport): Commit[] {
 }
 
 describe("a create asked again under another call id", () => {
-    const args: EidnaraMemoryArgs = { category: "ARCHITECTURE", content: CONTENT };
+    const NOTE =
+        "Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.";
+    const STANDS = (id: string) =>
+        `${NOTE} These words are stored already as ${id}; nothing was written. Its reason is the one this answer gives; to give it another, revise ${id}.`;
+    const NOT_COMPARED = `${NOTE} This memory was not compared with the project's memories, which could not all be read, so it can stand beside one of the same words.`;
+    const ARGS = { category: "ARCHITECTURE", content: CONTENT, reason: "asked for" };
+    const EQUAL = { decision_kind: "ARCHITECTURE", summary: CONTENT, rationale: "asked for" };
+    const create = async (client: KernelClient, args: EidnaraMemoryArgs, call: string) =>
+        JSON.parse(await run(client, "create", args, call));
+    /** Every call of `method` is sent, and its answer is lost. */
+    const loseAnswers = (transport: FakeKernelTransport, method: string) => {
+        const send = transport.call.bind(transport);
+        transport.call = async (call) => {
+            const reply = await send(call);
+            if (call.method !== method) return reply;
+            throw new HostCallError("outcome_unknown", "dropped", "connection_dropped");
+        };
+        return () => {
+            transport.call = send;
+        };
+    };
 
-    test("is answered with the memory that the first call stored, and writes none", async () => {
+    // Rejects a create that commits with no look: it answers `applied`, and two memories stand.
+    test("is answered with the memory that the first call stored, whose answer was lost, and sends no commit", async () => {
         const { kernel, transport, client } = harness();
-        const first = await createOne(client);
-        const again = JSON.parse(await run(client, "create", args, "call-create-2")) as CommitReply;
-        // The first call's id and commit, by hand: one row, one commit, and the second answer names that row.
-        expect(again).toMatchObject({
+        // A missing consumer of the store holds back gated reads alone, and the look is none.
+        kernel.gatedSurfaceStates.set("explicit_search", {
+            kind: "unavailable",
+            reason: "no_required_consumer",
+        });
+        const restore = loseAnswers(transport, "kernel.commit");
+        expect(await run(client, "create", ARGS, "call-1")).toContain("may have been applied");
+        restore();
+        const stored = kernel.liveRows();
+        expect(stored).toHaveLength(1);
+        const id = stored[0]?.object_id as string;
+        const sent = sentCommits(transport).length;
+        const answer = {
+            action: "create",
             outcome: "already stored",
-            objectId: first,
-            objects: [first],
+            commitSeq: 1,
+            knownAsOf: 1,
+            objectId: id,
+            rationale: "asked for",
+            served: "search_only",
+            note: STANDS(id),
+            objects: [id],
+        };
+        expect(await create(client, ARGS, "call-2")).toEqual(answer);
+        // Another session of the project sends its own call ids.
+        const other = await run(client, "create", ARGS, "call-1", undefined, "ses-other");
+        expect(JSON.parse(other)).toEqual(answer);
+        expect(kernel.liveRows()).toEqual(stored);
+        expect(sentCommits(transport).length).toBe(sent);
+    });
+
+    // Rejects a comparison byte for byte, one that folds one side alone, one that drops every blank or the case of the letters, and a key that holds the reason.
+    test("is the same memory where white space, the reason or the evidence alone differs", async () => {
+        const { kernel, transport, client } = harness();
+        const summary = " Keep\n the  queue\n";
+        kernel.seedDecision({ ...EQUAL, object_id: "mem_a", summary });
+        const finding = { decision_kind: "FINDING", summary: CONTENT };
+        kernel.seedDecision({ ...finding, object_id: "mem_b", rationale: "first run" });
+        const long = "r".repeat(1_030);
+        kernel.seedDecision({ ...EQUAL, object_id: "mem_c", summary: "Long.", rationale: long });
+        kernel.seedDecision({ ...EQUAL, object_id: "mem_d", summary: "Bare.", rationale: "" });
+        const before = kernel.liveRows();
+        const queue = { ...ARGS, content: "Keep the queue" };
+        for (const [args, objectId, rationale] of [
+            [queue, "mem_a", "asked for"],
+            [{ ...queue, content: "Keep  the queue" }, "mem_a", "asked for"],
+            [{ ...queue, content: "Keep the\nqueue" }, "mem_a", "asked for"],
+            [{ ...queue, content: " \n Keep the queue\t" }, "mem_a", "asked for"],
+            [{ ...queue, reason: "another" }, "mem_a", "asked for"],
+            [{ ...queue, evidence: "a test" }, "mem_a", "asked for"],
+            [{ category: "FINDING", content: CONTENT, evidence: "2nd" }, "mem_b", "first run"],
+            [{ ...ARGS, content: "Long." }, "mem_c", `${"r".repeat(1_024)}… [truncated]`],
+            [{ ...ARGS, content: "Bare." }, "mem_d", ""],
+        ] as const) {
+            const answer = await create(client, args, `call-${JSON.stringify(args)}`);
+            const stands = { outcome: "already stored", objectId, note: STANDS(objectId) };
+            expect(answer).toMatchObject({ ...stands, rationale });
+        }
+        expect(kernel.liveRows()).toEqual(before);
+        expect(sentCommits(transport).length).toBe(0);
+        for (const content of ["Keepthe queue", "keep the queue"]) {
+            const other = await create(client, { ...queue, content }, `call-${content}`);
+            expect(other).toMatchObject({ outcome: "applied", note: NOTE });
+        }
+    });
+
+    // Rejects a look without the marks, over every lineage, over every reader, and over what is no longer served.
+    test.each([
+        ["of another category", { decision_kind: "NAMING" }, undefined],
+        ["marked stale", { disposition: "stale" }, undefined],
+        ["held as disputed", { disposition: "disputed" }, undefined],
+        ["of capture's lineage", { source_id: "memory_capture" }, undefined],
+        ["archived", {}, "archived"],
+        ["of one principal's scope", {}, `project:${"a".repeat(64)}:principal:${"b".repeat(64)}`],
+        ["of no scope", {}, null],
+    ] as const)("stores its memory beside an equal one %s", async (_, seed, changed) => {
+        const { kernel, transport, client } = harness();
+        kernel.seedDecision({ ...EQUAL, object_id: "mem_a", ...seed });
+        if (changed === "archived") await run(client, "archive", { objectId: "mem_a" }, "call-0");
+        else if (changed !== undefined) {
+            const reply = kernel.reply.bind(kernel);
+            kernel.reply = (call) => {
+                const answer = reply(call);
+                if (call.method !== "kernel.read") return answer;
+                const rows = answer.rows as object[];
+                return { ...answer, rows: rows.map((row) => ({ ...row, scope_id: changed })) };
+            };
+        }
+        const reads = transport.calls.length;
+        const answer = await create(client, ARGS, "call-1");
+        expect(answer).toMatchObject({ outcome: "applied", note: NOTE });
+        expect(answer.objectId).not.toBe("mem_a");
+        const asked = "disposition" in seed ? ["kernel.chain"] : [];
+        const sent = transport.methods().slice(reads);
+        expect(sent).toEqual(["kernel.read", ...asked, "kernel.commit"]);
+    });
+
+    // Rejects a look at first versions alone, and one that stops at the newest equal memory.
+    test("is answered with a memory that was revised to its text, also behind a newer one that is marked stale", async () => {
+        const { kernel, client } = harness();
+        const first = await create(client, { ...ARGS, content: "Use a daemon" }, "call-1");
+        const revise = { objectId: first.objectId, content: CONTENT };
+        const { objectId } = JSON.parse(await run(client, "revise", revise, "call-2"));
+        kernel.seedDecision({ ...EQUAL, object_id: "mem_newer", disposition: "stale" });
+        const answer = await create(client, ARGS, "call-3");
+        expect(answer).toMatchObject({
+            outcome: "already stored",
+            objectId,
+            commitSeq: 2,
+            knownAsOf: 3,
         });
+        expect(kernel.liveRows()).toHaveLength(2);
+    });
+
+    // Rejects a store that is silent about the look, a refusal, and an answer from a part of the project.
+    test.each([
+        ["a cut read", (kernel: FakeKernel) => void (kernel.readTruncated = true)],
+        [
+            "a read that fails",
+            ({ surfaceStates }: FakeKernel) =>
+                void surfaceStates.set("explicit_search", {
+                    kind: "unavailable",
+                    reason: "store_busy",
+                }),
+        ],
+        [
+            "marks with no answer",
+            (_: FakeKernel, transport: FakeKernelTransport) =>
+                void loseAnswers(transport, "kernel.chain"),
+        ],
+        [
+            "more marked memories than one question takes",
+            (kernel: FakeKernel) => {
+                for (let at = 0; at < 64; at += 1) {
+                    const object_id = `mem_stale_${at}`;
+                    kernel.seedDecision({ ...EQUAL, object_id, disposition: "stale" });
+                }
+            },
+        ],
+    ] as const)("stores its memory and says that it was not compared behind %s", async (_, arrange) => {
+        const { kernel, transport, client } = harness();
+        kernel.seedDecision({ ...EQUAL, object_id: "mem_a" });
+        arrange(kernel, transport);
+        const live = kernel.liveRows().length;
+        const answer = await create(client, ARGS, "call-1");
+        expect(answer).toMatchObject({ outcome: "applied", note: NOT_COMPARED });
+        expect(kernel.liveRows()).toHaveLength(live + 1);
+    });
+
+    // Rejects `already stored` for a call that is delivered again.
+    test("a create delivered again under its own call id is already applied while its memory is served, also beside an older equal memory", async () => {
+        const { kernel, client } = harness();
+        kernel.seedDecision({ ...EQUAL, object_id: "mem_a" });
+        kernel.readTruncated = true;
+        const { note: _, ...first } = await create(client, ARGS, "call-1");
+        expect(first.outcome).toBe("applied");
+        for (const cut of [true, false]) {
+            kernel.readTruncated = cut;
+            const again = await create(client, ARGS, "call-1");
+            expect(again).toEqual({ ...first, outcome: "already applied", note: NOTE });
+        }
+        expect(kernel.liveRows()).toHaveLength(2);
+    });
+
+    // Rejects a look that holds a cancelled call until its own deadline.
+    test.each([
+        "kernel.read",
+        "kernel.chain",
+    ])("that is cancelled while %s is under way says so and stores nothing", async (held) => {
+        const { kernel, transport, client } = harness();
+        kernel.seedDecision({ ...EQUAL, object_id: "mem_a", disposition: "stale" });
+        const controller = new AbortController();
+        const send = transport.call.bind(transport);
+        transport.call = (call) => {
+            if (call.method !== held) return send(call);
+            transport.calls.push(call);
+            return new Promise((_, reject) => {
+                call.signal?.addEventListener("abort", () => reject(call.signal?.reason));
+                controller.abort();
+            });
+        };
+        expect(await run(client, "create", ARGS, "call-1", controller.signal)).toBe(
+            "Error: The memory request was cancelled before it completed.",
+        );
+        expect(transport.methods().at(-1)).toBe(held);
         expect(kernel.liveRows()).toHaveLength(1);
-        expect(sentCommits(transport)).toHaveLength(1);
-        // From another session of the project too, since the look reads the project's rows.
-        const other = JSON.parse(
-            await run(client, "create", args, "call-create-1", undefined, "ses-other"),
-        ) as CommitReply;
-        expect(other).toMatchObject({ outcome: "already stored", objectId: first });
-        expect(kernel.liveRows()).toHaveLength(1);
-        // The look compares the project's rows and keeps no token of them: the cache holds the one of this client's own commit.
-        kernel.seedDecision({
-            object_id: "mem_other",
-            decision_kind: "NAMING",
-            summary: "Another.",
-        });
-        await run(client, "create", args, "call-create-3");
+    });
+
+    // Rejects a look that caches the token of each row it compares.
+    test("leaves the client's cache with the one token of the create's own commit", async () => {
+        const { kernel, client } = harness();
+        kernel.seedDecision({ ...EQUAL, object_id: "mem_a", summary: "Another." });
+        await create(client, ARGS, "call-1");
+        expect(client.tokens.size(PROJECT)).toBe(1);
+        expect((await create(client, ARGS, "call-2")).outcome).toBe("already stored");
         expect(client.tokens.size(PROJECT)).toBe(1);
     });
 
-    test("stores a memory of its own where the words, the category or the reason differ", async () => {
-        const { kernel, client } = harness();
-        await createOne(client);
-        const others: EidnaraMemoryArgs[] = [
-            { ...args, content: `${CONTENT}.` },
-            { ...args, category: "NAMING" },
-            { ...args, reason: "decided on Monday" },
-        ];
-        for (const [at, other] of others.entries()) {
-            const reply = JSON.parse(await run(client, "create", other, `call-other-${at}`));
-            expect(reply).toMatchObject({ outcome: "applied" });
+    test("an anti-memory is stored again with no look", async () => {
+        const { transport, client } = harness();
+        const anti = { category: "REJECTED_APPROACH", antiMemory: ANTI_MEMORY };
+        for (const call of ["call-1", "call-2"]) {
+            expect(await create(client, anti, call)).toMatchObject({ outcome: "applied" });
         }
-        expect(kernel.liveRows()).toHaveLength(4);
-    });
-
-    test("stores the words anew where the equal memory is marked stale or was archived", async () => {
-        const { kernel, client } = harness();
-        const stale = await createOne(client);
-        const marked = await client.commit({
-            actor: "user",
-            cause: "mark",
-            operationId: "mark-1",
-            operations: [{ op: "disposition", object_id: stale, event: "mark_stale" }],
-        });
-        expect(marked.state.kind).toBe("available");
-        const second = JSON.parse(
-            await run(client, "create", args, "call-create-2"),
-        ) as CommitReply;
-        expect(second.outcome).toBe("applied");
-        expect(second.objectId).not.toBe(stale);
-        await run(client, "archive", { objectId: second.objectId }, "call-archive");
-        const third = JSON.parse(await run(client, "create", args, "call-create-3")) as CommitReply;
-        expect(third.outcome).toBe("applied");
-        expect(new Set([stale, second.objectId, third.objectId]).size).toBe(3);
-        expect(kernel.liveRows()).toHaveLength(2);
+        expect(transport.methods()).toEqual(["kernel.commit", "kernel.commit"]);
     });
 });
 
@@ -846,7 +1011,7 @@ describe("executeEidnaraMemory evidence", () => {
         const h = harness();
         const create = { category: "CONSTRAINTS", content: CONTENT, reason: "asked for" };
         expect((await write(h, "create", create, "call-1")).rationale).toBe("asked for");
-        const both = { ...create, evidence: " a test " };
+        const both = { ...create, content: "Use one daemon", evidence: " a test " };
         const { objectId, rationale } = await write(h, "create", both, "call-2");
         expect(rationale).toBe("a test");
         const revise = { objectId, content: "Use it twice", reason: "clarified" };
@@ -861,7 +1026,7 @@ describe("executeEidnaraMemory evidence", () => {
             ["blank", " "],
             ["null", null],
         ]) {
-            const unshown = rawArgs({ ...create, evidence });
+            const unshown = rawArgs({ ...create, content: `Use it (${call})`, evidence });
             const made = await write(h, "create", unshown, `call-${call}-1`);
             expect(made.rationale).toBe("asked for");
             const again = rawArgs({ objectId: made.objectId, reason: "clarified", evidence });
@@ -909,7 +1074,8 @@ describe("executeEidnaraMemory evidence", () => {
         const h = harness();
         const finding = { category: "FINDING", content: CONTENT, evidence: "first run" };
         const first = await write(h, "create", finding, "call-1");
-        const other = await write(h, "create", { ...finding, evidence: "other run" }, "call-2");
+        const otherFinding = { ...finding, content: "Use another", evidence: "other run" };
+        const other = await write(h, "create", otherFinding, "call-2");
         // The second target is a finding that another writer left without evidence.
         const bare = `mem_${"b".repeat(32)}`;
         h.kernel.seedDecision({ object_id: bare, decision_kind: "FINDING", summary: "Bare." });
