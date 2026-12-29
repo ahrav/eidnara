@@ -734,7 +734,21 @@ struct Session {
 impl Session {
     /// With `keeps`, the gateway is one of the prototype, which keeps references.
     fn open(root: &Path, principal: &str, name: &str, keeps: bool) -> Self {
+        Self::leased(root, principal, name, keeps, None)
+    }
+
+    /// [`Session::open`], with a lease of `lease_ms` on each reference where one is given.
+    fn leased(
+        root: &Path,
+        principal: &str,
+        name: &str,
+        keeps: bool,
+        lease_ms: Option<u64>,
+    ) -> Self {
         let mut command = gateway_process::gateway_command(root, &[]);
+        if let Some(lease_ms) = lease_ms {
+            command.env("EIDNARA_PROTOTYPE_REFERENCE_LEASE_MS", lease_ms.to_string());
+        }
         if keeps {
             command.env(KEEPS, "1");
         }
@@ -1428,5 +1442,117 @@ fn a_reference_source_and_a_host_that_rechecks() {
         ada.refer("doc/longer", 1, &[&long(most + 1)])
     );
     logs.push_str(&ada.gateway.finish().2);
+    build.provider.stop().expect("the daemon stops");
+}
+
+const LEASE_MS: u64 = 1_500;
+
+/// The references and the receipts that the workspace's index holds, and its bytes.
+fn index_counts(root: &Path) -> (usize, usize, usize) {
+    let mut counts = (0, 0, 0);
+    for entry in std::fs::read_dir(root.join("eidnara/portable-references"))
+        .expect("the index's directory")
+        .flatten()
+    {
+        let bytes = std::fs::read(entry.path()).expect("an index file");
+        let parsed: Value = serde_json::from_slice(&bytes).unwrap_or_default();
+        if parsed.is_object() {
+            let count = |list: &str| parsed[list].as_array().map_or(0, Vec::len);
+            counts = (count("references"), count("effects"), bytes.len());
+        }
+    }
+    counts
+}
+
+/// A lease on a reference, after the leases of a distributed file cache: a gateway whose launch names a lease passes
+/// over a reference that was handed in longer ago, so an access that ended in the host's system ends in the Find's
+/// answers within one lease though the host told the store nothing. The control is a gateway without a lease over the
+/// same index. The price is printed too: behind the lease a readable document is found no longer until the host hands
+/// it in again, and each renewal is a `write` with its receipt.
+#[test]
+fn a_lease_bounds_how_long_a_find_names_what_the_host_no_longer_shows() {
+    let mut build = Build::started();
+    let root = build.root();
+    let reader = "ada";
+    let mut desk = Desk::stocked(reader);
+    let title = |number: usize| marker("p", "title", number);
+    let mut leased = Session::leased(&root, reader, "ada-leased", true, Some(LEASE_MS));
+    let mut plain = Session::open(&root, reader, "ada-plain", true);
+    let handed = std::time::Instant::now();
+    for (key, held) in &desk.documents {
+        assert_eq!(
+            leased.refer(key, held.revision, &[&held.title, &held.tags]),
+            "\"written\""
+        );
+    }
+    // The reader's access to document 6 ends in the host's system, and the host tells the store nothing, now or later.
+    let key = Desk::key(6);
+    desk.documents
+        .get_mut(&key)
+        .expect("document 6")
+        .readers
+        .clear();
+    let probes = [title(6), NOUNS[6].to_owned(), marker("p", "tagx", 6)];
+    let named = |session: &mut Session| {
+        let names = |probe: &&String| {
+            session
+                .referred(probe, 32)
+                .iter()
+                .any(|result| result["key"] == key.as_str())
+        };
+        probes.iter().filter(names).count()
+    };
+    let state = |leased: &mut Session, plain: &mut Session| {
+        format!(
+            "probes that name the closed document, of 3: with the lease {}, without {}; results for a readable document's title: with {}, without {}",
+            named(leased),
+            named(plain),
+            leased.referred(&title(3), 32).len(),
+            plain.referred(&title(3), 32).len()
+        )
+    };
+    println!(
+        "h291 lease of {LEASE_MS} ms, {} ms behind the hand-in: {}",
+        handed.elapsed().as_millis(),
+        state(&mut leased, &mut plain)
+    );
+    std::thread::sleep(Duration::from_millis(LEASE_MS + 300).saturating_sub(handed.elapsed()));
+    println!(
+        "h291 lease of {LEASE_MS} ms, {} ms behind the hand-in: {}",
+        handed.elapsed().as_millis(),
+        state(&mut leased, &mut plain)
+    );
+    println!(
+        "h291 lease: the index behind the first hand-in (references, receipts, bytes): {:?}",
+        index_counts(&root)
+    );
+
+    // The host renews: it hands in again what the reader may read now. It needs no list of what ended.
+    let mut renewed = 0;
+    for (key, held) in desk
+        .documents
+        .iter()
+        .filter(|(_, held)| held.readers.contains(reader))
+    {
+        assert_eq!(
+            leased.refer(key, held.revision, &[&held.title, &held.tags]),
+            "\"written\""
+        );
+        renewed += 1;
+    }
+    println!(
+        "h291 lease: the host handed in again the {renewed} documents that the reader may read; then: {}",
+        state(&mut leased, &mut plain)
+    );
+    println!(
+        "h291 lease: what the reader is given for the closed document's title: with the lease {:?}, without {:?}",
+        served(&mut desk, &mut leased, reader, &title(6)),
+        served(&mut desk, &mut plain, reader, &title(6))
+    );
+    println!(
+        "h291 lease: the index behind one renewal (references, receipts, bytes): {:?}",
+        index_counts(&root)
+    );
+    let _ = (leased.gateway.finish(), plain.gateway.finish());
     build.provider.stop().expect("the daemon stops");
 }

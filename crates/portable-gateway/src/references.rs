@@ -13,6 +13,7 @@ use std::fs::{File, OpenOptions};
 use std::io::Write as _;
 use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
 use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use portable_contract::{Refusal, WriteBody, WriteForm, WriteOutcome, WriteRequest};
 use serde::{Deserialize, Serialize};
@@ -27,6 +28,18 @@ pub(crate) struct Held {
     pub(crate) revision: u64,
     /// The permitted metadata: a Find matches it, and no answer returns it.
     pub(crate) fields: Vec<String>,
+    /// When it was handed in last, in milliseconds of the Unix epoch by the gateway's clock: the start of its lease,
+    /// where the gateway's launch sets one. An index that an earlier commit of the prototype wrote reads as 0.
+    #[serde(default)]
+    handed_ms: u64,
+}
+
+/// The gateway's clock in milliseconds of the Unix epoch.
+fn now_ms() -> u64 {
+    let since = SystemTime::now().duration_since(UNIX_EPOCH);
+    since.map_or(0, |since| {
+        u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
+    })
 }
 
 /// A `write` that took effect, kept to answer the same `write` sent again. It holds none of the metadata.
@@ -77,12 +90,20 @@ fn store(index: &Path, stored: &Index) -> std::io::Result<()> {
     File::open(directory)?.sync_all()
 }
 
-/// The references of the workspace that the principal handed in, or `None` where the index does not read.
-pub(crate) fn held(index: &Path, principal: &str) -> Option<Vec<Held>> {
+/// The references of the workspace that the principal handed in, or `None` where the index does not read. With a
+/// `lease`, a reference that was handed in longer ago than the lease is passed over: the host hands a reference in
+/// again for as long as its record stands and the principal may read it, and one that it does not renew is found no
+/// longer, though nobody told the provider why.
+pub(crate) fn held(index: &Path, principal: &str, lease: Option<Duration>) -> Option<Vec<Held>> {
     let references = load(index).ok()?.references.into_iter();
+    let now = now_ms();
+    let within = |held: &Held| {
+        lease
+            .is_none_or(|lease| u128::from(now.saturating_sub(held.handed_ms)) <= lease.as_millis())
+    };
     Some(
         references
-            .filter(|held| held.principal == principal)
+            .filter(|held| held.principal == principal && within(held))
             .collect(),
     )
 }
@@ -135,6 +156,7 @@ pub(crate) fn write(index: &Path, principal: &str, request: &WriteRequest) -> Wr
                     key: key.clone(),
                     revision,
                     fields: fields.clone(),
+                    handed_ms: now_ms(),
                 };
                 match place {
                     Some(place) => stored.references[place] = reference,

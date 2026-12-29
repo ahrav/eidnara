@@ -549,6 +549,8 @@ pub struct Gateway<D: Daemon = Wire> {
     named_another_build: bool,
     /// The directory of the gateway's own index of references, where its launch asks for the prototype of them.
     references: Option<PathBuf>,
+    /// How long a reference is found behind its hand-in, where the gateway's launch sets a lease; `None` is for good.
+    reference_lease: Option<std::time::Duration>,
 }
 
 impl<D: Daemon> fmt::Debug for Gateway<D> {
@@ -594,6 +596,7 @@ impl<D: Daemon> Gateway<D> {
             met: Met::default(),
             named_another_build: false,
             references: None,
+            reference_lease: None,
         }
     }
 
@@ -608,6 +611,18 @@ impl<D: Daemon> Gateway<D> {
     pub fn with_references(self, directory: impl Into<PathBuf>) -> Self {
         Self {
             references: Some(directory.into()),
+            ..self
+        }
+    }
+
+    /// The same gateway, whose Find passes over a reference that was handed in longer ago than `lease`: a prototype
+    /// of the outside seat h291, after the leases of a distributed file cache. The host hands a reference in again
+    /// within the lease for as long as its record stands and the principal may read it. A reference that it does not
+    /// renew is found no longer, so an access that ended in the host's system ends in the provider's answers within
+    /// one lease, though nobody told the provider.
+    pub fn with_reference_lease(self, lease: std::time::Duration) -> Self {
+        Self {
+            reference_lease: Some(lease),
             ..self
         }
     }
@@ -1059,7 +1074,11 @@ impl<D: Daemon> Gateway<D> {
         let references = binding.and_then(|binding| {
             let index = (request.sources.iter())
                 .find_map(|source| self.references_of(binding, source, Operation::Find))?;
-            Some(references::held(&index, &binding.scope.principal))
+            Some(references::held(
+                &index,
+                &binding.scope.principal,
+                self.reference_lease,
+            ))
         });
         let extended;
         let (ranked, has_listed) = match &references {

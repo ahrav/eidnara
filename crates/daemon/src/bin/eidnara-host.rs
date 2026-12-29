@@ -893,6 +893,11 @@ fn gateway_serve(scan_bound: usize, tools: Option<&portable_gateway::ToolLaunch>
         && let Ok(managed) = host_runtime::managed_dir_path(None)
     {
         gateway = gateway.with_references(managed.join("portable-references"));
+        // A prototype of the outside seat h291: a lease on each reference, in milliseconds, where the launch names one.
+        let lease = std::env::var("EIDNARA_PROTOTYPE_REFERENCE_LEASE_MS");
+        if let Some(lease) = lease.ok().and_then(|lease| lease.parse().ok()) {
+            gateway = gateway.with_reference_lease(std::time::Duration::from_millis(lease));
+        }
     }
     let served = runtime.block_on(async {
         let output = std::io::stdout().lock();
