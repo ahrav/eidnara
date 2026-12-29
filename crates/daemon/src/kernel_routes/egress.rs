@@ -1,7 +1,8 @@
 //! `kernel.egress.decide`: whether an artifact may be handed to a provider,
-//! decided from the owning object's project scope first, then from stored facts
-//! and the caller's own sensitivity assertion. The decision is a value with no
-//! way to dispatch, so a refusal is also proof that no request was made.
+//! decided from the owning object first (live, under the route's project scope,
+//! citing the artifact), then from stored facts, the caller's own sensitivity
+//! assertion, and how the owner is served. The decision is a value with no way
+//! to dispatch, so a refusal is also proof that no request was made.
 
 use context_core::canonical_json::is_lower_hex;
 use host_runtime::RouteHandle;
@@ -36,11 +37,16 @@ pub enum RefusalReason {
     /// The owning object's served class bars the destination: secret for any
     /// destination, or above normal for a remote one.
     OwnerSensitive,
+    /// The denial of the artifact's stored facts. `UnknownSensitive` is also the
+    /// answer for a remote destination where the owner is not the route's own,
+    /// whatever the store holds of the digest.
     Eligibility(EligibilityDeniedReason),
 }
 
 impl RefusalReason {
-    /// Every refusal, so a wire test covers each one the route can answer.
+    /// Every refusal word, so a wire test covers the spelling of each. The route
+    /// gives all but `Tombstoned`: a purge leaves no live owner that cites the
+    /// digest.
     pub const ALL: &'static [Self] = &[
         Self::UnderDeclared,
         Self::WrongScope,
@@ -79,9 +85,11 @@ impl EgressDecision {
 /// than the stored class is refused as under-declaration before the
 /// destination-specific denial it would otherwise map to, so the caller
 /// learns its assertion was wrong rather than only that the destination was.
-/// The facts fold every project's evidence, so the caller has found the owner in
-/// the route's own scope first; `owner_served` says whether a surface serves it.
-pub fn decide_egress(
+/// The facts fold every project's evidence, so this judges the route's own owner
+/// alone: live, under the route's project scope and citing the digest.
+/// `owner_served` says whether a surface serves it. `Allowed` does not judge the
+/// class the owner is served with, which the caller does.
+fn decide_egress(
     facts: &ArtifactEgressFacts,
     asserted: Sensitivity,
     owner_served: bool,
@@ -125,8 +133,9 @@ fn parse_destination(value: &str) -> Option<ArtifactDestination> {
     }
 }
 
-/// The decision of a store that holds neither the artifact nor its owner. A
-/// route that may not learn whether the store holds them is answered this too.
+/// The decision of a store that holds neither the artifact nor its owner. It
+/// answers a route whose memory is off, and one that names an owner that is not
+/// its own: unwritten, scoped elsewhere, citing other evidence, or not live.
 fn not_held(destination: ArtifactDestination) -> EgressDecision {
     EgressDecision::Refused(match destination {
         ArtifactDestination::Local => RefusalReason::WrongScope,
@@ -144,17 +153,14 @@ fn evaluate(
 ) -> Result<EgressDecision, KernelOutcome> {
     // The artifact's class and the owner's citation are read in one snapshot,
     // so an ingest that reclassifies the digest cannot land between them.
-    let (_, mut candidates) = store
-        .egress_candidates(
-            &[(
-                request.owning_object_id.clone(),
-                Some(request.artifact_digest.clone()),
-            )],
-            destination,
-        )
-        .map_err(KernelOutcome::from)?;
+    let (_, mut candidates) = store.egress_candidates(
+        &[(
+            request.owning_object_id.clone(),
+            Some(request.artifact_digest.clone()),
+        )],
+        destination,
+    )?;
     let candidate = candidates.pop().ok_or(KernelError::Io)?;
-    let facts = candidate.artifact.ok_or(KernelError::Io)?;
     // Only a live, unsuperseded owner vouches: a retired or replaced object's
     // registry row still carries its scope and citation. Without the citation
     // check any own-project object id would authorize any digest.
@@ -167,13 +173,12 @@ fn evaluate(
     // Scope is judged ahead of `facts`, which fold every project's evidence of
     // the digest and a purge of it: any answer drawn from them would tell this
     // route that another project holds or held the bytes.
-    if !ScopeFilter::new(project)
-        .matches(scope_id, &mut stored_terms(store))
-        .map_err(KernelOutcome::from)?
-    {
+    if !ScopeFilter::new(project).matches(scope_id, &mut stored_terms(store))? {
         return Ok(not_held(destination));
     }
-    // `kernel.read` serves none of a hidden owner's rows either.
+    let facts = candidate.artifact.ok_or(KernelError::Io)?;
+    // An owner that no surface serves backs no otherwise allowed decision:
+    // `kernel.read` serves none of its rows.
     let owner_served = candidate
         .served
         .is_some_and(|served| served.visibility != SurfaceVisibility::Hidden);

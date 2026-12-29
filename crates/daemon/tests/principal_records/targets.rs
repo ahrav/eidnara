@@ -1,6 +1,8 @@
 //! What a commit answers of a target, evidence or an anchor outside its route's scope.
 
-use daemon::kernel_route_fixtures::{ingest_request, intent, memory_decision_spec};
+use daemon::kernel_route_fixtures::{
+    ingest_request, intent, memory_decision_spec, seed_domain, sha256_hex,
+};
 use kernel::{AnchorSpec, AnchorValue, Sensitivity};
 use support::kernel_daemon::retire_decision;
 
@@ -301,5 +303,35 @@ async fn a_new_row_cites_no_evidence_and_no_anchor_of_another_reader() {
     let named = citing("anchor_id", "anchor-hers", named);
     let answer = alice.commit("names-hers", vec![named]).await;
     assert_eq!(answer, refused("not_found"));
+    daemon.shutdown().await;
+}
+
+/// An egress decision on a principal's bytes tells their class to a route that names her, and answers each other reader
+/// of the project as for bytes that nobody holds.
+#[tokio::test]
+async fn an_egress_decision_tells_another_reader_nothing_of_a_principals_bytes() {
+    let daemon = KernelDaemon::start().await;
+    seed_domain(&daemon.store());
+    let alice = Reader::open(&daemon, 21, daemon.project(), "a", Some("alice")).await;
+    let bob = Reader::open(&daemon, 22, daemon.project(), "b", Some("bob")).await;
+    let none = Reader::open(&daemon, 23, daemon.project(), "n", None).await;
+    let hers = insert(alone(row("hers", 1, "hers")));
+    alice.committed("hers", vec![hers]).await;
+    lay_cited(&daemon.store(), "hers");
+    for (reader, local, remote) in [
+        (&alice, "under_declared", "under_declared"),
+        (&bob, "wrong_scope", "unknown_sensitive"),
+        (&none, "wrong_scope", "unknown_sensitive"),
+    ] {
+        for (destination, reason) in [("local", local), ("remote", remote)] {
+            let question = json!({
+                "artifact_digest": sha256_hex(b"hers"), "owning_object_id": "hers-citer",
+                "destination": destination, "asserted_sensitivity": "normal",
+            });
+            let answer = reader.call("kernel.egress.decide", question).await;
+            let expected = json!({"state": {"kind": "available"}, "decision": {"refused": reason}});
+            assert_eq!(answer, expected, "{}, {destination}", reader.session);
+        }
+    }
     daemon.shutdown().await;
 }
