@@ -1077,7 +1077,10 @@ describe("doctor OpenCode read-only checks", () => {
             process.env.EIDNARA_LOG_PATH = "false";
             const variable = '{ "memory": { "enabled": {env:EIDNARA_LOG_PATH} } }';
             expect(await lines(variable, "{}")).toEqual([]);
-            expect(successes).toContain("Eidnara user eidnara.jsonc parses as valid JSONC");
+            expect(successes).toContain(
+                "Eidnara user eidnara.jsonc parses as valid JSONC only behind the replacement of its tokens",
+            );
+            expect(successes).toContain("Eidnara project eidnara.jsonc parses as valid JSONC");
         } finally {
             infoSpy.mockRestore();
             restore();

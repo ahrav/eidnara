@@ -105,6 +105,28 @@ describe("the user's configuration as setup takes it", () => {
         }
     });
 
+    // The path that the home folds to stays the same, and so does the file. Rejects a look ahead of a write that goes by these
+    // alone, and answers that nobody would read.
+    it("stops where the directory from which the home goes up is gone since the file was taken", () => {
+        const saved = process.env.XDG_CONFIG_HOME;
+        const up = join(root, "up");
+        mkdirSync(up);
+        process.env.XDG_CONFIG_HOME = `${up}/../cfg`;
+        try {
+            const shared = getSharedUserConfigPath() ?? "";
+            const taken = takeUserConfig(shared);
+            rmSync(up, { recursive: true });
+            expect(getSharedUserConfigPath()).toBe(shared);
+            const why = "Eidnara did not read your configuration: the path that";
+            expect(() => assertUserConfigUnchanged(taken, shared)).toThrow(why);
+            expect(() => writeUserConfig(taken, "{}\n", shared)).toThrow(why);
+            expect(existsSync(shared)).toBe(false);
+        } finally {
+            if (saved === undefined) delete process.env.XDG_CONFIG_HOME;
+            else process.env.XDG_CONFIG_HOME = saved;
+        }
+    });
+
     it("refuses a link without a target, there from the start or put there since", () => {
         const taken = takeUserConfig(path);
         symlinkSync("gone", path);

@@ -543,6 +543,24 @@ describe.each([
         expect((await report())("User configuration")).toBe("- no file");
     });
 
+    // Rejects a report that shows the settings of a file which no reader read as the user's.
+    it("shows no setting of a file under a home that was not decoded", async () => {
+        const { root, report } = place();
+        const saved = process.env.XDG_CONFIG_HOME;
+        process.env.XDG_CONFIG_HOME = join(root, "home-\uFFFD");
+        try {
+            const tier = join(process.env.XDG_CONFIG_HOME, "eidnara");
+            mkdirSync(tier, { recursive: true });
+            writeFileSync(join(tier, "eidnara.jsonc"), '{ "memory": { "enabled": true } }');
+            expect((await report())("User configuration")).toBe(
+                "- a file that cannot be opened or read, or that is larger than 1 MiB",
+            );
+        } finally {
+            if (saved === undefined) delete process.env.XDG_CONFIG_HOME;
+            else process.env.XDG_CONFIG_HOME = saved;
+        }
+    });
+
     it("tells the size of the log, and of a link in its place nothing that is behind it", async () => {
         const { root, log, report } = place();
         rmSync(log);

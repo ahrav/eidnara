@@ -2782,6 +2782,29 @@ describe("Pi doctor", () => {
         );
     });
 
+    // Rejects a repair that goes by the checks ahead of it alone.
+    it("--force writes no user config once the directory from which the home goes up is gone", async () => {
+        const root = makeTempRoot();
+        const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
+        writeHealthyFiles(setEnv(root, cwd), cwd);
+        const up = join(root, "up");
+        mkdirSync(up);
+        process.env.XDG_CONFIG_HOME = `${up}/../cfg`;
+        const prompts = new MockPrompts();
+        // The summary of the checks stands ahead of the repair.
+        prompts.log.message = (message) => {
+            if (message.startsWith("Summary")) rmSync(up, { recursive: true, force: true });
+            return prompts.messages.push(`message:${message}`);
+        };
+
+        await runCapturing({ ...baseOptions(root, cwd, prompts), prompts, force: true });
+
+        const output = prompts.messages.join("\n");
+        expect(output).toContain("No user eidnara.jsonc found");
+        expect(output).not.toContain("Wrote default Eidnara config");
+        expect(existsSync(join(root, "cfg"))).toBe(false);
+    });
+
     it("makes no user config behind a directory link without a target", async () => {
         const { code, errors, configDir } = await forcedBeside((configDir, root) =>
             symlinkSync(join(root, "gone"), configDir),

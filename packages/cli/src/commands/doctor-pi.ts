@@ -697,7 +697,8 @@ function repair(plan: RepairPlan, prompts: PromptIO): RepairOutcome {
     if (plan.writeUserConfig) {
         const userConfigBase = eidnaraUserConfigBasePath();
         const standing = userConfigBase === undefined ? undefined : findTierFile(userConfigBase);
-        if (userConfigBase !== undefined && standing === undefined) {
+        // The directory from which the home goes up can have gone since the checks, and nobody would read the file then.
+        if (userConfigBase !== undefined && standing === undefined && !homeFault()) {
             const path = `${userConfigBase}.jsonc`;
             try {
                 writeEmptyUserConfig(path);

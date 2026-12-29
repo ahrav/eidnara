@@ -98,7 +98,9 @@ input setup does not run: it says so, asks nothing, writes nothing and ends with
 
 Setup takes the user configuration once, ahead of its first question, and stops
 there if it could not write the file back as it is, as with a property that stands
-twice, or with a comment that holds U+2028 or U+2029 and JSON behind it. It looks at
+twice, or with a comment that holds U+2028 or U+2029 and JSON behind it. Under a
+configuration home that nobody reads (the main README's section Configuration) it
+stops there too. It looks at
 the file again ahead of its first write, and once more right before it writes this
 file, since it registers the plugin in between. If the text of the file has changed,
 or a file of another name is your user configuration now, it stops, keeps your edit,
@@ -148,7 +150,8 @@ the directory itself. No project is named where a session has none.
   OMO hooks). A missing plugin entry in `opencode.jsonc` or `tui.jsonc`, a
   plugin entry by package name, and a missing `eidnara.jsonc` are reported;
   run `setup` to write them (with `OPENCODE_CONFIG_DIR` set, see [Setup](#setup)
-  for a file in your own configuration directory). A reported OpenCode version
+  for a file in your own configuration directory). Under such a home it says why
+  no file is read. A reported OpenCode version
   other than the release the harness closure pins
   ([Supported harnesses](../../README.md#supported-harnesses-and-platform))
   fails, unless the daemon has its copy of the pinned release from before.
