@@ -2669,3 +2669,57 @@ exception and no precedent.
 - Choice: the pieces go on as ordinary changes of this repository, one by one, each with a run of its own. The first are
   those that cure a fault that users of the last release have.
 - What the campaign measured about memory stays in its own records, apart from what was shipped.
+
+### D132. A rule comes back to its own session with the summary that takes its message
+
+- State: in force with the pull request that adds this entry.
+- Choice: a session's block leaves out what was captured from its own messages. Where Eidnara composes m0 behind a
+  summary, it asks the Kernel once which lasting statements of this session come from a message that the request does
+  not send behind that summary. Those have a line in the block. The pass knows the answer at that moment and at no
+  other: the end of the summaries that go into this very m0 is in hand, and so are the messages that go out behind it.
+- Reason: every other session of the project was shown the rule, and the one in which it was said was not. There it
+  was gone with its message, unless the summary happened to repeat it. And the summarizer is asked to leave standing
+  rules out of a summary.
+- Beside m0 the store keeps the ids of these statements. Each later pass reads those and no other. One that was
+  withdrawn, or corrected, changes the block in that very pass, as any other line does. A pass of a session with none
+  in its block asks nothing.
+- Their room: a quarter of the block's budget at most, inside it. The budget is a bound that somebody chose. Work in
+  progress gives way first and then the last statements, which is the order in which a full block pays for any new
+  line.
+- Only what is to last comes back. A block heads open work as work from earlier sessions, and the agent would begin
+  anew what this session has done.
+- A statement that is stored behind the summary of its message comes with the next one, since each summary asks for
+  all that is not sent.
+- A failed question leaves in the block what stood there. A failed look at the ids does not prove that a statement
+  still stands, so the pass goes as with any read of the memory that fails: m0 has no memory in it for that request,
+  and has it again with the next that can read.
+- Rejected: to read these statements at the head of the pass, with the common read. That was built, and it came back
+  from review more than once. The end of the summary and the messages that are sent are not known there, so the read
+  had to guess which statements would join, keep room for both guesses and carry both through a wait for a summary.
+  Most of the findings were places where the guess and the answer did not agree.
+- Rejected: to hide a rule whose message the user undid. Undo changes the conversation, and the memory of the project
+  keeps the rule and shows it to every other session. README says what ends it.
+- Cost: a summary that takes the message of such a rule writes m0 into the cache once more. The question walks the
+  decisions of the project's scope, newest first, 8,192 of them and 250 ms at most. The walk's own statement took 5 to
+  8 ms at the median over 4,000 decisions, in SQLite alone and on an ARM host. No measurement in the daemon exists.
+- An earlier release that goes on with such a store reads no own statement. Its first pass in a session that Eidnara
+  folds sees another revision than the stored one, and composes m0 without them.
+- Known limits: a statement stands for a whole message alone. One from an answer to a question, a comment on a line,
+  the line of a command or a piece of a long text stays out of its own session. Of rules that find no room in the
+  quarter no line says that a search finds more. Their lines carry no day where the block lists a file. A walk that
+  does not come to an end in its time finds nothing new, at each composition of that project. A return to a branch
+  above the same summary can send a message again whose rule stands in the block, until the next composition. A pass
+  that a lineage check defers replays the block as it is stored, with these lines as with all others.
+- Known limit, for every statement of the project: a pass goes by one read of the memory. What is erased, retired or
+  corrected while it works, up to some three seconds in an emergency, can go out with that request. The next one is
+  without it.
+- Evidence: `a_sessions_own_statements_come_into_the_block_with_the_fold_that_takes_their_messages`,
+  `a_statement_is_left_out_until_a_fold_finds_its_message_gone`,
+  `a_rule_that_was_corrected_in_its_session_comes_back_in_its_new_words_alone`,
+  `more_own_statements_than_a_quarter_of_the_budget_bring_the_newest_and_move_nothing_later` and
+  `work_in_progress_and_the_parts_of_a_message_stay_out_of_their_own_session` in
+  `crates/daemon/src/pi_native_serving_tests.rs`;
+  `a_failed_question_for_own_statements_keeps_what_stood_and_a_failed_look_at_those_withholds_the_read` in
+  `crates/daemon/src/transform.rs`; `a_sessions_own_statements_take_the_place_of_work_and_then_of_the_last_statements`
+  in `crates/daemon/src/canonical_memory.rs`; `an_emergency_pass_records_the_set_that_its_answer_has_and_no_other` in
+  `crates/daemon/src/use_outcome_writer_tests.rs`.

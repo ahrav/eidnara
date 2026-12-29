@@ -12,7 +12,10 @@
 //! Synthetic items are stripped before boundary detection.
 //! The `eidnara_*` ID namespace is reserved so synthetic blocks cannot masquerade as the real boundary.
 
-use crate::canonical_memory::{CanonicalMemory, CanonicalMemoryRead, MemoryInventory};
+use crate::canonical_memory::{
+    CanonicalMemory, CanonicalMemoryRead, CanonicalMemorySnapshot, MayJoin, MemoryInventory,
+    ServedSet,
+};
 use crate::config::{
     CacheTtlProvenance, DEFAULT_AUTO_SEARCH_MIN_PROMPT_CHARS, DEFAULT_AUTO_SEARCH_SCORE_THRESHOLD,
 };
@@ -580,13 +583,15 @@ pub struct ReductionDecision {
     pub payload: String,
 }
 
-#[cfg_attr(test, derive(Clone))]
+#[derive(Clone)]
 pub struct ProducerContext<'a> {
     /// The canonical memory read pinned for this pass, already trimmed to the
     /// memory budget; every memory surface of the pass composes from it. `None`
     /// when memory is disabled and no read was taken, so a HARD then records no
     /// composition rather than one for a block it never rendered.
     pub project_memory: Option<CanonicalMemoryRead>,
+    /// Asks for the statements that the session recorded itself, beside those of `project_memory`, which holds none.
+    pub(crate) own_statements: Option<&'a OwnStatements<'a>>,
     pub project_path: &'a str,
     pub note_project_path: &'a str,
     pub project_directory: &'a str,
@@ -643,6 +648,14 @@ pub struct ProducerContext<'a> {
     pub injected_reductions: Vec<ReductionDecision>,
 }
 
+/// [`crate::canonical_memory::with_own_statements`] for the session of a pass, withheld where it fails.
+pub(crate) type OwnStatements<'a> =
+    dyn Fn(&CanonicalMemorySnapshot, &[String], Option<&MayJoin<'_>>) -> CanonicalMemoryRead + 'a;
+
+/// The longest m0 that holds statements of its own session. The rest of the store's bound is for the list of them, which
+/// stands beside m0 and counts with it where a session is copied.
+const MAX_M0_WITH_OWN_STATEMENTS_BYTES: usize = memory_store::MAX_DURABLE_TEXT_BYTES - 16 * 1024;
+
 impl ProducerContext<'_> {
     fn injects_memory(&self) -> bool {
         self.memory_enabled && self.memory_auto_inject
@@ -676,6 +689,57 @@ impl ProducerContext<'_> {
     fn project_memory_composition(&self) -> Option<ProjectMemoryComposition> {
         self.injected_memory().map(CanonicalMemoryRead::composition)
     }
+
+    fn has_own_statements(&self) -> bool {
+        matches!(self.injected_memory(), Some(CanonicalMemoryRead::Available(read)) if !read.inventory().own.is_empty())
+    }
+
+    /// The context whose read has the session's own statements as well: those that stand in the m0 of `stored`, and with
+    /// `joins` each one that it admits. `None` where there is none to ask for.
+    fn with_own(&self, stored: &CoreState, joins: Option<&MayJoin<'_>>) -> Option<Self> {
+        let stood = m0_inventory(stored).filter(|stood| stood.project == self.memory_project);
+        let stood = stood.map_or_else(Vec::new, |stood| stood.own);
+        let ask = (self.own_statements).filter(|_| joins.is_some() || !stood.is_empty())?;
+        let CanonicalMemoryRead::Available(common) = self.injected_memory()? else {
+            return None;
+        };
+        Some(Self {
+            project_memory: Some(ask(common, &stood, joins)),
+            ..self.clone()
+        })
+    }
+
+    /// The context of a pass that finds `stored`: each own statement of its m0 is read again, so one that was withdrawn,
+    /// or reads otherwise now, changes the block as any other line does. A look that fails does not prove that it
+    /// stands, so it withholds the read of the pass.
+    fn as_stored(&self, stored: &CoreState) -> Self {
+        (self.with_own(stored, None)).unwrap_or_else(|| self.clone())
+    }
+
+    /// The context for an m0 whose history ends at message `end`. An own statement joins where the request does not send
+    /// its message behind that history. A window that a suffix follows does not show all that is sent: there it joins
+    /// only if its message is seen ahead of the end, or if it stood in m0 already. Where that cannot be asked, m0 keeps
+    /// what `standing` has, the context of [`Self::as_stored`].
+    fn as_folded(
+        &self,
+        standing: &Self,
+        req: &TransformRequest,
+        stored: &CoreState,
+        end: Option<u64>,
+    ) -> Self {
+        let Some(end) = end else {
+            return self.clone();
+        };
+        let window = || req.messages.iter();
+        let cut = (req.coverage.iter()).flat_map(|coverage| &coverage.cut_prefix);
+        let sent = |id: &str| window().any(|message| message.ordinal > end && message.mid == id);
+        let seen = |id: &str| window().chain(cut.clone()).any(|message| message.mid == id);
+        let joins = |stood: bool, id: &str| !sent(id) && (stood || !req.suffix_follows || seen(id));
+        match self.with_own(stored, Some(&joins)) {
+            Some(folded) if folded.project_memory_revision().is_none() => standing.clone(),
+            folded => folded.unwrap_or_else(|| self.clone()),
+        }
+    }
 }
 
 fn memory_render_identity(base: String, ctx: &ProducerContext<'_>) -> String {
@@ -686,11 +750,14 @@ fn memory_render_identity(base: String, ctx: &ProducerContext<'_>) -> String {
     }
 }
 
-/// Assigns the pinned read's composition at a HARD or when a folding child's block is first written or rebuilt. A committed Available read is still required to record a serve.
-fn freeze_project_memory(meta: &mut ModuleMeta, ctx: &ProducerContext<'_>) -> bool {
+/// Assigns the pinned read's composition at a HARD or when a folding child's block is first written or rebuilt, and returns what a serve record of it holds. A committed Available read is still required to record a serve.
+fn freeze_project_memory(meta: &mut ModuleMeta, ctx: &ProducerContext<'_>) -> Option<ServedSet> {
     meta.project_memory = ctx.project_memory_composition();
     meta.project_memory_reader.clone_from(&ctx.memory_reader);
-    true
+    match ctx.injected_memory()? {
+        CanonicalMemoryRead::Available(read) => Some(read.served_set()),
+        CanonicalMemoryRead::Withheld(_) => None,
+    }
 }
 
 /// Takes the memory block and the record of its read out of a session whose m0 was frozen for another reader, and
@@ -1983,7 +2050,7 @@ pub struct TransformWithProjection {
     pub(crate) derived: Option<ProposedDerivedState>,
     pub(crate) boundary_read_error: Option<TransformError>,
     /// Whether this attempt assigned the pinned read's composition at a HARD or while writing or rebuilding a folding child's block. It is durable only with `response.committed`.
-    pub(crate) froze_composition: bool,
+    pub(crate) froze_composition: Option<ServedSet>,
     /// The messages that this run saw edited.
     pub(crate) edited_mids: BTreeSet<String>,
 }
@@ -2221,6 +2288,26 @@ fn revision_signal_for_context(
         ctx.project_memory_revision(),
         timings,
     )
+}
+
+/// m0 of a fold. Where it is longer than [`MAX_M0_WITH_OWN_STATEMENTS_BYTES`] with the statements of its own session,
+/// `folded` becomes `common`, which has none of them: they cost no session its m0.
+fn compose_fold<'a>(
+    store: &MemoryStore,
+    inputs: &crate::m0_compose::M0ComposeInputs<'_>,
+    estimate_tokens: impl crate::decay_render::TokenCount + Copy,
+    common: &ProducerContext<'a>,
+    folded: &mut ProducerContext<'a>,
+) -> Result<crate::m0_compose::M0Composition, MemoryStoreError> {
+    let comp = compose_m0_for_context(store, inputs, estimate_tokens, folded)?;
+    if !folded.has_own_statements()
+        || comp.m0_bytes.len() <= MAX_M0_WITH_OWN_STATEMENTS_BYTES
+            && crate::m0_compose::has_room_in_the_store(&comp.m0_bytes)
+    {
+        return Ok(comp);
+    }
+    *folded = common.clone();
+    compose_m0_for_context(store, inputs, estimate_tokens, folded)
 }
 
 fn compose_m0_for_context(
@@ -3589,7 +3676,7 @@ fn lineage_protocol_passthrough(
         fold_authority: AppliedFoldAuthority::default(),
         derived: None,
         boundary_read_error: None,
-        froze_composition: false,
+        froze_composition: None,
         edited_mids: BTreeSet::new(),
         response: TransformResponse::passthrough(
             req.messages
@@ -3676,7 +3763,7 @@ fn apply_additive_only(
         ..TransformTimings::default()
     };
     let token_cache_stats_at_start = crate::token_cache::local_stats();
-    let mut froze_composition = false;
+    let mut froze_composition = None;
     if let Some(id) = duplicate_ids(&projection.blocks) {
         return Err(TransformError::DuplicateBlockId(id));
     }
@@ -4287,7 +4374,7 @@ fn apply_once(
     }
     let mut authority = *authority;
     let total_started_at = Instant::now();
-    let mut froze_composition = false;
+    let mut froze_composition = None;
     let mut timings = TransformTimings::default();
     let token_cache_stats_at_start = crate::token_cache::local_stats();
     let mut m1_revision_read_timings = M1RevisionReadTimings::default();
@@ -4460,6 +4547,8 @@ fn apply_once(
         }));
     }
     stamp_fold_authority(&mut loaded, &authority)?;
+    let common = ctx;
+    let ctx = &common.as_stored(&loaded.core);
     let coverage = req.coverage.as_deref().expect("the request was resolved");
     let overlay_frontier = transform_snapshot.overlay_frontier;
     let transition_detection_started_at = Instant::now();
@@ -5695,7 +5784,7 @@ fn apply_once(
                 run_started: false,
             })?;
         }
-        if froze_composition {
+        if froze_composition.is_some() {
             bound_core_with_inventory(&mut core);
         }
         if !core.frozen_units.iter().any(|unit| unit.key == "m0") {
@@ -5723,7 +5812,9 @@ fn apply_once(
                     serializer_profile,
                     ctx.transient_tools,
                 );
-                let mut comp = compose_m0_for_context(
+                let end = coverage_bounds.map(|(_, end)| end);
+                let mut folded = common.as_folded(ctx, req, &loaded.core, end);
+                let mut comp = compose_fold(
                     store,
                     &crate::m0_compose::M0ComposeInputs {
                         covered_system_messages: &covered_system_messages,
@@ -5731,7 +5822,8 @@ fn apply_once(
                         ..m0_inputs
                     },
                     estimate_tokens,
-                    ctx,
+                    common,
+                    &mut folded,
                 )?;
 
                 // The fold of a revert keeps nothing behind the declared segment, also where the
@@ -5855,7 +5947,9 @@ fn apply_once(
                                 serializer_profile,
                                 ctx.transient_tools,
                             );
-                            comp = compose_m0_for_context(
+                            let end = recut_coverage_bounds.map(|(_, end)| end);
+                            folded = common.as_folded(ctx, req, &loaded.core, end);
+                            comp = compose_fold(
                                 store,
                                 &crate::m0_compose::M0ComposeInputs {
                                     session_id: &req.session_id,
@@ -5876,7 +5970,8 @@ fn apply_once(
                                     through_history_segment_seq: None,
                                 },
                                 estimate_tokens,
-                                ctx,
+                                common,
+                                &mut folded,
                             )?;
                             meta.last_execute_ordinal = meta
                                 .last_execute_ordinal
@@ -5918,6 +6013,7 @@ fn apply_once(
                         }
                     }
                 }
+                let ctx = &folded;
                 if !is_counted_from_core {
                     // The first fold behind a removal: the numbers behind the one that stayed begin anew.
                     meta.last_execute_ordinal = meta
@@ -5957,7 +6053,7 @@ fn apply_once(
                 };
                 let mut rendered = vec![synth_region("m0", comp.m0_bytes)];
                 rendered.push(m1_unit);
-                if freezes_inventory {
+                if freezes_inventory || ctx.has_own_statements() {
                     rendered.push(m0_inventory_unit(ctx, false));
                 }
                 rendered.extend(survivors);
@@ -6041,6 +6137,12 @@ fn apply_once(
                     crate::token_cache::cached_estimate_tokens,
                 )?;
                 note_deliveries = m1.note_deliveries.clone();
+                // A summary that takes the message of an own statement brings the statement into m0 with it.
+                let end = m1.new_coverage.as_ref().map(|(_, end)| *end);
+                let folded = end.map(|_| common.as_folded(ctx, req, &loaded.core, end));
+                let takes_own = folded.as_ref().is_some_and(|folded| {
+                    folded.project_memory_revision() != ctx.project_memory_revision()
+                });
                 // Rows past m1's row cap are never dropped: the pass folds them into m0,
                 // whose bounded read renders the same bytes as a full one.
                 let served_m1_body = m1.body.as_deref().filter(|body| {
@@ -6053,7 +6155,7 @@ fn apply_once(
                 });
                 // An unserved body folds; the empty default is never rendered.
                 let m1_body = served_m1_body.unwrap_or_default();
-                if served_m1_body.is_none() {
+                if served_m1_body.is_none() || takes_own {
                     let coverage_bounds = stored_coverage_bounds(
                         store,
                         &req.session_id,
@@ -6068,7 +6170,11 @@ fn apply_once(
                         serializer_profile,
                         ctx.transient_tools,
                     );
-                    let comp = compose_m0_for_context(
+                    let mut folded = folded.unwrap_or_else(|| {
+                        let end = coverage_bounds.map(|(_, end)| end);
+                        common.as_folded(ctx, req, &loaded.core, end)
+                    });
+                    let comp = compose_fold(
                         store,
                         &crate::m0_compose::M0ComposeInputs {
                             session_id: &req.session_id,
@@ -6089,8 +6195,10 @@ fn apply_once(
                             through_history_segment_seq: None,
                         },
                         estimate_tokens,
-                        ctx,
+                        common,
+                        &mut folded,
                     )?;
+                    let ctx = &folded;
 
                     if let Some(stray) = first_uncovered_live_block(
                         store,
@@ -6144,7 +6252,7 @@ fn apply_once(
                     };
                     let mut rendered = vec![synth_region("m0", comp.m0_bytes)];
                     rendered.push(refold_m1_unit);
-                    if freezes_inventory {
+                    if freezes_inventory || ctx.has_own_statements() {
                         rendered.push(m0_inventory_unit(ctx, false));
                     }
                     rendered.extend(survivors);
@@ -6159,7 +6267,11 @@ fn apply_once(
                         run_started: false,
                     })?;
                     plan = PassPlan::Hard;
-                    materialize_reason = Some(MaterializeReason::PressureRefold);
+                    materialize_reason = Some(if takes_own {
+                        MaterializeReason::CoverageFold
+                    } else {
+                        MaterializeReason::PressureRefold
+                    });
                     meta.initialized = true;
                     meta.last_render_config = effective_render_config_base.clone();
                     if meta.descent_completed {
@@ -8968,7 +9080,7 @@ fn pending_passthrough_result(args: PendingPassthroughArgs) -> TransformWithProj
         fold_authority: AppliedFoldAuthority::default(),
         derived,
         boundary_read_error: None,
-        froze_composition: false,
+        froze_composition: None,
         edited_mids: BTreeSet::new(),
         response,
     }
@@ -16140,6 +16252,7 @@ pub(crate) mod tests {
     pub(crate) fn pctx<'a>(project: &'a str, dir: &'a str, now_ms: i64) -> ProducerContext<'a> {
         ProducerContext {
             project_memory: canonical_read(1, &[]),
+            own_statements: None,
             project_path: project,
             note_project_path: project,
             project_directory: dir,
@@ -16429,7 +16542,10 @@ pub(crate) mod tests {
             ctx.memory_auto_inject = auto_inject;
             let request = subagent_req(session, 1_000, vec![item("u1", 1, "live prompt")]);
             let first = transform_with_projection(&store, &request, &ctx).unwrap();
-            assert!(!first.froze_composition, "{session}: no block was served");
+            assert!(
+                first.froze_composition.is_none(),
+                "{session}: no block was served"
+            );
             let first = first.response;
             assert_eq!(first.messages().len(), 1, "{session}");
             assert_eq!(first.project_memory, reported, "{session}");
@@ -24404,7 +24520,7 @@ pub(crate) mod tests {
             pass.response.materialize_reason.as_deref(),
             Some("pressure_refold")
         );
-        assert!(pass.froze_composition && pass.response.committed);
+        assert!(pass.froze_composition.is_some() && pass.response.committed);
         let frozen = ctx.project_memory_composition();
         assert!(frozen.is_some());
         assert_eq!(s.load("ses").unwrap().meta.project_memory, frozen);
@@ -26507,6 +26623,92 @@ pub(crate) mod tests {
             prev_m0 = Some(m0_bytes(&r).to_string());
             prev_m1 = Some(m1_bytes(&r).to_string());
         }
+    }
+
+    /// A pass asks for the session's own statements twice at most: for those that stand in m0, and at a fold for those that
+    /// join. Where the second question fails, m0 keeps what stood and nothing joins until the next fold. Where the first
+    /// one does, no statement is known to stand, and the pass goes as with any read that failed: m0 has no memory in it
+    /// until a pass that can read.
+    #[test]
+    fn a_failed_question_for_own_statements_keeps_what_stood_and_a_failed_look_at_those_withholds_the_read()
+     {
+        use std::cell::Cell;
+        let dir = tempfile::tempdir().unwrap();
+        let s = store(dir.path());
+        let [look_fails, question_fails] = [false; 2].map(Cell::new);
+        let recorded: Cell<&[&str]> = Cell::new(&["own_a"]);
+        let ask =
+            |common: &CanonicalMemorySnapshot, stood: &[String], joins: Option<&MayJoin<'_>>| {
+                let fails = joins.map_or(&look_fails, |_| &question_fails);
+                if fails.get() {
+                    let reason = crate::kernel_routes::UnavailableReason::StoreStarting;
+                    let outcome = crate::kernel_routes::KernelOutcome::unavailable(reason);
+                    return CanonicalMemoryRead::Withheld(outcome);
+                }
+                let stands = |id: &&&str| joins.is_some() || stood.iter().any(|own| own == **id);
+                let own = recorded.get().iter().filter(stands);
+                let own = own.map(|id| CanonicalMemory {
+                    object_id: (*id).to_owned(),
+                    category: "PROJECT_RULES".to_owned(),
+                    content: format!("Rule {id}."),
+                });
+                let own = CanonicalMemorySnapshot::new(common.known_as_of(), false, own.collect());
+                CanonicalMemoryRead::Available(common.with_own(own.showing_its_rows(), 4_000.0))
+            };
+        let mut ctx = pctx("git:proj", dir.path().to_str().unwrap(), 1);
+        ctx.project_memory = canonical_read(1, &[("shared", "PROJECT_RULES", "Rule shared.")]);
+        ctx.own_statements = Some(&ask);
+        let ends = [10, 20, 30];
+        // The pass behind the first `folds` summaries, and which of the three rules it serves.
+        let pass = |folds: usize| {
+            let segments: Vec<_> = (ends.iter().take(folds).enumerate())
+                .map(|(n, end)| comp(n as i64 + 1, end - 9, *end, &format!("m{end}"), "S"))
+                .collect();
+            s.replace_history_segments("ses", &segments).unwrap();
+            s.arm_soft_refresh("ses").unwrap();
+            let mut items: Vec<_> = (ends.iter().take(folds))
+                .map(|end| item(&format!("m{end}"), *end as u64, "raw"))
+                .collect();
+            let last = ends[folds - 1] as u64 + 1;
+            items.push(item(&format!("m{last}"), last, "tail"));
+            let served = transform(&s, &req("ses", "cfg0", items), &ctx).unwrap();
+            assert_eq!(served.boundary_id, format!("m{}#0", ends[folds - 1]));
+            let bytes = served_bytes(&served);
+            let rules =
+                ["shared", "own_a", "own_b"].map(|id| bytes.contains(&format!("Rule {id}.")));
+            (served, rules)
+        };
+        let (first, rules) = pass(1);
+        assert_eq!(
+            (first.action.as_str(), rules),
+            ("HARD", [true, true, false])
+        );
+
+        recorded.set(&["own_a", "own_b"]);
+        question_fails.set(true);
+        let (second, rules) = pass(2);
+        assert_eq!(
+            (second.action.as_str(), rules),
+            ("SOFT", [true, true, false])
+        );
+        question_fails.set(false);
+        let (third, rules) = pass(3);
+        assert_eq!((third.action.as_str(), rules), ("HARD", [true; 3]));
+        assert_eq!(third.materialize_reason.as_deref(), Some("coverage_fold"));
+
+        look_fails.set(true);
+        assert_eq!(pass(3).1, [true; 3], "the question alone finds them again");
+        question_fails.set(true);
+        let (withheld, rules) = pass(3);
+        assert_eq!(rules, [false; 3]);
+        assert!(matches!(
+            withheld.project_memory,
+            Some(ProjectMemoryComposition::Withheld { .. })
+        ));
+        look_fails.set(false);
+        question_fails.set(false);
+        assert_eq!(pass(3).1, [true; 3]);
+        assert_ne!(pass(3).0.action, "HARD");
     }
 
     #[test]

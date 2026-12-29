@@ -2722,7 +2722,21 @@ source that names `duplicate_of` beside `replaces` or `also_replaces`, or `also_
 refused as invalid input; a stored plan of another source that names a replacement meets a conflict and is planned
 again. The `<project-memory>` block of a session's m0 holds the live, project-scoped, positive-category facts visible on
 `auto_inject`, selected newest first until `memory.injection_budget_tokens` is spent and rendered grouped by category,
-and leaves out facts captured from that session's own messages. Where it is there, the block is the last section of m0:
+and leaves out facts captured from that session's own messages, with one exception. Where a pass that Eidnara folds
+composes m0 behind a summary, the block can have a lasting fact of the session's own whose message the request does not
+send behind that summary. These facts take a quarter of the budget at most, the newest first, and they stand ahead of
+the others in it: work in progress gives way first, and then the last facts of the order. At most 64 have a line, and
+none of them is counted by the line that tells of more. A summary that takes such a message away composes m0 anew for
+that, with the `materialize_reason` `coverage_fold`. Between two compositions the ones that have a line are read again
+by their ids at each pass, so one that is withdrawn or reads otherwise composes the block anew as any other line does,
+and one that has no line waits. A fact also comes back from a message that the user undid. A fact stays out where no
+whole message stands for it: that of an answer to a question, of a line comment, of the line of a command and of a
+piece of a message over the capture limit. So does work in progress, and, in a window with `suffix_follows`, a fact
+whose message is not in the window, until a window shows it. The question for these facts goes over the newest 8,192
+decisions of the project's scope and 64 MiB of their payloads, for 250 ms at most. Where it fails, the block keeps
+those that it had, and the next composition asks again. Where the look by ids fails, the pass goes as with any withheld
+read. Where m0 would be longer than 496 KiB with these facts, it goes without them. A pass that composes m0 more than
+once puts one serve on record, that of the block in its answer. Where the block is there, it is the last section of m0:
 one blank line stands before it, and its closing tag, on a line of its own, ends the text. The user's profile, where m0
 has one, is the section `<user-profile>` at the start of m0, or right behind the `<project-docs>` that m0 starts with.
 The daemon escapes what stands in these three, a blank line stands behind each of the first two, and a covered system
@@ -3352,12 +3366,12 @@ record and the statement's line with no contest for any other (the two-span
 line when its rationale holds a `lead`), and names neither the
 contesting fact nor its text. A pass whose contest read or commit-time read
 fails is withheld as any failed read of the pass is. Every session whose block holds the statement is shown
-the contest, the one whose message recorded it included: the excerpt is the
-one text from a session's own messages that its block carries, because that
+the contest, the one whose message recorded it included, because that
 session's observation of the newer value can leave its conversation at a
-fold while the statement, which came from another session, stays in its
-block. The session whose message made the statement is delivered neither the
-statement nor its contest, as with every fact captured from its own messages.
+fold while the statement stays in its block. The session whose message made
+the statement is delivered neither the statement nor its contest while its
+conversation holds that message, and both once its block has the statement
+(above).
 `eidnara_search` renders a contested statement with a line
 `Contested by <fact id>: "<excerpt>"` after its text, the fact id being the
 contesting fact's own result id, shown by the block's rule for a fact id, and the excerpt the same 240-character form
