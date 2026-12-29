@@ -1,0 +1,23 @@
+# 16:13:45 the message while its extraction is asked of the model (the answer is held 22 s)
+job|acme-slow|user|1||0||49
+job|acme-slow|assistant|1||0||2
+$ 16:13:45 eidnara-host workspace delete-memory --workspace any --directory /w7/acme/app --operator op-h265
+{"cause":"claim_artifacts","joined":[],"state":"pending"}
+exit=1
+$ 16:13:49 eidnara-host workspace delete-memory --workspace any --directory /w7/acme/app --operator op-h265
+{"joined":[],"state":"done"}
+exit=0
+# 16:13:49 behind the delete, the answer still held
+job|acme-slow|user|1||1|project_deleted|0
+job|acme-slow|assistant|1||1|project_deleted|0
+# 16:14:22 behind the held answer and the session's end
+{"session":"acme-slow","steps":2,"requests":2,"notices":1}
+job|acme-slow|user|1|0||1|project_deleted|0
+job|acme-slow|assistant|1|0||1|project_deleted|0
+decisions that hold SLOWRULE|0
+observations that hold SLOWRULE|0
+1
+2026-12-29T16:10:40Z daemon: source capture memory decisions: decisions_cited (1)
+2026-12-29T16:10:40Z daemon: source capture memory decisions: decisions_anchored (1)
+2026-12-29T16:10:41Z daemon: source capture memory decisions: decisions_cited (1)
+2026-12-29T16:10:41Z daemon: source capture memory decisions: decisions_anchored (1)

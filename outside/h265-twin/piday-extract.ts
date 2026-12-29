@@ -69,7 +69,10 @@ const dispatcher = (context: { messages?: { role?: string; content?: unknown }[]
         message_id: source.id,
         memories: source.role === "user" && isRule(source.text) ? [{ category: categoryOf(source.text), content: source.text, quote: source.text, speaker: "user", lifetime: "lasting" }] : [],
     }));
-    return turn([{ type: "text", text: JSON.stringify({ version: 1, decisions }) }], "stop");
+    const answer = turn([{ type: "text", text: JSON.stringify({ version: 1, decisions }) }], "stop");
+    // A source that holds the word SLOWRULE is answered late, so that an act can stand between its lease and its answer.
+    if (raw.includes("SLOWRULE")) return new Promise((resolve) => setTimeout(() => resolve(answer), Number(process.env.H265_SLOW_MS ?? 20000)));
+    return answer;
 };
 harness.respond(Array.from({ length: 200 }, () => dispatcher));
 const out: unknown[] = [];
