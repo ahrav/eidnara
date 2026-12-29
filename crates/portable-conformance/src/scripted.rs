@@ -775,6 +775,15 @@ impl Provider for ScriptedProvider {
                 }
             }
         }
+        // Under version 2 a Find with no `candidates` member offered the host's records for no search.
+        let of_version_2 = binding.is_some_and(|it| it.version == CONTRACT_VERSION_2);
+        if of_version_2 && request.candidates.is_none() {
+            for report in &mut sources {
+                if self.takes(&report.source) && report.coverage != Coverage::Denied {
+                    report.coverage = Coverage::Unavailable;
+                }
+            }
+        }
         // The expiry rule runs ahead of the ranking, so an expired memory never takes a place at the cut.
         scanned.retain(|(_, row)| {
             let content = &row.memory.content;

@@ -907,7 +907,9 @@ impl<D: Daemon> Gateway<D> {
     /// searches a source of memory, and nothing at all where it searches none.
     ///
     /// The candidates are ranked first, from the request alone and against the terms the memory is searched with, and
-    /// their source reports `complete`, or `unavailable` where the budget ends before they are ranked. Their results
+    /// their source reports `complete`, or `unavailable` where the budget ends before they are ranked. Under version 2
+    /// their source reports `unavailable` too where the Find carries no `candidates` member: the host offered its
+    /// records for no search, so nothing says that none of them matches. Their results
     /// and those of every source of memory are one list, cut once at the limit: more distinct terms first, then a memory
     /// ahead of a candidate, the newer memory first, and of two memories of one commit the one whose source stands earlier
     /// in the request's `sources`. A memory within the cut that the search leaves out leaves its place empty; a source
@@ -964,6 +966,9 @@ impl<D: Daemon> Gateway<D> {
             .collect();
         let has_candidates = request.sources.iter().any(|it| it == HOST_RECORDS_SOURCE)
             && binding.is_some_and(|it| it.allows(HOST_RECORDS_SOURCE, Operation::Find));
+        // An empty list is the host's word that it has no record to rank; under version 2 no member is no word.
+        let is_withheld = version == CONTRACT_VERSION_2 && request.candidates.is_none();
+        let not_offered = is_withheld.then_some(Coverage::Unavailable);
         let searched = find::search(
             &self.daemon,
             &memories,
@@ -980,6 +985,7 @@ impl<D: Daemon> Gateway<D> {
                 Some(position) => searched.coverages[position],
                 None => (searched.of_candidates)
                     .filter(|_| source == HOST_RECORDS_SOURCE)
+                    .map(|ranked| not_offered.unwrap_or(ranked))
                     .unwrap_or(Coverage::Denied),
             };
             let source = source.clone();
