@@ -155,3 +155,142 @@ async fn a_binding_that_reaches_no_memory_still_ranks_the_candidates() {
         );
     }
 }
+
+/// Every regular file under `root`, with its bytes.
+fn files_under(root: &Path, out: &mut Vec<(std::path::PathBuf, Vec<u8>)>) {
+    let Ok(entries) = std::fs::read_dir(root) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let Ok(kind) = entry.file_type() else {
+            continue;
+        };
+        if kind.is_dir() {
+            files_under(&path, out);
+        } else if kind.is_file() {
+            if let Ok(bytes) = std::fs::read(&path) {
+                out.push((path, bytes));
+            }
+        }
+    }
+}
+
+/// Outside seat h264: the contract says of `host_records` that "the provider keeps nothing", and a Bind of version 2
+/// names the source `transient` and `memory` `durable`, with no source of the class `reference`. Four marked candidates
+/// go through forty Finds (of both sources and of the candidates alone, as results and as records that the query does
+/// not match), and then no file under the daemon's data root or under the gateway's home and user tier holds a word of a
+/// candidate, a piece of one (its first and its last six letters), or the SHA-256 of a candidate's text. A wrong
+/// implementation that this rejects: one that writes a candidate, a part of it or its digest into a store, a queue, a
+/// cache file or a log under those roots. The words are the contract cell's of the seat's `markers.ts`.
+#[tokio::test]
+async fn a_finds_candidates_leave_no_byte_under_the_data_root() {
+    use sha2::{Digest, Sha256};
+    const WORDS: [[&str; 3]; 4] = [
+        ["hxrufikugane", "hxfikatekudi", "hxraligomuro"],
+        ["hxdonasapogu", "hxpepifisova", "hxbusapuvime"],
+        ["hxnitidebibo", "hxbazanofepu", "hxmobibekega"],
+        ["hxzedumomate", "hxlugizanuli", "hxvikuliruzo"],
+    ];
+    let daemon = Daemon::start().await;
+    seeded(&daemon, "ws-alpha", &put("kept", "harbor lantern")).await;
+    let mut gateway = daemon.gateway().with_clock(start);
+    let bound = gateway
+        .bind(&of_both(bind_request("b-1", &[1, 2], "ws-alpha", "p-1")))
+        .await;
+    let classes: Vec<(String, Value)> = serde_json::to_value(&bound).unwrap()["capabilities"]
+        .as_array()
+        .expect("capabilities")
+        .iter()
+        .map(|capability| {
+            (
+                capability["source"].as_str().unwrap().to_owned(),
+                capability["retention"].clone(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        classes,
+        [
+            ("memory".to_owned(), json!("durable")),
+            ("host_records".to_owned(), json!("transient"))
+        ]
+    );
+    let texts: Vec<String> = WORDS
+        .iter()
+        .enumerate()
+        .map(|(n, [s, q, k])| {
+            format!("marked candidate {n}: harbor silent {s} quoted {q} handle {k} {}", "lorem ".repeat(300 + 7 * n))
+        })
+        .collect();
+    let candidates: Vec<Candidate> = texts
+        .iter()
+        .enumerate()
+        .map(|(n, text)| Candidate {
+            source: "host_records".to_owned(),
+            key: format!("host-key-{n}"),
+            revision: 4,
+            fields: vec![text.clone()],
+        })
+        .collect();
+    let handle = handle_of(&bound);
+    let mut found = 0;
+    for round in 0..10 {
+        for (sources, query) in [
+            (vec!["memory", "host_records"], format!("harbor {}", WORDS[round % 4][2])),
+            (vec!["host_records"], WORDS[(round + 1) % 4][2].to_owned()),
+            (vec!["memory", "host_records"], "lantern".to_owned()),
+            (vec!["host_records"], "no candidate holds this term".to_owned()),
+        ] {
+            let request = FindRequest {
+                sources: sources.into_iter().map(str::to_owned).collect(),
+                candidates: Some(candidates.clone()),
+                ..find_request(&handle, &query, 8)
+            };
+            let answer = decoded(&find(&gateway, &request).await);
+            let results = answer["results"].as_array().expect("results");
+            found += results
+                .iter()
+                .filter(|result| result["source"] == "host_records")
+                .count();
+        }
+    }
+    assert!(found >= 60, "the candidates were ranked: {found}");
+    gateway.close().await;
+
+    let mut needles: Vec<Vec<u8>> = Vec::new();
+    for word in WORDS.iter().flatten() {
+        needles.push(word.as_bytes().to_vec());
+        needles.push(word.as_bytes()[..6].to_vec());
+        needles.push(word.as_bytes()[6..].to_vec());
+    }
+    for text in &texts {
+        let digest = Sha256::digest(text.as_bytes());
+        needles.push(digest.to_vec());
+        needles.push(digest.iter().map(|byte| format!("{byte:02x}")).collect::<String>().into_bytes());
+    }
+    needles.push(b"host-key-".to_vec());
+    let mut files = Vec::new();
+    files_under(daemon._state.path(), &mut files);
+    files_under(daemon.scratch.path(), &mut files);
+    let bytes: usize = files.iter().map(|(_, bytes)| bytes.len()).sum();
+    let hits: Vec<(&Path, String)> = files
+        .iter()
+        .flat_map(|(path, bytes)| {
+            needles
+                .iter()
+                .filter(|needle| bytes.windows(needle.len()).any(|window| window == needle.as_slice()))
+                .map(|needle| (path.as_path(), String::from_utf8_lossy(needle).into_owned()))
+        })
+        .collect();
+    println!("h264: {} files, {bytes} bytes under the two roots; {found} candidate results in 40 Finds; hits {hits:?}", files.len());
+    assert!(files.len() > 3 && bytes > 100_000, "the roots were read: {} files, {bytes} bytes", files.len());
+    // The control: the scan sees a text that the store does keep, the seeded memory.
+    assert!(
+        files
+            .iter()
+            .any(|(_, bytes)| bytes.windows(14).any(|window| window == b"harbor lantern")),
+        "the seeded memory stands in no file"
+    );
+    assert!(hits.is_empty(), "{hits:?}");
+}

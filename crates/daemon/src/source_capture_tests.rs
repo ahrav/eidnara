@@ -5725,3 +5725,86 @@ async fn a_capture_that_expired_ahead_of_the_publish_is_not_cited() {
     assert_eq!(counter(&handler, "decisions_descriptor_not_found"), 1);
     assert_eq!(counter(&handler, "decisions_cited"), 0);
 }
+
+/// Live `evidence_meta` rows whose artifact is `text`, read from the store's file.
+fn live_evidence_of(project: &Path, text: &str) -> i64 {
+    rusqlite::Connection::open_with_flags(
+        project
+            .parent()
+            .unwrap()
+            .join("kernel")
+            .join("kernel.sqlite"),
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+    )
+    .unwrap()
+    .query_row(
+        "SELECT count(*) FROM evidence_meta WHERE artifact_digest=?1 AND invalidated_commit_seq IS NULL",
+        [crate::project_docs::sha256_hex(text.as_bytes())],
+        |row| row.get(0),
+    )
+    .unwrap()
+}
+
+/// Outside seat h264: a path that the user takes off `project_docs.files` is a permission taken back. The next pass that composes the block retires the path's live row and the evidence that row alone cites, and leaves the listed document as it is. A wrong implementation that this rejects: one that visits the listed paths alone, as the tip does, so that the row and the exact bytes of a path off the list stay with no deadline.
+#[tokio::test]
+async fn a_document_taken_off_the_list_retires_with_its_evidence() {
+    let paths = ["ARCHITECTURE.md", "docs/GUIDE.md"];
+    let (handler, _dir, project) = capture_handler(docs_config(&paths), true).await;
+    rebind(&handler, &project, docs_config(&paths));
+    std::fs::create_dir_all(project.join("docs")).unwrap();
+    std::fs::write(project.join("ARCHITECTURE.md"), "# kept\n").unwrap();
+    std::fs::write(project.join("docs/GUIDE.md"), "# taken off the list\n").unwrap();
+    document_pass(&handler, "base-1").await;
+    let store = kernel_store(&handler);
+    assert_eq!(document_identities(&store, "docs/GUIDE.md").len(), 1);
+    assert_eq!(live_evidence_of(&project, "# taken off the list\n"), 1);
+
+    rebind(&handler, &project, docs_config(&paths[..1]));
+    document_pass(&handler, "base-2").await;
+    assert_eq!(
+        document_identities(&store, "docs/GUIDE.md"),
+        [],
+        "the row of a path off the list"
+    );
+    assert_eq!(
+        live_evidence_of(&project, "# taken off the list\n"),
+        0,
+        "the evidence of a path off the list"
+    );
+    assert_eq!(document_identities(&store, "ARCHITECTURE.md").len(), 1);
+    assert_eq!(live_evidence_of(&project, "# kept\n"), 1);
+}
+
+/// Outside seat h264: `"project_docs": { "files": [] }` is the documented way to leave the block out. A pass that composes with the emptied list retires every document that the capture holds for the project.
+#[tokio::test]
+async fn an_emptied_list_retires_every_captured_document() {
+    let paths = ["ARCHITECTURE.md", "STRUCTURE.md"];
+    let (handler, _dir, project) = capture_handler(docs_config(&paths), true).await;
+    rebind(&handler, &project, docs_config(&paths));
+    std::fs::write(project.join("ARCHITECTURE.md"), "# one\n").unwrap();
+    std::fs::write(project.join("STRUCTURE.md"), "# two\n").unwrap();
+    document_pass(&handler, "base-1").await;
+    let store = kernel_store(&handler);
+    assert_eq!(live(&store, OccurrenceClass::RepositoryDocuments).len(), 2);
+
+    rebind(&handler, &project, docs_config(&[]));
+    document_pass(&handler, "base-2").await;
+    assert_eq!(live(&store, OccurrenceClass::RepositoryDocuments).len(), 0);
+    assert_eq!(live_evidence_of(&project, "# one\n"), 0);
+    assert_eq!(live_evidence_of(&project, "# two\n"), 0);
+}
+
+/// Outside seat h264: the one end a captured document has at the tip, a file found missing at a listed path, takes the evidence with the row, as a session's retirement does for its messages. A wrong implementation that this rejects: one that retires the observation alone, so that the `canonical` evidence row, which has no deadline, keeps the deleted file's bytes for good.
+#[tokio::test]
+async fn a_missing_documents_evidence_retires_with_its_row() {
+    let (handler, _dir, project) = capture_handler(capture_config(true), true).await;
+    let doc = project.join("STRUCTURE.md");
+    std::fs::write(&doc, "# deleted later\n").unwrap();
+    document_pass(&handler, "base-1").await;
+    assert_eq!(live_evidence_of(&project, "# deleted later\n"), 1);
+    std::fs::remove_file(&doc).unwrap();
+    document_pass(&handler, "base-2").await;
+    let store = kernel_store(&handler);
+    assert!(live_document(&store, "STRUCTURE.md").is_empty());
+    assert_eq!(live_evidence_of(&project, "# deleted later\n"), 0);
+}
