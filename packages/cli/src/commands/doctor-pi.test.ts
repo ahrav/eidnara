@@ -727,7 +727,7 @@ describe("Pi doctor", () => {
         const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
         writeHealthyFiles(setEnv(root, cwd), cwd);
         mkdirSync(join(cwd, ".git"));
-        // A directory whose name moves the cursor is shown with that escaped.
+        // A directory whose name clears the line is shown with that escaped.
         const home = join(root, "c\u001b[2K");
         process.env.XDG_CONFIG_HOME = home;
         mkdirSync(join(home, "eidnara"), { recursive: true });

@@ -512,7 +512,7 @@ export function isOfLoadedProject(named: string | undefined, directory: string):
 /**
  * `memoryOffNotice` by the files that count for a session: the user's own for each, the project's where it `isOfProject`.
  * One of them that could not be read makes it `unread`, also beside a `false`; else it is `written`. It is empty where
- * none of them turns memory off. With `isStored` each file goes by its name alone.
+ * none of them holds a `false` and each could be read. With `isStored` each file goes by its name alone.
  */
 export function sessionMemoryOff(
     config: KernelClientConfig,

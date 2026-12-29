@@ -709,8 +709,8 @@ describe("registerRpcHandlers", () => {
         function two(
             named: (sessionId: string) => string | null,
             status: { summary?: string; capture?: "off" } = {},
-            /** With these the user's own file holds `memory.enabled` `false` too, and the terminal's project file may be unread. */
-            memoryOff?: { user: string; unread?: true },
+            /** With these the user's own file holds `memory.enabled` `false` too, or it or the terminal's project file is unread. */
+            memoryOff?: { user: string; unread?: "user" | "project" },
         ) {
             const ends = new AbortController();
             const instance = (
@@ -735,12 +735,16 @@ describe("registerRpcHandlers", () => {
                         ...(memoryOff && {
                             isOffByUser: true,
                             memoryOffSources: [
-                                { tier: "user", shownPath: memoryOff.user },
+                                {
+                                    tier: "user",
+                                    shownPath: memoryOff.user,
+                                    ...(memoryOff.unread === "user" && { unread: true }),
+                                },
                                 {
                                     tier: "project",
                                     shownPath,
                                     ...(directory === terminalAt &&
-                                        memoryOff.unread && { unread: true }),
+                                        memoryOff.unread === "project" && { unread: true }),
                                 },
                             ],
                         }),
@@ -835,11 +839,17 @@ describe("registerRpcHandlers", () => {
                 [join(work, "elsewhere"), `memory.enabled = false ${user}`],
                 [null, `memory.enabled = false ${user}`],
                 // Another project's file that cannot be read takes nothing from the user's own no.
-                [join(work, "elsewhere"), `memory.enabled = false ${user}`, true],
+                [join(work, "elsewhere"), `memory.enabled = false ${user}`, "project"],
                 [
                     beside,
                     `Eidnara cannot read the project's file ${join(terminalAt, "eidnara.jsonc")}; \`eidnara doctor\` says why, and memory.enabled = false ${user}`,
-                    true,
+                    "project",
+                ],
+                // The user's own file counts there also where it cannot be read.
+                [
+                    join(work, "elsewhere"),
+                    "Eidnara cannot read your own file /u/eidnara.jsonc; `eidnara doctor` says why",
+                    "user",
                 ],
             ] as const) {
                 const memoryOff = { user: "/u/eidnara.jsonc", ...(unread && { unread }) };

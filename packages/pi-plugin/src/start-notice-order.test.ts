@@ -241,7 +241,9 @@ describe("Pi start notice delivery order", () => {
             expect(await statusText()).not.toContain(still);
             // The latest route counts, so a word on an earlier one does not stay.
             answered?.(differs, Uint8Array.of(1), { anthropic: gateway });
-            expect(await statusText()).toContain(still);
+            const asked = await statusText();
+            expect(asked).toContain(still);
+            expect(asked).not.toContain(keyless);
             answered?.(answer, Uint8Array.of(1), {});
             // Another list, by which the daemon goes at once, and no route opens for it.
             writeFileSync(file, '{ "history_summarizer": { "model": "anthropic/m" } }');

@@ -952,7 +952,7 @@ export function registerRpcHandlers(
         kernelClientResolver({ host: config.host }, args.lifetime),
         false,
     );
-    // Of a session that no instance here runs the user's own file is all that counts, unless it is one of this project.
+    // Of a session that no instance here runs the user's own file is all that this one has read, unless it is of this project.
     const offByUser = { memoryOff: sessionMemoryOff(config, false), projectCaptureOff: undefined };
     const home = realDirectory(directory);
     ownersByDirectory.set(home, own);
