@@ -10947,14 +10947,31 @@ async fn an_egress_decision_answers_by_the_routes_own_scope() {
     let secret = ("secret", Secret, RemoteAllowed);
     let daemon = Daemon::start().await;
     egress_fixture(&daemon).await;
-    let cites_nothing = daemon.commit("10", vec![insert_decision(10)], vec![]).await;
+    let cites_nothing = vec![insert_decision(10), insert_decision(58)];
+    let cites_nothing = daemon.commit("10", cites_nothing, vec![]).await;
     assert_state(&cites_nothing, "available", None);
     let b = daemon.bind_project("project-b").await;
     let store = daemon.store();
+    let digest_of = |index: i64| sha256_hex(format!("bytes {index}").as_bytes());
+    let recorder = Recorder(std::sync::atomic::AtomicUsize::new(0));
+    // Asked ahead of its write, the owner of 31 is nobody's. Row group 2 asks for it again behind the write, which
+    // rejects an answer that is kept from an earlier question.
+    for (destination, word) in [("local", "wrong_scope"), ("remote", "unknown_sensitive")] {
+        let early = daemon
+            .egress(
+                &recorder,
+                &digest_of(31),
+                destination,
+                "normal",
+                "decision-object-31",
+            )
+            .await;
+        assert_eq!(early, refused(word), "{destination}, ahead of the write");
+    }
 
     // 31 to 33 and 35 are cited by an owner that is served, but for the secret of 35. The owners of 36 and 37 are
     // contradicted below: they stay live, and no surface serves them. That of 39 is retired and that of 42 superseded,
-    // and the evidence that each cites stays live.
+    // and the evidence that each cites stays live. That of 58 is contradicted too, and cites by an event alone.
     for (index, class) in [
         (31, normal),
         (32, local_only),
@@ -10973,6 +10990,7 @@ async fn an_egress_decision_answers_by_the_routes_own_scope() {
             vec![
                 disposition("decision-object-36", "contradict"),
                 disposition("decision-object-37", "contradict"),
+                disposition("decision-object-58", "contradict"),
                 json!({"op": "retire_decision", "object_id": "decision-object-39"}),
                 json!({"op": "supersede_decision", "replaced_object_id": "decision-object-42", "spec": decision_spec(43)}),
             ],
@@ -10980,39 +10998,67 @@ async fn an_egress_decision_answers_by_the_routes_own_scope() {
         )
         .await;
     assert_state(&changed, "available", None);
-    // Owner 38 was never admitted, and stands under another scope id that names the route's project.
-    let evidence = store
-        .ingest_artifact(ingest_request("38", b"bytes 38", Sensitive))
-        .unwrap()
-        .evidence_id;
+    // Owner 38 was never admitted, and stands under another scope id that names the route's project. Owner 44 is as
+    // live and cites as it does, under no scope: a row that names no project is no route's own.
     let root = daemon.project.canonicalize().unwrap();
     let project = sha256_hex(root.to_string_lossy().as_bytes());
     store
-        .commit(intent("alias-owner"), |envelope| {
+        .commit(intent("alias-scope"), |envelope| {
             envelope.insert_scope(project_scope_spec("scope-alias", &project))?;
-            let mut owner = store_decision(38, "scope-alias", "alias-lineage");
-            owner.object_id = "decision-object-38".to_string();
-            owner.evidence_id = Some(evidence);
-            envelope.insert_decision(owner)?;
             Ok(String::new())
         })
         .unwrap();
-    let digest_of = |index: i64| sha256_hex(format!("bytes {index}").as_bytes());
+    for (index, scope_id) in [(38, Some("scope-alias")), (44, None)] {
+        let key = index.to_string();
+        let bytes = format!("bytes {index}");
+        let evidence = store
+            .ingest_artifact(ingest_request(&key, bytes.as_bytes(), Sensitive))
+            .unwrap()
+            .evidence_id;
+        store
+            .commit(intent(&format!("owner-{index}")), |envelope| {
+                let mut owner = store_decision(index, "scope-alias", &format!("lineage-{index}"));
+                owner.object_id = format!("decision-object-{index}");
+                owner.scope_id = scope_id.map(str::to_string);
+                owner.evidence_id = Some(evidence);
+                envelope.insert_decision(owner)?;
+                Ok(String::new())
+            })
+            .unwrap();
+        assert!(is_live(&store, &format!("decision-object-{index}")));
+    }
+    // An observation is an owner as a decision is: that of 45 cites sensitive bytes.
+    let evidence = store
+        .ingest_artifact(ingest_request("45", b"bytes 45", Sensitive))
+        .unwrap()
+        .evidence_id;
+    store
+        .commit(intent("observation-45"), |envelope| {
+            let mut observed = code_observation(45, "lineage-45");
+            observed.scope_id = Some("scope-alias".to_string());
+            observed.evidence_id = Some(evidence);
+            envelope.insert_observation(observed)?;
+            Ok(String::new())
+        })
+        .unwrap();
+    assert!(is_live(&store, "observation-object-45"));
 
     // The owners of 51 to 56 cite the bytes by an event among others and by no row of their own, as a captured memory
-    // does; that of 56 is project B's.
+    // does; that of 56 is project B's. Owner 31 cites the bytes of 57 so, beside the bytes that its own row cites.
     let captured = (51..=55).map(insert_decision).collect();
     let captured = daemon.commit("captured", captured, vec![]).await;
     assert_state(&captured, "available", None);
     let theirs = commit_b(&daemon, b.0, &b.1, "captured-b", vec![insert_decision(56)]).await;
     assert_state(&theirs, "available", None);
-    for (index, (_, sensitivity, egress)) in [
-        (51, sensitive),
-        (52, secret),
-        (53, local_only),
-        (54, normal),
-        (55, sensitive),
-        (56, sensitive),
+    for (index, owner, (_, sensitivity, egress)) in [
+        (51, 51, sensitive),
+        (52, 52, secret),
+        (53, 53, local_only),
+        (54, 54, normal),
+        (55, 55, sensitive),
+        (56, 56, sensitive),
+        (57, 31, sensitive),
+        (58, 58, sensitive),
     ] {
         let payload = format!("bytes {index}");
         let mut request = ingest_request(&index.to_string(), payload.as_bytes(), sensitivity);
@@ -11029,7 +11075,7 @@ async fn an_egress_decision_answers_by_the_routes_own_scope() {
                         evidence_id: Some(evidence_id.to_string()),
                         recorded_at: 1,
                     };
-                    envelope.append_decision_event(&format!("decision-{index}"), event)?;
+                    envelope.append_decision_event(&format!("decision-{owner}"), event)?;
                 }
                 Ok(String::new())
             })
@@ -11065,6 +11111,7 @@ async fn an_egress_decision_answers_by_the_routes_own_scope() {
         (30, "the route's own, purged"),
         (39, "the route's own, of a retired owner"),
         (42, "the route's own, of a superseded owner"),
+        (44, "sensitive, of an owner under no scope"),
         (55, "the route's own, by an event and purged"),
     ] {
         not_the_routes_own.push(EgressRow {
@@ -11102,6 +11149,7 @@ async fn an_egress_decision_answers_by_the_routes_own_scope() {
     let mut the_routes_own = Vec::new();
     for (index, asserted, local, remote) in [
         (31, "normal", "allowed", "allowed"),
+        (31, "secret", "allowed", "allowed"),
         (32, "normal", "allowed", "provider_restricted"),
         (33, "normal", "under_declared", "under_declared"),
         (33, "sensitive", "allowed", "sensitive_remote"),
@@ -11116,12 +11164,47 @@ async fn an_egress_decision_answers_by_the_routes_own_scope() {
         (52, "normal", "secret", "secret"),
         (53, "normal", "wrong_scope", "provider_restricted"),
         (54, "normal", "wrong_scope", "wrong_scope"),
+        (58, "normal", "under_declared", "under_declared"),
     ] {
         the_routes_own.push(EgressRow {
             held: "the route's own",
             digest: digest_of(index),
             asserted,
             owner: format!("decision-object-{index}"),
+            local,
+            remote,
+        });
+    }
+    // The bytes of 57 and of 45 are the route's own under an owner that is told their class and backs no `allowed`:
+    // one that cites them by an event beside the bytes of its own row, which it is allowed, and an observation.
+    for (digest, owner, asserted, local, remote) in [
+        (
+            57,
+            "decision-object-31",
+            "normal",
+            "under_declared",
+            "under_declared",
+        ),
+        (
+            57,
+            "decision-object-31",
+            "sensitive",
+            "wrong_scope",
+            "sensitive_remote",
+        ),
+        (
+            45,
+            "observation-object-45",
+            "normal",
+            "under_declared",
+            "under_declared",
+        ),
+    ] {
+        the_routes_own.push(EgressRow {
+            held: "the route's own",
+            digest: digest_of(digest),
+            asserted,
+            owner: owner.to_string(),
             local,
             remote,
         });
@@ -11139,7 +11222,6 @@ async fn an_egress_decision_answers_by_the_routes_own_scope() {
     }];
 
     let before = write_counts(&daemon);
-    let recorder = Recorder(std::sync::atomic::AtomicUsize::new(0));
     let mut report = String::new();
     for (rejects, rows) in [
         (
@@ -11182,10 +11264,11 @@ async fn an_egress_decision_answers_by_the_routes_own_scope() {
     assert!(report.is_empty(), "{report}");
     assert_eq!(
         recorder.requests(),
-        4,
+        6,
         "one request for each allowed answer, and none for a refusal"
     );
-    // The holder's own route is allowed what the table refuses this one, which is then refused it again.
+    // The holder's own route is allowed what the table refuses this one, which is then refused it again, and the
+    // holder is allowed it again: a repeated question reads the same answer.
     for (route, root, session, decision) in [
         (b.0, &b.1, "session-b", json!("allowed")),
         (
@@ -11194,6 +11277,7 @@ async fn an_egress_decision_answers_by_the_routes_own_scope() {
             SESSION,
             refused("unknown_sensitive"),
         ),
+        (b.0, &b.1, "session-b", json!("allowed")),
     ] {
         let question = egress_request(
             root,

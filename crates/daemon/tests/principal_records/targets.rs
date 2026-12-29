@@ -307,7 +307,8 @@ async fn a_new_row_cites_no_evidence_and_no_anchor_of_another_reader() {
 }
 
 /// An egress decision on a principal's bytes tells their class to a route that names her, and answers each other reader
-/// of the project as for bytes that nobody holds.
+/// of the project as for bytes that nobody holds, where her record cites them by its own row and where it cites them by
+/// an event alone.
 #[tokio::test]
 async fn an_egress_decision_tells_another_reader_nothing_of_a_principals_bytes() {
     let daemon = KernelDaemon::start().await;
@@ -318,19 +319,44 @@ async fn an_egress_decision_tells_another_reader_nothing_of_a_principals_bytes()
     let hers = insert(alone(row("hers", 1, "hers")));
     alice.committed("hers", vec![hers]).await;
     lay_cited(&daemon.store(), "hers");
+    let by_an_event = ingest_request("event", b"hers by an event", Sensitivity::Sensitive);
+    let by_an_event = daemon.store().ingest_artifact(by_an_event).unwrap();
+    let event = kernel::DecisionEventSpec {
+        event_kind: "cited".into(),
+        payload: kernel::DecisionEventPayload {
+            summary: "cited".into(),
+        },
+        evidence_id: Some(by_an_event.evidence_id),
+        recorded_at: 1,
+    };
+    let appended = daemon.store().commit(intent("event-hers"), |envelope| {
+        envelope.append_decision_event("d-hers", event)?;
+        Ok(String::new())
+    });
+    appended.unwrap();
     for (reader, local, remote) in [
         (&alice, "under_declared", "under_declared"),
         (&bob, "wrong_scope", "unknown_sensitive"),
         (&none, "wrong_scope", "unknown_sensitive"),
     ] {
-        for (destination, reason) in [("local", local), ("remote", remote)] {
-            let question = json!({
-                "artifact_digest": sha256_hex(b"hers"), "owning_object_id": "hers-citer",
-                "destination": destination, "asserted_sensitivity": "normal",
-            });
-            let answer = reader.call("kernel.egress.decide", question).await;
-            let expected = json!({"state": {"kind": "available"}, "decision": {"refused": reason}});
-            assert_eq!(answer, expected, "{}, {destination}", reader.session);
+        for (digest, owner) in [
+            (sha256_hex(b"hers"), "hers-citer"),
+            (by_an_event.digest.clone(), "hers"),
+        ] {
+            for (destination, reason) in [("local", local), ("remote", remote)] {
+                let question = json!({
+                    "artifact_digest": digest, "owning_object_id": owner,
+                    "destination": destination, "asserted_sensitivity": "normal",
+                });
+                let answer = reader.call("kernel.egress.decide", question).await;
+                let expected =
+                    json!({"state": {"kind": "available"}, "decision": {"refused": reason}});
+                assert_eq!(
+                    answer, expected,
+                    "{}, {owner}, {destination}",
+                    reader.session
+                );
+            }
         }
     }
     daemon.shutdown().await;
