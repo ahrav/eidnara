@@ -60,6 +60,9 @@ workspace id that is stated twice over its life.
 ## The files
 
 - `lost-*.json`: six hand-written cases of the four places at which the two providers part behind a lost store.
+  The counts in the seat's requests were taken at the commits up to `338fb6ca3`. The commit behind it is a prototype
+  in `crates/portable-conformance/src/build_provider.rs` that closes one of the four places: with it
+  `lost-malformed-candidates.json` answers alike on both providers, and the other five files part as before.
 - `shrunk/`: generated cases as the lane's `shrink` left them, one for each signature it met.
 - `probes/`: hand-written cases that answer alike on both providers (shapes and bounds of Bind, two faults in one
   request, calls behind the loss), and those of them that part, which the `lost-*.json` files restate.
